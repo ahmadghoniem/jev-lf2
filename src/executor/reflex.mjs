@@ -324,6 +324,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true,
                reason: 'holding the enemy — punch it while the grip lasts' };
     }
+    const loopEnd = endHeldLoop(arena, opts.profile);
+    if (loopEnd) return loopEnd;
     const lane = laneDanger(arena);
     // Landing from a jump or a fall is a 2-3 tick crouch on the same line, and the
     // next star was usually already on its way: 7 of 9 landings in two runs
@@ -580,6 +582,12 @@ const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
  * Dennis was hit (2026-10-02T18-01-00, tick 493). Not into a swing already
  * coming, which the block answers: the jump takes about 3 ticks to leave the
  * floor, and 2 of 2 started on a wind-up were hit before it did (ticks 48, 997).
+ * Only against an enemy coming in, or winding up a swing that lands after the
+ * jump has left the floor (the user, 2026-10-02: agreed). Of 75 in the first 9
+ * games, 28 were at an enemy that was not closing in (11 lying on the floor)
+ * and each one put off our own attack (scratch/keepaway-by-approach.mjs; the
+ * note 2026-10-02T19-17-58, tick 222: "evading just to get rushed in ... just
+ * delays the attack").
  */
 export function keepAway(arena, profile) {
   const t = arena.threats[0];
@@ -587,7 +595,11 @@ export function keepAway(arena, profile) {
   if (!canShoot(profile, arena.me.mp)) return null;
   if (upperHand(t)) return null;
   if (!STANDING.has(framesFor(arena.me.id)?.[arena.me.frame]?.state ?? 0)) return null;
-  if (t.doing === 'winding_up_attack' || t.doing === 'attacking') return null;
+  if (t.doing === 'attacking') return null;
+  if (t.doing === 'winding_up_attack') {
+    const hit = nextHit(framesFor(t.id), t.frame, t.waiting ?? 0);
+    if (!hit || hit.ticks < KEEP_AWAY_LEAVE) return null;
+  } else if (!((t.xClosing ?? 0) > KEEP_AWAY_CLOSING)) return null;
   if (laneDanger(arena)) return null;
   const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
   if (t.gap > reach || t.zGap > KEEP_AWAY_Z) return null;
@@ -611,6 +623,63 @@ const KEEP_AWAY_SLACK = 40;
 const KEEP_AWAY_Z = 20;
 /** Room behind for the jump to carry us clear rather than into the edge. */
 const KEEP_AWAY_ROOM = 100;
+/** Units a tick the gap must be shrinking by to count as the enemy closing in. */
+const KEEP_AWAY_CLOSING = 1;
+/** Ticks a wind-up must have left for the jump to be off the floor before it hits. */
+const KEEP_AWAY_LEAVE = 6;
+
+/**
+ * A special that loops by itself on frames that take MP runs until the MP is
+ * gone unless Defend or Jump ends it. In every fighter's file these are
+ * Dennis's whirlwind kick (284-287), Firen's blaze run (258-261) and inferno
+ * (270-275), Firzen's 271-273 and Mark's 241-244 (scratch/held-loops.cjs);
+ * the rule reads the frames, so it names none of them. Ended with Defend once
+ * the enemy is behind us or out of the move's reach (the user, 2026-10-02):
+ * in 2026-10-02T19-15-13, ticks 478-550, Dennis spun on past Deep to the
+ * stage edge, 190 MP for no damage. The reach is along x for a loop that
+ * stands still (the move's `area` or `range`) and in depth for any.
+ */
+export function endHeldLoop(arena, profile) {
+  const frames = framesFor(arena.me.id);
+  if (!frames || !selfLoop(frames, arena.me.frame)) return null;
+  if (frames[arena.me.frame].transitions?.d == null) return null;
+  const t = arena.threats[0];
+  const exit = (why) => ({ action: 'end_loop', owns: true, reason: `${why} — end the move with Defend` });
+  if (!t) return exit('no enemy left');
+  if (!t.infront && t.gap > LOOP_PASSED) return exit(`${t.name ?? 'the enemy'} is behind us`);
+  if (t.zGap > LOOP_Z) return exit(`${t.name ?? 'the enemy'} is ${Math.round(t.zGap)} off our line`);
+  const travels = selfLoop(frames, arena.me.frame).some((id) => frames[id].dvx);
+  // The held move the loop belongs to: the one with the last entry before it.
+  const move = (profile?.moves ?? []).filter((m) => m.held && m.entry <= arena.me.frame)
+    .reduce((a, m) => (!a || m.entry > a.entry ? m : a), null);
+  const reach = move?.area?.front ?? move?.range ?? null;
+  if (!travels && reach != null && t.gap > reach + REACH_SLACK) return exit(`${t.name ?? 'the enemy'} is ${Math.round(t.gap)} away, past its reach ${reach}`);
+  return null;
+}
+/** The frames of a self-running loop that takes MP through this frame, or null; cached per frame table. */
+function selfLoop(frames, id) {
+  let seen = loopCache.get(frames);
+  if (!seen) loopCache.set(frames, (seen = new Map()));
+  if (!seen.has(id)) {
+    const ids = [];
+    for (let at = id; ids.length < 16 && frames[at];) {
+      ids.push(at);
+      const next = Math.abs(frames[at].next ?? 0);
+      if (!next || next >= 999) { ids.length = 0; break; }
+      if (next === id) break;
+      if (ids.includes(next)) { ids.length = 0; break; }
+      at = next;
+    }
+    const back = ids.length && Math.abs(frames[ids.at(-1)].next) === id;
+    seen.set(id, back && ids.some((i) => frames[i].mp < 0) ? ids : null);
+  }
+  return seen.get(id);
+}
+const loopCache = new WeakMap();
+/** How far past us the enemy must be to count as behind, so a pass through it is not cut. */
+const LOOP_PASSED = 30;
+/** Depth gap past which a looping move no longer reaches the enemy: hit depth 16 and its own drift. */
+const LOOP_Z = 40;
 
 export function punish(arena, profile) {
   const t = arena.threats[0];

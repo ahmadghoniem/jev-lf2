@@ -19,7 +19,6 @@ import { runLoop } from '../src/executor/loop.mjs';
 import { heuristicPolicy, jevPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { PRESS_EVERY } from '../src/state/bot.mjs';
-import { optionTrial } from '../src/state/options.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
 import { createClient } from '../src/jev/client.mjs';
@@ -56,9 +55,6 @@ const gitCommit = () => {
 
 const profile = profileFor(name);
 if (!profile) throw new Error(`no profile for ${name}`);
-
-// Trial flags (2026-09-30), recorded in the run meta.
-optionTrial.jumpBack = has('jump-back');
 
 // One harness per game. A batch stopped from outside left its play.mjs
 // running, a second one started beside it, and both drove Henry at once
@@ -136,7 +132,7 @@ const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: ki
                               enemyKit: false, customKit: false, pressEvery: PRESS_EVERY, reachText: 'current',
                               noRangedInReach: true, oneFrameKeys: true, painRush: true, grab: true,
                               stepOut: false, ballTiming: false, angledRun: false,
-                              jumpBack: optionTrial.jumpBack, commit: gitCommit() } });
+                              jumpBack: true, commit: gitCommit() } });
 
 console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
 console.log('ctrl-c releases the keys and closes the run\n');

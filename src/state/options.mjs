@@ -33,7 +33,7 @@ export const firesBall = (move) => (move.spawns ?? []).some((id) => {
 export const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking']);
 
 /**
- * Set by scripts/play.mjs flags. Always on (trialled 2026-09-30): no ranged special while a
+ * Once trial flags, now always on. Since 2026-09-30: no ranged special while a
  * plain melee move on the list already reaches the enemy, for the note "jev needs to not do any
  * specials when in melee range he needs to do melee attacks"
  * (2026-09-29T22-36-37, tick 1457); melee specials and the ordinary attack
@@ -41,15 +41,19 @@ export const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking
  * first 3 trial games all 7 ranged specials begun inside that reach were
  * picked with the enemy 104-204 away or 52-55 off the line, and it came in
  * during the 17-21 ticks the answer took (scratch/close-special-asks.mjs).
- * `jumpBack` (--jump-back): offer
- * `jump_back` with the enemy close, for the note "can we try evading close
- * range melee attacks not projectiles by jumping backwards"
- * (2026-10-01T23-39-33, tick 1).
+ * Since 2026-10-02 (the user: "bake it in"): `jump_back` is offered with the
+ * enemy close, for the note "can we try evading close range melee attacks
+ * not projectiles by jumping backwards" (2026-10-01T23-39-33, tick 1).
  */
-export const optionTrial = { jumpBack: false };
 
 /** Our own states in which no evasion can start. */
 const CANNOT_EVADE = new Set(['staggered', 'blocking', 'broken_guard', 'knocked_down']);
+/**
+ * What the enemy is doing when a run in at it pays: reeling from a hit or
+ * locked (arena.mjs HELPLESS) apart from a weapon throw, which the runs
+ * score as a trade (above, at `runWindow`).
+ */
+const RUN_IN_WINDOW = new Set(['staggered', 'broken_guard', 'caught', 'frozen', 'drinking', 'burning', 'casting']);
 /**
  * Where jump_back is offered: the window scratch/melee-hits-taken.mjs counts
  * close swings in, where 68% of the HP Henry lost over 62 games went.
@@ -138,12 +142,19 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // to that is the trade the loss runs are full of. Committing on top of an
   // incoming swing or a weapon in the air is never a punish.
   const window = vulnerable ? (enemyDoing ?? 'stuck') : null;
-  if (window) {
+  // The rush and the run attack are offered only into a run-in window (the
+  // user, 2026-10-02: "rush attack on its own instead of being inside the pain
+  // hint or daze hint is doing more harm than good"). Difficult runs since
+  // 09-29 by what the enemy was doing as the run began (scratch/rush-in-by-state.mjs):
+  // staggered, we hit first in 55% and were hit first in 7%; recovering 19%
+  // and 44%; throwing 32% and 42%; walking 33% and 35%; winding up 5% and 82%.
+  const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing);
+  if (runWindow) {
     options.rush_attack = enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
-      : helpless
-      ? `The enemy is ${window} and cannot move or block for the moment. Close in and hit it before it recovers.`
-      : `The enemy is ${window} at the end of an attack, so it cannot swing again yet — but it may already have a weapon in the air. Close in and hit it before it recovers.`;
+      : enemyDoing === 'staggered'
+      ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
+      : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`;
   }
 
   // --- what it can do with its hands, and whether anything is in reach
@@ -159,6 +170,8 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     // 14 dash jumps hit (2026-09-28T22-28 to 23-08): 8 never pressed Attack
     // and flew past, 3 were hit out of the air by the enemy's jump attack.
     && m.name !== 'dash_attack'
+    // The run attack only into a run-in window, as the rush above.
+    && (m.name !== 'run_attack' || runWindow)
     // The jump attack is not offered. Its Attack is pressed 7 ticks into the
     // jump and the hitting frames play out near the top of it: across the
     // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
@@ -432,7 +445,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry ?? 190} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (optionTrial.jumpBack && hasTarget && !targetDown && !weaponInbound
+  } else if (hasTarget && !targetDown && !weaponInbound
       && !CANNOT_EVADE.has(myDoing) && nearest <= JUMP_BACK_X && depth <= JUMP_BACK_Z
       && roomBehind >= JUMP_BACK_ROOM) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy

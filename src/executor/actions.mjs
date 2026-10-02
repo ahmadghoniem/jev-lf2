@@ -571,6 +571,8 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
   // never the jump: Rudolf's shuriken hits an airborne body, and in three runs
   // 45 of 65 jump dodges were hit within 25 ticks against 34 of 77 steps.
   if (name === 'land_roll') return stance((a) => ({ hold: [keys[rollSide(a)]], tap: [keys.defend] }));
+  // Out of a special that loops on MP (`endHeldLoop` in reflex.mjs).
+  if (name === 'end_loop') return stance(() => ({ hold: [], tap: [keys.defend] }));
   // The punish reflex: face the enemy, then the ordinary attack.
   if (name === 'punish') {
     return target ? stance((a) => {
@@ -798,7 +800,7 @@ function rollAway(keys) {
   return step;
 }
 /**
- * A jump away from the enemy (--jump-back trial). The direction is read as
+ * A jump away from the enemy. The direction is read as
  * the fighter leaves the ground (frames 210-212, about 6 ticks for every
  * fighter), so it is held until then; once in the air a tap toward the enemy
  * turns to face it for the landing. Committed while in the air, so a new
