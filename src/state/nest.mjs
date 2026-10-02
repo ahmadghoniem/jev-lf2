@@ -18,7 +18,7 @@ export const GROUPS = [
     text: 'Hit the enemy with a close-range attack; which one is chosen separately.',
     which: 'If you attack up close now, which attack?' },
   { name: 'drink', match: (o) => o.startsWith('drink_'),
-    text: 'Drink something lying on the ground; which one is chosen separately.',
+    text: 'Take a drink to the far corner and drink it; which one is chosen separately.',
     which: 'If you drink now, which one?' },
   // Walking and running the same way, and the two defences, overlap: Jev users
   // on X report that overlapping options lower confidence and accuracy (see

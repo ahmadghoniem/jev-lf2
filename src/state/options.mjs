@@ -16,6 +16,7 @@ import { mpRegenPerSecond } from './fields.mjs';
 import { REACH_SLACK } from '../lf2data/frames.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT } from './bot.mjs';
 import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
+import { DRINK_TYPE } from './arena.mjs';
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -62,6 +63,24 @@ const GRAVITY = 1.7;
 /** How a weapon's four swing types read as options. */
 /** Room the roll needs behind the fighter to end out of reach. */
 const ROLL_ROOM = 180;
+
+/** Milk is offered below this share of full health, beer at or below this MP. */
+const DRINK_BELOW = 0.75;
+const BEER_BELOW_MP = 250;
+/** Depth gap past which a bottle is not level with the fighter. */
+const PICKUP_Z = 10;
+/**
+ * What a full bottle gives, from px.js: milk drains 1 a tick from 450 and
+ * every 5 ticks gives 4 HP, held to the dark red part of the bar, which grows
+ * 2; every 6 ticks 5 MP. Beer drains 2 a tick and gives 3 MP a tick. Seen in
+ * play (2026-09-23T19-06-54): milk HP 450 to 494 and MP 38 to 87, beer MP 456
+ * to 500 (scratch/drink-effects.mjs).
+ */
+const DRINKS = {
+  milk: { text: 'Milk gives back health, about 24 a second up to the dark red part of your health bar (which grows about 12 a second), and about 25 MP a second; a full bottle lasts about 15 s.' },
+  beer: { text: 'Beer gives back MP, about 90 a second, and no health; a full bottle lasts about 7 s.' },
+};
+const DRINK_LOCK = 'While drinking you cannot move, block or attack. It goes on until the bottle is empty unless you are hit or press Defend, and what is left stays in the bottle.';
 /**
  * Room a run away needs, and a walk away. Against the edge of the stage both
  * press into it: in one run Henry spent most of his last 250 hp at the right
@@ -74,9 +93,10 @@ const WALK_OUT_ROOM = 40;
  * Every action worth offering this tick.
  *
  * @param profile    its entry from build/_profiles.json
- * @param nearby     things lying on the ground, with distances; none is
- *                   offered now (weapons: offered thousands of times across
- *                   52 runs and never chosen; drinks: see below)
+ * @param nearby     things lying on the ground, with distances; only drinks
+ *                   are offered (weapons: offered thousands of times across
+ *                   52 runs and never chosen)
+ * @param held       the item in the fighter's hands, or null
  * @param nearest    distance to the closest threat, in game units
  * @param targetDown nothing started now can hit the nearest enemy: it is on
  *                   the floor, or in a jump close by (`unhittable` in arena.mjs)
@@ -84,7 +104,7 @@ const WALK_OUT_ROOM = 40;
  * @param roomBehind ground between the fighter and the stage edge behind it
  * @param canDo      whether the executor can actually carry an option out
  */
-export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
+export function buildOptions({ profile, nearby = [], held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
@@ -290,9 +310,36 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     ].filter(Boolean).join(' ');
   }
 
-  // --- a drink lying on the ground: not offered. Answered 5 times in all the
-  // recorded runs; to come back as one option that runs clear of the enemy
-  // first and drinks there (the walk-over version is in git before 2026-09-29).
+  // --- a drink: picked up, carried to the corner furthest from the enemy and
+  // drunk there (the user, 2026-10-02). The walk-over-and-drink version was
+  // answered 5 times in all the recorded runs and dropped on 2026-09-29.
+  // A bottle on the ground is offered when there is something to win back;
+  // one already in hand always, since a plain Attack drinks it anyway.
+  const drinkable = (what) => (what === 'beer' ? mp <= BEER_BELOW_MP
+    : hpMax ? hp / hpMax < DRINK_BELOW : false);
+  if (held?.type === DRINK_TYPE && DRINKS[plainName(held.name)]) {
+    const what = plainName(held.name);
+    options[`drink_${slug(what)}`] = [
+      `You are holding ${what}. Run with it to the corner of the stage furthest from the enemy and drink it there.`,
+      DRINKS[what].text,
+      DRINK_LOCK,
+      'While you hold it, a plain Attack drinks it where you stand and an Attack with a direction held throws it.',
+    ].join(' ');
+  } else {
+    for (const item of nearby) {
+      const what = plainName(item.name);
+      if (item.type !== DRINK_TYPE || !DRINKS[what] || !drinkable(what)) continue;
+      const name = `drink_${slug(what)}`;
+      if (options[name]) continue;
+      options[name] = [
+        `Pick up the ${what} about ${Math.round(item.distance / 10) * 10} away, run with it to the corner of the stage furthest from the enemy and drink it there.`,
+        (item.zGap ?? 0) > PICKUP_Z ? 'It is not level with you, so you step to its depth to pick it up.' : '',
+        item.contested ? 'The enemy is nearer to it than you are.' : '',
+        DRINKS[what].text,
+        DRINK_LOCK,
+      ].filter(Boolean).join(' ');
+    }
+  }
 
   // --- the things that are always available
   // Movement is a gear as well as a direction. The game reads a run only from a

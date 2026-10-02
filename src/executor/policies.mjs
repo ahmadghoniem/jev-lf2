@@ -32,6 +32,7 @@ export function offer(arena, profile) {
     canDo: (name) => planAction(name, { arena, profile }) !== null,
     // Something in flight is not a pickup.
     nearby: arena.items.filter((i) => !i.inFlight).slice(0, 3).map((i) => ({ ...i, distance: i.range })),
+    held: arena.held,
     nearest: arena.nearest,
     mp: arena.me.mp,
     hp: arena.me.hp,

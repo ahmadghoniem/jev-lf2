@@ -716,17 +716,13 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     });
   }
 
-  // go and drink something: walk to it, then press attack on top of it
+  // A drink: picked up, carried to the far corner, drunk there (`drinkStance`).
   if (name.startsWith('drink_')) {
-    const pick = (a) => a.items.find((i) => i.type === DRINK_TYPE
-      && `drink_${slug(plainName(i.name))}` === name) ?? null;
-    if (!pick(arena)) return null;
-    return stance((a) => {
-      const item = pick(a);
-      if (!item) return { hold: [] };
-      if (item.range <= PICKUP_RANGE) return { hold: [], tap: [keys.attack] };
-      return { hold: toward(a, keys, item) };
-    });
+    const mine = (i) => i?.type === DRINK_TYPE && `drink_${slug(plainName(i.name))}` === name;
+    const held = (a) => mine(a.held);
+    const lying = (a) => a.items.find((i) => !i.inFlight && mine(i)) ?? null;
+    if (!held(arena) && !lying(arena)) return null;
+    return stance(drinkStance(keys, { held, lying }), { runs: true });
   }
 
   return null; // anything unrecognised is not executable
@@ -896,6 +892,70 @@ function runStance(keys, { toward, stopGap }) {
     return { hold: [] };
   };
 }
+/**
+ * A drink, one tick at a time: walk to the bottle and press Attack on it,
+ * then run away from the enemy to the stage edge, steering toward the depth
+ * edge further from it, stop, and press Attack with no direction held. px.js
+ * starts the drink (frame 55) from a plain Attack with a type-6 item in hand;
+ * with a direction held it is the throw (frame 45). The drink goes on by
+ * itself until the bottle is empty, a hit or Defend.
+ */
+function drinkStance(keys, { held, lying }) {
+  let phase = 'go';
+  let dir = null;
+  let ticks = 0;
+  return (a) => {
+    const now = doing(a.me);
+    ticks++;
+    if (now === 'drinking') return { hold: [] };
+    if (!held(a)) {
+      const item = lying(a);
+      phase = 'go';
+      if (!item) return { hold: [] };
+      if (item.range <= PICKUP_RANGE) return { hold: [], tap: [keys.attack] };
+      return { hold: toward(a, keys, item) };
+    }
+    const t = enemy(a);
+    const away = t ? opposite(dirTo(a.me, t)) : null;
+    const { top = null, bottom = null } = a.stageDepth ?? {};
+    const zFar = t && top != null && bottom != null
+      ? (Math.abs(top - t.z) >= Math.abs(bottom - t.z) ? top : bottom) : a.me.z;
+    const depth = depthTo(a, keys, zFar);
+    const edge = !t || roomTo(a, away) < CORNER_ROOM;
+    const cornered = edge && Math.abs(onStage(a, zFar) - a.me.z) <= CORNER_Z;
+    if (phase === 'go') {
+      if (!edge && now !== 'running' && ACTIONABLE.has(now) && roomTo(a, away) >= RUN_START_ROOM) {
+        phase = 'tap'; dir = away; ticks = 0;
+      } else phase = 'walk';
+    }
+    if (phase === 'tap') {
+      const tap = tapStep(ticks, keys[dir]);
+      if (tap) return tap;
+      phase = 'run'; ticks = 0;
+    }
+    if (phase === 'run') {
+      const there = roomTo(a, dir) < RUN_EDGE || dir !== away;
+      const never = now !== 'running' && ticks > RUN_START_TICKS;
+      if (!there && !never) return { hold: [keys[dir], ...depth] };
+      phase = 'stop'; ticks = 0;
+    }
+    if (phase === 'stop') {
+      // Pressed on every other read, since held on it would walk back.
+      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
+      phase = 'walk';
+    }
+    if (!cornered) return { hold: [...(edge ? [] : [keys[away]]), ...depth] };
+    if (!STILL.has(now)) return { hold: [] };
+    return { hold: [], tap: [keys.attack] };
+  };
+}
+/** Ground to the stage edge at which a drink is started. */
+const CORNER_ROOM = 40;
+/** Depth from the stage's depth edge within which the drink is started. */
+const CORNER_Z = 10;
+/** A drink is started from standing: a walk still showing could read the Attack as the throw. */
+const STILL = new Set(['neutral']);
+
 /**
  * A run attack, or a dash attack (a jump from the run, then Attack), one tick
  * at a time.
