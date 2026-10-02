@@ -24,7 +24,9 @@ Check field names against a current `ticks.jsonl` line before relying on them.
 ## Tick fields
 
 - Filter `r.me` (ticks before the match have none). `r.me` has frame, doing,
-  hp, mp, x, z, facing, holding, guard. It has no `waiting`; enemies do.
+  hp, mp, x, z, facing, holding, guard, and from 0f5815c keyHistory (the
+  game's last five presses, px.js P3: 9 Defend, 0 Jump, 5 Attack). It has no
+  `waiting`; enemies do.
 - `threats[]`: slot, name, frame, doing, hp, dx, dz, facing, waiting,
   onScreen, vulnerable. dx and dz are enemy minus me. Match HP drops by `slot`
   across ticks, not by array index: the order changes.
