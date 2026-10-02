@@ -134,6 +134,8 @@ export function diesShort(item) {
 export const LANE_CLEAR = 20;
 /** Depth a standard fighter walks in a tick (walking_speedz 2.5 for Henry and Rudolf). */
 const WALK_Z = 2.5;
+/** Ticks of slack over the step's own length before a lane dodge starts. */
+const DODGE_MARGIN = 4;
 
 /**
  * A weapon's line minus ours when it arrives, if we stand still. A thrown
@@ -337,6 +339,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     const mine = doing(arena.me);
     const canMove = ['neutral', 'walking', 'running'].includes(mine);
+    let laneWait = false;
     // A ball that steers follows us off any line we step to, so stepping only
     // costs the time a block needs; it is blocked below instead.
     if (lane && canMove && !lane.homes) {
@@ -360,7 +363,15 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // What the block would add is read from the object itself: an ice ball's
       // 16, a chaser's 60, or past what any guard stops.
       const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id) > GUARD_BREAK + Math.floor(lane.eta);
-      if ((lane.eta >= need || worn) && room(dir, z) >= clearBy(dir)) {
+      // Started only when the step is about due: the user, 2026-10-02, agreed
+      // to no far dodges. A dodge begun 60-120 ticks out was followed by a
+      // second evasion 74% of the time against throws and 95% against balls,
+      // against 40% and 33% for those begun within 15 (difficult runs since
+      // 09-28, scratch/dodge-eta-outcome.mjs): the shot is re-aimed or the
+      // thrower moves. Until then the policy's answer goes on, and the
+      // weapon's block below waits as well.
+      if (!evade && !worn && lane.eta > need + DODGE_MARGIN) laneWait = true;
+      else if ((lane.eta >= need || worn) && room(dir, z) >= clearBy(dir)) {
         if (evade?.dir === dir) {
           evade.still = Math.abs(z - evade.z) < 0.5 ? evade.still + 1 : 0;
           evade.z = z;
@@ -379,7 +390,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // was the answer, and short of that the policy's own, a special that meets
     // it or a roll, are the rest.
     const thrown = inboundWeapon(arena);
-    if (thrown && !unblockable(thrown.id)) {
+    if (thrown && !laneWait && !unblockable(thrown.id)) {
       // Held where Defend does nothing, the key only kept the Attack repeats
       // of an energy-ball chain from being pressed (`defendWorks`).
       if (!defendWorks(arena.me)) return null;

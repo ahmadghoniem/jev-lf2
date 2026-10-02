@@ -113,7 +113,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
-                               roomBehind = Infinity, allies = 0, pain = null,
+                               roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
@@ -257,6 +257,9 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
       hasTarget && firesBall(move) && FREE_TO_BLOCK.has(enemyDoing)
         ? 'The enemy is free to act, and a computer enemy blocks every energy ball that comes near it while it is free; this lands when it is busy attacking, hurt, in the air or getting up.'
         : '',
+      // Keyed on what the enemy is doing (`swingReflects` in policies.mjs);
+      // the user, 2026-10-02.
+      swingReflects && firesBall(move) ? 'The enemy is swinging toward you: a shot that meets its attack is knocked back at you.' : '',
       behind ? 'You will turn to face the enemy first.' : '',
       move.mp > 0 ? 'The MP is spent even on a miss.' : '',
     ].filter(Boolean).join(' ');

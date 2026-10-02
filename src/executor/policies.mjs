@@ -13,7 +13,7 @@ import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction } from './actions.mjs';
 import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand } from './reflex.mjs';
-import { standoffOf } from '../state/bot.mjs';
+import { standoffOf, meleeReach } from '../state/bot.mjs';
 
 /** Below this much MP, spending it is flagged as a last resort. */
 const MP_LOW = 100;
@@ -57,9 +57,28 @@ export function offer(arena, profile) {
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
     keepOut: !!near && canShoot(profile, arena.me.mp) && !upperHand(near),
+    swingReflects: swingReflects(near),
   });
   return executableOptions(options, { arena, profile });
 }
+
+/**
+ * Whether an energy ball fired now would meet the enemy's swing: it is
+ * attacking or winding up, faces us, on our line and within its own reach
+ * plus what a ball flies before the swing ends. px.js sends a flying ball
+ * (state 3000) back at its thrower when a fighter's attack hits it: Freeze's
+ * ice ball met Dennis's whirlwind kick and froze Freeze, 77 to 32 HP
+ * (2026-10-02T19-23-04, tick 1718).
+ */
+function swingReflects(t) {
+  if (!t || (t.doing !== 'attacking' && t.doing !== 'winding_up_attack')) return false;
+  const facesUs = (t.dx < 0) === (t.facing === 'right');
+  const reach = meleeReach(profileFor(t.name)) ?? 0;
+  return facesUs && t.zGap <= REFLECT_Z && t.gap <= reach + REFLECT_SLACK;
+}
+/** Ground a ball covers in the ticks a swing stays live, and the depth a hit lands within (with margin). */
+const REFLECT_SLACK = 100;
+const REFLECT_Z = 20;
 
 /**
  * Phase 0's stand-in: close, hit when in range, drink when badly hurt, back off
