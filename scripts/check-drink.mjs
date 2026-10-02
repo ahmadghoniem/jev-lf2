@@ -15,7 +15,7 @@ const profile = profileFor('davis');
 const DAVIS = 1;
 console.log('frame 55 of id 1:', framesFor(DAVIS)[55]?.name, '(expect weapon_drink)');
 
-const milk = { name: 'weapon6', type: 6, x: 260, z: 420 };
+const milk = { name: 'weapon6', type: 6, x: 290, z: 430 };
 const beer = { name: 'weapon8', type: 6, x: 340, z: 400 };
 const offered = (over) => Object.keys(buildOptions({ profile, nearest: 200, mp: 500, hp: 500, hpMax: 500,
   hasTarget: true, nearby: [milk, beer].map((i) => ({ ...i, distance: 60, zGap: 0 })), ...over }))

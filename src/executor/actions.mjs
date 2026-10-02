@@ -24,6 +24,12 @@ import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X }
 
 /** Standing on top of an item is what picks it up; the hit box is generous. */
 const PICKUP_RANGE = 40;
+/**
+ * Depth gap within which Attack picks an item up. Inside PICKUP_RANGE but 30
+ * off in depth, a drink pickup punched the air five times facing away
+ * (2026-10-02T21-12-17, ticks 3117-3152).
+ */
+const PICKUP_Z = 10;
 
 /**
  * The `hit_*` field names in the data files are the key sequence written down.
@@ -705,7 +711,10 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     let side = null;
     return stance((a) => {
       const t = enemy(a);
-      if (!t) return { hold: [] };
+      // An answer can arrive after the enemy has fallen: the rush pressed on
+      // a downed enemy in three games of 2026-10-02 (21-03-15 t408,
+      // 21-06-33 t1926, 21-24-10 t2178).
+      if (!t || unhittable(t)) return { hold: [] };
       side = aimSide(side, a, t);
       if (t.gap <= reach + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
         // A plain Attack over an item picks it up: a rush pressed over a
@@ -925,7 +934,7 @@ function drinkStance(keys, { held, lying }) {
       const item = near;
       phase = 'go';
       if (!item) return { hold: [] };
-      if (item.range <= PICKUP_RANGE) return { hold: [], tap: [keys.attack] };
+      if (item.range <= PICKUP_RANGE && Math.abs(item.z - a.me.z) <= PICKUP_Z) return { hold: [], tap: [keys.attack] };
       return { hold: toward(a, keys, item) };
     }
     const t = enemy(a);
