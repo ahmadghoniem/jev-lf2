@@ -313,18 +313,20 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // --- a drink: picked up, carried to the corner furthest from the enemy and
   // drunk there (the user, 2026-10-02). The walk-over-and-drink version was
   // answered 5 times in all the recorded runs and dropped on 2026-09-29.
-  // A bottle on the ground is offered when there is something to win back;
-  // one already in hand always, since a plain Attack drinks it anyway.
+  // A bottle is offered, on the ground or in hand, when there is something
+  // to win back (the user, 2026-10-02: not always when in hand).
   const drinkable = (what) => (what === 'beer' ? mp <= BEER_BELOW_MP
     : hpMax ? hp / hpMax < DRINK_BELOW : false);
   if (held?.type === DRINK_TYPE && DRINKS[plainName(held.name)]) {
     const what = plainName(held.name);
-    options[`drink_${slug(what)}`] = [
-      `You are holding ${what}. Run with it to the corner of the stage opposite the enemy and drink it there.`,
-      DRINKS[what].text,
-      DRINK_LOCK,
-      'While you hold it, a plain Attack drinks it where you stand and an Attack with a direction held throws it.',
-    ].join(' ');
+    if (drinkable(what)) {
+      options[`drink_${slug(what)}`] = [
+        `You are holding ${what}. Run with it to the corner of the stage opposite the enemy and drink it there.`,
+        DRINKS[what].text,
+        DRINK_LOCK,
+        'While you hold it, a plain Attack drinks it where you stand and an Attack with a direction held throws it.',
+      ].join(' ');
+    }
   } else {
     for (const item of nearby) {
       const what = plainName(item.name);

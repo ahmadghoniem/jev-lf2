@@ -907,12 +907,20 @@ function drinkStance(keys, { held, lying }) {
   let phase = 'go';
   let dir = null;
   let ticks = 0;
+  let picked = false;
   return (a) => {
     const now = doing(a.me);
     ticks++;
     if (now === 'drinking') return { hold: [] };
-    if (!held(a)) {
-      const item = lying(a);
+    // The arena reads a weapon as held only once it has moved with us, so a
+    // bottle just picked up still reads as lying at our feet, and Attack on
+    // it drank it on the spot (2026-10-02T19-17-58, tick 674). Seen picked
+    // up, it counts as in hand while it stays that close.
+    if (now === 'picking_up') picked = true;
+    const near = lying(a);
+    if (picked && !(near && near.range <= IN_HAND_RANGE) && !held(a)) picked = false;
+    if (!held(a) && !picked) {
+      const item = near;
       phase = 'go';
       if (!item) return { hold: [] };
       if (item.range <= PICKUP_RANGE) return { hold: [], tap: [keys.attack] };
@@ -926,6 +934,8 @@ function drinkStance(keys, { held, lying }) {
     const depth = depthTo(a, keys, zFar);
     const edge = !t || roomTo(a, away) < CORNER_ROOM;
     const cornered = edge && Math.abs(onStage(a, zFar) - a.me.z) <= CORNER_Z;
+    // Still bending to pick it up: wait, or the run is given up for a walk.
+    if (phase === 'go' && !ACTIONABLE.has(now)) return { hold: [] };
     if (phase === 'go') {
       if (!edge && now !== 'running' && ACTIONABLE.has(now) && roomTo(a, away) >= RUN_START_ROOM) {
         phase = 'tap'; dir = away; ticks = 0;
@@ -954,6 +964,8 @@ function drinkStance(keys, { held, lying }) {
 }
 /** Ground to the stage edge at which a drink is started. */
 const CORNER_ROOM = 40;
+/** A bottle picked up sits this close to us (dx -8, dz 1 in play) until the arena reads it as held. */
+const IN_HAND_RANGE = 20;
 /** Depth from the stage's depth edge within which the drink is started. */
 const CORNER_Z = 10;
 /** A drink is started from standing: a walk still showing could read the Attack as the throw. */
