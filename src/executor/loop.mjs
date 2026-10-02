@@ -260,6 +260,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (rushing && (!reflex || PUNISHES.has(reflex.action))) {
       reflex = { action: 'pain_rush', reason: 'running in on an enemy that cannot act' };
     }
+    // The keep-away jump holds its direction through the take-off and turns in
+    // the air, so it is kept until it lands.
+    const jumping = source === 'reflex' && action === 'jump_back' && planned?.busy?.();
+    if (jumping) reflex = { action: 'jump_back', owns: true, reason: 'jumping back out of reach' };
+    // It does not cut a special being keyed in.
+    if (reflex?.action === 'jump_back' && !jumping && source === policy.name
+        && (planned?.busy?.() || planned?.committed?.())) reflex = null;
     // A roll owns the keys until it is done, since the block would cut it
     // short — except against a weapon about to land during the run-up, where
     // Defend is what starts the tumble anyway (running + Defend is the roll).
@@ -295,7 +302,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;     // the reflex hands back through `standing`
       held = null;
       // A reflex tick is a new order, re-planned, except a rush under way.
-      if (!(rushing && reflex.action === 'pain_rush')) plannedFor = null;
+      if (!(rushing && reflex.action === 'pain_rush') && !jumping) plannedFor = null;
       action = reflex.action; source = 'reflex'; stance = null;
     }
 

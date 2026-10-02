@@ -12,7 +12,7 @@ import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction } from './actions.mjs';
-import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK } from './reflex.mjs';
+import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand } from './reflex.mjs';
 import { standoffOf } from '../state/bot.mjs';
 
 /** Below this much MP, spending it is flagged as a last resort. */
@@ -55,6 +55,7 @@ export function offer(arena, profile) {
     guardWorn: guardWorn(arena),
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
+    keepOut: !!near && canShoot(profile, arena.me.mp) && !upperHand(near),
   });
   return executableOptions(options, { arena, profile });
 }

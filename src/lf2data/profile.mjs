@@ -204,6 +204,14 @@ export function buildProfile(name, frames, objects) {
       const hidden = o.hiddenAt(s.action);
       if (hidden > 0) Object.assign(info, { damage: hidden, range: null, falloff: null });
     }
+    if (!(info.damage > 0) && o?.laidAt) {
+      const laid = o.laidAt(s.action);
+      if (laid) {
+        const range = Math.round((s.ahead ?? 0) + laid.reach + BODY_HALF);
+        Object.assign(info, { damage: laid.damage, fall: laid.fall, bdefend: laid.bdefend,
+                              range, falloff: [{ to: range, injury: laid.damage }] });
+      }
+    }
     const measured = MEASURED_RANGE[o?.name];
     if (measured && !info.falloff && info.damage > 0) {
       info.range = measured;
@@ -245,6 +253,7 @@ export function buildProfile(name, frames, objects) {
       let damage = m.injury ?? (projectiles.length ? Math.max(...projectiles.map((p) => p.damage ?? 0)) : null);
       let followUp = null;
       let effect = null;
+      let weaponId = null;
       const chain = chainFrom(frames, target);
       if ((damage === null || damage === 0) && projectiles.length === 0) {
         if (category !== 'special') continue;
@@ -264,6 +273,10 @@ export function buildProfile(name, frames, objects) {
           // Every special is kept: one the data shows no hit for is offered by
           // what it does instead (heal, teleport, clone...).
           effect = effectOf(chain, chain.flatMap((f) => f.opoint ?? []).map((o) => objects.get(o.oid)));
+          // Which weapon it makes, so the option can say what its swings do.
+          if (effect === 'weapon') {
+            weaponId = chain.flatMap((f) => f.opoint ?? []).find((o) => objects.get(o.oid)?.type === 1)?.oid ?? null;
+          }
         }
       }
       if (effect === 'grab') {
@@ -279,6 +292,7 @@ export function buildProfile(name, frames, objects) {
         needsWeapon: basic?.needsWeapon ?? false,
         kind: effect ? 'utility' : projectiles.length > 0 ? 'ranged' : 'melee',
         effect,
+        ...(weaponId != null ? { weaponId } : {}),
         followUp,
         mp: m.mp,
         hpCost: m.hpCost,
@@ -486,6 +500,36 @@ function hiddenHit(frames, action, objectDamage) {
 }
 
 /**
+ * A spawn that hurts nothing itself but walks ahead laying hurting copies of
+ * its own object: Freeze's icicle (object 212, frame 100) moves 70 and lays
+ * columns from frames 50 and 60 that hit for 60. The move read as doing
+ * nothing and Jev never picked it (note, 2026-10-02T18-07-34 tick 1734).
+ * Returns the columns' hit and how far ahead of the spawn point the furthest
+ * one reaches, or null.
+ */
+function laidHit(frames, action, self) {
+  let travelled = 0;
+  let best = null;
+  const seen = new Set();
+  for (let id = action, step = 0; step < 20 && frames.has(id) && !seen.has(id); step++) {
+    seen.add(id);
+    const f = frames.get(id);
+    for (const o of f.opoint ?? []) {
+      if (o.oid !== self || !frames.has(o.action ?? 0) || o.action === action) continue;
+      const hit = fromAction(frames, o.action ?? 0);
+      if (!(hit.damage > 0)) continue;
+      const front = Math.max(0, ...chainFrom(frames, o.action ?? 0).map((c) => reachOfFrame(c)));
+      const reach = travelled + (o.x ?? 0) - centreOf(f) + front;
+      if (!best || reach > best.reach) best = { damage: hit.damage, fall: hit.fall, bdefend: hit.bdefend, reach };
+    }
+    travelled += Math.abs(f.dvx ?? 0) * (f.wait ?? 0);
+    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    id = f.next;
+  }
+  return best;
+}
+
+/**
  * What a special does when it deals no damage the data can measure, read from
  * its own frames and what it spawns (px.js states: 1700 heals the caster, 400
  * and 401 teleport to an enemy and to an ally, 500/501 transform; itr kind 3
@@ -655,6 +699,8 @@ export function buildObjectIndex(parsedById) {
       at: (action) => (frames.has(action) ? fromAction(frames, action) : null),
       /** Not serialized: a hit started from this frame that `at` cannot see. */
       hiddenAt: (action) => hiddenHit(frames, action, damage),
+      /** Not serialized: the hit of what a spawn from this frame lays as it goes. */
+      laidAt: (action) => laidHit(frames, action, id),
       /** Not serialized: whether a spawn from this frame chases its target. */
       chasesAt: (action) => chases(frames, action),
     });

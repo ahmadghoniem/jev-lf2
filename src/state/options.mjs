@@ -15,7 +15,7 @@ import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { REACH_SLACK } from '../lf2data/frames.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT } from './bot.mjs';
-import { framesFor, headerFor } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -90,7 +90,7 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null,
-                               depth = 0, zClosing = 0, xClosing = 0, myDoing = null,
+                               depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -117,8 +117,14 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   // but a recovering one may have released a weapon a moment ago, and rushing in
   // to that is the trade the loss runs are full of. Committing on top of an
   // incoming swing or a weapon in the air is never a punish.
+  // `keepOut`: a fighter that can shoot, against an enemy that is not reeling,
+  // dizzy, falling or helpless, is not offered anything that closes into its
+  // reach (the user's note, 2026-10-02T18-01-00 tick 1534: "closing up into
+  // the enemy should be when dazed or dance of pain"; Dennis ran in at a
+  // standing Deep from 177 and lost 87 hp without attacking). The keepAway
+  // reflex jumps back out of the reach in the same states.
   const window = vulnerable ? (enemyDoing ?? 'stuck') : null;
-  if (window) {
+  if (window && !keepOut) {
     options.rush_attack = enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : helpless
@@ -232,6 +238,7 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
+    if (keepOut && hasTarget && !plainHere && nearest > move.reach + REACH_SLACK) continue;
     options[meleeName(move)] = [
       `${describeMelee(move)}.`,
       move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
@@ -271,6 +278,7 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     const name = `special_${label(move)}`;
     if (!needs || !canDo(name)) continue;
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
+    if (keepOut && move.effect === 'grab' && nearest > (move.reach ?? 0) + REACH_SLACK) continue;
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move) ?? UTILITY_TEXT.unknown(move),
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
@@ -290,10 +298,15 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   // fast, but commits to the direction, where walking can be revised every tick.
   // Offered once the distance is long enough that walking would be slow, and
   // out to a run when there is ground to cover to break off.
-  if (hasTarget && nearest > RUN_IN_MIN_X) {
+  if (hasTarget && nearest > RUN_IN_MIN_X && !keepOut) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
   }
-  if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM) {
+  // Against an enemy knocked down the way out is a jump back, not a run: the
+  // user found it the better-looking and more efficient move (2026-10-02), and
+  // it lands facing the enemy as it gets up. Below, with the other jump back.
+  const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
+    && nearest <= RUN_OUT_MAX_X && roomBehind >= JUMP_BACK_ROOM;
+  if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM && !downJump) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   }
 
@@ -354,12 +367,17 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   }
   // A jump back against a swing up close. Not against a weapon in the air:
   // a shot or star hits an airborne body as well as a standing one.
-  if (optionTrial.jumpBack && hasTarget && !targetDown && !weaponInbound
+  const header = headerFor(profile.name);
+  const carry = header?.jump_distance && header?.jump_height
+    ? Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10 : null;
+  if (downJump) {
+    options.jump_back = [
+      `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry ?? 190} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
+      'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
+    ].join(' ');
+  } else if (optionTrial.jumpBack && hasTarget && !targetDown && !weaponInbound
       && !CANNOT_EVADE.has(myDoing) && nearest <= JUMP_BACK_X && depth <= JUMP_BACK_Z
       && roomBehind >= JUMP_BACK_ROOM) {
-    const header = headerFor(profile.name);
-    const carry = header?.jump_distance && header?.jump_height
-      ? Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10 : null;
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
@@ -591,7 +609,18 @@ const UTILITY_TEXT = {
   lift: () => 'Lift the enemies in front of you into the air and hold them there while it plays: it does almost no damage itself, but they cannot act until it ends.',
   grab: () => 'Grab an enemy within reach and throw it.',
   clone: () => 'Create copies of yourself that fight on your side.',
-  weapon: () => 'Make a weapon in your hands to fight with.',
+  // What its swings do, from the weapon's own table: Freeze's ice sword was
+  // offered as a bare "weapon" and never picked (note, 2026-10-02T18-07-34
+  // tick 1734). Effect 3 is the game's freezing hit.
+  weapon: (move) => {
+    const hit = weapons[move.weaponId]?.attacks;
+    if (!hit?.normal) return 'Make a weapon in your hands to fight with.';
+    const run = hit.run?.injury;
+    return [`Make a weapon in your hands to fight with: Attack swings it for ${hit.normal.injury}`,
+      run && run !== hit.normal.injury ? ` (${run} on the run)` : '',
+      hit.normal.effect === 3 ? ', and each hit freezes the enemy solid for a moment' : '',
+      '. It stays in your hands until it breaks or you drop it.'].join('');
+  },
   unknown: (move) => `The game calls this move "${move.name}"; the game data does not show what it does.`,
 };
 

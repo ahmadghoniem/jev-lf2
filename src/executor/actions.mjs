@@ -19,8 +19,8 @@ import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, headerFor } from '../lf2data/tables.mjs';
 import { label, plainName, slug } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY } from '../state/bot.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING } from './reflex.mjs';
+import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /** Standing on top of an item is what picks it up; the hit box is generous. */
 const PICKUP_RANGE = 40;
@@ -559,7 +559,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     // ticks in 20 games (note, 2026-10-02T14-14-16 tick 1223).
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
-  if (name === 'jump_back') return target ? stance(jumpBack(keys)) : null;
+  if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true }) : null;
 
   // The game only reads a run from a double-tap, and a run goes on after the
   // key is let go, so it is a stance that also stops it (see `runStance`).
@@ -811,17 +811,29 @@ function rollAway(keys) {
  * fighter), so it is held until then; once in the air a tap toward the enemy
  * turns to face it for the landing. Committed while in the air, so a new
  * answer does not drop the turn.
+ *
+ * It waits while a key toward the enemy is still down (a turn tap lasts about
+ * 3 ticks), and its away key may be pressed inside the double-tap window: with
+ * the away key held back and the turn tap still down, Henry jumped into Davis
+ * and lost 56 hp (2026-10-02T17-58-16, tick 1205).
  */
 function jumpBack(keys) {
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
-  const run = (a) => {
+  const run = (a, { down = [] } = {}) => {
     const t = enemy(a);
     ticks++;
     if (phase === 'ready') {
-      if (!t || !CAN_START.has(doing(a.me))) return { hold: [] };
+      if (!t || !CAN_START.has(doing(a.me))
+          || !STANDING.has(framesFor(a.me.id)?.[a.me.frame]?.state ?? 0)) return { hold: [] };
+      // An answer asked for up close can arrive after the keep-away reflex
+      // already jumped: Freeze jumped from 43 to 247, then again to 372 on
+      // Jev's answer (2026-10-02T18-07-34, ticks 771-823; note "jumping back
+      // twice is redundant"). Out of reach already, there is nothing to jump from.
+      if (t.gap > RUN_OUT_MAX_X) { phase = 'done'; return { hold: [] }; }
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
+      if (down.includes(keys[opposite(dir)])) return { hold: [] };
       phase = 'takeoff'; ticks = 0;
       return { hold: [keys[dir]], tap: [keys.jump] };
     }

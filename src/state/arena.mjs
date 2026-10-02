@@ -167,12 +167,18 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // ticks 980-987).
     const zs = [...(zSpeeds.get(item.slot) ?? []), now.z - was.z].slice(-3);
     zSpeeds.set(item.slot, zs);
+    // A pause only keeps a weapon coming if it was coming before it paused. A
+    // Deep ball that flew past Dennis and ended 15 behind him read the same
+    // range twice and turned closing again; the block turned him around to
+    // face it (2026-10-02T18-01-00, tick 1281).
+    const lastMove = recent.slice(0, -1).reverse().find((v) => v !== 0) ?? 0;
     return { inFlight: (fresh || sticky.get(item.slot) > 0) && !carried,
              // Closing across two reads, and inclusive: a weapon pausing
              // mid-flight (its range read the same twice in a row) is still
              // coming, and a strict `<` dropped the flag on exactly those
              // reads — which is what released the dodge a tick early.
-             closing: now.range <= was.range || now.range <= (was2?.range ?? now.range),
+             closing: now.range < was.range || (now.range === was.range && lastMove >= 0)
+               || now.range <= (was2?.range ?? now.range),
              // Units closed per read, which is what turns distance into time.
              speed: was.range - now.range,
              pace: Math.max(...recent),
@@ -308,7 +314,8 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const allies = others.filter((f) => f.team === me.team).map(geo);
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
-    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z }))
+    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z,
+                      group: e.group }))
     // Every fighter is handed in, because the carried test needs the holder:
     // the same read that says "this weapon moved" has to be able to say "but it
     // moved with the fighter standing next to it".
@@ -316,8 +323,12 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
       ? motionTracker(i, [me, ...others])
       : { inFlight: false, closing: false, carried: false }) }))
     // In the air, loose and coming our way at a thrown weapon's speed: the one
-    // test every consumer means by "a thrown weapon".
-    .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing
+    // test every consumer means by "a thrown weapon". Not our own side's: Henry
+    // overtaking his own arrow (an item, type 1) on a run read it as closing,
+    // and 89 lane dodges and 9 blocks since 09-20 were against it
+    // (scratch/own-item-dodges.mjs); one stepped him off a dazed Davis's line
+    // (2026-10-02T17-58-16, tick 1179).
+    .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && i.group !== me.team
       && (i.pace ?? 0) >= MIN_THROWN_SPEED }));
 
   const inHand = items.filter((i) => i.gap <= HELD_DX && i.zGap <= HELD_DZ);

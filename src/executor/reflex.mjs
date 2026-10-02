@@ -8,10 +8,10 @@
  * could be the reflexes' doing and get credited to Jev.
  */
 
-import { framesFor, headerFor } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, profileFor } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
-import { BOT } from '../state/bot.mjs';
+import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
 
 /**
@@ -426,7 +426,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     blocked = 0;
     if (rest > 0) rest--;
-    return grabDizzy(arena, opts.profile) ?? painRush(arena, opts.profile) ?? punish(arena, opts.profile);
+    return grabDizzy(arena, opts.profile) ?? painRush(arena, opts.profile) ?? punish(arena, opts.profile)
+      ?? keepAway(arena, opts.profile);
   };
 }
 
@@ -560,6 +561,56 @@ export function itemUnderHand(arena) {
  */
 const STUNNED = new Set([11, 16]);
 const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
+
+/**
+ * Out of the enemy's melee reach unless we have the upper hand (the user,
+ * 2026-10-02: "i don't want to be in melee range with the enemy unless i have
+ * the upper hand i.e he is in a pain or dazed state otherwise we jump back").
+ * Far approaches were hit first more often than they hit, in every matchup
+ * with games recorded: Dennis v Deep 30% against 19%, Henry v Rudolf 31%
+ * against 21%, Davis v Firen 32% against 12% (scratch/far-approach.mjs).
+ * The upper hand is an enemy reeling, dizzy, falling or helpless (broken guard,
+ * caught, frozen, drinking, burning, throwing, casting); a knocked-down enemy
+ * is not, since it cannot be hit and gets up with a moment of no hurt box.
+ * Only for a fighter that can hit from range now (a ranged plain attack, or
+ * MP for its cheapest ranged move): one with nothing to fire from out there
+ * would have no way to attack at all.
+ * Only from standing or walking (frame states 0 and 1): started on the last
+ * frame of a roll, which reads as neutral, the jump never left the floor and
+ * Dennis was hit (2026-10-02T18-01-00, tick 493). Not into a swing already
+ * coming, which the block answers: the jump takes about 3 ticks to leave the
+ * floor, and 2 of 2 started on a wind-up were hit before it did (ticks 48, 997).
+ */
+export function keepAway(arena, profile) {
+  const t = arena.threats[0];
+  if (!t || !profile) return null;
+  if (!canShoot(profile, arena.me.mp)) return null;
+  if (upperHand(t)) return null;
+  if (!STANDING.has(framesFor(arena.me.id)?.[arena.me.frame]?.state ?? 0)) return null;
+  if (t.doing === 'winding_up_attack' || t.doing === 'attacking') return null;
+  if (laneDanger(arena)) return null;
+  const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
+  if (t.gap > reach || t.zGap > KEEP_AWAY_Z) return null;
+  const room = t.x >= arena.me.x ? arena.me.x : (arena.stageWidth ?? Infinity) - arena.me.x;
+  if (room < KEEP_AWAY_ROOM) return null;
+  return { action: 'jump_back', owns: true,
+           reason: `${t.name ?? 'the enemy'} ${Math.round(t.gap)} away, inside its reach ${reach}, and ${t.doing} — jump back out of it` };
+}
+const FALLING = new Set([12]);
+/** Frame states standing and walking. */
+export const STANDING = new Set([0, 1]);
+/** Whether the fighter can hit from range now: a ranged plain attack, or MP for its cheapest ranged move. */
+export const canShoot = (profile, mp) => profile?.basicAttack?.kind === 'ranged'
+  || (profile?.cheapestRangedMp != null && (mp ?? 0) >= profile.cheapestRangedMp);
+/** Reeling, dizzy, falling or helpless: the states in which going in close is ours. */
+export const upperHand = (t) => !!t && (stunned(t) || !!t.helpless
+  || FALLING.has(framesFor(t.id)?.[t.frame]?.state));
+/** Ground the enemy can cover while the jump leaves the floor (about 6 ticks). */
+const KEEP_AWAY_SLACK = 40;
+/** Depth within which its swing could land, with a margin over the hit depth 16. */
+const KEEP_AWAY_Z = 20;
+/** Room behind for the jump to carry us clear rather than into the edge. */
+const KEEP_AWAY_ROOM = 100;
 
 export function punish(arena, profile) {
   const t = arena.threats[0];
