@@ -455,13 +455,19 @@ export function createDepthTrend(reads = 3) {
   const trend = (gaps) => (gaps.length > 1 ? (gaps[0] - gaps.at(-1)) / (gaps.length - 1) : 0);
   return (arena) => {
     for (const t of arena?.threats ?? []) {
-      const s = seen.get(t.slot) ?? { z: [], x: [] };
+      const s = seen.get(t.slot) ?? { z: [], x: [], own: [] };
       s.z.push(t.zGap);
       s.x.push(t.gap);
-      if (s.z.length > reads + 1) { s.z.shift(); s.x.shift(); }
+      s.own.push(t.x);
+      if (s.z.length > reads + 1) { s.z.shift(); s.x.shift(); s.own.shift(); }
       seen.set(t.slot, s);
       t.zClosing = trend(s.z);
       t.xClosing = trend(s.x);
+      // The enemy's own x speed toward us, whoever else is walking: the gap
+      // also shrinks when we walk in, and the keep-away jump fired on that
+      // (78-83% of its jumps followed our own approach, 2026-10-02T21-03 to 21-24).
+      const toUs = Math.sign((arena.me?.x ?? t.x) - t.x);
+      t.xComing = s.own.length > 1 ? -trend(s.own) * toUs : 0;
     }
   };
 }

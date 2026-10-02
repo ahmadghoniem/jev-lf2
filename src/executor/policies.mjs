@@ -14,6 +14,15 @@ import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction } from './actions.mjs';
 import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand } from './reflex.mjs';
 import { standoffOf, meleeReach } from '../state/bot.mjs';
+import { framesFor } from '../lf2data/tables.mjs';
+import { ticksToEnd } from '../lf2data/frames.mjs';
+
+/** Ticks until the enemy's current state plays out; unknown frames give no limit. */
+function windowLeft(t) {
+  const frames = t && framesFor(t.id);
+  if (!frames?.[t.frame]) return Infinity;
+  return ticksToEnd(frames, t.frame, t.waiting ?? 0);
+}
 
 /** Below this much MP, spending it is flagged as a last resort. */
 const MP_LOW = 100;
@@ -50,6 +59,8 @@ export function offer(arena, profile) {
     depth: near?.zGap ?? 0,
     zClosing: near?.zClosing ?? 0,
     xClosing: near?.xClosing ?? 0,
+    windowLeft: windowLeft(near),
+    enemies: arena.threats.length,
     myDoing: doing(arena.me),
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),

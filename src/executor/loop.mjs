@@ -240,7 +240,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
 
     // --- the layer that cannot wait for a network call
-    let reflex = reflexFor(arena, { profile });
+    let reflex = reflexFor(arena, { profile, answer: source === policy.name ? action : null });
     // The punish reflex does not cut into a special being keyed in.
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;

@@ -17,9 +17,9 @@
 import { P4_KEYS } from './keyboard.mjs';
 import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
-import { framesFor } from '../lf2data/tables.mjs';
+import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { label, plainName, slug } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /** Standing on top of an item is what picks it up; the hit box is generous. */
@@ -123,8 +123,14 @@ function keepApart() {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false }) {
+                             profile = null, homes = false, onLine = false }) {
   const groups = pressGroups(seq, entry);
+  // A ranged special is aimed on the enemy's line and fired within AIM_MIN_Z
+  // of it; the plain shot keeps the off-line aim (see `BOT.AIM_Z`). Freeze's
+  // ice column cast from 11-16 off landed 0 of 3 (note 2026-10-02T21-24-10,
+  // tick 2458: "the ice ground attack needs the same lane").
+  const aimZ = onLine ? 0 : BOT.AIM_Z;
+  const fireZ = onLine ? BOT.AIM_MIN_Z : BOT.AIM_MAX_Z;
   let step = 0;
   let side = null;    // the side of the enemy's line aimed from (see `aimSide`)
   let calls = 0;      // ticks this stance has run
@@ -175,7 +181,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     side = aimSide(side, a, t);
     if (!inSight(t, profile)) {
       if (started()) step = 0;
-      return { hold: toward(a, keys, t, { zOff: side * BOT.AIM_Z }) };
+      return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
     }
     // An enemy that goes down while the sequence is being played would take
     // the MP and nothing else — the observer saw blastpush fired into a
@@ -218,15 +224,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // away, a median 7 ticks, and 68% of those never pressed Attack; 44% of a
     // punch's far ticks held only a depth key, against 0% for rush_attack
     // (Dennis v Deep, 2026-09-29).
-    if (!anyDepth && Math.abs(dz) > BOT.AIM_MAX_Z) {
+    if (!anyDepth && Math.abs(dz) > fireZ) {
       if (started()) step = 0;
       if (needReach && !started() && t.gap > reach + REACH_SLACK) {
-        return { hold: toward(a, keys, t, { zOff: side * BOT.AIM_Z }) };
+        return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
       }
-      return { hold: depthTo(a, keys, t.z + side * BOT.AIM_Z) };
+      return { hold: depthTo(a, keys, t.z + side * aimZ) };
     }
     if (needReach && !started() && t.gap > reach + REACH_SLACK) {
-      return { hold: toward(a, keys, t, { zOff: side * BOT.AIM_Z }) };
+      return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
     }
     // A plain attack turns in the tick it presses: px.js sets the facing from
     // the direction before it reads Attack.
@@ -523,7 +529,12 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       // on Deep's ball, close_distance pressed back toward his line and the
       // dash that followed jumped into it (2026-09-28T20-52-43, ticks 1073-1081).
       const w = weaponOnLane(a) ?? laneDanger(a);
-      const stopAt = standoffFor(profile, a.me.mp);
+      // Stopped outside the enemy's own reach unless it cannot act: walked in
+      // to the stand-off and leveled with, it swung first (notes "leveling
+      // relentlessly", 2026-10-02T21-06-33 and 21-09-06). Attacks walk in
+      // to their own reach when chosen.
+      const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
+      const stopAt = Math.max(standoffFor(profile, a.me.mp), theirs);
       const hold = toward(a, keys, t, { stopAt, noDepth: !!w, zOff: side * BOT.AIM_Z });
       // Facing is not free: it only changes with a direction press, and a
       // stance that has stopped walking at the stand-off never presses one,
@@ -597,7 +608,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     const move = target && painRunMove(profile);
     if (!move) return null;
     if (move.name === 'run_attack') {
-      return stance(chargeStance(keys, { dash: false, reach: move.reach }), { runs: true });
+      return stance(chargeStance(keys, { dash: false, reach: move.reach, swing: move.startupTicks ?? 0 }), { runs: true });
     }
     return stance(faced(keys, (a) => {
       const t = enemy(a);
@@ -668,6 +679,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: meleeReach(profile) })), as: 'punch' };
     }
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
+                                       swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
                                        band: name === 'dash_attack' ? dashBand(profile) : null,
                                        dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
   }
@@ -698,7 +710,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes,
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
                                       startup: move.startupTicks ?? 5,
                                       needReach: melee || !!move.range,
                                       reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));
@@ -992,7 +1004,7 @@ const STILL = new Set(['neutral']);
  * lying on the floor. So it starts only from a stance that can run, at an
  * enemy that can be hit, and gives up without jumping if the run never shows.
  */
-function chargeStance(keys, { dash, reach, band = null, dashMove = null }) {
+function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0 }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
   const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
   const startup = dashMove?.startupTicks ?? 0;
@@ -1081,8 +1093,13 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null }) {
         if (!level) return { hold: [keys[dir], ...steer] };
         phase = 'done'; return { hold: [keys[dir]], tap: [keys.attack] };
       }
-      // Swung once in reach, with the ground the run slides on during the swing.
-      const there = !t || t.gap <= reach + RUN_SKID;
+      // Swung once in reach, with the ground the run slides on during the swing,
+      // less what an enemy moving away covers meanwhile: swung from over 40
+      // past reach, 13 of 27 run attacks landed (48%), against 138 of 190
+      // (73%) from 1-40 past it (runs since 09-28); the first of three in
+      // 2026-10-02T21-03-15 (tick 330) went at a Davis sliding away.
+      const receding = t ? Math.max(0, -(t.xComing ?? 0)) * swing : 0;
+      const there = !t || t.gap + receding <= reach + RUN_SKID;
       if (!there || !level) return { hold: [keys[dir], ...steer] };
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
@@ -1139,6 +1156,8 @@ const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
 /** A run stopped by the opposite key still slides on. */
 const RUN_SKID = 40;
+/** Ground past the enemy's reach where close_distance stops: what it covers while we react. */
+const CLOSE_SLACK = 40;
 /** Closer than this to the edge, a step away goes nowhere. */
 const EDGE_ROOM = 12;
 /** Ground between the fighter and the stage edge in a direction. */

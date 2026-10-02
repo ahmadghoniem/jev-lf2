@@ -115,6 +115,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
+                               windowLeft = Infinity, enemies = 1,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -148,8 +149,15 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // 09-29 by what the enemy was doing as the run began (scratch/rush-in-by-state.mjs):
   // staggered, we hit first in 55% and were hit first in 7%; recovering 19%
   // and 44%; throwing 32% and 42%; walking 33% and 35%; winding up 5% and 82%.
+  // And only where the run gets there before the window shuts, answer time
+  // included: a rush was offered with Davis staggered 497 away, and Henry
+  // walked across while it lay down (2026-10-02T21-03-15, tick 1170).
+  const lateBy = (move) => (move ? meleeArrival(move, nearest, depth, profile) : null);
+  const inTime = (move) => { const at = lateBy(move); return at == null || at - ANSWER_TICKS + answerTicks <= windowLeft; };
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing);
-  if (runWindow) {
+  const walkIn = basic ? { ...basic, name: 'rush', reach: meleeReach(profile) } : null;
+  const runMove = profile.moves.find((m) => m.name === 'run_attack');
+  if (runWindow && inTime(walkIn)) {
     options.rush_attack = enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : enemyDoing === 'staggered'
@@ -171,7 +179,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     // and flew past, 3 were hit out of the air by the enemy's jump attack.
     && m.name !== 'dash_attack'
     // The run attack only into a run-in window, as the rush above.
-    && (m.name !== 'run_attack' || runWindow)
+    && (m.name !== 'run_attack' || (runWindow && inTime(runMove)))
     // The jump attack is not offered. Its Attack is pressed 7 ticks into the
     // jump and the hitting frames play out near the top of it: across the
     // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
@@ -210,9 +218,14 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // hits only up close, like a melee special, so the rule above leaves it on
   // the list: Firen's explosion reaches about 90.
   const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
+  // A fan of shots fired at once (Henry's 5_arrow, Rudolf's punch_Fa) is for a
+  // crowd: against one enemy most of it flies past (the note "5 arrows only for
+  // multiple enemies", 2026-10-02T21-03-15, tick 825).
+  const fan = (m) => { const s = m.volley?.shots; return !!s && s.length > 1 && s[1].tick === s[0].tick; };
   const reachable = profile.moves.filter((m) => m.kind === 'ranged' && affordable(m)
     && !targetDown && (!hasTarget || (targetOnScreen && damageAt(m, nearest) > 0))
     && !(plainInReach && m.category === 'special' && !upClose(m))
+    && !(fan(m) && enemies < 2)
     && canDo(rangedName(m)));
   // On the enemy's line a straight shot that chains beats a single steering
   // one: it goes off as soon, arrives sooner (Dennis's energy ball flies 15 a
@@ -377,8 +390,11 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // Against an enemy knocked down the way out is a jump back, not a run: the
   // user found it the better-looking and more efficient move (2026-10-02), and
   // it lands facing the enemy as it gets up. Below, with the other jump back.
+  // Only from close by: from further off (an average 150) the next attack
+  // came a median 55-62 ticks later and none was hit within 20 ticks
+  // (2026-10-02T21-03 to 21-24, scratch/jump-back-scenarios.mjs).
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
-    && nearest <= RUN_OUT_MAX_X && roomBehind >= JUMP_BACK_ROOM;
+    && nearest <= JUMP_BACK_X && roomBehind >= JUMP_BACK_ROOM;
   if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM && !downJump) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   }

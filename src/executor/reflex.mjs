@@ -13,6 +13,7 @@ import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, B
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
+import { label } from '../state/options.mjs';
 
 /**
  * The most urgent incoming attack, if one is close enough to matter.
@@ -333,7 +334,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // next star was usually already on its way: 7 of 9 landings in two runs
     // were hit within 12 ticks. The crouch cannot walk, but px.js takes
     // Defend there as a roll (frame 215 -> 102), which nothing hits.
-    if (arena.me.frame === LANDING && lane && lane.eta <= LAND_ROLL_ETA) {
+    if (arena.me.frame === LANDING && lane && lane.eta <= LAND_ROLL_ETA && !rollEndsInReach(arena)) {
       return { action: 'land_roll', owns: true, eta: lane.eta,
                reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks as we land — roll through it` };
     }
@@ -440,7 +441,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     blocked = 0;
     if (rest > 0) rest--;
     return grabDizzy(arena, opts.profile) ?? painRush(arena, opts.profile) ?? punish(arena, opts.profile)
-      ?? keepAway(arena, opts.profile);
+      ?? keepAway(arena, opts.profile, opts.answer);
   };
 }
 
@@ -600,17 +601,23 @@ const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
  * note 2026-10-02T19-17-58, tick 222: "evading just to get rushed in ... just
  * delays the attack").
  */
-export function keepAway(arena, profile) {
+export function keepAway(arena, profile, answer = null) {
   const t = arena.threats[0];
   if (!t || !profile) return null;
   if (!canShoot(profile, arena.me.mp)) return null;
   if (upperHand(t)) return null;
   if (!STANDING.has(framesFor(arena.me.id)?.[arena.me.frame]?.state ?? 0)) return null;
   if (t.doing === 'attacking') return null;
+  // Not at an enemy in the air or on the floor: of the jumps at one in the
+  // air 4% were hit within 20 ticks, on the floor none (2026-10-02T21-03 to
+  // 21-24, scratch/jump-back-scenarios.mjs). Nor while Jev's answer is going
+  // in: the note "contradiction going in then jump back" (21-19-59, tick 1594).
+  if (unhittable(t) || t.doing === 'in_the_air') return null;
+  if (answer && approaches(answer, profile)) return null;
   if (t.doing === 'winding_up_attack') {
     const hit = nextHit(framesFor(t.id), t.frame, t.waiting ?? 0);
     if (!hit || hit.ticks < KEEP_AWAY_LEAVE) return null;
-  } else if (!((t.xClosing ?? 0) > KEEP_AWAY_CLOSING)) return null;
+  } else if (!((t.xComing ?? 0) > KEEP_AWAY_CLOSING)) return null;
   if (laneDanger(arena)) return null;
   const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
   if (t.gap > reach || t.zGap > KEEP_AWAY_Z) return null;
@@ -628,13 +635,35 @@ export const canShoot = (profile, mp) => profile?.basicAttack?.kind === 'ranged'
 /** Reeling, dizzy, falling or helpless: the states in which going in close is ours. */
 export const upperHand = (t) => !!t && (stunned(t) || !!t.helpless
   || FALLING.has(framesFor(t.id)?.[t.frame]?.state));
+/** Answers that walk or run in, and the melee moves, which walk in to their reach. */
+const APPROACHES = new Set(['close_distance', 'run_in', 'rush_attack', 'run_attack', 'dash_attack']);
+const approaches = (answer, profile) => APPROACHES.has(answer)
+  || profile.moves.some((m) => m.kind === 'melee' && (answer === label(m) || answer === `special_${label(m)}`));
+
+/**
+ * Whether the roll on landing would end inside the enemy's reach. The roll
+ * goes the way the fighter faces, and after a jump back that is toward the
+ * enemy: all 24 landing rolls since 09-28 went at it, and 10 were hit within
+ * 120 ticks (the note "rolls into the enemy's exact spot", 2026-10-02T21-03-15,
+ * tick 1709). Then the roll is not taken.
+ */
+function rollEndsInReach(arena) {
+  const t = arena.threats[0];
+  if (!t || unhittable(t)) return false;
+  const toward = (t.x >= arena.me.x) === (arena.me.facing === 'right');
+  if (!toward) return false;
+  const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
+  return Math.abs(t.gap - LAND_ROLL_X) <= reach;
+}
+/** Ground a roll from the landing crouch covers (frames 102-107; 1951 to 1759 in 21-03-15). */
+const LAND_ROLL_X = 190;
 /** Ground the enemy can cover while the jump leaves the floor (about 6 ticks). */
 const KEEP_AWAY_SLACK = 40;
 /** Depth within which its swing could land, with a margin over the hit depth 16. */
 const KEEP_AWAY_Z = 20;
 /** Room behind for the jump to carry us clear rather than into the edge. */
 const KEEP_AWAY_ROOM = 100;
-/** Units a tick the gap must be shrinking by to count as the enemy closing in. */
+/** Units a tick the enemy must be walking toward us to count as closing in. */
 const KEEP_AWAY_CLOSING = 1;
 /** Ticks a wind-up must have left for the jump to be off the floor before it hits. */
 const KEEP_AWAY_LEAVE = 6;
