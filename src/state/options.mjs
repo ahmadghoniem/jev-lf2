@@ -320,7 +320,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   if (held?.type === DRINK_TYPE && DRINKS[plainName(held.name)]) {
     const what = plainName(held.name);
     options[`drink_${slug(what)}`] = [
-      `You are holding ${what}. Run with it to the corner of the stage furthest from the enemy and drink it there.`,
+      `You are holding ${what}. Run with it to the corner of the stage opposite the enemy and drink it there.`,
       DRINKS[what].text,
       DRINK_LOCK,
       'While you hold it, a plain Attack drinks it where you stand and an Attack with a direction held throws it.',
@@ -332,7 +332,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
       const name = `drink_${slug(what)}`;
       if (options[name]) continue;
       options[name] = [
-        `Pick up the ${what} about ${Math.round(item.distance / 10) * 10} away, run with it to the corner of the stage furthest from the enemy and drink it there.`,
+        `Pick up the ${what} about ${Math.round(item.distance / 10) * 10} away, run with it to the corner of the stage opposite the enemy and drink it there.`,
         (item.zGap ?? 0) > PICKUP_Z ? 'It is not level with you, so you step to its depth to pick it up.' : '',
         item.contested ? 'The enemy is nearer to it than you are.' : '',
         DRINKS[what].text,

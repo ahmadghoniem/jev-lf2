@@ -894,8 +894,11 @@ function runStance(keys, { toward, stopGap }) {
 }
 /**
  * A drink, one tick at a time: walk to the bottle and press Attack on it,
- * then run away from the enemy to the stage edge, steering toward the depth
- * edge further from it, stop, and press Attack with no direction held. px.js
+ * then go to the corner opposite the enemy's half of the stage (left or right
+ * by the stage's middle, top or bottom by the middle of its depth), running
+ * when there is room, stop, and press Attack with no direction held. The user
+ * asked for the opposite corner kept simple (2026-10-02), so it does not
+ * steer round an enemy standing between Jev and that corner. px.js
  * starts the drink (frame 55) from a plain Attack with a type-6 item in hand;
  * with a direction held it is the throw (frame 45). The drink goes on by
  * itself until the bottle is empty, a hit or Defend.
@@ -916,10 +919,10 @@ function drinkStance(keys, { held, lying }) {
       return { hold: toward(a, keys, item) };
     }
     const t = enemy(a);
-    const away = t ? opposite(dirTo(a.me, t)) : null;
+    const away = t ? (t.x < a.stageWidth / 2 ? 'right' : 'left') : null;
     const { top = null, bottom = null } = a.stageDepth ?? {};
     const zFar = t && top != null && bottom != null
-      ? (Math.abs(top - t.z) >= Math.abs(bottom - t.z) ? top : bottom) : a.me.z;
+      ? (t.z > (top + bottom) / 2 ? top : bottom) : a.me.z;
     const depth = depthTo(a, keys, zFar);
     const edge = !t || roomTo(a, away) < CORNER_ROOM;
     const cornered = edge && Math.abs(onStage(a, zFar) - a.me.z) <= CORNER_Z;
