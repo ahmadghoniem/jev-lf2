@@ -17,7 +17,7 @@
 import { P4_KEYS } from './keyboard.mjs';
 import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
-import { framesFor, headerFor } from '../lf2data/tables.mjs';
+import { framesFor } from '../lf2data/tables.mjs';
 import { label, plainName, slug } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
@@ -55,9 +55,6 @@ const SPECIAL_SEQUENCE = {
  * arriving sooner than this lands during the run.
  */
 export const ROLL_START_TICKS = 9;
-
-/** Trial switches set by scripts/play.mjs flags (2026-09-30). */
-export const trial = { angledRun: false };
 /** Every standard fighter rolls on frames 102-107 with no hurt box. */
 const hasRoll = (profile) => profile?.canRoll !== false;
 
@@ -592,7 +589,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     const move = target && painRunMove(profile);
     if (!move) return null;
     if (move.name === 'run_attack') {
-      return stance(chargeStance(keys, { dash: false, reach: move.reach, header: headerFor(profile.name) }), { runs: true });
+      return stance(chargeStance(keys, { dash: false, reach: move.reach }), { runs: true });
     }
     return stance(faced(keys, (a) => {
       const t = enemy(a);
@@ -663,7 +660,6 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: meleeReach(profile) })), as: 'punch' };
     }
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
-                                       header: headerFor(profile.name),
                                        band: name === 'dash_attack' ? dashBand(profile) : null,
                                        dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
   }
@@ -910,19 +906,8 @@ function runStance(keys, { toward, stopGap }) {
  * lying on the floor. So it starts only from a stance that can run, at an
  * enemy that can be hit, and gives up without jumping if the run never shows.
  */
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, header = null }) {
+function chargeStance(keys, { dash, reach, band = null, dashMove = null }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
-  // Trial `--angled-run`: the run starts off the enemy's line when its own
-  // depth steering (running_speedz) brings it level before it is in reach at
-  // running_speed. A run_attack walked 10 ticks into line first and was hit
-  // there (2026-09-29T21-41-00, ticks 1179-1189).
-  const levelInRun = (t, dz) => {
-    if (!trial.angledRun || !header?.running_speed || !header?.running_speedz) return false;
-    const along = (t.gap - (dash ? near : reach + RUN_SKID)) / header.running_speed;
-    const depth = (dz - BOT.HIT_Z + 1) / header.running_speedz;
-    return depth <= along && depth < CHARGE_GIVE_UP;
-  };
-  let angled = false;
   const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
   const startup = dashMove?.startupTicks ?? 0;
   let phase = 'ready';
@@ -954,9 +939,9 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, header 
       // A run carries along its line, so it starts from the enemy's. Started
       // from 111 of depth away, run attacks swung left and right past Firen
       // (2026-09-24T20-28-06, ticks 1652-1705).
-      const dz = Math.abs(t.z - a.me.z);
-      angled = dz > BOT.AIM_MAX_Z && levelInRun(t, dz);
-      if (dz > BOT.AIM_MAX_Z && !angled) return { hold: depthTo(a, keys, t.z) };
+      // (A start off the line, steering into it during the run, was trialled
+      // as --angled-run and removed on 2026-10-02 at the user's request.)
+      if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z) };
       dir = dirTo(a.me, t);
       phase = now === 'running' && a.me.facing === dir ? 'run' : 'tap';
       ticks = 0;
@@ -982,13 +967,13 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, header 
     }
     if (phase === 'tap') {
       const tap = tapStep(ticks, keys[dir]);
-      if (tap) return angled && t ? { ...tap, hold: [...tap.hold, ...depthTo(a, keys, t.z)] } : tap;
+      if (tap) return tap;
       phase = 'run'; ticks = 0;
     }
     if (phase === 'run') {
       if (now !== 'running') {
         if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
-        return { hold: [keys[dir], ...(angled && t ? depthTo(a, keys, t.z) : [])] };
+        return { hold: [keys[dir]] };
       }
       // Closer than a dash carries, the dash goes past the enemy (Henry ended
       // 166 behind Rudolf that way), so the run's own attack is used instead.

@@ -117,14 +117,8 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   // but a recovering one may have released a weapon a moment ago, and rushing in
   // to that is the trade the loss runs are full of. Committing on top of an
   // incoming swing or a weapon in the air is never a punish.
-  // `keepOut`: a fighter that can shoot, against an enemy that is not reeling,
-  // dizzy, falling or helpless, is not offered anything that closes into its
-  // reach (the user's note, 2026-10-02T18-01-00 tick 1534: "closing up into
-  // the enemy should be when dazed or dance of pain"; Dennis ran in at a
-  // standing Deep from 177 and lost 87 hp without attacking). The keepAway
-  // reflex jumps back out of the reach in the same states.
   const window = vulnerable ? (enemyDoing ?? 'stuck') : null;
-  if (window && !keepOut) {
+  if (window) {
     options.rush_attack = enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : helpless
@@ -238,7 +232,6 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
-    if (keepOut && hasTarget && !plainHere && nearest > move.reach + REACH_SLACK) continue;
     options[meleeName(move)] = [
       `${describeMelee(move)}.`,
       move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
@@ -278,7 +271,6 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     const name = `special_${label(move)}`;
     if (!needs || !canDo(name)) continue;
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
-    if (keepOut && move.effect === 'grab' && nearest > (move.reach ?? 0) + REACH_SLACK) continue;
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move) ?? UTILITY_TEXT.unknown(move),
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
@@ -298,6 +290,12 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   // fast, but commits to the direction, where walking can be revised every tick.
   // Offered once the distance is long enough that walking would be slow, and
   // out to a run when there is ground to cover to break off.
+  // `keepOut`: a fighter that can shoot, against an enemy that is not reeling,
+  // dizzy, falling or helpless, is not offered the run in (the user's note,
+  // 2026-10-02T18-01-00 tick 1534: "closing up into the enemy should be when
+  // dazed or dance of pain"; Dennis ran in at a standing Deep from 177 and lost
+  // 87 hp without attacking). The rush and the melee moves out of reach stay
+  // while that is judged ("cut off run-ins, the rest stays for assessment").
   if (hasTarget && nearest > RUN_IN_MIN_X && !keepOut) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
   }
