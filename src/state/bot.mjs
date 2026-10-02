@@ -65,10 +65,13 @@ export const BOT = {
  * best melee is a jump into a hit measured at 3, which would have held his
  * punch until he touched the enemy (its punch reaches 28). Shared by the
  * executor and the option text, so what Jev is told a run attack does inside
- * this reach is what the executor does.
+ * this reach is what the executor does. A special's first hit counts
+ * (`hitReach`), not the ground it covers while hitting: Woody's tiger dash
+ * sweeps 272 but reaches 31 from where it starts to swing.
  */
 export const meleeReach = (profile) => {
-  const best = profile?.bestMelee?.reach, basic = profile?.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : null;
+  const best = profile?.bestMelee?.hitReach ?? profile?.bestMelee?.reach;
+  const basic = profile?.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : null;
   return (best == null && basic == null) ? 45 : Math.max(best ?? 0, basic ?? 0);
 };
 

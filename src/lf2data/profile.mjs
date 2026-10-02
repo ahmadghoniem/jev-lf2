@@ -12,7 +12,7 @@
  * covers all 30-odd characters without a table of special cases.
  */
 
-import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF } from './frames.mjs';
+import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF, OBJECT_HP } from './frames.mjs';
 import { BOT } from '../state/bot.mjs';
 
 /** Distance buckets, in game units. Tuned to LF2's own numbers: a character is
@@ -45,15 +45,20 @@ export const tierMp = (mp) =>
 /**
  * The basic attacks are not in `hit_*` — those fields only carry special moves,
  * and a character like Bandit has none at all. The engine reaches punches,
- * jump attacks and weapon swings by fixed entry frames instead, and the data
- * names every one of them, so the names are the lookup.
+ * jump attacks and weapon swings by fixed entry frames instead, so the frame
+ * ids are the lookup. The names were the lookup until 2026-10-02 and misled:
+ * Rudolf's star throw (60, 65) has no name and his multiple star (285) is
+ * named "punch", so his Attack was told as a 100 MP volley; Davis's jump
+ * attack (80) has no name, and frames inside other chains (Davis 38, Woody 76,
+ * Louis 75) carry basic names. Rudolf's enemy frames confirm 60 and 65.
  */
 export const BASIC_ATTACKS = {
-  punch: { input: 'a', label: 'punch' },
-  super_punch: { input: 'a', label: 'super_punch' },
-  jump_attack: { input: 'j+a', label: 'jump_attack' },
-  run_attack: { input: 'run+a', label: 'run_attack' },
-  dash_attack: { input: 'dash+a', label: 'dash_attack' },
+  60: { input: 'a', label: 'punch' },
+  65: { input: 'a', label: 'punch' },
+  70: { input: 'a', label: 'super_punch' },
+  80: { input: 'j+a', label: 'jump_attack' },
+  85: { input: 'run+a', label: 'run_attack' },
+  90: { input: 'dash+a', label: 'dash_attack' },
 };
 
 // No character frame carries a weapon's damage — a swing's frames hold no itr
@@ -117,9 +122,11 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
     for (const o of frame.opoint) {
       // A `facing` of 10 or more spawns floor(facing / 10) copies (px.js).
       // `ahead` is where it appears, ahead of the caster's centre.
+      // An odd `facing` turns the spawn round to face the caster's back.
       spawns.push({ oid: o.oid, action: o.action ?? 0, dvx: o.dvx ?? 0, dvy: o.dvy ?? 0,
                     count: (o.facing ?? 0) >= 10 ? Math.floor(o.facing / 10) : 1,
-                    ahead: Math.round((o.x ?? 0) - centreOf(frame)) });
+                    ahead: Math.round((o.x ?? 0) - centreOf(frame)),
+                    flipped: (o.facing ?? 0) % 2 === 1 });
     }
     const hit = damagingItr(frame)[0];
     if (hit && !melee) {
@@ -144,6 +151,51 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
   }
   if (melee && !shot) return melee;
   return { mp, hpCost, allowedWhenShort, startupTicks: ticks, hitTicks, reach, spawns, injury, fall, bdefend, landsOnFrame };
+}
+
+/**
+ * What a melee move does over its whole chain, played tick by tick the way
+ * px.js moves a fighter: a frame lasts wait + 1 ticks; entering one raises the
+ * speed to its dvx (over 500 sets dvx - 550) and sets dvy; on the ground speed
+ * drops by 1 a tick, in the air gravity adds 1.7. After a hit the same target
+ * is safe for the box's vrest (or arest), at least 4 and at most 12 ticks. A
+ * fall of 0 adds 20, and the hits stop once the falls pass 60 and the target
+ * goes down, counted as if the target stood in the first hit's way. `reach` is
+ * the furthest any live hitbox sweeps from where the move started, so a move
+ * that travels while it hits can be started from further away: Woody's tiger
+ * dash flies 257 with its box out, where its first frame reached 31.
+ * Dennis's many_foot reads 3 hits for 81 (measured 87 in 3.3 drops), Louis's
+ * thunder kick 4 for 90 over about 200 of ground, where the first box alone
+ * said 27 and 20.
+ */
+function strikeOf(chain) {
+  let x = 0, y = 0, vx = 0, vy = 0, tick = 0, ready = 0, fall = 0;
+  let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false;
+  for (const f of chain) {
+    if (f.dvx > 500) vx = f.dvx - 550;
+    else if (f.dvx > vx) vx = f.dvx;
+    if (f.dvy) { vy = f.dvy; if (f.dvy < 0) leaps = true; }
+    const it = damagingItr(f).reduce((a, b) => (!a || b.injury > a.injury ? b : a), null);
+    for (let w = 0; w <= (f.wait ?? 0); w++, tick++) {
+      if (it) reach = Math.max(reach, Math.round(x + (it.x ?? 0) + (it.w ?? 0) - centreOf(f)));
+      if (it && !knocksDown) {
+        if (tick >= ready) {
+          hits++;
+          damage += it.injury;
+          fall += it.fall || 20;
+          ready = tick + Math.min(12, Math.max(4, it.vrest || it.arest || 4));
+          if (fall > 60) knocksDown = true;
+        }
+      }
+      x += vx;
+      if (y < 0 || vy < 0) {
+        y += vy;
+        vy += 1.7;
+        if (y >= 0) { y = 0; vy = 0; }
+      } else vx = vx > 0 ? Math.max(0, vx - 1) : Math.min(0, vx + 1);
+    }
+  }
+  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps };
 }
 
 /**
@@ -189,7 +241,13 @@ const MEASURED_RANGE = { henry_arrow1: 450 };
  */
 const MEASURED_FLIGHT = { dennis_chase: 15 };
 
-export function buildProfile(name, frames, objects) {
+/**
+ * Specials px.js refuses by HP, by character id and the frame the input leads
+ * to: Louis (6) cannot shed his armour (hit_ja to 300) at 150 HP or more.
+ */
+const HP_BELOW = { 6: { 300: 150 } };
+
+export function buildProfile(name, frames, objects, id = null) {
   // What a spawn does depends on the frame it starts on: John's heal and his
   // energy ball are one object entered at different actions, and Rudolf's
   // transform smoke is Henry's wind entered at a harmless frame. A spawned
@@ -202,7 +260,7 @@ export function buildProfile(name, frames, objects) {
     if (info.homes && MEASURED_FLIGHT[o?.name]) info.flightTicks = MEASURED_FLIGHT[o.name];
     if (!(info.damage > 0) && o?.hiddenAt) {
       const hidden = o.hiddenAt(s.action);
-      if (hidden > 0) Object.assign(info, { damage: hidden, range: null, falloff: null });
+      if (hidden) Object.assign(info, hidden, { range: null, falloff: null });
     }
     if (!(info.damage > 0) && o?.laidAt) {
       const laid = o.laidAt(s.action);
@@ -225,6 +283,19 @@ export function buildProfile(name, frames, objects) {
       info.range = Math.round((s.ahead ?? 0) + info.life.travel + info.life.front + BODY_HALF);
       info.falloff = [{ to: info.range, injury: info.damage }];
     }
+    // One set down rather than thrown, that dies out where it stands or after
+    // a short drift, hits only the ground it covers (`placedOf`): Firen's
+    // explosion about 90 round him, his inferno's flame about 170 ahead. Read
+    // as flying until it hit, the explosion was offered 250 away.
+    if (!info.homes && info.range == null && info.damage > 0 && o?.placedAt) {
+      const placed = o.placedAt(s.action, !!s.flipped);
+      if (placed && placed.ticks < PLACED_TICKS) {
+        const front = Math.round((s.ahead ?? 0) + placed.front + BODY_HALF);
+        const back = Math.max(0, Math.round(placed.back - (s.ahead ?? 0) + BODY_HALF));
+        Object.assign(info, { range: front, falloff: [{ to: front, injury: info.damage }],
+                              area: { front, back, drifts: placed.travel > 0 } });
+      }
+    }
     return info;
   };
   const isProjectile = (s) => s.type !== 0 && s.damage > 0;
@@ -237,9 +308,8 @@ export function buildProfile(name, frames, objects) {
     if (!isEntryFrame(frame)) continue;
     for (const [input, target] of Object.entries(frame.transitions)) entries.push([input, target, 'special']);
   }
-  for (const frame of frames.values()) {
-    const basic = frame.name && BASIC_ATTACKS[frame.name];
-    if (basic) entries.push([basic.input, frame.id, 'basic', basic]);
+  for (const [id, basic] of Object.entries(BASIC_ATTACKS)) {
+    if (frames.has(Number(id))) entries.push([basic.input, Number(id), 'basic', basic]);
   }
 
   {
@@ -255,6 +325,10 @@ export function buildProfile(name, frames, objects) {
       let effect = null;
       let weaponId = null;
       const chain = chainFrom(frames, target);
+      // A transform or a vanishing act is what the move does, whatever its
+      // frames spawn on the way: Louis's armour coming off spawns Henry's wind
+      // at frames that read as a 60-damage shot.
+      if (category === 'special' && changeOf(chain)) { projectiles = []; damage = null; }
       if ((damage === null || damage === 0) && projectiles.length === 0) {
         if (category !== 'special') continue;
         // Some specials end on a frame that waits for Attack to go on (Davis's
@@ -279,6 +353,32 @@ export function buildProfile(name, frames, objects) {
           }
         }
       }
+      const tail = followUp ? chainFrom(frames, chain.at(-1).transitions.a) : chain;
+      const held = heldLoop(tail);
+      // A held move that carries the fighter is a charge (Firen's blaze runs
+      // at 10 a tick until the MP is gone): it reaches wherever the run takes
+      // it, so the trail it lays gives it no range.
+      const charges = !!held && held.loop.some((f) => Math.abs(f.dvx ?? 0) > 0);
+      if (charges) projectiles = projectiles.map((p) => ({ ...p, range: null, falloff: null, area: null }));
+      const best = projectiles.reduce((a, b) => (!a || (b.damage ?? 0) > (a.damage ?? 0) ? b : a), null);
+      // A force field left behind (kind 9, John's): see `shieldOf`.
+      const shield = projectiles.length === 0 && !effect ? shieldOf(chain, objects) : null;
+      const form = shield ? 'shield'
+        : projectiles.length === 0 ? null
+        : charges ? 'charge'
+        : best?.whirlwind ? 'whirlwind'
+        : held ? 'stream'
+        : best?.area && !best.area.drifts ? 'burst'
+        : null;
+      // Ice and fire, from the hit that lands: the shot's, or the fighter's
+      // own for a charge or a melee move.
+      const element = (form === 'charge' || projectiles.length === 0)
+        ? elementOf(tail.flatMap((f) => damagingItr(f)))
+        : best?.element ?? null;
+      // A held move is played three times round its loop.
+      const strike = !effect && projectiles.length === 0
+        ? strikeOf([...(followUp ? chain : []), ...tail, ...(held ? [...held.loop, ...held.loop] : [])])
+        : null;
       if (effect === 'grab') {
         const box = chain.flatMap((f) => (f.itr ?? []).filter((it) => it.kind === 3).map((it) => ({ f, it })))[0];
         m = { ...m, reach: box ? Math.round(Math.max(0, (box.it.x ?? 0) + (box.it.w ?? 0) - (box.f.centerx ?? 0))) : 0 };
@@ -294,14 +394,21 @@ export function buildProfile(name, frames, objects) {
         effect,
         ...(weaponId != null ? { weaponId } : {}),
         followUp,
+        ...(HP_BELOW[id]?.[target] ? { hpBelow: HP_BELOW[id][target] } : {}),
+        ...(effect === 'transform' ? { becomes: becomesOf(chain) } : {}),
+        ...(effect === 'invisible' ? { hiddenTicks: chain.at(-1).next - 1000 } : {}),
         mp: m.mp,
         hpCost: m.hpCost,
         mpTier: tierMp(m.mp),
         allowedWhenShort: m.allowedWhenShort,
         startupTicks: m.startupTicks,
         hitTicks: m.hitTicks,
-        reach: projectiles.length > 0 ? null : m.reach,
-        rangeBucket: projectiles.length > 0 ? 'far' : bucketRange(m.reach ?? 0),
+        // A special's reach counts the ground it covers while hitting (see
+        // `strikeOf`); a basic attack keeps its first hit's, since a run or
+        // dash attack starts from speeds the chain does not hold.
+        reach: projectiles.length > 0 ? null : category === 'special' && strike ? strike.reach : m.reach,
+        rangeBucket: projectiles.length > 0 ? 'far'
+          : bucketRange((category === 'special' && strike ? strike.reach : m.reach) ?? 0),
         damage,
         damageTier: damage ? tierDamage(damage) : null,
         // What a hit does besides damage, read the way px.js applies it. A hit
@@ -309,7 +416,8 @@ export function buildProfile(name, frames, objects) {
         // The fall value adds up and a fighter goes down past 60: the plain
         // arrow's 60 put Rudolf down on 14 of 36 hits, the ones that landed on
         // an earlier hit, while a single hit over 60 floors a fresh fighter.
-        knocksDown: hitFall(m, projectiles) > 60,
+        // A melee move's hits add up: Dennis's many_foot floors with its third.
+        knocksDown: strike ? strike.knocksDown : hitFall(m, projectiles) > 60,
         // The fall the first hit adds, 0 counting as 20 the way px.js adds it.
         // It decides whether a hit on a fighter in the dance of pain knocks it
         // down (see `painText` in options.mjs).
@@ -333,6 +441,21 @@ export function buildProfile(name, frames, objects) {
         ...flightOf(projectiles),
         volley: projectiles.length > 0 ? volleyOf(frames, target, spawnInfo, isProjectile) : null,
         spawns: projectiles.map((p) => p.oid),
+        // A melee move's whole chain (`strikeOf`): how many hits land on a
+        // target in the way, their sum, and how far the fighter goes.
+        ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps } : {}),
+        // The first hit's reach, before any ground the move covers: what sets
+        // where a fighter stands to trade hits (`meleeReach` in bot.mjs).
+        ...(projectiles.length === 0 ? { hitReach: m.reach } : {}),
+        held: held ? { mpPerSecond: held.mpPerSecond } : null,
+        // How the hit reaches when it is not a plain swing or a shot that
+        // flies at the enemy: 'shield', 'whirlwind', 'burst' (round the
+        // fighter), 'stream' (held, in front) or 'charge' (held run). The
+        // ground a set-down hit covers is `area`.
+        form,
+        ...(best?.area && form !== 'charge' ? { area: best.area } : {}),
+        element,
+        ...(shield ? { shield } : {}),
       });
     }
   }
@@ -365,7 +488,7 @@ export function buildProfile(name, frames, objects) {
     hasRanged: ranged.length > 0,
     cheapestRangedMp: ranged.length ? Math.min(...ranged.map((m) => m.mp)) : null,
     /** Furthest a bare-handed attack reaches, which sets the melee stand-off. */
-    meleeReach: bare.length ? Math.max(...bare.map((m) => m.reach)) : 0,
+    meleeReach: bare.length ? Math.max(...bare.map((m) => m.hitReach)) : 0,
     bestMelee: bare[0] ?? null,
     bestRanged: ranged[0] ?? null,
   };
@@ -455,7 +578,8 @@ function fromAction(frames, action, maxDepth = 40) {
  * Firzen's and Jan's chasers and Bat's are among the rest. Modes 3, 6, 8, 9
  * and 13 release such chasers (objects 220-228), each given an enemy to chase.
  */
-const STEERS = new Set([2, 4, 7, 12, 14, 3, 6, 8, 9, 13]);
+// Mode 1 is John's biscuit: x by 0.85 and z by 0.3 a tick, up to 13 and 2.
+const STEERS = new Set([1, 2, 4, 7, 12, 14, 3, 6, 8, 9, 13]);
 
 const steerCache = new Map();
 /**
@@ -479,24 +603,127 @@ function chases(frames, action) {
     seen.add(id);
     const f = frames.get(id);
     if (STEERS.has(f.transitions?.Fa)) return true;
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    // 999 starts the object over at frame 0: John's biscuit flies straight
+    // from frame 40 to 44, then steers from 0.
+    if (f.next === 999) { id = 0; continue; }
+    if (typeof f.next !== 'number' || f.next <= 0 || f.next > 999) break;
     id = f.next;
   }
   return false;
 }
 
+/**
+ * Returns `{ damage }`, and for a whirlwind its fall and `whirlwind: true`
+ * (px.js: kind 15 pulls the target in and lifts it, kind 16 freezes it; the
+ * whirlwind's 75 comes with a fall of 70, so it knocks down), or null.
+ */
 function hiddenHit(frames, action, objectDamage) {
   const seen = new Set();
   for (let id = action, step = 0; step < 20 && frames.has(id) && !seen.has(id); step++) {
     seen.add(id);
     const f = frames.get(id);
-    if (f.state === 3005 && f.transitions?.Fa) return objectDamage;
+    if (f.state === 3005 && f.transitions?.Fa) return objectDamage > 0 ? { damage: objectDamage } : null;
     const freeze = (f.itr ?? []).filter((it) => (it.kind === 15 || it.kind === 16) && it.injury > 0);
-    if (freeze.length) return Math.max(...freeze.map((it) => it.injury));
+    if (freeze.length) {
+      return { damage: Math.max(...freeze.map((it) => it.injury)), fall: Math.max(...freeze.map((it) => it.fall ?? 0)),
+               bdefend: Math.max(...freeze.map((it) => it.bdefend ?? 0)), whirlwind: freeze.some((it) => it.kind === 15) };
+    }
     if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
     id = f.next;
   }
-  return 0;
+  return null;
+}
+
+/** Hit kinds that hurt besides 0 and 6: John's force field (9), Freeze's whirlwind (15, 16). */
+const PLACED_KINDS = new Set([9, 15, 16]);
+/** A set-down thing still alive after this many ticks flies on like a shot. */
+const PLACED_TICKS = 300;
+
+/**
+ * The ground a spawn's hits cover over its life, played tick by tick from its
+ * own frames: it moves its `dvx` a tick the way it faces, a negative one
+ * backward (`flipped` turns it to face the caster's back, px.js opoint facing
+ * 1; the whirlwind is turned and moves at -2, so it drifts forward), its HP
+ * drains by `hit_a` a tick and sends it to `hit_d` at 0 (`lifeTicks`), and it
+ * ends on `next` 1000. Copies of itself it lays count too: the whirlwind's
+ * freezing core (freeze_column frame 170). Returns how far in front of and
+ * behind its spawn point a box reached, how far it moved and how long it lived
+ * (Infinity for one that loops on), or null when nothing in it hits.
+ * Firen's explosion stands still and covers 71 in front, 75 behind; the
+ * whirlwind drifts 2 a tick for about 56 ticks, to about 195 ahead.
+ */
+function placedOf(frames, action, flipped, self, depth = 0) {
+  const dir = flipped ? -1 : 1;
+  let pos = 0, ticks = 0, life = 0, hp = OBJECT_HP, front = null, back = null, ended = false;
+  const sweep = (lo, hi) => { front = Math.max(front ?? -Infinity, hi); back = Math.max(back ?? -Infinity, -lo); };
+  for (let id = action, step = 0; step < 200 && frames.has(id) && ticks < PLACED_TICKS; step++) {
+    const f = frames.get(id);
+    const cx = centreOf(f);
+    const boxes = [...damagingItr(f), ...(f.itr ?? []).filter((it) => PLACED_KINDS.has(it.kind) && it.injury > 0)];
+    const wait = (f.wait ?? 0) + 1;
+    const moved = pos + dir * (f.dvx ?? 0) * wait;
+    for (const it of boxes) {
+      const a = (it.x ?? 0) - cx, b = (it.x ?? 0) + (it.w ?? 0) - cx;
+      for (const p of [pos, moved]) sweep(dir > 0 ? p + a : p - b, dir > 0 ? p + b : p - a);
+    }
+    for (const o of f.opoint ?? []) {
+      if (o.oid !== self || depth > 0) continue;
+      const child = placedOf(frames, o.action ?? 0, flipped !== ((o.facing ?? 0) % 2 === 1), self, depth + 1);
+      if (!child) continue;
+      const at = pos + dir * ((o.x ?? 0) - cx);
+      sweep(at - child.back, at + child.front);
+      life = Math.max(life, ticks + child.ticks);
+    }
+    pos = moved;
+    ticks += wait;
+    const drain = f.transitions?.a;
+    if (drain > 0 && f.transitions?.d != null) {
+      hp -= drain * wait;
+      if (hp <= 0) { id = f.transitions.d; hp = Infinity; continue; }
+    }
+    // 999 starts it over at frame 0, as a ball that flies on does.
+    if (f.next === 999) { id = 0; continue; }
+    if (typeof f.next !== 'number' || f.next <= 0 || f.next > 999) { ended = true; break; }
+    id = f.next;
+  }
+  if (front == null) return null;
+  return { front: Math.round(front), back: Math.round(back), travel: Math.round(Math.abs(pos)),
+           ticks: ended ? Math.max(ticks, life) : Infinity };
+}
+
+/** Ice (px.js effects 3 and 30) or fire (2, 20, 21, 22) among some hits, or null. */
+function elementOf(itrs) {
+  if (itrs.some((it) => it.effect === 3 || it.effect === 30 || it.kind === 16)) return 'ice';
+  if (itrs.some((it) => [2, 20, 21, 22].includes(it.effect))) return 'fire';
+  return null;
+}
+
+/**
+ * A force field a move leaves in front of the fighter: a spawn whose frames
+ * hit with kind 9 (John's, john_ball frame 60). px.js lets kind 9 hit a
+ * fighter, and an enemy ball it touches (any not in state 3005, the wind
+ * Henry and Louis push) is stopped and turned to the caster's side. Lives
+ * until its HP drains: about 5.6 s.
+ */
+function shieldOf(chain, objects) {
+  for (const o of chain.flatMap((f) => f.opoint ?? [])) {
+    const hit = objects.get(o.oid)?.shieldAt?.(o.action ?? 0);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/**
+ * What a transform turns the fighter into: px.js state 9995 sheds Louis's
+ * armour (he becomes LouisEX, id 50); 500 turns the fighter into the last one
+ * it caught with a transforming catch, and does nothing before one; 8000 + id
+ * into that id.
+ */
+function becomesOf(chain) {
+  if (chain.some((f) => f.state === 9995 || f.state === 9996)) return 'armour_off';
+  if (chain.some((f) => f.state === 500)) return 'last_caught';
+  const into = chain.find((f) => f.state >= 8000 && f.state < 9000)?.state;
+  return into ? into - 8000 : null;
 }
 
 /**
@@ -537,6 +764,8 @@ function laidHit(frames, action, self) {
  * is a clone and a spawned weapon lands in the caster's hands.
  */
 function effectOf(chain, spawned) {
+  const change = changeOf(chain);
+  if (change) return change;
   const states = new Set(chain.map((f) => f.state));
   const kinds = new Set(chain.flatMap((f) => (f.itr ?? []).map((it) => it.kind)));
   if (states.has(1700)) return 'heal_self';
@@ -549,6 +778,36 @@ function effectOf(chain, spawned) {
   if (spawned.some((o) => o?.type === 1)) return 'weapon';
   if (spawned.some((o) => o?.heals)) return 'heal_ally';
   return 'unknown';
+}
+
+/**
+ * A move that loops on frames which each take MP goes on until the MP runs
+ * out or Defend or Jump stops it: Dennis's whirlwind kick spins on 284-287 at
+ * 17 a two frames, Firen's inferno breathes on 270-275 at 8 a frame. Null for
+ * a move that ends by itself. `mpPerSecond` takes 30 ticks a second.
+ */
+function heldLoop(chain) {
+  const back = Math.abs(chain.at(-1)?.next ?? 0);
+  const at = chain.findIndex((f) => f.id === back);
+  if (at < 0) return null;
+  const loop = chain.slice(at);
+  const drain = loop.reduce((s, f) => s + (f.mp < 0 ? -f.mp : 0), 0);
+  if (!drain) return null;
+  const ticks = loop.reduce((s, f) => s + (f.wait ?? 0) + 1, 0);
+  return { loop, mpPerSecond: Math.round((drain / ticks) * 30) };
+}
+
+/**
+ * A move that turns the fighter into another one or hides it: px.js swaps the
+ * character on state 9995 (to LouisEX) and 8000 + id, and a chain that ends on
+ * a `next` of 1000-1999 leaves the fighter invisible (Rudolf's disappear ends
+ * on 1280). Null for any other move.
+ */
+function changeOf(chain) {
+  if (chain.some((f) => f.state === 9995 || f.state === 9996 || (f.state >= 8000 && f.state < 9000))) return 'transform';
+  const end = chain.at(-1)?.next;
+  if (end >= 1000 && end < 2000) return 'invisible';
+  return null;
 }
 
 /** A move's frames from its entry, following `next` until it ends or loops. */
@@ -684,8 +943,10 @@ export function buildObjectIndex(parsedById) {
   for (const [id, { header, frames }] of parsedById) {
     let damage = 0;
     let moving = false;
+    const hits = [];
     for (const f of frames.values()) {
       for (const it of damagingItr(f)) damage = Math.max(damage, it.injury);
+      hits.push(...(f.itr ?? []).filter((it) => it.injury > 0));
       if (Math.abs(f.dvx ?? 0) > 0) moving = true;
     }
     objects.set(id, {
@@ -703,6 +964,16 @@ export function buildObjectIndex(parsedById) {
       laidAt: (action) => laidHit(frames, action, id),
       /** Not serialized: whether a spawn from this frame chases its target. */
       chasesAt: (action) => chases(frames, action),
+      /** Not serialized: the ground a spawn from this frame covers (`placedOf`). */
+      placedAt: (action, flipped) => placedOf(frames, action, flipped, id),
+      /** Not serialized: the force field a spawn from this frame leaves, or null. */
+      shieldAt: (action) => {
+        const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);
+        if (!box) return null;
+        const placed = placedOf(frames, action, false, id);
+        return { damage: box.injury, knocksDown: (box.fall ?? 0) > 60, seconds: Math.round((placed?.ticks ?? 0) / 3) / 10 };
+      },
+      element: elementOf(hits),
     });
   }
   return objects;

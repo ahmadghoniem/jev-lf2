@@ -173,9 +173,13 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
   // at the enemy's distance, which its description states: kept to its
   // full-damage band, Henry's five arrows (full within 54) were offered in 10
   // of 131 decisions of one game.
+  // A blast round the fighter, a held stream or a whirlwind in front of it
+  // hits only up close, like a melee special, so the rule above leaves it on
+  // the list: Firen's explosion reaches about 90.
+  const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
   const reachable = profile.moves.filter((m) => m.kind === 'ranged' && affordable(m)
     && !targetDown && (!hasTarget || (targetOnScreen && damageAt(m, nearest) > 0))
-    && !(plainInReach && m.category === 'special')
+    && !(plainInReach && m.category === 'special' && !upClose(m))
     && canDo(rangedName(m)));
   // On the enemy's line a straight shot that chains beats a single steering
   // one: it goes off as soon, arrives sooner (Dennis's energy ball flies 15 a
@@ -206,7 +210,7 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
       reachText(move, hasTarget ? nearest : null),
       hasTarget ? lineText(move, depth) : '',
       volleyText(move),
-      `Damage is ${move.damageTier} (${move.damage})${move.falloff ? ' up close' : ''}${volleyDamage(move)}.`,
+      `Damage is ${move.damageTier} (${move.damage})${move.falloff && !move.area ? ' up close' : ''}${volleyDamage(move)}.`,
       effects(move),
       move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
         ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -214,6 +218,7 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
       guardText(move),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available."
+        : move.form ? 'This is a signature special move.'
         : 'This is a signature special move, and the only way to hurt an enemy without walking into its range.',
       window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       hasTarget && firesBall(move) && FREE_TO_BLOCK.has(enemyDoing)
@@ -232,11 +237,14 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
     const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
+    const total = move.totalDamage ?? move.damage;
     options[meleeName(move)] = [
       `${describeMelee(move)}.`,
       move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
-      `Damage is ${move.damageTier}.`,
-      effects(move),
+      move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
+        : move.category === 'special' ? `Damage is ${tierDamage(total)} (${total}${move.hits > 1 ? ' in all' : ''}).`
+        : `Damage is ${move.damageTier}.`,
+      move.shield ? '' : effects(move),
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
@@ -267,6 +275,8 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
       teleport_to_enemy: hasTarget && !targetDown,
       lift: hasTarget && !targetDown,
       grab: hasTarget && !targetDown,
+      // px.js refuses Louis's armour coming off at 150 HP or more.
+      transform: !move.hpBelow || (hp != null && hp < move.hpBelow),
     }[move.effect] ?? true;
     const name = `special_${label(move)}`;
     if (!needs || !canDo(name)) continue;
@@ -406,6 +416,13 @@ export function buildOptions({ profile, nearby = [], nearest = Infinity, mp = 0,
  * his super arrow (50 at any distance) once they are side by side.
  */
 function reachText(move, distance) {
+  const formText = FORM_TEXT[move.form]?.(move);
+  if (formText) {
+    const reach = move.form === 'charge' || distance === null ? ''
+      : distance <= move.range ? 'The enemy is inside its reach now.'
+      : 'The enemy is out of its reach now, so you walk in first.';
+    return [formText, reach].filter(Boolean).join(' ');
+  }
   // Adding "an enemy free and facing you blocks it" cut Dennis's chase ball
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
@@ -422,6 +439,22 @@ function reachText(move, distance) {
       : `At the enemy's distance now it would hit for only ${now}, which is ${tierDamage(now)}.`,
   ].filter(Boolean).join(' ');
 }
+
+/** "until your MP runs out", with the rate, for a move held on a loop (`heldLoop` in profile.mjs). */
+const heldText = (move) => (move.held
+  ? `it keeps going until your MP runs out (about ${move.held.mpPerSecond} MP a second after the first cost)` : '');
+
+/**
+ * A ranged special that is not a shot flying at the enemy, by its `form`
+ * (profile.mjs): the ground it covers is `area`. Firen's explosion read as
+ * "flies until it hits and does the same damage at any distance".
+ */
+const FORM_TEXT = {
+  burst: (move) => `Set off a blast around you: it hits anyone within about ${move.area.front} in front of you and ${move.area.back} behind, then dies out.`,
+  stream: (move) => `Pour ${move.element === 'fire' ? 'fire' : 'a stream'} out in front of you, reaching about ${move.area.front}; ${heldText(move)}.`,
+  charge: (move) => `Charge forward${move.element === 'fire' ? ' on fire' : ''}, hitting anything in your way and leaving ${move.element === 'fire' ? 'fire on the ground' : 'a hurting trail'} behind you; ${heldText(move)}.`,
+  whirlwind: (move) => `Raise a whirlwind in front of you that drifts forward to about ${move.area?.front ?? move.range} before it dies out: it pulls in and lifts anyone it touches, then hits them.`,
+};
 
 /**
  * Time from a move's first key to its hit: a special's combo in one tick and
@@ -561,9 +594,20 @@ function volleyText(move) {
  * identically without this, and Henry's 200 MP super arrow looked like a plain
  * shot with a price tag, so Jev never chose it.
  */
+// A move of several hits says how they add up: Dennis's many_foot read
+// "knocks the enemy down in one hit" where its third does (`strikeOf`).
+// Ice (px.js effects 3 and 30, kind 16) freezes the one it hits.
 const effects = (move) => [
-  move.knocksDown ? 'Knocks the enemy down in one hit, which stops its attack and buys time.'
+  move.hits > 1
+    ? (move.knocksDown ? 'Its hits add up to knock the enemy down, which stops its attack and buys time.'
+      : 'Its hits stagger a fresh enemy but do not add up to knock it down.')
+    : move.knocksDown ? 'Knocks the enemy down in one hit, which stops its attack and buys time.'
+    : move.element === 'ice' ? ''
     : 'Only staggers a fresh enemy; it goes down after a second quick hit.',
+  move.element === 'ice'
+    ? (move.knocksDown ? 'It also freezes the enemy solid.' : 'A hit freezes the enemy solid for a moment: it cannot move, block or attack.')
+    : '',
+  move.element === 'fire' ? 'A hit sets the enemy on fire.' : '',
   move.breaksGuard ? 'Goes through a block.' : '',
 ].filter(Boolean).join(' ');
 
@@ -603,7 +647,15 @@ const UTILITY_TEXT = {
   heal_ally: () => 'Heal an ally: it sends healing to a fighter on your side.',
   teleport_to_enemy: () => 'Vanish and reappear right next to the enemy.',
   teleport_to_ally: () => 'Vanish and reappear next to an ally.',
-  transform: () => 'Transform into another fighter for a while.',
+  // `becomes` in profile.mjs. The harness keeps the first fighter's move list
+  // after a transform, so what follows one is not described.
+  transform: (move) => (move.becomes === 'armour_off'
+    ? `Throw off your armour and fight on without it, as a different fighter with its own moves, for the rest of the fight.${move.hpBelow ? ` It only works below ${move.hpBelow} HP.` : ''}`
+    : move.becomes === 'last_caught'
+    ? 'Turn into the last fighter you caught and fight with its moves for a while. It does nothing until you have caught one.'
+    : 'Transform into another fighter for a while.'),
+  // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
+  invisible: (move) => `Turn invisible for about ${Math.round((move.hiddenTicks ?? 0) / 30)} s.`,
   lift: () => 'Lift the enemies in front of you into the air and hold them there while it plays: it does almost no damage itself, but they cannot act until it ends.',
   grab: () => 'Grab an enemy within reach and throw it.',
   clone: () => 'Create copies of yourself that fight on your side.',
@@ -651,7 +703,21 @@ function describeMelee(move) {
   if (move.name === 'jump_attack') return 'Jump and attack on the way down';
   if (move.name === 'super_punch') return 'Throw the heavy punch';
   if (move.name === 'punch') return 'Punch from where you stand';
-  return `Use ${move.name ?? 'the move'}`;
+  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}`;
+  // A special is told by what its frames do (`strikeOf` in profile.mjs): the
+  // frame names ("c_foot", "Fj_247") said nothing.
+  if (move.shield) {
+    const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for about ${move.shield.seconds} s: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, and an enemy energy ball that flies into it is stopped`;
+  }
+  const far = Math.round((move.travel ?? 0) / 10) * 10;
+  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}`
+    : move.held && far > 60 ? 'Rush forward while striking'
+    : far > 60 ? `Rush forward about ${far} while striking`
+    : 'Strike from where you stand';
+  return [how,
+    move.hits > 1 ? `, hitting up to ${move.hits} times for ${move.totalDamage} in all` : '',
+    move.held ? `; ${heldText(move)}` : ''].join('');
 }
 
 /** `weapon5` means nothing to a reader; the registry name does. */

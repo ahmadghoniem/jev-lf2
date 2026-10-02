@@ -59,7 +59,7 @@ for (const [file, { header, frames }] of parsed) {
   };
 
   if (reg?.type === 0 && name !== 'template') {
-    record.profile = buildProfile(header.name ?? name, frames, objects);
+    record.profile = buildProfile(header.name ?? name, frames, objects, reg.id);
     profiles[name] = record.profile;
   }
 

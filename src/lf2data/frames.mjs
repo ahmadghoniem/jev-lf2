@@ -54,8 +54,15 @@ export function dashBand(profile) {
   return { near, far: near + (move.reach ?? 0) + REACH_SLACK };
 }
 
+/**
+ * The hitboxes that hurt a fighter. A kind-0 box with effect 4 never does:
+ * px.js skips it against any type-0 object (the hit loop in ZLbB), so it only
+ * strikes weapons and balls. Davis's many_punch and Dennis's many_foot
+ * alternate such 45/fall-70 boxes with their real 25/27 hits, and Dennis's
+ * measured 87 HP in 3.3 drops over 8 casts that hit (2026-10-02).
+ */
 export const damagingItr = (frame) =>
-  (frame?.itr ?? []).filter((it) => HURTS.has(it.kind) && it.injury > 0);
+  (frame?.itr ?? []).filter((it) => HURTS.has(it.kind) && it.injury > 0 && !(it.kind === 0 && it.effect === 4));
 
 /** Half a fighter's body box (Dennis's is 43 wide, Henry's 43, Freeze's 41). */
 export const BODY_HALF = 20;
