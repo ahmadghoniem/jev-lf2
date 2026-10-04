@@ -198,23 +198,30 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
  * rudolf_weapon` with 152 changes of mind. The verdict is therefore only revised
  * when our own displacement makes the two cases distinguishable, and otherwise
  * the last verdict stands.
+ *
+ * The evidence is taken from the read of the last verdict, not the last tick:
+ * walking 3-5 a tick crossed the old 4-unit test only on some ticks, and a
+ * carried bottle swaying in hand (dx -5 to 4) then read as dropped, 34 ticks
+ * of `holding null` with the milk in hand (2026-10-04T20-44-39, ticks
+ * 1290-1324). After `move` of our own travel, a weapon lying still has
+ * shifted that much and a carried one by no more than its sway.
  */
-export function createHeldTracker({ slack = 4 } = {}) {
-  const prev = new Map();
+export function createHeldTracker({ move = 16, sway = 10 } = {}) {
+  const anchor = new Map();
   const verdict = new Map();
   return (me, item) => {
     const mx = Math.round(me.x);
     const mz = Math.round(me.z);
     const dx = Math.round(item.x - me.x);
     const dz = Math.round(item.z - me.z);
-    const was = prev.get(item.slot);
-    prev.set(item.slot, { dx, dz, mx, mz });
-    if (!was) return false;
-    const moved = Math.abs(was.mx - mx) > slack || Math.abs(was.mz - mz) > slack;
-    // No evidence this read: keep what we last concluded rather than restating
-    // "still holding it" from a read that could not tell the difference.
+    const was = anchor.get(item.slot);
+    if (!was) { anchor.set(item.slot, { dx, dz, mx, mz }); return false; }
+    const moved = Math.abs(was.mx - mx) > move || Math.abs(was.mz - mz) > move;
+    // No evidence yet: keep what we last concluded rather than restating
+    // "still holding it" from reads that could not tell the difference.
     if (!moved) return verdict.get(item.slot) ?? false;
-    const stable = Math.abs(was.dx - dx) <= slack && Math.abs(was.dz - dz) <= slack;
+    const stable = Math.abs(was.dx - dx) <= sway && Math.abs(was.dz - dz) <= sway;
+    anchor.set(item.slot, { dx, dz, mx, mz });
     verdict.set(item.slot, stable);
     return stable;
   };

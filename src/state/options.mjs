@@ -242,7 +242,10 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // A projectile that dies at a set distance is offered only within
   // SHOT_REACH_SHARE of it: Henry fired 13 of his 20 arrows from 400 and more
   // in one game (2026-10-04T19-52-26). The close-up forms stay at full reach.
-  const inBand = (m) => !m.falloff || upClose(m) || nearest <= m.range * SHOT_REACH_SHARE;
+  // Never short of the fighter's own firing stand-off, where it stops to
+  // shoot: Freeze's Down_punch (band 131) was not offered at his 150.
+  const inBand = (m) => !m.falloff || upClose(m)
+    || nearest <= Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range));
   const reachable = profile.moves.filter((m) => m.kind === 'ranged' && affordable(m)
     && !targetDown && (!hasTarget || (targetOnScreen && damageAt(m, nearest) > 0 && inBand(m)))
     && !(plainInReach && m.category === 'special' && !upClose(m))

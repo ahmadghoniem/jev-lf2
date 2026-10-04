@@ -245,8 +245,11 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
     }
     const castTicks = groups.length * PRESS_EVERY + startup;
+    // Walked to the enemy's line itself, not to where it is heading: aimed
+    // ahead of an enemy walking toward our line, the target fell past us and
+    // we walked away from it as fast as it came.
     if (onLine && !anyDepth && step === 0 && gapThen(a, t, castTicks) > BOT.ON_LINE_Z) {
-      return { hold: depthTo(a, keys, t.z + (t.zSpeed ?? 0) * castTicks) };
+      return { hold: depthTo(a, keys, t.z) };
     }
     // A plain attack turns in the tick it presses: px.js sets the facing from
     // the direction before it reads Attack.
