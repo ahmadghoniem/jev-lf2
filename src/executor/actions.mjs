@@ -556,7 +556,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       // to their own reach when chosen.
       const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
       const standoff = standoffFor(profile, a.me.mp);
-      const stopAt = Math.max(standoff, theirs);
+      const stopAt = closeStopAt(profile, a.me, t);
       // Held there by the enemy's reach, it stops lining up in depth as well
       // and waits for the next answer: Firen walked 50 in depth at John's
       // reach for 16 ticks (note 2026-10-04T18-37-11, tick 612), and since
@@ -1265,6 +1265,9 @@ const FETCH_STOP = RUN_SKID + PICKUP_RANGE / 2;
 const PAIN_SKID = 20;
 /** Ground past the enemy's reach where close_distance stops: what it covers while we react. */
 const CLOSE_SLACK = 40;
+/** Gap in x at which close_distance stops: our stand-off, or past the enemy's reach. */
+export const closeStopAt = (profile, me, t) =>
+  Math.max(standoffFor(profile, me.mp), upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK);
 /** Closer than this to the edge, a step away goes nowhere. */
 const EDGE_ROOM = 12;
 /** Ground between the fighter and the stage edge in a direction. */

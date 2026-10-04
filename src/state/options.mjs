@@ -77,9 +77,8 @@ const GRAVITY = 1.7;
 /** Room the roll needs behind the fighter to end out of reach. */
 const ROLL_ROOM = 180;
 
-/** Milk is offered below this share of full health, beer at or below this MP. */
+/** Milk is offered below this share of full health. */
 const DRINK_BELOW = 0.75;
-const BEER_BELOW_MP = 250;
 /** Depth gap past which a bottle is not level with the fighter. */
 const PICKUP_Z = 10;
 /**
@@ -88,10 +87,11 @@ const PICKUP_Z = 10;
  * 2; every 6 ticks 5 MP. Beer drains 2 a tick and gives 3 MP a tick. Seen in
  * play (2026-09-23T19-06-54): milk HP 450 to 494 and MP 38 to 87, beer MP 456
  * to 500 (scratch/drink-effects.mjs).
+ * Only drinks that give back health are offered (the user, 2026-10-04: no
+ * beer, keep the trips to HP so they cause fewer problems).
  */
 const DRINKS = {
   milk: { text: 'Milk gives back health, about 24 a second up to the dark red part of your health bar (which grows about 12 a second), and about 25 MP a second; a full bottle lasts about 15 s.' },
-  beer: { text: 'Beer gives back MP, about 90 a second, and no health; a full bottle lasts about 7 s.' },
 };
 const DRINK_LOCK = 'While drinking you cannot move, block or attack. It goes on until the bottle is empty unless you are hit or press Defend, and what is left stays in the bottle.';
 /**
@@ -124,7 +124,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
-                               windowLeft = Infinity, enemies = 1, enemyReach = null,
+                               windowLeft = Infinity, enemies = 1, enemyReach = null, atCloseStop = false,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -361,8 +361,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // answered 5 times in all the recorded runs and dropped on 2026-09-29.
   // A bottle is offered, on the ground or in hand, when there is something
   // to win back (the user, 2026-10-02: not always when in hand).
-  const drinkable = (what) => (what === 'beer' ? mp <= BEER_BELOW_MP
-    : hpMax ? hp / hpMax < DRINK_BELOW : false);
+  const drinkable = () => (hpMax ? hp / hpMax < DRINK_BELOW : false);
   // An enemy knocked down cannot stop the trip: the drink is put first then,
   // without closing the other options (the user, 2026-10-04; offered in 63 of
   // 95 asks and picked once in 10 games before).
@@ -423,8 +422,18 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   }
 
+  // Inside the gap where it stops (stand-off or past the enemy's reach), it
+  // only stands still or steps in depth, so it is listed plainly and last.
+  // Its share of answers went from 12-23% (09-27 to 10-02) to 30-35% once it
+  // stopped outside the enemy's reach; Firen picked it in 30 of 59 asks
+  // against John and never punched (run5, 2026-10-04T20-2x).
+  const closeIdle = hasTarget && targetOnScreen && atCloseStop;
   options.close_distance = hasTarget && !targetOnScreen
     ? 'The enemy is off the screen, out of reach of anything you can fire. Walk toward it until it is back on screen, then shoot from there.'
+    : closeIdle
+    ? (behind
+      ? 'Turn to face the enemy. You are already as close as this goes, so it does not move you.'
+      : 'You are already as close as this goes: it does not move you, an attack does more.')
     : behind
     ? (standoff
       ? 'Turn around, close on the enemy and stop at your firing range — near enough to shoot, too far to be punched.'
@@ -522,6 +531,12 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // passive answers are closed so the choice is only how to hit it.
   if (enemyDoing === 'drinking' && !threatened && !weaponInbound) {
     for (const passive of ['wait', 'defend', 'open_distance', 'roll_away', 'jump_back']) delete options[passive];
+  }
+
+  if (closeIdle && options.close_distance) {
+    const text = options.close_distance;
+    delete options.close_distance;
+    options.close_distance = text;
   }
 
   return options;

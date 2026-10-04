@@ -11,7 +11,7 @@ import { semanticState, doing, unhittable, inSight, painWindow } from '../state/
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
-import { executableOptions, planAction } from './actions.mjs';
+import { executableOptions, planAction, closeStopAt } from './actions.mjs';
 import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand } from './reflex.mjs';
 import { standoffOf, meleeReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -62,6 +62,7 @@ export function offer(arena, profile) {
     windowLeft: windowLeft(near),
     enemies: arena.threats.length,
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
+    atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
     myDoing: doing(arena.me),
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
