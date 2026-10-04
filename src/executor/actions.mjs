@@ -617,7 +617,14 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     const move = target && painRunMove(profile);
     if (!move) return null;
     if (move.name === 'run_attack') {
-      return stance(chargeStance(keys, { dash: false, reach: move.reach, swing: move.startupTicks ?? 0 }), { runs: true });
+      // Swung from nearer than a free run's swing: the enemy is still sliding
+      // from the hit that put it in the state. Henry swung from 116 at a Davis
+      // sliding away and missed, then again from 86 and hit (note
+      // 2026-10-04T18-30-32, tick 549). Pain rushes since 09-28 landed 19 of
+      // 20 swung within reach + 19, 11 of 19 from 20-49 past it
+      // (scratch/pain-rush-swing.mjs).
+      return stance(chargeStance(keys, { dash: false, reach: move.reach, swing: move.startupTicks ?? 0, skid: PAIN_SKID }),
+                    { runs: true });
     }
     return stance(faced(keys, (a) => {
       const t = enemy(a);
@@ -1013,7 +1020,7 @@ const STILL = new Set(['neutral']);
  * lying on the floor. So it starts only from a stance that can run, at an
  * enemy that can be hit, and gives up without jumping if the run never shows.
  */
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0 }) {
+function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
   const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
   const startup = dashMove?.startupTicks ?? 0;
@@ -1108,7 +1115,7 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // (73%) from 1-40 past it (runs since 09-28); the first of three in
       // 2026-10-02T21-03-15 (tick 330) went at a Davis sliding away.
       const receding = t ? Math.max(0, -(t.xComing ?? 0)) * swing : 0;
-      const there = !t || t.gap + receding <= reach + RUN_SKID;
+      const there = !t || t.gap + receding <= reach + skid;
       if (!there || !level) return { hold: [keys[dir], ...steer] };
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
@@ -1165,6 +1172,8 @@ const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
 /** A run stopped by the opposite key still slides on. */
 const RUN_SKID = 40;
+/** The same allowance for the pain rush's swing (see `pain_rush`). */
+const PAIN_SKID = 20;
 /** Ground past the enemy's reach where close_distance stops: what it covers while we react. */
 const CLOSE_SLACK = 40;
 /** Closer than this to the edge, a step away goes nowhere. */

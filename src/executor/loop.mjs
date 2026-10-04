@@ -308,13 +308,20 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     // --- a decision that arrived since the last tick
     if (pending?.settled) {
-      const { result, askedAt, askedAtMs } = pending;
+      const { result, askedAt, askedAtMs, rolling } = pending;
       pending = null;
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
       if (Date.now() - askedAtMs > staleMs) counts.stale++;
+      // A roll asked for while the last roll was already under way is the
+      // same answer to the same moment, so it does not start a second one:
+      // Dennis rolled again from 222 away, the enemy long out of reach, on an
+      // answer asked as the first roll began (note 2026-10-04T18-33-30, tick 607).
+      else if (result?.action === 'roll_away' && rolling && action === 'roll_away') {
+        counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
+      }
       // A special being keyed in or chained finishes first; see `committed`
       // in actions.mjs. The answer takes over as soon as it lets go.
       else if (result?.action && result.action !== action && source === policy.name
@@ -444,7 +451,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const questions = policy.questions(options, arena);
       const schema = run?.useSchema(questions);
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null };
+      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null,
+                       rolling: action === 'roll_away' && source === policy.name };
       pending = record;
       counts.decisions++;
       policy.decide({ arena, options, questions }).then((result) => {
