@@ -543,8 +543,15 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       // relentlessly", 2026-10-02T21-06-33 and 21-09-06). Attacks walk in
       // to their own reach when chosen.
       const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
-      const stopAt = Math.max(standoffFor(profile, a.me.mp), theirs);
-      const hold = toward(a, keys, t, { stopAt, noDepth: !!w, zOff: side * BOT.AIM_Z });
+      const standoff = standoffFor(profile, a.me.mp);
+      const stopAt = Math.max(standoff, theirs);
+      // Held there by the enemy's reach, it stops lining up in depth as well
+      // and waits for the next answer: Firen walked 50 in depth at John's
+      // reach for 16 ticks (note 2026-10-04T18-37-11, tick 612), and since
+      // the stop came in close_distance went from 20% of the game to 25-30%.
+      // At its own firing stand-off it still corrects depth for the shot.
+      const held = theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
+      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held, zOff: side * BOT.AIM_Z });
       // Facing is not free: it only changes with a direction press, and a
       // stance that has stopped walking at the stand-off never presses one,
       // so Jev keeps whatever facing he had, often
@@ -932,7 +939,7 @@ function runStance(keys, { toward, stopGap }) {
   };
 }
 /**
- * A drink, one tick at a time: walk to the bottle and press Attack on it,
+ * A drink, one tick at a time: run to the bottle and press Attack on it,
  * then go to the corner opposite the enemy's half of the stage (left or right
  * by the stage's middle, top or bottom by the middle of its depth), running
  * when there is room, stop, and press Attack with no direction held. The user
@@ -947,9 +954,17 @@ function drinkStance(keys, { held, lying }) {
   let dir = null;
   let ticks = 0;
   let picked = false;
+  // The way to the bottle is run, stopped short so the skid ends on it, and
+  // walked from there: walking, the trip covered 3.6 a tick and no bottle
+  // 250-460 away was reached before the next answer (5 picks, 2026-10-04
+  // lane games). The user: "it's always run".
+  let fetch = 'ready';
+  let fetchDir = null;
+  let fetchTicks = 0;
   return (a) => {
     const now = doing(a.me);
     ticks++;
+    fetchTicks++;
     if (now === 'drinking') return { hold: [] };
     // The arena reads a weapon as held only once it has moved with us, so a
     // bottle just picked up still reads as lying at our feet, and Attack on
@@ -962,7 +977,28 @@ function drinkStance(keys, { held, lying }) {
       const item = near;
       phase = 'go';
       if (!item) return { hold: [] };
+      const dx = item.x - a.me.x;
+      const depthKeys = toward(a, keys, item, { xDead: Infinity });
+      if (fetch === 'run') {
+        const there = Math.abs(dx) <= FETCH_STOP || (dx > 0 ? 'right' : 'left') !== fetchDir;
+        const never = now !== 'running' && fetchTicks > RUN_START_TICKS;
+        if (!there && !never) return { hold: [keys[fetchDir], ...depthKeys] };
+        fetch = 'stop'; fetchTicks = 0;
+      }
+      if (fetch === 'stop') {
+        if (now === 'running' && fetchTicks <= 6) return fetchTicks % 2 ? { hold: [] } : { hold: [keys[opposite(fetchDir)]] };
+        fetch = 'walk';
+      }
       if (item.range <= PICKUP_RANGE && Math.abs(item.z - a.me.z) <= PICKUP_Z) return { hold: [], tap: [keys.attack] };
+      if (fetch === 'ready' && ACTIONABLE.has(now) && now !== 'running' && Math.abs(dx) > FETCH_STOP) {
+        fetch = 'tap'; fetchDir = dx > 0 ? 'right' : 'left'; fetchTicks = 0;
+      }
+      if (fetch === 'tap') {
+        const tap = tapStep(fetchTicks, keys[fetchDir]);
+        if (tap) return tap;
+        fetch = 'run'; fetchTicks = 0;
+        return { hold: [keys[fetchDir], ...depthKeys] };
+      }
       return { hold: toward(a, keys, item) };
     }
     const t = enemy(a);
@@ -1172,6 +1208,8 @@ const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
 /** A run stopped by the opposite key still slides on. */
 const RUN_SKID = 40;
+/** Ground short of a bottle at which the run to it is stopped: the skid, plus half the pickup reach. */
+const FETCH_STOP = RUN_SKID + PICKUP_RANGE / 2;
 /** The same allowance for the pain rush's swing (see `pain_rush`). */
 const PAIN_SKID = 20;
 /** Ground past the enemy's reach where close_distance stops: what it covers while we react. */

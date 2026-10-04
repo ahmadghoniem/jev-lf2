@@ -709,13 +709,19 @@ const effects = (move) => [
 export function mpCost(move, { mp, hp, profile }) {
   if (!move.mp) return move.hpCost ? `Costs no MP but ${move.hpCost} HP.` : 'Costs no MP.';
   const hpPart = move.hpCost ? ` and ${move.hpCost} HP` : '';
-  if (move.allowedWhenShort && move.mp <= 20) {
-    return `Costs only ${move.mp} MP${hpPart}, and still works when MP runs out.`;
-  }
   const times = Math.floor(mp / move.mp);
   const left = mp - move.mp;
   const specials = profile.moves.filter((m) => m.mp > 20 && !m.allowedWhenShort);
   const cheapest = specials.length ? Math.min(...specials.map((m) => m.mp)) : Infinity;
+  if (move.allowedWhenShort && move.mp <= 20) {
+    // Said only when this one use takes MP from enough for a special to not
+    // enough: Henry's 12-MP arrow was picked in 30% of asks after 2026-10-02
+    // and his MP sat under blastpush's 150 in 64-84% of them (the user
+    // agreed, cautiously, 2026-10-04).
+    const crosses = mp >= cheapest && left < cheapest;
+    return `Costs only ${move.mp} MP${hpPart}, and still works when MP runs out.${crosses
+      ? ` This one takes you from ${mp} MP to ${left}, under the ${cheapest} your cheapest special needs.` : ''}`;
+  }
   const priciest = specials.length ? Math.max(...specials.map((m) => m.mp)) : 0;
   const regen = mpRegenPerSecond(hp ?? 500);
   const again = left >= move.mp ? 'enough to use it again'
