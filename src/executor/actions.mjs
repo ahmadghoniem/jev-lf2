@@ -18,7 +18,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { label, plainName, slug } from '../state/options.mjs';
+import { label, plainName, slug, LONG_LEAP_TICKS } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
@@ -123,7 +123,7 @@ function keepApart() {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0 }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false }) {
   const groups = pressGroups(seq, entry);
   // A ranged special is aimed on the enemy's line and fired within AIM_MIN_Z
   // of it; the plain shot keeps the off-line aim (see `BOT.AIM_Z`). Freeze's
@@ -196,7 +196,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // until Davis landed, the restart lost its Defend and came out as a plain
     // shot, and Davis hit him out of it (2026-10-01T23-59-38, ticks 727-747;
     // note at tick 827, "he needs to finish his special").
-    if (unhittable(t) && !(started() && t.doing === 'in_the_air')) {
+    // A leap offered against an enemy in a jump (LONG_LEAP_TICKS in
+    // options.mjs) is aimed at exactly that.
+    if (unhittable(t) && !((started() || antiAir) && t.doing === 'in_the_air')) {
       if (started()) step = 0;
       return { hold: [] };
     }
@@ -741,6 +743,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
+                                      antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
                                       startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
                                       reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));
@@ -968,10 +971,20 @@ function drinkStance(keys, { held, lying }) {
   let fetch = 'ready';
   let fetchDir = null;
   let fetchTicks = 0;
-  return (a) => {
+  // The trip, the drink included, holds off other answers until we are hit or
+  // the enemy comes within its own reach: the next answer cut every trip in
+  // the 2026-10-04T19 games, 1 of 4 bottles picked up and none drunk (Freeze
+  // stopped 100 short, note 19-30-31 tick 1798; Henry fired a blastpush with
+  // the milk in hand, 19-22-01 tick 503).
+  let broken = false;
+  let threatNear = false;
+  const run = (a) => {
     const now = doing(a.me);
     ticks++;
     fetchTicks++;
+    if (HURT.has(now)) broken = true;
+    const foe = enemy(a);
+    threatNear = !!foe && foe.gap <= meleeReach(profileFor(foe.name)) + REACH_SLACK;
     if (now === 'drinking') return { hold: [] };
     // The arena reads a weapon as held only once it has moved with us, so a
     // bottle just picked up still reads as lying at our feet, and Attack on
@@ -983,7 +996,7 @@ function drinkStance(keys, { held, lying }) {
     if (!held(a) && !picked) {
       const item = near;
       phase = 'go';
-      if (!item) return { hold: [] };
+      if (!item) { broken = true; return { hold: [] }; }
       const dx = item.x - a.me.x;
       const depthKeys = toward(a, keys, item, { xDead: Infinity });
       if (fetch === 'run') {
@@ -1043,6 +1056,8 @@ function drinkStance(keys, { held, lying }) {
     if (!STILL.has(now)) return { hold: [] };
     return { hold: [], tap: [keys.attack] };
   };
+  run.committed = () => ticks > 0 && !broken && !threatNear;
+  return run;
 }
 /** Ground to the stage edge at which a drink is started. */
 const CORNER_ROOM = 40;

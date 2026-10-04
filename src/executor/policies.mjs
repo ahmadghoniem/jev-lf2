@@ -61,6 +61,7 @@ export function offer(arena, profile) {
     xClosing: near?.xClosing ?? 0,
     windowLeft: windowLeft(near),
     enemies: arena.threats.length,
+    enemyReach: near ? meleeReach(profileFor(near.name)) : null,
     myDoing: doing(arena.me),
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),

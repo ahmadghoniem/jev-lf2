@@ -61,6 +61,15 @@ const RUN_IN_WINDOW = new Set(['staggered', 'broken_guard', 'caught', 'frozen', 
 const JUMP_BACK_X = 120;
 const JUMP_BACK_Z = 20;
 const JUMP_BACK_ROOM = 100;
+/**
+ * A special that leaps with a wind-up this long or longer is offered only
+ * against an enemy in a jump within its reach: Davis's jumphit (18 ticks)
+ * started 29 times with the enemy on the ground and landed 2 (7%) in his
+ * games since 2026-09-20 (scratch/jumphit-starts.mjs; notes
+ * 2026-10-04T19-25-06, ticks 766 and 1027: "it should be only when his enemy
+ * is jumping").
+ */
+export const LONG_LEAP_TICKS = 10;
 /** LF2's fall speed added each tick in the air. */
 const GRAVITY = 1.7;
 
@@ -115,7 +124,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
-                               windowLeft = Infinity, enemies = 1,
+                               windowLeft = Infinity, enemies = 1, enemyReach = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -172,8 +181,11 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // and fired by their executor. Named by its frame alone it had no executor
   // and was never offered: Davis's many_punch and singlong, 2026-09-24.
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
+  const longLeap = (m) => m.category === 'special' && m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS;
+  const antiAir = (m) => longLeap(m) && hasTarget && enemyDoing === 'in_the_air'
+    && nearest <= (m.reach ?? 0) + REACH_SLACK;
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon
-    && affordable(m) && !targetDown && canDo(meleeName(m))
+    && affordable(m) && (!targetDown || antiAir(m)) && (!longLeap(m) || antiAir(m)) && canDo(meleeName(m))
     // The dash attack is not offered. From inside the gaps it hits from, 1 of
     // 14 dash jumps hit (2026-09-28T22-28 to 23-08): 8 never pressed Attack
     // and flew past, 3 were hit out of the air by the enemy's jump attack.
@@ -290,6 +302,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     options[meleeName(move)] = [
       `${describeMelee(move)}.`,
       move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
+      antiAir(move) ? 'The enemy is in a jump within its reach: it rises to meet it in the air.' : '',
       move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
         : move.category === 'special' ? `Damage is ${tierDamage(total)} (${total}${move.hits > 1 ? ' in all' : ''}).`
         : `Damage is ${move.damageTier}.`,
@@ -485,6 +498,19 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     ].join(' ');
   }
   options.wait = 'Hold position and do nothing this instant.';
+
+  // With an attack on the list and the enemy outside its own reach, the ways
+  // out are not offered: what it can do from there is fight back (notes
+  // 2026-10-04T19-28-03, ticks 918 and 1421: "he still evades more than he
+  // attacks", "evading a projectile so that when he gets up he is faced with
+  // the enemy's second one"; Firen's away share 37% that game). The jump back
+  // from an enemy on the floor is a move into firing range, so it stays.
+  const attacking = Object.keys(options).some((k) => k === 'shoot' || k === 'rush_attack'
+    || (k.startsWith('special_') && !profile.moves.some((m) => m.kind === 'utility' && `special_${label(m)}` === k))
+    || shortlist.some((m) => meleeName(m) === k));
+  if (hasTarget && attacking && enemyReach != null && nearest > enemyReach + REACH_SLACK) {
+    for (const away of ['roll_away', 'open_distance', ...(downJump ? [] : ['jump_back'])]) delete options[away];
+  }
 
   // An enemy drinking is the one window that pays twice: it cannot answer, and
   // every tick left alone is health back (Rudolf drank from 386 to 500 in one
