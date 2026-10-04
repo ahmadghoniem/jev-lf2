@@ -131,6 +131,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // tick 2458: "the ice ground attack needs the same lane").
   const aimZ = onLine ? 0 : BOT.AIM_Z;
   const fireZ = onLine ? BOT.AIM_MIN_Z : BOT.AIM_MAX_Z;
+  // The enemy's depth gap `ticks` from now, at its present depth speed: an
+  // on-line special starts and fires only when it is within ON_LINE_Z then.
+  const gapThen = (t, ticks) => Math.abs(t.zGap - (t.zClosing ?? 0) * ticks);
   let step = 0;
   let side = null;    // the side of the enemy's line aimed from (see `aimSide`)
   let calls = 0;      // ticks this stance has run
@@ -234,6 +237,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     if (needReach && !started() && t.gap > reach + REACH_SLACK) {
       return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
     }
+    if (onLine && !anyDepth && step === 0 && gapThen(t, groups.length * PRESS_EVERY + startup) > BOT.ON_LINE_Z) {
+      return { hold: depthTo(a, keys, t.z) };
+    }
     // A plain attack turns in the tick it presses: px.js sets the facing from
     // the direction before it reads Attack.
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
@@ -251,6 +257,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // was thrown a tick after Attack was pressed.
         const danger = last ? laneDanger(a) : null;
         if (danger && danger.eta <= startup + 2) return { hold: [] };
+        // The same wait for an on-line special whose enemy would be off the
+        // line when it fires; one that walks out past fireZ restarts it above.
+        if (last && onLine && !homes && gapThen(t, startup) > BOT.ON_LINE_Z) return { hold: [] };
         const presses = step === 0 ? resumeAt(a.me, groups[0], dirTo(a.me, t)) : groups[step / PRESS_EVERY];
         // A plain Attack over an item picks it up; step off its line first.
         const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a) : null;

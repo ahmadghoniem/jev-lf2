@@ -32,6 +32,14 @@ export const BOT = {
   AIM_Z: 11,
   AIM_MIN_Z: 9,
   AIM_MAX_Z: 13,
+  // A ranged special aimed on the enemy's line (actions.mjs `aimedAttack`)
+  // starts, and its last key is pressed, only when the enemy will still be
+  // this near our depth when the move fires. Freeze's ice column at the cast
+  // frame, games 2026-10-02T21 to 10-04: 0-4 off the line landed 6 of 10,
+  // 5-9 off 1 of 3, 10+ off 1 of 6; with only AIM_MIN_Z checked, the enemy
+  // walked to 11-16 off during the keys (note 2026-10-04: "keeps firing it
+  // off by a few pixels from the enemy's lane").
+  ON_LINE_Z: 4,
 
   // --- a weapon worth answering (TI2f)
   // The CPU steps off the line of a projectile inside DODGE_X of it and DODGE_Z
