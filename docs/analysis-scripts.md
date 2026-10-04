@@ -11,7 +11,7 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   ends, so the run in progress and crashed runs have none; filter with
   `fs.existsSync`.
 - The manifest holds `label` (the series arm), `character`, `difficulty`,
-  `decideEveryMs`, the trial flags on (`rebound` from 2026-10-04; older runs `painHint` (built in
+  `decideEveryMs`, the trial flags on (none now; older runs `painHint` (built in
   from 2026-09-29), `reachTime`, `staggerHint`, `useRecent`, `holdAttack`, `smartBlock`, `skipBusyAsks`), `commit` (from
   73e4017 on) and `loop` (the loop's counters, including `outcome`).
 - Wins: `manifest.loop.outcome` is `won`, `lost` or `time` (since
@@ -39,9 +39,6 @@ Check field names against a current `ticks.jsonl` line before relying on them.
 - `lane` is set when any lane danger was found. It is not the gate the
   special stance uses (which also compares the danger's eta with the
   sequence's startup).
-- `energy[]` carries the ball's `frame` from 2026-10-04. `bounced[]` lists
-  enemy balls within 200 in their rebounding frames (state 3003): ones a hit
-  of ours sent back. Source `reflex` with action `rebound` is the punch.
 - `downFor`, `ownFor`: ticks left in the fighter's knockdown (-1 if it loops)
   or own move, on ticks where it is in one (`ownFor` from 73e4017).
 

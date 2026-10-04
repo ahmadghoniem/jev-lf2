@@ -338,14 +338,6 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       return { action: 'land_roll', owns: true, eta: lane.eta,
                reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks as we land — roll through it` };
     }
-    // An enemy ball the plain Attack meets before it touches us is punched
-    // back instead of stepped from or blocked (`reboundPlan`).
-    const rebound = reboundPlan(arena, opts.profile);
-    if (rebound) {
-      return { action: 'rebound', owns: true, thrown: true, eta: rebound.eta, fireIn: rebound.fireIn,
-               reason: `${rebound.item.name} ${Math.round(Math.abs(rebound.item.dx))} away — `
-                 + (rebound.fireIn ? `stand and punch it back in ${rebound.fireIn} ticks` : 'punch it back now') };
-    }
     const mine = doing(arena.me);
     const canMove = ['neutral', 'walking', 'running'].includes(mine);
     let laneWait = false;
@@ -451,124 +443,6 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     return grabDizzy(arena, opts.profile) ?? painRush(arena, opts.profile) ?? punish(arena, opts.profile)
       ?? keepAway(arena, opts.profile, opts.answer);
   };
-}
-
-/** Trial flags, set by play.mjs and recorded in the run meta. */
-export const reflexTrial = { rebound: false };
-
-/**
- * Sending an enemy ball back (trial --rebound, 2026-10-04). px.js turns a
- * ball in state 3000 that a fighter's kind-0 hitbox touches into frame 30
- * ("rebounding"), whose next frame spawns the same ball facing the other way
- * in the puncher's team; a ball with no such spawn (Deep's) just ends. States
- * 3005 and 3006 are left alone by that code, so they are not punched. In the
- * 69 runs from 10-01, enemy balls hit cleanly 109 times for 3632 HP, 9.9% of
- * all HP lost, and 168 blocked ones cost 555.
- * Only when the plain Attack from standing meets the ball before the ball
- * touches the body, for both standing attacks (frames 60 and 65, which the
- * game picks between), from the fighter's own frames: the press lands on the
- * next tick (688 of 727 Attack presses from standing, 10-01 to 10-02), each
- * frame lasts wait + 1 ticks, the hitbox's front edge must reach the ball's
- * front edge and the body's front edge must not. The ball moves by its own
- * frames' dvx. A fighter whose Attack is a shot has no kind-0 hitbox in it
- * and never punches. Returns the ball and the ticks until Attack is pressed
- * (0: now), or null, and then the block and the lane step answer as before.
- */
-export function reboundPlan(arena, profile) {
-  if (!reflexTrial.rebound || !profile) return null;
-  const { me } = arena;
-  if (me.holding || !STANDING.has(framesFor(me.id)?.[me.frame]?.state ?? 0)) return null;
-  if (itemUnderHand(arena)) return null;
-  const chains = punchChains(me.id);
-  if (!chains) return null;
-  const lane = laneDanger(arena);
-  for (const item of arena.energy ?? []) {
-    if (!item.hostile || !(item.speed > 0) || diesShort(item)) continue;
-    const frames = framesFor(item.id);
-    if (frames?.[item.frame]?.state !== 3000 || !frames[30]) continue;
-    if (steers(item.id, frames, item.frame)) continue;
-    const front = contactRange(item.id) - BODY_HALF;
-    if (front <= 0) continue;
-    const path = ballPath(item, frames, REBOUND_LOOKAHEAD + 12);
-    const eta = arrivalTicks(item);
-    // Something else on our line first: the block or the step answers it.
-    if (lane && lane.id !== item.id && lane.eta <= eta) return null;
-    for (let d = 0; d <= REBOUND_LOOKAHEAD; d++) {
-      if (Math.abs(arrivalDz(item, d + 3)) > BOT.AIM_MAX_Z) break;
-      if (chains.every((c) => punchMeets(c, path, front, d + PRESS_LAG))) return { item, fireIn: d, eta };
-      // Waiting longer only lets it closer.
-      if (path[d + PRESS_LAG] - front <= BODY_HALF) break;
-    }
-  }
-  return null;
-}
-/** Ticks from an Attack press to the first frame of the punch. */
-const PRESS_LAG = 1;
-/** How far ahead the punch is planned; the fighter stands still meanwhile. */
-const REBOUND_LOOKAHEAD = 12;
-
-/** The ball's x distance from us now and after each tick, moving by its frames' dvx (its read speed where they have none). */
-function ballPath(item, frames, ticks) {
-  const path = [Math.abs(item.dx)];
-  let id = item.frame;
-  let left = (frames[id]?.wait ?? 0) + 1;
-  for (let t = 1; t <= ticks; t++) {
-    path.push(path[t - 1] - (Math.abs(frames[id]?.dvx ?? 0) || item.speed));
-    if (--left <= 0) {
-      const next = Math.abs(frames[id]?.next ?? 0);
-      if (frames[next] && next > 0 && next < 999) id = next;
-      left = (frames[id]?.wait ?? 0) + 1;
-    }
-  }
-  return path;
-}
-
-/**
- * Whether a punch whose first frame shows at tick `start` meets the ball:
- * on some tick of its hitbox the box's front edge reaches the ball's front
- * edge, and on no earlier tick the body's front edge did.
- */
-function punchMeets(chain, path, front, start) {
-  for (let t = 0; t < path.length; t++) {
-    const f = t < start ? null : chain[t - start];
-    if (t >= start && !f) return false;
-    const near = path[t] - front;
-    if (near <= (f ? f.body : BODY_HALF)) return false;
-    if (f?.reach != null && near <= f.reach) return true;
-  }
-  return false;
-}
-
-const chainCache = new Map();
-/**
- * Per tick of each standing attack (frames 60 and 65), the body's front edge
- * and, on hitbox ticks, the kind-0 box's front edge, both from the frame's
- * centre; through its last hitbox frame. Null unless both have one.
- */
-function punchChains(id) {
-  if (!chainCache.has(id)) {
-    const frames = framesFor(id);
-    const chains = [60, 65].map((entry) => {
-      const ticks = [];
-      let hit = false;
-      for (let at = entry, hop = 0; frames?.[at] && hop < 8; hop++) {
-        const f = frames[at];
-        const cx = f.centerx ?? 0;
-        const boxes = (f.itr ?? []).filter((i) => i.kind === 0);
-        if (hit && !boxes.length) break;
-        hit ||= boxes.length > 0;
-        const body = Math.max(BODY_HALF, ...(f.bdy ?? []).map((b) => b.x + b.w - cx));
-        const reach = boxes.length ? Math.max(...boxes.map((b) => b.x + b.w - cx)) : null;
-        for (let k = 0; k <= (f.wait ?? 0); k++) ticks.push({ body, reach });
-        const next = Math.abs(f.next ?? 0);
-        if (!next || next >= 999) break;
-        at = next;
-      }
-      return hit ? ticks : null;
-    });
-    chainCache.set(id, chains.every(Boolean) ? chains : null);
-  }
-  return chainCache.get(id);
 }
 
 /**
