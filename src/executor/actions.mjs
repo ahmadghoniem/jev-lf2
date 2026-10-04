@@ -971,12 +971,19 @@ function drinkStance(keys, { held, lying }) {
   let fetch = 'ready';
   let fetchDir = null;
   let fetchTicks = 0;
+  let retries = 0;
   // The trip, the drink included, holds off other answers until we are hit or
   // the enemy comes within its own reach: the next answer cut every trip in
   // the 2026-10-04T19 games, 1 of 4 bottles picked up and none drunk (Freeze
   // stopped 100 short, note 19-30-31 tick 1798; Henry fired a blastpush with
   // the milk in hand, 19-22-01 tick 503).
   let broken = false;
+  // Ticks in a row with the bottle neither in hand nor on the ground. Carried,
+  // it sometimes reads for a tick as flying rather than held, and that tick
+  // gave the trip up just after the pickup (2026-10-04T19-52-26 tick 818,
+  // 20-01-31 tick 1839). Such a tick is taken as still in hand.
+  let gone = 0;
+  let hadIt = false;
   let threatNear = false;
   const run = (a) => {
     const now = doing(a.me);
@@ -993,17 +1000,24 @@ function drinkStance(keys, { held, lying }) {
     if (now === 'picking_up') picked = true;
     const near = lying(a);
     if (picked && !(near && near.range <= IN_HAND_RANGE) && !held(a)) picked = false;
-    if (!held(a) && !picked) {
+    if (held(a) || picked) { hadIt = true; gone = 0; }
+    const flicker = hadIt && !held(a) && !picked && !near && ++gone <= GONE_TICKS;
+    if (!held(a) && !picked && !flicker) {
       const item = near;
       phase = 'go';
       if (!item) { broken = true; return { hold: [] }; }
+      hadIt = false;
       const dx = item.x - a.me.x;
       const depthKeys = toward(a, keys, item, { xDead: Infinity });
       if (fetch === 'run') {
         const there = Math.abs(dx) <= FETCH_STOP || (dx > 0 ? 'right' : 'left') !== fetchDir;
         const never = now !== 'running' && fetchTicks > RUN_START_TICKS;
         if (!there && !never) return { hold: [keys[fetchDir], ...depthKeys] };
-        fetch = 'stop'; fetchTicks = 0;
+        // A double-tap the game did not read as a run is tried again: Henry
+        // walked the whole 390 to a milk and the enemy got there first
+        // (2026-10-04T19-52-26, ticks 525-558).
+        if (never && !there && retries++ < FETCH_RETRIES) { fetch = 'ready'; fetchTicks = 0; }
+        else { fetch = 'stop'; fetchTicks = 0; }
       }
       if (fetch === 'stop') {
         if (now === 'running' && fetchTicks <= 6) return fetchTicks % 2 ? { hold: [] } : { hold: [keys[opposite(fetchDir)]] };
@@ -1061,6 +1075,10 @@ function drinkStance(keys, { held, lying }) {
 }
 /** Ground to the stage edge at which a drink is started. */
 const CORNER_ROOM = 40;
+/** Ticks the bottle may go unseen before a drink trip is given up. */
+const GONE_TICKS = 6;
+/** Run starts tried again on the way to a bottle. */
+const FETCH_RETRIES = 2;
 /** A bottle picked up sits this close to us (dx -8, dz 1 in play) until the arena reads it as held. */
 const IN_HAND_RANGE = 20;
 /** Depth from the stage's depth edge within which the drink is started. */
