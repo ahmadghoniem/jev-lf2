@@ -566,6 +566,13 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       // with his back to the enemy. A short tap toward the enemy turns him
       // where he stands without walking anywhere measurable.
       if (!hold.length && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+      // A walk in depth alone does not turn him either: 56 of the 105 ticks
+      // close_distance spent with its back to the enemy in the run4 games held
+      // only up or down (note 2026-10-04T19-56-10, tick 799: "always facing
+      // the enemy"; scratch/facing-away.mjs).
+      if (!t.infront && !hold.includes(keys.left) && !hold.includes(keys.right)) {
+        return { hold, tap: [keys[dirTo(a.me, t)]] };
+      }
       return { hold };
     });
   }
