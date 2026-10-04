@@ -14,7 +14,7 @@
 import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { REACH_SLACK } from '../lf2data/frames.mjs';
-import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT } from './bot.mjs';
+import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
 import { DRINK_TYPE } from './arena.mjs';
 
@@ -234,8 +234,12 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // crowd: against one enemy most of it flies past (the note "5 arrows only for
   // multiple enemies", 2026-10-02T21-03-15, tick 825).
   const fan = (m) => { const s = m.volley?.shots; return !!s && s.length > 1 && s[1].tick === s[0].tick; };
+  // A projectile that dies at a set distance is offered only within
+  // SHOT_REACH_SHARE of it: Henry fired 13 of his 20 arrows from 400 and more
+  // in one game (2026-10-04T19-52-26). The close-up forms stay at full reach.
+  const inBand = (m) => !m.falloff || upClose(m) || nearest <= m.range * SHOT_REACH_SHARE;
   const reachable = profile.moves.filter((m) => m.kind === 'ranged' && affordable(m)
-    && !targetDown && (!hasTarget || (targetOnScreen && damageAt(m, nearest) > 0))
+    && !targetDown && (!hasTarget || (targetOnScreen && damageAt(m, nearest) > 0 && inBand(m)))
     && !(plainInReach && m.category === 'special' && !upClose(m))
     && !(fan(m) && enemies < 2)
     && canDo(rangedName(m)));

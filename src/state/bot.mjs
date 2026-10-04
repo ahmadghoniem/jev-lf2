@@ -96,6 +96,15 @@ export const STANDOFF_X = BOT.RANGED_MIN_X + 50;
 export const PRESS_EVERY = 2;
 
 /**
+ * The share of a shot's reach it is fired within. Henry's arrows (reach 450)
+ * hit 35-45% of the time from under 270 and 0-30% from further out in most
+ * series; fired at 400 and more they reach an enemy that has time to step
+ * off (notes 2026-09-23T18-38-06 tick 417, 2026-10-04T19-52-26 tick 527:
+ * "shouldn't fire at the tip of his arrow range"; scratch/arrow-distance.mjs).
+ */
+export const SHOT_REACH_SHARE = 0.6;
+
+/**
  * The stand-off for a fighter whose ordinary attack is a shot with a measured
  * reach: well inside that reach rather than the generic 150, where Henry,
  * whose arrow carries 450, walked in to within a few ticks of Rudolf's stars.
@@ -103,7 +112,7 @@ export const PRESS_EVERY = 2;
 export function standoffOf(profile) {
   if (!profile?.hasRanged) return 0;
   const reach = profile.basicAttack?.kind === 'ranged' ? profile.basicAttack.range : null;
-  return reach ? Math.max(STANDOFF_X, Math.round(reach * 0.6)) : STANDOFF_X;
+  return reach ? Math.max(STANDOFF_X, Math.round(reach * SHOT_REACH_SHARE)) : STANDOFF_X;
 }
 
 /** A run is only worth offering once walking would be slow: beyond the band. */
