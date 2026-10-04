@@ -535,7 +535,13 @@ export function painRush(arena, profile) {
   const speed = runs ? header.running_speed : header.walking_speed;
   if (!speed) return null;
   const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
-  const arrive = (runs ? RUN_START : 0) + Math.ceil(Math.max(0, t.gap - move.reach - REACH_SLACK) / speed)
+  // An enemy still sliding from the hit gains ground on the run, so its
+  // current speed away is taken off ours: Henry ran from 363 at a Davis
+  // sliding away "26 ticks" off and reached it as it got up, 60 px further
+  // (note 2026-10-04T21-30-14, tick 1544).
+  const closing = speed - Math.max(0, -(t.xComing ?? 0));
+  if (closing <= 0) return null;
+  const arrive = (runs ? RUN_START : 0) + Math.ceil(Math.max(0, t.gap - move.reach - REACH_SLACK) / closing)
     + (move.startupTicks ?? 0) + 1;
   if (!(arrive <= left)) return null;
   return { action: 'pain_rush', reason: `${t.name ?? 'the enemy'} cannot act for ${left} ticks — ${runs ? 'run' : 'walk'} in and hit it (${arrive} ticks)` };

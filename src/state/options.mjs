@@ -197,7 +197,11 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
     // staggered enemy, and the fighter came down open (2026-09-28T21-03-09,
     // ticks 837-862: hit on landing, 178 to 124).
-    && m.name !== 'jump_attack');
+    && m.name !== 'jump_attack'
+    // A melee special hits only in front: not offered with the enemy behind
+    // or on top of us. Davis's jumphit was chosen with Firen 4 behind him
+    // (note 2026-10-04T21-34-03, tick 480).
+    && !(m.category === 'special' && behind));
   // The ordinary attack always belongs on the list. It costs nothing, it is the
   // archetype in one option, and the cap would otherwise spend all four slots on
   // heavier variants and drop the one move that is always available.
@@ -351,6 +355,9 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
       grab: hasTarget && !targetDown,
       // px.js refuses Louis's armour coming off at 150 HP or more.
       transform: !move.hpBelow || (hp != null && hp < move.hpBelow),
+      // A weapon conjured into hands already holding one is wasted MP
+      // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
+      weapon: !held,
     }[move.effect] ?? true;
     const name = `special_${label(move)}`;
     if (!needs || !canDo(name)) continue;
