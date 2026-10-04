@@ -140,6 +140,25 @@ export function comboReader() {
 /** px.js `P3` codes, as slots. */
 const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 4: 'left', 6: 'right' };
 
+/**
+ * The special reader replayed over the game's own press history and the
+ * presses sent since it was read: `{ stage, via }` as in `comboReader`. Our
+ * count alone took Up and Defend sent in one tick as Defend-Up, where the
+ * game had read Up first; the Right of a jump back 15 ticks later then reset
+ * our reader but advanced the game's, and its Jump fired Davis's jumphit
+ * (2026-10-04T20-16-52, tick 2011; note at 894).
+ */
+export function replayReader(slots) {
+  let stage = 0;
+  let via = null;
+  for (const s of slots) {
+    if (s === 'defend') { stage = 1; via = null; }
+    else if (stage === 1 && s !== 'attack') { stage = 2; via = s; }
+    else { stage = 0; via = null; }
+  }
+  return { stage, via };
+}
+
 export function startsShout(history) {
   const [a, b, c] = [history.at(-3), history.at(-2), history.at(-1)];
   return (b === 'defend' && (c === 'attack' || c === 'jump'))
@@ -185,10 +204,10 @@ export function keyboard(cdp, bindings = P4_KEYS) {
    * turns it. Pressing left against a reader armed on Down turned Henry away
    * from Rudolf, and the arrow that followed flew the wrong way.
    */
-  async function defuse() {
+  async function defuse(gameVia = null) {
     const ahead = facing === 'left' ? ['left', 'right'] : ['right', 'left'];
     const slot = ['up', 'down', ...ahead]
-      .find((s) => s !== combo.via() && bindings[s] && !down.has(bindings[s]) && !runs(bindings[s]));
+      .find((s) => s !== combo.via() && s !== gameVia && bindings[s] && !down.has(bindings[s]) && !runs(bindings[s]));
     if (!slot) return;
     defused++;
     await press(bindings[slot], { intended: true });
@@ -211,7 +230,11 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     if (!allowed.has(code) || down.has(code)) return;
     if (!again && runs(code)) { heldBack++; return; }
     const slot = slotOf.get(code);
-    if (!intended && combo.completes(slot)) await defuse();
+    const read = game ? replayReader([...game.map((c) => SLOT_OF_CODE[c]), ...since]) : null;
+    const gameFires = !!read && read.stage === 2 && (slot === 'attack' || (slot === 'jump' && read.via !== 'jump'));
+    if (!intended && (combo.completes(slot) || gameFires)) {
+      await defuse(read?.via ?? null);
+    }
     if (slot === 'defend' && (startsShout(history)
         || (game && startsShout([...game.map((c) => SLOT_OF_CODE[c]), ...since])))) await unshout();
     since.push(slot);

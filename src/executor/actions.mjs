@@ -202,6 +202,10 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       if (started()) step = 0;
       return { hold: [] };
     }
+    // And it is begun only while that jump lasts: the answer came 15 ticks
+    // after the ask, Firen had landed, and jumphit leapt at him on the ground
+    // (2026-10-04T20-16-52, tick 763; note at 894).
+    if (antiAir && !started() && t.doing !== 'in_the_air') return { hold: [] };
     // On top of the enemy, step apart before anything else; a sequence
     // already being keyed goes on.
     const apartKeys = started() ? null : apart(a, keys, t);
