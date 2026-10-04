@@ -455,11 +455,12 @@ export function createDepthTrend(reads = 3) {
   const trend = (gaps) => (gaps.length > 1 ? (gaps[0] - gaps.at(-1)) / (gaps.length - 1) : 0);
   return (arena) => {
     for (const t of arena?.threats ?? []) {
-      const s = seen.get(t.slot) ?? { z: [], x: [], own: [] };
+      const s = seen.get(t.slot) ?? { z: [], x: [], own: [], ownZ: [] };
       s.z.push(t.zGap);
       s.x.push(t.gap);
       s.own.push(t.x);
-      if (s.z.length > reads + 1) { s.z.shift(); s.x.shift(); s.own.shift(); }
+      s.ownZ.push(t.z);
+      if (s.z.length > reads + 1) { s.z.shift(); s.x.shift(); s.own.shift(); s.ownZ.shift(); }
       seen.set(t.slot, s);
       t.zClosing = trend(s.z);
       t.xClosing = trend(s.x);
@@ -468,6 +469,11 @@ export function createDepthTrend(reads = 3) {
       // (78-83% of its jumps followed our own approach, 2026-10-02T21-03 to 21-24).
       const toUs = Math.sign((arena.me?.x ?? t.x) - t.x);
       t.xComing = s.own.length > 1 ? -trend(s.own) * toUs : 0;
+      // The enemy's own depth speed (z units a tick, + is down the screen):
+      // the gap's trend also moves with our own steps, and an on-line special
+      // aimed with it stepped up and down each tick for 40 ticks without
+      // starting (note 2026-10-04T20-39-58, tick 1395).
+      t.zSpeed = s.ownZ.length > 1 ? -trend(s.ownZ) : 0;
     }
   };
 }

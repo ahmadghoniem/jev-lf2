@@ -59,6 +59,7 @@ export function offer(arena, profile) {
     depth: near?.zGap ?? 0,
     zClosing: near?.zClosing ?? 0,
     xClosing: near?.xClosing ?? 0,
+    xComing: near?.xComing ?? 0,
     windowLeft: windowLeft(near),
     enemies: arena.threats.length,
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,

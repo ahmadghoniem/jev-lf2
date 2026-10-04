@@ -123,7 +123,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
-                               depth = 0, zClosing = 0, xClosing = 0, myDoing = null, keepOut = false,
+                               depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemies = 1, enemyReach = null, atCloseStop = false,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
@@ -209,7 +209,12 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   if (basicMove && !shortlist.some((m) => m.entry === basicMove.entry)) shortlist.push(basicMove);
   // The gap and the depth gap once the answer takes effect, from how fast
   // each is closing now; a gap that is opening is taken as it stands.
-  const gapThen = nearest - Math.max(0, xClosing) * answerTicks;
+  // Our own walk counts only in a run, which goes on into the next answer: a
+  // walk stops when the answer changes, and counted it took Firen's ball off
+  // the list while close_distance walked him toward John, so he chose it
+  // again (note 2026-10-04T20-44-39, tick 2019: "closing distance is
+  // hindering its work").
+  const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   const plainInReach = hasTarget && levelThen
     && shortlist.some((m) => m.category !== 'special' && gapThen <= m.reach + REACH_SLACK);
