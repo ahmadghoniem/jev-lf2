@@ -545,7 +545,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // pool slot and would otherwise fill this with dead objects.
       energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,
         range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), closing: !!i.closing,
-        hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
+        hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp, frame: i.frame })),
+      // An enemy ball in its rebounding frames (state 3003) near us: one we
+      // punched back, to count the --rebound trial.
+      ...(() => {
+        const b = arena.energy.filter((i) => i.range < 200 && framesFor(i.id)?.[i.frame]?.state === 3003);
+        return b.length ? { bounced: b.map((i) => ({ slot: i.slot, name: i.name, frame: i.frame, dx: Math.round(i.dx) })) } : {};
+      })(),
       action, source,
       ...(held && { held: held.action }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),

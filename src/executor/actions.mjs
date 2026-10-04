@@ -19,7 +19,7 @@ import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { label, plainName, slug } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, reboundPlan, STANDING, upperHand } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /** Standing on top of an item is what picks it up; the hit box is generous. */
@@ -590,6 +590,18 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
   if (name === 'land_roll') return stance((a) => ({ hold: [keys[rollSide(a)]], tap: [keys.defend] }));
   // Out of a special that loops on MP (`endHeldLoop` in reflex.mjs).
   if (name === 'end_loop') return stance(() => ({ hold: [], tap: [keys.defend] }));
+  // Punching an enemy ball back (`reboundPlan` in reflex.mjs): stand facing
+  // it, then Attack on the tick the plan says.
+  if (name === 'rebound') {
+    return stance((a) => {
+      const plan = reboundPlan(a, profile);
+      if (!plan) return { hold: [] };
+      const side = plan.item.dx > 0 ? 'right' : 'left';
+      const turn = side !== a.me.facing ? [keys[side]] : [];
+      if (plan.fireIn > 0) return { hold: [], tap: turn };
+      return { hold: [], tap: [...turn, keys.attack], turn: turn.length > 0 };
+    });
+  }
   // The punish reflex: face the enemy, then the ordinary attack.
   if (name === 'punish') {
     return target ? stance((a) => {
