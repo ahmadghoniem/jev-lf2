@@ -123,7 +123,7 @@ function keepApart() {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false }) {
+                             profile = null, homes = false, onLine = false, mp = 0 }) {
   const groups = pressGroups(seq, entry);
   // A ranged special is aimed on the enemy's line and fired within AIM_MIN_Z
   // of it; the plain shot keeps the off-line aim (see `BOT.AIM_Z`). Freeze's
@@ -247,6 +247,12 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // One group of presses every PRESS_EVERY ticks.
     if (step < groups.length * PRESS_EVERY) {
       if (step % PRESS_EVERY === 0) {
+        // Not begun on a bar that cannot pay for it: the game then reads the
+        // combo's last key as a plain move. An answer given at 223 MP arrived
+        // after a ball had spent 100, and Freeze's 150-MP ice column came out
+        // as a jump at 137 and 144 MP (2026-10-04T19-30-31, ticks 518, 1125;
+        // note at 1206: "he jumps for no reason twice").
+        if (step === 0 && a.me.mp < mp) return { hold: [] };
         // The last press of a special waits while a star would land inside the
         // move's wind-up: Defend's block pose covers the earlier presses, but
         // after Attack the fighter is open, and in one run every blastpush
@@ -720,7 +726,8 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       // attack; a heal, teleport, clone or the like is simply keyed.
       if (move.effect === 'grab' || move.effect === 'lift') {
         return stance(aimedAttack(keys, { seq, entry, profile, startup: move.startupTicks ?? 5,
-                                          needReach: move.effect === 'grab', reach: move.reach ?? 0 }));
+                                          needReach: move.effect === 'grab', reach: move.reach ?? 0,
+                                          mp: move.allowedWhenShort ? 0 : move.mp }));
       }
       return stance(keyedSpecial(keys, seq, entry));
     }
@@ -734,7 +741,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
-                                      startup: move.startupTicks ?? 5,
+                                      startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
                                       reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));
   }
