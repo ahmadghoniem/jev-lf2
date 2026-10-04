@@ -346,15 +346,21 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
   // to win back (the user, 2026-10-02: not always when in hand).
   const drinkable = (what) => (what === 'beer' ? mp <= BEER_BELOW_MP
     : hpMax ? hp / hpMax < DRINK_BELOW : false);
+  // An enemy knocked down cannot stop the trip: the drink is put first then,
+  // without closing the other options (the user, 2026-10-04; offered in 63 of
+  // 95 asks and picked once in 10 games before).
+  const downNow = hasTarget && enemyDoing === 'knocked_down'
+    ? 'The enemy is knocked down and cannot stop you, so now is the best time for this, better than waiting or anything else.' : '';
   if (held?.type === DRINK_TYPE && DRINKS[plainName(held.name)]) {
     const what = plainName(held.name);
     if (drinkable(what)) {
       options[`drink_${slug(what)}`] = [
         `You are holding ${what}. Run with it to the corner of the stage opposite the enemy and drink it there.`,
+        downNow,
         DRINKS[what].text,
         DRINK_LOCK,
         'While you hold it, a plain Attack drinks it where you stand and an Attack with a direction held throws it.',
-      ].join(' ');
+      ].filter(Boolean).join(' ');
     }
   } else {
     for (const item of nearby) {
@@ -366,6 +372,7 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
         `Pick up the ${what} about ${Math.round(item.distance / 10) * 10} away, run with it to the corner of the stage opposite the enemy and drink it there.`,
         (item.zGap ?? 0) > PICKUP_Z ? 'It is not level with you, so you step to its depth to pick it up.' : '',
         item.contested ? 'The enemy is nearer to it than you are.' : '',
+        downNow,
         DRINKS[what].text,
         DRINK_LOCK,
       ].filter(Boolean).join(' ');
