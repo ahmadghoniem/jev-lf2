@@ -395,6 +395,12 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // Held where Defend does nothing, the key only kept the Attack repeats
       // of an energy-ball chain from being pressed (`defendWorks`).
       if (!defendWorks(arena.me)) return null;
+      // Defend while landing or running is a roll the way we face, so it is
+      // held only where the landing roll would be taken: 20 of the 27 rolls
+      // toward the enemy in the loops, run3 and run4 games were this block
+      // pressed on landing (scratch/roll-ends.mjs; note 2026-10-04T19-52-26,
+      // tick 1463: "rolls into the exact same spot as his opponent").
+      if (ROLLS_FROM.has(doing(arena.me)) && rollEndsInReach(arena)) return null;
       const when = Number.isFinite(thrown.eta) ? `~${thrown.eta.toFixed(0)} ticks out` : 'closing';
       // The block, not the depth step. Against Rudolf's stars the step is where
       // the damage came from: in the three Henry vs Rudolf runs of 2026-09-23,
