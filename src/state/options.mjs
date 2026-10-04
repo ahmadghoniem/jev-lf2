@@ -437,8 +437,8 @@ export function buildOptions({ profile, nearby = [], held = null, nearest = Infi
     ? 'The enemy is off the screen, out of reach of anything you can fire. Walk toward it until it is back on screen, then shoot from there.'
     : closeIdle
     ? (behind
-      ? 'Turn to face the enemy. You are already as close as this goes, so it does not move you.'
-      : 'You are already as close as this goes: it does not move you, an attack does more.')
+      ? 'Turn to face the enemy. You are already as close as this goes, so it does not bring you closer.'
+      : 'You are already as close as this goes: it does not bring you closer, an attack does more.')
     : behind
     ? (standoff
       ? 'Turn around, close on the enemy and stop at your firing range — near enough to shoot, too far to be punched.'

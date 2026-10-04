@@ -998,8 +998,10 @@ function drinkStance(keys, { held, lying }) {
   let gone = 0;
   let hadIt = false;
   let threatNear = false;
+  let calls = 0;
   const run = (a) => {
     const now = doing(a.me);
+    calls++;
     ticks++;
     fetchTicks++;
     if (HURT.has(now)) broken = true;
@@ -1010,9 +1012,14 @@ function drinkStance(keys, { held, lying }) {
     // bottle just picked up still reads as lying at our feet, and Attack on
     // it drank it on the spot (2026-10-02T19-17-58, tick 674). Seen picked
     // up, it counts as in hand while it stays that close.
+    // The lift itself moves the bottle, and that tick it reads as flying, not
+    // lying: the trip was marked broken on its first pickup tick and the next
+    // answer cut it (4 of 6 pickups since 2026-10-02 read so, 3 of those 4
+    // trips cut; 2026-10-04T20-44-39 tick 1257, cut at 1273,
+    // scratch/drink-pickup-flight.mjs). So it is not given up while bending for it.
     if (now === 'picking_up') picked = true;
     const near = lying(a);
-    if (picked && !(near && near.range <= IN_HAND_RANGE) && !held(a)) picked = false;
+    if (picked && now !== 'picking_up' && !(near && near.range <= IN_HAND_RANGE) && !held(a)) picked = false;
     if (held(a) || picked) { hadIt = true; gone = 0; }
     const flicker = hadIt && !held(a) && !picked && !near && ++gone <= GONE_TICKS;
     if (!held(a) && !picked && !flicker) {
@@ -1083,7 +1090,12 @@ function drinkStance(keys, { held, lying }) {
     if (!STILL.has(now)) return { hold: [] };
     return { hold: [], tap: [keys.attack] };
   };
-  run.committed = () => ticks > 0 && !broken && !threatNear;
+  // Counted by its own ticks, not the phase's: `ticks` is 0 again on the tick
+  // a phase starts, and the loop lets a deferred answer go on any tick this
+  // reads false. Replayed, it read false at the run start after the pickup and
+  // at the stop after the run (2026-10-04T20-44-39 tick 1261, 19-52-26 tick
+  // 816; scratch/drink-trip-replay.mjs).
+  run.committed = () => calls > 0 && !broken && !threatNear;
   return run;
 }
 /** Ground to the stage edge at which a drink is started. */

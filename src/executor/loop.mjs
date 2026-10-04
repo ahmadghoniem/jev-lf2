@@ -319,6 +319,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // same answer to the same moment, so it does not start a second one:
       // Dennis rolled again from 222 away, the enemy long out of reach, on an
       // answer asked as the first roll began (note 2026-10-04T18-33-30, tick 607).
+      // Only while the roll owns the keys (`rollUntil`): a roll answer stays in
+      // force after the tumble, and 7 of 39 repeats dropped were asked 34-57
+      // ticks after it began, leaving the fighter standing (2026-10-04 games,
+      // scratch/roll-repeat-drops.mjs).
       else if (result?.action === 'roll_away' && rolling && action === 'roll_away') {
         counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
       }
@@ -454,7 +458,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const schema = run?.useSchema(questions);
       const askedAt = tick;
       const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null,
-                       rolling: action === 'roll_away' && source === policy.name };
+                       rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
       pending = record;
       counts.decisions++;
       policy.decide({ arena, options, questions }).then((result) => {

@@ -448,7 +448,9 @@ export function painWindow(t) {
 /**
  * How fast the depth gap and the x gap to each enemy are shrinking, in units
  * a tick over the last few reads, whoever is walking; set as `zClosing` and
- * `xClosing` on each threat. One per run, called on every arena.
+ * `xClosing` on each threat. The enemy's own speeds, ours left out, are set
+ * as `xComing` (toward us) and `zSpeed` (+ is down the screen). One per run,
+ * called on every arena.
  */
 export function createDepthTrend(reads = 3) {
   const seen = new Map();
