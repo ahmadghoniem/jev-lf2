@@ -39,8 +39,6 @@ export function offer(arena, profile) {
   const options = buildOptions({
     profile,
     canDo: (name) => planAction(name, { arena, profile }) !== null,
-    // Something in flight is not a pickup.
-    nearby: arena.items.filter((i) => !i.inFlight).slice(0, 3).map((i) => ({ ...i, distance: i.range })),
     held: arena.held,
     nearest: arena.nearest,
     mp: arena.me.mp,
@@ -95,8 +93,7 @@ const REFLECT_SLACK = 100;
 const REFLECT_Z = 20;
 
 /**
- * Phase 0's stand-in: close, hit when in range, drink when badly hurt, back off
- * when hurt and the enemy is swinging. Deliberately simple — it is a baseline,
+ * Phase 0's stand-in: close, and hit when in range. Deliberately simple — it is a baseline,
  * not a competitor.
  */
 export function heuristicPolicy(profile) {
@@ -105,10 +102,6 @@ export function heuristicPolicy(profile) {
     name: 'heuristic',
     questions: (options) => ({ action: { type: 'choice', instructions: 'heuristic', criteria: options } }),
     async decide({ arena, options }) {
-      const hurt = arena.me.hp / (arena.me.hpMax || 500) < 0.35;
-      const drink = Object.keys(options).find((o) => o.startsWith('drink_'));
-      if (hurt && drink) return { action: drink };
-
       if (!wouldWhiff(arena, reach)) {
         const attack = ['dash_attack', 'punch', 'shoot', 'swing']
           .flatMap((p) => Object.keys(options).filter((o) => o === p || o.startsWith(`${p}_`)));

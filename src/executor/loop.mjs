@@ -360,10 +360,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // meant it rarely completed. Committed covers the repeat window after
         // the last key, where a restart dropped the chain (88% one shot when
         // the same energy answer arrived during frames 235-241, 40% otherwise).
-        // A drink trip goes on as well: started over, a run to the bottle
-        // would be tapped again from a fresh stance on every repeat.
         const finishing = result.action === action && source === policy.name
-          && (planned?.busy?.() || planned?.committed?.() || action.startsWith('drink_'));
+          && (planned?.busy?.() || planned?.committed?.());
         action = result.action; source = policy.name; stance = null;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;

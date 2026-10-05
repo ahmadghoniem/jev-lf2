@@ -2,7 +2,7 @@
  * Options of the same kind asked as one decision, then which one.
  *
  * Offered side by side, alternatives of one kind split between them the
- * weight Jev gives that kind: two specials, two drinks or three weapons each
+ * weight Jev gives that kind: two specials or three melee attacks each
  * come out smaller than a single option they compete with. So the action
  * question offers the kind once, and a second question, asked in the same
  * request, picks between its members. A kind with one member is offered
@@ -17,9 +17,6 @@ export const GROUPS = [
     match: (o) => ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(o),
     text: 'Hit the enemy with a close-range attack; which one is chosen separately.',
     which: 'If you attack up close now, which attack?' },
-  { name: 'drink', match: (o) => o.startsWith('drink_'),
-    text: 'Take a drink to the far corner and drink it; which one is chosen separately.',
-    which: 'If you drink now, which one?' },
   // Walking and running the same way, and the two defences, overlap: Jev users
   // on X report that overlapping options lower confidence and accuracy (see
   // docs/jev-x-research.md). Each pair is offered once, as a direction or an

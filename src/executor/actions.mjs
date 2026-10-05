@@ -15,21 +15,12 @@
  */
 
 import { P4_KEYS } from './keyboard.mjs';
-import { DRINK_TYPE, doing, unhittable, inSight, airborne } from '../state/arena.mjs';
+import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { label, plainName, slug, LONG_LEAP_TICKS } from '../state/options.mjs';
+import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
-
-/** Standing on top of an item is what picks it up; the hit box is generous. */
-const PICKUP_RANGE = 40;
-/**
- * Depth gap within which Attack picks an item up. Inside PICKUP_RANGE but 30
- * off in depth, a drink pickup punched the air five times facing away
- * (2026-10-02T21-12-17, ticks 3117-3152).
- */
-const PICKUP_Z = 10;
 
 /**
  * The `hit_*` field names in the data files are the key sequence written down.
@@ -788,15 +779,6 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     });
   }
 
-  // A drink: picked up, carried to the far corner, drunk there (`drinkStance`).
-  if (name.startsWith('drink_')) {
-    const mine = (i) => i?.type === DRINK_TYPE && `drink_${slug(plainName(i.name))}` === name;
-    const held = (a) => mine(a.held);
-    const lying = (a) => a.items.find((i) => !i.inFlight && mine(i)) ?? null;
-    if (!held(arena) && !lying(arena)) return null;
-    return stance(drinkStance(keys, { held, lying }), { runs: true });
-  }
-
   return null; // anything unrecognised is not executable
 }
 
@@ -965,156 +947,6 @@ function runStance(keys, { toward, stopGap }) {
   };
 }
 /**
- * A drink, one tick at a time: run to the bottle and press Attack on it,
- * then go to the corner opposite the enemy's half of the stage (left or right
- * by the stage's middle, top or bottom by the middle of its depth), running
- * when there is room, stop, and press Attack with no direction held. The user
- * asked for the opposite corner kept simple (2026-10-02), so it does not
- * steer round an enemy standing between Jev and that corner. px.js
- * starts the drink (frame 55) from a plain Attack with a type-6 item in hand;
- * with a direction held it is the throw (frame 45). The drink goes on by
- * itself until the bottle is empty, a hit or Defend.
- */
-function drinkStance(keys, { held, lying }) {
-  let phase = 'go';
-  let dir = null;
-  let ticks = 0;
-  let picked = false;
-  // The way to the bottle is run, stopped short so the skid ends on it, and
-  // walked from there: walking, the trip covered 3.6 a tick and no bottle
-  // 250-460 away was reached before the next answer (5 picks, 2026-10-04
-  // lane games). The user: "it's always run".
-  let fetch = 'ready';
-  let fetchDir = null;
-  let fetchTicks = 0;
-  let retries = 0;
-  // The trip, the drink included, holds off other answers until we are hit or
-  // the enemy comes within its own reach: the next answer cut every trip in
-  // the 2026-10-04T19 games, 1 of 4 bottles picked up and none drunk (Freeze
-  // stopped 100 short, note 19-30-31 tick 1798; Henry fired a blastpush with
-  // the milk in hand, 19-22-01 tick 503).
-  let broken = false;
-  // Ticks in a row with the bottle neither in hand nor on the ground. Carried,
-  // it sometimes reads for a tick as flying rather than held, and that tick
-  // gave the trip up just after the pickup (2026-10-04T19-52-26 tick 818,
-  // 20-01-31 tick 1839). Such a tick is taken as still in hand.
-  let gone = 0;
-  let hadIt = false;
-  let threatNear = false;
-  let calls = 0;
-  const run = (a) => {
-    const now = doing(a.me);
-    calls++;
-    ticks++;
-    fetchTicks++;
-    if (HURT.has(now)) broken = true;
-    const foe = enemy(a);
-    threatNear = !!foe && foe.gap <= meleeReach(profileFor(foe.name)) + REACH_SLACK;
-    if (now === 'drinking') return { hold: [] };
-    // The arena reads a weapon as held only once it has moved with us, so a
-    // bottle just picked up still reads as lying at our feet, and Attack on
-    // it drank it on the spot (2026-10-02T19-17-58, tick 674). Seen picked
-    // up, it counts as in hand while it stays that close.
-    // The lift itself moves the bottle, and that tick it reads as flying, not
-    // lying: the trip was marked broken on its first pickup tick and the next
-    // answer cut it (4 of 6 pickups since 2026-10-02 read so, 3 of those 4
-    // trips cut; 2026-10-04T20-44-39 tick 1257, cut at 1273,
-    // scratch/drink-pickup-flight.mjs). So it is not given up while bending for it.
-    if (now === 'picking_up') picked = true;
-    const near = lying(a);
-    if (picked && now !== 'picking_up' && !(near && near.range <= IN_HAND_RANGE) && !held(a)) picked = false;
-    if (held(a) || picked) { hadIt = true; gone = 0; }
-    const flicker = hadIt && !held(a) && !picked && !near && ++gone <= GONE_TICKS;
-    if (!held(a) && !picked && !flicker) {
-      const item = near;
-      phase = 'go';
-      if (!item) { broken = true; return { hold: [] }; }
-      hadIt = false;
-      const dx = item.x - a.me.x;
-      const depthKeys = toward(a, keys, item, { xDead: Infinity });
-      if (fetch === 'run') {
-        const there = Math.abs(dx) <= FETCH_STOP || (dx > 0 ? 'right' : 'left') !== fetchDir;
-        const never = now !== 'running' && fetchTicks > RUN_START_TICKS;
-        if (!there && !never) return { hold: [keys[fetchDir], ...depthKeys] };
-        // A double-tap the game did not read as a run is tried again: Henry
-        // walked the whole 390 to a milk and the enemy got there first
-        // (2026-10-04T19-52-26, ticks 525-558).
-        if (never && !there && retries++ < FETCH_RETRIES) { fetch = 'ready'; fetchTicks = 0; }
-        else { fetch = 'stop'; fetchTicks = 0; }
-      }
-      if (fetch === 'stop') {
-        if (now === 'running' && fetchTicks <= 6) return fetchTicks % 2 ? { hold: [] } : { hold: [keys[opposite(fetchDir)]] };
-        fetch = 'walk';
-      }
-      if (item.range <= PICKUP_RANGE && Math.abs(item.z - a.me.z) <= PICKUP_Z) return { hold: [], tap: [keys.attack] };
-      if (fetch === 'ready' && ACTIONABLE.has(now) && now !== 'running' && Math.abs(dx) > FETCH_STOP) {
-        fetch = 'tap'; fetchDir = dx > 0 ? 'right' : 'left'; fetchTicks = 0;
-      }
-      if (fetch === 'tap') {
-        const tap = tapStep(fetchTicks, keys[fetchDir]);
-        if (tap) return tap;
-        fetch = 'run'; fetchTicks = 0;
-        return { hold: [keys[fetchDir], ...depthKeys] };
-      }
-      return { hold: toward(a, keys, item) };
-    }
-    const t = enemy(a);
-    const away = t ? (t.x < a.stageWidth / 2 ? 'right' : 'left') : null;
-    const { top = null, bottom = null } = a.stageDepth ?? {};
-    const zFar = t && top != null && bottom != null
-      ? (t.z > (top + bottom) / 2 ? top : bottom) : a.me.z;
-    const depth = depthTo(a, keys, zFar);
-    const edge = !t || roomTo(a, away) < CORNER_ROOM;
-    const cornered = edge && Math.abs(onStage(a, zFar) - a.me.z) <= CORNER_Z;
-    // Still bending to pick it up: wait, or the run is given up for a walk.
-    if (phase === 'go' && !ACTIONABLE.has(now)) return { hold: [] };
-    if (phase === 'go') {
-      if (!edge && now !== 'running' && ACTIONABLE.has(now) && roomTo(a, away) >= RUN_START_ROOM) {
-        phase = 'tap'; dir = away; ticks = 0;
-      } else phase = 'walk';
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
-    }
-    if (phase === 'run') {
-      const there = roomTo(a, dir) < RUN_EDGE || dir !== away;
-      const never = now !== 'running' && ticks > RUN_START_TICKS;
-      if (!there && !never) return { hold: [keys[dir], ...depth] };
-      phase = 'stop'; ticks = 0;
-    }
-    if (phase === 'stop') {
-      // Pressed on every other read, since held on it would walk back.
-      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
-      phase = 'walk';
-    }
-    if (!cornered) return { hold: [...(edge ? [] : [keys[away]]), ...depth] };
-    if (!STILL.has(now)) return { hold: [] };
-    return { hold: [], tap: [keys.attack] };
-  };
-  // Counted by its own ticks, not the phase's: `ticks` is 0 again on the tick
-  // a phase starts, and the loop lets a deferred answer go on any tick this
-  // reads false. Replayed, it read false at the run start after the pickup and
-  // at the stop after the run (2026-10-04T20-44-39 tick 1261, 19-52-26 tick
-  // 816; scratch/drink-trip-replay.mjs).
-  run.committed = () => calls > 0 && !broken && !threatNear;
-  return run;
-}
-/** Ground to the stage edge at which a drink is started. */
-const CORNER_ROOM = 40;
-/** Ticks the bottle may go unseen before a drink trip is given up. */
-const GONE_TICKS = 6;
-/** Run starts tried again on the way to a bottle. */
-const FETCH_RETRIES = 2;
-/** A bottle picked up sits this close to us (dx -8, dz 1 in play) until the arena reads it as held. */
-const IN_HAND_RANGE = 20;
-/** Depth from the stage's depth edge within which the drink is started. */
-const CORNER_Z = 10;
-/** A drink is started from standing: a walk still showing could read the Attack as the throw. */
-const STILL = new Set(['neutral']);
-
-/**
  * A run attack, or a dash attack (a jump from the run, then Attack), one tick
  * at a time.
  *
@@ -1276,8 +1108,6 @@ const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
 /** A run stopped by the opposite key still slides on. */
 const RUN_SKID = 40;
-/** Ground short of a bottle at which the run to it is stopped: the skid, plus half the pickup reach. */
-const FETCH_STOP = RUN_SKID + PICKUP_RANGE / 2;
 /** The same allowance for the pain rush's swing (see `pain_rush`). */
 const PAIN_SKID = 20;
 /** Ground past the enemy's reach where close_distance stops: what it covers while we react. */
