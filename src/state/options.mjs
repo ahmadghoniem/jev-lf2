@@ -306,7 +306,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
         : 'The enemy is out of its reach, so this means closing in first.',
-      window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
+      // Only when the hit lands before the window ends, as rush_attack: told
+      // "helpless" about Dennis between balls 260 away, Jev ran in and met the
+      // next ball (note 2026-10-05T20-33-47, tick 1279).
+      window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       behind ? 'The enemy is behind you; you will turn first, which costs a moment.' : '',
       hasTarget && !targetDown ? painText(move, meleeArrival(move, nearest, depth, profile), pain, profile) : '',
       shotHere ? '' : cost(move),

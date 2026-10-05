@@ -518,13 +518,41 @@ export function doing(f) {
   if (nextSpawn(frames, f.frame, f.waiting) !== null) return 'shooting';
   // Attacking state with nothing live ahead is the recovery tail of a swing —
   // committed, unable to block, and the classic moment to be punished in.
-  if (frame.state === 3) return 'recovering';
+  // Unless the tail can go straight into another attack on a button: Dennis's
+  // frames between balls (240, 260) lead to 241 and 261, whose Attack starts
+  // the next ball. Read as recovering, Jev was told Dennis was helpless 260
+  // away, ran in, and was hit by the next ball (note 2026-10-05T20-33-47,
+  // tick 1279).
+  if (frame.state === 3) return chainsOn(frames, f.frame) ?? 'recovering';
   if (LOCKED_STATES[frame.state]) return LOCKED_STATES[frame.state];
   if (frame.state === 15) return otherState(frames, f.frame);
   if (frame.state === 2) return 'running';
   if (frame.state === 1) return 'walking';
   if (frame.state === 4) return 'in_the_air';
   return 'neutral';
+}
+
+/**
+ * 'shooting' when a transition from a frame ahead in a recovery tail (`hit_a`,
+ * `hit_j`, ...) leads into a throw, else null. Walks the tail to its end, as
+ * `ticksToEnd` does. A tail that leads into a swing stays a window: counted
+ * too, it took 23-76% of the recovering ticks off Davis, Deep and Firen
+ * (scratch/recovering-chains.mjs), most of them punch combos in reach.
+ */
+function chainsOn(frames, frameId) {
+  let id = frameId;
+  for (let hop = 0; hop < 12; hop++) {
+    const frame = frames[id];
+    if (!frame) return null;
+    for (const to of Object.values(frame.transitions ?? {})) {
+      if (typeof to !== 'number' || to === 0 || Math.abs(to) === 999) continue;
+      if (nextSpawn(frames, Math.abs(to), 0) !== null) return 'shooting';
+    }
+    const next = frame.next;
+    if (typeof next !== 'number' || next <= 0 || next === 999 || next === id) return null;
+    id = next;
+  }
+  return null;
 }
 
 /** Where something sits in depth relative to us, in words. */
