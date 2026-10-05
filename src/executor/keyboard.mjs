@@ -177,6 +177,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
   let unshouted = 0;
   let heldBack = 0;
   let facing = null;
+  let pressedAt = -Infinity; // when the last key went down
   const history = []; // the last presses the game counted, as slots
   // The game's own press history, read each tick, and every press sent since.
   // Our own count alone missed shouts: a key let go for one game frame (33 ms)
@@ -210,6 +211,12 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       .find((s) => s !== combo.via() && s !== gameVia && bindings[s] && !down.has(bindings[s]) && !runs(bindings[s]));
     if (!slot) return;
     defused++;
+    // Not in the game frame of another press: a reader armed on Defend took
+    // Right and Up in one frame as Right alone, stayed armed, and the jump
+    // that followed fired Freeze's Down_punch facing away from Dennis (note
+    // 2026-10-05T19-48-16, tick 1082).
+    const wait = FRAME_MS - (Date.now() - pressedAt);
+    if (wait > 0) await sleep(wait);
     await press(bindings[slot], { intended: true });
     await sleep(FRAME_MS);
     await release(bindings[slot]);
@@ -249,6 +256,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       if (history.length > 4) history.shift();
     }
     down.add(code); dispatched++;
+    pressedAt = Date.now();
     await cdp.keyEvent('keyDown', code);
   }
 

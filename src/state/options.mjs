@@ -176,11 +176,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
     // staggered enemy, and the fighter came down open (2026-09-28T21-03-09,
     // ticks 837-862: hit on landing, 178 to 124).
-    && m.name !== 'jump_attack'
-    // A melee special hits only in front: not offered with the enemy behind
-    // or on top of us. Davis's jumphit was chosen with Firen 4 behind him
-    // (note 2026-10-04T21-34-03, tick 480).
-    && !(m.category === 'special' && behind));
+    && m.name !== 'jump_attack');
   // The ordinary attack always belongs on the list. It costs nothing, it is the
   // archetype in one option, and the cap would otherwise spend all four slots on
   // heavier variants and drop the one move that is always available.

@@ -557,24 +557,37 @@ export function painRush(arena, profile) {
  */
 /** The standing attack's first frame, where its pick box is. */
 const PUNCH_FRAME = 60;
-/** Half the width of an item lying on the ground (a weapon's body is 19 wide). */
-const ITEM_HALF = 10;
+/**
+ * Half the width of an item lying on the ground: the widest body on its
+ * ground frames (46 for a light weapon or a bottle, 36 for a heavy one). Read
+ * as 10, a bottle 41 behind Rudolf was not under his hand, and his star throw
+ * picked it up (note 2026-10-05T21-01-55, tick 1266); across the runs since
+ * 09-20 items were picked from 44 either side (scratch/pick-window.mjs).
+ */
+const halfWidth = (item) => {
+  const widths = Object.values(framesFor(item.id) ?? {})
+    .filter((f) => f?.state === 1004 || f?.state === 2004).flatMap((f) => f.bdy ?? []).map((b) => b.w);
+  return widths.length ? Math.max(...widths) / 2 : 23;
+};
 
 /**
  * An item lying inside the standing attack's pick box (its itr kind 2, px.js):
  * Attack from a stance picks it up instead of attacking. In
  * 2026-09-24T20-06-11 the punish reflex picked up a baseball bat 14 in front
  * of Henry, and its next press threw it.
+ *
+ * `facing` is the way the Attack goes out: an attack that turns first is
+ * judged after the turn.
  */
-export function itemUnderHand(arena) {
+export function itemUnderHand(arena, facing = arena.me.facing) {
   const f = framesFor(arena.me.id)?.[PUNCH_FRAME];
   const box = f?.itr?.find((i) => i.kind === 2);
   if (!box) return null;
   const from = box.x - (f.centerx ?? 0);
   const to = from + box.w;
-  const ahead = arena.me.facing === 'right' ? 1 : -1;
+  const ahead = facing === 'right' ? 1 : -1;
   return (arena.items ?? []).find((i) => !i.inFlight && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
-    && ahead * i.dx + ITEM_HALF >= from && ahead * i.dx - ITEM_HALF <= to) ?? null;
+    && ahead * i.dx + halfWidth(i) >= from && ahead * i.dx - halfWidth(i) <= to) ?? null;
 }
 
 /**
@@ -737,7 +750,7 @@ export function punish(arena, profile) {
   const t = arena.threats[0];
   const basic = profile?.basicAttack;
   if (!t || !basic || !(t.vulnerable || stunned(t)) || unhittable(t)) return null;
-  if (itemUnderHand(arena)) return null;
+  if (itemUnderHand(arena, t.x >= arena.me.x ? 'right' : 'left')) return null;
   // Not with a star or a throw on our line: the attack's animation roots us
   // on it until the star lands.
   if (laneDanger(arena)) return null;

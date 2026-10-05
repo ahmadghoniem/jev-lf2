@@ -270,7 +270,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         if (last && onLine && !homes && gapThen(a, t, startup) > BOT.ON_LINE_Z) return { hold: [] };
         const presses = step === 0 ? resumeAt(a.me, groups[0], dirTo(a.me, t)) : groups[step / PRESS_EVERY];
         // A plain Attack over an item picks it up; step off its line first.
-        const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a) : null;
+        const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
         if (turnFirst) { step++; pressedAt = calls; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
@@ -625,7 +625,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
   if (name === 'punish') {
     return target ? stance((a) => {
       const t = enemy(a);
-      if (!t || itemUnderHand(a)) return { hold: [] };
+      if (!t || itemUnderHand(a, dirTo(a.me, t))) return { hold: [] };
       if (t.infront) return { hold: [], tap: [keys.attack] };
       // Turned and pressed in one tick.
       return { hold: [], tap: [keys[dirTo(a.me, t)], keys.attack], turn: true };
@@ -684,7 +684,9 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
   // target, then one tap. The punch only taps when the target is inside its
   // reach, so it stops whiffing from out of range.
   if (name === 'shoot' || name === 'punch') {
-    if (itemUnderHand(arena)) return null;
+    // Over a lying item the stance steps off its line before the Attack
+    // (aimedAttack), so the option stays: with the pick box read from the
+    // item's own width it covers 40 either side.
     const melee = name !== 'shoot';
     // A shot with a measured reach walks in until it is inside it, like the
     // blastpush does with its full-damage band.
@@ -771,7 +773,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       if (t.gap <= reach + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
         // A plain Attack over an item picks it up: a rush pressed over a
         // lying weapon did (2026-09-25T04-27-43, tick 1385). Step off its line first.
-        const item = itemUnderHand(a);
+        const item = itemUnderHand(a, dirTo(a.me, t));
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         return { hold: [], tap: [keys.attack] };
       }
