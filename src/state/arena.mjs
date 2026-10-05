@@ -361,10 +361,21 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .map((i) => ({ ...i, hostile: i.inFlight && i.closing && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
     .sort((a, b) => a.range - b.range);
 
+  // What blocks walking: anything but a fighter whose frame carries an itr
+  // kind 14 (Freeze's ice columns for 175 ticks, a stone or box lying), from
+  // either side. Louis ran on the spot into an enemy column for 130 ticks
+  // (note 2026-10-05T21-18-18, tick 1739); Freeze stalled on his own
+  // (2026-10-05T21-37-59, ticks 1008-1068).
+  const walls = entities.filter((e) => e.type !== 0).map((e) => {
+    const box = framesFor(e.id)?.[e[F.frame]]?.itr?.find((i) => i.kind === 14);
+    return box ? { ...geo({ slot: e.slot, name: e.name, x: e.x, y: e.y, z: e.z }),
+                   half: box.w / 2, zHalf: box.zwidth ?? BOT.HIT_Z } : null;
+  }).filter(Boolean);
+
   const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
     .sort((a, b) => a.range - b.range);
 
-  return { me, threats, allies, held, items: ground, energy, flying, stageWidth, stageDepth,
+  return { me, threats, allies, held, items: ground, energy, walls, flying, stageWidth, stageDepth,
            nearest: threats[0]?.gap ?? Infinity };
 }
 

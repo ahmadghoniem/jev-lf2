@@ -933,7 +933,7 @@ function runStance(keys, { toward, stopGap }) {
       phase = 'run'; ticks = 0;
     }
     if (phase === 'run') {
-      const there = !t || roomTo(a, dir) < RUN_EDGE
+      const there = !t || roomTo(a, dir) < RUN_EDGE || inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))
         || (toward ? dirTo(a.me, t) !== dir || t.gap <= stopGap(a) : ticks > RUN_TICKS);
       const never = now !== 'running' && ticks > RUN_START_TICKS;
       if (!there && !never) return { hold: [keys[dir]] };
@@ -1155,6 +1155,30 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
   const out = [];
   const dx = t.x - arena.me.x;
   const dz = onStage(arena, t.z + zOff) - arena.me.z;
+  const wall = Math.abs(dx) > xDead && Math.abs(dx) > stopAt ? wallAhead(arena, t, Math.sign(dx)) : null;
+  if (wall) {
+    const clear = wall.zHalf + WALL_Z_MARGIN;
+    // In its lane: round it in depth, on the side nearer the target's depth
+    // unless that is off the stage. Touching it, the game refuses every move
+    // toward it, depth too (Louis held Right and Up for 130 ticks), so step
+    // back from it at the same time.
+    if (inLane(wall)) {
+      const near = t.z >= wall.z ? 1 : -1;
+      const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear;
+      const side = fits(near) || !fits(-near) ? near : -near;
+      out.push(keys[side > 0 ? 'down' : 'up']);
+      if (Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT) out.push(keys[dx >= 0 ? 'left' : 'right']);
+      return out;
+    }
+    // Beside it: pass it without stepping back into its lane.
+    out.push(keys[dx >= 0 ? 'right' : 'left']);
+    const into = (wall.z - arena.me.z) * dz > 0;
+    if (!noDepth && !into) {
+      if (dz < -zDead) out.push(keys.up);
+      if (dz > zDead) out.push(keys.down);
+    }
+    return out;
+  }
   // The x dead zone is the CPU's own 6, not the tighter depth one. At 3 the key
   // flickered on and off — and flipped sides — as dx wobbled ±4 around zero with
   // the enemy standing on top of us, which read as the fighter tapping left and
@@ -1166,6 +1190,27 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
   }
   return out;
 }
+
+/** Room kept from a wall's depth edge when going round it. */
+const WALL_Z_MARGIN = 6;
+/** Gap to a wall's body edge within which we count as touching it. */
+const WALL_CONTACT = 6;
+/** How far beyond a wall's edge one ahead starts to count. */
+const WALL_LOOK = 40;
+
+/**
+ * A wall (`arena.walls`) ahead in direction `sign`, before the target and
+ * within WALL_LOOK of our body: one that would stop the walk or the run.
+ */
+function wallAhead(arena, t, sign) {
+  const gap = Math.abs(t.x - arena.me.x);
+  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign
+    && Math.abs(w.dx) - w.half - BODY_HALF <= WALL_LOOK && Math.abs(w.dx) - w.half < gap
+    && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN + WALL_LOOK) ?? null;
+}
+
+/** A wall on our depth, which walking or running straight would hit. */
+const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
 
 /**
  * Which side of the enemy's line to aim from: +1 for the larger depth, -1 for

@@ -558,6 +558,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,
         range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), closing: !!i.closing,
         hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
+      ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
+        dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
       action, source,
       ...(held && { held: held.action }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
