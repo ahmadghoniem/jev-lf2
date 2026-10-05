@@ -402,7 +402,12 @@ const LOCKED_STATES = {
  * run are over before any answer arrives; a weapon throw and a cast (Rudolf's
  * vanish and his double) are real windows.
  */
-function otherState(frames, n) {
+function otherState(frames, n, from) {
+  // A move can end on a pick frame: Louis's Fj (247-258) runs on into
+  // picking_light (115) with nothing picked, and read as picking_up 8 times in
+  // run11 while the game counted 0 pickups (run 2026-10-05T21-18-18, t219). A
+  // real pick starts from the fighter's own pose, never by a frame's `next`.
+  if (from != null && frames[from]?.next === n && !frames[from]?.name?.startsWith('picking')) return 'recovering';
   let name = null;
   for (let i = n; i >= n - 12 && !name; i--) {
     if (frames[i]?.state !== 15 && i !== n) break;
@@ -512,11 +517,16 @@ export const unhittable = (t) => !!t && (t.doing === 'knocked_down'
 export const inSight = (t, profile) => !!t && (t.onScreen !== false
   || (profile?.basicAttack?.kind === 'ranged' && t.gap <= (profile.basicAttack.range ?? 0)));
 
+// Each fighter's current frame and the one before it, by slot: see otherState.
+const curFrame = new Map(), prevFrame = new Map();
+
 /** What a fighter is doing, read off its current frame rather than inferred. */
 export function doing(f) {
   const frames = framesFor(f.id);
   const frame = frames?.[f.frame];
   if (!frame) return 'unknown';
+  const key = f.slot ?? f.id;
+  if (curFrame.get(key) !== f.frame) { prevFrame.set(key, curFrame.get(key)); curFrame.set(key, f.frame); }
   if (BUSY_STATES.has(frame.state)) return frame.state === 14 ? 'knocked_down' : 'staggered';
   if (frame.state === 7) return 'blocking';
   const hit = ticksToHit(frames, f.frame, f.waiting);
@@ -536,7 +546,7 @@ export function doing(f) {
   // tick 1279).
   if (frame.state === 3) return chainsOn(frames, f.frame) ?? 'recovering';
   if (LOCKED_STATES[frame.state]) return LOCKED_STATES[frame.state];
-  if (frame.state === 15) return otherState(frames, f.frame);
+  if (frame.state === 15) return otherState(frames, f.frame, prevFrame.get(key));
   if (frame.state === 2) return 'running';
   if (frame.state === 1) return 'walking';
   if (frame.state === 4) return 'in_the_air';
