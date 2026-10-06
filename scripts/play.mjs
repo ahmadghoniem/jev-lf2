@@ -4,8 +4,8 @@
  *   node scripts/play.mjs --name Deep  --policy heuristic --seconds 60
  *   node scripts/play.mjs --name Henry --policy jev       --seconds 120
  *
- * The heuristic policy costs nothing and is the control arm; `--policy jev`
- * spends credit. Either way the run lands in `runs/<id>/` with one tick row per
+ * The heuristic policy is the control arm; `--policy jev` asks the model.
+ * Either way the run lands in `runs/<id>/` with one tick row per
  * frame and one judgement row per decision, including the ones that missed.
  *
  * Needs a match already running with that fighter in the harness's slot, and
@@ -106,7 +106,7 @@ if (has('fresh')) {
   console.log(`fresh match: ${alive.map((f) => f.name).join(', ')}`);
 }
 
-// A run is only worth its credit if the fighter is actually listening. A wrong
+// A run is only worth playing if the fighter is actually listening. A wrong
 // key map is invisible in the telemetry — every action is logged as intended —
 // so the only honest gate is to press a key and read the game's reaction.
 if (!has('no-verify')) {

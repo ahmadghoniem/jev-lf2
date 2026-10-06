@@ -37,9 +37,6 @@ const SYSTEM_ONE = {
   drex: { apiKey: 'DREX_API_KEY', baseURL: 'https://drex.nace.ai', model: () => process.env.DREX_MODEL ?? 'drex-v1.5' },
 };
 
-/** Published price per input token, used only to keep a running estimate in the telemetry. */
-const PRICE = { jev: 42 / 1e9, drex: 40 / 1e9 };
-
 // ---------------------------------------------------------------- errors
 
 class TypeSafeError extends Error {
@@ -160,7 +157,7 @@ export function createClient({
 
   /** Running totals, read by the telemetry writer at the end of a run. */
   // `models` counts which Jev version answered: `jev-latest` moves on its own.
-  const usage = { calls: 0, inputTokens: 0, outputTokens: 0, misses: 0, errors: 0, models: {} };
+  const usage = { calls: 0, misses: 0, errors: 0, models: {} };
 
   async function post(body, ms, signal) {
     const timeout = AbortSignal.timeout(ms);
@@ -180,8 +177,6 @@ export function createClient({
     if (!res.ok) throw APIError.fromResponse(res.status, raw, res.headers);
 
     usage.calls++;
-    usage.inputTokens += raw?.usage?.input_tokens ?? 0;
-    usage.outputTokens += raw?.usage?.output_tokens ?? 0;
     if (raw?.model) usage.models[raw.model] = (usage.models[raw.model] ?? 0) + 1;
     return { ...raw, latencyMs: Math.round(performance.now() - started), requestId: res.headers.get('x-typesafe-request-id') ?? undefined };
   }
@@ -190,8 +185,6 @@ export function createClient({
     usage,
     /** Which service answers: jev or drex. Shown on the overlay. */
     backend,
-    /** Estimated spend so far, from the published input-token price. */
-    get costUsd() { return usage.inputTokens * (PRICE[backend] ?? 0); },
 
     /**
      * Opens the connection before the fight needs it. The first call of a run

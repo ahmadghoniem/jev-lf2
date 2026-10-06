@@ -60,4 +60,4 @@ const ranked = Object.entries(a.probabilities).sort((x, y) => y[1] - x[1]).slice
 console.log(`\nchose ${a.choice} (confidence ${a.confidence})`);
 console.log(`  ${ranked.map(([k, v]) => `${k} ${v}`).join('   ')}`);
 console.log(`  commit ${answer.answers.commit.noul}`);
-console.log(`\n${answer.latencyMs}ms, ${answer.usage.input_tokens} input tokens, est $${jev.costUsd.toFixed(6)}`);
+console.log(`\n${answer.latencyMs}ms, ${answer.usage.input_tokens} input tokens`);

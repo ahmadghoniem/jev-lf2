@@ -14,3 +14,6 @@ build/
 
 # ad-hoc probes, not part of the harness
 scratch/
+
+# local handoff notes
+PICKUP.md

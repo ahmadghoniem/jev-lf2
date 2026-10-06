@@ -3,8 +3,7 @@
  *
  * The experiment is only as good as what gets written down, and the expensive
  * thing to lose is a judgement: a state that Jev saw, the answer it gave, and
- * what happened next. Those replay offline against a revised question schema,
- * which is the whole reason a $5 credit can cover real iteration.
+ * what happened next. Those replay offline against a revised question schema.
  *
  * Two streams, because they run at different rates and get read for
  * different reasons:
