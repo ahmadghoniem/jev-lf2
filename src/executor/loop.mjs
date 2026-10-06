@@ -375,7 +375,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       shown = {
         ...shown,
         latencyMs: result?.latencyMs ?? null,
-        // Which model answered, so a game with Glide in the seat says so.
+        // Which model answered, so a game with Drex in the seat says so.
         model: result?.model ?? shown.model,
         confidence: result?.answers?.action?.confidence ?? null,
         probabilities: result?.answers?.action?.probabilities ?? null,
@@ -465,7 +465,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           tick: askedAt, schema, criteria: { action: options },
           state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs,
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
-          action: result?.action,
+          action: result?.action, miss: result?.miss ?? undefined,
         });
       }).catch((error) => {
         record.settled = true;

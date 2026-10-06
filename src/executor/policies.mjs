@@ -140,9 +140,10 @@ export function jevPolicy(client, profile, { deadlineMs = 1400 } = {}) {
     async decide({ arena, options, questions = questionSet(options, arena, profile) }) {
       const state = semanticState({ arena, profile });
       const t0 = Date.now();
-      const answer = await client.ask({ state, questions, deadlineMs });
+      let miss = null;
+      const answer = await client.ask({ state, questions, deadlineMs, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
-      if (!answer) return { action: null, latencyMs, state, questions };
+      if (!answer) return { action: null, latencyMs, state, questions, miss };
       return {
         action: resolveChoice(answer.answers?.action?.choice ?? null, answer.answers,
           nestOptions(options).groups),

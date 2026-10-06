@@ -18,7 +18,6 @@ import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
 import { runLoop } from '../src/executor/loop.mjs';
 import { heuristicPolicy, jevPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
-import { PRESS_EVERY } from '../src/state/bot.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
 import { createClient } from '../src/jev/client.mjs';
@@ -128,11 +127,7 @@ const level = (await menuState(cdp).catch(() => null))?.difficulty;
 const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) ?? 'unknown';
 const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: kind, character: name,
                               archetype: profile.archetype, difficulty, hz, decideEveryMs, seconds,
-                              // Settings once trialled, now fixed, kept so older runs compare.
-                              enemyKit: false, customKit: false, pressEvery: PRESS_EVERY, reachText: 'current',
-                              noRangedInReach: true, oneFrameKeys: true, painRush: true, grab: true,
-                              stepOut: false, ballTiming: false, angledRun: false,
-                              jumpBack: true, commit: gitCommit() } });
+                              commit: gitCommit() } });
 
 console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
 console.log('ctrl-c releases the keys and closes the run\n');

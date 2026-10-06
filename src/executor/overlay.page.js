@@ -294,12 +294,12 @@
     q('now').textContent = d.action || '—';
 
     const badge = q('badge');
-    // A model answer is badged with the model's family (JEV, GLIDE), not "jev" for all.
+    // A model answer is badged with the model's family (JEV, DREX), not "jev" for all.
     badge.textContent = (d.source === 'jev' && d.model ? d.model.split(/[-:.]/)[0] : d.source || 'idle').toUpperCase();
     badge.className = 'jv-badge'
       + (d.source === 'reflex' ? ' reflex' : d.source === 'jev' ? '' : ' heuristic');
 
-    // The title names the model answering (jev-1.13.0, glide:...),
+    // The title names the model answering (jev-1.13.0, drex-v1.5),
     // so a game with another model in the seat says so.
     if (d.model) q('title').textContent = d.model.toUpperCase();
     q('sub').textContent = d.reflex ? d.reflex

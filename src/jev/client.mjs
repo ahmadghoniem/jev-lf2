@@ -13,10 +13,11 @@
  * degrades to the executor's reflexes. Retries exist only in `replay()`, which
  * runs offline against recorded states where latency does not matter.
  *
- * `JEV_BACKEND=glide` sends the same questions to Glide instead (glide.mjs).
+ * `JEV_BACKEND` picks who answers the same questions: `jev` (TypeSafe or a
+ * proxy from the TYPESAFE_* variables) or `drex` (Nace's Drex, `DREX_MODEL`,
+ * default drex-v1.5). Fastino's GLiNER and GLiDE were tried and removed
+ * 2026-10-07 (scratch/INDEX.md).
  */
-
-import { GLIDE, toGlide, fromGlide } from './glide.mjs';
 
 export const ENV = {
   apiKey: 'TYPESAFE_API_KEY',
@@ -31,8 +32,14 @@ const DEFAULTS = {
   deadlineMs: 1200,
 };
 
-/** Published price, used only to keep a running estimate in the telemetry. */
-export const USD_PER_INPUT_TOKEN = 42 / 1e9;
+/** System One services other than Jev: same request and answer shape, own key and model. */
+const SYSTEM_ONE = {
+  drex: { apiKey: 'DREX_API_KEY', baseURL: 'https://drex.nace.ai', model: () => process.env.DREX_MODEL ?? 'drex-v1.5' },
+};
+
+/** Published price per input token, used only to keep a running estimate in the telemetry. */
+const PRICE = { jev: 42 / 1e9, drex: 40 / 1e9 };
+export const USD_PER_INPUT_TOKEN = PRICE.jev;
 
 // ---------------------------------------------------------------- errors
 
@@ -138,11 +145,13 @@ export function createClient({
   fetchImpl = globalThis.fetch,
   backend = process.env.JEV_BACKEND ?? 'jev',
 } = {}) {
-  const glide = backend === 'glide';
-  if (glide) apiKey = process.env[GLIDE.apiKey];
-  if (!apiKey) throw new TypeSafeError(`no API key; set ${glide ? GLIDE.apiKey : ENV.apiKey} or pass apiKey`);
+  const other = SYSTEM_ONE[backend];
+  if (backend !== 'jev' && !other) throw new TypeSafeError(`unknown JEV_BACKEND "${backend}"; use jev or drex`);
+  const keyName = other ? other.apiKey : ENV.apiKey;
+  if (other) apiKey = process.env[keyName], ({ baseURL } = other), model = other.model();
+  if (!apiKey) throw new TypeSafeError(`no API key; set ${keyName} or pass apiKey`);
 
-  const url = glide ? GLIDE.url : `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
+  const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
     Authorization: `Bearer ${apiKey}`,
     Accept: 'application/json',
@@ -161,8 +170,7 @@ export function createClient({
 
     let res;
     try {
-      const sent = glide ? toGlide(body) : body;
-      res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(sent), signal: abort, keepalive: true });
+      res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: abort, keepalive: true });
     } catch (err) {
       if (timeout.aborted) throw new DeadlineExceeded(ms);
       throw err;
@@ -171,21 +179,20 @@ export function createClient({
     const text = await res.text();
     const raw = text.length === 0 ? undefined : safeJson(text);
     if (!res.ok) throw APIError.fromResponse(res.status, raw, res.headers);
-    const parsed = glide ? fromGlide(raw, body.questions) : raw;
 
     usage.calls++;
-    usage.inputTokens += parsed?.usage?.input_tokens ?? 0;
-    usage.outputTokens += parsed?.usage?.output_tokens ?? 0;
-    if (parsed?.model) usage.models[parsed.model] = (usage.models[parsed.model] ?? 0) + 1;
-    return { ...parsed, latencyMs: Math.round(performance.now() - started), requestId: res.headers.get('x-typesafe-request-id') ?? undefined };
+    usage.inputTokens += raw?.usage?.input_tokens ?? 0;
+    usage.outputTokens += raw?.usage?.output_tokens ?? 0;
+    if (raw?.model) usage.models[raw.model] = (usage.models[raw.model] ?? 0) + 1;
+    return { ...raw, latencyMs: Math.round(performance.now() - started), requestId: res.headers.get('x-typesafe-request-id') ?? undefined };
   }
 
   return {
     usage,
-    /** Which service answers: jev or glide. Shown on the overlay. */
+    /** Which service answers: jev or drex. Shown on the overlay. */
     backend,
     /** Estimated spend so far, from the published input-token price. */
-    get costUsd() { return usage.inputTokens * USD_PER_INPUT_TOKEN; },
+    get costUsd() { return usage.inputTokens * (PRICE[backend] ?? 0); },
 
     /**
      * Opens the connection before the fight needs it. The first call of a run
@@ -206,18 +213,21 @@ export function createClient({
      * throwing when the answer did not arrive in time or the service failed,
      * because the caller's only sane response to either is to keep playing.
      * Anything wrong with the *request* still throws — a 401 or a malformed
-     * question set is a bug, not weather.
+     * question set is a bug, not weather. `onMiss` gets why a null came back
+     * (deadline, the service's status and error type, or a network failure),
+     * so the run log can tell a slow answer from a rate limit.
      */
-    async ask({ state, questions, deadlineMs: ms = deadlineMs, signal } = {}) {
+    async ask({ state, questions, deadlineMs: ms = deadlineMs, signal, onMiss } = {}) {
       validateQuestions(questions);
       try {
         return await post({ model, state, questions }, ms, signal);
       } catch (err) {
-        if (err instanceof DeadlineExceeded) { usage.misses++; return null; }
-        if (err instanceof APIError && err.retryable) { usage.errors++; return null; }
-        if (err?.name === 'AbortError') return null;
+        if (err instanceof DeadlineExceeded) { usage.misses++; onMiss?.({ kind: 'deadline', deadlineMs: ms }); return null; }
+        if (err instanceof APIError && err.retryable) { usage.errors++; onMiss?.(describeMiss(err)); return null; }
+        if (err?.name === 'AbortError') { onMiss?.({ kind: 'aborted' }); return null; }
         if (err instanceof APIError) throw err;
         usage.errors++;
+        onMiss?.({ kind: 'network', message: String(err?.cause?.code ?? err?.message ?? err).slice(0, 200) });
         return null;
       }
     },
@@ -241,6 +251,14 @@ export function createClient({
       }
     },
   };
+}
+
+/** A retryable API error as a log row: status, the service's error type and message, how long it asked us to wait. */
+function describeMiss(err) {
+  const error = isRecord(err.body) && isRecord(err.body.error) ? err.body.error : {};
+  return { kind: 'status', status: err.status, type: error.type ?? error.code ?? null,
+    message: String(error.message ?? err.message).slice(0, 200), retryAfterMs: parseRetryAfter(err.headers) ?? null,
+    requestId: err.requestId ?? err.headers?.get('x-request-id') ?? null };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
