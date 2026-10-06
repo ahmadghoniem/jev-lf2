@@ -93,7 +93,7 @@ const contactCache = new Map();
  * its wind-up (2026-09-26T22-35-57, ticks 771-774). Read from the frames the
  * object flies in; 0 for an object whose data has no hitbox.
  */
-export function contactRange(id) {
+function contactRange(id) {
   if (!contactCache.has(id)) {
     // The frames it hits from while it flies; an object that hits standing
     // still (Freeze's ice columns rise where they are spawned) from those.
@@ -111,7 +111,7 @@ export function contactRange(id) {
  * speed 0, and "never arrives" let a special start while it was hitting
  * (2026-09-26T22-35-57, tick 505).
  */
-export function arrivalTicks(item) {
+function arrivalTicks(item) {
   const gap = Math.max(0, item.range - contactRange(item.id));
   if (gap === 0) return 0;
   return item.speed > 0 ? gap / item.speed : Infinity;
@@ -122,7 +122,7 @@ export function arrivalTicks(item) {
  * Deep's balls live 10 ticks and fly 150, and the block was held for about 55
  * ticks against balls that ended short of Dennis (2026-09-29T17-31-48 note).
  */
-export function diesShort(item) {
+function diesShort(item) {
   if (!item.energy || !(item.speed > 0) || item.hp == null) return false;
   const life = lifeTicks(framesFor(item.id), item.frame, item.hp);
   return life != null && life * item.speed < item.range - contactRange(item.id);
@@ -132,7 +132,7 @@ export function diesShort(item) {
  * Depth between a star's line and us for it to fly past. In the Rudolf runs,
  * 1 of 16 stars passing at 16 or more hit, against 8 of 28 closer than that.
  */
-export const LANE_CLEAR = 20;
+const LANE_CLEAR = 20;
 /** Depth a standard fighter walks in a tick (walking_speedz 2.5 for Henry and Rudolf). */
 const WALK_Z = 2.5;
 /** Ticks of slack over the step's own length before a lane dodge starts. */
@@ -209,7 +209,7 @@ const bdefendCache = new Map();
  * line.
  */
 const UNBLOCKABLE = 60;
-export const unblockable = (id) => bdefendOf(id) > UNBLOCKABLE;
+const unblockable = (id) => bdefendOf(id) > UNBLOCKABLE;
 /** The most a weapon adds to the guard meter when blocked (Rudolf's star: 12-16). */
 function bdefendOf(id) {
   if (!bdefendCache.has(id)) {
@@ -478,7 +478,7 @@ const RUN_START = 1;
  * Trialled as --grab (2026-10-02): 15 grabs, 66 HP each, 13 knocked down
  * (87%); made the default the same day.
  */
-export function grabDizzy(arena, profile) {
+function grabDizzy(arena, profile) {
   const t = arena.threats[0];
   const header = headerFor(profile?.name);
   if (!t || !header?.walking_speed) return null;
@@ -518,7 +518,7 @@ const GRAB_WALK_TICKS = 7;
  * the run at running_speed to the move's reach, and the move's wind-up.
  * Otherwise null, and punish goes on as before.
  */
-export function painRush(arena, profile) {
+function painRush(arena, profile) {
   const t = arena.threats[0];
   const move = painRunMove(profile);
   const header = headerFor(profile?.name);
@@ -626,7 +626,7 @@ const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
  * note 2026-10-02T19-17-58, tick 222: "evading just to get rushed in ... just
  * delays the attack").
  */
-export function keepAway(arena, profile, answer = null) {
+function keepAway(arena, profile, answer = null) {
   const t = arena.threats[0];
   if (!t || !profile) return null;
   if (!canShoot(profile, arena.me.mp)) return null;
@@ -704,7 +704,7 @@ const KEEP_AWAY_LEAVE = 6;
  * stage edge, 190 MP for no damage. The reach is along x for a loop that
  * stands still (the move's `area` or `range`) and in depth for any.
  */
-export function endHeldLoop(arena, profile) {
+function endHeldLoop(arena, profile) {
   const frames = framesFor(arena.me.id);
   if (!frames || !selfLoop(frames, arena.me.frame)) return null;
   if (frames[arena.me.frame].transitions?.d == null) return null;
@@ -746,7 +746,7 @@ const LOOP_PASSED = 30;
 /** Depth gap past which a looping move no longer reaches the enemy: hit depth 16 and its own drift. */
 const LOOP_Z = 40;
 
-export function punish(arena, profile) {
+function punish(arena, profile) {
   const t = arena.threats[0];
   const basic = profile?.basicAttack;
   if (!t || !basic || !(t.vulnerable || stunned(t)) || unhittable(t)) return null;

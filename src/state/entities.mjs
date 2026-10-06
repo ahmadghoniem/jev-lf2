@@ -12,7 +12,7 @@
  */
 
 /** Class names in the bundle, matched to what they hold by instance count. */
-export const CLASSES = {
+const CLASSES = {
   entity: 'LWAh',   // 400 pooled game objects
   frame: 'GDLT',    // 5974, one per parsed frame
   bdy: '_IUN',      // 5070

@@ -13,7 +13,6 @@ const load = (name) => JSON.parse(readFileSync(`build/${name}.json`, 'utf8'));
 
 export const profiles = load('_profiles');
 export const weapons = load('_weapons');
-export const objects = load('_objects');
 export const index = load('_index');
 
 /** data-file id → its registry row, which is how a live entity finds its file. */

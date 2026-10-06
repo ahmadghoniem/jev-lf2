@@ -58,13 +58,6 @@ export const BOT = {
   // a parry with a cooldown, never a wall.
   BLOCK_COMMIT_FRAMES: 10,
   BLOCK_REST_FRAMES: 8,
-
-  // --- difficulty and flinches (TI2f)
-  // `J` is the CPU's difficulty and these terms scale with it. The movement
-  // flinches are `1/(35+d)`: a direction key dropped for a tick now and then so
-  // the walk is not a metronome. Ours uses the same shape at level 1.
-  HESITATION_BASE: 35,
-  HESITATION_PER_LEVEL: 20,
 };
 
 /**
@@ -84,7 +77,7 @@ export const meleeReach = (profile) => {
 };
 
 /** Where a fighter that can shoot wants to stand: just inside its firing band. */
-export const STANDOFF_X = BOT.RANGED_MIN_X + 50;
+const STANDOFF_X = BOT.RANGED_MIN_X + 50;
 
 /**
  * Ticks between the presses of a sequence. The game's special reader goes by
@@ -123,29 +116,3 @@ export const DASH_MIN_GAP = 120;
 
 /** Walking away is worth upgrading to a run inside melee range. */
 export const RUN_OUT_MAX_X = BOT.MID_X;
-
-/** The divisor of the "drop the key for a tick" flinch, as the CPU computes it. */
-export const hesitation = (level = 1) => BOT.HESITATION_BASE + BOT.HESITATION_PER_LEVEL * level;
-
-/**
- * The CPU's noise generator, copied so our flinches are deterministic too.
- * `we(tag, n)` returns a number in `[0, n)`; `0` is the branch the CPU treats as
- * "flinch now". The real one keeps a noise table and two counters and mixes
- * them, which is reproduced here.
- */
-export function createNoise(seed = 1) {
-  const table = new Int32Array(3000);
-  let x = seed >>> 0;
-  for (let i = 0; i < table.length; i++) {
-    x = (x * 1103515245 + 12345) >>> 0;
-    table[i] = x >>> 5;
-  }
-  let el = 0;
-  let bl = 0;
-  return (n) => {
-    if (n <= 0) return 0;
-    el = (el + 1) % 1234;
-    bl = (bl + 1) % 3000;
-    return (table[bl] + el) % n;
-  };
-}

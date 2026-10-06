@@ -42,7 +42,7 @@ function parseTags(block) {
 /** Input suffixes on `hit_*` fields, in the game's own notation. */
 const MOVE_INPUTS = ['a', 'd', 'j', 'Fa', 'Ua', 'Da', 'Uj', 'Fj', 'Dj', 'ja'];
 
-export function parseFrames(text) {
+function parseFrames(text) {
   const frames = new Map();
   FRAME_RE.lastIndex = 0;
   let m;
@@ -69,7 +69,7 @@ export function parseFrames(text) {
   return frames;
 }
 
-export function parseHeader(text) {
+function parseHeader(text) {
   const end = text.search(/<f\s+-?\d+\s/);
   const head = end === -1 ? text : text.slice(0, end);
 

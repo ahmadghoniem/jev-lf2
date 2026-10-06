@@ -32,7 +32,7 @@ export const REACH_SLACK = 25;
  * at. The charge stance presses when the hit would land, which from inside the
  * band is on or before this tick.
  */
-export const DASH_PRESS_TICKS = 5;
+const DASH_PRESS_TICKS = 5;
 /** Ticks of the crouch before a dash leaves the ground, covered at running speed. */
 const DASH_CROUCH_TICKS = 2;
 

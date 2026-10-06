@@ -22,14 +22,14 @@ import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
  * 3000. The CPU blocks every one of these that comes within 200 of it while it
  * is free to act (px.js TI2f); arrows, stars and blasts are not in it.
  */
-export const firesBall = (move) => (move.spawns ?? []).some((id) => {
+const firesBall = (move) => (move.spawns ?? []).some((id) => {
   const f = framesFor(id);
   const first = f && Object.values(f)[0];
   return first?.state === 3000;
 });
 
 /** An enemy in one of these can turn and block. */
-export const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking']);
+const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking']);
 
 /**
  * Once trial flags, now always on. Since 2026-09-30: no ranged special while a
@@ -547,7 +547,7 @@ const FORM_TEXT = {
  * Time from a move's first key to its hit: a special's combo in one tick and
  * any follow-up PRESS_EVERY apart after it, then its wind-up.
  */
-export function fireTicks(move) {
+function fireTicks(move) {
   const presses = move.category === 'special' ? 1 + (move.followUp?.length ?? 0) : 1;
   // A jump attack first rises for JUMP_RISE_TICKS (the executor's 220 ms).
   const rise = move.input === 'j+a' ? JUMP_RISE_TICKS : 0;
@@ -705,7 +705,7 @@ const effects = (move) => [
  * long the bar takes to pay for it again. The same sentence for every fighter,
  * because the costs are read from the data and the refill rate from px.js.
  */
-export function mpCost(move, { mp, hp, profile }) {
+function mpCost(move, { mp, hp, profile }) {
   if (!move.mp) return move.hpCost ? `Costs no MP but ${move.hpCost} HP.` : 'Costs no MP.';
   const hpPart = move.hpCost ? ` and ${move.hpCost} HP` : '';
   const times = Math.floor(mp / move.mp);
@@ -820,9 +820,6 @@ const FRIENDLY = {
   weapon9: 'blade', weapon10: 'armour', weapon11: 'armour',
   rudolf_weapon: "Rudolf's throwing star", henry_arrow1: 'arrow',
 };
-/** Option names are read back as identifiers, so keep them to letters, digits, `_`. */
-export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-
 export const plainName = (...names) => {
   for (const n of names) if (n && FRIENDLY[n]) return FRIENDLY[n];
   for (const n of names) if (n) return n;

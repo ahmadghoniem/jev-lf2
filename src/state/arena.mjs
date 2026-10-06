@@ -17,7 +17,7 @@ import { BOT } from './bot.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
-export const DRINK_TYPE = 6;
+const DRINK_TYPE = 6;
 /**
  * Energy a fighter casts: balls, arrows fired by a special, chasers, ground
  * flames and ice columns. Nobody picks these up, so they are kept out of the
@@ -270,7 +270,7 @@ export function createLiveness({ staleMs = 1000 } = {}) {
  * screen" note of 2026-09-23 had Rudolf 398 or more from Henry. The margin
  * keeps half a body inside.
  */
-export const VIEW_HALF = 397;
+const VIEW_HALF = 397;
 const ON_SCREEN_MARGIN = 30;
 
 /** Everything loose on the stage that can be flying at us: items, then energy. */
@@ -443,14 +443,14 @@ const VULNERABLE = new Set([...HELPLESS, 'recovering']);
  * jump as down held Henry's specials while Rudolf hopped 200-380 away, which
  * the observer saw as passing up open chances.
  */
-export const JUMP_CLEAR_GAP = 200;
+const JUMP_CLEAR_GAP = 200;
 
 /**
  * A fighter falling after a hit lands and lies out of reach, so from further
  * off than this a shot arrives on a body on the floor: a 200-MP super arrow
  * was fired from 424 at a falling Rudolf.
  */
-export const FALL_CLEAR_GAP = 100;
+const FALL_CLEAR_GAP = 100;
 const falling = (t) => t.frame >= 180 && t.frame <= 191;
 /**
  * A fighter's dance of pain (state 16, frames 226-229 in every fighter's file,

@@ -32,7 +32,7 @@ export const F = {
  * holds a stage: 0 idle, 1 after Defend, 2 after the direction, 3 after the
  * last key, waiting for a frame that has the move.
  */
-export const READERS = {
+const READERS = {
   Dh: 'right+attack', Vh: 'left+attack', Eh: 'up+attack', wh: 'down+attack',
   mh: 'right+jump', Sh: 'left+jump', Fh: 'up+jump', bh: 'down+jump', yh: 'jump+attack',
 };

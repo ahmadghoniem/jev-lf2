@@ -17,7 +17,7 @@ import { BOT } from '../state/bot.mjs';
 
 /** Distance buckets, in game units. Tuned to LF2's own numbers: a character is
  *  about 60 wide, a walk step ~5/tick, a dash covers ~150 before it lands. */
-export const RANGE_BUCKETS = [
+const RANGE_BUCKETS = [
   { name: 'touching', max: 40 },
   { name: 'melee', max: 110 },
   { name: 'one_step', max: 220 },
@@ -28,7 +28,7 @@ export const RANGE_BUCKETS = [
 export const bucketRange = (d) => RANGE_BUCKETS.find((b) => Math.abs(d) <= b.max).name;
 
 /** Damage tiers, so Jev is given a word rather than a number to compare. */
-export const DAMAGE_TIERS = [
+const DAMAGE_TIERS = [
   { name: 'chip', max: 20 },
   { name: 'light', max: 40 },
   { name: 'solid', max: 60 },
@@ -39,7 +39,7 @@ export const DAMAGE_TIERS = [
 export const tierDamage = (n) => DAMAGE_TIERS.find((t) => n <= t.max).name;
 
 /** MP tiers against the 500 bar the game uses. */
-export const tierMp = (mp) =>
+const tierMp = (mp) =>
   mp === 0 ? 'free' : mp <= 50 ? 'cheap' : mp <= 150 ? 'moderate' : mp <= 300 ? 'expensive' : 'all_in';
 
 /**
@@ -52,7 +52,7 @@ export const tierMp = (mp) =>
  * attack (80) has no name, and frames inside other chains (Davis 38, Woody 76,
  * Louis 75) carry basic names. Rudolf's enemy frames confirm 60 and 65.
  */
-export const BASIC_ATTACKS = {
+const BASIC_ATTACKS = {
   60: { input: 'a', label: 'punch' },
   65: { input: 'a', label: 'punch' },
   70: { input: 'a', label: 'super_punch' },

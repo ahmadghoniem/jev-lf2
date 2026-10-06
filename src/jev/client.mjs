@@ -19,7 +19,7 @@
  * 2026-10-07 (scratch/INDEX.md).
  */
 
-export const ENV = {
+const ENV = {
   apiKey: 'TYPESAFE_API_KEY',
   baseURL: 'TYPESAFE_BASE_URL',
   defaultModel: 'TYPESAFE_DEFAULT_MODEL',
@@ -39,11 +39,10 @@ const SYSTEM_ONE = {
 
 /** Published price per input token, used only to keep a running estimate in the telemetry. */
 const PRICE = { jev: 42 / 1e9, drex: 40 / 1e9 };
-export const USD_PER_INPUT_TOKEN = PRICE.jev;
 
 // ---------------------------------------------------------------- errors
 
-export class TypeSafeError extends Error {
+class TypeSafeError extends Error {
   constructor(message, options) {
     super(message, options);
     this.name = new.target.name;
@@ -76,7 +75,7 @@ function describeValidationErrors(errors) {
   return parts.length > 0 ? parts.join('; ') : undefined;
 }
 
-export class APIError extends TypeSafeError {
+class APIError extends TypeSafeError {
   constructor(status, body, headers, message) {
     super(message ?? APIError.describe(status, body));
     this.status = status;
@@ -107,15 +106,15 @@ export class APIError extends TypeSafeError {
   }
 }
 
-export class AuthenticationError extends APIError {}
-export class UnprocessableEntityError extends APIError {}
-export class ServerError extends APIError {}
-export class RateLimitError extends APIError {
+class AuthenticationError extends APIError {}
+class UnprocessableEntityError extends APIError {}
+class ServerError extends APIError {}
+class RateLimitError extends APIError {
   get retryAfterMs() { return parseRetryAfter(this.headers); }
 }
 
 /** A call that ran past its deadline. Expected during play, not an outage. */
-export class DeadlineExceeded extends TypeSafeError {
+class DeadlineExceeded extends TypeSafeError {
   constructor(ms) {
     super(`no answer within ${ms}ms`);
     this.deadlineMs = ms;
@@ -123,7 +122,7 @@ export class DeadlineExceeded extends TypeSafeError {
 }
 
 /** Prefers `retry-after-ms`, falls back to `Retry-After` in seconds or a date. */
-export function parseRetryAfter(headers, now = Date.now()) {
+function parseRetryAfter(headers, now = Date.now()) {
   if (!headers) return undefined;
   const ms = Number(headers.get('retry-after-ms'));
   if (headers.has('retry-after-ms') && Number.isFinite(ms) && ms >= 0) return ms;
@@ -276,12 +275,12 @@ export const choice = (instructions, criteria) => {
 };
 
 /** Ordered rubric. `criteria` is a list of level descriptions from zero up. */
-export const score = (instructions, criteria) => {
+const score = (instructions, criteria) => {
   if (!Array.isArray(criteria)) throw new TypeSafeError('score criteria must be a list indexed from zero');
   return { type: 'score', instructions, criteria };
 };
 
-export function validateQuestions(questions) {
+function validateQuestions(questions) {
   if (!questions || Object.keys(questions).length === 0) throw new TypeSafeError('at least one question is required');
   for (const [name, q] of Object.entries(questions)) {
     if (q.type !== 'score') continue;

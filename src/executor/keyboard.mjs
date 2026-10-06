@@ -96,7 +96,7 @@ const DOUBLE_TAP_MS = 200;
  * The runs paid for it: 150-350 MP at a time spent on specials nobody chose,
  * one of them Henry's 350-MP flute in the middle of a dodge.
  */
-export function comboReader() {
+function comboReader() {
   // Starts armed: whatever pressed keys before the harness took over (the input
   // check ends on Defend) is unknown, and the first run with the guard fired a
   // blastpush off exactly that press.
@@ -148,7 +148,7 @@ const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 
  * our reader but advanced the game's, and its Jump fired Davis's jumphit
  * (2026-10-04T20-16-52, tick 2011; note at 894).
  */
-export function replayReader(slots) {
+function replayReader(slots) {
   let stage = 0;
   let via = null;
   for (const s of slots) {
@@ -159,7 +159,7 @@ export function replayReader(slots) {
   return { stage, via };
 }
 
-export function startsShout(history) {
+function startsShout(history) {
   const [a, b, c] = [history.at(-3), history.at(-2), history.at(-1)];
   return (b === 'defend' && (c === 'attack' || c === 'jump'))
     || (a === 'defend' && b === 'defend' && c === 'defend');
