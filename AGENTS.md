@@ -3,7 +3,6 @@
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`JEV_BACKEND=drex`,
 `DREX_API_KEY` in `.env`); `main` is the old Jev branch, left as is. Never print API keys.
-Standing rules and findings for the whole project are also in `C:/LF2-Remastered/CLAUDE.md`.
 
 ## Commands
 
@@ -35,15 +34,31 @@ header comment is its documentation. Before writing a script over `runs/`, read
 - Same rules for every fighter: key a rule on data from the move lists and frame tables, never on
   a character's name.
 - Propose first; build only after the user agrees. When asked to observe, don't fix.
-- Judge a change on several games per arm, alternating arms, never on one game.
+- Judge a change on several games per arm (at least two, via `series.mjs`), alternating arms, never
+  on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
 - Read every `runs/<id>/notes.jsonl` after a batch; investigate, fix, or report each note.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
-- If a fix relies on a gap in the game CPU's AI, flag it to the user before building it.
-- Report results as counts with percentages in a table, stating each game's difficulty.
+- If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
+  standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
+  its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
+  opponent (hit depth 16, the guard meter, fall > 40 on a falling target). Kept for now: `AIM_Z`
+  in `bot.mjs`, the energy-ball blocking hint in `options.mjs`.
+- Report results as counts with percentages in a table, stating each game's difficulty; compare
+  only games on the same difficulty.
 - Commit each change on the working branch. `scratch/` and `runs/` are gitignored; every new
   scratch script gets a row in `scratch/INDEX.md`.
 - The user often replies by quoting a line of the previous message: the quoted line is the item
   being answered.
+
+## Findings not to redo
+
+- Star dodges (2026-09-27, 161 runs vs Rudolf; `scratch/star-flights.mjs`, `star-episodes.mjs`,
+  `dodge-vz.mjs`): stars are aimed in depth, moving the same way as the dodge step in 127 of 141
+  dodges (90%). Average damage per star within 45 px: block 3.7, lane dodge 9.7, already staggered
+  14.6, broken guard 20.9, knocked down 0. Over a whole barrage no first answer clearly wins; the
+  HP goes in the chain while staggered. User: evading done wrong costs more than falling and
+  getting up. Judge any dodge or guard change against star throwers by barrage cost
+  (`star-episodes.mjs`) over several games.
 
 ## Running games
 
