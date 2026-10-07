@@ -74,7 +74,9 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 ## Explaining results to the user
 
-- Give ticks with time: "about 34 ticks (just over 1 s)" (30 ticks a second).
+- Give every tick count with its time in seconds as a number: "34 ticks (about 1.1 s)",
+  "14 ticks (about 0.5 s)", "7 ticks (about 0.2 s)" (30 ticks a second). Not "half a second"
+  or "just over 1 s".
 - Name batches by what happened in them ("Oct 4: the rush stands still while the enemy can't be
   hit"), not by run labels.
 - No code names (functions, constants, option keys, file:line) in explanations; say what the
