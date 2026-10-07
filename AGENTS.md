@@ -1,0 +1,70 @@
+# jev-harness
+
+A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
+tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`JEV_BACKEND=drex`,
+`DREX_API_KEY` in `.env`); `main` is the old Jev branch, left as is. Never print API keys.
+Standing rules and findings for the whole project are also in `C:/LF2-Remastered/CLAUDE.md`.
+
+## Commands
+
+- `node scripts/build-move-tables.mjs` parses the game data into `build/`. The executor reads
+  `build/_profiles.json` at runtime and nothing rebuilds it, so rerun after any change to
+  `src/lf2data/`. It imports the old tables to run: on an empty `build/`, write `{}` to
+  `_profiles.json` and `_weapons.json` and `[]` to `_index.json`, then run it twice.
+- `node scripts/launch-game.mjs` starts the game with the CDP port open. The game window must
+  stay on screen (a hidden window stops the frame loop).
+- `JEV_BACKEND=drex node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
+  plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
+  manifest; `scratch/batch-by-label.mjs` groups games by it. Timing flags: `--decide-ms`
+  (default 350), `--stale-ms` (900), `--deadline-ms` (1400).
+- Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
+- Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
+
+## How it works
+
+Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
+grouped options, `policies.mjs` asks the model every `decide-ms` (an answer older than
+`stale-ms` is dropped), `actions.mjs` turns the answer into keys, and `reflex.mjs` can override it.
+Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
+call had no answer), `notes.jsonl` (the user's in-game notes), `manifest.json`. Each module's
+header comment is its documentation. Before writing a script over `runs/`, read
+`docs/analysis-scripts.md` and `scratch/INDEX.md`.
+
+## Rules
+
+- Same rules for every fighter: key a rule on data from the move lists and frame tables, never on
+  a character's name.
+- Propose first; build only after the user agrees. When asked to observe, don't fix.
+- Judge a change on several games per arm, alternating arms, never on one game.
+- Read every `runs/<id>/notes.jsonl` after a batch; investigate, fix, or report each note.
+- No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
+- If a fix relies on a gap in the game CPU's AI, flag it to the user before building it.
+- Report results as counts with percentages in a table, stating each game's difficulty.
+- Commit each change on the working branch. `scratch/` and `runs/` are gitignored; every new
+  scratch script gets a row in `scratch/INDEX.md`.
+- The user often replies by quoting a line of the previous message: the quoted line is the item
+  being answered.
+
+## Running games
+
+- Only one harness may drive the game at a time; a second driver scrambles menus and fights.
+  TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
+  and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
+  `series.mjs`/`menu.mjs`), `taskkill //F //T` them, and check nothing remains before the next
+  batch.
+- Between games `menu.mjs --setup` restarts with Esc then Enter when the fighters and difficulty
+  are unchanged, and otherwise reloads the page and walks the menus. Relaunch lf2.exe only when
+  both fail repeatedly ("menu setup stuck" every round): stop the batch, kill its tree,
+  `node scripts/launch-game.mjs`, rerun the missing games.
+
+## Explaining results to the user
+
+- Give ticks with time: "about 34 ticks (just over 1 s)" (30 ticks a second).
+- Name batches by what happened in them ("Oct 4: the rush stands still while the enemy can't be
+  hit"), not by run labels.
+- No code names (functions, constants, option keys, file:line) in explanations; say what the
+  fighter does. Keys as moves ("D→J", "walk forward + up"), never key codes.
+- Before acting on or dropping a proposal because of how the user read it, check what the
+  proposal or code actually does.
+- Credit a move's outcome to whatever pressed its keys: a reflex can start a swing and hand the
+  keys back to the model's answer.
