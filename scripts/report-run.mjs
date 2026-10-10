@@ -122,8 +122,8 @@ export function analyzeRun(runDir) {
   const sourceCounts = { drex: 0, heuristic: 0, reflex: 0, idle: 0 };
   const actionCounts = new Map();
 
+  for (const t of liveTicks) {
     const src = t.source === 'jev' ? 'drex' : (t.source ?? 'idle');
-    const src = t.source ?? 'idle';
     sourceCounts[src] = (sourceCounts[src] || 0) + 1;
     const act = t.action ?? 'wait';
     actionCounts.set(act, (actionCounts.get(act) || 0) + 1);
