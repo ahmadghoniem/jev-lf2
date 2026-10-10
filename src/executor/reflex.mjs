@@ -153,8 +153,6 @@ const arrivalDz = (item, eta) => item.dz + (item.vz ?? 0) * (Number.isFinite(eta
 const walkToClear = (dir, at) => ((dir === 'up' ? -at : at) <= 0
   ? Math.max(0, LANE_CLEAR - Math.abs(at)) : LANE_CLEAR + Math.abs(at));
 
-/** How far ahead a swing is looked for when deciding to step out of it. */
-const STEP_LOOKAHEAD = 10;
 /** How far off a thrower in its wind-up is still worth leaving the lane for. */
 const THROW_RANGE = 450;
 
@@ -194,11 +192,6 @@ export function laneDanger(arena) {
 }
 
 const SAYS = { star: 'a star', ball: 'an energy ball', throw: 'a throw' };
-
-/** The crouch after a jump or a flip lands, where Defend starts a roll. */
-const LANDING = 215;
-/** A star this close is rolled through on landing; the roll lasts about 13 ticks. */
-const LAND_ROLL_ETA = 14;
 
 /** px.js breaks a guard when a blocked hit takes the meter over this. */
 export const GUARD_BREAK = 30;
@@ -327,17 +320,14 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true,
                reason: 'holding the enemy — punch it while the grip lasts' };
     }
-    const loopEnd = endHeldLoop(arena, opts.profile);
-    if (loopEnd) return loopEnd;
+    // No roll on landing, no stepping out of a swing seen early, no Defend to
+    // end a special looping on MP, and no keep-away jump: removed 2026-10-10
+    // for the user, so the model drives more of the fight. In the 31 Drex
+    // games (Oct 7-10, difficult) the step fired 2 times, the end of a loop 0
+    // (only Dennis and Firen have one), the landing roll 5; the model picked
+    // jump_back 166 times against the reflex's 48, and the reflex's were hit
+    // during the jump 31% of the time against 11% (scratch/reflex-value.mjs).
     const lane = laneDanger(arena);
-    // Landing from a jump or a fall is a 2-3 tick crouch on the same line, and the
-    // next star was usually already on its way: 7 of 9 landings in two runs
-    // were hit within 12 ticks. The crouch cannot walk, but px.js takes
-    // Defend there as a roll (frame 215 -> 102), which nothing hits.
-    if (arena.me.frame === LANDING && lane && lane.eta <= LAND_ROLL_ETA && !rollEndsInReach(arena)) {
-      return { action: 'land_roll', owns: true, eta: lane.eta,
-               reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks as we land — roll through it` };
-    }
     const mine = doing(arena.me);
     const canMove = ['neutral', 'walking', 'running'].includes(mine);
     let laneWait = false;
@@ -418,22 +408,6 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
                reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it${worn ? ' (guard worn)' : ''}` };
     }
 
-    // A swing seen early enough is stepped out of rather than blocked: a hit
-    // lands only inside 16 of depth (the default zwidth, px.js), and a block
-    // roots Jev on the line while the CPU keeps swinging. In four runs 500 of
-    // the ticks spent on the enemy's line were blocking, most ending in a
-    // broken guard. Late swings are still blocked as before.
-    const early = incoming(arena, { ...opts, within: STEP_LOOKAHEAD });
-    const foe = early && arena.threats.find((x) => x.slot === early.slot);
-    if (foe && canMove) {
-      const z = arena.me.z;
-      const need = Math.max(0, BOT.HIT_Z - foe.zGap) / WALK_Z;
-      const dir = foe.z > z ? 'up' : foe.z < z ? 'down' : (room('up', z) >= room('down', z) ? 'up' : 'down');
-      if (early.ticks >= need + 1 && room(dir, z) >= BOT.HIT_Z) {
-        return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', eta: early.ticks,
-                 reason: `a swing from slot ${early.slot} in ${early.ticks} ticks — step ${dir} out of its reach` };
-      }
-    }
     const threat = incoming(arena, opts);
     if (threat) {
       if (!swingBlockWorks(arena.me, threat)) return null;
@@ -449,7 +423,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // `hold`: the model's latest follow-up answer was "hold range", which
     // switches off the pain rush only; the grab and the punish still fire.
     return grabDizzy(arena, opts.profile) ?? (opts.hold ? null : painRush(arena, opts.profile))
-      ?? punish(arena, opts.profile) ?? keepAway(arena, opts.profile, opts.answer);
+      ?? punish(arena, opts.profile);
   };
 }
 
@@ -687,150 +661,40 @@ export function itemUnderHand(arena, facing = arena.me.facing) {
 const STUNNED = new Set([11, 16]);
 const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
 
-/**
- * Out of the enemy's melee reach unless we have the upper hand (the user,
- * 2026-10-02: "i don't want to be in melee range with the enemy unless i have
- * the upper hand i.e he is in a pain or dazed state otherwise we jump back").
- * Far approaches were hit first more often than they hit, in every matchup
- * with games recorded: Dennis v Deep 30% against 19%, Henry v Rudolf 31%
- * against 21%, Davis v Firen 32% against 12% (scratch/far-approach.mjs).
- * The upper hand is an enemy reeling, dizzy, falling or helpless (broken guard,
- * caught, frozen, drinking, burning, throwing, casting); a knocked-down enemy
- * is not, since it cannot be hit and gets up with a moment of no hurt box.
- * Only for a fighter that can hit from range now (a ranged plain attack, or
- * MP for its cheapest ranged move): one with nothing to fire from out there
- * would have no way to attack at all.
- * Only from standing or walking (frame states 0 and 1): started on the last
- * frame of a roll, which reads as neutral, the jump never left the floor and
- * Dennis was hit (2026-10-02T18-01-00, tick 493). Not into a swing already
- * coming, which the block answers: the jump takes about 3 ticks to leave the
- * floor, and 2 of 2 started on a wind-up were hit before it did (ticks 48, 997).
- * Only against an enemy coming in, or winding up a swing that lands after the
- * jump has left the floor (the user, 2026-10-02: agreed). Of 75 in the first 9
- * games, 28 were at an enemy that was not closing in (11 lying on the floor)
- * and each one put off our own attack (scratch/keepaway-by-approach.mjs; the
- * note 2026-10-02T19-17-58, tick 222: "evading just to get rushed in ... just
- * delays the attack").
- */
-function keepAway(arena, profile, answer = null) {
-  const t = arena.threats[0];
-  if (!t || !profile) return null;
-  if (!canShoot(profile, arena.me.mp)) return null;
-  if (upperHand(t)) return null;
-  if (!STANDING.has(framesFor(arena.me.id)?.[arena.me.frame]?.state ?? 0)) return null;
-  if (t.doing === 'attacking') return null;
-  // Not at an enemy in the air or on the floor: of the jumps at one in the
-  // air 4% were hit within 20 ticks, on the floor none (2026-10-02T21-03 to
-  // 21-24, scratch/jump-back-scenarios.mjs). Nor while Jev's answer is going
-  // in: the note "contradiction going in then jump back" (21-19-59, tick 1594).
-  if (unhittable(t) || t.doing === 'in_the_air') return null;
-  if (answer && approaches(answer, profile)) return null;
-  if (t.doing === 'winding_up_attack') {
-    const hit = nextHit(framesFor(t.id), t.frame, t.waiting ?? 0);
-    if (!hit || hit.ticks < KEEP_AWAY_LEAVE) return null;
-  } else if (!((t.xComing ?? 0) > KEEP_AWAY_CLOSING)) return null;
-  if (laneDanger(arena)) return null;
-  const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
-  if (t.gap > reach || t.zGap > KEEP_AWAY_Z) return null;
-  const room = t.x >= arena.me.x ? arena.me.x : (arena.stageWidth ?? Infinity) - arena.me.x;
-  if (room < KEEP_AWAY_ROOM) return null;
-  return { action: 'jump_back', owns: true,
-           reason: `${t.name ?? 'the enemy'} ${Math.round(t.gap)} away, inside its reach ${reach}, and ${t.doing} — jump back out of it` };
-}
 const FALLING = new Set([12]);
 /** Frame states standing and walking. */
 export const STANDING = new Set([0, 1]);
 /** Whether the fighter can hit from range now: a ranged plain attack, or MP for its cheapest ranged move. */
 export const canShoot = (profile, mp) => profile?.basicAttack?.kind === 'ranged'
   || (profile?.cheapestRangedMp != null && (mp ?? 0) >= profile.cheapestRangedMp);
-/** Reeling, dizzy, falling or helpless: the states in which going in close is ours. */
+/**
+ * Reeling, dizzy, falling or helpless (broken guard, caught, frozen, drinking,
+ * burning, throwing, casting): the states in which going in close is ours. A
+ * knocked-down enemy is not, since it cannot be hit and gets up with a moment
+ * of no hurt box.
+ */
 export const upperHand = (t) => !!t && (stunned(t) || !!t.helpless
   || FALLING.has(framesFor(t.id)?.[t.frame]?.state));
-/** Answers that walk or run in, and the melee moves, which walk in to their reach. */
-const APPROACHES = new Set(['close_distance', 'run_in', 'rush_attack', 'run_attack', 'dash_attack']);
-const approaches = (answer, profile) => APPROACHES.has(answer)
-  || profile.moves.some((m) => m.kind === 'melee' && (answer === label(m) || answer === `special_${label(m)}`));
 
 /**
- * Whether the roll on landing would end inside the enemy's reach. The roll
- * goes the way the fighter faces, and after a jump back that is toward the
- * enemy: all 24 landing rolls since 09-28 went at it, and 10 were hit within
- * 120 ticks (the note "rolls into the enemy's exact spot", 2026-10-02T21-03-15,
- * tick 1709). Then the roll is not taken.
+ * Whether a roll from landing or running (Defend there rolls) would end
+ * inside the enemy's reach. The roll goes the way the fighter faces, and after
+ * a jump back that is toward the enemy: all 24 landing rolls since 09-28 went
+ * at it, and 10 were hit within 120 ticks (the note "rolls into the enemy's
+ * exact spot", 2026-10-02T21-03-15, tick 1709). Then the block is not held.
  */
 function rollEndsInReach(arena) {
   const t = arena.threats[0];
   if (!t || unhittable(t)) return false;
   const toward = (t.x >= arena.me.x) === (arena.me.facing === 'right');
   if (!toward) return false;
-  const reach = meleeReach(profileFor(t.name)) + KEEP_AWAY_SLACK;
+  const reach = meleeReach(profileFor(t.name)) + ROLL_SLACK;
   return Math.abs(t.gap - LAND_ROLL_X) <= reach;
 }
 /** Ground a roll from the landing crouch covers (frames 102-107; 1951 to 1759 in 21-03-15). */
 const LAND_ROLL_X = 190;
-/** Ground the enemy can cover while the jump leaves the floor (about 6 ticks). */
-const KEEP_AWAY_SLACK = 40;
-/** Depth within which its swing could land, with a margin over the hit depth 16. */
-const KEEP_AWAY_Z = 20;
-/** Room behind for the jump to carry us clear rather than into the edge. */
-const KEEP_AWAY_ROOM = 100;
-/** Units a tick the enemy must be walking toward us to count as closing in. */
-const KEEP_AWAY_CLOSING = 1;
-/** Ticks a wind-up must have left for the jump to be off the floor before it hits. */
-const KEEP_AWAY_LEAVE = 6;
-
-/**
- * A special that loops by itself on frames that take MP runs until the MP is
- * gone unless Defend or Jump ends it. In every fighter's file these are
- * Dennis's whirlwind kick (284-287), Firen's blaze run (258-261) and inferno
- * (270-275), Firzen's 271-273 and Mark's 241-244 (scratch/held-loops.cjs);
- * the rule reads the frames, so it names none of them. Ended with Defend once
- * the enemy is behind us or out of the move's reach (the user, 2026-10-02):
- * in 2026-10-02T19-15-13, ticks 478-550, Dennis spun on past Deep to the
- * stage edge, 190 MP for no damage. The reach is along x for a loop that
- * stands still (the move's `area` or `range`) and in depth for any.
- */
-function endHeldLoop(arena, profile) {
-  const frames = framesFor(arena.me.id);
-  if (!frames || !selfLoop(frames, arena.me.frame)) return null;
-  if (frames[arena.me.frame].transitions?.d == null) return null;
-  const t = arena.threats[0];
-  const exit = (why) => ({ action: 'end_loop', owns: true, reason: `${why} — end the move with Defend` });
-  if (!t) return exit('no enemy left');
-  if (!t.infront && t.gap > LOOP_PASSED) return exit(`${t.name ?? 'the enemy'} is behind us`);
-  if (t.zGap > LOOP_Z) return exit(`${t.name ?? 'the enemy'} is ${Math.round(t.zGap)} off our line`);
-  const travels = selfLoop(frames, arena.me.frame).some((id) => frames[id].dvx);
-  // The held move the loop belongs to: the one with the last entry before it.
-  const move = (profile?.moves ?? []).filter((m) => m.held && m.entry <= arena.me.frame)
-    .reduce((a, m) => (!a || m.entry > a.entry ? m : a), null);
-  const reach = move?.area?.front ?? move?.range ?? null;
-  if (!travels && reach != null && t.gap > reach + REACH_SLACK) return exit(`${t.name ?? 'the enemy'} is ${Math.round(t.gap)} away, past its reach ${reach}`);
-  return null;
-}
-/** The frames of a self-running loop that takes MP through this frame, or null; cached per frame table. */
-function selfLoop(frames, id) {
-  let seen = loopCache.get(frames);
-  if (!seen) loopCache.set(frames, (seen = new Map()));
-  if (!seen.has(id)) {
-    const ids = [];
-    for (let at = id; ids.length < 16 && frames[at];) {
-      ids.push(at);
-      const next = Math.abs(frames[at].next ?? 0);
-      if (!next || next >= 999) { ids.length = 0; break; }
-      if (next === id) break;
-      if (ids.includes(next)) { ids.length = 0; break; }
-      at = next;
-    }
-    const back = ids.length && Math.abs(frames[ids.at(-1)].next) === id;
-    seen.set(id, back && ids.some((i) => frames[i].mp < 0) ? ids : null);
-  }
-  return seen.get(id);
-}
-const loopCache = new WeakMap();
-/** How far past us the enemy must be to count as behind, so a pass through it is not cut. */
-const LOOP_PASSED = 30;
-/** Depth gap past which a looping move no longer reaches the enemy: hit depth 16 and its own drift. */
-const LOOP_Z = 40;
+/** Ground the enemy can cover while a roll or jump gets going (about 6 ticks). */
+const ROLL_SLACK = 40;
 
 function punish(arena, profile) {
   const t = arena.threats[0];

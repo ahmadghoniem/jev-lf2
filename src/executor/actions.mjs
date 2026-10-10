@@ -609,9 +609,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // since it sees the stage edge; this only holds the key. Always the step,
   // never the jump: Rudolf's shuriken hits an airborne body, and in three runs
   // 45 of 65 jump dodges were hit within 25 ticks against 34 of 77 steps.
-  if (name === 'land_roll') return stance((a) => ({ hold: [keys[rollSide(a)]], tap: [keys.defend] }));
-  // Out of a special that loops on MP (`endHeldLoop` in reflex.mjs).
-  if (name === 'end_loop') return stance(() => ({ hold: [], tap: [keys.defend] }));
   // The punish reflex: face the enemy, then the ordinary attack.
   if (name === 'punish') {
     return target ? stance((a) => {
@@ -866,8 +863,8 @@ function jumpBack(keys) {
     if (phase === 'ready') {
       if (!t || !CAN_START.has(doing(a.me))
           || !STANDING.has(framesFor(a.me.id)?.[a.me.frame]?.state ?? 0)) return { hold: [] };
-      // An answer asked for up close can arrive after the keep-away reflex
-      // already jumped: Freeze jumped from 43 to 247, then again to 372 on
+      // An answer asked for up close can arrive after a jump back already
+      // happened: Freeze jumped from 43 to 247, then again to 372 on
       // Jev's answer (2026-10-02T18-07-34, ticks 771-823; note "jumping back
       // twice is redundant"). Out of reach already, there is nothing to jump from.
       if (t.gap > RUN_OUT_MAX_X) { phase = 'done'; return { hold: [] }; }
