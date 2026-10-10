@@ -8,7 +8,7 @@
 
 import { createItemMotion } from '../src/state/arena.mjs';
 import { planAction } from '../src/executor/actions.mjs';
-import { inboundWeapon } from '../src/executor/reflex.mjs';
+import { inboundWeapon, createReflex } from '../src/executor/reflex.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 
 const profile = profileFor('firen');
@@ -56,3 +56,35 @@ const wHold = [];
 for (let i = 0; i < 20; i++) { const h = closing.step(arenaAt(120, 5)); if (h.hold.length) { wHold.push(...h.hold); break; } }
 console.log('close_distance holds with a clean lane:', cleanHold.join(',') || '(none)', '(expect x + depth)');
 console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(none)', '(expect x only, no depth)');
+
+// --- 4. a volley of three Davis balls on lines 26, 21 and 13 above Henry,
+// the last drifting down (2026-10-10T14-57-22, tick 947). Stepping away from
+// the first ball due put the next one 18 off, and the dodge turned back every
+// tick for 8 ticks. Henry walks 2.5 a tick per step; the balls fly on.
+{
+  const reflex = createReflex();
+  let z = 351;
+  const balls = [{ z: 325, vz: 0, speed: 16, range: 46 }, { z: 330, vz: 0, speed: 18, range: 204 },
+    { z: 338, vz: 1, speed: 10, range: 285 }];
+  const steps = [];
+  const hits = [];
+  for (let tick = 947; tick < 975; tick++) {
+    const energy = balls.filter((b) => b.range > 0).map((b, i) => ({ id: 207, slot: 54 + i, frame: 0,
+      name: 'davis_ball', range: b.range, dx: b.range, dz: b.z - z, zGap: Math.abs(b.z - z), vz: b.vz,
+      speed: b.speed, closing: true, hostile: true, energy: true }));
+    const r = reflex({ me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy });
+    const a = r?.action === 'dodge_up' ? 'u' : r?.action === 'dodge_down' ? 'd' : r?.action === 'defend' ? 'B' : '.';
+    steps.push(a);
+    if (a === 'u') z -= 2.5;
+    if (a === 'd') z += 2.5;
+    for (const b of balls) {
+      const before = b.range;
+      b.range -= b.speed; b.z += b.vz;
+      if (before > 44 && b.range <= 44 && Math.abs(b.z - z) < 20) hits.push(`${tick}: ${(b.z - z).toFixed(0)} off`);
+    }
+  }
+  console.log('Davis volley, per tick (u/d step, B block, . policy):', steps.join(''));
+  console.log('  balls reaching us within 20:', hits.join(', ') || 'none');
+  console.log('  (expect one direction, no turn back, no ball within 20; B at the end:'
+    + ' the last ball drifts after us to 21 off, inside the block\'s 25)');
+}

@@ -145,27 +145,29 @@ const DODGE_MARGIN = 4;
  */
 const arrivalDz = (item, eta) => item.dz + (item.vz ?? 0) * (Number.isFinite(eta) ? eta : 0);
 
-/**
- * Depth to walk in `dir` before a line that arrives `at` off ours is
- * LANE_CLEAR away. Away from the line that is what is missing; toward it, the
- * line has to be crossed first.
- */
-const walkToClear = (dir, at) => ((dir === 'up' ? -at : at) <= 0
-  ? Math.max(0, LANE_CLEAR - Math.abs(at)) : LANE_CLEAR + Math.abs(at));
-
 /** How far off a thrower in its wind-up is still worth leaving the lane for. */
 const THROW_RANGE = 450;
+/**
+ * Lines this far off ours still count when choosing where to step: a dodge
+ * can walk into them. In a Davis volley a ball 21 off was left out, the step
+ * away from the next ball put it 18 off, and the dodge turned back every tick
+ * for 8 ticks (note 2026-10-10T14-57-22, ticks 947-954).
+ */
+const VOLLEY_BAND = 60;
+/** The furthest a dodge walks to clear a volley. */
+const MAX_STEP = 100;
+/** Lines arriving later than this are left to be re-aimed, unless the first is. */
+const VOLLEY_TICKS = 40;
 
 /**
- * The line a thrown weapon will travel along through us, if one is coming:
- * a star already in the air, or an enemy facing us whose animation throws one
- * within the next few ticks. `laneDz` is the line's depth minus ours, and
- * `eta` the ticks until it arrives.
+ * Every line a hostile weapon will travel along near us: one in the air, or
+ * one an enemy facing us throws within the next few ticks. `laneDz` is the
+ * line's depth minus ours on arrival, and `eta` the ticks until it arrives.
+ * Only lines within `band` of ours.
  */
-export function laneDanger(arena) {
+function laneLines(arena, band = LANE_CLEAR) {
   const { me } = arena;
-  let worst = null;
-  const consider = (d) => { if (!worst || d.eta < worst.eta) worst = d; };
+  const lines = [];
   for (const item of airborne(arena)) {
     if (!item.hostile) continue;
     // Moving away: it has passed. Its eta came out as Infinity, which every
@@ -175,20 +177,45 @@ export function laneDanger(arena) {
     if (diesShort(item)) continue;
     const eta = arrivalTicks(item);
     const at = arrivalDz(item, eta);
-    if (Math.abs(at) >= LANE_CLEAR) continue;
-    consider({ laneDz: at, eta, what: item.energy ? 'ball' : 'star', id: item.id,
-               homes: item.energy && steers(item.id, framesFor(item.id), item.frame) });
+    if (Math.abs(at) >= band) continue;
+    lines.push({ laneDz: at, eta, what: item.energy ? 'ball' : 'star', id: item.id,
+                 homes: item.energy && steers(item.id, framesFor(item.id), item.frame) });
   }
   for (const t of arena.threats) {
-    if (t.zGap >= LANE_CLEAR || t.gap > THROW_RANGE || t.yGap > Y_TOLERANCE) continue;
+    if (t.zGap >= band || t.gap > THROW_RANGE || t.yGap > Y_TOLERANCE) continue;
     const facingUs = t.facing === (me.x >= t.x ? 'right' : 'left');
     if (!facingUs) continue;
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
-    consider({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid });
+    lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid });
   }
+  return lines;
+}
+
+/**
+ * The line a thrown weapon will travel along through us, if one is coming:
+ * of the lines inside LANE_CLEAR, the one that arrives first.
+ */
+export function laneDanger(arena) {
+  let worst = null;
+  for (const l of laneLines(arena)) if (!worst || l.eta < worst.eta) worst = l;
   return worst;
+}
+
+/**
+ * Depth to walk in `dir` so that every line is LANE_CLEAR off ours when it
+ * arrives, walking from `late` ticks on; Infinity if that is past `room` or
+ * MAX_STEP. Not `timed`, only where the step ends counts. `up` lowers our z,
+ * which moves each line's `laneDz` up by the same amount.
+ */
+function stepToClear(lines, dir, room, { late = 0, timed = true } = {}) {
+  const sign = dir === 'up' ? 1 : -1;
+  const walked = (d, l) => (timed ? Math.min(d, WALK_Z * Math.max(0, l.eta - late)) : d);
+  for (let d = 0; d <= Math.min(room, MAX_STEP); d++) {
+    if (lines.every((l) => Math.abs(l.laneDz + sign * walked(d, l)) >= LANE_CLEAR)) return d;
+  }
+  return Infinity;
 }
 
 const SAYS = { star: 'a star', ball: 'an energy ball', throw: 'a throw' };
@@ -332,21 +359,21 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     const canMove = ['neutral', 'walking', 'running'].includes(mine);
     let laneWait = false;
     // A ball that steers follows us off any line we step to, so stepping only
-    // costs the time a block needs; it is blocked below instead.
-    if (lane && canMove && !lane.homes) {
-      // `up` lowers z. Step away from the line, unless the edge of the stage
-      // on that side is too close to get clear; a line straight through us
-      // goes to the side with more room. A side that does not move us for
-      // three ticks is recorded as the edge. `laneDz` is where the line will
-      // be on arrival, so a star drifting after us needs its drift outwalked,
-      // which at the same walking pace never happens: it is blocked instead.
+    // costs the time a block needs; it is blocked below instead. The step
+    // weighs every line of a volley near ours, not only the first to arrive
+    // (see VOLLEY_BAND).
+    const volley = lane && canMove && !lane.homes ? laneLines(arena, VOLLEY_BAND)
+      .filter((l) => !l.homes && l.eta <= Math.max(VOLLEY_TICKS, lane.eta)) : [];
+    if (volley.length) {
+      // `up` lowers z. Step to the side that clears every line by the time it
+      // arrives with the least walking and has the room for it; even, the side
+      // with more room. The side already being stepped to is kept while it
+      // still clears them all, through the whole volley. A side that does not
+      // move us for three ticks is recorded as the edge. `laneDz` is where a
+      // line will be on arrival, so a star drifting after us needs its drift
+      // outwalked, which at the same walking pace never happens: it is
+      // blocked instead.
       const z = arena.me.z;
-      const side = lane.laneDz > 1 ? 'up' : lane.laneDz < -1 ? 'down'
-        : (evade?.dir ?? (room('up', z) >= room('down', z) ? 'up' : 'down'));
-      const other = side === 'up' ? 'down' : 'up';
-      const clearBy = (dir) => walkToClear(dir, lane.laneDz);
-      const dir = room(side, z) >= clearBy(side) ? side : other;
-      const need = clearBy(dir) / WALK_Z;
       // Short of time, the step is still taken when a block would break the
       // guard: that star lands either way, and a partial step may clear it. In
       // one run 534 hp went to stars, nearly all in chains that began with a
@@ -354,6 +381,16 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // What the block would add is read from the object itself: an ice ball's
       // 16, a chaser's 60, or past what any guard stops.
       const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id) > GUARD_BREAK + Math.floor(lane.eta);
+      const stepFor = (d, how) => stepToClear(volley, d, room(d, z), how);
+      let up = stepFor('up');
+      let down = stepFor('down');
+      if (worn && !Number.isFinite(up) && !Number.isFinite(down)) {
+        up = stepFor('up', { timed: false });
+        down = stepFor('down', { timed: false });
+      }
+      const kept = evade && Number.isFinite(evade.dir === 'up' ? up : down) ? evade.dir : null;
+      const dir = kept ?? (up < down ? 'up' : down < up ? 'down'
+        : (room('up', z) >= room('down', z) ? 'up' : 'down'));
       // Started only when the step is about due: the user, 2026-10-02, agreed
       // to no far dodges. A dodge begun 60-120 ticks out was followed by a
       // second evasion 74% of the time against throws and 95% against balls,
@@ -361,8 +398,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // 09-28, scratch/dodge-eta-outcome.mjs): the shot is re-aimed or the
       // thrower moves. Until then the policy's answer goes on, and the
       // weapon's block below waits as well.
-      if (!evade && !worn && lane.eta > need + DODGE_MARGIN) laneWait = true;
-      else if ((lane.eta >= need || worn) && room(dir, z) >= clearBy(dir)) {
+      if (!evade && !worn && Number.isFinite(stepFor(dir, { late: DODGE_MARGIN }))) laneWait = true;
+      else if (Number.isFinite(dir === 'up' ? up : down)) {
         if (evade?.dir === dir) {
           evade.still = Math.abs(z - evade.z) < 0.5 ? evade.still + 1 : 0;
           evade.z = z;
@@ -371,7 +408,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
         return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', thrown: true, eta: lane.eta,
                  reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks — step ${dir} off it` };
       }
-    } else if (!lane) evade = null;
+    } else if (!laneLines(arena, VOLLEY_BAND).length) evade = null;
 
     // A broken guard cannot block at all — the wall is already down — so the
     // only answers left are to move or to hit back, which are the policy's.
