@@ -17,16 +17,14 @@ export const GROUPS = [
     match: (o) => ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(o),
     text: 'Hit the enemy with a close-range attack; which one is chosen separately.',
     which: 'If you attack up close now, which attack?' },
-  // Walking and running the same way, and the two defences, overlap: Jev users
+  // Walking and running toward the enemy, and the defences, overlap: Jev users
   // on X report that overlapping options lower confidence and accuracy (see
   // docs/jev-x-research.md). Each pair is offered once, as a direction or an
-  // intent, and the follow-up picks how.
+  // intent, and the follow-up picks how. Running away (run_out) stands alone
+  // since the walk away was dropped (options.mjs, at RUN_OUT_ROOM).
   { name: 'move_toward', match: (o) => o === 'close_distance' || o === 'run_in',
     text: 'Move toward the enemy; walking or running is chosen separately.',
     which: 'If you move toward the enemy now, walk or run?' },
-  { name: 'move_away', match: (o) => o === 'open_distance' || o === 'run_out',
-    text: 'Move away from the enemy; walking or running is chosen separately.',
-    which: 'If you move away from the enemy now, walk or run?' },
   // jump_back was on the top list after two games where, in this group, it
   // was offered at 30 asks and never played, the group itself picked at 2 of
   // them (2026-10-01T23-56-35, 23-59-38). Grouped again at the user's request

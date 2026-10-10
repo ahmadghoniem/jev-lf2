@@ -576,19 +576,6 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
       return { hold };
     });
   }
-  if (name === 'open_distance') {
-    if (!target) return null;
-    return stance((a) => {
-      const t = enemy(a);
-      if (!t) return { hold: [] };
-      // At the edge of the stage a step away goes nowhere and keeps his back
-      // to the enemy, so he turns to face it instead.
-      if (roomTo(a, opposite(dirTo(a.me, t))) < EDGE_ROOM) {
-        return t.infront ? { hold: [] } : { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      }
-      return { hold: away(a, keys, t) };
-    });
-  }
 
   // A roll is the one move with no hurt box: frames 102-107, reached by
   // pressing Defend while running. Measured on Henry: about 450 ms and 190
@@ -1117,8 +1104,6 @@ const CLOSE_SLACK = 40;
 /** Gap in x at which close_distance stops: our stand-off, or past the enemy's reach. */
 export const closeStopAt = (profile, me, t) =>
   Math.max(standoffFor(profile, me.mp), upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK);
-/** Closer than this to the edge, a step away goes nowhere. */
-const EDGE_ROOM = 12;
 /** Ground between the fighter and the stage edge in a direction. */
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
@@ -1254,11 +1239,6 @@ const weaponOnLane = (arena) =>
 export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'
   || name.startsWith('special_') || name === 'rush_attack';
-
-function away(arena, keys, t) {
-  if (!t) return [];
-  return [keys[dirTo(arena.me, t) === 'right' ? 'left' : 'right']];
-}
 
 /** `runs`: the stance double-taps on purpose, so the keyboard lets it re-press a direction at once. */
 const stance = (step, { runs = false } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),

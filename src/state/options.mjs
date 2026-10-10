@@ -77,12 +77,18 @@ const GRAVITY = 1.7;
 const ROLL_ROOM = 180;
 
 /**
- * Room a run away needs, and a walk away. Against the edge of the stage both
- * press into it: in one run Henry spent most of his last 250 hp at the right
- * edge answering run_out and open_distance, with his back to Rudolf.
+ * Room a run away needs. Against the edge of the stage it presses into it: in
+ * one run Henry spent most of his last 250 hp at the right edge answering
+ * run_out and the walk away, with his back to Rudolf.
+ *
+ * The walk away (open_distance) was dropped on 2026-10-10 for the note "would
+ * like to consider dropping open distance option all together enough that we
+ * have jumping backward as a dodge" (2026-10-10T08-35-40, tick 986). It was
+ * never picked with jump_back on offer: its 164 picks since 10-02 came from an
+ * average 262 away, and they closed the gap from 262 to 221 over the next 60
+ * ticks (scratch/open-distance-use.mjs).
  */
 const RUN_OUT_ROOM = 150;
-const WALK_OUT_ROOM = 40;
 
 /**
  * Every action worth offering this tick.
@@ -415,9 +421,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : (standoff
       ? 'Close on the enemy, but stop at your firing range. Once the shot reaches, hold and fire rather than walking in.'
       : 'Move toward the enemy to get into range.');
-  if (roomBehind >= WALK_OUT_ROOM) {
-    options.open_distance = 'Move away from the enemy, walking, to get out of its reach. Nothing is committed, so it can be changed at any moment.';
-  }
   // Blocking is only offered while a swing is live or a weapon is inbound. A
   // guard held against an idle enemy wears down for nothing (73 defend ticks
   // with the enemy more than 120 away in one run), and offered whenever the
@@ -496,7 +499,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     || (k.startsWith('special_') && !profile.moves.some((m) => m.kind === 'utility' && `special_${label(m)}` === k))
     || shortlist.some((m) => meleeName(m) === k));
   if (hasTarget && attacking && enemyReach != null && nearest > enemyReach + REACH_SLACK) {
-    for (const away of ['roll_away', 'open_distance', ...(downJump ? [] : ['jump_back'])]) delete options[away];
+    for (const away of ['roll_away', ...(downJump ? [] : ['jump_back'])]) delete options[away];
   }
 
   // An enemy drinking is the one window that pays twice: it cannot answer, and
@@ -504,7 +507,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // run while Henry waited and shot from 350). With nothing coming at us, the
   // passive answers are closed so the choice is only how to hit it.
   if (enemyDoing === 'drinking' && !threatened && !weaponInbound) {
-    for (const passive of ['wait', 'defend', 'open_distance', 'roll_away', 'jump_back']) delete options[passive];
+    for (const passive of ['wait', 'defend', 'roll_away', 'jump_back']) delete options[passive];
   }
 
   if (closeIdle && options.close_distance) {
