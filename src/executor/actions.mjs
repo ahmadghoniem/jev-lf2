@@ -489,7 +489,11 @@ function canStart(me, mine, seq) {
   return Object.keys(framesFor(me.id)?.[me.frame]?.transitions ?? {}).length > 0;
 }
 
-export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
+export function planAction(name, ctx = {}) {
+  const plan = planFor(name, ctx);
+  return plan?.kind === 'stance' && plan.stop ? { ...plan, step: stopRunFirst(plan.step, ctx.keys ?? P4_KEYS) } : plan;
+}
+function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   const { me, threats, held } = arena;
   const target = threats[0];
 
@@ -591,7 +595,7 @@ export function planAction(name, { arena, profile, keys = P4_KEYS } = {}) {
     // ticks in 20 games (note, 2026-10-02T14-14-16 tick 1223).
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
-  if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true }) : null;
+  if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
 
   // The game only reads a run from a double-tap, and a run goes on after the
   // key is let go, so it is a stance that also stops it (see `runStance`).
@@ -1241,8 +1245,37 @@ export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name.startsWith('special_') || name === 'rush_attack';
 
 /** `runs`: the stance double-taps on purpose, so the keyboard lets it re-press a direction at once. */
-const stance = (step, { runs = false } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
-                            committed: step.committed ?? (() => false), runs });
+/** `stop`: a run already going is stopped first (`stopRunFirst`, applied in `planAction`). */
+const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
+                            committed: step.committed ?? (() => false), runs, stop });
+
+/**
+ * A run left going by an earlier answer, stopped before the stance starts.
+ * A run goes on with no key held, so a stance that took over from run_in
+ * mid-run carried the fighter on into the enemy: Louis twice into Freeze's
+ * ice under close_distance (2026-10-10T09-39-07, ticks 325-351 and
+ * 1085-1124), Deep into a Rudolf getting up under close_distance, then
+ * jump_back, which cannot start from a run (2026-10-10T09-43-38, ticks
+ * 371-412; notes "why did he run into the enemy?", "drex ran into the
+ * enemy"). One press the other way stops it; the next press of that key,
+ * the stop's second or the stance's own (jump_back holds the same key), comes
+ * after the double-tap window, so it cannot start a run back.
+ */
+const STOP_REPRESS_TICKS = 7;
+const STOP_GIVE_UP_TICKS = 14;
+function stopRunFirst(step, keys) {
+  let ticks = 0;
+  let dir = null;
+  let done = false;
+  return (a, o) => {
+    if (!done && ticks < STOP_GIVE_UP_TICKS && (doing(a.me) === 'running' || (dir && ticks % STOP_REPRESS_TICKS))) {
+      dir ??= opposite(a.me.facing);
+      return ticks++ % STOP_REPRESS_TICKS === 0 ? { hold: [keys[dir]] } : { hold: [] };
+    }
+    done = true;
+    return step(a, o);
+  };
+}
 
 /** Which of the offered options the executor can actually carry out. */
 export function executableOptions(options, ctx) {

@@ -4,6 +4,7 @@
  *   2. a weapon pausing mid-flight must not release the dodge early
  *   3. no attack options while the enemy is down
  *   4. no left/right tap-flip when the enemy stands on top of us
+ *   5. a run left going is stopped before the next stance
  *
  *   node scripts/check-motion.mjs
  */
@@ -70,3 +71,16 @@ for (const dx of [-4, 1, -3, 2, -4, 1]) {
   last = now;
 }
 console.log(`4) presses across the wobble: ${presses}, direction flips: ${flips} (expect 0 flips)`);
+
+// --- 5. a run left going by run_in is stopped before the next stance starts
+// (2026-10-10T09-43-38, ticks 371-412: close_distance, then jump_back, ran
+// Deep on into Rudolf). Running right: Left once, nothing inside the
+// double-tap window, then the stance itself once the run has ended.
+const deep = profileFor('deep');
+const runner = (frame) => ({ ...me, id: 1, slot: 5, frame, facing: 'right' });   // data id 1: Deep
+const ahead = (frame, dx) => ({ ...arena(dx), me: runner(frame) });
+for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
+  const p = planAction(name, { arena: ahead(9, dx), profile: deep, keys });
+  const seen = [9, 10, 11, 0, 0, 0, 0, 0, 0].map((f) => p.step(ahead(f, dx), { down: [] }).hold.join('+') || '-');
+  console.log(`5) ${name} from a run: ${seen.join(' ')} (expect KeyJ, nothing until 7 ticks after it, then the stance's own keys)`);
+}
