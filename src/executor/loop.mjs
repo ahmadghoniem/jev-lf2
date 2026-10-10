@@ -463,7 +463,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         record.result = result; record.settled = true;
         run?.judgement({
           tick: askedAt, schema, criteria: { action: options },
-          state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs,
+          state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
           action: result?.action, miss: result?.miss ?? undefined,
         });

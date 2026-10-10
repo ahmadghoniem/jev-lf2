@@ -151,6 +151,7 @@ export function jevPolicy(client, profile, { deadlineMs = 1400 } = {}) {
         usage: answer.usage,
         requestId: answer.requestId,
         model: answer.model,
+        evalMs: answer.evaluation_time_ms,
         latencyMs, state, questions,
       };
     },
