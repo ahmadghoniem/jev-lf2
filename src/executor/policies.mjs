@@ -12,7 +12,7 @@ import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
-import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand } from './reflex.mjs';
+import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove } from './reflex.mjs';
 import { standoffOf, meleeReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -257,6 +257,24 @@ function questionSet(options, arena, profile) {
       instructions: 'Which enemy should be the focus right now?',
       criteria: Object.fromEntries(arena.threats.slice(0, 3).map((t) => [`e${t.slot}`,
         `${t.name}, ${t.infront ? 'in front of you' : 'behind you'}.`])),
+    };
+  }
+  // The follow-up, answered ahead of the window it is for: the bot keeps the
+  // answer until the next one and carries it out the tick a dance of pain or
+  // a broken guard opens (`hold` in reflex.mjs). Asked only where it can
+  // change something (`afterHitMove`); the name and damage come from the
+  // fighter's own data.
+  const finisher = afterHitMove(arena, profile);
+  if (finisher) {
+    questions.after_hit = {
+      type: 'choice',
+      instructions: 'If your attack lands and the enemy is left unable to act, what next?',
+      criteria: {
+        rush_in: `${finisher.name === 'run_attack' ? 'Run' : 'Walk'} in and finish with the ${finisher.name.replace(/_/g, ' ')} (${finisher.damage} damage).`,
+        hold_range: profile.basicAttack?.kind === 'ranged'
+          ? 'Stay where you are and keep shooting.'
+          : 'Stay where you are; your ordinary attack still fires if the enemy is in its reach.',
+      },
     };
   }
   return questions;

@@ -3,7 +3,9 @@
  * run_in and run_out are offered, depth-only closing at the stand-off, and the
  * finite block — a run of blocks, then a rest, and nothing on a broken guard;
  * and the rush and run attack only into a window with a known end that the
- * hit reaches in time, counting the enemy sliding away.
+ * hit reaches in time, counting the enemy sliding away; the follow-up question
+ * asked only beyond the super punch's reach, and "hold range" switching off
+ * the pain rush alone.
  *
  *   node scripts/check-options.mjs
  */
@@ -11,6 +13,7 @@
 import { buildOptions } from '../src/state/options.mjs';
 import { executableOptions, planAction, standoffFor } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
+import { jevPolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 
 const profile = profileFor('davis');
@@ -86,3 +89,15 @@ console.log('dance at 260, 28 left, still:', window({ nearest: 260, windowLeft: 
 console.log('dance at 260, 28 left, sliding 5 away:', window({ nearest: 260, windowLeft: 28, xComing: -5 }), '(expect none)');
 console.log('dance at 260, 20 left, sliding 5 away:', window({ nearest: 260, windowLeft: 20, xComing: -5 }), '(expect none)');
 console.log('caught at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), '(expect rush_attack,run_attack)');
+
+// The follow-up (Henry v Davis in a dance of pain, frame 226): the grab up
+// close either way; beyond the super punch, the run in, or the arrow on "hold".
+for (const x of [60, 250]) {
+  const dance = { me: { id: 4, frame: 0, waiting: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 },
+    threats: [{ ...foe(x, 0), id: 11, name: 'Davis', frame: 226, waiting: 0, y: 0, dy: 0, yGap: 0, doing: 'staggered', xComing: 0 }],
+    items: [], held: null, flying: [], energy: [] };
+  const asked = 'after_hit' in jevPolicy({ backend: 'drex' }, henry).questions({ wait: 'Hold position.' }, dance);
+  console.log(`dance at ${x}: asked ${asked}, reflex ${createReflex()(dance, { profile: henry })?.action},`,
+    `on hold ${createReflex()(dance, { profile: henry, hold: true })?.action}`,
+    x === 60 ? '(expect false, grab, grab)' : '(expect true, pain_rush, punish)');
+}

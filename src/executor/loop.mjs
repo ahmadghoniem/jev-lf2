@@ -163,6 +163,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let standing = null;     // Jev's latest answer, for when a reflex lets go
   let deferred = null;     // a different answer waiting for a committed special
   let answered = null;     // Jev's latest answer, kept even once applied
+  let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let held = null;         // an answer waiting for an attack to walk in
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
@@ -240,7 +241,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
 
     // --- the layer that cannot wait for a network call
-    let reflex = reflexFor(arena, { profile, answer: source === policy.name ? action : null });
+    // With no follow-up answer, or one too old to use, the pain rush runs as before.
+    const afterHitNow = afterHit && Date.now() - afterHit.askedAtMs <= staleMs ? afterHit.choice : null;
+    let reflex = reflexFor(arena, { profile, answer: source === policy.name ? action : null,
+                                    hold: afterHitNow === 'hold_range' });
     // The punish reflex does not cut into a special being keyed in.
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;
@@ -253,8 +257,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         && (findSpecial(profile, action)?.mp ?? Infinity) <= arena.me.mp) reflex = null;
     // A run into a dance of pain goes on until it has swung, even once the
     // reflex no longer asks for it: a run let go carries on into the enemy
-    // without the swing. A Jev answer may still cut it, except a special (see
-    // the answer below).
+    // without the swing. Answers wait for it (see the answer below).
     const rushing = source === 'reflex' && action === 'pain_rush'
       && (planned?.busy?.() || doing(arena.me) === 'running');
     if (rushing && (!reflex || PUNISHES.has(reflex.action))) {
@@ -311,6 +314,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const { result, askedAt, askedAtMs, rolling } = pending;
       pending = null;
       if (result?.action) answered = { action: result.action, askedAtMs };
+      if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
@@ -344,16 +348,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // block when the weapon is far enough off for the roll to start first.
       // Without this, a roll chosen against Rudolf's stars — most of the times
       // it is offered — was always overruled by the block.
-      // A special does not cut a pain rush: a blastpush cut into one skidded
-      // and spent 150 MP on a dance a punch would have ended
-      // (2026-10-02T14-19-28, tick 394). Other answers may: from 13:00 that
-      // day, dances whose rush a wait, shoot or close_distance cut lost 70-74
-      // HP each and went down 10 of 11 times, against 63.5 and 13 of 20 for
-      // rushes let run (scratch/rush-cuts.mjs).
+      // No answer cuts a pain rush: it waits as the standing answer until the
+      // swing. A blastpush cut into one skidded and spent 150 MP on a dance a
+      // punch would have ended (2026-10-02T14-19-28, tick 394), and runs cut
+      // by any answer before the swing (Oct 2-4, difficult) cost the enemy
+      // 16.1 HP and dropped it 6 of 12 times, against 35.6 HP and 39 of 40
+      // for runs let go on (scratch/rush-cut-outcome.mjs). The model's say on
+      // the run is the follow-up question, answered before the dance.
       else if (result?.action && (!(reflex?.thrown || reflex?.owns)
                || (reflex.worn && !HOLDS.has(result.action))
                || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))
-               && !(reflex?.action === 'pain_rush' && result.action.startsWith('special_'))) {
+               && reflex?.action !== 'pain_rush') {
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat
@@ -562,6 +567,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
       action, source,
       ...(held && { held: held.action }),
+      ...(afterHitNow && { afterHit: afterHitNow }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),

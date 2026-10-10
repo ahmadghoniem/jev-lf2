@@ -446,8 +446,10 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     blocked = 0;
     if (rest > 0) rest--;
-    return grabDizzy(arena, opts.profile) ?? painRush(arena, opts.profile) ?? punish(arena, opts.profile)
-      ?? keepAway(arena, opts.profile, opts.answer);
+    // `hold`: the model's latest follow-up answer was "hold range", which
+    // switches off the pain rush only; the grab and the punish still fire.
+    return grabDizzy(arena, opts.profile) ?? (opts.hold ? null : painRush(arena, opts.profile))
+      ?? punish(arena, opts.profile) ?? keepAway(arena, opts.profile, opts.answer);
   };
 }
 
@@ -465,6 +467,20 @@ export function painRunMove(profile) {
 }
 /** Ticks from the one-frame double-tap to a run that moves. */
 const RUN_START = 1;
+
+/**
+ * The finishing move when the follow-up question ("rush in or hold range?")
+ * can change something: the fighter has one (`painRunMove`) and the nearest
+ * enemy is beyond the super punch's reach, inside which the pain rush never
+ * fires. Null otherwise, and the question is not asked.
+ */
+export function afterHitMove(arena, profile) {
+  const t = arena.threats[0];
+  const move = painRunMove(profile);
+  if (!t || !move) return null;
+  const punch = profile.moves.find((m) => m.name === 'super_punch');
+  return t.gap > punch.reach + REACH_SLACK ? move : null;
+}
 
 /**
  * Walking into a dizzy enemy (state 16, the dance of pain)
