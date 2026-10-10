@@ -12,7 +12,8 @@ import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
-import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove } from './reflex.mjs';
+import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
+  jumpLeapMove } from './reflex.mjs';
 import { standoffOf, meleeReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -279,5 +280,24 @@ function questionSet(options, arena, profile) {
       },
     };
   }
+  // Answered ahead the same way: a jump is 24 ticks in the air and a reply
+  // takes about 12, so 5 of 6 leap answers in the first two Deep v Rudolf
+  // games of 2026-10-10 came after the landing and the fighter stood still.
+  // The bot keys the leap at the tick it is timed for (`jumpLeap` in
+  // reflex.mjs); with no answer there is no leap.
+  const leap = jumpLeapMove(profile, arena.me.mp);
+  const near = arena.threats[0];
+  if (leap && near && near.gap <= leap.reach + JUMP_ASK_SLACK) {
+    questions.if_jumps = {
+      type: 'choice',
+      instructions: 'If the enemy jumps near you, what then?',
+      criteria: {
+        leap: `Leap at it and strike it as it comes down (${leap.totalDamage ?? leap.damage} damage${leap.knocksDown ? ', knocks it down' : ''}, costs ${leap.mp} MP).`,
+        let_it_land: 'Let it land and carry on with your current plan.',
+      },
+    };
+  }
   return questions;
 }
+/** How far beyond the leap's reach the jump question is still asked: a jump carries the enemy in. */
+const JUMP_ASK_SLACK = 100;

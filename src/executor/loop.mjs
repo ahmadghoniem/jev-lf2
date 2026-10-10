@@ -18,7 +18,7 @@ import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS } from './actions.mjs';
-import { createReflex, laneDanger } from './reflex.mjs';
+import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove } from './reflex.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -149,6 +149,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // And the reflex layer's own state, so its block is a finite parry with a rest
   // between rather than a guard held until it breaks.
   const reflexFor = createReflex();
+  // Ticks into each enemy's plain jump, for the leap answered ahead.
+  const jumpClock = createJumpClock();
 
   const profile = profileFor(name);
   if (!profile) throw new Error(`no derived profile for ${name} — rebuild build/_profiles.json`);
@@ -165,6 +167,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let deferred = null;     // a different answer waiting for a committed special
   let answered = null;     // Jev's latest answer, kept even once applied
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
+  let ifJumps = null;      // the latest jump answer (leap or let_it_land), until stale
   let held = null;         // an answer waiting for an attack to walk in
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
@@ -245,6 +248,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // --- the layer that cannot wait for a network call
     // With no follow-up answer, or one too old to use, the pain rush runs as before.
     const afterHitNow = afterHit && Date.now() - afterHit.askedAtMs <= staleMs ? afterHit.choice : null;
+    const airTicks = jumpClock(arena, tick);
     let reflex = reflexFor(arena, { profile, answer: source === policy.name ? action : null,
                                     hold: afterHitNow === 'hold_range' });
     // The punish reflex does not cut into a special being keyed in.
@@ -317,6 +321,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       pending = null;
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
+      if (result?.answers?.if_jumps?.choice) ifJumps = { choice: result.answers.if_jumps.choice, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
@@ -415,6 +420,19 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.heldApplied = (counts.heldApplied ?? 0) + 1;
       }
       held = null;
+    }
+
+    // --- the leap the model chose ahead for an enemy's jump, keyed on time.
+    // It is the model's answer, so it goes in as one; it waits for a reflex
+    // and for a special already being keyed.
+    const ifJumpsNow = ifJumps && Date.now() - ifJumps.askedAtMs <= staleMs ? ifJumps.choice : null;
+    const leap = ifJumpsNow === 'leap' && !reflex
+      && !(source === policy.name && (planned?.busy?.() || planned?.committed?.()))
+      ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
+    if (leap && !(action === leap.action && source === policy.name)) {
+      action = leap.action; source = policy.name; stance = null;
+      plannedFor = null; deferred = null; held = null;
+      counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
     }
 
     // --- once the reflex lets go, Jev's latest answer takes the keys back.
@@ -574,6 +592,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action, source,
       ...(held && { held: held.action }),
       ...(afterHitNow && { afterHit: afterHitNow }),
+      ...(ifJumpsNow && { ifJumps: ifJumpsNow }),
+      ...(leap && { jumpLeap: leap.reason }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),

@@ -13,7 +13,7 @@ import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, B
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
-import { label } from '../state/options.mjs';
+import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 
 /**
  * The most urgent incoming attack, if one is close enough to matter.
@@ -480,6 +480,76 @@ export function afterHitMove(arena, profile) {
   if (!t || !move) return null;
   const punch = profile.moves.find((m) => m.name === 'super_punch');
   return t.gap > punch.reach + REACH_SLACK ? move : null;
+}
+
+/**
+ * The leap the follow-up question "if the enemy jumps near you" offers: a
+ * melee special that leaps with a wind-up of LONG_LEAP_TICKS or more (Deep's
+ * D^J, Davis's jumphit), when the bar pays for it. Null otherwise, and the
+ * question is not asked.
+ */
+export function jumpLeapMove(profile, mp) {
+  return profile?.moves?.find((m) => m.category === 'special' && m.kind === 'melee' && m.leaps
+    && !m.needsWeapon && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS && m.mp <= mp) ?? null;
+}
+/** A plain jump's frames; a jump attack (80-84) or a dash (213-) leaves them. */
+const JUMP_FRAMES = new Set([210, 211, 212]);
+/**
+ * Ticks a plain jump spends in frames 210-212 before the landing crouch: 24
+ * for Rudolf (23 jumps), Davis (16) and Freeze (5) in the games since
+ * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
+ * were hit (scratch/enemy-jumps.mjs).
+ */
+export const JUMP_AIR_TICKS = 24;
+/**
+ * Ticks into the jump of each enemy in a plain jump, by slot: `clock(arena,
+ * tick)` once per live tick returns `slot => ticks | null`.
+ */
+export function createJumpClock() {
+  const since = new Map();
+  return (arena, tick) => {
+    for (const t of arena.threats) {
+      if (!JUMP_FRAMES.has(t.frame)) since.delete(t.slot);
+      else if (!since.has(t.slot)) since.set(t.slot, tick);
+    }
+    return (slot) => (since.has(slot) ? tick - since.get(slot) : null);
+  };
+}
+/**
+ * The window to start keying the leap in, as ticks into the jump: from
+ * JUMP_AIR_TICKS + LEAP_LEAD - the move's wind-up, LEAP_WINDOW ticks long.
+ * Deep's 8 leaps at a jumping enemy (2026-10-04 to 10-10): the 6 that hit
+ * reached frame 266 18-21 ticks into the jump (keys 1-3 ticks before) and
+ * struck as the enemy came down or in its landing crouch; one reached it at
+ * 9 and missed, one at 20 from 200 away and missed. For Deep (12) that is
+ * keys at 14-18; for Davis's jumphit (18) 8-12, not yet seen in a game.
+ */
+const LEAP_LEAD = 2;
+const LEAP_WINDOW = 5;
+/** Out of reach by this much less: the miss above was 200 away, reach 204. */
+const LEAP_REACH_MARGIN = 10;
+/**
+ * And no nearer than the hits were seen from (106-199 away): the leap
+ * travels 153, so from closer it may carry past the enemy.
+ */
+const LEAP_MIN_GAP = 100;
+/** Depth the leap may step first: 15 off was stepped in two ticks and hit. */
+const LEAP_MAX_Z = 20;
+const LEAP_FROM = new Set(['neutral', 'walking']);
+/**
+ * The leap the model chose ahead ("if the enemy jumps near you"), when the
+ * nearest enemy's plain jump is at the tick to start it, in reach and depth,
+ * and the fighter can key it (Defend while running is a roll). Null otherwise.
+ */
+export function jumpLeap(arena, move, airTicks) {
+  const t = arena.threats[0];
+  if (!t || !move || !LEAP_FROM.has(doing(arena.me))) return null;
+  const at = airTicks(t.slot);
+  const from = JUMP_AIR_TICKS + LEAP_LEAD - move.startupTicks;
+  if (at == null || at < from || at >= from + LEAP_WINDOW) return null;
+  if (t.gap > move.reach - LEAP_REACH_MARGIN || t.gap < LEAP_MIN_GAP || t.zGap > LEAP_MAX_Z) return null;
+  return { action: `special_${label(move)}`,
+           reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing (answered ahead)` };
 }
 
 /**

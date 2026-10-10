@@ -318,7 +318,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options[meleeName(move)] = [
       `${describeMelee(move)}.`,
       move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
-      antiAir(move) ? 'The enemy is in a jump within its reach: it rises to meet it in the air.' : '',
+      antiAir(move) ? 'The enemy is in a jump within its reach: the strike comes down on it about as it lands.' : '',
       move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
         : move.category === 'special' ? `Damage is ${tierDamage(total)} (${total}${move.hits > 1 ? ' in all' : ''}).`
         : `Damage is ${move.damageTier}.`,
