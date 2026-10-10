@@ -653,7 +653,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     return target ? stance((a) => {
       const t = enemy(a);
       if (!t) return { hold: [] };
-      const hold = toward(a, keys, t, { xDead: 0, zDead: 1 });
+      const hold = toward(a, keys, t, { xDead: 0 });
       return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
     }) : null;
   }
