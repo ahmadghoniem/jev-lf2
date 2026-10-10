@@ -30,6 +30,8 @@ const firesBall = (move) => (move.spawns ?? []).some((id) => {
 
 /** An enemy in one of these can turn and block. */
 const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking']);
+/** An enemy in one of these can swing at us now, or already is. */
+const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack']);
 
 /**
  * Once trial flags, now always on. Since 2026-09-30: no ranged special while a
@@ -109,7 +111,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
-                               windowLeft = Infinity, enemies = 1, enemyReach = null, atCloseStop = false,
+                               windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
+                               atCloseStop = false,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -278,6 +281,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // (src/state/nest.mjs), and every one a fighter has should be on offer.
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), MAX_RANGED),
     ...ranged.filter((m) => m.category === 'special')];
+  // A free enemy inside its own reach, once the answer takes effect, whose
+  // quickest hit lands before the shot does. Henry's shots since 10-01 at a
+  // free enemy within 80 were hit within 15 ticks 67% of the time (238) and
+  // hit it 6%; from 120-200, 8% and 32% (scratch/shot-close-outcome.mjs). The
+  // reflex that jumped him out of these was removed 2026-10-10, and his HP
+  // lost while shooting went from 104 to 173 per 1000 ticks.
+  const outswung = (move) => hasTarget && FREE_TO_SWING.has(enemyDoing) && levelThen && !upClose(move)
+    && enemyReach != null && enemySwingTicks != null && gapThen <= enemyReach + REACH_SLACK
+    && (move.hitTicks ?? move.startupTicks ?? 0) > enemySwingTicks;
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
@@ -301,6 +313,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // Keyed on what the enemy is doing (`swingReflects` in policies.mjs);
       // the user, 2026-10-02.
       swingReflects && firesBall(move) ? 'The enemy is swinging toward you: a shot that meets its attack is knocked back at you.' : '',
+      outswung(move)
+        ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
+        : '',
       behind ? 'You will turn to face the enemy first.' : '',
       move.mp > 0 ? 'The MP is spent even on a miss.' : '',
     ].filter(Boolean).join(' ');

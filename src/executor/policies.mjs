@@ -62,6 +62,7 @@ export function offer(arena, profile) {
     windowLeft: windowLeft(near),
     enemies: arena.threats.length,
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
+    enemySwingTicks: near ? quickestSwing(profileFor(near.name)) : null,
     atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
     myDoing: doing(arena.me),
     answerTicks: arena.answerTicks,
@@ -88,6 +89,15 @@ function swingReflects(t) {
   const facesUs = (t.dx < 0) === (t.facing === 'right');
   const reach = meleeReach(profileFor(t.name)) ?? 0;
   return facesUs && t.zGap <= REFLECT_Z && t.gap <= reach + REFLECT_SLACK;
+}
+/**
+ * Ticks from the start of a fighter's quickest hand-to-hand hit to its first
+ * hitting frame, from its own frame data; null if it has none.
+ */
+function quickestSwing(profile) {
+  const ticks = (profile?.moves ?? []).filter((m) => m.kind === 'melee' && !m.needsWeapon && m.mp === 0)
+    .map((m) => m.hitTicks ?? m.startupTicks).filter(Number.isFinite);
+  return ticks.length ? Math.min(...ticks) : null;
 }
 /** Ground a ball covers in the ticks a swing stays live, and the depth a hit lands within (with margin). */
 const REFLECT_SLACK = 100;
