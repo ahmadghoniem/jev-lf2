@@ -128,14 +128,16 @@ export function forcePolicy(move) {
 }
 
 /**
- * Jev in the seat. One attempt per decision with a hard deadline — a retry that
+ * Drex in the seat. One attempt per decision with a hard deadline — a retry that
  * lands late answers a question about a fight that has moved on — and `null`
  * on a miss, which the loop treats as "keep doing what you were doing".
+ * Runs before 2026-10-10 logged this policy and its ticks as `jev`.
  */
-export function jevPolicy(client, profile, { deadlineMs = 1400 } = {}) {
+export function drexPolicy(client, profile, { deadlineMs = 1400 } = {}) {
   return {
-    name: 'jev',
-    backend: client.backend,
+    name: 'drex',
+    model: client.model,
+    readyInMs: () => client.readyInMs(),
     questions: (options, arena) => questionSet(options, arena, profile),
     async decide({ arena, options, questions = questionSet(options, arena, profile) }) {
       const state = semanticState({ arena, profile });

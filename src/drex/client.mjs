@@ -1,10 +1,10 @@
 /**
- * Jev client, scoped to a real-time control loop.
+ * Drex client, scoped to a real-time control loop.
  *
- * Derived from `@typesafe-ai/sdk` 0.6.0. What is kept is the part that is
- * tedious to get right and identical everywhere: the error taxonomy, the way a
- * 422 body is turned into a readable message, `Retry-After` parsing, the
- * request-id header, and the question builders.
+ * Derived from `@typesafe-ai/sdk` 0.6.0, whose wire format Drex keeps
+ * (docs/drex-api.md). What is kept is the part that is tedious to get right
+ * and identical everywhere: the error taxonomy, the way a 422 body is turned
+ * into a readable message, `Retry-After` parsing, and the question builders.
  *
  * What is replaced is the retry policy. The SDK retries 408/429/5xx with
  * backoff, which is correct for a batch job and wrong inside a game tick: a
@@ -13,33 +13,40 @@
  * degrades to the executor's reflexes. Retries exist only in `replay()`, which
  * runs offline against recorded states where latency does not matter.
  *
- * `JEV_BACKEND` picks who answers the same questions: `jev` (TypeSafe or a
- * proxy from the TYPESAFE_* variables) or `drex` (Nace's Drex, `DREX_MODEL`,
- * default drex-v1.5). Fastino's GLiNER and GLiDE were tried and removed
- * 2026-10-07 (scratch/INDEX.md).
+ * Every call, live or offline and from any script, goes through one request
+ * budget shared on disk; see BUDGET.
+ *
+ * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-v1.5, pinned so a new
+ * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
  */
 
-const ENV = {
-  apiKey: 'TYPESAFE_API_KEY',
-  baseURL: 'TYPESAFE_BASE_URL',
-  defaultModel: 'TYPESAFE_DEFAULT_MODEL',
-};
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const DEFAULTS = {
-  baseURL: 'https://api.typesafe.ai',
-  model: 'jev-latest',
+  baseURL: 'https://drex.nace.ai',
+  model: 'drex-v1.5',
   /** Per-call ceiling. Beyond this the answer is worthless to a live fight. */
   deadlineMs: 1200,
 };
 
-/** System One services other than Jev: same request and answer shape, own key and model. */
-const SYSTEM_ONE = {
-  drex: { apiKey: 'DREX_API_KEY', baseURL: 'https://drex.nace.ai', model: () => process.env.DREX_MODEL ?? 'drex-v1.5' },
-};
+/**
+ * Drex's free tier takes 120 requests a minute per account, counted over a
+ * sliding 60 s, and refuses the rest with a 429. Games asking every 350 ms
+ * sent 120-149 a minute: 0 of 444 asks missed with 115 or fewer sent in the
+ * previous 60 s, 42 of 179 above that (the 5 Drex games of 2026-10-07).
+ * A bucket refilled at `perMinute` and holding at most `burst` lets no 60 s
+ * hold more than perMinute + burst = 116, while still letting a few asks go
+ * close together after a quiet spell. The bucket is kept in a file outside
+ * the repo, so back-to-back games, the reply probe before each one, and a
+ * second worktree all draw on the same count, as the account does.
+ */
+const BUDGET = { perMinute: 110, burst: 6, file: join(tmpdir(), 'drex-budget.json') };
 
 // ---------------------------------------------------------------- errors
 
-class TypeSafeError extends Error {
+class DrexError extends Error {
   constructor(message, options) {
     super(message, options);
     this.name = new.target.name;
@@ -72,13 +79,13 @@ function describeValidationErrors(errors) {
   return parts.length > 0 ? parts.join('; ') : undefined;
 }
 
-class APIError extends TypeSafeError {
+class APIError extends DrexError {
   constructor(status, body, headers, message) {
     super(message ?? APIError.describe(status, body));
     this.status = status;
     this.body = body;
     this.headers = headers;
-    this.requestId = headers?.get('x-typesafe-request-id') ?? undefined;
+    this.requestId = (isRecord(body) && body.request_id) || headers?.get('x-request-id') || undefined;
   }
 
   static describe(status, body) {
@@ -91,6 +98,7 @@ class APIError extends TypeSafeError {
 
   static fromResponse(status, body, headers) {
     if (status === 401) return new AuthenticationError(status, body, headers);
+    if (status === 402) return new CreditError(status, body, headers);
     if (status === 422) return new UnprocessableEntityError(status, body, headers);
     if (status === 429) return new RateLimitError(status, body, headers);
     if (status >= 500) return new ServerError(status, body, headers);
@@ -104,6 +112,12 @@ class APIError extends TypeSafeError {
 }
 
 class AuthenticationError extends APIError {}
+/** Out of credit or no payment method: nothing more will be answered until the account is topped up. */
+class CreditError extends APIError {
+  constructor(status, body, headers) {
+    super(status, body, headers, `${APIError.describe(status, body)} — Drex will not answer until the account at console.nace.ai has credit`);
+  }
+}
 class UnprocessableEntityError extends APIError {}
 class ServerError extends APIError {}
 class RateLimitError extends APIError {
@@ -111,7 +125,7 @@ class RateLimitError extends APIError {
 }
 
 /** A call that ran past its deadline. Expected during play, not an outage. */
-class DeadlineExceeded extends TypeSafeError {
+class DeadlineExceeded extends DrexError {
   constructor(ms) {
     super(`no answer within ${ms}ms`);
     this.deadlineMs = ms;
@@ -131,21 +145,61 @@ function parseRetryAfter(headers, now = Date.now()) {
   return Number.isNaN(date) ? undefined : Math.max(0, date - now);
 }
 
+// ---------------------------------------------------------------- budget
+
+/**
+ * The shared request budget. `take()` spends one request if the bucket has
+ * one and no 429 asked us to wait; `readyInMs()` says how long until it will.
+ */
+function createBudget({ perMinute, burst, file } = BUDGET, now = Date.now) {
+  const load = () => {
+    try {
+      const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+      if (s && Number.isFinite(s.tokens) && Number.isFinite(s.at)) return s;
+    } catch { /* torn or foreign file: start full */ }
+    return { tokens: burst, at: now(), blockedUntil: 0 };
+  };
+  const refill = (s) => {
+    const t = now();
+    return { tokens: Math.min(burst, s.tokens + (Math.max(0, t - s.at) * perMinute) / 60000), at: t,
+      blockedUntil: s.blockedUntil ?? 0 };
+  };
+  const save = (s) => { try { writeFileSync(file, JSON.stringify(s)); } catch { /* the count in memory still holds */ } };
+  let state = load();
+
+  return {
+    readyInMs() {
+      state = refill(state);
+      const short = state.tokens >= 1 ? 0 : Math.ceil(((1 - state.tokens) * 60000) / perMinute);
+      return Math.max(short, state.blockedUntil - state.at);
+    },
+    take() {
+      state = refill(load());
+      if (state.tokens < 1 || state.at < state.blockedUntil) return false;
+      state.tokens -= 1;
+      save(state);
+      return true;
+    },
+    /** A 429's `retry-after-ms`: no request goes out until it has passed. */
+    block(ms) {
+      state = refill(load());
+      state.blockedUntil = Math.max(state.blockedUntil, state.at + ms);
+      save(state);
+    },
+  };
+}
+
 // ---------------------------------------------------------------- client
 
 export function createClient({
-  apiKey = process.env[ENV.apiKey],
-  baseURL = process.env[ENV.baseURL] ?? DEFAULTS.baseURL,
-  model = process.env[ENV.defaultModel] ?? DEFAULTS.model,
+  apiKey = process.env.DREX_API_KEY,
+  baseURL = process.env.DREX_BASE_URL ?? DEFAULTS.baseURL,
+  model = process.env.DREX_MODEL ?? DEFAULTS.model,
   deadlineMs = DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
-  backend = process.env.JEV_BACKEND ?? 'jev',
+  budget = createBudget(),
 } = {}) {
-  const other = SYSTEM_ONE[backend];
-  if (backend !== 'jev' && !other) throw new TypeSafeError(`unknown JEV_BACKEND "${backend}"; use jev or drex`);
-  const keyName = other ? other.apiKey : ENV.apiKey;
-  if (other) apiKey = process.env[keyName], ({ baseURL } = other), model = other.model();
-  if (!apiKey) throw new TypeSafeError(`no API key; set ${keyName} or pass apiKey`);
+  if (!apiKey) throw new DrexError('no API key; set DREX_API_KEY or pass apiKey');
 
   const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
@@ -156,8 +210,8 @@ export function createClient({
   };
 
   /** Running totals, read by the telemetry writer at the end of a run. */
-  // `models` counts which Jev version answered: `jev-latest` moves on its own.
-  const usage = { calls: 0, misses: 0, errors: 0, models: {} };
+  // `models` counts which model answered; `budgetWaits` the asks the budget held back.
+  const usage = { calls: 0, misses: 0, errors: 0, budgetWaits: 0, models: {} };
 
   async function post(body, ms, signal) {
     const timeout = AbortSignal.timeout(ms);
@@ -174,17 +228,36 @@ export function createClient({
 
     const text = await res.text();
     const raw = text.length === 0 ? undefined : safeJson(text);
-    if (!res.ok) throw APIError.fromResponse(res.status, raw, res.headers);
+    if (!res.ok) {
+      const err = APIError.fromResponse(res.status, raw, res.headers);
+      if (err instanceof RateLimitError) budget.block(err.retryAfterMs ?? 1000);
+      throw err;
+    }
 
     usage.calls++;
     if (raw?.model) usage.models[raw.model] = (usage.models[raw.model] ?? 0) + 1;
-    return { ...raw, latencyMs: Math.round(performance.now() - started), requestId: res.headers.get('x-typesafe-request-id') ?? undefined };
+    return { ...raw, latencyMs: Math.round(performance.now() - started),
+      requestId: raw?.request_id ?? res.headers.get('x-request-id') ?? undefined };
+  }
+
+  /** Waits until the budget lets one request go, then spends it. */
+  async function spend() {
+    while (!budget.take()) await sleep(Math.max(50, budget.readyInMs()));
+  }
+
+  /** Waits until the budget would let one request go, without spending it. */
+  async function whenReady() {
+    for (let ms; (ms = budget.readyInMs()) > 0;) await sleep(ms);
   }
 
   return {
     usage,
-    /** Which service answers: jev or drex. Shown on the overlay. */
-    backend,
+    /** Which model answers. Shown on the overlay. */
+    model,
+
+    /** Milliseconds until the budget lets the next request go; the loop asks only at 0. */
+    readyInMs: () => budget.readyInMs(),
+    whenReady,
 
     /**
      * Opens the connection before the fight needs it. The first call of a run
@@ -193,6 +266,7 @@ export function createClient({
      * One tiny question costs a few dozen tokens.
      */
     async warm() {
+      await this.whenReady();
       const t0 = performance.now();
       await this.ask({ state: 'Connection check before a match.', deadlineMs: 5000,
         questions: { ready: { type: 'noul', instructions: 'Is this a connection check?',
@@ -204,13 +278,19 @@ export function createClient({
      * One judgement, one attempt, one deadline. Returns `null` instead of
      * throwing when the answer did not arrive in time or the service failed,
      * because the caller's only sane response to either is to keep playing.
-     * Anything wrong with the *request* still throws — a 401 or a malformed
-     * question set is a bug, not weather. `onMiss` gets why a null came back
-     * (deadline, the service's status and error type, or a network failure),
-     * so the run log can tell a slow answer from a rate limit.
+     * Anything wrong with the *request* or the account still throws — a 401,
+     * a 402 or a malformed question set stops the game. `onMiss` gets why a
+     * null came back (the budget, the deadline, the service's status and
+     * error type, or a network failure), so the run log can tell a slow
+     * answer from a rate limit.
      */
     async ask({ state, questions, deadlineMs: ms = deadlineMs, signal, onMiss } = {}) {
       validateQuestions(questions);
+      if (!budget.take()) {
+        usage.budgetWaits++;
+        onMiss?.({ kind: 'budget', readyInMs: budget.readyInMs() });
+        return null;
+      }
       try {
         return await post({ model, state, questions }, ms, signal);
       } catch (err) {
@@ -232,6 +312,7 @@ export function createClient({
     async replay({ state, questions, maxRetries = 3, deadlineMs: ms = 30000 } = {}) {
       validateQuestions(questions);
       for (let attempt = 0; ; attempt++) {
+        await spend();
         try {
           return await post({ model, state, questions }, ms);
         } catch (err) {
@@ -250,7 +331,7 @@ function describeMiss(err) {
   const error = isRecord(err.body) && isRecord(err.body.error) ? err.body.error : {};
   return { kind: 'status', status: err.status, type: error.type ?? error.code ?? null,
     message: String(error.message ?? err.message).slice(0, 200), retryAfterMs: parseRetryAfter(err.headers) ?? null,
-    requestId: err.requestId ?? err.headers?.get('x-request-id') ?? null };
+    requestId: err.requestId ?? null };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -263,21 +344,21 @@ export const noul = (instructions, criteria) => ({ type: 'noul', instructions, c
 
 /** Named alternatives. `criteria` maps each label to what it means. */
 export const choice = (instructions, criteria) => {
-  if (Array.isArray(criteria)) throw new TypeSafeError('choice criteria must be a map of labels to descriptions');
+  if (Array.isArray(criteria)) throw new DrexError('choice criteria must be a map of labels to descriptions');
   return { type: 'choice', instructions, criteria };
 };
 
 /** Ordered rubric. `criteria` is a list of level descriptions from zero up. */
 const score = (instructions, criteria) => {
-  if (!Array.isArray(criteria)) throw new TypeSafeError('score criteria must be a list indexed from zero');
+  if (!Array.isArray(criteria)) throw new DrexError('score criteria must be a list indexed from zero');
   return { type: 'score', instructions, criteria };
 };
 
 function validateQuestions(questions) {
-  if (!questions || Object.keys(questions).length === 0) throw new TypeSafeError('at least one question is required');
+  if (!questions || Object.keys(questions).length === 0) throw new DrexError('at least one question is required');
   for (const [name, q] of Object.entries(questions)) {
     if (q.type !== 'score') continue;
-    if (!Array.isArray(q.criteria)) throw new TypeSafeError(`score question "${name}" needs a list of criteria`);
-    if (q.criteria.length < 2) throw new TypeSafeError(`score question "${name}" has ${q.criteria.length} criteria; at least two are required`);
+    if (!Array.isArray(q.criteria)) throw new DrexError(`score question "${name}" needs a list of criteria`);
+    if (q.criteria.length < 2) throw new DrexError(`score question "${name}" has ${q.criteria.length} criteria; at least two are required`);
   }
 }

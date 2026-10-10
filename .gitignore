@@ -1,4 +1,4 @@
-# secrets — never commit the TypeSafe key
+# secrets — never commit the Drex key
 .env
 .env.*
 !.env.example

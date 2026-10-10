@@ -13,7 +13,7 @@
 import { buildOptions } from '../src/state/options.mjs';
 import { executableOptions, planAction, standoffFor } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
-import { jevPolicy } from '../src/executor/policies.mjs';
+import { drexPolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 
 const profile = profileFor('davis');
@@ -96,7 +96,7 @@ for (const x of [60, 250]) {
   const dance = { me: { id: 4, frame: 0, waiting: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 },
     threats: [{ ...foe(x, 0), id: 11, name: 'Davis', frame: 226, waiting: 0, y: 0, dy: 0, yGap: 0, doing: 'staggered', xComing: 0 }],
     items: [], held: null, flying: [], energy: [] };
-  const asked = 'after_hit' in jevPolicy({ backend: 'drex' }, henry).questions({ wait: 'Hold position.' }, dance);
+  const asked = 'after_hit' in drexPolicy({ model: 'drex-v1.5' }, henry).questions({ wait: 'Hold position.' }, dance);
   console.log(`dance at ${x}: asked ${asked}, reflex ${createReflex()(dance, { profile: henry })?.action},`,
     `on hold ${createReflex()(dance, { profile: henry, hold: true })?.action}`,
     x === 60 ? '(expect false, grab, grab)' : '(expect true, pain_rush, punish)');

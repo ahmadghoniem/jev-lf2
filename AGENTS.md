@@ -1,8 +1,8 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`JEV_BACKEND=drex`,
-`DREX_API_KEY` in `.env`); `main` is the old Jev branch, left as is. Never print API keys.
+tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`DREX_API_KEY` in `.env`);
+`main` is the old Jev branch, left as is. Never print API keys.
 
 ## Commands
 
@@ -12,10 +12,12 @@ tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`JEV_BACKE
   `_profiles.json` and `_weapons.json` and `[]` to `_index.json`, then run it twice.
 - `node scripts/launch-game.mjs` starts the game with the CDP port open. The game window must
   stay on screen (a hidden window stops the frame loop).
-- `JEV_BACKEND=drex node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
+- `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/batch-by-label.mjs` groups games by it. Timing flags: `--decide-ms`
-  (default 350), `--stale-ms` (900), `--deadline-ms` (1400).
+  (default 350), `--stale-ms` (900), `--deadline-ms` (1400). Every Drex call from any script
+  draws on one request budget of about 110 a minute, kept in the temp folder (`src/drex/client.mjs`),
+  because the free tier refuses requests past 120 a minute.
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 

@@ -362,7 +362,7 @@ function renderHtml(b) {
   .choice { font-weight:700; color:#fff; }
   .conf, .commit, .lat { color:#8b93a5; font-size:12px; }
   .src { margin-left:auto; font-size:11px; padding:2px 8px; border-radius:999px; background:#202634; color:#b6bdcb; }
-  .src-jev { background:#1f2b4d; color:#9db4ff; }
+  .src-jev, .src-drex { background:#1f2b4d; color:#9db4ff; }
   .src-reflex { background:#4a3410; color:#f5c66b; }
   .src-heuristic { background:#1c3326; color:#7de0a5; }
   .flag { font-size:11px; padding:2px 8px; border-radius:999px; }

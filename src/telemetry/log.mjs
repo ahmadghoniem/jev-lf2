@@ -41,7 +41,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
 
   const started = Date.now();
   const schemas = new Map();
-  const counts = { ticks: 0, judgements: 0, jevAnswers: 0, jevMisses: 0, notes: 0 };
+  const counts = { ticks: 0, judgements: 0, answers: 0, misses: 0, notes: 0 };
 
   /**
    * Registers a question set and returns the id to reference it by.
@@ -78,7 +78,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
      */
     judgement({ tick, schema, criteria, state, answers, latencyMs, evalMs, usage, requestId, model, source, action, miss, error }) {
       counts.judgements++;
-      if (answers) counts.jevAnswers++; else counts.jevMisses++;
+      if (answers) counts.answers++; else counts.misses++;
       write('judgements', {
         t: Date.now() - started, tick, schema, criteria, state, answers,
         latencyMs, evalMs, usage, requestId, model, source, action, miss,

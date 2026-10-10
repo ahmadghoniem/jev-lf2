@@ -118,10 +118,11 @@ export function analyzeRun(runDir) {
   slotDealt.sort((a, b) => a.slot - b.slot);
 
   // --- 4. Action mix
-  const sourceCounts = { jev: 0, heuristic: 0, reflex: 0, idle: 0 };
+  // Runs before 2026-10-10 logged the model's ticks as `jev`; counted as `drex` so old and new compare.
+  const sourceCounts = { drex: 0, heuristic: 0, reflex: 0, idle: 0 };
   const actionCounts = new Map();
 
-  for (const t of liveTicks) {
+    const src = t.source === 'jev' ? 'drex' : (t.source ?? 'idle');
     const src = t.source ?? 'idle';
     sourceCounts[src] = (sourceCounts[src] || 0) + 1;
     const act = t.action ?? 'wait';
@@ -565,7 +566,7 @@ export function formatComparison(a, b) {
     ...Object.keys(a.actionMix.sources),
     ...Object.keys(b.actionMix.sources),
   ]);
-  for (const src of ['jev', 'heuristic', 'reflex', 'idle', ...allSources]) {
+  for (const src of ['drex', 'heuristic', 'reflex', 'idle', ...allSources]) {
     if (!allSources.has(src)) continue;
     allSources.delete(src);
     const cntA = a.actionMix.sources[src] || 0;

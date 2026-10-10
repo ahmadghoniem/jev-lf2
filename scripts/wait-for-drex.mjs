@@ -1,12 +1,15 @@
 /**
- * Waits until Jev replies fast enough to play a game that measures the code.
+ * Waits until Drex replies fast enough to play a game that measures the code.
  * Exits 0 when the median of PROBE_ASKS replayed real asks is at most
  * `--max-reply-ms`, checking once a minute; exits 1 after `--wait-min`
  * minutes. series.mjs runs it before each game.
  *
- *   node scripts/wait-for-jev.mjs --max-reply-ms 450 --wait-min 20
+ *   node scripts/wait-for-drex.mjs --max-reply-ms 450 --wait-min 20
  *
- * A game played while Jev is slow measures the service: on 2026-09-29 the
+ * Each probe first waits for the shared request budget (client.mjs), so a
+ * probe right after a game is not refused by the rate limit and read as slow.
+ *
+ * A game played while the model is slow measures the service: on 2026-09-29 the
  * median reply went from 301 ms to 553-558 ms within two hours, and of 20
  * games the 10 with the slowest replies dealt 236 per 1000 ticks against 308.
  * The probe replays the latest recorded ask's state and action options (about
@@ -18,7 +21,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { arg, loadApiKey } from '../src/cli.mjs';
-import { createClient } from '../src/jev/client.mjs';
+import { createClient } from '../src/drex/client.mjs';
 
 const maxReplyMs = Number(arg('max-reply-ms', 450));
 const waitMin = Number(arg('wait-min', 20));
@@ -45,6 +48,7 @@ async function replyMs(row) {
     criteria: row.criteria.action } };
   const took = [];
   for (let i = 0; i < PROBE_ASKS; i++) {
+    await client.whenReady();
     const t0 = Date.now();
     const a = await client.ask({ state: row.state, questions, deadlineMs: DEADLINE_MS });
     took.push(a ? Date.now() - t0 : DEADLINE_MS);
@@ -57,8 +61,8 @@ if (!row) { console.log('no recorded ask to probe with; not waiting'); process.e
 const until = Date.now() + waitMin * 60000;
 for (;;) {
   const ms = await replyMs(row);
-  if (ms <= maxReplyMs) { console.log(`Jev replies in ${ms} ms (median of ${PROBE_ASKS})`); process.exit(0); }
-  if (Date.now() > until) { console.error(`Jev still replies in ${ms} ms after ${waitMin} min`); process.exit(1); }
-  console.log(`Jev replies in ${ms} ms, over ${maxReplyMs}; checking again in a minute`);
+  if (ms <= maxReplyMs) { console.log(`Drex replies in ${ms} ms (median of ${PROBE_ASKS})`); process.exit(0); }
+  if (Date.now() > until) { console.error(`Drex still replies in ${ms} ms after ${waitMin} min`); process.exit(1); }
+  console.log(`Drex replies in ${ms} ms, over ${maxReplyMs}; checking again in a minute`);
   await new Promise((r) => setTimeout(r, 60000));
 }

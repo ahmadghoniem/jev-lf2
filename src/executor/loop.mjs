@@ -121,7 +121,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let planned = null;      // the cached plan for the current action
   let plannedFor = null;   // which action it was planned for
   let lastAsk = 0;
-  let shown = { policy: policy.name, model: policy.backend ?? null };   // what the overlay is currently saying
+  let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
+  let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
   let deadStreak = 0;                    // consecutive not-alive reads (debounce)
   let confirmedDead = false;             // once true, every later tick logs as dead
@@ -187,6 +188,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   };
 
   while (Date.now() < until) {
+    if (fatal) { counts.outcome = 'error'; counts.error = String(fatal.message ?? fatal); break; }
     if (paused) {
       if (!pausedAtMs) {
         pausedAtMs = Date.now();
@@ -446,7 +448,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const due = !pending && !burst && Date.now() - lastAsk >= decideEveryMs;
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
-    if (due && downFor <= lead && ownFor <= lead) {
+    // Ticks an ask was due but Drex's request budget had none to spare (client.mjs, BUDGET).
+    const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
+    if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
+    if (due && downFor <= lead && ownFor <= lead && budgetOk) {
       lastAsk = Date.now();
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
@@ -475,6 +480,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }).catch((error) => {
         record.settled = true;
         run?.judgement({ tick: askedAt, schema, source: policy.name, error });
+        fatal = error;
       });
     }
 

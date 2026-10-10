@@ -2,9 +2,9 @@
  * Puts the harness in control of a fighter.
  *
  *   node scripts/play.mjs --name Deep  --policy heuristic --seconds 60
- *   node scripts/play.mjs --name Henry --policy jev       --seconds 120
+ *   node scripts/play.mjs --name Henry --policy drex      --seconds 120
  *
- * The heuristic policy is the control arm; `--policy jev` asks the model.
+ * The heuristic policy is the control arm; `--policy drex` asks the model.
  * Either way the run lands in `runs/<id>/` with one tick row per
  * frame and one judgement row per decision, including the ones that missed.
  *
@@ -16,11 +16,11 @@ import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
 import { runLoop } from '../src/executor/loop.mjs';
-import { heuristicPolicy, jevPolicy, forcePolicy } from '../src/executor/policies.mjs';
+import { heuristicPolicy, drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
-import { createClient } from '../src/jev/client.mjs';
+import { createClient } from '../src/drex/client.mjs';
 import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { proveInput, reportProbe } from '../src/executor/inputcheck.mjs';
@@ -74,10 +74,10 @@ process.on('exit', () => { try { if (Number(readFileSync(LOCK, 'utf8')) === proc
 
 let policy;
 let client = null;
-if (kind === 'jev') {
+if (kind === 'drex') {
   loadApiKey();
   client = createClient();
-  policy = jevPolicy(client, profile, { deadlineMs: Number(arg('deadline-ms', 1400)) });
+  policy = drexPolicy(client, profile, { deadlineMs: Number(arg('deadline-ms', 1400)) });
 } else if (kind === 'force') {
   policy = forcePolicy(arg('move', 'shoot'));
 } else {
@@ -93,11 +93,11 @@ console.log(`P4 keys: ${Object.entries(keys).map(([s, k]) => `${s}=${k}`).join('
 const kb = keyboard(cdp, keys);
 
 // Everything that can be done before the fight starts is done now: the panel
-// goes up, and the connection to Jev is opened while the match loads and the
+// goes up, and the connection to Drex is opened while the match loads and the
 // input is checked, so the first decision is a warm one.
 const overlay = createOverlay(cdp, { enabled: !has('no-overlay') });
 await overlay.install();
-const warming = client?.warm().then((ms) => console.log(`jev warm in ${ms} ms`)).catch(() => {});
+const warming = client?.warm().then((ms) => console.log(`drex warm in ${ms} ms`)).catch(() => {});
 
 // --fresh restarts the match first, so a run is never half a corpse.
 if (has('fresh')) {
@@ -155,19 +155,20 @@ const counts = await runLoop({
 
 await kb.releaseAll();
 if (!has('keep-overlay')) await overlay.remove();
-// The newest earlier run that recorded which Jev answered, to say when it changed.
+// The newest earlier run that recorded which model answered, to say when it changed.
 const lastModels = () => {
   for (const d of readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().reverse()) {
     const f = `runs/${d}/manifest.json`;
     if (d === run.id || !existsSync(f)) continue;
-    const m = JSON.parse(readFileSync(f, 'utf8')).jev?.models;
+    const m = JSON.parse(readFileSync(f, 'utf8')).drex?.models;
     if (m && Object.keys(m).length) return m;
   }
   return null;
 };
 const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
-const manifest = await run.close({ loop: counts, ...(client && { jev: { models } }) });
+const manifest = await run.close({ loop: counts,
+  ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
 await cdp.close();
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `
@@ -177,9 +178,9 @@ console.log(`run: ${run.dir} (${manifest.counts.judgements} judgement rows)`);
 if (counts.timing) console.log(`loop: ${JSON.stringify(counts.timing)}`);
 if (models) {
   const names = (m) => Object.keys(m).sort().join(', ');
-  console.log(`jev: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
+  console.log(`drex: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
   if (before && Object.keys(models).length && names(before) !== names(models)) {
-    console.log(`JEV CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-jev.mjs --n 200`);
+    console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-drex.mjs --n 200`);
   }
 }
 // Anything that could hurt, moved in play, and was never read.
@@ -187,3 +188,6 @@ const blind = counts.coverage?.blind ?? [];
 console.log(blind.length
   ? `BLIND SPOTS: ${blind.map((b) => `${b.name} (type ${b.type}, ${b.notOurs} ticks unread, first at tick ${b.firstTick})`).join('; ')}`
   : 'blind spots: none');
+// Out of credit, a refused key or a malformed request: the game stopped early
+// and a batch should stop with it.
+if (counts.error) { console.error(`stopped: ${counts.error}`); process.exit(4); }

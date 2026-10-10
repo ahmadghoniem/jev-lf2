@@ -1,13 +1,13 @@
 /**
- * Builds the option set for one situation and asks Jev to choose, so the whole
+ * Builds the option set for one situation and asks Drex to choose, so the whole
  * path — profile, weapon tables, option wording, API — can be exercised without
  * a running match.
  *
- *   node scripts/ask-jev.mjs                      # Henry, enemy far, bat nearby
- *   node scripts/ask-jev.mjs --character bandit
- *   node scripts/ask-jev.mjs --held 121           # holding the baseball bat
+ *   node scripts/ask-drex.mjs                      # Henry, enemy far, bat nearby
+ *   node scripts/ask-drex.mjs --character bandit
+ *   node scripts/ask-drex.mjs --held 121           # holding the baseball bat
  */
-import { createClient, choice, noul } from '../src/jev/client.mjs';
+import { createClient, choice, noul } from '../src/drex/client.mjs';
 import { buildOptions } from '../src/state/options.mjs';
 import { profiles, weapons } from '../src/lf2data/tables.mjs';
 import { arg, loadApiKey } from '../src/cli.mjs';
@@ -41,8 +41,9 @@ const state = {
 console.log(`${profile.name} — ${profile.archetype}, bare reach ${profile.meleeReach}, enemy ${nearest} away\n`);
 for (const [k, v] of Object.entries(options)) console.log(`  ${k}\n      ${v}`);
 
-const jev = createClient();
-const answer = await jev.ask({
+const drex = createClient();
+await drex.whenReady();
+const answer = await drex.ask({
   state,
   deadlineMs: 5000,
   questions: {

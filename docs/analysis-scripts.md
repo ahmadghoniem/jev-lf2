@@ -6,7 +6,7 @@ Check field names against a current `ticks.jsonl` line before relying on them.
 ## Files in a run
 
 - `runs/<id>/ticks.jsonl`: one line per loop tick. `judgements.jsonl`: one line
-  per Jev ask, carrying the `tick` it was sent on and the options offered.
+  per model ask, carrying the `tick` it was sent on and the options offered.
   `notes.jsonl`: the user's in-game notes. `manifest.json`: written when the run
   ends, so the run in progress and crashed runs have none; filter with
   `fs.existsSync`.
@@ -32,9 +32,11 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   across ticks, not by array index: the order changes.
 - `keys` is the keys down after this tick's input. A press is a key in `keys`
   that was not in the previous tick's `keys`.
-- `source` is `jev`, `reflex` or `idle`; `action` is the answer in force.
-  An answer is a run of consecutive ticks with source `jev` and the same
-  action. Jev giving the same action twice in a row merges into one run, so
+- `source` is `drex` (`jev` before 2026-10-10, as is the manifest's `policy`),
+  `reflex` or `idle`; `action` is the answer in force. Match both names, or
+  newer runs drop out silently.
+  An answer is a run of consecutive ticks with the model's source and the same
+  action. The same action twice in a row merges into one run, so
   count asks from `judgements.jsonl`, not from answer runs.
 - `lane` is set when any lane danger was found. It is not the gate the
   special stance uses (which also compares the danger's eta with the

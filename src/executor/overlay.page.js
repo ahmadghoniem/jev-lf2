@@ -189,7 +189,7 @@
   el.id = ID;
   el.innerHTML = `
     <div class="jv-head">
-      <span class="jv-title" data-title>JEV &middot; SYSTEM ONE</span>
+      <span class="jv-title" data-title>DREX</span>
       <span class="jv-sub" data-sub>waiting</span>
     </div>
     <div class="jv-body">
@@ -294,12 +294,11 @@
     q('now').textContent = d.action || '—';
 
     const badge = q('badge');
-    // A model answer is badged with the model's family (JEV, DREX), not "jev" for all.
-    badge.textContent = (d.source === 'jev' && d.model ? d.model.split(/[-:.]/)[0] : d.source || 'idle').toUpperCase();
+    badge.textContent = (d.source || 'idle').toUpperCase();
     badge.className = 'jv-badge'
-      + (d.source === 'reflex' ? ' reflex' : d.source === 'jev' ? '' : ' heuristic');
+      + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' heuristic');
 
-    // The title names the model answering (jev-1.13.0, drex-v1.5),
+    // The title names the model answering (drex-v1.5),
     // so a game with another model in the seat says so.
     if (d.model) q('title').textContent = d.model.toUpperCase();
     q('sub').textContent = d.reflex ? d.reflex
