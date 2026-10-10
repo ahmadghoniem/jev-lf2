@@ -27,7 +27,8 @@ grouped options, `policies.mjs` asks the model every `decide-ms` (an answer olde
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
 call had no answer), `notes.jsonl` (the user's in-game notes), `manifest.json`. Each module's
 header comment is its documentation. Before writing a script over `runs/`, read
-`docs/analysis-scripts.md` and `scratch/INDEX.md`.
+`docs/analysis-scripts.md` and `scratch/INDEX.md`. Drex's limits, statuses and models are in
+`docs/drex-api.md`.
 
 ## Rules
 

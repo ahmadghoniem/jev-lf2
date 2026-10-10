@@ -1,0 +1,52 @@
+# Drex API: what the harness relies on (read 2026-10-10)
+
+From https://console.nace.ai/docs/drex (guides, reference, API reference, TypeScript SDK). Pages
+were read through summaries, so check a page before relying on an exact figure.
+
+## Compared with Jev
+
+- Wire-compatible: same `POST /v1/systemone`, body `{ model, state, questions }`, question types
+  `noul`, `choice`, `score`, and answer shapes. `jev-*` model names get a 422.
+- `instructions` must be a string; criteria descriptions strings (`score` levels never null).
+- `state` may be any JSON value; text and JSON cost the same tokens but shifted a `noul` by 0.13 in
+  the docs' test, so keep one format when comparing runs.
+- Request id: body `request_id`, headers `x-request-id` and (compat) `x-typesafe-request-id`.
+- Response adds `evaluation_time_ms` (model time only) and `usage.input_tokens` (billed).
+  A 200 also carries `server-timing`.
+- New statuses: 402 (`insufficient_credit`, `payment_required`, not retryable) and 529
+  (`overloaded`: capacity, limiter down, model timeout at 55 s, or paused).
+
+## Models
+
+| Model | State limit | State + longest question | Fast fleet up to |
+|---|---|---|---|
+| `drex-v1.5` (current, `drex-latest`) | 131,072 tokens | 139,264 | 8,192 tokens of state (16,383 with the longest question) |
+| `drex-v1.0` | 32,768 | 32,768 | 4,096 |
+
+Beyond the fast-fleet size a request goes to the long fleet. No latency figures are published.
+Up to 512 questions and 1 MiB per request; about 24 tokens per extra question.
+
+## Limits (per account, all keys share them)
+
+| Tier | Requests a minute (sliding 60 s) | In flight |
+|---|---|---|
+| Free (until the first top-up) | 120 | 8 |
+| Paid | 600 | 16 |
+
+- Over the minute limit: 429 `rate_limit_error`, `retry-after-ms` = time until the oldest request
+  leaves the window, at least 1000. Over the in-flight limit: 429, `retry-after-ms: 1000`.
+  Shared capacity full: 529, `retry-after-ms: 2000`.
+- 401, 402 and rate-limited requests do not count toward the limit; a 422 does.
+- No `x-ratelimit-*` headers.
+
+## Price
+
+$0.05 per million input tokens on `drex-v1.5`; output is free; only 200s are billed. A game of
+~170 asks at ~600 tokens is about $0.005.
+
+## Advice from the docs that applies to us
+
+- Do not hedge with duplicate parallel requests (each 200 is billed).
+- Honour `retry-after-ms`; cap concurrency at the tier's in-flight limit.
+- For `choice`, read `probabilities` when the top labels are close; `confidence` is an average, not
+  the top probability.
