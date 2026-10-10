@@ -1,7 +1,9 @@
 /**
  * Offline check of the range and block options: the stand-off distance, when
  * run_in and run_out are offered, depth-only closing at the stand-off, and the
- * finite block — a run of blocks, then a rest, and nothing on a broken guard.
+ * finite block — a run of blocks, then a rest, and nothing on a broken guard;
+ * and the rush and run attack only into a window with a known end that the
+ * hit reaches in time, counting the enemy sliding away.
  *
  *   node scripts/check-options.mjs
  */
@@ -69,3 +71,18 @@ broken.threats[0].frame = 91;
 broken.threats[0].waiting = 0;
 broken.threats[0].yGap = 0;
 console.log('reflex on a broken guard:', createReflex()(broken));
+
+// The rush and the run attack (Henry): never at a falling enemy (no end in
+// its frames), and not when the enemy's slide makes the hit arrive late.
+const henry = profileFor('henry');
+const window = (o) => {
+  const opts = buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
+    aligned: true, depth: 0, answerTicks: 10, enemyDoing: 'staggered', ...o });
+  return ['rush_attack', 'run_attack'].filter((k) => k in opts).join(',') || '(none)';
+};
+console.log('falling at 150:', window({ nearest: 150, windowLeft: Infinity }), '(expect none)');
+console.log('dance at 150, 28 left:', window({ nearest: 150, windowLeft: 28 }), '(expect run_attack)');
+console.log('dance at 260, 28 left, still:', window({ nearest: 260, windowLeft: 28 }), '(expect run_attack)');
+console.log('dance at 260, 28 left, sliding 5 away:', window({ nearest: 260, windowLeft: 28, xComing: -5 }), '(expect none)');
+console.log('dance at 260, 20 left, sliding 5 away:', window({ nearest: 260, windowLeft: 20, xComing: -5 }), '(expect none)');
+console.log('caught at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), '(expect rush_attack,run_attack)');

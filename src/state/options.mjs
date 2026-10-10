@@ -140,17 +140,36 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // And only where the run gets there before the window shuts, answer time
   // included: a rush was offered with Davis staggered 497 away, and Henry
   // walked across while it lay down (2026-10-02T21-03-15, tick 1170).
-  const lateBy = (move) => (move ? meleeArrival(move, nearest, depth, profile) : null);
-  const inTime = (move) => { const at = lateBy(move); return at == null || at - ANSWER_TICKS + answerTicks <= windowLeft; };
-  const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing);
+  // The arrival counts the enemy sliding away from the hit, as the pain rush
+  // in reflex.mjs does: Henry was offered a run at a Davis sliding off 260
+  // away that could only arrive as it got up (note 2026-10-04T21-30-14, tick 1544).
+  const lateBy = (move) => (move ? meleeArrival(move, nearest, depth, profile, xComing) : null);
+  const arrival = (move) => { const at = lateBy(move); return at == null ? null : at - ANSWER_TICKS + answerTicks; };
+  const inTime = (move) => { const at = arrival(move); return at == null || at <= windowLeft; };
+  // Only while the enemy's state has a known end. `staggered` covers a hit
+  // (state 11), the dance of pain (16) and falling (12); a fall has no end in
+  // the frame data and ends lying down, out of reach: Drex picked 63 rushes
+  // at falling enemies and none landed (scratch/rush-idle.mjs). Caught,
+  // frozen, drinking and burning stay, though their frames give no end either.
+  const knownEnd = enemyDoing !== 'staggered' || Number.isFinite(windowLeft);
+  const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
   const walkIn = basic ? { ...basic, name: 'rush', reach: meleeReach(profile) } : null;
   const runMove = profile.moves.find((m) => m.name === 'run_attack');
+  // The window and the time to hit, in numbers, for the rush and the run attack.
+  const timing = (move, verb) => {
+    const at = arrival(move);
+    if (at == null) return '';
+    const sec = (ticks) => (ticks / 30).toFixed(1);
+    return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks (about ${sec(windowLeft)} s). ` : '')
+      + `${verb} in and hitting takes ${at} ticks (about ${sec(at)} s), your answer included.`;
+  };
   if (runWindow && inTime(walkIn)) {
-    options.rush_attack = enemyDoing === 'drinking'
+    options.rush_attack = [enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : enemyDoing === 'staggered'
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
-      : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`;
+      : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
+      timing(walkIn, 'Walking')].filter(Boolean).join(' ');
   }
 
   // --- what it can do with its hands, and whether anything is in reach
@@ -306,8 +325,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // "helpless" about Dennis between balls 260 away, Jev ran in and met the
       // next ball (note 2026-10-05T20-33-47, tick 1279).
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
+      move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
       behind ? 'The enemy is behind you; you will turn first, which costs a moment.' : '',
-      hasTarget && !targetDown ? painText(move, meleeArrival(move, nearest, depth, profile), pain, profile) : '',
+      hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
       // blank, so without saying so the free melee moves read as the weaker
@@ -569,17 +589,21 @@ const RUN_START_TICKS = 1;
  * answer's delay, the approach at the fighter's own speed (its data-file
  * header), then the move's wind-up. The fighter walks both ways at once, so
  * the approach is the longer of the two: along to its reach, and in depth to
- * `BOT.AIM_MAX_Z`, where the executor presses. Null without a speed to go on.
+ * `BOT.AIM_MAX_Z`, where the executor presses. An enemy moving away
+ * (`xComing` below 0) takes its speed off ours, taken as lasting the whole
+ * approach; one we cannot gain on is never reached. Null without a speed to go on.
  */
-function meleeArrival(move, nearest, depth, profile) {
+function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const header = headerFor(profile.name);
   const runs = move.name === 'run_attack' || move.name === 'dash_attack';
   const speed = runs ? header?.running_speed : header?.walking_speed;
   const speedZ = runs ? header?.running_speedz : header?.walking_speedz;
   if (!speed || !Number.isFinite(nearest)) return null;
   const gap = Math.max(0, nearest - (move.reach ?? 0) - REACH_SLACK);
+  const closing = speed - Math.max(0, -xComing);
+  if (gap > 0 && closing <= 0) return Infinity;
   const gapZ = speedZ ? Math.max(0, depth - BOT.AIM_MAX_Z) : 0;
-  const walk = Math.max(Math.ceil(gap / speed), speedZ ? Math.ceil(gapZ / speedZ) : 0);
+  const walk = Math.max(gap > 0 ? Math.ceil(gap / closing) : 0, speedZ ? Math.ceil(gapZ / speedZ) : 0);
   return ANSWER_TICKS + (gap > 0 && runs ? RUN_START_TICKS : 0) + walk + fireTicks(move);
 }
 
