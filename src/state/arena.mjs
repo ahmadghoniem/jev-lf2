@@ -490,8 +490,9 @@ export function createDepthTrend(reads = 3) {
       t.zClosing = trend(s.z);
       t.xClosing = trend(s.x);
       // The enemy's own x speed toward us, whoever else is walking: the gap
-      // also shrinks when we walk in, and the keep-away jump fired on that
-      // (78-83% of its jumps followed our own approach, 2026-10-02T21-03 to 21-24).
+      // also shrinks when we walk in, and the keep-away jump (removed
+      // 2026-10-10) fired on that (78-83% of its jumps followed our own
+      // approach, 2026-10-02T21-03 to 21-24).
       const toUs = Math.sign((arena.me?.x ?? t.x) - t.x);
       t.xComing = s.own.length > 1 ? -trend(s.own) * toUs : 0;
       // The enemy's own depth speed (z units a tick, + is down the screen):

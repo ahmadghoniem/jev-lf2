@@ -386,7 +386,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // of an energy-ball chain from being pressed (`defendWorks`).
       if (!defendWorks(arena.me)) return null;
       // Defend while landing or running is a roll the way we face, so it is
-      // held only where the landing roll would be taken: 20 of the 27 rolls
+      // held only where the roll does not end in the enemy's reach: 20 of the 27 rolls
       // toward the enemy in the loops, run3 and run4 games were this block
       // pressed on landing (scratch/roll-ends.mjs; note 2026-10-04T19-52-26,
       // tick 1463: "rolls into the exact same spot as his opponent").
