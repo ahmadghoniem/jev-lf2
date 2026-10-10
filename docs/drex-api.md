@@ -24,6 +24,10 @@ were read through summaries, so check a page before relying on an exact figure.
 | `drex-v1.0` | 32,768 | 32,768 | 4,096 |
 
 Beyond the fast-fleet size a request goes to the long fleet. No latency figures are published.
+Measured 2026-10-10 (`scratch/state-size-latency.mjs`, recorded asks with a synthetic event list
+added, 8-14 asks per size, median reply): 1,185 input tokens 428 ms, 2,308 487-549 ms, 4,196
+619 ms, 9,866 782 ms, 18,911 1,060 ms, 36,352 1,585 ms. About 50 ms per extra 1,000 tokens at
+game sizes; `evaluation_time_ms` stayed 40-370 ms, so most of the growth is outside the model.
 Up to 512 questions and 1 MiB per request; about 24 tokens per extra question.
 
 ## Limits (per account, all keys share them)
