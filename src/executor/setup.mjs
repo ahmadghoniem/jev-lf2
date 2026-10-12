@@ -16,6 +16,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { classPrototype } from '../state/entities.mjs';
+import { profileFor } from '../lf2data/tables.mjs';
 
 /** `Sh7E` fields, named. Read from px.js (`We0h`, `ChAz`). */
 const READ = `function () {
@@ -114,6 +115,12 @@ const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
  * @param foes  computer opponents' names, e.g. ['Rudolf']
  */
 export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', log = () => {} }) {
+  // Our fighter needs a special in its move list: the ones without (Bandit,
+  // Hunter, Template) are the plain stage-mode crowd, left out of our roster
+  // at the user's request (2026-10-13).
+  if (!profileFor(me)?.moves?.some((m) => m.category === 'special')) {
+    throw new Error(`${me} has no special moves and is not played as our fighter`);
+  }
   const press = (code) => cdp.key(code, { holdMs: 90 });
   let state;
   const read = async () => (state = await menuState(cdp));
