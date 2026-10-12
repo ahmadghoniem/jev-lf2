@@ -53,6 +53,27 @@ export async function menuState(cdp) {
   return v ? JSON.parse(v) : null;
 }
 
+/**
+ * Makes every fighter pickable for this page load, in memory only. px.js
+ * (`Sh7E.ue`) lets ids 30 and up (Bandit, Hunter, Mark, Jack, Sorcerer, Monk,
+ * Jan, Knight, Justin, Louis EX, Firzen, Julian) be picked only once the unlock
+ * code has been typed this session (`oo`, set by H F 2 any N E T on the mode
+ * menu) and the local player's achievement list (`MiVw[0].G`) is long
+ * enough: Bandit 5, Hunter 6, Mark 8, Jack 10 ... Firzen 40. Both are set
+ * here; nothing is written to localStorage or the Steam stats, and a reload
+ * rebuilds both from the saved ones, so this runs after every reload.
+ */
+async function unlockFighters(cdp) {
+  const r = await cdp.send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+    const all = FouV.Ct.map((a) => a.id);
+    FouV._.oo = 1;
+    MiVw[0].G = all;
+    MiVw[0].Z = Object.fromEntries(all.map((id) => [id, true]));
+    return FouV._.oo === 1 && MiVw[0].G.length;
+  })()` });
+  if (!r.result?.result?.value) throw new Error(`fighter unlock failed: ${JSON.stringify(r.result)}`);
+}
+
 /** The stage's width in game units (`Sh7E.ph`, set from the background's `w`). */
 export async function stageWidth(cdp) {
   try {
@@ -126,6 +147,10 @@ export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', l
   await until('character select', (s) => s.screen === 1 && s.phase === 0,
     [...Array(5).fill(keys.attack), 'Enter'], { gapMs: 800 });
 
+  // After the menus: the player list it sets is built on leaving the title.
+  log('unlock the extra fighters');
+  await unlockFighters(cdp);
+
   log(`join and pick ${me}`);
   const before = state.boxes.map((b) => b.join);
   await until('join', (s) => s.boxes.some((b, i) => b.join === JOIN.fighter && before[i] === JOIN.open), keys.attack);
@@ -148,11 +173,7 @@ export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', l
   for (const foe of foes) {
     const box = state.picking;
     log(`computer: ${foe}`);
-    // Jack and Mark (past the base ten) time out here: boxes[box].fighter sat
-    // on the previous match's pick through all 80 tries of Right at double
-    // budget, not just 40 — the press has no effect at all on an expansion
-    // pick, not merely too few of them. Cause not found; base-cast picks are
-    // unaffected and still use the plain budget.
+    // Fighters past the base ten are skipped by Right until unlockFighters has run.
     await until(`computer ${foe}`, (s) => s.boxes[box].fighter >= 0 && same(s.boxes[box].name, foe), keys.right);
     await until('lock computer fighter', (s) => s.boxes[box].join === JOIN.cpuTeam, keys.attack);
     await until('lock computer team', (s) => s.boxes[box].join === JOIN.cpuLocked, keys.attack);
