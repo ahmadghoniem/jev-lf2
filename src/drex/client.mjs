@@ -16,7 +16,7 @@
  * Every call, live or offline and from any script, goes through one request
  * budget shared on disk; see BUDGET.
  *
- * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-v1.5, pinned so a new
+ * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-v2.0, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
  */
 
@@ -26,7 +26,7 @@ import { join } from 'node:path';
 
 const DEFAULTS = {
   baseURL: 'https://drex.nace.ai',
-  model: 'drex-v1.5',
+  model: 'drex-v2.0',
   /** Per-call ceiling. Beyond this the answer is worthless to a live fight. */
   deadlineMs: 1200,
 };
