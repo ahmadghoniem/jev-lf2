@@ -8,7 +8,7 @@
  * could be the reflexes' doing and get credited to Jev.
  */
 
-import { framesFor, headerFor, profileFor } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, profileFor, centreX } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
@@ -587,7 +587,7 @@ function grabDizzy(arena, profile) {
   if (laneDanger(arena)) return null;
   if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
   if (t.zGap > BOT.AIM_MAX_Z) return null;
-  const far = box.x + box.w - (walk.centerx ?? 0) + BODY_HALF;
+  const far = box.x + box.w - centreX(arena.me.id, walk) + BODY_HALF;
   const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
   const steps = Math.ceil(Math.max(0, t.gap - far) / header.walking_speed);
   const arrive = steps + 1;
@@ -680,7 +680,7 @@ export function itemUnderHand(arena, facing = arena.me.facing) {
   const f = framesFor(arena.me.id)?.[PUNCH_FRAME];
   const box = f?.itr?.find((i) => i.kind === 2);
   if (!box) return null;
-  const from = box.x - (f.centerx ?? 0);
+  const from = box.x - centreX(arena.me.id, f);
   const to = from + box.w;
   const ahead = facing === 'right' ? 1 : -1;
   return (arena.items ?? []).find((i) => !i.inFlight && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)

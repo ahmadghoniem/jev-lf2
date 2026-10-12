@@ -29,6 +29,23 @@ export function framesFor(dataId) {
   return frames;
 }
 
+/**
+ * Where the fighter stands in a frame, in the frame's own units: its centerx,
+ * or the data file's default_centerx when the frame gives none, as px.js
+ * reads it (each frame starts from the default before its own fields). Most
+ * walking frames give none; read as 0 there, the dizzy grab's catch box sat
+ * 44 too far ahead (2026-10-13).
+ */
+const centreCache = new Map();
+export function centreX(dataId, frame) {
+  if (frame?.centerx != null) return frame.centerx;
+  if (!centreCache.has(dataId)) {
+    const row = byId.get(dataId);
+    centreCache.set(dataId, (row ? load(row.file).header?.default_centerx : null) ?? 0);
+  }
+  return centreCache.get(dataId);
+}
+
 const headerCache = new Map();
 
 /** A fighter's data-file header (walking, running, jump and dash speeds), by name. */
