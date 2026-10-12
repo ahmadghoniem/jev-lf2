@@ -14,7 +14,7 @@ import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
 import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
   jumpLeapMove } from './reflex.mjs';
-import { standoffOf, meleeReach } from '../state/bot.mjs';
+import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 
@@ -64,6 +64,7 @@ export function offer(arena, profile) {
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
     enemySwingTicks: near ? quickestSwing(profileFor(near.name)) : null,
     atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
+    plainReach: near ? attackReach(profile, near) : null,
     myDoing: doing(arena.me),
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),

@@ -13,6 +13,8 @@
  * reasoning does not have to be re-derived from a minified bundle.
  */
 
+import { framesFor } from '../lf2data/tables.mjs';
+
 export const BOT = {
   // --- walking to a destination (TI2f)
   // The two axes are corrected independently and each has a dead zone: the
@@ -74,6 +76,26 @@ export const meleeReach = (profile) => {
   const best = profile?.bestMelee?.hitReach ?? profile?.bestMelee?.reach;
   const basic = profile?.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : null;
   return (best == null && basic == null) ? 45 : Math.max(best ?? 0, basic ?? 0);
+};
+
+/**
+ * How far a plain Attack from a stance reaches at enemy `t`: the punch, or
+ * the super punch when the enemy's frame carries an itr kind 6 (the dance of
+ * pain, the broken guard), where px.js turns the Attack into it. The rush and
+ * the punch went by `meleeReach`, the longest bare-handed move (Dennis 64,
+ * his super punch, against his punch's 48; Freeze 59, Julian 79), and swung
+ * from out of reach: since 09-18 plain punches landed 67-76% 0-20 past the
+ * punch's reach, 56% at 20-25, 47% at 25-30 and 18% at 30-40, and of the 355
+ * from 20 or more past, 278 were the rush or Drex's punch
+ * (scratch/punch-slack.mjs, 2026-10-13). A fighter whose plain Attack is a
+ * shot keeps `meleeReach`.
+ */
+export const attackReach = (profile, t) => {
+  const basic = profile?.basicAttack;
+  if (basic?.kind !== 'melee') return meleeReach(profile);
+  const superPunch = profile.moves?.find((m) => m.name === 'super_punch' && m.input === 'a');
+  const opened = t && framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
+  return superPunch && opened ? superPunch.reach : basic.reach;
 };
 
 /** Where a fighter that can shoot wants to stand: just inside its firing band. */

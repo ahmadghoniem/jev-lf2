@@ -20,7 +20,7 @@ import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.m
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
+import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
  * The `hit_*` field names in the data files are the key sequence written down.
@@ -116,6 +116,9 @@ function keepApart() {
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
                              profile = null, homes = false, onLine = false, mp = 0, antiAir = false }) {
   const groups = pressGroups(seq, entry);
+  // `reach` is a number, or a function of the enemy for the plain Attack,
+  // whose reach depends on the enemy's frame (`attackReach`).
+  const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   // A ranged special is aimed on the enemy's line and fired within AIM_MIN_Z
   // of it; the plain shot keeps the off-line aim (see `BOT.AIM_Z`). Freeze's
   // ice column cast from 11-16 off landed 0 of 3 (note 2026-10-02T21-24-10,
@@ -227,12 +230,12 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // (Dennis v Deep, 2026-09-29).
     if (!anyDepth && Math.abs(dz) > fireZ) {
       if (started()) step = 0;
-      if (needReach && !started() && t.gap > reach + REACH_SLACK) {
+      if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
         return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
       }
       return { hold: depthTo(a, keys, t.z + side * aimZ) };
     }
-    if (needReach && !started() && t.gap > reach + REACH_SLACK) {
+    if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
       return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
     }
     const castTicks = groups.length * PRESS_EVERY + startup;
@@ -681,7 +684,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const shotRange = !melee ? profile?.basicAttack?.range : null;
     return stance(aimedAttack(keys, { profile,
                                        needReach: melee || !!shotRange,
-                                       reach: melee ? meleeReach(profile) : (shotRange ?? 0) - REACH_SLACK }));
+                                       reach: melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
   }
 
   if (name === 'jump_attack') {
@@ -704,7 +707,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     if (!target) return null;
     if (target.gap <= meleeReach(profile) + REACH_SLACK && target.zGap <= BOT.AIM_MAX_Z && !itemUnderHand(arena)) {
       // Logged as `as: 'punch'`, so the runs tell these apart from real charges.
-      return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: meleeReach(profile) })), as: 'punch' };
+      return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: (t) => attackReach(profile, t) })), as: 'punch' };
     }
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
                                        swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
@@ -749,7 +752,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // punish a helpless enemy: close the distance, then hit once in range
   if (name === 'rush_attack') {
     if (!target) return null;
-    const reach = meleeReach(profile);
     let side = null;
     return stance((a) => {
       const t = enemy(a);
@@ -758,7 +760,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // 21-06-33 t1926, 21-24-10 t2178).
       if (!t || unhittable(t)) return { hold: [] };
       side = aimSide(side, a, t);
-      if (t.gap <= reach + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
+      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
         // A plain Attack over an item picks it up: a rush pressed over a
         // lying weapon did (2026-09-25T04-27-43, tick 1385). Step off its line first.
         const item = itemUnderHand(a, dirTo(a.me, t));

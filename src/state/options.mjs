@@ -112,7 +112,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
-                               atCloseStop = false,
+                               atCloseStop = false, plainReach = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true }) {
   const options = {};
 
@@ -162,7 +162,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // frozen, drinking and burning stay, though their frames give no end either.
   const knownEnd = enemyDoing !== 'staggered' || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
-  const walkIn = basic ? { ...basic, name: 'rush', reach: meleeReach(profile) } : null;
+  const walkIn = basic ? { ...basic, name: 'rush', reach: plainReach ?? meleeReach(profile) } : null;
   const runMove = profile.moves.find((m) => m.name === 'run_attack');
   // The window and the time to hit, in numbers, for the rush and the run attack.
   const timing = (move, verb) => {
