@@ -121,7 +121,7 @@ export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', l
 
   log('reload');
   await cdp.send('Page.reload', {});
-  await sleep(3000);
+  await sleep(1500);
   await until('page load', (s) => s.screen === 10, null, { tries: 60, gapMs: 500 });
 
   log('title -> mode menu -> VS Mode');

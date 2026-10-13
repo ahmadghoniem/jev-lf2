@@ -2,7 +2,7 @@
  * Waits until Drex replies fast enough to play a game that measures the code.
  * Exits 0 when the median of PROBE_ASKS replayed real asks is at most
  * `--max-reply-ms`, checking once a minute; exits 1 after `--wait-min`
- * minutes. series.mjs runs it before each game.
+ * minutes. Run by hand; series.mjs ran it before each game until 2026-10-13.
  *
  *   node scripts/wait-for-drex.mjs --max-reply-ms 450 --wait-min 20
  *
