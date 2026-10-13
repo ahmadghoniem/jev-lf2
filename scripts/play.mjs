@@ -3,6 +3,7 @@
  *
  *   node scripts/play.mjs --name Deep  --policy heuristic --seconds 60
  *   node scripts/play.mjs --name Henry --policy drex      --seconds 120
+ *   node scripts/play.mjs --name Henry --policy drex --video   # also records game.mkv (src/capture/recorder.mjs)
  *
  * The heuristic policy is the control arm; `--policy drex` asks the model.
  * Either way the run lands in `runs/<id>/` with one tick row per
@@ -24,6 +25,7 @@ import { createClient } from '../src/drex/client.mjs';
 import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { proveInput, reportProbe } from '../src/executor/inputcheck.mjs';
+import { startRecording } from '../src/capture/recorder.mjs';
 import { arg, has, loadApiKey } from '../src/cli.mjs';
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -127,8 +129,9 @@ const level = (await menuState(cdp).catch(() => null))?.difficulty;
 const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) ?? 'unknown';
 const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: kind, character: name,
                               archetype: profile.archetype, difficulty, hz, decideEveryMs, seconds,
-                              commit: gitCommit() } });
+                              commit: gitCommit(), keys } });
 
+const recording = has('video') ? await startRecording(run.dir) : null;
 console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
 console.log('ctrl-c releases the keys and closes the run\n');
 
@@ -137,7 +140,8 @@ const stop = async () => {
   if (stopping) return; stopping = true;
   await kb.releaseAll();
   await overlay.remove();
-  await run.close();
+  await recording?.stop();
+  await run.close(recording ? { video: recording.info } : {});
   await cdp.close();
   process.exit(0);
 };
@@ -154,6 +158,7 @@ const counts = await runLoop({
 });
 
 await kb.releaseAll();
+await recording?.stop();
 if (!has('keep-overlay')) await overlay.remove();
 // The newest earlier run that recorded which model answered, to say when it changed.
 const lastModels = () => {
@@ -167,7 +172,7 @@ const lastModels = () => {
 };
 const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
-const manifest = await run.close({ loop: counts,
+const manifest = await run.close({ loop: counts, ...(recording && { video: recording.info }),
   ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
 await cdp.close();
 

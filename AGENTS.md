@@ -18,6 +18,13 @@ tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`DREX_API_
   (default 350), `--stale-ms` (900), `--deadline-ms` (1400). Every Drex call from any script
   draws on one request budget of about 110 a minute, kept in the temp folder (`src/drex/client.mjs`),
   because the free tier refuses requests past 120 a minute.
+- `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
+  with ffmpeg (screen area under the window, GPU encode; the window must stay uncovered).
+  `node scripts/review-clips.mjs runs/<id> [--agy] [--only n]` cuts clips around the user's
+  notes, the end, big HP losses and missed punches: one frame per tick, with a band drawn from
+  the log, plus the log slice. `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`,
+  copied to `~/.gemini/config/agents/`) about each clip. Run at most 2 agy clips at once: 6 at
+  once took 8-10 minutes each and hit the 600 s limit.
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
