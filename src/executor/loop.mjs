@@ -157,6 +157,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // Where the camera can go, so "on screen" can be worked out from positions.
   const stageWidth = await readStageWidth(cdp);
   const stageDepth = await readStageDepth(cdp);
+  // In the manifest, so a review can place the camera at the stage's right end.
+  counts.stageWidth = stageWidth;
 
   // The game paused (Esc) is a person looking at the fight. Nothing is asked
   // or pressed until it resumes, the paused time is added back to the run, and
@@ -465,7 +467,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       lastAsk = Date.now();
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
-      const options = offer(arena, profile);
+      const explain = {};
+      const options = offer(arena, profile, explain);
       // The panel names the options as they are chosen, so the list on screen is
       // the list Jev was handed — not a redraw of the last answer's keys.
       shown = { ...shown, options: Object.keys(options) };
@@ -482,7 +485,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       policy.decide({ arena, options, questions }).then((result) => {
         record.result = result; record.settled = true;
         run?.judgement({
-          tick: askedAt, schema, criteria: { action: options },
+          tick: askedAt, schema, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
           state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
           action: result?.action, miss: result?.miss ?? undefined,

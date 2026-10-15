@@ -2,7 +2,9 @@
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`DREX_API_KEY` in `.env`);
-`main` is the old Jev branch, left as is. Never print API keys.
+`main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=liquid` sends the
+same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
+`src/drex/client.mjs`).
 
 ## Commands
 
@@ -20,11 +22,17 @@ tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`DREX_API_
   because the free tier refuses requests past 120 a minute.
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (screen area under the window, GPU encode; the window must stay uncovered).
-  `node scripts/review-clips.mjs runs/<id> [--agy] [--only n]` cuts clips around the user's
-  notes, the end, big HP losses and missed punches: one frame per tick, with a band drawn from
-  the log, plus the log slice. `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`,
-  copied to `~/.gemini/config/agents/`) about each clip. Run at most 2 agy clips at once: 6 at
-  once took 8-10 minutes each and hit the 600 s limit.
+  `node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n]` cuts clips around the
+  user's notes, the end, big HP losses and missed punches: one frame per tick, with a band drawn
+  from the log, plus the log slice, a digest (HP losses with their likely cause, our moves, what
+  is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
+  `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
+  `~/.gemini/config/agents/`) to watch each clip. Run at most 2 agy clips at once: 6 at once took
+  8-10 minutes each and hit the 600 s limit. `--grok` sends the brief `src/capture/grok-review.md`
+  (digest and crops; grok cannot open video) to grok 4.7 through the grok plugin's delegate
+  script (`--effort low|medium|high`, default low: 1.5-2 min and about $0.1 a clip; medium took
+  6-10 min and $0.2-1.5 for the same causes); at most 3 grok jobs at once. Crops place
+  the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
@@ -34,7 +42,9 @@ Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `option
 grouped options, `policies.mjs` asks the model every `decide-ms` (an answer older than
 `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
-call had no answer), `notes.jsonl` (the user's in-game notes), `manifest.json`. Each module's
+call had no answer; `withheld` lists the options left off with the rule and reason, and `gates`
+the tests behind the menu, explained in `docs/option-rules.md`), `notes.jsonl` (the user's
+in-game notes), `manifest.json`. Each module's
 header comment is its documentation. Before writing a script over `runs/`, read
 `docs/analysis-scripts.md` and `scratch/INDEX.md`. Drex's limits, statuses and models are in
 `docs/drex-api.md`.

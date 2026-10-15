@@ -34,9 +34,15 @@ function guardWorn(arena) {
   return weapon ? !guardHolds(arena.me, weapon) : (arena.me.guard ?? 0) > GUARD_BREAK - 16;
 }
 
-/** Options the executor can actually carry out, described for a reader. */
-export function offer(arena, profile) {
+/**
+ * Options the executor can actually carry out, described for a reader. `explain`,
+ * when given, gets the options left off and why, and the tests behind them
+ * (see buildOptions); the loop writes both on the judgement row.
+ */
+export function offer(arena, profile, explain = null) {
   const near = arena.threats[0];
+  const shoots = canShoot(profile, arena.me.mp);
+  const upper = upperHand(near);
   const options = buildOptions({
     profile,
     canDo: (name) => planAction(name, { arena, profile }) !== null,
@@ -71,10 +77,19 @@ export function offer(arena, profile) {
     guardWorn: guardWorn(arena),
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
-    keepOut: !!near && canShoot(profile, arena.me.mp) && !upperHand(near),
+    keepOut: !!near && shoots && !upper,
     swingReflects: swingReflects(near),
+    explain,
   });
-  return executableOptions(options, { arena, profile });
+  const out = executableOptions(options, { arena, profile });
+  if (explain) {
+    for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
+    explain.gates = { mp: arena.me.mp, cheapestRangedMp: profile?.cheapestRangedMp ?? null, canShoot: shoots,
+      upperHand: upper, keepOut: !!near && shoots && !upper, enemyDoing: near?.doing ?? null,
+      nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
+      weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
+  }
+  return out;
 }
 
 /**
