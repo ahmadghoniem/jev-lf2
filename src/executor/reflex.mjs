@@ -459,7 +459,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     if (rest > 0) rest--;
     // `hold`: the model's latest follow-up answer was "hold range", which
     // switches off the pain rush only; the grab and the punish still fire.
-    return grabDizzy(arena, opts.profile) ?? (opts.hold ? null : painRush(arena, opts.profile))
+    return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile))
       ?? punish(arena, opts.profile);
   };
 }
@@ -571,39 +571,31 @@ export function jumpLeap(arena, move, airTicks) {
  * to 09-27), against 35 for the super punch an Attack gives there. Since the
  * punish reflex took the dance too (223eadd, 09-27) it fires first, and
  * Henry's grabs fell from 17 in 70 games to 1 in 134 (scratch/catches.mjs).
- * So the fighter walks in when it reaches the catch box before the dance ends.
+ * So the fighter walks in when the enemy is close and we are free.
  * Trialled as --grab (2026-10-02): 15 grabs, 66 HP each, 13 knocked down
  * (87%); made the default the same day.
  */
-function grabDizzy(arena, profile) {
+function grabDizzy(arena) {
   const t = arena.threats[0];
-  const header = headerFor(profile?.name);
-  if (!t || !header?.walking_speed) return null;
-  const frames = framesFor(t.id);
-  if (frames?.[t.frame]?.state !== 16) return null;
-  const walk = framesFor(arena.me.id)?.[WALK_FRAME];
-  const box = walk?.itr?.find((i) => i.kind === 1);
-  if (!box) return null;
+  if (!t || t.gap > GRAB_WALK_GAP) return null;
+  if (framesFor(t.id)?.[t.frame]?.state !== 16) return null;
+  if (!framesFor(arena.me.id)?.[WALK_FRAME]?.itr?.some((i) => i.kind === 1)) return null;
   if (laneDanger(arena)) return null;
   if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
   if (t.zGap > BOT.AIM_MAX_Z) return null;
-  const far = box.x + box.w - centreX(arena.me.id, walk) + BODY_HALF;
-  const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
-  const steps = Math.ceil(Math.max(0, t.gap - far) / header.walking_speed);
-  const arrive = steps + 1;
-  if (!(arrive <= left) || steps > GRAB_WALK_TICKS) return null;
-  return { action: 'grab', owns: true, reason: `${t.name ?? 'the enemy'} is dizzy for ${left} ticks — walk into it and grab it (${arrive} ticks)` };
+  return { action: 'grab', owns: true, reason: `${t.name ?? 'the enemy'} is dizzy ${Math.round(t.gap)} away — walk into it and grab it` };
 }
 /** The first walking frame, where the catch box is. */
 const WALK_FRAME = 5;
 /**
- * The longest walk to a grab. A dance started by a shot slides the enemy
- * away at about walking speed: in the first --grab games, walks begun within
- * 84 caught 5 of 5 (7 ticks of walking at most) and those from 89 or more 0
- * of 11, while the run attack went unused (note, 2026-10-02T14-03-37 tick
- * 1450). Further out the pain rush or the punish reflex answers.
+ * The farthest dizzy enemy we walk in to grab. Of 281 dizzy or reeling
+ * enemies from 2026-10-02 to 10-16 (difficult), those within 80 with us free
+ * were caught 62 of 62; the 33 within 80 not caught all began while we were
+ * attacking; past 80, 5 of 186 were caught. Caught enemies lost about 50-55
+ * HP, the others about 30 (scratch/dizzy-episodes.mjs, dizzy-misses.mjs).
+ * Further out the pain rush or the punish reflex answers.
  */
-const GRAB_WALK_TICKS = 7;
+const GRAB_WALK_GAP = 80;
 
 /**
  * The pain rush (trialled as --pain-rush, default since 2026-10-02). An enemy whose frame carries an itr kind 6 (the dance of
