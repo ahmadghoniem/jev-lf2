@@ -322,13 +322,19 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z,
-                      group: e.group }))
+                      group: e.group,
+                      // Its frame hits (an itr kind 0): thrown, falling or bouncing. A
+                      // stone blocked at 39 rolled back in at 1-5 a read, too slow for
+                      // the motion test, and hit Freeze for 60 (2026-10-16T00-52-59,
+                      // ticks 385-397).
+                      hurts: !!framesFor(e.id)?.[e[F.frame]]?.itr?.some((b) => b.kind === 0) }))
     // Every fighter is handed in, because the carried test needs the holder:
     // the same read that says "this weapon moved" has to be able to say "but it
     // moved with the fighter standing next to it".
     .map((i) => ({ ...i, ...(motionTracker
       ? motionTracker(i, [me, ...others])
       : { inFlight: false, closing: false, carried: false }) }))
+    .map((i) => (i.hurts && !i.carried ? { ...i, inFlight: true } : i))
     // In the air, loose and coming our way at a thrown weapon's speed: the one
     // test every consumer means by "a thrown weapon". Not our own side's: Henry
     // overtaking his own arrow (an item, type 1) on a run read it as closing,
@@ -336,7 +342,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     // (scratch/own-item-dodges.mjs); one stepped him off a dazed Davis's line
     // (2026-10-02T17-58-16, tick 1179).
     .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && i.group !== me.team
-      && (i.pace ?? 0) >= MIN_THROWN_SPEED }));
+      && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
 
   const inHand = items.filter((i) => i.gap <= HELD_DX && i.zGap <= HELD_DZ);
   const held = (heldTracker ? inHand.find((i) => heldTracker(me, i)) : inHand[0]) ?? null;
