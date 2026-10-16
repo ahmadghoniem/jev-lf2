@@ -523,8 +523,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       if (!incoming(a, { within: 12 }) && !weapon) return { hold: [] };
       // Face what is arriving: a weapon thrown from the other side is blocked
       // only by turning to it.
-      // One level with us is passing through, and its side says nothing.
-      const side = weapon && Math.abs(weapon.dx) > PASSING_DX ? (weapon.dx > 0 ? 'right' : 'left')
+      // One level with us says nothing about its side, so keep the side we
+      // face: turning to the enemy there put Dennis's back to a biscuit at -11
+      // closing 9 a tick, hit for 50 (2026-10-16T00-49-36, ticks 1712-1713).
+      const side = weapon ? (Math.abs(weapon.dx) > PASSING_DX ? (weapon.dx > 0 ? 'right' : 'left') : a.me.facing)
         : t ? dirTo(a.me, t) : a.me.facing;
       return { hold: side !== a.me.facing ? [keys[side], keys.defend] : [keys.defend] };
     });
