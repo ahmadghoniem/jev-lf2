@@ -26,21 +26,20 @@
  * - `clip-<n>-sheet-<k>.jpg`: every 3rd frame of the mp4, 3x3, band included.
  * - `clip-<n>.agy.md` with `--agy` (agent `src/capture/agy-video.md`, copied to agy's agents
  *   folder when it differs); `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
- *   (brief `src/capture/grok-review.md`, run through the grok plugin's delegate script; grok
- *   4.7, `--effort` low (default), medium or high; on 3 clips low took 82-124 s and about $0.1
- *   each and found the same causes as medium, which took 6-10 min and $0.2-1.5).
+ *   (brief `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { arg, has, readJsonl } from '../src/cli.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'manifest.json'))) {
-  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n] [--max 6] [--before 75] [--after 45] [--model id] [--effort low]');
+  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n] [--max 6] [--before 75] [--after 45] [--model id]');
   process.exit(1);
 }
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -49,7 +48,6 @@ const MAX = Number(arg('max', 6));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
 const MODEL = arg('model', 'gemini-3.8-flash-medium');
-const EFFORT = arg('effort', 'low');
 const ONLY = arg('only', null);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -447,13 +445,13 @@ for (const clip of clips) {
   }
   rmSync(tmp, { recursive: true, force: true });
   writeFileSync(join(out, `clip-${clip.n}.digest.txt`), `${text}\n\nPictures (game picture only, cropped around the fighters):\n${crops.join('\n') || 'none'}\n`);
-  writeFileSync(join(out, `clip-${clip.n}.grok-brief.md`), grokBrief(clip, crops));
+  writeFileSync(join(out, `clip-${clip.n}.grok-brief.md`), grokBrief(clip));
   console.log(`clip ${clip.n}: ${clip.kind} at tick ${clip.tick} (ticks ${clip.lo}-${clip.hi}) ${clip.text}`);
 
   for (const [flag, ask, file] of [['agy', askAgy, 'agy'], ['grok', askGrok, 'grok']]) {
     if (!has(flag)) continue;
     const t0 = Date.now();
-    writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4));
+    writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4, crops));
     console.log(`  ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
   }
 }
@@ -507,35 +505,62 @@ async function askAgy(clip, mp4) {
 function rows0(clip) { return ticks.find((t) => t.tick >= clip.tick); }
 
 // --- grok
-// The brief is `src/capture/grok-review.md` with {{name}} filled in. Grok reads images with
-// read_file but cannot open video, so it gets the digest and the crops.
-function grokBrief(clip, crops) {
-  const slash = (p) => resolve(p).replace(/\\/g, '/');
+// The grok subscription is the cost to keep down, so each review is one model call with
+// everything in the prompt: the brief `src/capture/grok-review.md` with {{name}} filled in (the
+// digest, and the gate and rule tables of docs/option-rules.md, about 1.1k tokens, all rows
+// because a rule can matter by what it left on the menu), then the crops as images
+// (`--prompt-file` takes JSON content blocks). Grok runs at low effort only (user: never
+// medium; on 6 clips medium cost $0.2-1.5 and 6-10 min a clip for the same causes). A plain
+// grok session sent about 20k tokens of its own on every call (the user's skills from ~/.agents
+// and ~/.claude, Claude rules, workflows, the repo's AGENTS.md); run from an empty folder with
+// HOME pointed at an empty folder, no memory, no workflows, no bundled skills and a short
+// system prompt, the overhead is about 4.9k (2026-10-16). Grok gets no tools (allowing read_file and then removing it, plus the two tool
+// search tools, leaves none; an empty --tools allows all): with read_file it opened the attached
+// pictures again from its session folder and read the log past the KO, a second call each time.
+// With no tools the overhead is about 3.8k and every review is one call.
+function glossary() {
+  const md = readFileSync(join(REPO, 'docs', 'option-rules.md'), 'utf8');
+  const table = (head) => md.split(`## ${head}`)[1].split('\n## ')[0].split('\n')
+    .filter((l) => l.startsWith('| ') && !/^\| (gate|rule) \|/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
+  return ['Distances are game pixels; `nearest` is the x gap to the nearest foe.', '', 'Gates:',
+    ...table('Gates').map(([g, meaning]) => `- ${g}: ${meaning}`), '', 'Rules:',
+    ...table('Rules').map(([id, options, when]) => `- ${id} (${options}): withheld when ${when}`)].join('\n');
+}
+
+function grokBrief(clip) {
   const fill = { question: question(clip), us, foe: foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe',
-    difficulty: manifest.difficulty, repo: slash(REPO), glossary: slash(join(REPO, 'docs', 'option-rules.md')),
-    digestPath: slash(join(out, `clip-${clip.n}.digest.txt`)), logPath: slash(join(out, `clip-${clip.n}.log.txt`)),
-    crops: crops.map((c) => `- ${slash(out)}/${c}`).join('\n') || '- none',
-    digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
+    difficulty: manifest.difficulty, glossary: glossary(), digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
   return readFileSync(join(REPO, 'src', 'capture', 'grok-review.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');
 }
 
-// The grok plugin for Claude Code (`grok@ahmadghoniem`), newest version in the plugin cache.
-function delegateScript() {
-  const base = join(homedir(), '.claude', 'plugins', 'cache', 'ahmadghoniem', 'grok');
-  const version = existsSync(base) && readdirSync(base).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).at(-1);
-  const script = version && join(base, version, 'scripts', 'delegate.mjs');
-  if (!script || !existsSync(script)) throw new Error(`grok plugin not found under ${base}`);
-  return script;
-}
-
-async function askGrok(clip) {
-  const brief = resolve(out, `clip-${clip.n}.grok-brief.md`);
-  return new Promise((done) => {
-    const child = spawn(process.execPath, [delegateScript(), '--', '--model', 'grok-4.7', '--effort', EFFORT,
-      '--prompt-file', brief, '--timeout', '900'], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
+// The clip loop above runs before any const here is set, so these live in the function.
+async function askGrok(clip, mp4, crops) {
+  const system = 'You review clips of Little Fighter 2 games played by a program. Follow the brief exactly and'
+    + ' answer from the brief, its digest and the attached pictures.';
+  const home = join(tmpdir(), 'jev-grok');
+  const blocks = [{ type: 'text', text: readFileSync(join(out, `clip-${clip.n}.grok-brief.md`), 'utf8') },
+    ...crops.flatMap((c) => [{ type: 'text', text: `Picture ${c}` },
+      { type: 'image', mimeType: 'image/jpeg', data: readFileSync(join(out, c.split(':')[0])).toString('base64') }])];
+  const prompt = join(out, `clip-${clip.n}.grok-prompt.json`);
+  writeFileSync(prompt, JSON.stringify(blocks));
+  mkdirSync(join(home, 'home'), { recursive: true });
+  const session = randomUUID();
+  const env = { ...process.env, GROK_HOME: process.env.GROK_HOME ?? join(homedir(), '.grok'), HOME: join(home, 'home'),
+    USERPROFILE: join(home, 'home'), GROK_MEMORY: '0', GROK_WORKFLOWS: '0', GROK_WORKSPACE_BUNDLED_SKILLS_ALLOWLIST: 'none' };
+  const run = await new Promise((done) => {
+    const child = spawn('grok', ['--prompt-file', resolve(prompt), '--system-prompt-override', system, '--tools', 'read_file',
+      '--disallowed-tools', 'read_file,search_tool,use_tool', '--always-approve', '-m', 'grok-4.7', '--reasoning-effort', 'low', '--no-plan', '--no-subagents', '--disable-web-search',
+      '--no-auto-update', '-s', session], { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = ''; let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
     child.stderr.on('data', (d) => { stderr += d; });
-    child.on('exit', (code) => done(`<!-- grok-4.7 ${EFFORT}, exit ${code} -->\n${stdout || stderr.slice(-2000)}`));
+    const timer = setTimeout(() => spawnSync('taskkill', ['/F', '/T', '/PID', String(child.pid)]), 600_000);
+    child.on('exit', (status) => { clearTimeout(timer); done({ status, text: stdout || stderr.slice(-2000) }); });
   });
+  let usage;
+  try {
+    const u = JSON.parse(spawnSync('grok', ['usage', session], { env, encoding: 'utf8' }).stdout).session;
+    usage = `${u.modelCalls} call(s), ${u.inputTokens} tokens in, ${u.outputTokens} out, $${(u.costUsdTicks / 1e10).toFixed(3)}`;
+  } catch { usage = 'no usage recorded'; }
+  return `<!-- grok-4.7 low, exit ${run.status}, ${usage}, session ${session} -->\n${run.text}`;
 }

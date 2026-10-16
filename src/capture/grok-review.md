@@ -9,10 +9,10 @@ Do not change any file.
   - dx dz: the foe's position minus ours. dx > 0: the foe is to our right. dz is depth; > 0: the foe is lower on screen. A hit needs |dz| within about 16. "back turned" after a fighter's state: it faces away from the other fighter (a block works only facing the attack).
   - "Usable ticks": ticks where our fighter was neutral, walking or running and so could act. Ticks in a move, reeling, falling or knocked down cannot be used.
   - "Likely from": the digest's guess at the cause of each HP loss (the nearest foe's move, or a projectile within 120 px). Check it.
-  - Under each model ask: the options offered, the options withheld with `[rule: reason]`, and the gates (the tests behind the menu). The rule ids and gates are explained in {{glossary}}. A hit that a withheld or offered option let through is a cause in the harness's own rules; name the rule id.
-- Pictures: game frames with no text band, cropped around the fighters, at the ticks the digest names (listed under Files). Open each with read_file. The panel at the lower left is the harness's overlay and can lag 3 ticks. Do not read numbers from pictures; take numbers from the digest. Use the pictures for what the log lacks: poses, contact, facing, projectiles, weapons.
+  - Under each model ask: the options offered, the options withheld with `[rule: reason]`, and the gates (the tests behind the menu). The Glossary section explains the rule ids and gates that appear. A hit that a withheld or offered option let through is a cause in the harness's own rules; name the rule id.
+- Pictures: game frames with no text band, cropped around the fighters, at the ticks the digest names. They are attached to this message after the brief, each after a line with its file name, tick and reason. The panel at the lower left is the harness's overlay and can lag 3 ticks. Do not read numbers from pictures; take numbers from the digest. Use the pictures for what the log lacks: poses, contact, facing, projectiles, weapons.
 - Tell the fighters apart by position (dx), never by how they look. Name moves by the digest's move names.
-- Code: the repo is {{repo}}. Do not open source files. When the glossary's line for a rule is too thin to judge, say so under Unsettled.
+- You have no access to the code. When the glossary's line for a rule is too thin to judge, say so under Unsettled.
 
 # Acceptance criteria
 The report has exactly these four sections, in this order:
@@ -33,18 +33,14 @@ What the digest and the pictures do not settle, or "nothing".
 
 Rules: give every tick with its seconds (tick / 30, one decimal). Mark each claim [log], [seen] or [both]. If you cannot tell from a picture, write "can't tell". Do not give advice on how to play. Do not fill gaps with what usually happens in fighting games.
 
-# Files
-- Digest: {{digestPath}} (the same text is at the end of this brief)
-- Per-tick table, only if the digest's change rows leave a gap: {{logPath}}
-- Rule glossary: {{glossary}}
-- Pictures:
-{{crops}}
-
 # How to verify
 Every tick in the Causes section appears in the digest. Every [seen] claim names the picture it came from.
 
 # Guardrails
-Read only. Do not write, move or delete files, run scripts or commit. Do not open the video, the sheets or the jsonl logs.
+Answer in one reply from this brief and the pictures; you have no tools. Ticks after a knockout or after our fighter's last HP loss do not matter: leave them out of Unsettled.
+
+# Glossary
+{{glossary}}
 
 # Digest
 ```

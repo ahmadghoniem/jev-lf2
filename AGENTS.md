@@ -1,7 +1,7 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. Branch `drex` runs Drex 1.5 (`DREX_API_KEY` in `.env`);
+tick is logged so games can be compared. Branch `drex` runs Drex 2.0 (`DREX_API_KEY` in `.env`);
 `main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=liquid` sends the
 same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
 `src/drex/client.mjs`).
@@ -28,10 +28,14 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip. Run at most 2 agy clips at once: 6 at once took
-  8-10 minutes each and hit the 600 s limit. `--grok` sends the brief `src/capture/grok-review.md`
-  (digest and crops; grok cannot open video) to grok 4.7 through the grok plugin's delegate
-  script (`--effort low|medium|high`, default low: 1.5-2 min and about $0.1 a clip; medium took
-  6-10 min and $0.2-1.5 for the same causes); at most 3 grok jobs at once. Crops place
+  8-10 minutes each and hit the 600 s limit. agy's usage does not matter; grok's does (the
+  user's subscription). `--grok` makes one grok-4.7 call per clip at low effort with no tools:
+  the brief `src/capture/grok-review.md` (digest and option-rule glossary) and the crops go in
+  one prompt file, and grok runs from an empty temp folder with an empty home so it loads none
+  of the user's skills, rules or memory (they added about 20k tokens a call). About $0.04-0.07
+  and 1-2.5 min a clip; `grok usage <session>` gives the cost, and the session id is in the
+  answer's first line. Never run grok at medium effort (6-10 min and $0.2-1.5 a clip for the
+  same causes). Use grok as a second pass after agy, on a few clips. Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
