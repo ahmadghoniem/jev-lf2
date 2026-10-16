@@ -69,7 +69,7 @@ const BASIC_ATTACKS = {
 
 /**
  * Furthest point an attack reaches ahead of the fighter, measured from the
- * fighter's own hurt box because `centerx` is absent on most frames.
+ * frame's centerx (the build fills in the file's default where it is absent).
  */
 const reachOf = (frame) => Math.round(Math.max(0, reachOfFrame(frame)));
 /** A frame's centre, the way `reachOfFrame` places it. */

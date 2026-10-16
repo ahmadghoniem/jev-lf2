@@ -33,6 +33,15 @@ mkdirSync(OUT_DIR, { recursive: true });
 const parsed = new Map();   // file -> { header, frames }
 for (const file of files) parsed.set(file, parseDataFile(readFileSync(join(DATA_DIR, file), 'utf8')));
 
+// px.js starts every frame from the file's default_centerx before reading the
+// frame's own fields, so a frame that gives none stands there. Filled in here
+// so every reach measured from a frame's centre, at build time or from
+// build/ at run time, uses where the fighter really stands (2026-10-16).
+for (const { header, frames } of parsed.values()) {
+  if (header.default_centerx == null) continue;
+  for (const frame of frames.values()) frame.centerx ??= header.default_centerx;
+}
+
 // Object ids come from the registry, not from the files, which carry no id.
 const byId = new Map();
 for (const r of registry) {

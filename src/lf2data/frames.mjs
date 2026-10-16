@@ -90,8 +90,9 @@ export function lifeTicks(frames, frameId, hp = OBJECT_HP) {
 
 /**
  * How far a frame's hit reaches past the fighter's own body, in game units.
- * Measured from the hurt box rather than from the sprite origin, because the
- * origin sits in different places on different characters.
+ * Measured from where the fighter stands in the frame, its centerx, which
+ * the build fills from the file's default_centerx where the frame gives
+ * none; the hurt box's middle only for frames that never had either.
  */
 export function reachOfFrame(frame) {
   const hits = damagingItr(frame);
