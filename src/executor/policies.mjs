@@ -327,21 +327,22 @@ function questionSet(options, arena, profile) {
     };
   }
   // Answered ahead too: the open block frame lasts a few ticks between hits,
-  // far shorter than a reply. The bot keys the chosen special the tick it is
-  // due (`blockStrike` in reflex.mjs). With no answer, or keep_blocking, the
-  // block goes on as before.
+  // far shorter than a reply. Whether to strike is the bot's (`blockStrike`
+  // in reflex.mjs: only when nothing lands in the move's start-up); which
+  // special is the model's. Asked with "keep blocking" as a choice, Drex
+  // took it 142 of 145 times (2026-10-17T14-48-08, 14-49-05), so the
+  // question is only which move (the user, 2026-10-17).
   const strikes = blockStrikeMoves(profile, arena.me);
   if (strikes.length) {
     const criteria = {};
     for (const m of strikes) {
-      const name = label(m).replace(/_/g, ' ');
       const where = m.homes ? 'chases the enemy from any lane' : m.kind === 'melee' ? 'hits up close on your lane'
         : 'flies along your lane';
-      criteria[label(m)] = `Strike back with ${name} as soon as your block takes a hit (${m.totalDamage ?? m.damage ?? '?'} damage, ${m.mp} MP; it ${where}).`;
-      criteria[`${label(m)}_if_worn`] = `Keep blocking, and strike back with ${name} only when the next hit would break your guard.`;
+      criteria[label(m)] = `${label(m).replace(/_/g, ' ')}: ${m.totalDamage ?? m.damage ?? '?'} damage, ${m.mp} MP; it ${where}.`;
     }
-    criteria.keep_blocking = 'Keep blocking and answer once the block ends.';
-    questions.if_blocked = { type: 'choice', instructions: 'If you are blocking and the enemy keeps attacking, what then?', criteria };
+    questions.if_blocked = { type: 'choice',
+      instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',
+      criteria };
   }
   return questions;
 }

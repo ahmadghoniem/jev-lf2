@@ -595,34 +595,44 @@ export function strikeReaches(arena, move) {
   return !!t.onScreen && t.zGap <= BOT.AIM_MAX_Z && (!move.range || t.gap <= move.range);
 }
 
+/** The longest a blocked hit holds us in its freeze (px.js sets s3 to -5 on a blocked hit). */
+const BLOCK_FREEZE_TICKS = 5;
+
 /**
- * Whether the next blocked hit would break the guard: the meter plus that
- * hit's bdefend over 30. A thrown weapon or ball in the air is read as it
- * arrives; otherwise the swing coming, or an ordinary punch's 16.
+ * Whether a strike from the block would start and get through its start-up
+ * before anything lands on us: no swing goes live and no ball or thrown
+ * weapon on our lane arrives inside that window. Keyed in the blocked-hit
+ * frame, the move waits out the rest of the freeze first, so the window
+ * counts the whole freeze. In the first test games (2026-10-17T14-50-42 to
+ * 14-54-48), 6 of 13 strikes were cut off in their start-up: twice by the
+ * next ball of a 3-ball volley, the rest by a swing at gaps under 60.
  */
-export function nextBlockBreaks(arena) {
-  const weapon = inboundWeapon(arena);
-  if (weapon) return !guardHolds(arena.me, weapon);
-  const swing = incoming(arena, { within: 15 });
-  return (arena.me.guard ?? 0) + (swing?.bdefend || 16) > GUARD_BREAK;
+export function strikeClear(arena, move) {
+  const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 1;
+  if (incoming(arena, { within: window })) return false;
+  for (const item of airborne(arena)) {
+    if (!item.hostile || item.speed < 0 || diesShort(item)) continue;
+    const eta = arrivalTicks(item);
+    if (eta <= window && Math.abs(arrivalDz(item, eta)) <= BOT.DODGE_Z) return false;
+  }
+  return true;
 }
 
 /**
- * The strike from the block that Drex chose ahead (`if_blocked`), due now.
- * The choice of move, and of firing on the first blocked hit or only before
- * the guard breaks, is Drex's; this only times it. Due in the open block
- * frame or the blocked-hit frame: px.js keeps a special's input armed until
- * another key is pressed, so one completed during the blocked hit fires the
- * first tick the block reopens. The block's own Defend press is the input's
- * first key (`resumeAt` in actions.mjs). A ball coming at us does not hold it
- * back: the user, 2026-10-17, approved firing a ball into an incoming one.
+ * The strike from the block, with the move Drex chose ahead (`if_blocked`),
+ * due now. Which special is Drex's; this only times it, after a blocked hit
+ * and only when `strikeClear`. Due in the open block frame or the
+ * blocked-hit frame: px.js keeps a special's input armed until another key
+ * is pressed, so one completed during the blocked hit fires the first tick
+ * the block reopens (13 of 13 in the test games). The block's own Defend
+ * press is the input's first key (`resumeAt` in actions.mjs).
  */
-export function blockStrike(arena, move, { worn = false, hit = false } = {}) {
+export function blockStrike(arena, move, { hit = false } = {}) {
   if (!move || !BLOCK_STRIKE_FRAMES.has(arena.me.frame) || (move.mp ?? 0) > arena.me.mp) return null;
-  if (worn ? !nextBlockBreaks(arena) : !(hit || arena.me.frame === BLOCK_HIT)) return null;
-  if (!strikeReaches(arena, move)) return null;
+  if (!(hit || arena.me.frame === BLOCK_HIT)) return null;
+  if (!strikeReaches(arena, move) || !strikeClear(arena, move)) return null;
   return { action: `special_${label(move)}`,
-           reason: `${worn ? 'the next hit would break the guard' : 'the block took a hit'} — ${label(move).replace(/_/g, ' ')} from the block (answered ahead)` };
+           reason: `the block took a hit and nothing lands in the start-up — ${label(move).replace(/_/g, ' ')} from the block (answered ahead)` };
 }
 
 /**

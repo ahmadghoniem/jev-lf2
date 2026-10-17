@@ -181,7 +181,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let answered = null;     // Jev's latest answer, kept even once applied
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let ifJumps = null;      // the latest jump answer (leap or let_it_land), until stale
-  let ifBlocked = null;    // the latest block answer (a special, its _if_worn form, or keep_blocking), until stale
+  let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
   let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
   let held = null;         // an answer waiting for an attack to walk in
@@ -454,11 +454,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     else if (f === 111) blockHit = true;
     const ifBlockedNow = ifBlocked && Date.now() - ifBlocked.askedAtMs <= staleMs ? ifBlocked.choice : null;
     let strike = null;
-    if (ifBlockedNow && ifBlockedNow !== 'keep_blocking' && strikeLeft === 0) {
-      const worn = ifBlockedNow.endsWith('_if_worn');
-      const strikeName = `special_${worn ? ifBlockedNow.slice(0, -'_if_worn'.length) : ifBlockedNow}`;
-      const move = findSpecial(profile, strikeName);
-      strike = blockStrike(arena, move, { worn, hit: blockHit });
+    if (ifBlockedNow && strikeLeft === 0) {
+      const move = findSpecial(profile, `special_${ifBlockedNow}`);
+      strike = blockStrike(arena, move, { hit: blockHit });
       const plan = strike && planBlockStrike(strike.action, { profile, keys });
       if (plan) {
         action = strike.action; source = policy.name; stance = null;
