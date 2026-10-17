@@ -814,11 +814,13 @@ function rollAway(keys) {
   let dir = null;
   let side = null;
   let ticks = 0;
+  let blocked = false;
   const step = (a) => {
     const t = enemy(a);
     const now = doing(a.me);
     ticks++;
     if (phase === 'ready') {
+      blocked = now === 'blocking';
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
       side = rollSide(a);
@@ -843,6 +845,11 @@ function rollAway(keys) {
   // two taps of the run broke the double-tap, and 14 of 70 rolls went back
   // and forth instead (2026-10-02T14-45-30, ticks 506-524).
   step.noTurn = () => phase === 'tap' || phase === 'run' || (phase === 'roll' && ticks <= ROLL_TICKS);
+  // Nothing but a special leaves the block pose, so a roll chosen during a
+  // block waits for it to end; a later answer waits too, until then. Replaced
+  // while waiting, the roll ran after only 2 of 7 blocks it was chosen in
+  // (runs since 2026-10-12, scratch/block-roll-handoff.mjs).
+  step.committed = () => phase === 'ready' && blocked;
   return step;
 }
 /**
@@ -861,10 +868,12 @@ function jumpBack(keys) {
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
+  let blocked = false;
   const run = (a, { down = [] } = {}) => {
     const t = enemy(a);
     ticks++;
     if (phase === 'ready') {
+      blocked = doing(a.me) === 'blocking';
       if (!t || !CAN_START.has(doing(a.me))
           || !STANDING.has(framesFor(a.me.id)?.[a.me.frame]?.state ?? 0)) return { hold: [] };
       // An answer asked for up close can arrive after a jump back already
@@ -888,7 +897,8 @@ function jumpBack(keys) {
     return { hold: [] };
   };
   run.busy = () => phase === 'takeoff' || phase === 'air';
-  run.committed = run.busy;
+  // Waits out a block the way the roll does (see `rollAway`).
+  run.committed = () => run.busy() || (phase === 'ready' && blocked);
   return run;
 }
 /** Ticks the jump's direction is held: frames 210-212 and one to spare. */
