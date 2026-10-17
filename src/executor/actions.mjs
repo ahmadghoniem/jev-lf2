@@ -343,6 +343,13 @@ function pressGroups(seq, entry) {
  * tick 738 lost its Defend this way and came out as a plain arrow
  * (scratch/reader-replay.mjs: 20 of 260 keyed answers since 09-30).
  */
+/** Whether a reader other than this combo's is past its first stage (fields.mjs `READERS`). */
+function aheadReader(me, group, forward) {
+  if (group.length !== 3 || group[0] !== 'defend') return false;
+  const mine = `${group[1] === 'forward' ? forward : group[1]}+${group[2]}`;
+  return Object.entries(me.readers ?? {}).some(([combo, stage]) => combo !== mine && stage >= 2);
+}
+
 function resumeAt(me, group, forward) {
   if (group.length !== 3 || group[0] !== 'defend') return group;
   const dir = group[1] === 'forward' ? forward : group[1];
@@ -424,6 +431,7 @@ const JUMP_TO_ATTACK = 7;
 function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
+  let primed = false;
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
   // too, the same doing() a hit produces. Only the hit should abort the
   // sequence, so a jump we pressed ourselves is not read as one.
@@ -447,13 +455,19 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {})
       // pressed while still blocking is out of order and clears the armed
       // input (Davis's jumphit never left the block, 2026-10-17T16-33-32 tick 1137).
       if (fromBlock && step > 0 && BLOCK_STRIKE_FRAMES.has(a.me.frame)) return { hold: [] };
-      // From the block, a fresh Defend leads, so every reader restarts. The
-      // walk before the block leaves the forward reader a stage ahead, and an
-      // Up+Attack then fired the forward move: Davis's singlong came out as
-      // ball1 (2026-10-17T16-32-16 tick 178), Dennis's chase ball as his ball
-      // (16-22-34 tick 304).
-      const presses = step === 0 ? (fromBlock ? groups[0] : resumeAt(a.me, groups[0], forward))
-        : groups[step / PRESS_EVERY];
+      // From the block, another move's reader can sit a stage ahead (a walk
+      // key pressed since the block's Defend), and our Attack then fires that
+      // move: Davis's singlong and many punch came out as ball1, Dennis's
+      // chase ball as his ball (2026-10-17T16-32-16 tick 178, 16-43-27 tick
+      // 154, 16-22-34 tick 304). Defend, Down and Attack in one tick did not
+      // stop it, so Defend goes in alone first, which sets every reader back
+      // to its first stage, and the rest follows from there (`resumeAt`).
+      if (fromBlock && step === 0 && !primed && aheadReader(a.me, groups[0], forward)) {
+        if (down.includes(keys.defend)) return { hold: [] };
+        primed = true;
+        return { hold: [], tap: [keys.defend], special: true };
+      }
+      const presses = step === 0 ? resumeAt(a.me, groups[0], forward) : groups[step / PRESS_EVERY];
       const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
       // A key still down (the walk before the block, the block's Defend) is
       // let go for a tick first, or its press never reaches the game.
