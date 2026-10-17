@@ -6,14 +6,14 @@
  * it, the harness is doing the work and the result means nothing.
  */
 
-import { buildOptions } from '../state/options.mjs';
+import { buildOptions, label } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
 import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
-  jumpLeapMove } from './reflex.mjs';
+  jumpLeapMove, blockStrikeMoves } from './reflex.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -322,6 +322,23 @@ function questionSet(options, arena, profile) {
         let_it_land: 'Let it land and carry on with your current plan.',
       },
     };
+  }
+  // Answered ahead too: the open block frame lasts a few ticks between hits,
+  // far shorter than a reply. The bot keys the chosen special the tick it is
+  // due (`blockStrike` in reflex.mjs). With no answer, or keep_blocking, the
+  // block goes on as before.
+  const strikes = blockStrikeMoves(profile, arena.me);
+  if (strikes.length) {
+    const criteria = {};
+    for (const m of strikes) {
+      const name = label(m).replace(/_/g, ' ');
+      const where = m.homes ? 'chases the enemy from any lane' : m.kind === 'melee' ? 'hits up close on your lane'
+        : 'flies along your lane';
+      criteria[label(m)] = `Strike back with ${name} as soon as your block takes a hit (${m.totalDamage ?? m.damage ?? '?'} damage, ${m.mp} MP; it ${where}).`;
+      criteria[`${label(m)}_if_worn`] = `Keep blocking, and strike back with ${name} only when the next hit would break your guard.`;
+    }
+    criteria.keep_blocking = 'Keep blocking and answer once the block ends.';
+    questions.if_blocked = { type: 'choice', instructions: 'If you are blocking and the enemy keeps attacking, what then?', criteria };
   }
   return questions;
 }

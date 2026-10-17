@@ -19,7 +19,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -421,14 +421,14 @@ const JUMP_TO_ATTACK = 7;
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
  */
-function keyedSpecial(keys, seq, entry = seq.length) {
+function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
   // too, the same doing() a hit produces. Only the hit should abort the
   // sequence, so a jump we pressed ourselves is not read as one.
   let jumped = false;
-  const run = (a) => {
+  const run = (a, { down = [] } = {}) => {
     const mine = doing(a.me);
     if (HURT.has(mine) && !(mine === 'in_the_air' && jumped)) {
       if (step > 0 && step < groups.length * PRESS_EVERY) step = 0;
@@ -437,13 +437,17 @@ function keyedSpecial(keys, seq, entry = seq.length) {
     }
     if (mine !== 'in_the_air') jumped = false;
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
-    if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
+    // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
+    if (step === 0 && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame) : canStart(a.me, mine, seq))) return { hold: [] };
     if (step >= groups.length * PRESS_EVERY) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
       const forward = t ? dirTo(a.me, t) : a.me.facing;
       const presses = step === 0 ? resumeAt(a.me, groups[0], forward) : groups[step / PRESS_EVERY];
       const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
+      // A key still down (the walk before the block, the block's Defend) is
+      // let go for a tick first, or its press never reaches the game.
+      if (fromBlock && codes.some((c) => down.includes(c))) return { hold: [] };
       if (presses.includes('jump')) jumped = true;
       step++;
       return { hold: [], tap: codes, special: seq.length > 1 };
@@ -490,6 +494,14 @@ function canStart(me, mine, seq) {
   if (CAN_START.has(mine)) return true;
   if (mine !== 'blocking' || seq.length < 2) return false;
   return Object.keys(framesFor(me.id)?.[me.frame]?.transitions ?? {}).length > 0;
+}
+
+/** The strike from the block (`blockStrike` in reflex.mjs): the special's keys, from the block's armed input. */
+export function planBlockStrike(name, { profile, keys = P4_KEYS } = {}) {
+  const move = findSpecial(profile, name);
+  if (!move || !SPECIAL_SEQUENCE[move.input]) return null;
+  const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
+  return stance(keyedSpecial(keys, seq, SPECIAL_SEQUENCE[move.input].length, { fromBlock: true }));
 }
 
 export function planAction(name, ctx = {}) {

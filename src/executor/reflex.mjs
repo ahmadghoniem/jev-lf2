@@ -563,6 +563,68 @@ export function jumpLeap(arena, move, airTicks) {
            reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing (answered ahead)` };
 }
 
+/** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */
+const BLOCK_OPEN = 110;
+const BLOCK_HIT = 111;
+export const BLOCK_STRIKE_FRAMES = new Set([BLOCK_OPEN, BLOCK_HIT]);
+
+/**
+ * The specials this fighter can start from its open block frame with the MP
+ * it has: the answers to "if your block takes a hit". In the 46 guard breaks
+ * from 10-12 to 10-17, 27 had both the MP for one and an open-block spell
+ * before the breaking hit long enough to key it, and none was fired
+ * (scratch/guard-breaks.mjs). Plain attacks and utility moves are left out.
+ */
+export function blockStrikeMoves(profile, me) {
+  const from = new Set(Object.values(framesFor(me.id)?.[BLOCK_OPEN]?.transitions ?? {}));
+  return (profile?.moves ?? []).filter((m) => m.category === 'special' && m.kind !== 'utility'
+    && from.has(m.entry) && (m.mp ?? 0) <= me.mp);
+}
+
+/**
+ * Whether a strike from the block reaches the enemy, by the kind of move: a
+ * chasing ball finds it anywhere on screen; a melee move needs it within its
+ * reach on our lane; any other projectile flies along our lane, as far as its
+ * range when it has one.
+ */
+export function strikeReaches(arena, move) {
+  const t = arena.threats[0];
+  if (!t) return false;
+  if (move.homes) return !!t.onScreen;
+  if (move.kind === 'melee') return t.gap <= (move.reach ?? 0) + REACH_SLACK && t.zGap <= Z_TOLERANCE;
+  return !!t.onScreen && t.zGap <= BOT.AIM_MAX_Z && (!move.range || t.gap <= move.range);
+}
+
+/**
+ * Whether the next blocked hit would break the guard: the meter plus that
+ * hit's bdefend over 30. A thrown weapon or ball in the air is read as it
+ * arrives; otherwise the swing coming, or an ordinary punch's 16.
+ */
+export function nextBlockBreaks(arena) {
+  const weapon = inboundWeapon(arena);
+  if (weapon) return !guardHolds(arena.me, weapon);
+  const swing = incoming(arena, { within: 15 });
+  return (arena.me.guard ?? 0) + (swing?.bdefend || 16) > GUARD_BREAK;
+}
+
+/**
+ * The strike from the block that Drex chose ahead (`if_blocked`), due now.
+ * The choice of move, and of firing on the first blocked hit or only before
+ * the guard breaks, is Drex's; this only times it. Due in the open block
+ * frame or the blocked-hit frame: px.js keeps a special's input armed until
+ * another key is pressed, so one completed during the blocked hit fires the
+ * first tick the block reopens. The block's own Defend press is the input's
+ * first key (`resumeAt` in actions.mjs). A ball coming at us does not hold it
+ * back: the user, 2026-10-17, approved firing a ball into an incoming one.
+ */
+export function blockStrike(arena, move, { worn = false, hit = false } = {}) {
+  if (!move || !BLOCK_STRIKE_FRAMES.has(arena.me.frame) || (move.mp ?? 0) > arena.me.mp) return null;
+  if (worn ? !nextBlockBreaks(arena) : !(hit || arena.me.frame === BLOCK_HIT)) return null;
+  if (!strikeReaches(arena, move)) return null;
+  return { action: `special_${label(move)}`,
+           reason: `${worn ? 'the next hit would break the guard' : 'the block took a hit'} — ${label(move).replace(/_/g, ' ')} from the block (answered ahead)` };
+}
+
 /**
  * Walking into a dizzy enemy (state 16, the dance of pain)
  * grabs it: every fighter's walking frames carry an itr kind 1 (catch) in

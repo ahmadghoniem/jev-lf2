@@ -17,8 +17,9 @@ import { profileFor, framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
-import { planAction, findSpecial, ROLL_START_TICKS } from './actions.mjs';
-import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove } from './reflex.mjs';
+import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
+import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike } from './reflex.mjs';
+import { PRESS_EVERY } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -180,6 +181,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let answered = null;     // Jev's latest answer, kept even once applied
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let ifJumps = null;      // the latest jump answer (leap or let_it_land), until stale
+  let ifBlocked = null;    // the latest block answer (a special, its _if_worn form, or keep_blocking), until stale
+  let blockHit = false;    // whether the block under way has taken a hit
+  let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
   let held = null;         // an answer waiting for an attack to walk in
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
@@ -304,6 +308,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Davis dealt less with it on (75 v 103 and 118 v 194 per 1000 ticks).
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
+    // A strike from the block is keyed and started before the block may come back.
+    if (strikeLeft > 0) { strikeLeft--; reflex = null; }
     // A block the guard meter cannot take only delays the hit by one star, so
     // an attack or roll Jev chose goes ahead of it.
     if (reflex?.worn && answered && !HOLDS.has(answered.action)
@@ -328,6 +334,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.answers?.if_jumps?.choice) ifJumps = { choice: result.answers.if_jumps.choice, askedAtMs };
+      if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
@@ -439,6 +446,27 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action = leap.action; source = policy.name; stance = null;
       plannedFor = null; deferred = null; held = null;
       counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
+    }
+
+    // --- the strike from the block the model chose ahead, keyed the tick it is due.
+    const f = arena.me.frame;
+    if (f < 110 || f > 114) blockHit = false;
+    else if (f === 111) blockHit = true;
+    const ifBlockedNow = ifBlocked && Date.now() - ifBlocked.askedAtMs <= staleMs ? ifBlocked.choice : null;
+    let strike = null;
+    if (ifBlockedNow && ifBlockedNow !== 'keep_blocking' && strikeLeft === 0) {
+      const worn = ifBlockedNow.endsWith('_if_worn');
+      const strikeName = `special_${worn ? ifBlockedNow.slice(0, -'_if_worn'.length) : ifBlockedNow}`;
+      const move = findSpecial(profile, strikeName);
+      strike = blockStrike(arena, move, { worn, hit: blockHit });
+      const plan = strike && planBlockStrike(strike.action, { profile, keys });
+      if (plan) {
+        action = strike.action; source = policy.name; stance = null;
+        planned = plan; plannedFor = action;
+        deferred = null; held = null;
+        strikeLeft = PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
+        counts.blockStrikes = (counts.blockStrikes ?? 0) + 1;
+      } else strike = null;
     }
 
     // --- once the reflex lets go, Jev's latest answer takes the keys back.
@@ -601,6 +629,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(afterHitNow && { afterHit: afterHitNow }),
       ...(ifJumpsNow && { ifJumps: ifJumpsNow }),
       ...(leap && { jumpLeap: leap.reason }),
+      ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
+      ...(strike && { blockStrike: strike.reason }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),
