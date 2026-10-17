@@ -596,7 +596,7 @@ export function strikeReaches(arena, move) {
 }
 
 /** The longest a blocked hit holds us in its freeze (px.js sets s3 to -5 on a blocked hit). */
-const BLOCK_FREEZE_TICKS = 5;
+export const BLOCK_FREEZE_TICKS = 5;
 
 /**
  * Whether a strike from the block would start and get through its start-up

@@ -443,7 +443,17 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {})
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
       const forward = t ? dirTo(a.me, t) : a.me.facing;
-      const presses = step === 0 ? resumeAt(a.me, groups[0], forward) : groups[step / PRESS_EVERY];
+      // From the block, the move must start before a follow-up is pressed: one
+      // pressed while still blocking is out of order and clears the armed
+      // input (Davis's jumphit never left the block, 2026-10-17T16-33-32 tick 1137).
+      if (fromBlock && step > 0 && BLOCK_STRIKE_FRAMES.has(a.me.frame)) return { hold: [] };
+      // From the block, a fresh Defend leads, so every reader restarts. The
+      // walk before the block leaves the forward reader a stage ahead, and an
+      // Up+Attack then fired the forward move: Davis's singlong came out as
+      // ball1 (2026-10-17T16-32-16 tick 178), Dennis's chase ball as his ball
+      // (16-22-34 tick 304).
+      const presses = step === 0 ? (fromBlock ? groups[0] : resumeAt(a.me, groups[0], forward))
+        : groups[step / PRESS_EVERY];
       const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
       // A key still down (the walk before the block, the block's Defend) is
       // let go for a tick first, or its press never reaches the game.

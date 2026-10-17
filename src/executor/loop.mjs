@@ -18,7 +18,7 @@ import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
-import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike } from './reflex.mjs';
+import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, BLOCK_FREEZE_TICKS } from './reflex.mjs';
 import { PRESS_EVERY } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
@@ -462,7 +462,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         action = strike.action; source = policy.name; stance = null;
         planned = plan; plannedFor = action;
         deferred = null; held = null;
-        strikeLeft = PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
+        strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
         counts.blockStrikes = (counts.blockStrikes ?? 0) + 1;
       } else strike = null;
     }
