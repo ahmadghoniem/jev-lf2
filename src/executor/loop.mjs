@@ -55,6 +55,16 @@ const IDLE_REASK_TICKS = 4;
 // only counts as dead once it has read not-alive for this many ticks in a row.
 const DEAD_CONFIRM_TICKS = 15;
 /**
+ * Our keys reaching the game is proved by a frame only a key makes: walking,
+ * running, attacking, jumping, dashing or blocking (states 1-5 and 7; a hit
+ * cannot put us in any of them). This many ticks with keys down and none of
+ * those frames ends the run. It replaced the attack pressed before the fight
+ * (2026-09-22 to 2026-10-16), which cost 0.8 s of every run; it caught a game
+ * that had stopped taking keys or a covered window 7 times.
+ */
+const INPUT_PROOF_TICKS = 90;
+const KEY_STATES = new Set([1, 2, 3, 4, 5, 7]);
+/**
  * How long a decided match keeps running before the loop stops. Past this the
  * run only logs a corpse or an empty stage and pays for Jev calls about
  * nothing: two of three recent runs spent over half their decisions after the
@@ -104,7 +114,7 @@ const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shoot
                           'skidding', 'picking_up', 'throwing']);
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = 500, seconds = 120, onTick, keys,
-                               staleMs = STALE_MS } = {}) {
+                               staleMs = STALE_MS, verifyInput = true } = {}) {
   const period = 1000 / hz;
   // `hz` is only the fallback pace, for a pool that cannot wait on a frame.
   const sync = typeof pool.next === 'function' && !noSync;
@@ -175,6 +185,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let attackTick = 0;
   let fired = false;       // whether its plan has pressed Attack
   let stepEmpty = false;   // whether the last tick's plan pressed nothing
+  let inputProven = !verifyInput;
+  let pressedTicks = 0;    // ticks with keys down before input was proven
   let latencyMs = null;    // ask to arrival, smoothed
   const attackCode = (keys ?? P4_KEYS).attack;
   // An attack Jev chose, not yet pressed, still walking in or mid-move.
@@ -595,6 +607,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       reflex: reflex?.reason ?? null,
       keys: kb.stats.down,
     });
+    if (!inputProven) {
+      if (KEY_STATES.has(framesFor(arena.me.id)?.[arena.me.frame]?.state)) inputProven = true;
+      else if (kb.stats.down.length && ++pressedTicks >= INPUT_PROOF_TICKS) {
+        fatal = new Error(`input never reached the game: ${pressedTicks} ticks with keys down and no walking, attacking, jumping or blocking frame`);
+      }
+    }
     const near = arena.threats[0];
     fromPage(await overlay?.update({
       ...shown, action, source, counts, reflex: reflex?.reason ?? null,

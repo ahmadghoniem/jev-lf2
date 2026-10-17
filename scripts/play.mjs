@@ -24,7 +24,6 @@ import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
 import { createClient } from '../src/drex/client.mjs';
 import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
-import { proveInput, reportProbe } from '../src/executor/inputcheck.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
 import { arg, has, loadApiKey } from '../src/cli.mjs';
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
@@ -101,56 +100,51 @@ const overlay = createOverlay(cdp, { enabled: !has('no-overlay') });
 await overlay.install();
 const warming = client?.warm().then((ms) => console.log(`drex warm in ${ms} ms`)).catch(() => {});
 
-// --fresh restarts the match first, so a run is never half a corpse.
-if (has('fresh')) {
-  const alive = await startMatch(cdp, pool, { attack: keys.attack });
-  if (!alive) throw new Error('could not start a fresh match');
-  console.log(`fresh match: ${alive.map((f) => f.name).join(', ')}`);
-}
-
-// A run is only worth playing if the fighter is actually listening. A wrong
-// key map is invisible in the telemetry — every action is logged as intended —
-// so the only honest gate is to press a key and read the game's reaction.
-if (!has('no-verify')) {
-  const results = await proveInput({ cdp, pool, name, keys, gateOnly: true });
-  const gate = results.find((r) => r.gate);
-  if (gate?.status !== 'pass') reportProbe(results);
-  if (gate?.status === 'fail') {
-    throw new Error(`input injection failed for ${name} — the fighter never attacked, refusing to spend a run`);
-  }
-  if (gate?.status === 'inconclusive') {
-    console.warn(`warning: could not prove input (${gate.detail}) — the run below is unverified`);
-  }
-}
-
-await warming;
-
 const level = (await menuState(cdp).catch(() => null))?.difficulty;
 const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) ?? 'unknown';
 const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: kind, character: name,
                               archetype: profile.archetype, difficulty, hz, decideEveryMs, seconds,
                               commit: gitCommit(), keys } });
 
+// Started before the match and the input check: ffmpeg takes about 0.5 s to
+// start and slows the reads while its encoder comes up, which, started after
+// them, held the first tick to 1.3-2.4 s into the fight against 0.7-0.9 s
+// without video (runs 2026-10-13 to 10-16).
 const recording = has('video') ? await startRecording(run.dir) : null;
-console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
-console.log('ctrl-c releases the keys and closes the run\n');
 
+// Opened before the checks below, so a failed check closes the run and ends ffmpeg too.
 let stopping = false;
-const stop = async () => {
+const stop = async (code = 0, aborted = null) => {
   if (stopping) return; stopping = true;
+  if (aborted) console.error(aborted);
   await kb.releaseAll();
   await overlay.remove();
   await recording?.stop();
-  await run.close(recording ? { video: recording.info } : {});
+  await run.close({ ...(recording && { video: recording.info }), ...(aborted && { aborted }) });
   await cdp.close();
-  process.exit(0);
+  process.exit(code);
 };
-process.on('SIGINT', stop);
+process.on('SIGINT', () => stop());
+
+// --fresh restarts the match first, so a run is never half a corpse.
+if (has('fresh')) {
+  const alive = await startMatch(cdp, pool, { attack: keys.attack });
+  if (!alive) await stop(1, 'could not start a fresh match');
+  console.log(`fresh match: ${alive.map((f) => f.name).join(', ')}`);
+}
+
+// Whether the fighter is listening is proved inside the loop, from the first
+// frames our keys make (see INPUT_PROOF_TICKS); scripts/prove-input.mjs tests
+// each key on its own.
+await warming;
+
+console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
+console.log('ctrl-c releases the keys and closes the run\n');
 
 let lastShown = '';
 const counts = await runLoop({
   cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, keys,
-  noSync: has('no-sync'),
+  noSync: has('no-sync'), verifyInput: !has('no-verify'),
   onTick: ({ arena, action, source }) => {
     const line = `${source.padEnd(9)} ${action.padEnd(24)} hp ${String(arena.me.hp).padStart(4)}  mp ${String(arena.me.mp).padStart(4)}  nearest ${Math.round(arena.nearest)}`;
     if (line !== lastShown) { console.log(line); lastShown = line; }
