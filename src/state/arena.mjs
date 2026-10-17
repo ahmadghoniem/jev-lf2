@@ -8,7 +8,7 @@
  * reason to make it try.
  */
 
-import { F, readFighter, holderOf, MP_CAP, mpRegenPerSecond } from './fields.mjs';
+import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -633,13 +633,15 @@ const health = (f) => `${Math.max(0, f.hp)} of ${f.hpMax || 500}`;
 
 /**
  * The bar in numbers rather than a tier: "some" could not tell Jev whether a
- * 200 MP special was affordable. The refill is stated because a full bar does
- * not store more, so MP held back at the cap is refill thrown away.
+ * 200 MP special was affordable. A full bar is flagged because it does not
+ * store more, so MP held back at the cap is refill thrown away. The refill
+ * rate itself is left out: the cost texts already give the wait for each
+ * special (the user, 2026-10-18).
  */
 const mana = (f) => {
   const mp = Math.min(f.mp, MP_CAP);
   const full = mp >= MP_CAP - 20 ? ', full, so the refill is being wasted until you spend some' : '';
-  return `${mp} of ${MP_CAP}, refilling about ${mpRegenPerSecond(f.hp)} a second${full}`;
+  return `${mp} of ${MP_CAP}${full}`;
 };
 
 /**
@@ -658,8 +660,10 @@ export function semanticState({ arena, profile }) {
       stance: doing(me),
       facing: me.facing,
     },
+    // The id only names the enemies for the focus question, which is asked
+    // with 2 or more of them (the user, 2026-10-18).
     threats: threats.slice(0, 3).map((t) => ({
-      id: `e${t.slot}`,
+      ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
       distance: bucketRange(t.gap),
       side: t.infront ? 'front' : 'behind',
       line: depthOf(t),
