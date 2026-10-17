@@ -31,7 +31,7 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip, at low effort (`--model` to change; low took
   17-45 s a clip against about 2 min at medium, 2026-10-18). `--parallel N` asks N clips at once
-  after all are cut (default 4): 4 at once at low effort took 18-52 s a clip, 52 s for 5 clips
+  after all are cut (default 4): 4 at once at low effort took 18-52 s a clip, 52 s for 5 clips; a reply that does not start with its answer is asked again once at medium
   (2026-10-18). At medium, run at most 2 agy clips at once: 6 at once took
   8-10 minutes each and hit the 600 s limit. agy's usage does not matter; grok's does (the
   user's subscription). `--grok` makes one grok-4.7 call per clip at low effort with no tools:

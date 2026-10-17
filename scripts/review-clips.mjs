@@ -473,11 +473,12 @@ for (const clip of clips) {
     jobs.push(async () => {
       const t0 = Date.now();
       let answer = await ask(clip, mp4, crops);
-      // At low effort agy sometimes sends its working notes with no "## Answer" (2 of 9 clips,
-      // 2026-10-18); ask once more.
-      if (flag === 'agy' && !/^## Answer/m.test(answer)) {
-        console.log(`  clip ${clip.n}: agy sent no answer section, asking again`);
-        answer = await ask(clip, mp4, crops);
+      // At low effort agy sometimes sends its working notes first ("Wait, look at..."), with the
+      // sections after them or empty (2 of 9 clips, 2026-10-18); ask once more at medium effort
+      // (asked again at low, a "missed punches" clip failed the same way).
+      if (flag === 'agy' && !answered(answer)) {
+        console.log(`  clip ${clip.n}: agy's reply does not start with its answer, asking again at medium effort`);
+        answer = await ask(clip, mp4, crops, MODEL.replace(/-low$/, '-medium'));
       }
       writeFileSync(join(out, `clip-${clip.n}.${file}.md`), answer);
       console.log(`  clip ${clip.n}: ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
@@ -496,6 +497,12 @@ if (!ONLY && !has('keep-video')) {
 }
 
 // --- agy
+/** A well-formed reply: the header comment, then "## Answer" with text under it. */
+function answered(reply) {
+  const lines = reply.split('\n');
+  return lines[1]?.trim() === '## Answer' && Boolean(lines[2]?.trim()) && !lines[2].startsWith('## ');
+}
+
 function question(clip) {
   switch (clip.kind) {
     case 'note': return `The person watching paused here and wrote: "${clip.text}". What happened on screen that the note is about, and why?`;
@@ -512,7 +519,7 @@ function installAgent() {
   if (!existsSync(dest) || readFileSync(dest, 'utf8') !== readFileSync(src, 'utf8')) copyFileSync(src, dest);
 }
 
-async function askAgy(clip, mp4) {
+async function askAgy(clip, mp4, crops, model = MODEL) {
   installAgent();
   const clipPath = resolve(out, mp4).replace(/\\/g, '/');
   const text = [
@@ -523,7 +530,7 @@ async function askAgy(clip, mp4) {
     readFileSync(join(out, 'context.md'), 'utf8'),
   ].join('\n');
   const args = ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands',
-    '--add-dir', resolve(out), '--print-timeout', '600s', '--model', MODEL, '--agent', 'agy-video',
+    '--add-dir', resolve(out), '--print-timeout', '600s', '--model', model, '--agent', 'agy-video',
     '--dangerously-skip-permissions'];
   return new Promise((done) => {
     const child = spawn('agy', args, { cwd: resolve(out), stdio: ['pipe', 'pipe', 'pipe'] });
@@ -535,7 +542,7 @@ async function askAgy(clip, mp4) {
       const result = stdout.split('\n').filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch { return null; } })
         .find((e) => e?.event === 'result')?.result;
       const init = stdout.match(/"event":"init".*?"conversation_id":"([^"]+)"/);
-      done(`<!-- agy ${MODEL}, conversation ${result?.conversation_id ?? init?.[1] ?? '?'}, ${result?.num_turns ?? '?'} turns, `
+      done(`<!-- agy ${model}, conversation ${result?.conversation_id ?? init?.[1] ?? '?'}, ${result?.num_turns ?? '?'} turns, `
         + `${result?.usage?.input_tokens ?? '?'} input tokens, ${result?.status ?? 'no result'} -->\n${result?.response ?? stdout.slice(-2000)}`);
     });
   });
