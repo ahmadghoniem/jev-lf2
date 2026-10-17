@@ -1,7 +1,8 @@
 /**
  * Offline check of the motion reads behind the dodge and the walk:
  *   1. an enemy's held weapon swaying must not read as a projectile
- *   2. a weapon pausing mid-flight must not release the dodge early
+ *   2. a weapon pausing mid-flight must not release the dodge early, and one
+ *      standing still is not coming however we walk
  *   3. no attack options while the enemy is down
  *   4. no left/right tap-flip when the enemy stands on top of us
  *   5. a run left going is stopped before the next stance
@@ -45,6 +46,14 @@ const seq = [144, 137, 132, 128, 123, 123, 123, 123, 120];
 const closings = seq.map((range) => pause({ slot: 52, x: range, y: 0, z: 0, range }).closing);
 console.log('2) closing across a mid-flight pause:', closings.map((c) => (c ? 'c' : '.')).join(''),
   '(expect no gap at the 123,123,123 stall)');
+
+// --- 2b. a weapon standing still while we walk toward it is not coming
+// (2026-10-17T17-24-01, ticks 591-621: shurikens stuck in their flight frame)
+const stuck = createItemMotion();
+const walk = [0, 0, 0, 0, 0, 4, 8, 12, 16, 20].map((meX) =>
+  stuck({ slot: 53, x: 300, y: 0, z: 0, dx: 300 - meX, dz: 0, range: 300 - meX }).closing);
+console.log('2b) closing on a still weapon as we walk to it:', walk.map((c) => (c ? 'c' : '.')).join(''),
+  '(expect no c once it has stood still for 4 reads)');
 
 // --- 3. no attack options while the enemy is down
 const me = { slot: 0, x: 0, z: 0, y: 0, facing: 'right', hp: 400, hpMax: 500, mp: 500, frame: 0, waiting: 0, alive: true, name: 'Firen', human: true };

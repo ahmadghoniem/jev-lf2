@@ -92,6 +92,13 @@ const RESPAWN_JUMP = 120;
  */
 const MIN_THROWN_SPEED = 8;
 /**
+ * Reads in a row without moving after which a weapon is no longer coming. A
+ * weapon pausing mid-flight reads the same position 2-3 times; Rudolf's
+ * shurikens stuck in their flight frame stood still for 30 and more
+ * (2026-10-17T17-24-01, ticks 591-621).
+ */
+const STILL_READS = 4;
+/**
  * Energy never lies on the ground to be nudged, so any closing counts. Freeze's
  * ball flies at 9 a read, which a fighter walking away brings under the thrown
  * weapon's 8.
@@ -111,8 +118,17 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
   const prevOffset = new Map(); // this weapon's offset to the nearest fighter
   const speeds = new Map();     // the last few closing speeds, for `pace`
   const zSpeeds = new Map();    // the last few depth moves, for `vz`
+  const stillFor = new Map();   // reads in a row this weapon has not moved
   return (item, fighters = []) => {
     const now = { x: Math.round(item.x), z: Math.round(item.z), range: item.range };
+    // Where we stand now. Closing is measured from here to where the weapon was
+    // and is, so only the weapon's own motion counts: walking toward a shuriken
+    // stuck in its flight frame read as one closing on us, and the block turned
+    // Henry to face two of those while Rudolf threw real ones into his back
+    // (2026-10-17T17-24-01, ticks 612-625).
+    const meX = item.x - (item.dx ?? item.x);
+    const meZ = item.z - (item.dz ?? item.z);
+    const from = (p) => (p ? Math.hypot(p.x - meX, p.z - meZ) : undefined);
     let was = prev.get(item.slot);
     const left = sticky.get(item.slot) ?? 0;
     // Launched: it reappeared somewhere else, or it was lying still and is now
@@ -158,7 +174,9 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     sticky.set(item.slot, fresh ? stickyTicks : Math.max(0, left - 1));
     // The fastest it has closed over the last three reads: a weapon pausing
     // mid-flight keeps its pace, a weapon crawling never gets one.
-    const recent = [...(speeds.get(item.slot) ?? []), was.range - now.range].slice(-3);
+    const wasRange = from(was);
+    const ownRange = from(now);
+    const recent = [...(speeds.get(item.slot) ?? []), wasRange - ownRange].slice(-3);
     speeds.set(item.slot, recent);
     // Depth per read, averaged over the last three. A thrown weapon keeps the
     // depth speed of the fighter who threw it: Rudolf walks toward our line
@@ -172,13 +190,15 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // range twice and turned closing again; the block turned him around to
     // face it (2026-10-02T18-01-00, tick 1281).
     const lastMove = recent.slice(0, -1).reverse().find((v) => v !== 0) ?? 0;
+    const still = jump === 0 ? (stillFor.get(item.slot) ?? 0) + 1 : 0;
+    stillFor.set(item.slot, still);
     return { inFlight: (fresh || sticky.get(item.slot) > 0) && !carried,
              // Closing across two reads, and inclusive: a weapon pausing
              // mid-flight (its range read the same twice in a row) is still
              // coming, and a strict `<` dropped the flag on exactly those
              // reads — which is what released the dodge a tick early.
-             closing: now.range < was.range || (now.range === was.range && lastMove >= 0)
-               || now.range <= (was2?.range ?? now.range),
+             closing: still < STILL_READS && (ownRange < wasRange
+               || (ownRange === wasRange && lastMove >= 0) || ownRange <= (from(was2) ?? ownRange)),
              // Units closed per read, which is what turns distance into time.
              speed: was.range - now.range,
              pace: Math.max(...recent),
