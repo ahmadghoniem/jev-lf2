@@ -2,7 +2,7 @@
  * Cuts review clips from a recorded game (`play.mjs --video`) and, with `--agy` or `--grok`, has a
  * model review each one.
  *
- *   node scripts/review-clips.mjs runs/<id>                 # clips, digests, crops and sheets only
+ *   node scripts/review-clips.mjs runs/<id>                 # clips, digests and crops only
  *   node scripts/review-clips.mjs runs/<id> --agy           # and agy's review of each (watches the mp4)
  *   node scripts/review-clips.mjs runs/<id> --grok          # and grok's review of each (digest and crops)
  *   node scripts/review-clips.mjs runs/<id> --grok --only 2 # clip 2 only
@@ -23,10 +23,13 @@
  *   changed.
  * - `clip-<n>-t<tick>.jpg`: the game picture, no band, cropped around the fighters, at up to
  *   8 ticks the digest names.
- * - `clip-<n>-sheet-<k>.jpg`: every 3rd frame of the mp4, 3x3, band included.
  * - `clip-<n>.agy.md` with `--agy` (agent `src/capture/agy-video.md`, copied to agy's agents
  *   folder when it differs); `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
  *   (brief `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
+ *
+ * Once every clip is cut (no `--only`), `game.mkv` is deleted, as the clips and crops hold all a
+ * review uses (the user, 2026-10-18). `--keep-video` keeps it, for `scratch/explainer/build.mjs`
+ * or for cutting other moments later.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync } from 'node:fs';
@@ -44,6 +47,10 @@ if (!dir || !existsSync(join(dir, 'manifest.json'))) {
 }
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
 if (!manifest.video) { console.error(`${dir} has no video (play with --video)`); process.exit(1); }
+if (!existsSync(resolve(dir, manifest.video.file))) {
+  console.error(`${dir}/${manifest.video.file} was deleted after its clips were cut (keep it with --keep-video)`);
+  process.exit(1);
+}
 const MAX = Number(arg('max', 6));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
@@ -370,20 +377,24 @@ function digest(clip) {
 
 // --- crops
 // Picture geometry, measured on the 2026-10-13 recordings (the game window captured and scaled to
-// 1280x704): 1.54 video px per game px; the ground at depth z is at y = 1.54 z - 150; the camera
+// 1280x704, the picture at 28,50 and 1222 wide): 1.54 video px per game px (1222 / 794); the
+// ground at depth z is 130 game px above the picture's top edge plus z; the camera
 // sits 50-80 game px ahead of our fighter in the way it faces, never left of x 397 or right of
 // the stage width - 397, and lags a turn by several ticks (21-21-46 tick 1082: a turn put our
 // fighter at the edge of the box). So the box is centred on our fighter and its side margins
 // cover both facings. Runs before 2026-10-16 have no stage width in the manifest, so near the
-// right end of the stage their crops can miss the fighters.
-const PX = 1.54;
+// right end of the stage their crops can miss the fighters. Recordings from 2026-10-18 grab only
+// the picture and the panel, so the manifest gives the frame size and where the picture is.
+const SIZE = manifest.video.size ?? { w: 1280, h: 704 };
+const PIC = manifest.video.picture ?? { x: 28, y: 50, w: 1222, h: 616 };
+const PX = PIC.w / 794;
 const STAGE_W = manifest.loop?.stageWidth ?? Infinity;
 function cropBox(t, W, H) {
-  const k = W / 1280;
+  const k = PX / 1.54;   // the margins below were set on the 2026-10-13 picture
   const me = t.me;
   const cam = Math.min(Math.max(397, me.x), Math.max(397, STAGE_W - 397));
-  const sx = (x) => k * (640 + PX * (x - cam));
-  const sy = (z) => k * (PX * z - 150);
+  const sx = (x) => PIC.x + PIC.w / 2 + PX * (x - cam);
+  const sy = (z) => PIC.y + PX * (z - 130);
   const pts = [{ dx: 0, dz: 0 }, ...(t.threats ?? []), ...flying(t)].filter((p) => Math.abs(p.dx) < 900);
   const xs = pts.map((p) => sx(me.x + p.dx)); const ys = pts.map((p) => sy(me.z + p.dz));
   const even = (v) => 2 * Math.round(v / 2);
@@ -399,7 +410,8 @@ const ff = (args, cwd) => {
   if (r.status !== 0) throw new Error(`ffmpeg ${args.join(' ')}: ${r.stderr}`);
 };
 
-const BAND = 116;   // four lines of the band above the 704 px picture
+const BAND = 116;   // four lines of the band above the picture
+const { w: VW, h: VH } = SIZE;
 for (const clip of clips) {
   if (ONLY && clip.n !== Number(ONLY)) continue;
   const rows = all.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi);
@@ -422,15 +434,13 @@ for (const clip of clips) {
   });
   list.push(list.at(-2));   // the concat demuxer drops the last frame's duration otherwise
   writeFileSync(join(tmp, 'list.txt'), `${list.join('\n')}\n`);
-  writeFileSync(join(tmp, 'band.ass'), ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1280', `PlayResY: ${704 + BAND}`, '',
+  writeFileSync(join(tmp, 'band.ass'), ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${VW}`, `PlayResY: ${VH + BAND}`, '',
     '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV',
     'Style: B,Consolas,21,&H00FFFFFF,&H00000000,&H00000000,0,0,1,0,0,7,8,8,6', '',
     '[Events]', 'Format: Layer, Start, End, Style, Text', ...ass].join('\n'));
   const mp4 = `clip-${clip.n}.mp4`;
-  ff(['-f', 'concat', '-i', 'list.txt', '-vf', `pad=1280:${704 + BAND}:0:${BAND},subtitles=band.ass`, '-r', '1',
+  ff(['-f', 'concat', '-i', 'list.txt', '-vf', `pad=${VW}:${VH + BAND}:0:${BAND},subtitles=band.ass`, '-r', '1',
     '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', join('..', mp4)], tmp);
-  ff(['-i', mp4, '-vf', "select='not(mod(n\\,3))',scale=640:-2,tile=3x3", '-fps_mode', 'passthrough', '-q:v', '3', '-y',
-    `clip-${clip.n}-sheet-%d.jpg`], out);
   writeFileSync(join(out, `clip-${clip.n}.log.txt`), logSlice(clip));
   const { text, crop } = digest(clip);
   for (const f of readdirSync(out)) if (f.startsWith(`clip-${clip.n}-t`) && f.endsWith('.jpg')) rmSync(join(out, f));
@@ -438,7 +448,7 @@ for (const clip of clips) {
   for (const [tick, why] of crop) {
     const t = byTick.get(tick);
     if (!t || !frameOf.get(tick)) continue;
-    const b = cropBox(t, 1280, 704);
+    const b = cropBox(t, VW, VH);
     const name = `clip-${clip.n}-t${tick}.jpg`;
     ff(['-i', join(tmp, frameOf.get(tick)), '-vf', `crop=${b.w}:${b.h}:${b.x}:${b.y}`, '-q:v', '3', '-y', join(out, name)]);
     crops.push(`${name}: ${at(tick)}, ${why}`);
@@ -456,6 +466,10 @@ for (const clip of clips) {
   }
 }
 writeFileSync(join(out, 'clips.json'), JSON.stringify(clips, null, 2));
+if (!ONLY && !has('keep-video')) {
+  rmSync(resolve(dir, manifest.video.file));
+  console.log(`deleted ${manifest.video.file}; the clips are cut`);
+}
 
 // --- agy
 function question(clip) {
