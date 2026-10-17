@@ -75,6 +75,9 @@ export async function readBindings(cdp, player = 'P4') {
 const TAP_MS = 100;
 /** Long enough for the game to read a press in an earlier frame than the next one. */
 const FRAME_MS = 50;
+/** How long a press stays on the overlay's key line, and a completed combo on its combo line. */
+const RECENT_MS = 600;
+const COMBO_SHOWN_MS = 1000;
 /**
  * How long after a left or right is let go pressing it again can start a
  * run. Across 165 runs a re-press 1 tick after letting go ran 34 of 105 times
@@ -103,11 +106,15 @@ function comboReader() {
   let stage = 1;
   let via = null;
   let last = null; // the previous press, for two landing in one frame
+  let fired = null; // the last combo completed, for the overlay
+  const completes = (slot) => stage === 2
+    && (slot === 'attack' || (slot === 'jump' && via !== 'jump'));
   return {
     /** Whether pressing `slot` now would fire a special. */
-    completes: (slot) => stage === 2
-      && (slot === 'attack' || (slot === 'jump' && via !== 'jump')),
+    completes,
     via: () => via,
+    stage: () => stage,
+    fired: () => fired,
     press(slot, at = Date.now()) {
       const sameFrame = last && at - last.at < FRAME_MS;
       const before = last;
@@ -124,6 +131,7 @@ function comboReader() {
       // reset it: the game advances and then only resets on a press newer
       // than that frame. Walking diagonally after a block fired one this way.
       if (stage === 2 && sameFrame && slot !== 'attack' && slot !== 'jump') return;
+      if (completes(slot)) fired = { via, last: slot, at };
       stage = 0; via = null;
     },
   };
@@ -185,6 +193,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
   // here, and "Stay" was shouted in 8 of 12 games on 2026-09-24 evening.
   let game = null;
   let since = [];
+  const presses = []; // the last presses the reader counted, for the overlay
 
   /** Breaks a team-command pattern with one depth tap before the Defend. */
   async function unshout() {
@@ -254,6 +263,8 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       combo.press(slot);
       history.push(slot);
       if (history.length > 4) history.shift();
+      presses.push({ slot, at: Date.now() });
+      if (presses.length > 8) presses.shift();
     }
     down.add(code); dispatched++;
     pressedAt = Date.now();
@@ -330,6 +341,23 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     },
 
     get stats() { return { dispatched, defused, unshouted, heldBack, down: [...down] }; },
+
+    /**
+     * For the overlay, as slots: the keys held now, the presses of the last
+     * RECENT_MS (a tap between two redraws is otherwise never seen), and the
+     * special reader's stage, with the combo it last completed for COMBO_SHOWN_MS.
+     */
+    get input() {
+      const now = Date.now();
+      const done = combo.fired();
+      return {
+        held: [...down].map((c) => slotOf.get(c)),
+        recent: presses.filter((p) => now - p.at < RECENT_MS).map((p) => p.slot),
+        facing,
+        combo: { stage: combo.stage(), via: combo.via(),
+                 fired: done && now - done.at < COMBO_SHOWN_MS ? { via: done.via, last: done.last } : null },
+      };
+    },
   };
 }
 

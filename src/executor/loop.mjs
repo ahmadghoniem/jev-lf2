@@ -661,6 +661,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // enemy looks idle and the weapon looks like something to walk over.
       threat: arena.flying[0]
         ? { name: arena.flying[0].name, distance: bucketRange(arena.flying[0].range) } : null,
+      input: kb.input,
     }, { force: forceDraw }));
     forceDraw = false;
 

@@ -116,6 +116,21 @@
       white-space: nowrap;
     }
     #jev-overlay .jv-meta > span { overflow: hidden; text-overflow: ellipsis; }
+    /* The keys held each tick and the special combo building up. */
+    #jev-overlay .jv-input {
+      display: grid; grid-template-columns: auto 1fr; gap: .4vmin .8vmin; align-items: center;
+      margin-top: .7vmin; font-family: Consolas, "Courier New", monospace; font-size: 1.35vmin;
+      color: rgb(126, 150, 230);
+    }
+    #jev-overlay .jv-input > span:nth-child(odd) { font-size: 1.1vmin; letter-spacing: .1vmin; }
+    #jev-overlay .jv-k {
+      display: inline-block; min-width: 1.9vmin; margin-right: .3vmin; padding: 0 .3vmin;
+      text-align: center; border-radius: .3vmin; background: rgba(0, 0, 0, .4); opacity: .35;
+    }
+    #jev-overlay .jv-k.recent { opacity: .7; }
+    #jev-overlay .jv-k.on { opacity: 1; background: #f0a830; color: rgb(16, 32, 108); font-weight: bold; }
+    #jev-overlay .jv-k.done { opacity: 1; background: #5fcf7a; color: rgb(16, 32, 108); font-weight: bold; }
+    #jev-overlay .jv-sep { margin-right: .3vmin; opacity: .5; }
     #jev-note {
       position: fixed; left: 50%; top: 6vmin; transform: translateX(-50%);
       z-index: 100000; width: 60vmin; min-width: 420px; display: none;
@@ -207,6 +222,10 @@
         <div class="jv-track"><div class="jv-mp" data-mp></div></div>
         <span data-mpn>&mdash;</span>
       </div>
+      <div class="jv-input">
+        <span>KEYS</span><span data-keys></span>
+        <span>COMBO</span><span data-combo></span>
+      </div>
       <div class="jv-meta">
         <span data-near>&mdash;</span>
         <span style="margin-left:auto" data-counts></span>
@@ -290,6 +309,34 @@
   const pct = (n, d) => (d ? Math.max(0, Math.min(1, n / d)) * 100 : 0) + '%';
   let lastAction = null;
 
+  // Keys in the game's own terms: D(efend), J(ump), A(ttack) and the arrows.
+  const KEY_OF = { left: '←', right: '→', up: '↑', down: '↓', defend: 'D', jump: 'J', attack: 'A' };
+  const ORDER = ['left', 'right', 'up', 'down', 'defend', 'jump', 'attack'];
+  const cell = (text, cls = '') => '<span class="jv-k ' + cls + '">' + text + '</span>';
+  const sep = '<span class="jv-sep">→</span>';
+  // A combo's middle press as the move lists write it: F(orward) or B(ack)
+  // by the way the fighter faces, the depth arrows, or J.
+  const step = (slot, facing) => (slot === 'left' || slot === 'right'
+    ? (slot === facing ? 'F' : 'B') : KEY_OF[slot] || '?');
+
+  /**
+   * Every key, lit while held and half-lit for a moment after a press; then
+   * the special reader (`comboReader` in keyboard.mjs): D lights when it is
+   * armed, the middle press when it advances, and the whole combo turns
+   * green for a second once a special fires from it.
+   */
+  function drawInput(input) {
+    q('keys').innerHTML = ORDER.map((s) => cell(KEY_OF[s],
+      input.held.includes(s) ? 'on' : input.recent.includes(s) ? 'recent' : '')).join('');
+    const c = input.combo;
+    q('combo').innerHTML = c.stage > 0 || !c.fired
+      ? cell('D', c.stage >= 1 ? 'on' : '') + sep
+        + cell(c.stage === 2 ? step(c.via, input.facing) : '·', c.stage === 2 ? 'on' : '') + sep
+        + cell(c.stage === 2 ? (c.via === 'jump' ? 'A' : 'A/J') : '·')
+      : cell('D', 'done') + sep + cell(step(c.fired.via, input.facing), 'done') + sep
+        + cell(KEY_OF[c.fired.last], 'done');
+  }
+
   window.__jev = (d) => {
     q('now').textContent = d.action || '—';
 
@@ -361,6 +408,8 @@
     q('counts').textContent = d.counts
       ? d.counts.decisions + ' dec · ' + d.counts.misses + ' miss · ' + d.counts.stale + ' stale'
       : '';
+
+    if (d.input) drawInput(d.input);
 
     el.classList.toggle('dead', !!d.dead);
     subpick.style.opacity = d.dead ? '.4' : '';
