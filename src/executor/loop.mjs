@@ -19,7 +19,7 @@ import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
-import { PRESS_EVERY } from '../state/bot.mjs';
+import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -548,6 +548,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Attack remain. A held Defend would have to be let go first, and an
     // answer that walked during the blocked-hit pause put another move's input
     // ahead and fired it instead (2026-10-17T16-43-27 tick 154).
+    // Up or Down held while our shot leaves steers it in depth: the model's
+    // walk toward the enemy sent Henry's arrow 45 off the enemy's line
+    // (2026-10-17T17-20-23, ticks 101-123). Only the key toward an enemy off
+    // our line stays.
+    const steadyShot = (hold, a, me) => {
+      if (me !== 'shooting') return hold;
+      const dz = a.threats[0]?.dz ?? 0;
+      const { up, down } = keys ?? P4_KEYS;
+      const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
+      return hold.filter((k) => (k !== up && k !== down) || k === toward);
+    };
     const blockWait = !!ifBlockedNow && !strike && strikeLeft === 0 && BLOCK_STRIKE_FRAMES.has(arena.me.frame);
     if (blockWait) {
       counts.blockWaits = (counts.blockWaits ?? 0) + 1;
@@ -579,7 +590,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (step.run) await kb.quickDouble(step.run);
         // Only a stance that runs on purpose, or a special's own presses, may
         // press a direction again inside the double-tap window (keyboard.mjs).
-        await kb.hold(step.hold ?? [], { again: !!plan.runs });
+        await kb.hold(steadyShot(step.hold ?? [], arena, myDoing), { again: !!plan.runs });
         for (const code of step.tap ?? []) {
           const sent = await kb.tap(code, undefined, { intended: !!step.special, again: !!plan.runs || !!step.special });
           // A turn held back as a double-tap would leave the Attack after it
