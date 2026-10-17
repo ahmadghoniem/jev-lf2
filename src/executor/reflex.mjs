@@ -577,8 +577,10 @@ export const BLOCK_STRIKE_FRAMES = new Set([BLOCK_OPEN, BLOCK_HIT]);
  */
 export function blockStrikeMoves(profile, me) {
   const from = new Set(Object.values(framesFor(me.id)?.[BLOCK_OPEN]?.transitions ?? {}));
+  // A long leap is left out, as in the main menu: from the block the enemy is
+  // close, and Davis's jumphit flew over it 8 times of 8 (2026-10-17T16-38-45).
   return (profile?.moves ?? []).filter((m) => m.category === 'special' && m.kind !== 'utility'
-    && from.has(m.entry) && (m.mp ?? 0) <= me.mp);
+    && from.has(m.entry) && (m.mp ?? 0) <= me.mp && !(m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS));
 }
 
 /**
@@ -610,6 +612,12 @@ export const BLOCK_FREEZE_TICKS = 5;
 export function strikeClear(arena, move) {
   const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 1;
   if (incoming(arena, { within: window })) return false;
+  // A ball or other shot is not fired inside the enemy's punch reach: the
+  // next punch is not under way yet when we decide, and lands before the
+  // shot is out. Every ranged strike cut off by a punch in the test games
+  // was at gaps 29-57, inside Dennis's or Freeze's punch reach plus slack (84-89).
+  const t = arena.threats[0];
+  if (move.kind !== 'melee' && t && t.gap <= meleeReach(profileFor(t.name)) + REACH_SLACK) return false;
   for (const item of airborne(arena)) {
     if (!item.hostile || item.speed < 0 || diesShort(item)) continue;
     const eta = arrivalTicks(item);
