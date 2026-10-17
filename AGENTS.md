@@ -21,11 +21,13 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   draws on one request budget of about 110 a minute, kept in the temp folder (`src/drex/client.mjs`),
   because the free tier refuses requests past 120 a minute.
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
-  with ffmpeg (screen area under the window, GPU encode; the window must stay uncovered).
+  with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
+  uncovered). The manifest's `video.picture` says where the picture sits in the frame.
   `node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n]` cuts clips around the
   user's notes, the end, big HP losses and missed punches: one frame per tick, with a band drawn
   from the log, plus the log slice, a digest (HP losses with their likely cause, our moves, what
   is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
+  After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip. Run at most 2 agy clips at once: 6 at once took
   8-10 minutes each and hit the 600 s limit. agy's usage does not matter; grok's does (the

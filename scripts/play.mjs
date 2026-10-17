@@ -110,7 +110,7 @@ const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: ki
 // start and slows the reads while its encoder comes up, which, started after
 // them, held the first tick to 1.3-2.4 s into the fight against 0.7-0.9 s
 // without video (runs 2026-10-13 to 10-16).
-const recording = has('video') ? await startRecording(run.dir) : null;
+const recording = has('video') ? await startRecording(run.dir, { cdp }) : null;
 
 // Opened before the checks below, so a failed check closes the run and ends ffmpeg too.
 let stopping = false;
