@@ -39,8 +39,9 @@ export const Y_TOLERANCE = 30;
 
 /**
  * A weapon in hand sits at its holder's exact depth and rides along with it,
- * while a weapon on the ground keeps its own. A field that states the link
- * outright has not been found, so this confirms the proximity guess by motion:
+ * while a weapon on the ground keeps its own. The game's holder field (see
+ * `holderOf`) settles it when the read has it; without it, this confirms the
+ * proximity guess by motion:
  * an item being carried keeps a near-fixed offset to the fighter across reads,
  * while one the fighter is merely standing next to drifts as it moves. Two
  * reads are enough, and a false positive needs the fighter and a loose weapon
