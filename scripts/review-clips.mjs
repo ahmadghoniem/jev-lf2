@@ -58,7 +58,7 @@ const AFTER = Number(arg('after', 45));
 // Low effort (the user, 2026-10-18: speed over the medium default).
 const MODEL = arg('model', 'gemini-3.8-flash-low');
 // How many reviews run at once once every clip is cut (agy at 6 at once hit the 600 s limit).
-const PARALLEL = Number(arg('parallel', 1));
+const PARALLEL = Number(arg('parallel', 4));
 const ONLY = arg('only', null);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
