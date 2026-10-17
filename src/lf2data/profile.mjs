@@ -256,6 +256,7 @@ export function buildProfile(name, frames, objects, id = null) {
     const o = objects.get(s.oid);
     const info = { ...s, ...(o ?? {}), ...(o?.at?.(s.action) ?? {}) };
     if (o?.chasesAt?.(s.action)) info.homes = true;
+    info.clash = o?.clashAt?.(s.action) ?? null;
     info.speed = Math.max(info.speed ?? 0, Math.abs(s.dvx ?? 0)) || null;
     if (info.homes && MEASURED_FLIGHT[o?.name]) info.flightTicks = MEASURED_FLIGHT[o.name];
     if (!(info.damage > 0) && o?.hiddenAt) {
@@ -435,6 +436,9 @@ export function buildProfile(name, frames, objects, id = null) {
         // chose his three times against a Freeze walking off his line and each
         // was replaced while he was still walking to it (2026-09-25T10-33-30).
         homes: projectiles.some((p) => p.homes),
+        // What it does to the enemy's balls it meets (`clashOf`).
+        clash: projectiles.some((p) => p.clash === 'all') ? 'all'
+          : projectiles.some((p) => p.clash === 'shots') ? 'shots' : null,
         // How fast the strongest shot flies, a tick, or for a steering one the
         // ticks it was measured to take (MEASURED_FLIGHT); the options turn
         // either into the time to reach the enemy.
@@ -597,6 +601,18 @@ export function steers(id, frames, frameId) {
 }
 
 /** Whether a spawn from this frame steers itself to its target. */
+/**
+ * How a ball fares when it meets another, from the state of the frames it
+ * flies in, as px.js settles a clash: one in state 3005 wipes out any ball it
+ * meets ('all'), one in 3006 wipes out the others but a 3005 ('shots'), and
+ * two of the same kind cancel. Null for an ordinary ball. Henry's super arrow
+ * flies in 3006, his blastpush wind in 3005.
+ */
+function clashOf(chain) {
+  const states = new Set(chain.map((f) => f.state));
+  return states.has(3005) ? 'all' : states.has(3006) ? 'shots' : null;
+}
+
 function chases(frames, action) {
   const seen = new Set();
   for (let id = action, step = 0; step < 20 && frames.has(id) && !seen.has(id); step++) {
@@ -964,6 +980,8 @@ export function buildObjectIndex(parsedById) {
       laidAt: (action) => laidHit(frames, action, id),
       /** Not serialized: whether a spawn from this frame chases its target. */
       chasesAt: (action) => chases(frames, action),
+      /** Not serialized: how a spawn from this frame fares against other balls (`clashOf`). */
+      clashAt: (action) => clashOf(chainFrom(frames, action)),
       /** Not serialized: the ground a spawn from this frame covers (`placedOf`). */
       placedAt: (action, flipped) => placedOf(frames, action, flipped, id),
       /** Not serialized: the force field a spawn from this frame leaves, or null. */
