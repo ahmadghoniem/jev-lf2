@@ -6,7 +6,7 @@
  * it, the harness is doing the work and the result means nothing.
  */
 
-import { buildOptions, label } from '../state/options.mjs';
+import { buildOptions, label, moveFacts, mpCost } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
@@ -332,13 +332,13 @@ function questionSet(options, arena, profile) {
   // special is the model's. Asked with "keep blocking" as a choice, Drex
   // took it 142 of 145 times (2026-10-17T14-48-08, 14-49-05), so the
   // question is only which move (the user, 2026-10-17).
+  // Told with the main menu's sentences (`moveFacts` in options.mjs).
   const strikes = blockStrikeMoves(profile, arena.me);
   if (strikes.length) {
     const criteria = {};
     for (const m of strikes) {
-      const where = m.homes ? 'chases the enemy from any lane' : m.kind === 'melee' ? 'hits up close on your lane'
-        : 'flies along your lane';
-      criteria[label(m)] = `${label(m).replace(/_/g, ' ')}: ${m.totalDamage ?? m.damage ?? '?'} damage, ${m.mp} MP; it ${where}.`;
+      criteria[label(m)] = [...moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes }),
+        mpCost(m, { mp: arena.me.mp, hp: arena.me.hp, profile })].join(' ');
     }
     questions.if_blocked = { type: 'choice',
       instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',

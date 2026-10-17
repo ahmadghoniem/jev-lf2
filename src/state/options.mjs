@@ -321,19 +321,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
-      reachText(move, hasTarget ? nearest : null),
-      hasTarget ? lineText(move, depth) : '',
-      volleyText(move),
-      `Damage is ${move.damageTier} (${move.damage})${move.falloff && !move.area ? ' up close' : ''}${volleyDamage(move)}.`,
-      effects(move),
-      move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
-        ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
-        : '',
-      guardText(move),
+      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList }),
       cost(move),
-      isBasic ? "This is this fighter's ordinary attack, so it is always available."
-        : move.form ? 'This is a signature special move.'
-        : 'This is a signature special move, and the only way to hurt an enemy without walking into its range.',
+      isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       hasTarget && firesBall(move) && FREE_TO_BLOCK.has(enemyDoing)
         ? 'The enemy is free to act, and a computer enemy blocks every energy ball that comes near it while it is free; this lands when it is busy attacking, hurt, in the air or getting up.'
@@ -345,7 +335,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
       behind ? 'You will turn to face the enemy first.' : '',
-      move.mp > 0 ? 'The MP is spent even on a miss.' : '',
     ].filter(Boolean).join(' ');
   }
 
@@ -357,15 +346,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
-    const total = move.totalDamage ?? move.damage;
     options[meleeName(move)] = [
-      `${describeMelee(move)}.`,
-      move.category === 'special' ? 'This is a signature special move, fired up close.' : '',
+      ...moveFacts(move, { profile }),
       antiAir(move) ? 'The enemy is in a jump within its reach: the strike comes down on it about as it lands.' : '',
-      move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
-        : move.category === 'special' ? `Damage is ${tierDamage(total)} (${total}${move.hits > 1 ? ' in all' : ''}).`
-        : `Damage is ${move.damageTier}.`,
-      move.shield ? '' : effects(move),
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
@@ -413,9 +396,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move) ?? UTILITY_TEXT.unknown(move),
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
-      'This is a signature special move.',
       cost(move),
-      move.mp > 0 ? 'The MP is spent even if nothing comes of it.' : '',
     ].filter(Boolean).join(' ');
   }
 
@@ -590,8 +571,46 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 }
 
 /**
+ * What a move is, the same sentences wherever it is offered: the main menu and
+ * the strike from the block (`if_blocked` in policies.mjs) both read its reach
+ * and damage by distance, what a hit does and what sets it apart from here;
+ * the block question had its own one-liners (the user, 2026-10-17). `peers`
+ * are the moves offered beside it: what a blocked one does to the guard is
+ * told only when it differs between them. The cost is the caller's, which
+ * the main menu says before the situation.
+ */
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [] }) {
+  const ranged = move.kind === 'ranged';
+  const total = move.totalDamage ?? move.damage;
+  return [
+    ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
+    ranged && distance != null ? lineText(move, depth) : '',
+    ranged ? volleyText(move) : '',
+    // A move that weakens has its numbers in the bands above.
+    ranged && move.falloff && !move.area ? `Damage is ${move.damageTier} up close${volleyDamage(move)}.`
+      : ranged ? `Damage is ${move.damageTier} (${move.damage})${volleyDamage(move)}.`
+      : move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
+      // A special of several hits has its sum in `describeMelee`.
+      : move.category === 'special' ? `Damage is ${tierDamage(total)}${move.hits > 1 ? '' : ` (${total})`}.`
+      : `Damage is ${move.damageTier}.`,
+    move.shield ? '' : effects(move),
+    CLASH_TEXT[move.clash] ?? '',
+    ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
+      ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
+      : '',
+    new Set(peers.map(guardText)).size > 1 ? guardText(move) : '',
+  ].filter(Boolean);
+}
+
+/** What its ball does to an enemy ball it meets (`clashOf` in profile.mjs). */
+const CLASH_TEXT = {
+  all: 'An enemy energy ball that meets it is wiped out, and this one carries on.',
+  shots: 'It goes through ordinary enemy energy balls, wiping them out; only the strongest blasts stop it.',
+};
+
+/**
  * How far a projectile carries, and what it would do from here. A move with no
- * range keeps its hit at any distance; a short-lived one is described band by
+ * range keeps its hit at any distance; one that weakens is described band by
  * band, which is what separates Henry's blastpush (80, but only up close) from
  * his super arrow (50 at any distance) once they are side by side.
  */
@@ -609,14 +628,14 @@ function reachText(move, distance) {
   if (move.homes) return 'Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.';
   if (!move.falloff) return 'Attack from where you stand. It flies until it hits and does the same damage at any distance.';
   const [first, ...rest] = move.falloff;
-  const fades = rest.map((b) => `${b.injury} to about ${b.to}`).join(', ');
+  const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
   return [
-    `Attack from where you stand, but it is short-lived: its full ${first.injury} lands only within about ${first.to} of you,`,
-    fades ? `then it weakens (${fades}) and is gone beyond that.` : 'and it is gone beyond that.',
+    `Attack from where you stand. Its damage drops with distance: ${bands}, and nothing past that.`,
     now === null ? ''
       : now === first.injury ? `The enemy is close enough to take the full ${now}.`
-      : `At the enemy's distance now it would hit for only ${now}, which is ${tierDamage(now)}.`,
+      : now > 0 ? `At the enemy's distance now it hits for ${now}, which is ${tierDamage(now)}.`
+      : 'The enemy is beyond its reach now.',
   ].filter(Boolean).join(' ');
 }
 
@@ -802,7 +821,7 @@ const effects = (move) => [
  * long the bar takes to pay for it again. The same sentence for every fighter,
  * because the costs are read from the data and the refill rate from px.js.
  */
-function mpCost(move, { mp, hp, profile }) {
+export function mpCost(move, { mp, hp, profile }) {
   if (!move.mp) return move.hpCost ? `Costs no MP but ${move.hpCost} HP.` : 'Costs no MP.';
   const hpPart = move.hpCost ? ` and ${move.hpCost} HP` : '';
   const times = Math.floor(mp / move.mp);
@@ -846,7 +865,9 @@ const UTILITY_TEXT = {
     : 'Transform into another fighter for a while.'),
   // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
   invisible: (move) => `Turn invisible for about ${Math.round((move.hiddenTicks ?? 0) / 30)} s.`,
-  lift: () => 'Lift the enemies in front of you into the air and hold them there while it plays: it does almost no damage itself, but they cannot act until it ends.',
+  // px.js: each flute hit (itr kind 10, or 11 on one already lifted) throws
+  // the fighter up into a fall and sets 20 to lose when it lands from one.
+  lift: () => 'Lift the enemies in front of you into the air and keep them up while it plays: they cannot act until they come down, and the drop costs each one 20 HP.',
   grab: () => 'Grab an enemy within reach and throw it.',
   clone: () => 'Create copies of yourself that fight on your side.',
   // What its swings do, from the weapon's own table: Freeze's ice sword was
