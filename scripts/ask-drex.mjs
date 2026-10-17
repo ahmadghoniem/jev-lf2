@@ -33,7 +33,7 @@ const options = buildOptions({
 });
 
 const state = {
-  me: { character: profile.name, archetype: profile.archetype, hp: '500 of 500', mp: 'full',
+  me: { archetype: profile.archetype, hp: '500 of 500', mp: 'full',
         holding: held ? weapons[heldId]?.name ?? 'a weapon' : 'none', stance: 'standing', facing: 'right' },
   threats: [{ id: 'e1', distance: 'one_dash', side: 'front', doing: 'approaching', hp: '500 of 500' }],
 };

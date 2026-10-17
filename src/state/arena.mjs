@@ -613,7 +613,6 @@ export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, items, flying } = arena;
   return {
     me: {
-      character: me.name,
       archetype: profile?.archetype ?? 'unknown',
       hp: health(me),
       mp: mana(me),
