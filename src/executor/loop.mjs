@@ -81,7 +81,8 @@ function observed(arena) {
     // rate, which is what the dodge's reaction maths is built on.
     items: arena.items.slice(0, 3).map((i) => ({ slot: i.slot, name: i.name, range: Math.round(i.range),
       dx: Math.round(i.dx), dz: Math.round(i.dz), inFlight: !!i.inFlight, closing: !!i.closing,
-      hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1) })),
+      hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1),
+      ...(i.holder != null ? { holder: i.holder } : {}) })),
     // The enemy's cast energy while it is moving; an ended ball keeps its
     // pool slot and would otherwise fill this with dead objects.
     energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,

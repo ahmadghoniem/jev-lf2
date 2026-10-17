@@ -8,7 +8,7 @@
  * reason to make it try.
  */
 
-import { F, readFighter, MP_CAP, mpRegenPerSecond } from './fields.mjs';
+import { F, readFighter, holderOf, MP_CAP, mpRegenPerSecond } from './fields.mjs';
 import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -159,8 +159,13 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
       : null;
     const wasOffset = prevOffset.get(item.slot);
     prevOffset.set(item.slot, near);
-    const carried = !!near && near.d < 60 && !!wasOffset
-      && Math.abs(wasOffset.dx - near.dx) <= 8 && Math.abs(wasOffset.dz - near.dz) <= 8;
+    // The game's own holder field when the read has it. The offset guess read
+    // Firen's bat as thrown and hostile while he swung it in hand, and a bat
+    // or stone just thrown as still carried for its first 3 ticks
+    // (2026-10-17T17-51-47, tick 1211; 2026-10-17T18-02-10, ticks 625-627).
+    const carried = item.holder !== undefined ? item.holder !== null
+      : !!near && near.d < 60 && !!wasOffset
+        && Math.abs(wasOffset.dx - near.dx) <= 8 && Math.abs(wasOffset.dz - near.dz) <= 8;
 
     // A launched weapon is in the air, but which way it is going is only known
     // from the next read. Our own arrow then reads as leaving and is never a
@@ -342,7 +347,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z,
-                      group: e.group,
+                      group: e.group, holder: holderOf(e),
                       // Its frame hits (an itr kind 0): thrown, falling or bouncing. A
                       // stone blocked at 39 rolled back in at 1-5 a read, too slow for
                       // the motion test, and hit Freeze for 60 (2026-10-16T00-52-59,
@@ -365,7 +370,10 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
       && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
 
   const inHand = items.filter((i) => i.gap <= HELD_DX && i.zGap <= HELD_DZ);
-  const held = (heldTracker ? inHand.find((i) => heldTracker(me, i)) : inHand[0]) ?? null;
+  // The holder field when the read has it; the motion guess only without it.
+  const guessed = inHand.filter((i) => i.holder === undefined);
+  const held = items.find((i) => i.holder != null && i.holder === me.slot)
+    ?? (heldTracker ? guessed.find((i) => heldTracker(me, i)) : guessed[0]) ?? null;
   const ground = items.filter((i) => i !== held)
     .map((i) => ({ ...i, contested: others.some((o) => Math.hypot(o.x - i.x, o.z - i.z) < i.range) }))
     .sort((a, b) => a.range - b.range);

@@ -24,7 +24,17 @@ export const F = {
   // `eg` once per new press): 9 Defend, 0 Jump, 5 Attack, 8 Up, 2 Down,
   // 4 Left, 6 Right. The team shouts are read from its last four.
   keyHistory: 'P3',
+  // Who holds a weapon, as the game itself records it (px.js, the pick-up and
+  // drop code): on a pick-up the weapon's `dh` goes negative (-1, -4 for a
+  // heavy one) and its `e3` is set to the holder's pool index; a throw, drop
+  // or hit sets `dh` back to 0. `e3` is not cleared on release, so it only
+  // means something while `dh` is negative.
+  held: 'dh',
+  holder: 'e3',
 };
+
+/** The pool index of the fighter holding this weapon, null if loose, undefined if the build lacks the field. */
+export const holderOf = (e) => (typeof e[F.held] !== 'number' ? undefined : e[F.held] < 0 ? e[F.holder] : null);
 
 /**
  * The game's special-move readers (px.js `sg`, `hg`, `ag`, `og`, `ng`, `rg`,
