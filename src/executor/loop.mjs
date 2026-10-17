@@ -55,6 +55,40 @@ const IDLE_REASK_TICKS = 4;
 // (spawn, certain hit states), which used to log a false death at t≈0. A fighter
 // only counts as dead once it has read not-alive for this many ticks in a row.
 const DEAD_CONFIRM_TICKS = 15;
+
+// What a tick row records of the fight itself, apart from the decisions.
+function observed(arena) {
+  return {
+    me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
+          darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
+          facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
+          // The game's last presses (px.js P3), to trace team shouts.
+          keyHistory: arena.me.keyHistory,
+          // The special readers past stage 0, to check the key entry after the fact.
+          ...(() => {
+            const r = Object.entries(arena.me.readers ?? {}).filter(([, s]) => s > 0);
+            return r.length ? { readers: Object.fromEntries(r) } : {};
+          })() },
+    threats: arena.threats.slice(0, 3).map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
+      doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, dx: Math.round(t.dx), dz: Math.round(t.dz),
+      onScreen: !!t.onScreen, facing: t.facing, waiting: t.waiting })),
+    // Logged only, to check the lane dodge after the fact: whether a throw
+    // or star on our line was seen on this tick.
+    lane: (() => { const l = laneDanger(arena); return l ? { dz: Math.round(l.laneDz), eta: +l.eta.toFixed(1), what: l.what } : null; })(),
+    // `dx`/`dz` and `inFlight` are what make a thrown weapon checkable after
+    // the fact: with range alone, a weapon crossing the stage and one lying
+    // beside us look the same in the log. `speed` is the measured closing
+    // rate, which is what the dodge's reaction maths is built on.
+    items: arena.items.slice(0, 3).map((i) => ({ slot: i.slot, name: i.name, range: Math.round(i.range),
+      dx: Math.round(i.dx), dz: Math.round(i.dz), inFlight: !!i.inFlight, closing: !!i.closing,
+      hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1) })),
+    // The enemy's cast energy while it is moving; an ended ball keeps its
+    // pool slot and would otherwise fill this with dead objects.
+    energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,
+      range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), closing: !!i.closing,
+      hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
+  };
+}
 /**
  * Our keys reaching the game is proved by a frame only a key makes: walking,
  * running, attacking, jumping, dashing or blocking (states 1-5 and 7; a hit
@@ -248,6 +282,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!arena.me.alive) {
       deadStreak++;
       await kb.releaseAll();
+      // Still logged in full until the death is confirmed: the hit that ends a
+      // lost game lands on these ticks, and every loss on 2026-10-17 had them
+      // missing from the log.
+      if (!confirmedDead && deadStreak < DEAD_CONFIRM_TICKS) run?.tick({ tick, dying: true, ...observed(arena) });
       if (deadStreak >= DEAD_CONFIRM_TICKS || confirmedDead) {
         confirmedDead = true;
         counts.dead++;
@@ -613,34 +651,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     run?.tick({
       tick,
-      me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
-            darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
-            facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
-            // The game's last presses (px.js P3), to trace team shouts.
-            keyHistory: arena.me.keyHistory,
-            // The special readers past stage 0, to check the key entry after the fact.
-            ...(() => {
-              const r = Object.entries(arena.me.readers ?? {}).filter(([, s]) => s > 0);
-              return r.length ? { readers: Object.fromEntries(r) } : {};
-            })() },
-      threats: arena.threats.slice(0, 3).map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
-        doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, dx: Math.round(t.dx), dz: Math.round(t.dz),
-        onScreen: !!t.onScreen, facing: t.facing, waiting: t.waiting })),
-      // Logged only, to check the lane dodge after the fact: whether a throw
-      // or star on our line was seen on this tick.
-      lane: (() => { const l = laneDanger(arena); return l ? { dz: Math.round(l.laneDz), eta: +l.eta.toFixed(1), what: l.what } : null; })(),
-      // `dx`/`dz` and `inFlight` are what make a thrown weapon checkable after
-      // the fact: with range alone, a weapon crossing the stage and one lying
-      // beside us look the same in the log. `speed` is the measured closing
-      // rate, which is what the dodge's reaction maths is built on.
-      items: arena.items.slice(0, 3).map((i) => ({ slot: i.slot, name: i.name, range: Math.round(i.range),
-        dx: Math.round(i.dx), dz: Math.round(i.dz), inFlight: !!i.inFlight, closing: !!i.closing,
-        hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1) })),
-      // The enemy's cast energy while it is moving; an ended ball keeps its
-      // pool slot and would otherwise fill this with dead objects.
-      energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,
-        range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), closing: !!i.closing,
-        hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
+      ...observed(arena),
       ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
       action, source,

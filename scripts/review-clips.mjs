@@ -153,7 +153,7 @@ function band(t, clip) {
   return [
     `tick ${t.tick} (${sec(t.tick)} s)   clip ${clip.n}: ${clip.kind}`,
     `US ${us}  HP ${me.hp} MP ${me.mp}  frame ${pose(me, us)}  facing ${me.facing}  `
-      + `order ${t.action} (${t.source})${t.reflex ? `  reflex: ${t.reflex}` : ''}  keys ${keyText(t.keys)}`,
+      + (t.dying ? 'down at 0 HP, no orders' : `order ${t.action} (${t.source})${t.reflex ? `  reflex: ${t.reflex}` : ''}  keys ${keyText(t.keys)}`),
     foe ? `FOE ${foe.name}  HP ${foe.hp}  frame ${pose(foe, foe.name)}  facing ${foe.facing}  dx ${foe.dx} dz ${foe.dz} (foe minus us)`
       : 'FOE none in play',
     `FLYING ${flyText(t) || 'nothing'}`,
@@ -206,7 +206,7 @@ function logSlice(clip) {
   for (const t of rows) {
     if (!t.me) { lines.push(`${pad(t.tick, 5)} | our fighter out of the game, no fighters logged`); continue; }
     const foe = foeOf(t);
-    lines.push([t.tick, t.me.hp, t.me.mp, pose(t.me, us), `${t.action} (${t.source})${t.reflex ? ` ${t.reflex}` : ''}`,
+    lines.push([t.tick, t.me.hp, t.me.mp, pose(t.me, us), t.dying ? 'down at 0 HP' : `${t.action} (${t.source})${t.reflex ? ` ${t.reflex}` : ''}`,
       keyText(t.keys), ...(foe ? [foe.hp, pose(foe, foe.name), foe.dx, foe.dz] : ['-', '-', '-', '-']), flyText(t) || '-'].join(' | '));
   }
   const asks = askList(clip);
