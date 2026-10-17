@@ -583,8 +583,12 @@ function chainsOn(frames, frameId) {
   return null;
 }
 
-/** Where something sits in depth relative to us, in words. */
-const depthOf = (e, level, nearer, further) => (e.aligned ? level : e.dz > 0 ? nearer : further);
+/**
+ * Where something sits in depth relative to us, as it looks on screen: nearer
+ * the camera (dz > 0) is lower down. "Closer to the camera" made Drex picture
+ * a camera; the user, 2026-10-17.
+ */
+const depthOf = (e) => (e.aligned ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
 
 /**
  * HP in numbers. The tiers it replaced (healthy above 70%, hurt, low, critical
@@ -624,7 +628,7 @@ export function semanticState({ arena, profile }) {
       id: `e${t.slot}`,
       distance: bucketRange(t.gap),
       side: t.infront ? 'front' : 'behind',
-      line: depthOf(t, 'level with you', 'closer to the camera than you', 'further back than you'),
+      line: depthOf(t),
       doing: t.doing,
       vulnerable: t.vulnerable,
       hp: health(t),
@@ -636,7 +640,7 @@ export function semanticState({ arena, profile }) {
       what: plainName(i.name),
       kind: i.type === DRINK_TYPE ? 'drink' : 'weapon',
       distance: bucketRange(i.range),
-      line: depthOf(i, 'level with you', 'closer to the camera than you', 'further back than you'),
+      line: depthOf(i),
       contested: i.contested,
     })),
     // The things already travelling at us, which no amount of walking toward
@@ -644,7 +648,7 @@ export function semanticState({ arena, profile }) {
     danger: flying.slice(0, 2).map((i) => ({
       what: plainName(i.name),
       distance: bucketRange(i.range),
-      line: depthOf(i, 'on your line', 'crossing in front of you', 'crossing behind you'),
+      line: depthOf(i),
     })),
     phase: {
       enemies_left: threats.length,
