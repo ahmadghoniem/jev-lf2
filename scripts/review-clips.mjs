@@ -439,8 +439,10 @@ for (const clip of clips) {
     'Style: B,Consolas,21,&H00FFFFFF,&H00000000,&H00000000,0,0,1,0,0,7,8,8,6', '',
     '[Events]', 'Format: Layer, Start, End, Style, Text', ...ass].join('\n'));
   const mp4 = `clip-${clip.n}.mp4`;
-  ff(['-f', 'concat', '-i', 'list.txt', '-vf', `pad=${VW}:${VH + BAND}:0:${BAND},subtitles=band.ass`, '-r', '1',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', join('..', mp4)], tmp);
+  // 960 wide, tuned for stills (each frame is held 1 s): a third of the size at 1280 and the
+  // default quality, with the band and the panel still readable (2026-10-18).
+  ff(['-f', 'concat', '-i', 'list.txt', '-vf', `pad=${VW}:${VH + BAND}:0:${BAND},subtitles=band.ass,scale=960:-2`, '-r', '1',
+    '-c:v', 'libx264', '-crf', '30', '-tune', 'stillimage', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-y', join('..', mp4)], tmp);
   writeFileSync(join(out, `clip-${clip.n}.log.txt`), logSlice(clip));
   const { text, crop } = digest(clip);
   for (const f of readdirSync(out)) if (f.startsWith(`clip-${clip.n}-t`) && f.endsWith('.jpg')) rmSync(join(out, f));
