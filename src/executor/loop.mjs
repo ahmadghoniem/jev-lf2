@@ -18,7 +18,7 @@ import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
-import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, BLOCK_FREEZE_TICKS } from './reflex.mjs';
+import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
@@ -542,7 +542,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // press, so the special was tapped into nothing and the fighter stood
     // there. The stance still re-reads the arena every tick; only its
     // construction is cached.
-    if (!burst) {
+    // While a strike from the block is chosen and not yet due, the fighter
+    // presses nothing: the block itself stays up, the press that started it
+    // stays the Defend of the special's input, and only the direction and
+    // Attack remain. A held Defend would have to be let go first, and an
+    // answer that walked during the blocked-hit pause put another move's input
+    // ahead and fired it instead (2026-10-17T16-43-27 tick 154).
+    const blockWait = !!ifBlockedNow && !strike && strikeLeft === 0 && BLOCK_STRIKE_FRAMES.has(arena.me.frame);
+    if (blockWait) {
+      counts.blockWaits = (counts.blockWaits ?? 0) + 1;
+      await kb.hold([]);
+    } else if (!burst) {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
         if (attackOf !== action) attackTick = tick;
@@ -629,6 +639,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(leap && { jumpLeap: leap.reason }),
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
       ...(strike && { blockStrike: strike.reason }),
+      ...(blockWait && { blockWait: true }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),
