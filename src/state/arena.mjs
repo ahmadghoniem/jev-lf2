@@ -586,10 +586,12 @@ function chainsOn(frames, frameId) {
 /** Where something sits in depth relative to us, in words. */
 const depthOf = (e, level, nearer, further) => (e.aligned ? level : e.dz > 0 ? nearer : further);
 
-const health = (f) => {
-  const r = f.hp / (f.hpMax || 500);
-  return r > 0.7 ? 'healthy' : r > 0.4 ? 'hurt' : r > 0.15 ? 'low' : 'critical';
-};
+/**
+ * HP in numbers. The tiers it replaced (healthy above 70%, hurt, low, critical
+ * below 15%) were ours, not the game's, which has no such bands; the user,
+ * 2026-10-17. Below 0 once knocked out, so floored.
+ */
+const health = (f) => `${Math.max(0, f.hp)} of ${f.hpMax || 500}`;
 
 /**
  * The bar in numbers rather than a tier: "some" could not tell Jev whether a
