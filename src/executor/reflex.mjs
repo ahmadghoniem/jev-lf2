@@ -610,7 +610,9 @@ export const BLOCK_FREEZE_TICKS = 5;
  * next ball of a 3-ball volley, the rest by a swing at gaps under 60.
  */
 export function strikeClear(arena, move) {
-  const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 1;
+  // The Defend held by the block is let go for a tick before the fresh one,
+  // and the move begins the tick after the keys: 2 ticks, plus 1 to spare.
+  const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 3;
   if (incoming(arena, { within: window })) return false;
   // A ball or other shot is not fired inside the enemy's punch reach: the
   // next punch is not under way yet when we decide, and lands before the
@@ -618,12 +620,10 @@ export function strikeClear(arena, move) {
   // was at gaps 29-57, inside Dennis's or Freeze's punch reach plus slack (84-89).
   const t = arena.threats[0];
   if (move.kind !== 'melee' && t && t.gap <= meleeReach(profileFor(t.name)) + REACH_SLACK) return false;
-  for (const item of airborne(arena)) {
-    if (!item.hostile || item.speed < 0 || diesShort(item)) continue;
-    const eta = arrivalTicks(item);
-    if (eta <= window && Math.abs(arrivalDz(item, eta)) <= BOT.DODGE_Z) return false;
-  }
-  return true;
+  // A ball in the air, or one the enemy is about to fire: a Dennis ball
+  // spawned 1 tick after a strike was keyed and hit us in its start-up
+  // (2026-10-17T16-40-23 tick 1291).
+  return !laneLines(arena).some((l) => l.eta <= window);
 }
 
 /**
