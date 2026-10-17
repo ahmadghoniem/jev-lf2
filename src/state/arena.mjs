@@ -9,7 +9,7 @@
  */
 
 import { F, readFighter, MP_CAP, mpRegenPerSecond } from './fields.mjs';
-import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 import { plainName } from './options.mjs';
@@ -634,11 +634,13 @@ export function semanticState({ arena, profile }) {
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
     })),
-    // Things to walk over and take. A weapon in flight is not one of these, so
-    // it is listed separately below rather than as a pickup.
-    items: items.filter((i) => !i.inFlight).slice(0, 3).map((i) => ({
+    // Weapons to walk over and take. A weapon in flight is not one of these, so
+    // it is listed separately below rather than as a pickup. Drinks are left
+    // out, and so is what a fighter spawned, as an arrow lying where it fell
+    // (the user, 2026-10-17).
+    items: items.filter((i) => !i.inFlight && i.type !== DRINK_TYPE && !spawnedByFighters().has(i.id))
+      .slice(0, 3).map((i) => ({
       what: plainName(i.name),
-      kind: i.type === DRINK_TYPE ? 'drink' : 'weapon',
       distance: bucketRange(i.range),
       line: depthOf(i),
       contested: i.contested,
