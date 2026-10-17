@@ -39,6 +39,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { arg, has, readJsonl } from '../src/cli.mjs';
+import { gameContext, glossary } from '../src/capture/game-context.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'manifest.json'))) {
@@ -126,6 +127,9 @@ for (const m of moments) {
 
 const out = join(dir, 'clips');
 mkdirSync(out, { recursive: true });
+// The game's rules, the harness's layers and both fighters' moves, sent to agy with each clip.
+const foeName = ticks.map(foeOf).find(Boolean)?.name;
+writeFileSync(join(out, 'context.md'), gameContext({ repo: REPO, us, foe: foeName, manifest }));
 
 // --- the band and the log slice
 const pad = (s, n) => String(s).padEnd(n);
@@ -497,7 +501,8 @@ async function askAgy(clip, mp4) {
     `# Task`, question(clip), '',
     `# Clip`, `${clipPath}: ticks ${clip.lo}-${clip.hi} of ${us} v ${foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe'}, `
       + `${manifest.difficulty} difficulty, ${clip.hi - clip.lo + 1} frames.`, '',
-    `# Log for these ticks`, '```', readFileSync(join(out, `clip-${clip.n}.log.txt`), 'utf8'), '```',
+    `# Log for these ticks`, '```', readFileSync(join(out, `clip-${clip.n}.log.txt`), 'utf8'), '```', '',
+    readFileSync(join(out, 'context.md'), 'utf8'),
   ].join('\n');
   const args = ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands',
     '--add-dir', resolve(out), '--print-timeout', '600s', '--model', MODEL, '--agent', 'agy-video',
@@ -534,18 +539,9 @@ function rows0(clip) { return ticks.find((t) => t.tick >= clip.tick); }
 // search tools, leaves none; an empty --tools allows all): with read_file it opened the attached
 // pictures again from its session folder and read the log past the KO, a second call each time.
 // With no tools the overhead is about 3.8k and every review is one call.
-function glossary() {
-  const md = readFileSync(join(REPO, 'docs', 'option-rules.md'), 'utf8');
-  const table = (head) => md.split(`## ${head}`)[1].split('\n## ')[0].split('\n')
-    .filter((l) => l.startsWith('| ') && !/^\| (gate|rule) \|/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
-  return ['Distances are game pixels; `nearest` is the x gap to the nearest foe.', '', 'Gates:',
-    ...table('Gates').map(([g, meaning]) => `- ${g}: ${meaning}`), '', 'Rules:',
-    ...table('Rules').map(([id, options, when]) => `- ${id} (${options}): withheld when ${when}`)].join('\n');
-}
-
 function grokBrief(clip) {
   const fill = { question: question(clip), us, foe: foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe',
-    difficulty: manifest.difficulty, glossary: glossary(), digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
+    difficulty: manifest.difficulty, glossary: glossary(REPO), digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
   return readFileSync(join(REPO, 'src', 'capture', 'grok-review.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');
 }
 
