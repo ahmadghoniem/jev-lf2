@@ -564,6 +564,12 @@ export function doing(f) {
   if (curFrame.get(key) !== f.frame) { prevFrame.set(key, curFrame.get(key)); curFrame.set(key, f.frame); }
   if (BUSY_STATES.has(frame.state)) return frame.state === 14 ? 'knocked_down' : 'staggered';
   if (frame.state === 7) return 'blocking';
+  // Before the hit test: the fire frames (203-206) carry an itr and read as
+  // attacking, 67 ticks of our fighter burning in batches 2-4 (2026-10-17).
+  if (LOCKED_STATES[frame.state]) return LOCKED_STATES[frame.state];
+  // The ice frames are state 15 with no state of their own, and read as
+  // casting while frozen solid, 49 ticks in the same batches.
+  if (frame.name === 'ice') return 'frozen';
   const hit = ticksToHit(frames, f.frame, f.waiting);
   if (hit === 0) return 'attacking';
   if (hit !== null) return 'winding_up_attack';
@@ -580,7 +586,6 @@ export function doing(f) {
   // away, ran in, and was hit by the next ball (note 2026-10-05T20-33-47,
   // tick 1279).
   if (frame.state === 3) return chainsOn(frames, f.frame) ?? 'recovering';
-  if (LOCKED_STATES[frame.state]) return LOCKED_STATES[frame.state];
   if (frame.state === 15) return otherState(frames, f.frame, prevFrame.get(key));
   if (frame.state === 2) return 'running';
   if (frame.state === 1) return 'walking';
