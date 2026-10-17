@@ -80,7 +80,7 @@ if (kind === 'drex') {
   client = createClient();
   policy = drexPolicy(client, profile, { deadlineMs: Number(arg('deadline-ms', 1400)) });
 } else if (kind === 'force') {
-  policy = forcePolicy(arg('move', 'shoot'));
+  policy = forcePolicy(arg('move', 'shoot'), { ifBlocked: arg('if-blocked', null) });
 } else {
   policy = heuristicPolicy(profile);
 }

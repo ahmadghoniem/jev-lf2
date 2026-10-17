@@ -142,14 +142,17 @@ export function heuristicPolicy(profile) {
 
 /**
  * A test seat: answers `move` whenever it is offered and waits otherwise, so
- * one move's keys can be watched firing in a real fight.
+ * one move's keys can be watched firing in a real fight. `ifBlocked` gives
+ * the same answer to the block question every time, to watch the strike
+ * from the block.
  */
-export function forcePolicy(move) {
+export function forcePolicy(move, { ifBlocked = null } = {}) {
   return {
     name: 'force',
     questions: (options) => ({ action: { type: 'choice', instructions: 'force', criteria: options } }),
     async decide({ options }) {
-      return { action: move in options ? move : 'wait' };
+      return { action: move in options ? move : 'wait',
+               ...(ifBlocked && { answers: { if_blocked: { choice: ifBlocked } } }) };
     },
   };
 }
