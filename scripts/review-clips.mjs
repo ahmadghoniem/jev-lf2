@@ -55,7 +55,10 @@ if (!existsSync(resolve(dir, manifest.video.file))) {
 const MAX = Number(arg('max', 6));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
-const MODEL = arg('model', 'gemini-3.8-flash-medium');
+// Low effort (the user, 2026-10-18: speed over the medium default).
+const MODEL = arg('model', 'gemini-3.8-flash-low');
+// How many reviews run at once once every clip is cut (agy at 6 at once hit the 600 s limit).
+const PARALLEL = Number(arg('parallel', 1));
 const ONLY = arg('only', null);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -416,6 +419,7 @@ const ff = (args, cwd) => {
 
 const BAND = 116;   // four lines of the band above the picture
 const { w: VW, h: VH } = SIZE;
+const jobs = [];
 for (const clip of clips) {
   if (ONLY && clip.n !== Number(ONLY)) continue;
   const rows = all.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi);
@@ -466,11 +470,18 @@ for (const clip of clips) {
 
   for (const [flag, ask, file] of [['agy', askAgy, 'agy'], ['grok', askGrok, 'grok']]) {
     if (!has(flag)) continue;
-    const t0 = Date.now();
-    writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4, crops));
-    console.log(`  ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
+    jobs.push(async () => {
+      const t0 = Date.now();
+      writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4, crops));
+      console.log(`  clip ${clip.n}: ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
+    });
   }
 }
+const t0 = Date.now();
+await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
+  while (jobs.length) await jobs.shift()();
+}));
+if (jobs.length === 0 && (has('agy') || has('grok'))) console.log(`reviews done in ${Math.round((Date.now() - t0) / 1000)} s, ${PARALLEL} at once`);
 writeFileSync(join(out, 'clips.json'), JSON.stringify(clips, null, 2));
 if (!ONLY && !has('keep-video')) {
   rmSync(resolve(dir, manifest.video.file));
