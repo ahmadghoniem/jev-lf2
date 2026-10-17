@@ -472,14 +472,7 @@ for (const clip of clips) {
     if (!has(flag)) continue;
     jobs.push(async () => {
       const t0 = Date.now();
-      let answer = await ask(clip, mp4, crops);
-      // At low effort agy sometimes sends its working notes with no "## Answer" (2 of 9 clips,
-      // 2026-10-18); ask once more.
-      if (flag === 'agy' && !/^## Answer/m.test(answer)) {
-        console.log(`  clip ${clip.n}: agy sent no answer section, asking again`);
-        answer = await ask(clip, mp4, crops);
-      }
-      writeFileSync(join(out, `clip-${clip.n}.${file}.md`), answer);
+      writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4, crops));
       console.log(`  clip ${clip.n}: ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
     });
   }
