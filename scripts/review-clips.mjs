@@ -31,6 +31,9 @@
  *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent; `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
  *   (brief `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
  *
+ * - `review.html`: every clip as a player with its moments marked, and its answers
+ *   (`scripts/review-page.mjs`).
+ *
  * Once every clip is cut (no `--only`), `game.mkv` is deleted, as the clips and crops hold all a
  * review uses (the user, 2026-10-18). `--keep-video` keeps it, for `scratch/explainer/build.mjs`
  * or for cutting other moments later.
@@ -572,6 +575,8 @@ await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, async 
 }));
 if (jobs.length === 0 && (has('agy') || has('grok'))) console.log(`reviews done in ${Math.round((Date.now() - t0) / 1000)} s, ${PARALLEL} at once`);
 writeFileSync(join(out, 'clips.json'), JSON.stringify(clips, null, 2));
+// The page that plays every clip with its marks and answer (scripts/review-page.mjs).
+console.log(spawnSync(process.execPath, [join(REPO, 'scripts', 'review-page.mjs'), dir], { encoding: 'utf8' }).stdout.trim());
 if (!ONLY && !has('keep-video')) {
   rmSync(resolve(dir, manifest.video.file));
   console.log(`deleted ${manifest.video.file}; the clips are cut`);
