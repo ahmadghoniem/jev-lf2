@@ -28,11 +28,10 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   back to the foe), the end when we lost, big HP losses and runs of attacks that did no damage
   (a shot counts as a miss only after it could have arrived). Moments within 1 s of each other
   share a clip, up to 240 ticks (8 s of game, 4 minutes of video); every clip is cut unless
-  `--max n`, and an earlier cut moves to `clips-<time>/`. One frame per tick, with a band drawn
+  `--max n`, and an earlier cut moves to `clips/earlier/<time>/` with a `why.txt` (`--why "..."`). One frame per tick, with a band drawn
   from the log, plus the log slice, a digest (HP losses with their likely cause, our moves, what
   is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
-  `clips/review.html` plays every clip with its moments, HP drops and answers marked
-  (`scripts/review-page.mjs runs/<id>` rebuilds it). After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
+  No HTML page is made per run (the user, 2026-10-18). After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip, with Gemini 4 Argon at low effort (`--model`
   to change). On the same 5 clips, 4 at once, Argon Low took 46-83 s a clip (95 s in all) and
