@@ -19,7 +19,8 @@
  * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-v2.0, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
  * `DREX_PROVIDER=liquid` sends the same requests to Liquid AI's d1 models
- * instead (see PROVIDERS), with `LIQUID_API_KEY`.
+ * instead (see PROVIDERS), with `LIQUID_API_KEY`. d1 also takes `images`, a
+ * list of data URIs (Liquid's d1-ultra post); Drex has no such field.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -300,7 +301,7 @@ export function createClient({
      * error type, or a network failure), so the run log can tell a slow
      * answer from a rate limit.
      */
-    async ask({ state, questions, deadlineMs: ms = deadlineMs, signal, onMiss } = {}) {
+    async ask({ state, questions, images, deadlineMs: ms = deadlineMs, signal, onMiss } = {}) {
       validateQuestions(questions);
       if (!budget.take()) {
         usage.budgetWaits++;
@@ -308,7 +309,7 @@ export function createClient({
         return null;
       }
       try {
-        return await post({ model, state, questions }, ms, signal);
+        return await post({ model, state, questions, ...(images?.length ? { images } : {}) }, ms, signal);
       } catch (err) {
         if (err instanceof DeadlineExceeded) { usage.misses++; onMiss?.({ kind: 'deadline', deadlineMs: ms }); return null; }
         if (err instanceof APIError && err.retryable) { usage.errors++; onMiss?.(describeMiss(err)); return null; }
@@ -325,12 +326,12 @@ export function createClient({
      * schema. Nothing is waiting on the answer, so this is where retries and
      * `Retry-After` belong.
      */
-    async replay({ state, questions, maxRetries = 3, deadlineMs: ms = 30000 } = {}) {
+    async replay({ state, questions, images, maxRetries = 3, deadlineMs: ms = 30000 } = {}) {
       validateQuestions(questions);
       for (let attempt = 0; ; attempt++) {
         await spend();
         try {
-          return await post({ model, state, questions }, ms);
+          return await post({ model, state, questions, ...(images?.length ? { images } : {}) }, ms);
         } catch (err) {
           const retryable = err instanceof DeadlineExceeded || (err instanceof APIError && err.retryable);
           if (!retryable || attempt >= maxRetries) throw err;
