@@ -211,7 +211,7 @@ function dryOf(t, profile) {
   const cheapest = Math.min(...specials.map((m) => m.mp));
   const mp = t.mp ?? 0;
   if (mp >= cheapest) return null;
-  return { mp, cheapest, seconds: Math.ceil((cheapest - mp) / mpRegenPerSecond(t.hp ?? 500)) };
+  return { mp, cheapest, ticks: Math.ceil(((cheapest - mp) * 30) / mpRegenPerSecond(t.hp ?? 500)) };
 }
 
 /**
@@ -224,7 +224,7 @@ function situationNotes(options, arena, profile) {
   const dry = enemyDry(near);
   return [
     [dry,
-      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.seconds} s it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`],
+      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`],
     [near && near.gap < 100 && profileFor(near.name)?.basicAttack?.kind === 'ranged',
       'This enemy fights from range: when you come within about 100, its computer runs away about half the time, so chasing it rarely lands unless its back is to the edge of the stage.'],
     [near && !inSight(near, profile),

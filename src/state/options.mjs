@@ -179,9 +179,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const timing = (move, verb) => {
     const at = arrival(move);
     if (at == null) return '';
-    const sec = (ticks) => (ticks / 30).toFixed(1);
-    return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks (about ${sec(windowLeft)} s). ` : '')
-      + `${verb} in and hitting takes ${at} ticks (about ${sec(at)} s), your answer included.`;
+    return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
+      + `${verb} in and hitting takes ${at} ticks, your answer included.`;
   };
   if (runWindow && inTime(walkIn)) {
     options.rush_attack = [enemyDoing === 'drinking'
@@ -491,7 +490,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       && !(targetDown && !threatened && !weaponInbound)) {
     options.roll_away = [
       'Roll away from the enemy: a short run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
-      'It takes about a third of a second to start, so it is for an enemy that is close or pressing you, not for a weapon about to land.',
+      // ROLL_START_TICKS in actions.mjs, which imports this file.
+      'It takes 9 ticks to start, so it is for an enemy that is close or pressing you, not for a weapon about to land.',
       // Inside 90, 20% of 387 rolls since 09-24 were hit before the tumble
       // began (9% at 91-160), about 8 hp a try. Still the cheaper way out:
       // over the next 1.5 s a roll lost 16.5 hp there, a block 27, a wait 24.
@@ -524,7 +524,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
     options.jump_back = [
       `Jump back out of the enemy's reach: you land about ${carry ?? 190} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
-      'A punch or kick that starts after you leave the ground, about a fifth of a second from now, misses.',
+      'A punch or kick that starts after you leave the ground, about 6 ticks from now, misses.',
       'It starts sooner than a roll and is the quickest way out of punching range.',
     ].join(' ');
   } else if (hasTarget) {
@@ -587,6 +587,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const total = move.totalDamage ?? move.damage;
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
+    fireText(move),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
     // A move that weakens has its numbers in the bands above.
@@ -603,6 +604,19 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       : '',
     new Set(peers.map(guardText)).size > 1 ? guardText(move) : '',
   ].filter(Boolean);
+}
+
+/**
+ * How soon it hits, and for a shot how fast it flies, so the distance in the
+ * state gives the wait. In the texts from 09-25 to 09-30 and dropped then while
+ * reply time was tested; restored in ticks for the user's "i'd want it"
+ * (2026-10-18).
+ */
+function fireText(move) {
+  if (move.kind === 'utility') return '';
+  return move.kind === 'ranged' && move.speed
+    ? `It leaves ${fireTicks(move)} ticks after the keys and flies ${move.speed} a tick.`
+    : `It hits ${fireTicks(move)} ticks after the keys.`;
 }
 
 /** What its ball does to an enemy ball it meets (`clashOf` in profile.mjs). */
@@ -644,7 +658,7 @@ function reachText(move, distance) {
 
 /** "until your MP runs out", with the rate, for a move held on a loop (`heldLoop` in profile.mjs). */
 const heldText = (move) => (move.held
-  ? `it keeps going until your MP runs out (about ${move.held.mpPerSecond} MP a second after the first cost)` : '');
+  ? `it keeps going until your MP runs out (about ${move.held.mpPerSecond} MP every 30 ticks after the first cost)` : '');
 
 /**
  * A ranged special that is not a shot flying at the enemy, by its `form`
@@ -713,14 +727,13 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
  */
 function painText(move, arrive, pain, profile) {
   if (arrive == null || !pain) return '';
-  const sec = (ticks) => (ticks / 30).toFixed(1);
   const superPunch = move.input === 'a' && move.name !== 'super_punch'
     && profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
   const hit = superPunch || move;
   const lands = arrive > pain.left ? 'It recovers before this lands.'
-    : `This lands in about ${sec(arrive)} s, before it recovers, `
+    : `This lands in ${Math.round(arrive)} ticks, before it recovers, `
       + `${hit.fall > pain.gone + arrive ? 'and knocks it down' : 'but does not knock it down'}.`;
-  return `The enemy is in the dance of pain for about ${sec(pain.left)} s more: it cannot act or block. ${lands}`
+  return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damageTier}).` : '');
 }
 /**
@@ -750,13 +763,14 @@ const GUARD_AFTER_HIT = 45;
 function guardText(move) {
   const b = move.bdefend ?? 0;
   if (move.breaksGuard || b <= 0) return '';
-  if (b > GUARD_BREAK) return 'A blocked one breaks the guard.';
+  // "breaks the guard" read oddly (the user, 2026-10-18).
+  if (b > GUARD_BREAK) return 'If the enemy blocks it, the block breaks and the enemy staggers.';
   const ticks = (move.volley?.shots ?? []).map((s) => s.tick);
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]).filter((g) => g > 0);
   if (gaps.length && GUARD_AFTER_HIT - Math.max(...gaps) + b > GUARD_BREAK) {
-    return 'A blocked shot wears the guard only a little; once a shot lands, the next blocked one breaks it.';
+    return 'If the enemy blocks it, the block holds; once a shot lands, the next blocked one breaks the block.';
   }
-  return 'A blocked one wears the guard only a little.';
+  return 'If the enemy blocks it, the block holds.';
 }
 
 /**
@@ -785,14 +799,13 @@ function volleyText(move) {
   if (!v) return '';
   const hits = [...new Set(v.shots.map((s) => s.damage))].sort((a, b) => a - b);
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
-  const sec = (ticks) => (ticks / 30).toFixed(1);
   if (v.loopShots) {
-    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes about ${sec(v.loopTicks)} s.`;
+    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`;
   }
   const first = v.shots.filter((s) => s.mp === move.mp).length;
   const span = v.shots.at(-1).tick - v.shots[0].tick;
   const total = v.shots.reduce((s, x) => s + x.damage, 0);
-  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over about ${sec(span)} s, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).`;
+  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).`;
 }
 
 /**
@@ -841,10 +854,10 @@ export function mpCost(move, { mp, hp, profile }) {
       ? ` This one takes you from ${mp} MP to ${left}, under the ${cheapest} your cheapest special needs.` : ''}`;
   }
   const priciest = specials.length ? Math.max(...specials.map((m) => m.mp)) : 0;
-  const regen = mpRegenPerSecond(hp ?? 500);
+  const wait = (need) => Math.ceil((need * 30) / mpRegenPerSecond(hp ?? 500));
   const again = left >= move.mp ? 'enough to use it again'
-    : left >= cheapest ? `enough for a cheaper special but not this one again for about ${Math.ceil((move.mp - left) / regen)} s`
-    : `too little for any special for about ${Math.ceil((Math.min(cheapest, move.mp) - Math.max(0, left)) / regen)} s`;
+    : left >= cheapest ? `enough for a cheaper special but not this one again for about ${wait(move.mp - left)} ticks`
+    : `too little for any special for about ${wait(Math.min(cheapest, move.mp) - Math.max(0, left))} ticks`;
   return [
     `Costs ${move.mp} of your ${mp} MP${hpPart}`,
     times > 1 ? `(you can afford it ${times} times)` : '',
@@ -867,7 +880,7 @@ const UTILITY_TEXT = {
     ? 'Turn into the last fighter you caught and fight with its moves for a while. It does nothing until you have caught one.'
     : 'Transform into another fighter for a while.'),
   // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
-  invisible: (move) => `Turn invisible for about ${Math.round((move.hiddenTicks ?? 0) / 30)} s.`,
+  invisible: (move) => `Turn invisible for ${move.hiddenTicks ?? 0} ticks.`,
   // px.js: each flute hit (itr kind 10, or 11 on one already lifted) throws
   // the fighter up into a fall and sets 20 to lose when it lands from one.
   // Its boxes stand round the caster (`lift` in profile.mjs): the widest
@@ -932,7 +945,7 @@ function describeMelee(move) {
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
     const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for about ${move.shield.seconds} s: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, and an enemy energy ball that flies into it is stopped`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, and an enemy energy ball that flies into it is stopped`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}`

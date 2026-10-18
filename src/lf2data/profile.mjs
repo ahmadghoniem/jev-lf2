@@ -1014,7 +1014,7 @@ export function buildObjectIndex(parsedById) {
         const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);
         if (!box) return null;
         const placed = placedOf(frames, action, false, id);
-        return { damage: box.injury, knocksDown: (box.fall ?? 0) > 60, seconds: Math.round((placed?.ticks ?? 0) / 3) / 10 };
+        return { damage: box.injury, knocksDown: (box.fall ?? 0) > 60, ticks: placed?.ticks ?? 0 };
       },
       element: elementOf(hits),
     });
