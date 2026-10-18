@@ -100,15 +100,41 @@ writeFileSync(join(out, 'context.md'), gameContext({ repo: REPO, us, foe: foeNam
 // --- the band and the log slice
 const pad = (s, n) => String(s).padEnd(n);
 const keyText = (keys) => (keys ?? []).map((k) => keyNames[k] ?? k).join('+') || '-';
-// The move a frame belongs to, from the fighter's move list: a move is the block of frames from
-// its entry frame on. Frames 20-29 are the swings of a held weapon, the same for every fighter.
+// The move a frame belongs to, from the fighter's move list: a move is the frames reached from its
+// entry frame through each frame's next frame. A block of 20 frames from the entry took Henry's
+// roll (frames 100-107) for his dash attack and his crouch (frame 24) for a weapon swing (agy,
+// 2026-10-18). Weapon swings start at the frames 20-29 named normal_weapon_atck.
 const profiles = JSON.parse(readFileSync(join(REPO, 'build', '_profiles.json'), 'utf8'));
+const keyOf = (name) => name?.[0].toLowerCase() + name?.slice(1);
+const frameData = new Map();
+const framesOf = (name) => {
+  if (!frameData.has(name)) {
+    let f = {};
+    try { f = JSON.parse(readFileSync(join(REPO, 'build', `${keyOf(name)}.json`), 'utf8')).frames ?? {}; } catch {}
+    frameData.set(name, f);
+  }
+  return frameData.get(name);
+};
+const chains = new Map();
+function chain(name, entry) {
+  const id = `${name}:${entry}`;
+  if (!chains.has(id)) {
+    const f = framesOf(name); const seen = new Set();
+    for (let k = entry; f[k] && !seen.has(k); k = Math.abs(f[k].next ?? 0)) seen.add(k);
+    chains.set(id, seen);
+  }
+  return chains.get(id);
+}
 function moveEntry(name, frame) {
-  if (frame >= 20 && frame <= 29) return { name: 'weapon swing' };
+  const f = framesOf(name);
+  if (Object.entries(f).some(([k, x]) => k >= 20 && k <= 29 && /weapon_atck/.test(x.name ?? '') && chain(name, Number(k)).has(frame))) {
+    return { name: 'weapon swing' };
+  }
   if (frame < 60) return null;
-  const moves = profiles[name?.[0].toLowerCase() + name?.slice(1)]?.moves ?? [];
-  return moves.filter((x) => x.name && x.entry <= frame && frame < x.entry + 20)
-    .sort((a, b) => b.entry - a.entry)[0] ?? null;
+  const moves = profiles[keyOf(name)]?.moves ?? [];
+  // The latest entry at or before the frame first: Henry's punch from frame 65 runs 65, 61, 62.
+  return moves.filter((x) => x.name && chain(name, x.entry).has(frame))
+    .sort((a, b) => (b.entry <= frame) - (a.entry <= frame) || b.entry - a.entry)[0] ?? null;
 }
 // Whether a frame starts a move: the first frame of a move, or a plain attack's second swing
 // (frame 65, the same for every fighter) straight after its first. Frames inside a move can run
@@ -300,7 +326,11 @@ const oddTicks = { block: [], turned: [] };
 for (let i = 1; i < ticks.length; i++) {
   const t = ticks[i];
   const d = dangers(t);
-  if (t.me.doing === 'blocking' && d.length && d.every((e) => !faces(t, e.dx))) {
+  // Only a block we chose counts: defend held, or the block starting this tick. A fighter that
+  // blocked a hit stays in the block with no keys and cannot turn (Henry while Rudolf jumped over
+  // him, 2026-10-18). A foe within 20 px in x is on top of us, so which way we face says nothing.
+  const chose = (t.keys ?? []).some((k) => keyNames[k] === 'defend') || ticks[i - 1].me.doing !== 'blocking';
+  if (t.me.doing === 'blocking' && chose && d.length && d.every((e) => !faces(t, e.dx) && Math.abs(e.dx) >= 20)) {
     oddTicks.block.push({ tick: t.tick, what: `blocking facing ${t.me.facing} with ${d.map((e) => `${e.name} at dx ${e.dx}`).join(', ')} behind it` });
   }
   const m = moveEntry(us, t.me.frame);
