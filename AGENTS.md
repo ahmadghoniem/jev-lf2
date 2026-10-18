@@ -29,10 +29,11 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
   After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
-  `~/.gemini/config/agents/`) to watch each clip, at low effort (`--model` to change; low took
-  17-45 s a clip against about 2 min at medium, 2026-10-18). `--parallel N` asks N clips at once
-  after all are cut (default 4): 4 at once at low effort took 18-52 s a clip, 52 s for 5 clips
-  (2026-10-18). At medium, run at most 2 agy clips at once: 6 at once took
+  `~/.gemini/config/agents/`) to watch each clip, with Gemini 4 Argon at low effort (`--model`
+  to change). On the same 5 clips, 4 at once, Argon Low took 46-83 s a clip (95 s in all) and
+  Flash Low 18-52 s (52 s), but Flash Low replied with working notes instead of a report in 2 of
+  9 clips and Argon Low in 0 of 5 (2026-10-18). Flash at medium took about 2 min a clip.
+  `--parallel N` asks N clips at once after all are cut (default 4). At medium, run at most 2 agy clips at once: 6 at once took
   8-10 minutes each and hit the 600 s limit. agy's usage does not matter; grok's does (the
   user's subscription). `--grok` makes one grok-4.7 call per clip at low effort with no tools:
   the brief `src/capture/grok-review.md` (digest and option-rule glossary) and the crops go in

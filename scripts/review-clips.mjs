@@ -55,8 +55,9 @@ if (!existsSync(resolve(dir, manifest.video.file))) {
 const MAX = Number(arg('max', 6));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
-// Low effort (the user, 2026-10-18: speed over the medium default).
-const MODEL = arg('model', 'gemini-3.8-flash-low');
+// Gemini 4 Argon at low effort (the user, 2026-10-18): on the same 5 clips it gave fuller causes
+// than Flash Low and no reply made of working notes (Flash Low: 2 of 9), at 46-83 s a clip.
+const MODEL = arg('model', 'gemini-4-argon-low');
 // How many reviews run at once once every clip is cut (agy at 6 at once hit the 600 s limit).
 const PARALLEL = Number(arg('parallel', 4));
 const ONLY = arg('only', null);
