@@ -494,10 +494,9 @@ export function afterHitMove(arena, profile) {
 }
 
 /**
- * The leap the follow-up question "if the enemy jumps near you" offers: a
- * melee special that leaps with a wind-up of LONG_LEAP_TICKS or more (Deep's
- * D^J, Davis's jumphit), when the bar pays for it. Null otherwise, and the
- * question is not asked.
+ * The leap the bot meets an enemy's jump with: a melee special that leaps
+ * with a wind-up of LONG_LEAP_TICKS or more (Deep's D^J, Davis's jumphit),
+ * when the bar pays for it. Null otherwise.
  */
 export function jumpLeapMove(profile, mp) {
   return profile?.moves?.find((m) => m.category === 'special' && m.kind === 'melee' && m.leaps
@@ -537,30 +536,37 @@ export function createJumpClock() {
  */
 const LEAP_LEAD = 2;
 const LEAP_WINDOW = 5;
-/** Out of reach by this much less: the miss above was 200 away, reach 204. */
-const LEAP_REACH_MARGIN = 10;
-/**
- * And no nearer than the hits were seen from (106-199 away): the leap
- * travels 153, so from closer it may carry past the enemy.
- */
-const LEAP_MIN_GAP = 100;
 /** Depth the leap may step first: 15 off was stepped in two ticks and hit. */
 const LEAP_MAX_Z = 20;
 const LEAP_FROM = new Set(['neutral', 'walking']);
 /**
- * The leap the model chose ahead ("if the enemy jumps near you"), when the
- * nearest enemy's plain jump is at the tick to start it, in reach and depth,
- * and the fighter can key it (Defend while running is a roll). Null otherwise.
+ * The gaps a leap lands from: where its first hit's box stands the tick it
+ * comes out (`firstBox` in profile.mjs), widened by half the enemy's body
+ * each way. Deep's reads 56-149 and Davis's 95-179. Of the leaps started at
+ * an enemy in the air since 2026-10-04, Deep's hit 12 of 15 inside his and 2
+ * of 9 outside (the 5 from 162-170 all missed); Davis's 10 of 12 inside and
+ * about half below (scratch/leap-gaps.mjs). The old range, 100 to the reach
+ * less 10, let Deep leap from up to 194 and hit 12 of 20.
+ */
+const leapGaps = (move) => (move.firstBox
+  ? [move.firstBox.back - BODY_HALF, move.firstBox.front + BODY_HALF] : null);
+/**
+ * The leap at the nearest enemy's plain jump, when the jump is at the tick to
+ * start it, the enemy is in the leap's gaps and depth, and the fighter can key
+ * it (Defend while running is a roll). Null otherwise. It needs no answer:
+ * asked whether to leap or let the enemy land, Drex said leap in 3,290 of
+ * 3,291 answers from 2026-10-12 (the user, 2026-10-18).
  */
 export function jumpLeap(arena, move, airTicks) {
   const t = arena.threats[0];
-  if (!t || !move || !LEAP_FROM.has(doing(arena.me))) return null;
+  const gaps = move && leapGaps(move);
+  if (!t || !gaps || !LEAP_FROM.has(doing(arena.me))) return null;
   const at = airTicks(t.slot);
   const from = JUMP_AIR_TICKS + LEAP_LEAD - move.startupTicks;
   if (at == null || at < from || at >= from + LEAP_WINDOW) return null;
-  if (t.gap > move.reach - LEAP_REACH_MARGIN || t.gap < LEAP_MIN_GAP || t.zGap > LEAP_MAX_Z) return null;
+  if (t.gap < gaps[0] || t.gap > gaps[1] || t.zGap > LEAP_MAX_Z) return null;
   return { action: `special_${label(move)}`,
-           reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing (answered ahead)` };
+           reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing` };
 }
 
 /** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */

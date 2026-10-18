@@ -235,7 +235,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let deferred = null;     // a different answer waiting for a committed special
   let answered = null;     // Jev's latest answer, kept even once applied
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
-  let ifJumps = null;      // the latest jump answer (leap or let_it_land), until stale
   let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
   let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
@@ -393,7 +392,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       pending = null;
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
-      if (result?.answers?.if_jumps?.choice) ifJumps = { choice: result.answers.if_jumps.choice, askedAtMs };
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
@@ -495,11 +493,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       held = null;
     }
 
-    // --- the leap the model chose ahead for an enemy's jump, keyed on time.
-    // It is the model's answer, so it goes in as one; it waits for a reflex
-    // and for a special already being keyed.
-    const ifJumpsNow = ifJumps && Date.now() - ifJumps.askedAtMs <= staleMs ? ifJumps.choice : null;
-    const leap = ifJumpsNow === 'leap' && !reflex
+    // --- the leap at an enemy's jump, keyed on time (`jumpLeap`). It goes in
+    // as the model's answer would; it waits for a reflex and for a special
+    // already being keyed.
+    const leap = !reflex
       && !(source === policy.name && (planned?.busy?.() || planned?.committed?.()))
       ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
     if (leap && !(action === leap.action && source === policy.name)) {
@@ -679,7 +676,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action, source,
       ...(held && { held: held.action }),
       ...(afterHitNow && { afterHit: afterHitNow }),
-      ...(ifJumpsNow && { ifJumps: ifJumpsNow }),
       ...(leap && { jumpLeap: leap.reason }),
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
       ...(strike && { blockStrike: strike.reason }),
