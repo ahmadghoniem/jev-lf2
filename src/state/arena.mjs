@@ -11,7 +11,6 @@
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
-import { bucketRange } from '../lf2data/profile.mjs';
 import { plainName } from './options.mjs';
 import { BOT } from './bot.mjs';
 
@@ -636,6 +635,12 @@ function chainsOn(frames, frameId) {
  * a camera; the user, 2026-10-17.
  */
 const depthOf = (e) => (e.aligned ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
+/**
+ * Distance and depth gap as numbers beside the words: "one_step" and "below
+ * you" could not give 200 and 21, which the reach and line texts are in (the
+ * user, 2026-10-18).
+ */
+const lineGap = (e) => Math.round(Math.abs(e.dz ?? 0));
 
 /**
  * HP in numbers. The tiers it replaced (healthy above 70%, hurt, low, critical
@@ -680,9 +685,10 @@ export function semanticState({ arena, profile }) {
     // with 2 or more of them (the user, 2026-10-18).
     threats: threats.slice(0, 3).map((t) => ({
       ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
-      distance: bucketRange(t.gap),
+      distance: Math.round(t.gap),
       side: t.infront ? 'front' : 'behind',
       line: depthOf(t),
+      line_gap: lineGap(t),
       doing: told(t.doing),
       vulnerable: t.vulnerable,
       hp: health(t),
@@ -695,16 +701,18 @@ export function semanticState({ arena, profile }) {
     items: items.filter((i) => !i.inFlight && i.type !== DRINK_TYPE && !spawnedByFighters().has(i.id))
       .slice(0, 3).map((i) => ({
       what: plainName(i.name),
-      distance: bucketRange(i.range),
+      distance: Math.round(i.range),
       line: depthOf(i),
+      line_gap: lineGap(i),
       contested: i.contested,
     })),
     // The things already travelling at us, which no amount of walking toward
     // them will answer.
     danger: flying.slice(0, 2).map((i) => ({
       what: plainName(i.name),
-      distance: bucketRange(i.range),
+      distance: Math.round(i.range),
       line: depthOf(i),
+      line_gap: lineGap(i),
     })),
     phase: {
       enemies_left: threats.length,
