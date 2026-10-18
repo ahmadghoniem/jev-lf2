@@ -7,9 +7,13 @@
  *   node scripts/review-clips.mjs runs/<id> --grok          # and grok's review of each (digest and crops)
  *   node scripts/review-clips.mjs runs/<id> --grok --only 2 # clip 2 only
  *
- * Moments, in this order until `--max` (6): the user's notes, the end of the game, the biggest
- * HP losses (60+ within 2 s), and runs of 3+ plain punches that hit nothing within 3 s. Each clip
- * is `--before` (75) ticks before the moment to `--after` (45) after.
+ * Moments: the user's notes, odd behaviour (blocking with every danger behind our back, an attack
+ * started with our back to the foe), the end when we did not win, HP losses (60+ within 2 s),
+ * and runs of 3+ attacks of ours that did no damage. A moment shows `--before` (75) ticks before
+ * it to `--after` (45) after; a run of misses shows from 30 ticks before the first to the last
+ * one's latest landing. Moments that overlap or lie within 30 ticks (1 s) share one clip, up to
+ * 240 ticks (8 s of game, a 4-minute video). Every clip is cut unless `--max n` is given; then
+ * clips with notes and odd behaviour go first.
  *
  * Files go to `runs/<id>/clips/`:
  * - `clip-<n>.mp4`: one frame per tick, each shown for 1 s, with a band above the picture drawn
@@ -24,7 +28,7 @@
  * - `clip-<n>-t<tick>.jpg`: the game picture, no band, cropped around the fighters, at up to
  *   8 ticks the digest names.
  * - `clip-<n>.agy.md` with `--agy` (agent `src/capture/agy-video.md`, copied to agy's agents
- *   folder when it differs); `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
+ *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent; `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
  *   (brief `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
  *
  * Once every clip is cut (no `--only`), `game.mkv` is deleted, as the clips and crops hold all a
@@ -32,7 +36,7 @@
  * or for cutting other moments later.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -43,7 +47,7 @@ import { gameContext, glossary } from '../src/capture/game-context.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'manifest.json'))) {
-  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n] [--max 6] [--before 75] [--after 45] [--model id]');
+  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n] [--max n] [--before 75] [--after 45] [--model id]');
   process.exit(1);
 }
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -52,7 +56,7 @@ if (!existsSync(resolve(dir, manifest.video.file))) {
   console.error(`${dir}/${manifest.video.file} was deleted after its clips were cut (keep it with --keep-video)`);
   process.exit(1);
 }
-const MAX = Number(arg('max', 6));
+const MAX = Number(arg('max', Infinity));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
 // Gemini 4 Argon at low effort (the user, 2026-10-18): on the same 5 clips it gave fuller causes
@@ -79,57 +83,12 @@ const foeOf = (t) => t.threats?.[0];
 const sec = (tick) => (tick / 30).toFixed(1);
 const at = (tick) => `tick ${tick} (${sec(tick)} s)`;
 
-// --- moments
-const moments = [];
-for (const n of notes) moments.push({ tick: n.tick, kind: 'note', text: n.text });
-const last = ticks.at(-1);
-moments.push({ tick: last.tick, kind: 'end',
-  text: `${manifest.loop?.outcome ?? 'unknown'}; the log has our fighter until tick ${last.tick}` });
-
-const losses = [];
-for (let i = 0; i < ticks.length; i++) {
-  const a = ticks[i];
-  const b = ticks.find((t) => t.tick >= a.tick + 60) ?? last;
-  const lost = a.me.hp - b.me.hp;
-  if (lost >= 60 && (i === 0 || ticks[i - 1].me.hp === a.me.hp)) losses.push({ tick: a.tick, lost });
-}
-losses.sort((x, y) => y.lost - x.lost);
-for (const l of losses) moments.push({ tick: l.tick + 15, kind: 'hp_loss', text: `lost ${l.lost} HP in 60 ticks from tick ${l.tick}` });
-
-// A plain punch starts on frame 60 or 65 (the same for every fighter); it hit if the foe's HP
-// dropped within 12 ticks.
-const punches = [];
-for (let i = 1; i < ticks.length; i++) {
-  const t = ticks[i];
-  if ((t.me.frame === 60 || t.me.frame === 65) && ticks[i - 1].me.frame !== t.me.frame) {
-    const foe = foeOf(t);
-    const later = ticks.find((u) => u.tick >= t.tick + 12);
-    const after = later && foe ? later.threats?.find((x) => x.slot === foe.slot) : null;
-    punches.push({ tick: t.tick, hit: !!(foe && after && after.hp < foe.hp), dx: foe?.dx, dz: foe?.dz });
-  }
-}
-const missed = punches.filter((p) => !p.hit);
-for (let i = 0; i + 2 < missed.length; i++) {
-  if (missed[i + 2].tick - missed[i].tick <= 90) {
-    const run = missed.slice(i, i + 3);
-    moments.push({ tick: run[0].tick + 20, kind: 'misses',
-      text: `plain punches that hit nothing at ticks ${run.map((p) => `${p.tick} (dx ${p.dx}, dz ${p.dz})`).join(', ')}` });
-    i += 2;
-  }
-}
-
-// One clip per stretch of game: a moment whose window overlaps an earlier clip's is dropped.
-const clips = [];
-for (const m of moments) {
-  if (clips.length >= MAX) break;
-  const lo = Math.max(ticks[0].tick, m.tick - BEFORE);
-  const hi = Math.min(all.at(-1).tick, m.tick + AFTER);
-  if (clips.some((c) => lo <= c.hi && hi >= c.lo)) continue;
-  if (videoSec(byTick.get(lo) ?? ticks.find((t) => t.tick >= lo)) < 0) continue;
-  clips.push({ ...m, lo, hi, n: clips.length + 1 });
-}
-
 const out = join(dir, 'clips');
+// A full cut starts from an empty folder, so no clip or answer of an earlier cut is left among
+// the new ones; the earlier cut moves to `clips-<time>/`.
+if (!ONLY && existsSync(out) && readdirSync(out).length) {
+  renameSync(out, `${out}-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}`);
+}
 mkdirSync(out, { recursive: true });
 // The game's rules, the harness's layers and both fighters' moves, sent to agy with each clip.
 const foeName = ticks.map(foeOf).find(Boolean)?.name;
@@ -148,11 +107,24 @@ function moveEntry(name, frame) {
   return moves.filter((x) => x.name && x.entry <= frame && frame < x.entry + 20)
     .sort((a, b) => b.entry - a.entry)[0] ?? null;
 }
+// Whether a frame starts a move: the first frame of a move, or a plain attack's second swing
+// (frame 65, the same for every fighter) straight after its first. Frames inside a move can run
+// backwards (Henry's arrow goes 65, 61, 62), so a lower frame is not a new move.
+function startsMove(name, prev, frame) {
+  const m = moveEntry(name, frame);
+  if (!m) return false;
+  if (moveEntry(name, prev)?.name !== m.name) return true;
+  return prev !== frame && (frame === m.entry || (m.entry === 60 && frame === 65));
+}
 // Reach only for the plain moves: a special's reach includes the distance it travels.
 const plainReach = (m) => (m?.category === 'basic' && m.kind === 'melee' && m.reach ? m.reach : null);
+// A plain attack that is a shot says so ("punch, a shot, range 450"): agy took Henry's for a
+// punch (the user, 2026-10-18).
 function moveOf(name, frame) {
   const m = moveEntry(name, frame);
-  return m && (plainReach(m) ? `${m.name}, reach ${m.reach}` : m.name);
+  if (!m) return null;
+  if (plainReach(m)) return `${m.name}, reach ${m.reach}`;
+  return m.category === 'basic' && m.kind === 'ranged' ? `${m.name}, a shot${m.range ? `, range ${m.range}` : ''}` : m.name;
 }
 const pose = (f, name) => `${f.frame} ${f.doing}${moveOf(name, f.frame) ? ` (${moveOf(name, f.frame)})` : ''}`
   + (f.holding ? ` holding ${f.holding}` : '');
@@ -251,6 +223,122 @@ const ranges = (list) => {
   return parts.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(', ');
 };
 
+// --- moments
+// Each moment carries the stretch of game its clip must show (lo-hi).
+const FIRST = ticks.find((t) => videoSec(t) >= 0)?.tick ?? ticks[0].tick;
+const span = (m, lo = m.tick - BEFORE, hi = m.tick + AFTER) => ({ ...m, lo: Math.max(FIRST, lo), hi: Math.min(all.at(-1).tick, hi) });
+const moments = [];
+for (const n of notes) moments.push(span({ tick: n.tick, kind: 'note', text: n.text }));
+// The end only when we did not win: our KO has a cause to find, the foe's does not (the user,
+// 2026-10-18).
+const last = ticks.at(-1);
+if (manifest.loop?.outcome !== 'won') {
+  moments.push(span({ tick: last.tick, kind: 'end', text: `${manifest.loop?.outcome ?? 'unknown'}; the log has our fighter until ${at(last.tick)}` }));
+}
+
+// HP losses of 60+ within 60 ticks (2 s), from a tick our HP was steady; a loss starting inside
+// an earlier one's 60 ticks is part of it.
+const losses = [];
+for (let i = 0; i < ticks.length; i++) {
+  const a = ticks[i];
+  if (losses.length && a.tick <= losses.at(-1).to) continue;
+  const b = ticks.find((t) => t.tick >= a.tick + 60) ?? last;
+  const lost = a.me.hp - b.me.hp;
+  if (lost >= 60 && (i === 0 || ticks[i - 1].me.hp === a.me.hp)) losses.push({ from: a.tick, to: b.tick, hp: a.me.hp, lost });
+}
+for (const l of losses) {
+  moments.push(span({ ...l, tick: l.from + 15, kind: 'hp_loss', text: `HP ${l.hp} -> ${l.hp - l.lost} from ${at(l.from)} to ${at(l.to)}` }));
+}
+
+// Our attacks, each from its first frame. One did damage if the foe's HP dropped before it could
+// have landed: within 15 ticks (0.5 s) for a melee move; for a shot, its start-up plus the flight
+// to the foe at the shot's speed (no further than its range) plus 10 ticks. A 12-tick test called
+// Henry's arrows at 378 px misses before they arrived (2026-10-18).
+const shotOf = (m) => (m?.kind === 'ranged' && m.speed ? m : null);
+const landBy = (m, dx) => (shotOf(m)
+  ? (m.startupTicks ?? 0) + Math.ceil(Math.min(Math.abs(dx ?? 0), m.range ?? Infinity) / m.speed) + 10 : 15);
+const attacks = [];
+for (let i = 1; i < ticks.length; i++) {
+  const t = ticks[i];
+  const m = moveEntry(us, t.me.frame);
+  if (!startsMove(us, ticks[i - 1].me.frame, t.me.frame)) continue;
+  const foe = foeOf(t);
+  const by = landBy(m, foe?.dx);
+  const hit = !!foe && ticks.some((u) => u.tick > t.tick && u.tick <= t.tick + by
+    && (u.threats?.find((x) => x.slot === foe.slot)?.hp ?? Infinity) < foe.hp);
+  attacks.push({ tick: t.tick, name: m.name, shot: !!shotOf(m), range: m.range, by, hit, dx: foe?.dx, dz: foe?.dz });
+}
+// Runs of 3+ that did no damage, each within 60 ticks (2 s) of the one before and 150 (5 s) of
+// the first.
+const missed = attacks.filter((a) => !a.hit);
+for (let i = 0; i < missed.length;) {
+  let j = i;
+  while (j + 1 < missed.length && missed[j + 1].tick - missed[j].tick <= 60 && missed[j + 1].tick - missed[i].tick <= 150) j++;
+  const run = missed.slice(i, j + 1);
+  const end = run.at(-1);
+  if (run.length >= 3) {
+    moments.push(span({ tick: run[0].tick, kind: 'misses', run,
+      text: `no damage from ${run.map((a) => `${a.name} at ${at(a.tick)} (dx ${a.dx}, dz ${a.dz})`).join(', ')}` },
+    run[0].tick - 30, end.tick + end.by + 15));
+  }
+  i = j + 1;
+}
+
+// Odd behaviour in the log (the user, 2026-10-18: Drex once blocked toward a ball that had
+// already gone past instead of the one coming at it): blocking for 3+ ticks with everything
+// that could hit us behind our back (hostile shots within 200 px, foes in a move within 150,
+// both within 20 in depth), and starting an attack with our back to a foe more than 40 px away.
+const faces = (t, dx) => (t.me.facing === 'right') === (dx > 0);
+const dangers = (t) => [
+  ...flying(t).filter((e) => e.hostile && Math.abs(e.dx) <= 200 && Math.abs(e.dz) <= 20),
+  ...(t.threats ?? []).filter((f) => (moveEntry(f.name, f.frame) || /attack/.test(f.doing))
+    && Math.abs(f.dx) <= 150 && Math.abs(f.dz) <= 20)].filter((e) => e.dx);
+const oddTicks = { block: [], turned: [] };
+for (let i = 1; i < ticks.length; i++) {
+  const t = ticks[i];
+  const d = dangers(t);
+  if (t.me.doing === 'blocking' && d.length && d.every((e) => !faces(t, e.dx))) {
+    oddTicks.block.push({ tick: t.tick, what: `blocking facing ${t.me.facing} with ${d.map((e) => `${e.name} at dx ${e.dx}`).join(', ')} behind it` });
+  }
+  const m = moveEntry(us, t.me.frame);
+  const foe = foeOf(t);
+  if (startsMove(us, ticks[i - 1].me.frame, t.me.frame) && foe && Math.abs(foe.dx) > 40 && !faces(t, foe.dx)) {
+    oddTicks.turned.push({ tick: t.tick, what: `starting ${m.name} facing ${t.me.facing} with ${foe.name} at dx ${foe.dx} dz ${foe.dz}` });
+  }
+}
+for (const [kind, list] of Object.entries(oddTicks)) {
+  for (let i = 0; i < list.length;) {
+    let j = i;
+    while (j + 1 < list.length && list[j + 1].tick - list[j].tick <= 10) j++;
+    const a = list[i]; const b = list[j];
+    if (kind === 'turned' || b.tick - a.tick >= 2) {
+      moments.push(span({ tick: a.tick, kind: 'odd', what: a.what, to: b.tick,
+        text: `${us} ${a.what} at ${at(a.tick)}${b.tick > a.tick ? ` (to ${at(b.tick)})` : ''}` }, a.tick - 45, b.tick + 30));
+    }
+    i = j + 1;
+  }
+}
+
+// Moments that overlap or lie within 30 ticks (1 s) share a clip, up to 240 ticks: each tick is
+// a second of video, so that is a 4-minute video (the user, 2026-10-18: merge rather than drop).
+const MERGE_GAP = 30;
+const MAX_LEN = 240;
+const RANK = { note: 0, odd: 1, end: 2, hp_loss: 3, misses: 4 };
+let clips = [];
+for (const m of moments.sort((a, b) => a.lo - b.lo)) {
+  const c = clips.at(-1);
+  if (c && m.lo <= c.hi + MERGE_GAP && Math.max(c.hi, m.hi) - c.lo + 1 <= MAX_LEN) {
+    c.hi = Math.max(c.hi, m.hi);
+    c.moments.push(m);
+  } else clips.push({ lo: m.lo, hi: m.hi, moments: [m] });
+}
+if (clips.length > MAX) {
+  const rank = (c) => Math.min(...c.moments.map((m) => RANK[m.kind]));
+  clips = clips.sort((a, b) => rank(a) - rank(b) || b.moments.length - a.moments.length).slice(0, MAX).sort((a, b) => a.lo - b.lo);
+}
+clips = clips.map((c, i) => ({ n: i + 1, tick: c.moments[0].tick, kind: [...new Set(c.moments.map((m) => m.kind))].join('+'),
+  text: c.moments.map((m) => m.text).join('; '), ...c }));
+
 function digest(clip) {
   const rows = all.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi && t.me);
   const foeName = foeOf(rows.find((t) => foeOf(t)) ?? {})?.name ?? 'the foe';
@@ -321,7 +409,7 @@ function digest(clip) {
   for (let i = 0; i < rows.length; i++) {
     const t = rows[i];
     const m = moveEntry(us, t.me.frame);
-    if (!m || (i > 0 && bare(us, rows[i - 1].me.frame) === m.name && rows[i - 1].me.frame <= t.me.frame)) continue;
+    if (!m || (i > 0 && !startsMove(us, rows[i - 1].me.frame, t.me.frame))) continue;
     any = true;
     const foe = foeOf(t);
     const hit = foe && rows.find((u) => u.tick > t.tick && u.tick <= t.tick + 15
@@ -490,14 +578,30 @@ if (!ONLY && !has('keep-video')) {
 }
 
 // --- agy
-function question(clip) {
-  switch (clip.kind) {
-    case 'note': return `The person watching paused here and wrote: "${clip.text}". What happened on screen that the note is about, and why?`;
-    case 'end': return `The game ended (${clip.text}). What happened in the last exchange, and what finished ${us} off?`;
-    case 'hp_loss': return `${us} ${clip.text}. What hit ${us}, from where, and what was ${us} doing when each hit landed?`;
-    case 'misses': return `${us} threw ${clip.text}. For each punch, why did it miss: too far in x, off the foe's line in depth, the foe moving away, the foe not hittable, or something else?`;
-    default: return 'What happens in this clip?';
-  }
+// The task: first an open look for anything odd, then one neutral question per moment, each
+// tick with where it is in the video (video second N shows the clip's Nth row). The questions
+// state what the log shows without a guess at the cause (the user, 2026-10-18: the old miss
+// question listed reasons, and called Henry's arrows punches). Grok sees no video, so its
+// question has neither the open look nor the video times. The jobs run before the consts
+// below this point are set, so the helpers live in the function.
+function question(clip, { video = true } = {}) {
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const foe = foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe';
+  const v = (tick) => (video ? `tick ${tick} (video ${mmss(all.filter((t) => t.tick >= clip.lo && t.tick < tick).length)})` : at(tick));
+  const ask = (m) => {
+    switch (m.kind) {
+      case 'note': return `The person watching paused at ${v(m.tick)} and wrote: "${m.text}". What happened on screen that the note is about, and why?`;
+      case 'end': return `The game ended with ${us} out (${manifest.loop?.outcome ?? 'unknown'}); the log has ${us} until ${v(m.tick)}. What finished ${us} off?`;
+      case 'hp_loss': return `${us}'s HP fell from ${m.hp} to ${m.hp - m.lost} between ${v(m.from)} and ${v(m.to)}. What hit ${us}, from where, and what was ${us} doing when each hit landed?`;
+      case 'misses': return `These attacks by ${us} did no damage to ${foe}: ${m.run.map((a) => `${a.name}${a.shot ? ` (a shot${a.range ? `, range ${a.range}` : ''})` : ''} at ${v(a.tick)} with ${foe} at dx ${a.dx} dz ${a.dz}`).join('; ')}. What happened to each one?`;
+      case 'odd': return `The log has ${us} ${m.what} at ${v(m.tick)}${m.to > m.tick ? `, until ${v(m.to)}` : ''}. What was ${us} doing, and why?`;
+      default: return 'What happens here?';
+    }
+  };
+  const asks = clip.moments.map((m, i) => `${i + 1}. ${ask(m)}`);
+  return video ? [`First watch the clip and list anything ${us} does that looks odd or wrong: facing, blocking, moving or attacking`
+    + ' the wrong way, at the wrong time or at nothing. Include what the log and the moments below do not mention. This goes under "Odd behaviour".',
+  '', 'Then answer for each moment the log flagged:', ...asks].join('\n') : asks.join(' ');
 }
 
 function installAgent() {
@@ -516,6 +620,7 @@ async function askAgy(clip, mp4) {
     `# Log for these ticks`, '```', readFileSync(join(out, `clip-${clip.n}.log.txt`), 'utf8'), '```', '',
     readFileSync(join(out, 'context.md'), 'utf8'),
   ].join('\n');
+  writeFileSync(join(out, `clip-${clip.n}.agy-prompt.md`), text);
   const args = ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands',
     '--add-dir', resolve(out), '--print-timeout', '600s', '--model', MODEL, '--agent', 'agy-video',
     '--dangerously-skip-permissions'];
@@ -552,7 +657,7 @@ function rows0(clip) { return ticks.find((t) => t.tick >= clip.tick); }
 // pictures again from its session folder and read the log past the KO, a second call each time.
 // With no tools the overhead is about 3.8k and every review is one call.
 function grokBrief(clip) {
-  const fill = { question: question(clip), us, foe: foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe',
+  const fill = { question: question(clip, { video: false }), us, foe: foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe',
     difficulty: manifest.difficulty, glossary: glossary(REPO), digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
   return readFileSync(join(REPO, 'src', 'capture', 'grok-review.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');
 }

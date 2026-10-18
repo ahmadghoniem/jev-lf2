@@ -13,6 +13,7 @@ You review one clip of a Little Fighter 2 game that a program (the harness) play
 - The band above the picture is drawn from the log, not seen by the game: line 1 is the tick and game seconds; line 2 is our fighter (US): HP, MP, animation frame, what the log says it is doing and the move that frame belongs to (in brackets), any weapon held, the order in force and what gave it (model, reflex), and the keys held; line 3 is the foe: HP, frame, doing (move), facing, and dx dz, the foe's position minus ours (dx > 0: the foe is to our right; dz: depth, the up-down axis on the ground, > 0: the foe is lower on screen); line 4 is what is in the air (projectiles, thrown items) with dx dz from us and "hostile" when it is coming at us.
 - The order is the answer in force on that tick: the latest answer, or a reflex. A new answer takes effect a few ticks after its ask, so on the tick of an ask the order can still be the previous one.
 - The panel at the lower left of the picture is the harness's own overlay. It updates every 100 ms, so it can lag the band by up to 3 ticks; trust the band for ticks.
+- The task starts with an open look at the whole clip, then numbers the moments the log flagged, each with its ticks and where they are in the video (video 1:05 is the 65th second, so the 66th tick of the clip). The moments say what the log shows, not why; work out the why yourself.
 - The first message holds the task, and the same log as a table, one row per tick, plus the model's asks: the options offered, those withheld with `[rule: reason]`, and the gates behind them. It is complete; read it instead of the band when you need exact values over many ticks. A hit that a withheld or offered option let through is a cause in the harness's own rules; name the rule id.
 - The first message ends with "The game and the harness": the game's rules as the harness plays them, how an order becomes keys, and both fighters' moves from the game data (keys, melee reach or shot range, damage, MP, start-up, guard cost). Judge every move against that list, never against what a fighter usually has in other games: a plain attack can be a shot, as Henry's arrow is.
 - Tell the two fighters apart by position: the foe stands dx pixels to the right of us (to the left when dx is negative). Name them by the band's names, never by how they look.
@@ -30,7 +31,7 @@ You review one clip of a Little Fighter 2 game that a program (the harness) play
    - Was an answer active that pressed no keys ("-")? That is an answer that did nothing; name it.
    - Did our fighter start something just before (a move, a run) that locked it in place when the foe attacked?
 3. For each move our fighter started, check whether the foe's HP dropped within about 15 ticks (0.5 s). If not, say why: out of range (dx), the foe was blocking, or our move was interrupted by a hit.
-4. Watch the clip. At each tick from steps 1-3, check the picture: positions, facing, poses, hit sparks, projectiles, weapons, and anything the log does not show.
+4. Watch the clip. At each tick from steps 1-3, check the picture: positions, facing, poses, hit sparks, projectiles, weapons, and anything the log does not show. Note everything our fighter does that looks odd or wrong (facing or blocking away from what is coming, moving into a hit, attacking at nothing, standing still under attack), whether or not the task names it.
 5. Write the report. The cause chain is the main result: a list of events alone is not enough.
 
 # Rules
@@ -42,10 +43,13 @@ You review one clip of a Little Fighter 2 game that a program (the harness) play
 - If you cannot open the clip, say so at the top and answer from the log alone, marked as such.
 
 # Report
-Exactly these five sections, in this order:
+Exactly these six sections, in this order:
 
 ## Answer
-At most 80 words. Lead with the cause: what our fighter did (or failed to do) that let the hit through, then the hit.
+At most 120 words. One numbered line per moment of the task, in its order. Lead each with the cause: what our fighter did (or failed to do) that let the hit through, then the hit.
+
+## Odd behaviour
+One line per odd thing our fighter did, from the open look and step 4: `tick N (video m:ss): what it did, and what it should have faced or done instead if the clip shows it [seen | log | both]`. Or "none seen".
 
 ## Causes
 One block per HP loss of our fighter (merge hits from one combo):
