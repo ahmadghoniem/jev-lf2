@@ -108,6 +108,10 @@ writeFileSync(join(out, 'context.md'), gameContext({ repo: REPO, us, foe: foeNam
 // --- the band and the log slice
 const pad = (s, n) => String(s).padEnd(n);
 const keyText = (keys) => (keys ?? []).map((k) => keyNames[k] ?? k).join('+') || '-';
+// The order, with what gave it only when that was not the model ("(drex)" on every row told
+// the reviewer nothing; the user, 2026-10-18).
+const fromModel = (t) => t.source === manifest.policy || t.source === 'drex' || t.source === 'jev';
+const orderText = (t, sep = ' ') => `${t.action}${fromModel(t) ? '' : ` (${t.source})`}${t.reflex ? `${sep}${t.reflex}` : ''}`;
 // The move a frame belongs to, from the fighter's move list: a move is the frames reached from its
 // entry frame through each frame's next frame. A block of 20 frames from the entry took Henry's
 // roll (frames 100-107) for his dash attack and his crouch (frame 24) for a weapon swing (agy,
@@ -241,7 +245,7 @@ function band(t) {
   const foeThen = b && foe && (b.threats ?? []).find((f) => f.slot === foe.slot);
   return [
     head + askText(t),
-    t.dying ? 'down at 0 HP, no orders' : `keys ${keyText(t.keys)} | order ${t.action} (${t.source})${t.reflex ? `: ${t.reflex}` : ''}`,
+    t.dying ? 'down at 0 HP, no orders' : `keys ${keyText(t.keys)} | order ${orderText(t, ': ')}`,
     `US ${us} HP ${me.hp}${lost(me.hp, b?.me?.hp)} MP ${me.mp}${me.guard ? ` guard ${me.guard}` : ''} | frame ${pose(me, us)} | facing ${me.facing}${stays(t, (r) => r.me)}`,
     // dx dz first: a long move name cut them off the end (tick 896 of 2026-10-18T13-09-16).
     foe ? `FOE ${foe.name} HP ${foe.hp}${lost(foe.hp, foeThen?.hp)}${foe.mp != null ? ` MP ${foe.mp}` : ''}${foe.guard ? ` guard ${foe.guard}` : ''}`
@@ -255,6 +259,23 @@ const assTime = (s) => {
   return `${h}:${String(m).padStart(2, '0')}:${x}`;
 };
 const assEscape = (s) => s.replace(/[{}\\]/g, '');
+
+// Withheld options grouped by rule, each reason written once: "targetDown (the enemy cannot be
+// hit now): shoot, super_punch". MP costs go after the option, with what was left once. The
+// same options and reasons as one per option, at about half the length (the user, 2026-10-18).
+function byRule(list) {
+  const groups = new Map();
+  for (const x of list) groups.set(x.rule, [...(groups.get(x.rule) ?? []), x]);
+  return [...groups].map(([rule, xs]) => {
+    const mp = xs.map((x) => x.because.match(/^costs (\d+) MP, (\d+) left$/));
+    if (mp.every(Boolean) && new Set(mp.map((m) => m[2])).size === 1) {
+      return `${rule} (${mp[0][2]} MP left): ${xs.map((x, i) => `${x.option} costs ${mp[i][1]}`).join(', ')}`;
+    }
+    const reasons = new Map();
+    for (const x of xs) reasons.set(x.because, [...(reasons.get(x.because) ?? []), x.option]);
+    return [...reasons].map(([because, os]) => `${rule} (${because}): ${os.join(', ')}`).join('; ');
+  }).join('; ');
+}
 
 // One ask: the answer with its top choices (and the follow-up question's, for a group), the
 // options offered, those withheld with the rule and reason, and the gates. With `prev`, the ask
@@ -270,14 +291,13 @@ function askLines(j, prev = null) {
   const offered = Object.keys(j.criteria?.action ?? {}).join(', ');
   if (offered && (!prev || offered !== Object.keys(prev.criteria?.action ?? {}).join(', '))) lines.push(`  offered: ${offered}`);
   else if (offered) lines.push(`  offered: as at tick ${prev.tick}`);
-  const w = (x) => `${x.option} [${x.rule}: ${x.because}]`;
   const before = new Map((prev?.withheld ?? []).map((x) => [`${x.option} ${x.rule}`, x]));
   const now = new Map((j.withheld ?? []).map((x) => [`${x.option} ${x.rule}`, x]));
-  if (!prev?.withheld) { if (now.size) lines.push(`  withheld: ${[...now.values()].map(w).join('; ')}`); }
+  if (!prev?.withheld) { if (now.size) lines.push(`  withheld: ${byRule([...now.values()])}`); }
   else {
-    const added = [...now].filter(([k]) => !before.has(k)).map(([, x]) => w(x));
+    const added = byRule([...now].filter(([k]) => !before.has(k)).map(([, x]) => x));
     const gone = [...before].filter(([k]) => !now.has(k)).map(([, x]) => `${x.option} (${x.rule})`);
-    lines.push(added.length || gone.length ? `  withheld, changes from tick ${prev.tick}:${added.length ? ` now ${added.join('; ')}.` : ''}${gone.length ? ` No longer: ${gone.join(', ')}.` : ''}`
+    lines.push(added || gone.length ? `  withheld, changes from tick ${prev.tick}:${added ? ` now ${added}.` : ''}${gone.length ? ` No longer: ${gone.join(', ')}.` : ''}`
       : `  withheld: as at tick ${prev.tick}`);
   }
   const gates = Object.entries(j.gates ?? {}).filter(([k, v]) => !prev?.gates || prev.gates[k] !== v);
@@ -288,17 +308,57 @@ const asksIn = (clip) => judgements.filter((j) => j.tick >= clip.lo && j.tick <=
 // The asks of a clip, each against the one before it.
 const askList = (clip) => asksIn(clip).flatMap((j, i, list) => askLines(j, i > 0 ? list[i - 1] : null));
 const notesIn = (clip) => notes.filter((n) => n.tick >= clip.lo && n.tick <= clip.hi).map((n) => `note at ${at(n.tick)}: "${n.text}"`);
-const ORDER_NOTE = 'The order is the answer in force on that tick: the latest answer, or a reflex. A new answer'
-  + ' takes effect a few ticks after its ask, so an ask on tick N can show the previous order on N.';
+const ORDER_NOTE = 'The order is the answer in force on that tick: the latest answer, or a reflex, marked "(reflex)" or "(idle)"'
+  + ' when not the model\'s. A new answer takes effect a few ticks after its ask, so an ask on tick N can show the previous order on N.'
+  + ' A row of ticks such as 401-407 is ticks where only positions changed or HP and MP came back: HP and MP are'
+  + ' at its first tick, frames give the range a standing, walking or running cycle went through, and dx dz go first→last.';
 
+// Ticks that differ from the one before only by where things are, or by HP and MP coming back,
+// share a row such as "401-407": the reviewer needs the current values, not each tick of
+// regeneration (the user, 2026-10-18). A row breaks on a frame (a standing, walking or running
+// cycle counts as one), the order, the keys, facing, an HP or MP drop, what is in the air, or a
+// tick a question names.
+const CYCLES = new Set(['neutral', 'walking', 'running']);
+function rowKey(t) {
+  const f = foeOf(t);
+  const at = (x, name) => (CYCLES.has(x.doing) ? `${x.doing} ${moveOf(name, x.frame) ?? ''}` : `${x.frame}`);
+  return [at(t.me, us), t.me.facing, orderText(t), t.dying, keyText(t.keys),
+    f ? `${f.slot} ${at(f, f.name)} ${f.facing}` : '', flying(t).map((e) => `${e.slot}${e.hostile}`).join()].join('|');
+}
+const fell = (t, p) => t.me.hp < p.me.hp || t.me.mp < p.me.mp
+  || (foeOf(t) && foeOf(p) && (foeOf(t).hp < foeOf(p).hp || (foeOf(t).mp ?? 0) < (foeOf(p).mp ?? 0)));
+const fromTo = (a, b) => (a === b ? `${a}` : `${a}→${b}`);
+function framesText(list, name) {
+  const fs = [...new Set(list.map((x) => x.frame))];
+  const p = pose(list[0], name);
+  return fs.length > 1 ? p.replace(/^\d+/, `${Math.min(...fs)}-${Math.max(...fs)}`) : p;
+}
+function flySpan(a, b) {
+  return flying(a).map((e) => {
+    const z = flying(b).find((x) => x.slot === e.slot) ?? e;
+    return `${e.name} dx ${fromTo(e.dx, z.dx)} dz ${fromTo(e.dz, z.dz)}${e.hostile ? ' hostile' : ''}`;
+  }).join('; ');
+}
 function logSlice(clip) {
   const rows = all.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi);
-  const lines = ['tick | US hp | mp | frame doing (move) | order (source) reflex | keys | FOE hp | mp | frame doing (move) | dx | dz | flying'];
+  const named = new Set(clip.moments.flatMap((m) => [m.tick, m.from, m.to, ...(m.run ?? []).map((a) => a.tick)]).filter((k) => k != null));
+  const runs = [];
   for (const t of rows) {
-    if (!t.me) { lines.push(`${pad(t.tick, 5)} | our fighter out of the game, no fighters logged`); continue; }
+    const last = runs.at(-1);
+    const p = last?.at(-1);
+    if (p && t.me && p.me && rowKey(t) === rowKey(p) && !fell(t, p) && !named.has(t.tick) && !named.has(p.tick)) last.push(t);
+    else runs.push([t]);
+  }
+  const lines = [`tick | US hp | mp | frame doing (move) | order | keys | FOE hp | mp | frame doing (move) | dx | dz | flying`];
+  for (const run of runs) {
+    const [t, z] = [run[0], run.at(-1)];
+    const ticks = run.length > 1 ? `${t.tick}-${z.tick}` : `${t.tick}`;
+    if (!t.me) { lines.push(`${ticks} | our fighter out of the game, no fighters logged`); continue; }
     const foe = foeOf(t);
-    lines.push([t.tick, t.me.hp, t.me.mp, pose(t.me, us), t.dying ? 'down at 0 HP' : `${t.action} (${t.source})${t.reflex ? ` ${t.reflex}` : ''}`,
-      keyText(t.keys), ...(foe ? [foe.hp, foe.mp ?? '-', pose(foe, foe.name), foe.dx, foe.dz] : ['-', '-', '-', '-', '-']), flyText(t) || '-'].join(' | '));
+    const foes = run.map((r) => foeOf(r)).filter(Boolean);
+    lines.push([ticks, t.me.hp, t.me.mp, framesText(run.map((r) => r.me), us), t.dying ? 'down at 0 HP' : orderText(t),
+      keyText(t.keys), ...(foe ? [foe.hp, foe.mp ?? '-', framesText(foes, foe.name), fromTo(foe.dx, foes.at(-1).dx), fromTo(foe.dz, foes.at(-1).dz)]
+        : ['-', '-', '-', '-', '-']), flySpan(t, z) || '-'].join(' | '));
   }
   const asks = askList(clip);
   const near = notesIn(clip);
@@ -572,7 +632,7 @@ function digest(clip) {
     if (i > 0 && i < rows.length - 1 && sig(t) === sig(rows[i - 1]) && !dropped(t, rows[i - 1]) && !keep.has(t.tick)) return;
     const f = foeOf(t);
     lines.push([t.tick, `${t.me.hp} ${t.me.mp}`, `${t.me.doing}${bare(us, t.me.frame) ? ` (${bare(us, t.me.frame)})` : ''}${f ? backTurned(t.me.facing, f.dx) : ''}`,
-      `${t.action} (${t.source})${t.reflex ? ` ${t.reflex}` : ''}`, `${keyText(t.keys)}${f ? `, ${keyVsFoe(t, f.dx)}` : ''}`,
+      orderText(t), `${keyText(t.keys)}${f ? `, ${keyVsFoe(t, f.dx)}` : ''}`,
       ...(f ? [f.hp, `${f.doing}${bare(f.name, f.frame) ? ` (${bare(f.name, f.frame)})` : ''}${backTurned(f.facing, -f.dx)}`, `${f.dx} ${f.dz}`] : ['-', '-', '-']),
       flyText(t) || '-'].join(' | '));
   });
