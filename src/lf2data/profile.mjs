@@ -384,6 +384,26 @@ export function buildProfile(name, frames, objects, id = null) {
         const box = chain.flatMap((f) => (f.itr ?? []).filter((it) => it.kind === 3).map((it) => ({ f, it })))[0];
         m = { ...m, reach: box ? Math.round(Math.max(0, (box.it.x ?? 0) + (box.it.w ?? 0) - (box.f.centerx ?? 0))) : 0 };
       }
+      // A lift starts on its first kind 10 frame, which takes one not yet up
+      // (px.js); kind 11, wider, only keeps one already up. The walk above
+      // looks for damage and ran to the flute's last frame (103 ticks).
+      // Its boxes stand round the caster, so it reaches behind as well.
+      if (effect === 'lift') {
+        const at = chain.findIndex((f) => (f.itr ?? []).some((it) => it.kind === 10));
+        const before = at < 0 ? [] : chain.slice(0, at);
+        const boxes = at < 0 ? [] : (chain[at].itr ?? []).filter((it) => it.kind === 10);
+        const cx = chain[at]?.centerx ?? 0;
+        const lifts = (at < 0 ? [] : chain.slice(at)).filter((f) => (f.itr ?? []).some((it) => it.kind === 10 || it.kind === 11));
+        m = { ...m,
+              startupTicks: before.reduce((s, f) => s + (f.wait ?? 0), 0),
+              hitTicks: before.reduce((s, f) => s + (f.wait ?? 0) + 1, 0),
+              reach: Math.round(Math.max(0, ...boxes.map((it) => (it.x ?? 0) + (it.w ?? 0) - cx))),
+              lift: { behind: Math.round(Math.max(0, ...boxes.map((it) => cx - (it.x ?? 0)))),
+                      // Each box's front and depth: the narrow ones reach further off the line.
+                      boxes: boxes.map((it) => ({ front: Math.round((it.x ?? 0) + (it.w ?? 0) - cx), depth: it.zwidth || 16 })),
+                      holdTicks: lifts.reduce((s, f) => s + (f.wait ?? 0) + 1, 0),
+                      busyTicks: chain.reduce((s, f) => s + (f.wait ?? 0) + 1, 0) } };
+      }
 
       moves.push({
         input,
@@ -398,6 +418,7 @@ export function buildProfile(name, frames, objects, id = null) {
         ...(HP_BELOW[id]?.[target] ? { hpBelow: HP_BELOW[id][target] } : {}),
         ...(effect === 'transform' ? { becomes: becomesOf(chain) } : {}),
         ...(effect === 'invisible' ? { hiddenTicks: chain.at(-1).next - 1000 } : {}),
+        ...(m.lift ? { lift: m.lift } : {}),
         mp: m.mp,
         hpCost: m.hpCost,
         mpTier: tierMp(m.mp),

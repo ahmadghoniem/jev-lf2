@@ -762,11 +762,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
     if (move.kind === 'utility') {
-      // A grab walks in to its reach and a lift faces the enemy, like an
-      // attack; a heal, teleport, clone or the like is simply keyed.
+      // A grab and a lift walk in to their reach, like an attack; a heal,
+      // teleport, clone or the like is simply keyed.
       if (move.effect === 'grab' || move.effect === 'lift') {
         return stance(aimedAttack(keys, { seq, entry, profile, startup: move.startupTicks ?? 5,
-                                          needReach: move.effect === 'grab', reach: move.reach ?? 0,
+                                          needReach: true, reach: move.reach ?? 0,
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
       return stance(keyedSpecial(keys, seq, entry));

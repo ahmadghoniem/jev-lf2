@@ -870,7 +870,17 @@ const UTILITY_TEXT = {
   invisible: (move) => `Turn invisible for about ${Math.round((move.hiddenTicks ?? 0) / 30)} s.`,
   // px.js: each flute hit (itr kind 10, or 11 on one already lifted) throws
   // the fighter up into a fall and sets 20 to lose when it lands from one.
-  lift: () => 'Lift the enemies in front of you into the air and keep them up while it plays: they cannot act until they come down, and the drop costs each one 20 HP.',
+  // Its boxes stand round the caster (`lift` in profile.mjs): the widest
+  // reaches furthest along the line, the narrowest furthest off it.
+  lift: (move) => {
+    const l = move.lift;
+    if (!l?.boxes.length) return 'Lift the enemies near you into the air and keep them up while it plays: they cannot act until they come down, and the drop costs each one 20 HP.';
+    const wide = l.boxes.reduce((a, b) => (b.front > a.front ? b : a));
+    const deep = l.boxes.reduce((a, b) => (b.depth > a.depth ? b : a));
+    return `Lift into the air every enemy within ${wide.front} in front of you or ${l.behind} behind, up to ${wide.depth} off your line`
+      + `${deep.depth > wide.depth ? ` (${deep.depth} within ${deep.front})` : ''}, ${move.hitTicks} ticks after the keys, and keep them up while it plays:`
+      + ` they cannot act until they come down, and the drop costs each one 20 HP. It plays for ${l.busyTicks} ticks and you cannot move until it ends.`;
+  },
   grab: () => 'Grab an enemy within reach and throw it.',
   clone: () => 'Create copies of yourself that fight on your side.',
   // What its swings do, from the weapon's own table: Freeze's ice sword was
