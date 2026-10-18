@@ -229,7 +229,7 @@ function band(t) {
   return [
     head + askText(t),
     t.dying ? 'down at 0 HP, no orders' : `keys ${keyText(t.keys)} | order ${t.action} (${t.source})${t.reflex ? `: ${t.reflex}` : ''}`,
-    `US ${us} HP ${me.hp}${lost(me.hp, b?.me?.hp)} MP ${me.mp} | frame ${pose(me, us)} | facing ${me.facing}${stays(t, (r) => r.me)}`,
+    `US ${us} HP ${me.hp}${lost(me.hp, b?.me?.hp)} MP ${me.mp}${me.guard ? ` guard ${me.guard}` : ''} | frame ${pose(me, us)} | facing ${me.facing}${stays(t, (r) => r.me)}`,
     // dx dz first: a long move name cut them off the end (tick 896 of 2026-10-18T13-09-16).
     foe ? `FOE ${foe.name} HP ${foe.hp}${lost(foe.hp, foeThen?.hp)} | dx ${foe.dx} dz ${foe.dz} | facing ${foe.facing}`
       + `${stays(t, (r) => (r.threats ?? []).find((f) => f.slot === foe.slot))} | frame ${pose(foe, foe.name)}` : 'FOE none in play',
