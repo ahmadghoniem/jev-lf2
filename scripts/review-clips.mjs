@@ -47,6 +47,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { arg, has, readJsonl } from '../src/cli.mjs';
 import { gameContext, glossary } from '../src/capture/game-context.mjs';
+import { plainName } from '../src/state/options.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'manifest.json'))) {
@@ -153,6 +154,9 @@ function moveOf(name, frame) {
   const m = moveEntry(name, frame);
   if (!m) return null;
   if (plainReach(m)) return `${m.name}, reach ${m.reach}`;
+  // A special's reach is from where its hit lands, after it has moved (agy asked for the foe's
+  // reach, 2026-10-18).
+  if (m.kind === 'melee' && m.hitReach) return `${m.name}, reach ${m.hitReach}${m.travel ? ` after moving up to ${m.travel}` : ''}`;
   return m.category === 'basic' && m.kind === 'ranged' ? `${m.name}, a shot${m.range ? `, range ${m.range}` : ''}` : m.name;
 }
 const pose = (f, name) => `${f.frame} ${f.doing}${moveOf(name, f.frame) ? ` (${moveOf(name, f.frame)})` : ''}`
@@ -162,18 +166,75 @@ const flying = (t) => [...(t.energy ?? []), ...(t.items ?? []).filter((i) => i.i
 const flyText = (t) => flying(t).map((e) => `${e.name} dx ${e.dx} dz ${e.dz}${e.hostile ? ' hostile' : ''}`).join('; ');
 // ", back turned" when a fighter faces away from the other; dx is the foe minus us.
 const backTurned = (facing, dx) => (dx > 0 ? facing === 'left' : dx < 0 && facing === 'right') ? ', back turned' : '';
-function band(t, clip) {
-  if (!t.me) return [`tick ${t.tick} (${sec(t.tick)} s)   clip ${clip.n}: ${clip.kind}`, `US ${us} out of the game: the log has no fighters from here`, '', ''];
+
+// The band: five lines that never wrap, so each line keeps its height on every tick (a long
+// reflex reason used to push the foe's line down). What agy asked for on 4 clips (2026-10-18) is
+// worked out from the whole log so it need not subtract by hand: HP lost this tick, how long a
+// fighter stays in a state, the last answer and an ask still waiting, and for each shot who
+// threw it and when it reaches us. Items lying still are listed apart from those in the air.
+const BAND_CHARS = 110;
+const fit = (s) => (s.length > BAND_CHARS ? `${s.slice(0, BAND_CHARS - 3)}...` : s);
+const rowAt = new Map(all.map((t, i) => [t.tick, i]));
+const FREE = new Set(['neutral', 'walking', 'running']);
+// The ticks a fighter stays in the state it is in, from the rows after this one.
+function stays(t, pick) {
+  const f = pick(t);
+  if (!f || FREE.has(f.doing)) return '';
+  let n = 0;
+  for (let i = rowAt.get(t.tick) + 1; i < all.length && pick(all[i])?.doing === f.doing; i++) n++;
+  return ` | ${f.doing} ${ticksText(n)} more`;
+}
+const before = (t) => all[rowAt.get(t.tick) - 1];
+const lost = (now, then) => (then != null && now < then ? ` (${now - then})` : '');
+const ticksText = (n) => `${n} tick${n === 1 ? '' : 's'}`;
+const answered = (j) => j.tick + Math.round(((j.latencyMs ?? 0) * 30) / 1000);
+function askText(t) {
+  const asked = judgements.filter((j) => j.tick <= t.tick && j.action);
+  const done = asked.filter((j) => answered(j) <= t.tick).at(-1);
+  const waiting = asked.filter((j) => answered(j) > t.tick).at(-1);
+  const p = done?.answers?.action?.probabilities?.[done.action];
+  return [done && `answer ${done.action}${p ? ` ${Math.round(p * 100)}%` : ''}: asked tick ${done.tick}, `
+    + `came tick ${answered(done)}, ${ticksText(t.tick - answered(done))} ago`, waiting && `ask of tick ${waiting.tick} waiting`]
+    .filter(Boolean).join(' | ') || 'no ask yet';
+}
+// "our arrow", "Rudolf's throwing star": the owner from the fighter its data file is named after.
+const fighters = [us, foeName].filter(Boolean);
+function thing(e) {
+  const by = fighters.find((n) => keyOf(n) === e.name?.split('_')[0]);
+  const what = plainName(e.name).replace(/^\S+'s /, '');
+  return `${by === us ? 'our ' : by ? `${by}'s ` : e.hostile ? "foe's " : ''}${what}`;
+}
+// Lying still: not in flight, or in the same place as the tick before (a star stuck in the
+// ground reads as in flight and hostile, 2026-10-18T13-09-16 ticks 457-458).
+function still(t, e) {
+  if (!e.energy && !e.inFlight) return true;
+  const b = before(t);
+  const p = [...(b?.energy ?? []), ...(b?.items ?? [])].find((x) => x.slot === e.slot);
+  return !!(p && b.me && Math.abs(t.me.x + e.dx - b.me.x - p.dx) < 1 && Math.abs(t.me.z + e.dz - b.me.z - p.dz) < 1);
+}
+function airText(t) {
+  const all2 = [...(t.energy ?? []).map((e) => ({ ...e, energy: true })), ...(t.items ?? []).filter((i) => i.holder == null)];
+  const air = all2.filter((e) => !still(t, e)).map((e) => `${thing(e)} dx ${e.dx} dz ${e.dz}`
+    + (e.closing && e.speed > 0 && !thing(e).startsWith('our') ? `, ${e.speed}/tick, here in ${ticksText(Math.ceil(Math.abs(e.dx) / e.speed))}` : ''));
+  const ground = all2.filter((e) => still(t, e)).map((e) => `${thing(e)} dx ${e.dx} dz ${e.dz}`);
+  return `AIR ${air.join('; ') || 'nothing'}${ground.length ? ` | GROUND ${ground.join('; ')}` : ''}`;
+}
+function band(t) {
+  const head = `tick ${t.tick} (${sec(t.tick)} s) | `;
+  if (!t.me) return [`${head}the log has no fighters from here`, `US ${us} out of the game`, '', '', ''].map(fit);
   const foe = foeOf(t);
   const me = t.me;
+  const b = before(t);
+  const foeThen = b && foe && (b.threats ?? []).find((f) => f.slot === foe.slot);
   return [
-    `tick ${t.tick} (${sec(t.tick)} s)   clip ${clip.n}: ${clip.kind}`,
-    `US ${us}  HP ${me.hp} MP ${me.mp}  frame ${pose(me, us)}  facing ${me.facing}  `
-      + (t.dying ? 'down at 0 HP, no orders' : `order ${t.action} (${t.source})${t.reflex ? `  reflex: ${t.reflex}` : ''}  keys ${keyText(t.keys)}`),
-    foe ? `FOE ${foe.name}  HP ${foe.hp}  frame ${pose(foe, foe.name)}  facing ${foe.facing}  dx ${foe.dx} dz ${foe.dz} (foe minus us)`
-      : 'FOE none in play',
-    `FLYING ${flyText(t) || 'nothing'}`,
-  ];
+    head + askText(t),
+    t.dying ? 'down at 0 HP, no orders' : `keys ${keyText(t.keys)} | order ${t.action} (${t.source})${t.reflex ? `: ${t.reflex}` : ''}`,
+    `US ${us} HP ${me.hp}${lost(me.hp, b?.me?.hp)} MP ${me.mp} | frame ${pose(me, us)} | facing ${me.facing}${stays(t, (r) => r.me)}`,
+    // dx dz first: a long move name cut them off the end (tick 896 of 2026-10-18T13-09-16).
+    foe ? `FOE ${foe.name} HP ${foe.hp}${lost(foe.hp, foeThen?.hp)} | dx ${foe.dx} dz ${foe.dz} | facing ${foe.facing}`
+      + `${stays(t, (r) => (r.threats ?? []).find((f) => f.slot === foe.slot))} | frame ${pose(foe, foe.name)}` : 'FOE none in play',
+    airText(t),
+  ].map(fit);
 }
 const assTime = (s) => {
   const h = Math.floor(s / 3600); const m = Math.floor(s / 60) % 60; const x = (s % 60).toFixed(2).padStart(5, '0');
@@ -539,7 +600,7 @@ const ff = (args, cwd) => {
   if (r.status !== 0) throw new Error(`ffmpeg ${args.join(' ')}: ${r.stderr}`);
 };
 
-const BAND = 116;   // four lines of the band above the picture
+const BAND = 118;   // five lines of the band above the picture
 const { w: VW, h: VH } = SIZE;
 const jobs = [];
 for (const clip of clips) {
@@ -560,13 +621,14 @@ for (const clip of clips) {
     const file = existsSync(join(tmp, f)) ? f : list.at(-1)?.match(/'(.+)'/)[1];
     frameOf.set(t.tick, file);
     list.push(`file '${file}'`, 'duration 1');
-    ass.push(`Dialogue: 0,${assTime(i)},${assTime(i + 1)},B,${band(t, clip).map(assEscape).join('\\N')}`);
+    ass.push(`Dialogue: 0,${assTime(i)},${assTime(i + 1)},B,${band(t).map(assEscape).join('\\N')}`);
   });
   list.push(list.at(-2));   // the concat demuxer drops the last frame's duration otherwise
   writeFileSync(join(tmp, 'list.txt'), `${list.join('\n')}\n`);
-  writeFileSync(join(tmp, 'band.ass'), ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${VW}`, `PlayResY: ${VH + BAND}`, '',
+  // WrapStyle 2: no wrapping; each line is cut to BAND_CHARS, which fits at this size.
+  writeFileSync(join(tmp, 'band.ass'), ['[Script Info]', 'ScriptType: v4.00+', 'WrapStyle: 2', `PlayResX: ${VW}`, `PlayResY: ${VH + BAND}`, '',
     '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, Italic, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV',
-    'Style: B,Consolas,21,&H00FFFFFF,&H00000000,&H00000000,0,0,1,0,0,7,8,8,6', '',
+    'Style: B,Consolas,20,&H00FFFFFF,&H00000000,&H00000000,0,0,1,0,0,7,8,8,6', '',
     '[Events]', 'Format: Layer, Start, End, Style, Text', ...ass].join('\n'));
   const mp4 = `clip-${clip.n}.mp4`;
   // 960 wide, tuned for stills (each frame is held 1 s): a third of the size at 1280 and the
