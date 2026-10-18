@@ -28,9 +28,9 @@
  * - `clip-<n>-t<tick>.jpg`: the game picture, no band, cropped around the fighters, at up to
  *   8 ticks the digest names.
  * - `clip-<n>.agy.md` with `--agy` (agent `src/capture/agy-video.md`, copied to agy's agents
- *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent; `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok`
- *   (brief `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
- *
+ *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent;
+ *   `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok` (brief
+ *   `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
  * - `review.html`: every clip as a player with its moments marked, and its answers
  *   (`scripts/review-page.mjs`).
  *
