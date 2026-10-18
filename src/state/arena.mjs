@@ -662,6 +662,9 @@ const mana = (f) => {
  * is distraction by large irrelevant state, and the fourth enemy across the
  * stage has never changed an answer.
  */
+// Standing and free to act reads as "standing" to the model; the log keeps
+// "neutral" (the user asked what "neutral" was for, 2026-10-18).
+const told = (d) => (d === 'neutral' ? 'standing' : d);
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, items, flying } = arena;
   return {
@@ -670,7 +673,7 @@ export function semanticState({ arena, profile }) {
       hp: health(me),
       mp: mana(me),
       holding: held ? plainName(held.name) : 'none',
-      stance: doing(me),
+      stance: told(doing(me)),
       facing: me.facing,
     },
     // The id only names the enemies for the focus question, which is asked
@@ -680,7 +683,7 @@ export function semanticState({ arena, profile }) {
       distance: bucketRange(t.gap),
       side: t.infront ? 'front' : 'behind',
       line: depthOf(t),
-      doing: t.doing,
+      doing: told(t.doing),
       vulnerable: t.vulnerable,
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
