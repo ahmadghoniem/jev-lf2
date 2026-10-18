@@ -28,8 +28,11 @@ const firesBall = (move) => (move.spawns ?? []).some((id) => {
   return first?.state === 3000;
 });
 
-/** An enemy in one of these can turn and block. */
-const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking']);
+/**
+ * An enemy in one of these can turn and block. A roll is over in a third of a
+ * second, before anything thrown now arrives; it read as neutral until 2026-10-18.
+ */
+const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking', 'rolling']);
 /** An enemy in one of these can swing at us now, or already is. */
 const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack']);
 

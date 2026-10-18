@@ -28,8 +28,14 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   game's last five presses, px.js P3: 9 Defend, 0 Jump, 5 Attack). It has no
   `waiting`; enemies do.
 - `threats[]`: slot, name, frame, doing, hp, dx, dz, facing, waiting,
-  onScreen, vulnerable. dx and dz are enemy minus me. Match HP drops by `slot`
-  across ticks, not by array index: the order changes.
+  onScreen, vulnerable, and from 2026-10-18 mp, guard and dy. dx and dz are enemy minus me. Match HP drops by `slot`
+  across ticks, not by array index: the order changes. Before 2026-10-18 only the nearest 3
+  threats, items and energy were logged; now all are.
+- `items[]` and `energy[]` from 2026-10-18 carry `side` (ours, foe or none: the team the game
+  gives the object, which for an item is whoever last threw or knocked it back), `state`
+  (held, flying or lying; energy is always flying) and `dy`. `energy[]` includes our own
+  energy from then, never hostile. Drinks are in `items[]` (they always were).
+- `doing` is `rolling` for a roll (state 6) from 2026-10-18; before, a roll read as `neutral`.
 - `keys` is the keys down after this tick's input. A press is a key in `keys`
   that was not in the previous tick's `keys`.
 - `source` is `drex` (`jev` before 2026-10-10, as is the manifest's `policy`),

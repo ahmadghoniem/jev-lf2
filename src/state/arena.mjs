@@ -303,7 +303,7 @@ const ON_SCREEN_MARGIN = 30;
 export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? [])];
 
 export function readArena(entities, { slot, name, isLive, heldTracker, motionTracker, energyTracker,
-                                      stageWidth = Infinity, stageDepth = null } = {}) {
+                                      ownEnergyTracker, stageWidth = Infinity, stageDepth = null } = {}) {
   const fighters = entities.filter((e) => e.type === 0).map(readFighter);
   const me = (slot !== undefined && fighters.find((f) => f.slot === slot))
     || fighters.find((f) => f.human)
@@ -389,11 +389,20 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const energy = entities.filter((e) => e.type === ENERGY_TYPE && e.group !== me.team)
     // Its HP runs its life: some balls end when it runs out (see `lifeTicks`).
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      hp: e[F.hp] }))
+                      hp: e[F.hp], group: e.group }))
     .map((i) => ({ ...i, energy: true, ...((energyTracker ?? motionTracker)
       ? (energyTracker ?? motionTracker)(i, [])
       : { inFlight: false, closing: false, carried: false }) }))
     .map((i) => ({ ...i, hostile: i.inFlight && i.closing && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
+    .sort((a, b) => a.range - b.range);
+  // Our side's energy, for the log only: the review could not tell our ball
+  // from none at all. Its own tracker, so the enemy's reads are unchanged.
+  const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
+    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                      hp: e[F.hp], group: e.group }))
+    .map((i) => ({ ...i, energy: true, hostile: false, ...(ownEnergyTracker
+      ? ownEnergyTracker(i, [])
+      : { inFlight: false, closing: false, carried: false }) }))
     .sort((a, b) => a.range - b.range);
 
   // What blocks walking: anything but a fighter whose frame carries an itr
@@ -410,7 +419,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
     .sort((a, b) => a.range - b.range);
 
-  return { me, threats, allies, held, items: ground, energy, walls, flying, stageWidth, stageDepth,
+  return { me, threats, allies, held, items: ground, energy, ownEnergy, walls, flying, stageWidth, stageDepth,
            nearest: threats[0]?.gap ?? Infinity };
 }
 
@@ -571,6 +580,10 @@ export function doing(f) {
   // The ice frames are state 15 with no state of their own, and read as
   // casting while frozen solid, 49 ticks in the same batches.
   if (frame.name === 'ice') return 'frozen';
+  // A roll (state 6) has no hurtbox and takes no keys until it ends. It read
+  // as neutral, so the log and the reviews counted its ticks as ones the
+  // fighter could act on (the user, 2026-10-18).
+  if (frame.state === 6) return 'rolling';
   const hit = ticksToHit(frames, f.frame, f.waiting);
   if (hit === 0) return 'attacking';
   if (hit !== null) return 'winding_up_attack';

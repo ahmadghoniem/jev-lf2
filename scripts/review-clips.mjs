@@ -169,7 +169,10 @@ function moveOf(name, frame) {
 const pose = (f, name) => `${f.frame} ${f.doing}${moveOf(name, f.frame) ? ` (${moveOf(name, f.frame)})` : ''}`
   + (f.holding ? ` holding ${f.holding}` : '');
 // Projectiles and items in the air; weapons lying on the ground are left out.
-const flying = (t) => [...(t.energy ?? []), ...(t.items ?? []).filter((i) => i.inFlight || i.hostile)];
+// Not what lies still: with every item logged (2026-10-18), stars stuck in the ground, which
+// read as in flight, filled the column.
+const flying = (t) => [...(t.energy ?? []).map((e) => ({ ...e, energy: true })), ...(t.items ?? []).filter((i) => i.inFlight || i.hostile)]
+  .filter((e) => !t.me || !still(t, e));
 const flyText = (t) => flying(t).map((e) => `${e.name} dx ${e.dx} dz ${e.dz}${e.hostile ? ' hostile' : ''}`).join('; ');
 // ", back turned" when a fighter faces away from the other; dx is the foe minus us.
 const backTurned = (facing, dx) => (dx > 0 ? facing === 'left' : dx < 0 && facing === 'right') ? ', back turned' : '';
@@ -206,15 +209,18 @@ function askText(t) {
 }
 // "our arrow", "Rudolf's throwing star": the owner from the fighter its data file is named after.
 const fighters = [us, foeName].filter(Boolean);
+// In flight, the side the game gives it says who threw it; lying, it is whoever last touched it
+// (our arrow read as Rudolf's after he blocked it), so the name says whose it is.
 function thing(e) {
-  const by = fighters.find((n) => keyOf(n) === e.name?.split('_')[0]);
+  const by = e.state === 'flying' && e.side === 'ours' ? us : e.state === 'flying' && e.side === 'foe' ? foeName
+    : fighters.find((n) => keyOf(n) === e.name?.split('_')[0]);
   const what = plainName(e.name).replace(/^\S+'s /, '');
   return `${by === us ? 'our ' : by ? `${by}'s ` : e.hostile ? "foe's " : ''}${what}`;
 }
 // Lying still: not in flight, or in the same place as the tick before (a star stuck in the
 // ground reads as in flight and hostile, 2026-10-18T13-09-16 ticks 457-458).
 function still(t, e) {
-  if (!e.energy && !e.inFlight) return true;
+  if (e.state === 'lying' || (!e.energy && !e.inFlight)) return true;
   const b = before(t);
   const p = [...(b?.energy ?? []), ...(b?.items ?? [])].find((x) => x.slot === e.slot);
   return !!(p && b.me && Math.abs(t.me.x + e.dx - b.me.x - p.dx) < 1 && Math.abs(t.me.z + e.dz - b.me.z - p.dz) < 1);
@@ -238,7 +244,8 @@ function band(t) {
     t.dying ? 'down at 0 HP, no orders' : `keys ${keyText(t.keys)} | order ${t.action} (${t.source})${t.reflex ? `: ${t.reflex}` : ''}`,
     `US ${us} HP ${me.hp}${lost(me.hp, b?.me?.hp)} MP ${me.mp}${me.guard ? ` guard ${me.guard}` : ''} | frame ${pose(me, us)} | facing ${me.facing}${stays(t, (r) => r.me)}`,
     // dx dz first: a long move name cut them off the end (tick 896 of 2026-10-18T13-09-16).
-    foe ? `FOE ${foe.name} HP ${foe.hp}${lost(foe.hp, foeThen?.hp)} | dx ${foe.dx} dz ${foe.dz} | facing ${foe.facing}`
+    foe ? `FOE ${foe.name} HP ${foe.hp}${lost(foe.hp, foeThen?.hp)}${foe.mp != null ? ` MP ${foe.mp}` : ''}${foe.guard ? ` guard ${foe.guard}` : ''}`
+      + ` | dx ${foe.dx} dz ${foe.dz} | facing ${foe.facing}`
       + `${stays(t, (r) => (r.threats ?? []).find((f) => f.slot === foe.slot))} | frame ${pose(foe, foe.name)}` : 'FOE none in play',
     airText(t),
   ].map(fit);
@@ -286,12 +293,12 @@ const ORDER_NOTE = 'The order is the answer in force on that tick: the latest an
 
 function logSlice(clip) {
   const rows = all.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi);
-  const lines = ['tick | US hp | mp | frame doing (move) | order (source) reflex | keys | FOE hp | frame doing (move) | dx | dz | flying'];
+  const lines = ['tick | US hp | mp | frame doing (move) | order (source) reflex | keys | FOE hp | mp | frame doing (move) | dx | dz | flying'];
   for (const t of rows) {
     if (!t.me) { lines.push(`${pad(t.tick, 5)} | our fighter out of the game, no fighters logged`); continue; }
     const foe = foeOf(t);
     lines.push([t.tick, t.me.hp, t.me.mp, pose(t.me, us), t.dying ? 'down at 0 HP' : `${t.action} (${t.source})${t.reflex ? ` ${t.reflex}` : ''}`,
-      keyText(t.keys), ...(foe ? [foe.hp, pose(foe, foe.name), foe.dx, foe.dz] : ['-', '-', '-', '-']), flyText(t) || '-'].join(' | '));
+      keyText(t.keys), ...(foe ? [foe.hp, foe.mp ?? '-', pose(foe, foe.name), foe.dx, foe.dz] : ['-', '-', '-', '-', '-']), flyText(t) || '-'].join(' | '));
   }
   const asks = askList(clip);
   const near = notesIn(clip);

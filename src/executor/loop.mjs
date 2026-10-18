@@ -56,7 +56,21 @@ const IDLE_REASK_TICKS = 4;
 // only counts as dead once it has read not-alive for this many ticks in a row.
 const DEAD_CONFIRM_TICKS = 15;
 
+// Which side a loose thing is on, from its team: ours, the foe's, or neither
+// (a weapon nobody has thrown). The game gives an item the team of whoever
+// last threw or knocked it back, so a lying item can be on either.
+function sideOf(arena, team) {
+  if (team === arena.me.team) return 'ours';
+  return arena.threats.some((t) => t.team === team) ? 'foe' : 'none';
+}
+// held, flying or lying, so a weapon in a hand, one in the air and one on the
+// ground never read alike in the log.
+const stateOf = (i) => (i.holder != null || i.carried ? 'held' : i.inFlight ? 'flying' : 'lying');
+
 // What a tick row records of the fight itself, apart from the decisions.
+// Every fighter, item and cast object, not the nearest three: an arrow
+// dropped out of the log mid-flight, and a drink taken off the ground went
+// unrecorded (the user, 2026-10-18). dy is height above us (negative is up).
 function observed(arena) {
   return {
     me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
@@ -69,8 +83,11 @@ function observed(arena) {
             const r = Object.entries(arena.me.readers ?? {}).filter(([, s]) => s > 0);
             return r.length ? { readers: Object.fromEntries(r) } : {};
           })() },
-    threats: arena.threats.slice(0, 3).map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
-      doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, dx: Math.round(t.dx), dz: Math.round(t.dz),
+    // MP and guard: whether the foe could afford a special when it swung
+    // instead (the user, 2026-10-18).
+    threats: arena.threats.map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
+      doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, mp: t.mp, guard: t.guard,
+      dx: Math.round(t.dx), dz: Math.round(t.dz), dy: Math.round(t.dy),
       onScreen: !!t.onScreen, facing: t.facing, waiting: t.waiting })),
     // Logged only, to check the lane dodge after the fact: whether a throw
     // or star on our line was seen on this tick.
@@ -79,14 +96,16 @@ function observed(arena) {
     // the fact: with range alone, a weapon crossing the stage and one lying
     // beside us look the same in the log. `speed` is the measured closing
     // rate, which is what the dodge's reaction maths is built on.
-    items: arena.items.slice(0, 3).map((i) => ({ slot: i.slot, name: i.name, range: Math.round(i.range),
-      dx: Math.round(i.dx), dz: Math.round(i.dz), inFlight: !!i.inFlight, closing: !!i.closing,
+    items: arena.items.map((i) => ({ slot: i.slot, name: i.name, side: sideOf(arena, i.group), state: stateOf(i),
+      range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), dy: Math.round(i.dy),
+      inFlight: !!i.inFlight, closing: !!i.closing,
       hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1),
       ...(i.holder != null ? { holder: i.holder } : {}) })),
-    // The enemy's cast energy while it is moving; an ended ball keeps its
+    // Cast energy while it is moving, both sides'; an ended ball keeps its
     // pool slot and would otherwise fill this with dead objects.
-    energy: arena.energy.filter((i) => i.inFlight).slice(0, 3).map((i) => ({ slot: i.slot, name: i.name,
-      range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), closing: !!i.closing,
+    energy: [...arena.energy, ...(arena.ownEnergy ?? [])].filter((i) => i.inFlight).map((i) => ({ slot: i.slot,
+      name: i.name, side: i.group === arena.me.team ? 'ours' : 'foe', state: 'flying',
+      range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), dy: Math.round(i.dy), closing: !!i.closing,
       hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
   };
 }
@@ -126,7 +145,7 @@ const MOVES_IN = GROUPS.find((g) => g.name === 'move_toward').match;
 /** Answers that wait for an attack walking in; a roll, a block or a retreat does not. */
 const waitsForAttack = (a) => isAttack(a) || MOVES_IN(a);
 /** What an attack can still be walking in from. */
-const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding']);
+const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding', 'rolling']);
 /**
  * No question goes out while the fighter cannot act for longer than an answer
  * takes, and the first one goes out so that it lands as it can act again.
@@ -188,6 +207,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const motionTracker = createItemMotion();
   // Cast energy is tracked apart: it never rests, so any move is flight.
   const energyTracker = createItemMotion({ slack: ENERGY_SLACK });
+  const ownEnergyTracker = createItemMotion({ slack: ENERGY_SLACK });
   // And how fast each enemy's depth gap is closing, for the options.
   const depthTrend = createDepthTrend();
   // What was in play and never read; see coverage.mjs.
@@ -271,7 +291,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (lastT0) timing.gap.push(t0 - lastT0);
     lastT0 = t0;
     timing.wait.push(t0 - tWait);
-    const arena = readArena(live, { name, isLive, heldTracker, motionTracker, energyTracker, stageWidth, stageDepth });
+    const arena = readArena(live, { name, isLive, heldTracker, motionTracker, energyTracker, ownEnergyTracker,
+                                    stageWidth, stageDepth });
     tick++; counts.ticks++;
     depthTrend(arena);
     coverage.observe(live, arena, tick);
