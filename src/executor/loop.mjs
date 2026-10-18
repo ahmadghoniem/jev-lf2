@@ -167,6 +167,20 @@ const DOWN = new Set(['knocked_down', 'staggered', 'broken_guard']);
  */
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
+/**
+ * The options not offered this ask, one per name with its reason, for the
+ * panel to draw dimmed under the offered ones: hidden, the list read as all
+ * the fighter could do (the user, 2026-10-18). Code names in brackets are cut.
+ */
+function offPanel(withheld = [], options) {
+  const seen = new Map();
+  for (const w of withheld) {
+    if (w.option in options || seen.has(w.option)) continue;
+    seen.set(w.option, w.because.replace(/\s*\([^)]*`[^)]*\)/g, ''));
+  }
+  return [...seen].map(([option, because]) => ({ option, because }));
+}
+
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = 500, seconds = 120, onTick, keys,
                                staleMs = STALE_MS, verifyInput = true } = {}) {
@@ -566,7 +580,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const options = offer(arena, profile, explain);
       // The panel names the options as they are chosen, so the list on screen is
       // the list Jev was handed — not a redraw of the last answer's keys.
-      shown = { ...shown, options: Object.keys(options) };
+      shown = { ...shown, options: Object.keys(options), withheld: offPanel(explain.withheld, options) };
       forceDraw = true;
       // The question set is built once and both hashed and sent, so the schema
       // on record is the one the policy actually asked.

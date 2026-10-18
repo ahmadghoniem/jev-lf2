@@ -80,6 +80,14 @@
        out are dimmed rather than hidden, so the list reads as a shortlist
        without pretending the rejected options were never offered. */
     #jev-overlay .jv-row.cold { opacity: .45; }
+    /* Options not offered this ask, with the reason, fainter than a cold one. */
+    #jev-overlay .jv-off {
+      display: grid; grid-template-columns: auto 1fr; gap: .7vmin; margin: .1vmin 0;
+      font-family: Consolas, "Courier New", monospace; font-size: 1.2vmin;
+      color: rgb(150, 165, 210); opacity: .38; white-space: nowrap;
+    }
+    #jev-overlay .jv-off > span:first-child { text-decoration: line-through; padding-left: .45vmin; }
+    #jev-overlay .jv-off > span:last-child { overflow: hidden; text-overflow: ellipsis; font-size: 1.05vmin; }
     #jev-overlay .jv-count {
       font-family: Consolas, "Courier New", monospace; font-size: 1.2vmin;
       color: rgb(126, 150, 230); margin: .45vmin 0 .25vmin;
@@ -214,6 +222,7 @@
       </div>
       <div class="jv-count" data-count></div>
       <div data-options></div>
+      <div data-withheld></div>
       <div class="jv-bars">
         <span>HP</span>
         <div class="jv-track"><div class="jv-dark" data-dark></div><div class="jv-hp" data-hp></div></div>
@@ -372,6 +381,10 @@
       || (d.options || []).map((name) =>
         '<div class="jv-row cold"><span class="jv-name">' + name.replace(/_/g, ' ')
         + '</span><span>&middot;</span></div>').join('');
+
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    q('withheld').innerHTML = (d.withheld || []).map((w) =>
+      '<div class="jv-off"><span>' + esc(w.option.replace(/_/g, ' ')) + '</span><span>' + esc(w.because) + '</span></div>').join('');
 
     // The sub-menu: when the chosen row is a kind, the follow-up that picked
     // within it, beside that row, with the member actually played on top.
