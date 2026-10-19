@@ -13,6 +13,11 @@
  * one-way push from the executor. The one thing that talks back is the note
  * box, which only exists while the game is paused (Esc): what is typed there is
  * handed to the executor on its next update and logged against the paused tick.
+ *
+ * The keys held and the special combo sit in their own panel at the bottom
+ * middle, larger, with the arrows as a cross (the mock the user approved on
+ * 2026-10-19, scratch/overlay-mock/mock.png): in the side panel a held
+ * direction was too faint to see.
  */
 
 (() => {
@@ -20,15 +25,16 @@
   document.getElementById(ID)?.remove();
   document.getElementById(ID + '-style')?.remove();
   document.getElementById('jev-subpick')?.remove();
+  document.getElementById('jev-keys')?.remove();
   window.__jevNoteCleanup?.();
 
   const style = document.createElement('style');
   style.id = ID + '-style';
   style.textContent = `
     #jev-overlay {
-      position: fixed; left: 1.2vmin; bottom: 1.2vmin; z-index: 99999;
-      width: 38vmin; min-width: 330px; pointer-events: none;
-      font-family: Arial, Helvetica, sans-serif;
+      position: fixed; left: .6vmin; bottom: .6vmin; z-index: 99999;
+      width: 46.7vmin; min-width: 380px; pointer-events: none;
+      font-family: Consolas, "Courier New", monospace;
       color: #fff;
       background: rgba(16, 32, 108, 0.93);
       border: 0.28vmin solid rgb(90, 119, 216);
@@ -40,57 +46,55 @@
     #jev-overlay.dead { opacity: .4; }
     #jev-overlay .jv-head {
       display: flex; justify-content: space-between; align-items: baseline;
-      padding: .7vmin 1vmin .5vmin;
+      padding: .75vmin 1.05vmin .45vmin;
       border-bottom: .14vmin solid rgba(90, 119, 216, .5);
     }
     #jev-overlay .jv-title {
-      color: #f0a830; font-weight: bold; font-size: 1.75vmin; letter-spacing: .16vmin;
+      color: #f0a830; font-weight: bold; font-size: 1.8vmin; letter-spacing: .15vmin;
     }
     #jev-overlay .jv-sub {
       color: rgb(126, 150, 230); font-size: 1.35vmin;
-      font-family: Consolas, "Courier New", monospace;
-      max-width: 20vmin; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+      max-width: 25.6vmin; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
-    #jev-overlay .jv-body { padding: .8vmin 1vmin 1vmin; }
+    #jev-overlay .jv-body { padding: .75vmin 1.05vmin .9vmin; }
     #jev-overlay .jv-action {
       display: flex; align-items: center; gap: .7vmin;
-      margin-bottom: .6vmin; border-radius: .4vmin;
+      margin-bottom: .45vmin; border-radius: .4vmin;
     }
     #jev-overlay .jv-now {
-      font-family: Consolas, "Courier New", monospace;
-      font-size: 2.5vmin; font-weight: bold; color: #fff;
+      font-size: 2.4vmin; font-weight: bold; color: #fff; padding-left: .3vmin;
       text-shadow: 0 0 .9vmin rgba(240, 168, 48, .5);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #jev-overlay .jv-badge {
       margin-left: auto; padding: .18vmin .6vmin; border-radius: .4vmin;
-      font-size: 1.25vmin; font-weight: bold; letter-spacing: .12vmin;
+      font-size: 1.35vmin; font-weight: bold; letter-spacing: .15vmin;
       background: #f0a830; color: rgb(16, 32, 108);
     }
     #jev-overlay .jv-badge.reflex { background: #e2604a; color: #fff; }
     #jev-overlay .jv-badge.heuristic { background: rgb(90, 119, 216); color: #fff; }
     #jev-overlay .jv-row {
       display: grid; grid-template-columns: 1fr auto; gap: .5vmin;
-      align-items: center; margin: .14vmin 0;
-      font-family: Consolas, "Courier New", monospace;
-      font-size: 1.45vmin; color: rgb(190, 208, 255);
+      align-items: center; margin: .15vmin 0;
+      font-size: 1.5vmin; color: rgb(190, 208, 255);
     }
     #jev-overlay .jv-row.top { color: #fff; }
     /* Everything Jev could have done is on the panel; the ones it all but ruled
        out are dimmed rather than hidden, so the list reads as a shortlist
        without pretending the rejected options were never offered. */
     #jev-overlay .jv-row.cold { opacity: .45; }
-    /* Options not offered this ask, with the reason, fainter than a cold one. */
+    /* Options not offered this ask, fainter than a cold one, at the options'
+       size, the reason cut to the panel's width. */
     #jev-overlay .jv-off {
-      display: grid; grid-template-columns: auto 1fr; gap: .7vmin; margin: .1vmin 0;
-      font-family: Consolas, "Courier New", monospace; font-size: 1.2vmin;
-      color: rgb(150, 165, 210); opacity: .38; white-space: nowrap;
+      display: grid; grid-template-columns: auto 1fr; gap: .9vmin; margin: .15vmin 0;
+      font-size: 1.5vmin; padding-left: .45vmin;
+      color: rgb(150, 165, 210); opacity: .5; white-space: nowrap;
     }
-    #jev-overlay .jv-off > span:first-child { text-decoration: line-through; padding-left: .45vmin; }
-    #jev-overlay .jv-off > span:last-child { overflow: hidden; text-overflow: ellipsis; font-size: 1.05vmin; }
+    #jev-overlay .jv-off > span:first-child { text-decoration: line-through; }
+    #jev-overlay .jv-off > span:last-child { overflow: hidden; text-overflow: ellipsis; }
     #jev-overlay .jv-count {
-      font-family: Consolas, "Courier New", monospace; font-size: 1.2vmin;
-      color: rgb(126, 150, 230); margin: .45vmin 0 .25vmin;
+      font-size: 1.2vmin;
+      color: rgb(126, 150, 230); margin: .45vmin 0 .3vmin;
       display: flex; justify-content: space-between;
     }
     #jev-overlay .jv-name {
@@ -103,13 +107,12 @@
     }
     #jev-overlay .jv-row.top .jv-fill { background: rgba(240, 168, 48, .42); }
     #jev-overlay .jv-bars {
-      display: grid; grid-template-columns: auto 1fr auto; gap: .45vmin .7vmin;
-      align-items: center; margin-top: .7vmin;
-      font-family: Consolas, "Courier New", monospace; font-size: 1.35vmin;
-      color: rgb(190, 208, 255);
+      display: grid; grid-template-columns: auto 1fr auto; gap: .45vmin .75vmin;
+      align-items: center; margin-top: .75vmin;
+      font-size: 1.35vmin; color: rgb(190, 208, 255);
     }
     #jev-overlay .jv-track {
-      position: relative; height: 1.15vmin; border-radius: .48vmin;
+      position: relative; height: 1.05vmin; border-radius: .45vmin;
       background: rgba(0, 0, 0, .5); overflow: hidden;
     }
     #jev-overlay .jv-track > div { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
@@ -117,28 +120,48 @@
     #jev-overlay .jv-hp { background: #d94f4f; }
     #jev-overlay .jv-mp { background: rgb(90, 119, 216); }
     #jev-overlay .jv-meta {
-      display: flex; gap: 1vmin; margin-top: .7vmin; padding-top: .5vmin;
+      display: flex; gap: 1vmin; margin-top: .75vmin; padding-top: .45vmin;
       border-top: .14vmin solid rgba(90, 119, 216, .35);
-      font-family: Consolas, "Courier New", monospace;
       font-size: 1.2vmin; color: rgb(126, 150, 230);
       white-space: nowrap;
     }
     #jev-overlay .jv-meta > span { overflow: hidden; text-overflow: ellipsis; }
-    /* The keys held each tick and the special combo building up. */
-    #jev-overlay .jv-input {
-      display: grid; grid-template-columns: auto 1fr; gap: .4vmin .8vmin; align-items: center;
-      margin-top: .7vmin; font-family: Consolas, "Courier New", monospace; font-size: 1.35vmin;
-      color: rgb(126, 150, 230);
+    /* The keys held each tick and the special combo building up, at the
+       bottom middle. A held key is amber, lifted and outlined in white; one
+       pressed a moment ago keeps an amber edge; a finished combo turns green. */
+    #jev-keys {
+      position: fixed; left: 56%; bottom: .6vmin; transform: translateX(-50%); z-index: 99999;
+      display: flex; align-items: flex-end; gap: 3vmin; padding: .9vmin 2.4vmin 1.2vmin;
+      pointer-events: none; transition: opacity .25s;
+      font-family: Consolas, "Courier New", monospace; color: rgb(126, 150, 230);
+      background: rgba(16, 32, 108, 0.9);
+      border: .45vmin solid rgb(90, 119, 216); border-radius: 1.8vmin;
+      box-shadow: 0 0 3.6vmin rgba(0, 0, 0, .7);
     }
-    #jev-overlay .jv-input > span:nth-child(odd) { font-size: 1.1vmin; letter-spacing: .1vmin; }
-    #jev-overlay .jv-k {
-      display: inline-block; min-width: 1.9vmin; margin-right: .3vmin; padding: 0 .3vmin;
-      text-align: center; border-radius: .3vmin; background: rgba(0, 0, 0, .4); opacity: .35;
+    #jev-keys.dead { opacity: .4; }
+    #jev-keys .jk-lab {
+      font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 1.8vmin;
+      letter-spacing: .3vmin; color: #f0a830; text-align: center; margin-bottom: .6vmin;
     }
-    #jev-overlay .jv-k.recent { opacity: .7; }
-    #jev-overlay .jv-k.on { opacity: 1; background: #f0a830; color: rgb(16, 32, 108); font-weight: bold; }
-    #jev-overlay .jv-k.done { opacity: 1; background: #5fcf7a; color: rgb(16, 32, 108); font-weight: bold; }
-    #jev-overlay .jv-sep { margin-right: .3vmin; opacity: .5; }
+    #jev-keys .jk-pad {
+      display: grid; grid-template-columns: repeat(3, 4.5vmin); grid-template-rows: repeat(3, 4.5vmin); gap: .45vmin;
+    }
+    #jev-keys .jk-row { display: flex; align-items: center; gap: .9vmin; }
+    #jev-keys .jv-k {
+      display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+      width: 4.5vmin; height: 4.5vmin; border-radius: .9vmin;
+      font-size: 3.6vmin; font-weight: bold;
+      background: rgba(0, 0, 0, .45); color: rgba(126, 150, 230, .35);
+    }
+    #jev-keys .jk-row .jv-k { width: 6vmin; height: 6vmin; }
+    #jev-keys .jv-k.on {
+      background: #f0a830; color: rgb(16, 32, 108); transform: scale(1.08);
+      box-shadow: 0 0 2.1vmin #f0a830, inset 0 0 0 .3vmin #fff;
+    }
+    #jev-keys .jv-k.recent { color: #f0a830; border: .3vmin solid #f0a830; }
+    #jev-keys .jv-k.done { background: #5fcf7a; color: rgb(16, 32, 108); }
+    #jev-keys .jv-sep { font-size: 3vmin; opacity: .6; }
+    #jev-keys .jk-move { font-size: 2.55vmin; color: #fff; margin-left: .9vmin; white-space: nowrap; }
     #jev-note {
       position: fixed; left: 50%; top: 6vmin; transform: translateX(-50%);
       z-index: 100000; width: 60vmin; min-width: 420px; display: none;
@@ -231,10 +254,6 @@
         <div class="jv-track"><div class="jv-mp" data-mp></div></div>
         <span data-mpn>&mdash;</span>
       </div>
-      <div class="jv-input">
-        <span>KEYS</span><span data-keys></span>
-        <span>COMBO</span><span data-combo></span>
-      </div>
       <div class="jv-meta">
         <span data-near>&mdash;</span>
         <span style="margin-left:auto" data-counts></span>
@@ -246,6 +265,15 @@
   const subpick = document.createElement('div');
   subpick.id = 'jev-subpick';
   document.body.appendChild(subpick);
+
+  const keys = document.createElement('div');
+  keys.id = 'jev-keys';
+  keys.innerHTML = `
+    <div><div class="jk-lab">MOVE</div><div class="jk-pad" data-pad></div></div>
+    <div><div class="jk-lab">KEYS</div><div class="jk-row" data-keys></div></div>
+    <div><div class="jk-lab">COMBO</div><div class="jk-row" data-combo></div></div>
+  `;
+  document.body.appendChild(keys);
 
   // --- the note box. It follows the game's own pause flag rather than
   // guessing from Esc presses, so it can never be open while the fight runs.
@@ -320,7 +348,9 @@
 
   // Keys in the game's own terms: D(efend), J(ump), A(ttack) and the arrows.
   const KEY_OF = { left: '←', right: '→', up: '↑', down: '↓', defend: 'D', jump: 'J', attack: 'A' };
-  const ORDER = ['left', 'right', 'up', 'down', 'defend', 'jump', 'attack'];
+  // The arrows as a cross, row by row; null is an empty cell.
+  const PAD = [null, 'up', null, 'left', null, 'right', null, 'down', null];
+  const BUTTONS = ['defend', 'jump', 'attack'];
   const cell = (text, cls = '') => '<span class="jv-k ' + cls + '">' + text + '</span>';
   const sep = '<span class="jv-sep">→</span>';
   // A combo's middle press as the move lists write it: F(orward) or B(ack)
@@ -328,22 +358,26 @@
   const step = (slot, facing) => (slot === 'left' || slot === 'right'
     ? (slot === facing ? 'F' : 'B') : KEY_OF[slot] || '?');
 
+  const kq = (name) => keys.querySelector('[data-' + name + ']');
+  const lit = (input, s) => cell(KEY_OF[s], input.held.includes(s) ? 'on' : input.recent.includes(s) ? 'recent' : '');
+
   /**
-   * Every key, lit while held and half-lit for a moment after a press; then
+   * Every key, lit while held and edged for a moment after a press; then
    * the special reader (`comboReader` in keyboard.mjs): D lights when it is
    * armed, the middle press when it advances, and the whole combo turns
-   * green for a second once a special fires from it.
+   * green for a second once a special fires from it, with the move named.
    */
-  function drawInput(input) {
-    q('keys').innerHTML = ORDER.map((s) => cell(KEY_OF[s],
-      input.held.includes(s) ? 'on' : input.recent.includes(s) ? 'recent' : '')).join('');
+  function drawInput(input, action) {
+    kq('pad').innerHTML = PAD.map((s) => (s ? lit(input, s) : '<span></span>')).join('');
+    kq('keys').innerHTML = BUTTONS.map((s) => lit(input, s)).join('');
     const c = input.combo;
-    q('combo').innerHTML = c.stage > 0 || !c.fired
+    kq('combo').innerHTML = c.stage > 0 || !c.fired
       ? cell('D', c.stage >= 1 ? 'on' : '') + sep
         + cell(c.stage === 2 ? step(c.via, input.facing) : '·', c.stage === 2 ? 'on' : '') + sep
         + cell(c.stage === 2 ? (c.via === 'jump' ? 'A' : 'A/J') : '·')
       : cell('D', 'done') + sep + cell(step(c.fired.via, input.facing), 'done') + sep
-        + cell(KEY_OF[c.fired.last], 'done');
+        + cell(KEY_OF[c.fired.last], 'done')
+        + (action ? '<span class="jk-move">' + action.replace(/_/g, ' ') + '</span>' : '');
   }
 
   window.__jev = (d) => {
@@ -422,9 +456,10 @@
       ? d.counts.decisions + ' dec · ' + d.counts.misses + ' miss · ' + d.counts.stale + ' stale'
       : '';
 
-    if (d.input) drawInput(d.input);
+    if (d.input) drawInput(d.input, d.action);
 
     el.classList.toggle('dead', !!d.dead);
+    keys.classList.toggle('dead', !!d.dead);
     subpick.style.opacity = d.dead ? '.4' : '';
 
     if (d.action !== lastAction) {

@@ -65,6 +65,7 @@ export function createOverlay(cdp, { enabled = true, minIntervalMs = 100 } = {})
       if (!installed) return;
       await cdp.evaluate("document.getElementById('jev-overlay')?.remove();"
         + "document.getElementById('jev-overlay-style')?.remove(); document.getElementById('jev-subpick')?.remove();"
+        + " document.getElementById('jev-keys')?.remove();"
         + ' window.__jevNoteCleanup?.();'
         + 'delete window.__jev; delete window.__jevGameRef;');
       installed = false;
