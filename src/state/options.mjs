@@ -202,13 +202,13 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // and fired by their executor. Named by its frame alone it had no executor
   // and was never offered: Davis's many_punch and singlong, 2026-09-24.
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
+  // A long leap is never offered: the bot fires it on its own at a jumping
+  // enemy (`jumpLeap` in reflex.mjs; the user, 2026-10-19).
   const longLeap = (m) => m.category === 'special' && m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS;
-  const antiAir = (m) => longLeap(m) && hasTarget && enemyDoing === 'in_the_air'
-    && nearest <= (m.reach ?? 0) + REACH_SLACK;
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : targetDown && !antiAir(m) ? ['targetDown', 'the enemy cannot be hit now']
-    : longLeap(m) && !antiAir(m) ? ['longLeap', 'a long leap is offered only at an enemy jumping within its reach']
+    : longLeap(m) ? ['longLeap', 'a long leap fires on its own at a jumping enemy']
+    : targetDown ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
@@ -350,7 +350,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const shotHere = plainHere && basic?.kind === 'ranged';
     options[meleeName(move)] = [
       ...moveFacts(move, { profile }),
-      antiAir(move) ? 'The enemy is in a jump within its reach: the strike comes down on it about as it lands.' : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'

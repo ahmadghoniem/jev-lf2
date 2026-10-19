@@ -31,7 +31,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 |---|---|---|
 | mp | any move | it costs more MP than we have (and is not allowed when short) |
 | targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now |
-| longLeap | leaping specials (startup 10+ ticks) | offered only at a foe jumping within their reach |
+| longLeap | leaping specials (startup 10+ ticks) | always: the bot leaps on its own at a jumping foe |
 | runWindow | rush_attack, run_attack | the foe is not in a run-in window (see the gate) |
 | inTime | rush_attack, run_attack | we would arrive after the window ends |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
