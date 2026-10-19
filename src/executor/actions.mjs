@@ -114,7 +114,7 @@ function keepApart() {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, line = true }) {
   const groups = pressGroups(seq, entry);
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
@@ -207,6 +207,13 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // already being keyed goes on.
     const apartKeys = started() ? null : apart(a, keys, t);
     if (apartKeys) return apartKeys;
+    // A wall before the enemy on our line, or on its line where the line-up
+    // would take us (`wallBetween`), takes the hit instead, so the walk goes
+    // round it first. Davis's rapid punches went into a boulder lying in
+    // front of Firen twice; in 128 games since 10-15, Attack was down for 238
+    // ticks with one there (scratch/wall-blocks.mjs). A blast around us
+    // (`line` false) is not stopped by it.
+    if (line && !started() && wallBetween(a, t)) return { hold: toward(a, keys, t) };
     const dz = t.z - a.me.z;
     // A chasing ball finds its target from any depth, so it is fired as soon
     // as the fighter faces the enemy. Held back until the enemy was busy, it
@@ -787,7 +794,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, line: move.form !== 'burst',
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
                                       startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
@@ -803,7 +810,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // a downed enemy in three games of 2026-10-02 (21-03-15 t408,
       // 21-06-33 t1926, 21-24-10 t2178).
       if (!t || unhittable(t)) return { hold: [] };
-      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
+      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z && !wallBetween(a, t)) {
         // A plain Attack over an item picks it up: a rush pressed over a
         // lying weapon did (2026-09-25T04-27-43, tick 1385). Step off its line first.
         const item = itemUnderHand(a, dirTo(a.me, t));
@@ -1027,6 +1034,8 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // (A start off the line, steering into it during the run, was trialled
       // as --angled-run and removed on 2026-10-02 at the user's request.)
       if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z) };
+      // Nor with a wall in the way, which stops the run: the walk goes round it.
+      if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
       dir = dirTo(a.me, t);
       phase = now === 'running' && a.me.facing === dir ? 'run' : 'tap';
       ticks = 0;
@@ -1055,6 +1064,8 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       if (tap) return tap;
       phase = 'run'; ticks = 0;
     }
+    // A wall come into our lane ahead stops the run, as it does run_in's.
+    if (phase === 'run' && t && inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))) { phase = 'stop'; ticks = 0; }
     if (phase === 'run') {
       if (now !== 'running') {
         if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
@@ -1194,7 +1205,15 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
     // back from it at the same time.
     if (inLane(wall)) {
       const near = t.z >= wall.z ? 1 : -1;
-      const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear;
+      const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear
+        && !(arena.walls ?? []).some((o) => o !== wall && Math.abs(o.dx - wall.dx) < o.half + wall.half + BODY_HALF
+          && Math.abs(o.z - (wall.z + s * clear)) < o.zHalf + WALL_Z_MARGIN);
+      // No way round on the stage, and touching it: Attack breaks it (an ice
+      // column) or picks it up (a stone or box lying), only with nothing
+      // coming at us. Let go during the swing, so the next press is a new one.
+      if (!fits(near) && !fits(-near) && Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT && breakSafe(arena)) {
+        return ['neutral', 'walking', 'running'].includes(doing(arena.me)) ? [keys.attack] : [];
+      }
       const side = fits(near) || !fits(-near) ? near : -near;
       out.push(keys[side > 0 ? 'down' : 'up']);
       if (Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT) out.push(keys[dx >= 0 ? 'left' : 'right']);
@@ -1241,6 +1260,23 @@ function wallAhead(arena, t, sign) {
 
 /** A wall on our depth, which walking or running straight would hit. */
 const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
+
+/**
+ * A wall between us and the enemy that a move along our line would meet: on
+ * our depth, or on the enemy's, where lining up with it would put us.
+ */
+function wallBetween(arena, t) {
+  const sign = Math.sign(t.x - arena.me.x);
+  const gap = Math.abs(t.x - arena.me.x);
+  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
+    && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
+}
+
+/** An enemy this near and attacking counts as a hit coming. */
+const BREAK_CLEAR_GAP = 100;
+/** Nothing on its way to us: no weapon on our line, and no enemy attacking within BREAK_CLEAR_GAP. */
+const breakSafe = (arena) => !laneDanger(arena)
+  && !arena.threats.some((e) => e.doing === 'attacking' && e.gap <= BREAK_CLEAR_GAP);
 
 /** Depth `z` moved inside the stage's depth limits, where the fighter can stand. */
 function onStage(arena, z) {

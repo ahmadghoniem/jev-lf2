@@ -209,6 +209,20 @@ export function laneDanger(arena) {
  * MAX_STEP. Not `timed`, only where the step ends counts. `up` lowers our z,
  * which moves each line's `laneDz` up by the same amount.
  */
+/**
+ * Depth free in `dir` before a wall beside us (an ice column, a stone or box
+ * lying), which the game does not let us step into; Infinity with none.
+ */
+function wallRoom(arena, dir) {
+  const sign = dir === 'up' ? -1 : 1;
+  let most = Infinity;
+  for (const w of arena.walls ?? []) {
+    if (Math.abs(w.dx) > w.half + BODY_HALF || Math.sign(w.dz) !== sign) continue;
+    most = Math.min(most, Math.max(0, Math.abs(w.dz) - w.zHalf));
+  }
+  return most;
+}
+
 function stepToClear(lines, dir, room, { late = 0, timed = true } = {}) {
   const sign = dir === 'up' ? 1 : -1;
   const walked = (d, l) => (timed ? Math.min(d, WALK_Z * Math.max(0, l.eta - late)) : d);
@@ -381,7 +395,11 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // What the block would add is read from the object itself: an ice ball's
       // 16, a chaser's 60, or past what any guard stops.
       const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id) > GUARD_BREAK + Math.floor(lane.eta);
-      const stepFor = (d, how) => stepToClear(volley, d, room(d, z), how);
+      // A wall beside us limits the side like the stage edge, so the step
+      // takes the other side or the block (25 of 3356 dodge ticks since 10-15
+      // stepped toward one, scratch/wall-blocks.mjs).
+      const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
+      const stepFor = (d, how) => stepToClear(volley, d, roomOf(d), how);
       let up = stepFor('up');
       let down = stepFor('down');
       if (worn && !Number.isFinite(up) && !Number.isFinite(down)) {
@@ -390,7 +408,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       }
       const kept = evade && Number.isFinite(evade.dir === 'up' ? up : down) ? evade.dir : null;
       const dir = kept ?? (up < down ? 'up' : down < up ? 'down'
-        : (room('up', z) >= room('down', z) ? 'up' : 'down'));
+        : (roomOf('up') >= roomOf('down') ? 'up' : 'down'));
       // Started only when the step is about due: the user, 2026-10-02, agreed
       // to no far dodges. A dodge begun 60-120 ticks out was followed by a
       // second evasion 74% of the time against throws and 95% against balls,
@@ -403,7 +421,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
         if (evade?.dir === dir) {
           evade.still = Math.abs(z - evade.z) < 0.5 ? evade.still + 1 : 0;
           evade.z = z;
-          if (evade.still >= 3) { walls[dir] = z; evade = null; }
+          // Held back by a wall, not the stage edge, it is not recorded as one.
+          if (evade.still >= 3) { if (!Number.isFinite(wallRoom(arena, dir))) walls[dir] = z; evade = null; }
         } else evade = { dir, z, still: 0 };
         return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', thrown: true, eta: lane.eta,
                  reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks — step ${dir} off it` };

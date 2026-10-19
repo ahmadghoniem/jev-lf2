@@ -109,3 +109,31 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const seen = [9, 10, 11, 0, 0, 0, 0, 0, 0].map((f) => p.step(ahead(f, dx), { down: [] }).hold.join('+') || '-');
   console.log(`5) ${name} from a run: ${seen.join(' ')} (expect KeyJ, nothing until 7 ticks after it, then the stance's own keys)`);
 }
+
+// --- 6. a wall between us and the enemy (Davis's rapid punches went into a
+// boulder lying in front of Firen twice): the special walks round it first;
+// with the boulder off both lines it is keyed at once.
+{
+  const davis = profileFor('davis');
+  const at = (wallDz) => ({ ...arena(60), me: { ...me, id: 11 },
+    walls: [{ name: 'weapon3', x: 30, z: wallDz, dx: 30, dz: wallDz, half: 8, zHalf: 16 }] });
+  for (const wallDz of [0, 60]) {
+    const p = planAction('special_many_punch', { arena: at(wallDz), profile: davis, keys });
+    const h = p.step(at(wallDz), { down: [] });
+    console.log(`6) many_punch, boulder at dz ${wallDz}: hold ${h.hold.join('+') || '-'}, tap ${(h.tap ?? []).join('+') || '-'}`
+      + ` (expect ${wallDz ? 'a tap of Defend' : 'a depth key, no tap'})`);
+  }
+}
+// Touching an ice column with no way round it on the stage, the walk swings
+// at it, once per swing, and not with the enemy attacking close by.
+{
+  const boxed = (doingNow, foeDoing = 'standing') => ({ ...arena(200), me: { ...me, id: 11, frame: doingNow === 'attacking' ? 61 : 0 },
+    stageDepth: { top: -10, bottom: 15 },
+    walls: [{ name: 'freeze_column', x: 25, z: 0, dx: 25, dz: 0, half: 10, zHalf: 16 }] });
+  const p = planAction('close_distance', { arena: boxed('standing'), profile: profileFor('davis'), keys });
+  const seen = ['standing', 'attacking', 'standing'].map((d) => p.step(boxed(d), { down: [] }).hold.join('+') || '-');
+  const near = boxed('standing');
+  near.threats = [{ ...near.threats[0], x: 90, dx: 90, gap: 90, range: 90, doing: 'attacking' }];
+  console.log(`6b) boxed in by a column: ${seen.join(' ')}; enemy attacking 90 away: ${p.step(near, { down: [] }).hold.join('+') || '-'}`
+    + ' (expect KeyK - KeyK, then no KeyK)');
+}

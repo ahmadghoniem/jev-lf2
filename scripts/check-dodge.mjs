@@ -88,3 +88,19 @@ console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(
   console.log('  (expect one direction, no turn back, no ball within 20; B at the end:'
     + ' the last ball drifts after us to 21 off, inside the block\'s 25)');
 }
+
+// --- 4b. the same volley with a stone lying just below Henry (dz 25): the
+// step down would walk into it, so the dodge takes no step that way.
+{
+  const z = 351;
+  const energy = [{ id: 207, slot: 54, frame: 0, name: 'davis_ball', range: 120, dx: 120, dz: -26, zGap: 26, vz: 0,
+    speed: 16, closing: true, hostile: true, energy: true },
+  { id: 207, slot: 55, frame: 0, name: 'davis_ball', range: 150, dx: 150, dz: -13, zGap: 13, vz: 1,
+    speed: 10, closing: true, hostile: true, energy: true }];
+  const seen = [];
+  for (const walls of [[], [{ name: 'weapon1', dx: 4, dz: 25, z: z + 25, half: 8, zHalf: 16 }]]) {
+    const r = createReflex()({ me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls });
+    seen.push(r?.action ?? 'none');
+  }
+  console.log(`4b) volley above us, no wall: ${seen[0]}; stone 25 below us: ${seen[1]} (expect dodge_down, then not dodge_down)`);
+}
