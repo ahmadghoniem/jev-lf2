@@ -630,6 +630,20 @@ export function strikeClear(arena, move) {
 }
 
 /**
+ * Whether the block should wait for a hit before the strike from it: a swing
+ * goes live, or a ball, thrown weapon or throw on our lane arrives, inside
+ * the time the strike would need (a blocked hit's freeze, the start-up and
+ * the keys, as in `strikeClear`). With nothing coming, the block waited out
+ * its pose with a special ordered and pressed nothing: 96 ticks (about 3.2 s)
+ * in 19 stretches over five CRAZY games (2026-10-19T19-53-31 to 20-05-11).
+ * The open block frame takes the specials' keys, so the order goes from it.
+ */
+export function blockAwaits(arena, move) {
+  const window = BLOCK_FREEZE_TICKS + (move?.startupTicks ?? 0) + 3;
+  return !!incoming(arena, { within: window }) || laneLines(arena).some((l) => l.eta <= window);
+}
+
+/**
  * The strike from the block, with the move Drex chose ahead (`if_blocked`),
  * due now. Which special is Drex's; this only times it, after a blocked hit
  * and only when `strikeClear`. Due in the open block frame or the
