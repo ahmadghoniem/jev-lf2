@@ -21,7 +21,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | threatened | a foe swing or projectile can reach us within 12 ticks (0.4 s) |
 | weaponInbound | a thrown weapon is flying at us |
 | targetDown | the foe cannot be hit now (lying, getting up, out of play) |
-| plainInReach | a plain melee move will reach the foe once the answer takes effect (gap after 10 ticks within reach + 25, and on the line in depth) |
+| plainInReach | a plain melee move will reach the foe once the answer takes effect (gap after 10 ticks within reach + 25, and on the line in depth); its time to hit is the bar for specials |
 | runWindow | the foe is in a state with a known end that leaves it open (reeling with a known end, broken guard, caught, frozen, drinking, burning, casting) |
 | levelOnArrival | we will be on the foe's line in depth (within 13) when the answer takes effect |
 
@@ -30,8 +30,9 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | rule | options | withheld when |
 |---|---|---|
 | mp | any move | it costs more MP than we have (and is not allowed when short) |
-| targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now |
+| targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now (a leap is still offered at a foe in a jump) |
 | longLeap | leaping specials (startup 10+ ticks) | always: the bot leaps on its own at a jumping foe |
+| leapReach | other leaping specials | the foe, on the ground or in a jump, will be past the leap's reach + 25 once the answer takes effect, or off its line |
 | runWindow | rush_attack, run_attack | the foe is not in a run-in window (see the gate) |
 | inTime | rush_attack, run_attack | we would arrive after the window ends |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
@@ -39,7 +40,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | offScreen | shots | the foe is off the screen |
 | outOfRange | shots | the shot does no damage at this gap |
 | inBand | short-lived shots | the foe is past 0.6 of the shot's range (or past the stand-off) |
-| plainInReach | ranged specials | a plain attack reaches, so ranged specials are held back (bursts and streams stay) |
+| plainInReach | specials, melee and ranged | a plain attack reaches and hits sooner than the special, its three presses (4 ticks) counted (since 2026-10-19; before, ranged specials only, bursts and streams kept) |
 | fan | fan shots | offered only against 2 or more foes |
 | chains | homing shots | on the foe's line a straight shot that chains is offered instead |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |

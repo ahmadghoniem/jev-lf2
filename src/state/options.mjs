@@ -202,13 +202,34 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // and fired by their executor. Named by its frame alone it had no executor
   // and was never offered: Davis's many_punch and singlong, 2026-09-24.
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
+  // The gap and the depth gap once the answer takes effect, from how fast
+  // each is closing now; a gap that is opening is taken as it stands.
+  // Our own walk counts only in a run, which goes on into the next answer: a
+  // walk stops when the answer changes, and counted it took Firen's ball off
+  // the list while close_distance walked him toward John, so he chose it
+  // again (note 2026-10-04T20-44-39, tick 2019: "closing distance is
+  // hindering its work").
+  const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
+  const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   // A long leap is never offered: the bot fires it on its own at a jumping
   // enemy (`jumpLeap` in reflex.mjs; the user, 2026-10-19).
   const longLeap = (m) => m.category === 'special' && m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS;
+  // Any other leap (Davis's rising uppercut, Woody's tiger dash) only with the
+  // enemy inside its reach once the answer takes effect, on the ground or in a
+  // jump: "the punch from the ground up works whether the enemy is on the
+  // ground within reach or jumping within reach" (the user, 2026-10-19).
+  // Offered at any gap, it was told "closing in first", and Davis's uppercut
+  // started 110-140 away missed 3 of 3 (2026-10-19T16-08-22).
+  const leapReach = (m) => m.category === 'special' && m.leaps && hasTarget
+    && !(levelThen && gapThen <= m.reach + REACH_SLACK);
+  // A jump close by reads as `targetDown` (shots arrive after the landing); a
+  // leap meets the jump in the air.
+  const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : longLeap(m) ? ['longLeap', 'a long leap fires on its own at a jumping enemy']
-    : targetDown ? ['targetDown', 'the enemy cannot be hit now']
+    : down(m) ? ['targetDown', 'the enemy cannot be hit now']
+    : leapReach(m) ? ['leapReach', `the enemy is ${away} away, past its reach of ${m.reach}`]
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
@@ -225,27 +246,31 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // ticks 837-862: hit on landing, 178 to 124).
     && m.name !== 'jump_attack'
     && kept(meleeName(m), meleeBar(m)));
+  // Inside a plain attack's reach a special is offered only when it hits as
+  // soon as the quickest plain attack that reaches, its three presses counted
+  // ("melee range should be melee/regular attacks that will fire much faster
+  // than specials unless specials would take the same time firing", the user,
+  // 2026-10-19). From 2026-09-30 only the ranged specials were held back here,
+  // and bursts, streams and melee specials stayed.
+  const strikeIn = (m) => (m.category === 'special' ? m.input?.length ?? 2 : 0) * PRESS_EVERY
+    + (m.hitTicks ?? m.startupTicks ?? 0);
+  const plainHits = hasTarget && levelThen ? melee.filter((m) => m.category !== 'special'
+    && m.name !== 'run_attack' && gapThen <= m.reach + REACH_SLACK).map(strikeIn) : [];
+  const plainFastest = plainHits.length ? Math.min(...plainHits) : null;
+  const plainInReach = plainFastest != null;
+  const slower = (m) => (plainInReach && m.category === 'special' && strikeIn(m) > plainFastest
+    ? ['plainInReach', `a plain attack reaches the enemy and hits in ${plainFastest} ticks, this in ${strikeIn(m)}`] : null);
   // The ordinary attack always belongs on the list. It costs nothing, it is the
   // archetype in one option, and the cap would otherwise spend all four slots on
   // heavier variants and drop the one move that is always available.
   // Compared by entry frame, not by identity: the profile comes back from JSON,
   // so `basicAttack` and its twin in `moves` are separate objects.
-  const shortlist = [...dedupe(melee.filter((m) => m.category !== 'special'), MAX_MELEE),
-    ...melee.filter((m) => m.category === 'special')];
+  const plain = melee.filter((m) => m.category !== 'special');
+  const shortlist = [...dedupe(plain, MAX_MELEE),
+    ...melee.filter((m) => m.category === 'special' && kept(meleeName(m), slower(m)))];
   const basicMove = basic ? melee.find((m) => m.entry === basic.entry) : null;
   if (basicMove && !shortlist.some((m) => m.entry === basicMove.entry)) shortlist.push(basicMove);
-  for (const m of melee) if (!shortlist.some((s) => meleeName(s) === meleeName(m))) skip(meleeName(m), 'cap', `another move of the same damage and MP tier is listed, or more than ${MAX_MELEE} plain melee moves`);
-  // The gap and the depth gap once the answer takes effect, from how fast
-  // each is closing now; a gap that is opening is taken as it stands.
-  // Our own walk counts only in a run, which goes on into the next answer: a
-  // walk stops when the answer changes, and counted it took Firen's ball off
-  // the list while close_distance walked him toward John, so he chose it
-  // again (note 2026-10-04T20-44-39, tick 2019: "closing distance is
-  // hindering its work").
-  const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
-  const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  const plainInReach = hasTarget && levelThen
-    && shortlist.some((m) => m.category !== 'special' && gapThen <= m.reach + REACH_SLACK);
+  for (const m of plain) if (!shortlist.some((s) => meleeName(s) === meleeName(m))) skip(meleeName(m), 'cap', `another move of the same damage and MP tier is listed, or more than ${MAX_MELEE} plain melee moves`);
 
   // --- what the character can throw from where it stands
   const rangedName = (m) => (basic && m.entry === basic.entry ? 'shoot' : `special_${label(m)}`);
@@ -280,7 +305,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
     : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)))}`]
-    : plainInReach && m.category === 'special' && !upClose(m) ? ['plainInReach', 'a plain attack reaches the enemy, so ranged specials are held back']
+    : slower(m) ? slower(m)
     : fan(m) && enemies < 2 ? ['fan', 'a fan of shots is offered only against a crowd']
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const reachable = profile.moves.filter((m) => m.kind === 'ranged'
@@ -947,7 +972,8 @@ function describeMelee(move) {
     return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, and an enemy energy ball that flies into it is stopped`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
-  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}`
+  // Offered only inside its reach (`leapReach` above), so the reach is told.
+  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump`
     : move.held && far > 60 ? 'Rush forward while striking'
     : far > 60 ? `Rush forward about ${far} while striking`
     : 'Strike from where you stand';
