@@ -244,8 +244,13 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // Walked to the enemy's line itself, not to where it is heading: aimed
     // ahead of an enemy walking toward our line, the target fell past us and
     // we walked away from it as fast as it came.
+    // Within a step of the line it fires from there: a step stopping only
+    // within 1 overshot the line every tick, and Davis pressed up and down for
+    // 14 ticks against Firen's fire run and never threw (2026-10-19T22-15-30,
+    // ticks 998-1011; note at 1104: "kept moving in his own place").
     if (onLine && !anyDepth && step === 0 && gapThen(a, t, castTicks) > BOT.ON_LINE_Z) {
-      return { hold: depthTo(a, keys, t.z) };
+      const level = depthTo(a, keys, t.z);
+      if (level.length) return { hold: level };
     }
     // A plain attack turns in the tick it presses: px.js sets the facing from
     // the direction before it reads Attack.
@@ -1243,10 +1248,10 @@ function onStage(arena, z) {
   return Math.min(bottom, Math.max(top, z));
 }
 
-/** The depth keys that walk toward depth `z`, with a dead zone of 1. */
+/** The depth keys that walk toward depth `z`, stopping within a step of it (the walk's own dead zone). */
 function depthTo(arena, keys, z) {
   const dz = onStage(arena, z) - arena.me.z;
-  return dz < -1 ? [keys.up] : dz > 1 ? [keys.down] : [];
+  return dz < -BOT.Z_DEADZONE ? [keys.up] : dz > BOT.Z_DEADZONE ? [keys.down] : [];
 }
 
 /**
