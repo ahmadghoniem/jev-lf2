@@ -16,7 +16,7 @@
  * Every call, live or offline and from any script, goes through one request
  * budget shared on disk; see BUDGET.
  *
- * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-v2.0, pinned so a new
+ * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
  * `DREX_PROVIDER=liquid` sends the same requests to Liquid AI's d1 models
  * instead (see PROVIDERS), with `LIQUID_API_KEY`. d1 also takes `images`, a
@@ -39,7 +39,7 @@ const DEFAULTS = {
  * request budget file, since the limits are per account.
  */
 const PROVIDERS = {
-  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-v2.0', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
+  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
   liquid: { baseURL: 'https://api.liquid.ai/decisions', model: 'd1-ultra', keyVar: 'LIQUID_API_KEY', budgetFile: 'liquid-budget.json' },
 };
 const providerOf = (name) => {

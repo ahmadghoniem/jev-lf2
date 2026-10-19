@@ -20,7 +20,8 @@ were read through summaries, so check a page before relying on an exact figure.
 
 | Model | State limit | State + longest question | Fast fleet up to |
 |---|---|---|---|
-| `drex-v2.0` (used from 2026-10-13; limits not yet read) | ? | ? | ? |
+| `drex-max` (default from 2026-10-19, the user; limits not yet read) | ? | ? | ? |
+| `drex-v2.0` (used 2026-10-13 to 10-19; limits not yet read) | ? | ? | ? |
 | `drex-v1.5` (`drex-latest` on 2026-10-13) | 131,072 tokens | 139,264 | 8,192 tokens of state (16,383 with the longest question) |
 | `drex-v1.0` | 32,768 | 32,768 | 4,096 |
 
