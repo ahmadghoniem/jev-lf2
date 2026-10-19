@@ -137,3 +137,31 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`6b) boxed in by a column: ${seen.join(' ')}; enemy attacking 90 away: ${p.step(near, { down: [] }).hold.join('+') || '-'}`
     + ' (expect KeyK - KeyK, then no KeyK)');
 }
+
+// --- 7. close_distance from far off lines up only to a hit's reach in depth
+// (2026-10-19T22-42-22, ticks 719-741: up, nothing, down from 600 away);
+// near, to within a step as before.
+{
+  const davis = profileFor('davis');
+  const at = (dx, dz) => { const a = arena(dx); a.me = { ...me, id: 11 }; a.threats[0] = { ...a.threats[0], z: dz, dz, zGap: Math.abs(dz) }; return a; };
+  const keysAt = (dx, dz) => planAction('close_distance', { arena: at(dx, dz), profile: davis, keys }).step(at(dx, dz), { down: [] }).hold.join('+') || '-';
+  console.log(`7) close_distance, 8 off in depth: from 600 ${keysAt(600, 8)}, from 600 at 16 off ${keysAt(600, 16)}, from 60 ${keysAt(60, 8)}`
+    + ' (expect KeyL; KeyL+Comma; a depth key)');
+}
+
+// --- 7b. a punch within half a body: facing the enemy it attacks at once,
+// facing away it steps off first (Deep v Freeze, note at 41.9 s).
+{
+  const deepP = profileFor('deep');
+  const at = (dx) => { const a = arena(dx); a.me = { ...me, id: 1 }; return a; };
+  const first = (dx) => { const h = planAction('punch', { arena: at(dx), profile: deepP, keys }).step(at(dx), { down: [] });
+    return `${h.hold.join('+') || '-'}/${(h.tap ?? []).join('+') || '-'}`; };
+  console.log(`7b) punch 10 away, facing it: ${first(10)}; with it 10 behind: ${first(-10)} (expect -/KeyK; a step away, no Attack)`);
+}
+
+// --- 7c. over a lying enemy the step off goes on to 40, not 20.
+{
+  const sp = planAction('special_jump_sword', { arena: downAt(-5), profile: profileFor('deep'), keys });
+  const seen = [-5, 8, 16, 24, 32, 41, 41].map((dx) => sp.step(downAt(dx), { down: [] }).hold.join('+') || '-');
+  console.log(`7c) stepping off a lying enemy at gaps 5..41: ${seen.join(' ')} (expect one direction until 41)`);
+}

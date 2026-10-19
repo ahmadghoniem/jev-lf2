@@ -79,19 +79,26 @@ export const standoffFor = (profile, mp = Infinity) =>
 const MIN_GAP = BODY_HALF;
 /** Ticks a step apart may take before giving up, so a stage edge cannot hold it. */
 const APART_TICKS = 10;
+/**
+ * How far a step off a lying enemy goes. To 20 only, the turn to face it
+ * that follows walks about 20 forward, back on top of it, and the next step
+ * off turned his back again: 4 times in 1.3 s (Deep v Freeze, note at 34.6 s).
+ */
+const LYING_GAP = 2 * MIN_GAP;
 
 /**
  * Steps away from an enemy nearer than MIN_GAP in x, holding one direction
- * until the gap is back, and no turn meanwhile; null when not needed. The
+ * until the gap is `until`, and no turn meanwhile; null when not needed. The
  * direction is picked once per episode: read again each tick it flips with the
  * enemy's x, as the facing did.
  */
-function keepApart() {
+function keepApart(until = MIN_GAP) {
   let away = null;
   let ticks = 0;
+  const limit = Math.round(APART_TICKS * until / MIN_GAP);
   return (a, keys, t) => {
-    if (t.gap >= MIN_GAP) { away = null; ticks = 0; return null; }
-    if (ticks >= APART_TICKS) return null;
+    if (t.gap >= (away ? until : MIN_GAP)) { away = null; ticks = 0; return null; }
+    if (ticks >= limit) return null;
     ticks++;
     away ??= Math.abs(t.x - a.me.x) >= 1 ? (t.x >= a.me.x ? 'left' : 'right') : opposite(a.me.facing);
     return { hold: [keys[away]] };
@@ -138,6 +145,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // Attack never pressed (2026-09-27T20-37-29, tick 1104).
   let jumped = false;
   const apart = keepApart();
+  const apartLying = keepApart(LYING_GAP);
   const started = () => step > 0 && step < groups.length * PRESS_EVERY;
   const run = (a, { down = [] } = {}) => {
     calls++;
@@ -197,15 +205,17 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // 1866-1890).
     if (unhittable(t) && !((started() || antiAir) && t.doing === 'in_the_air')) {
       if (started()) step = 0;
-      return apart(a, keys, t) ?? { hold: [] };
+      return (t.doing === 'knocked_down' ? apartLying : apart)(a, keys, t) ?? { hold: [] };
     }
     // And it is begun only while that jump lasts: the answer came 15 ticks
     // after the ask, Firen had landed, and jumphit leapt at him on the ground
     // (2026-10-04T20-16-52, tick 763; note at 894).
     if (antiAir && !started() && t.doing !== 'in_the_air') return { hold: [] };
     // On top of the enemy, step apart before anything else; a sequence
-    // already being keyed goes on.
-    const apartKeys = started() ? null : apart(a, keys, t);
+    // already being keyed goes on. Already facing it, the attack goes from
+    // there: the step away turned his back, and of 27 back-turns within 20 in
+    // 16 games, 11 (41%) were hit within 15 ticks (Deep v Freeze, note at 41.9 s).
+    const apartKeys = started() || t.infront ? null : apart(a, keys, t);
     if (apartKeys) return apartKeys;
     // A wall before the enemy on our line, or on its line where the line-up
     // would take us (`wallBetween`), takes the hit instead, so the walk goes
@@ -618,7 +628,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // the stop came in close_distance went from 20% of the game to 25-30%.
       // At its own firing stand-off it still corrects depth for the shot.
       const held = theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
-      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held });
+      // Far off, depth is lined up only to within a hit's reach (AIM_MAX_Z).
+      // To within a step, Davis and Firen, the CPU lining up with him at the
+      // same time, crossed each other's line every tick and he pressed up,
+      // nothing, down for 23 ticks from 600 away (2026-10-19T22-42-22, ticks
+      // 719-741; note at 987: "we zigzaged"). Near, it is the step as before.
+      const far = Math.abs(t.x - a.me.x) > Math.max(stopAt, meleeReach(profile)) + LINE_UP_GAP;
+      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held, ...(far ? { zDead: BOT.AIM_MAX_Z } : {}) });
       // Facing is not free: it only changes with a direction press, and a
       // stance that has stopped walking at the stand-off never presses one,
       // so Jev keeps whatever facing he had, often
@@ -1239,6 +1255,12 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
   }
   return out;
 }
+
+/**
+ * Beyond this past the stop, close_distance lines depth up only loosely: about
+ * the x two fighters close in the 5 ticks a 13 depth step takes.
+ */
+const LINE_UP_GAP = 60;
 
 /** Room kept from a wall's depth edge when going round it. */
 const WALL_Z_MARGIN = 6;
