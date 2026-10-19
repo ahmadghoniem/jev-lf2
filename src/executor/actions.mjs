@@ -190,9 +190,14 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // note at tick 827, "he needs to finish his special").
     // A leap offered against an enemy in a jump (LONG_LEAP_TICKS in
     // options.mjs) is aimed at exactly that.
+    // Lying underneath us, it is stepped away from first: Deep's jump sword
+    // carried him over a downed Freeze, the order went on turning him to face
+    // the enemy, each turn stepped him past it, and he turned 5 times in 15
+    // ticks until Freeze got up and hit first (2026-10-19T19-55-20, ticks
+    // 1866-1890).
     if (unhittable(t) && !((started() || antiAir) && t.doing === 'in_the_air')) {
       if (started()) step = 0;
-      return { hold: [] };
+      return apart(a, keys, t) ?? { hold: [] };
     }
     // And it is begun only while that jump lasts: the answer came 15 ticks
     // after the ask, Firen had landed, and jumphit leapt at him on the ground
@@ -371,6 +376,8 @@ function faced(keys, run) {
     const t = enemy(a);
     if (!t || t.infront) return out;
     if (!CAN_START.has(doing(a.me)) || Math.abs(t.x - a.me.x) <= BOT.X_DEADZONE) return out;
+    // Nearer than MIN_GAP every step changes the side to face (see MIN_GAP).
+    if (t.gap < MIN_GAP && !(out.tap?.includes(keys.attack))) return out;
     if (out.hold.includes(keys.left) || out.hold.includes(keys.right)) return out;
     // An Attack facing away turns in the same tick.
     if (out.tap?.length === 1 && out.tap[0] === keys.attack && !out.special) {

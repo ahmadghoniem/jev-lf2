@@ -80,6 +80,22 @@ for (const dx of [-4, 1, -3, 2, -4, 1]) {
   last = now;
 }
 console.log(`4) presses across the wobble: ${presses}, direction flips: ${flips} (expect 0 flips)`);
+// The same over a downed enemy, under a special's order: the order waits for
+// it to get up, and meanwhile steps off it in one direction rather than
+// turning to face it with each step (2026-10-19T19-55-20, ticks 1866-1890).
+const deepMe = { ...me, id: 1 };   // data id 1: Deep
+const downAt = (dx) => { const a = arena(dx); a.me = deepMe; a.threats[0] = { ...a.threats[0], doing: 'knocked_down', frame: 230 }; return a; };
+const sPlan = planAction('special_jump_sword', { arena: downAt(-11), profile: profileFor('deep'), keys });
+let sFlips = 0, sLast = null;
+const sSeen = [-11, 6, -8, 9, -12, 7].map((dx) => {
+  const h = sPlan.step(downAt(dx), { down: [] });
+  const ks = [...h.hold, ...(h.tap ?? [])];
+  const now = ks.find((k) => k === keys.left || k === keys.right) ?? null;
+  if (now && sLast && now !== sLast) sFlips++;
+  if (now) sLast = now;
+  return ks.join('+') || '-';
+});
+console.log(`4b) special_jump_sword over a downed enemy: ${sSeen.join(' ')}, direction flips: ${sFlips} (expect one direction, 0 flips)`);
 
 // --- 5. a run left going by run_in is stopped before the next stance starts
 // (2026-10-10T09-43-38, ticks 371-412: close_distance, then jump_back, ran
