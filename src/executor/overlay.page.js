@@ -130,38 +130,38 @@
        bottom middle. A held key is amber, lifted and outlined in white; one
        pressed a moment ago keeps an amber edge; a finished combo turns green. */
     #jev-keys {
-      position: fixed; left: 56%; bottom: .6vmin; transform: translateX(-50%); z-index: 99999;
-      display: flex; align-items: flex-end; gap: 3vmin; padding: .9vmin 2.4vmin 1.2vmin;
+      position: fixed; left: 56%; bottom: .36vmin; transform: translateX(-50%); z-index: 99999;
+      display: flex; align-items: flex-end; gap: 1.8vmin; padding: .54vmin 1.44vmin .72vmin;
       pointer-events: none; transition: opacity .25s;
       font-family: Consolas, "Courier New", monospace; color: rgb(126, 150, 230);
       background: rgba(16, 32, 108, 0.9);
-      border: .45vmin solid rgb(90, 119, 216); border-radius: 1.8vmin;
-      box-shadow: 0 0 3.6vmin rgba(0, 0, 0, .7);
+      border: .27vmin solid rgb(90, 119, 216); border-radius: 1.08vmin;
+      box-shadow: 0 0 2.16vmin rgba(0, 0, 0, .7);
     }
     #jev-keys.dead { opacity: .4; }
     #jev-keys .jk-lab {
-      font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 1.8vmin;
-      letter-spacing: .3vmin; color: #f0a830; text-align: center; margin-bottom: .6vmin;
+      font-family: Arial, Helvetica, sans-serif; font-weight: bold; font-size: 1.08vmin;
+      letter-spacing: .18vmin; color: #f0a830; text-align: center; margin-bottom: .36vmin;
     }
     #jev-keys .jk-pad {
-      display: grid; grid-template-columns: repeat(3, 4.5vmin); grid-template-rows: repeat(3, 4.5vmin); gap: .45vmin;
+      display: grid; grid-template-columns: repeat(3, 2.7vmin); grid-template-rows: repeat(3, 2.7vmin); gap: .27vmin;
     }
-    #jev-keys .jk-row { display: flex; align-items: center; gap: .9vmin; }
+    #jev-keys .jk-row { display: flex; align-items: center; gap: .54vmin; }
     #jev-keys .jv-k {
       display: flex; align-items: center; justify-content: center; box-sizing: border-box;
-      width: 4.5vmin; height: 4.5vmin; border-radius: .9vmin;
-      font-size: 3.6vmin; font-weight: bold;
+      width: 2.7vmin; height: 2.7vmin; border-radius: .54vmin;
+      font-size: 2.16vmin; font-weight: bold;
       background: rgba(0, 0, 0, .45); color: rgba(126, 150, 230, .35);
     }
-    #jev-keys .jk-row .jv-k { width: 6vmin; height: 6vmin; }
+    #jev-keys .jk-row .jv-k { width: 3.6vmin; height: 3.6vmin; }
     #jev-keys .jv-k.on {
       background: #f0a830; color: rgb(16, 32, 108); transform: scale(1.08);
-      box-shadow: 0 0 2.1vmin #f0a830, inset 0 0 0 .3vmin #fff;
+      box-shadow: 0 0 1.26vmin #f0a830, inset 0 0 0 .18vmin #fff;
     }
-    #jev-keys .jv-k.recent { color: #f0a830; border: .3vmin solid #f0a830; }
+    #jev-keys .jv-k.recent { color: #f0a830; border: .18vmin solid #f0a830; }
     #jev-keys .jv-k.done { background: #5fcf7a; color: rgb(16, 32, 108); }
-    #jev-keys .jv-sep { font-size: 3vmin; opacity: .6; }
-    #jev-keys .jk-move { font-size: 2.55vmin; color: #fff; margin-left: .9vmin; white-space: nowrap; }
+    #jev-keys .jv-sep { font-size: 1.8vmin; opacity: .6; }
+    #jev-keys .jk-move { font-size: 1.53vmin; color: #fff; margin-left: .54vmin; white-space: nowrap; }
     #jev-note {
       position: fixed; left: 50%; top: 6vmin; transform: translateX(-50%);
       z-index: 100000; width: 60vmin; min-width: 420px; display: none;
