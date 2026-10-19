@@ -168,6 +168,15 @@ const DOWN = new Set(['knocked_down', 'staggered', 'broken_guard']);
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
 /**
+ * The enemy lying down: one question is timed so its answer lands as the enemy
+ * gets up, and no other goes out in the stretch before it that would still be
+ * waiting for its answer then. On the regular interval alone, a wait answer
+ * was held a median 26 ticks before the next replaced it (2026-10-19 batch),
+ * so the enemy often got up into an answer about it lying down. User: "when
+ * he gets up so less wait time".
+ */
+const ENEMY_DOWN = 'knocked_down';
+/**
  * The options not offered this ask, one per name with its reason, for the
  * panel to draw dimmed under the offered ones: hidden, the list read as all
  * the fighter could do (the user, 2026-10-18). Code names in brackets are cut.
@@ -203,6 +212,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let planned = null;      // the cached plan for the current action
   let plannedFor = null;   // which action it was planned for
   let lastAsk = 0;
+  let upAsked = false;     // whether the question timed to the enemy getting up has gone out
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
@@ -569,7 +579,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const downFor = DOWN.has(myDoing) ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const lead = Math.ceil((latencyMs ?? decideEveryMs) * hz / 1000);
-    const due = !pending && !burst && Date.now() - lastAsk >= decideEveryMs;
+    // The enemy getting up; see ENEMY_DOWN.
+    const foe = arena.threats[0];
+    const foeLeft = foe && doing(foe) === ENEMY_DOWN
+      ? ticksToEnd(framesFor(foe.id), foe.frame, foe.waiting ?? 0) : 0;
+    if (!foeLeft) upAsked = false;
+    const upNow = !upAsked && foeLeft > 0 && foeLeft <= lead + 1;
+    const upSoon = !upAsked && foeLeft > lead + 1 && foeLeft <= 2 * lead + 1;
+    const due = !pending && !burst && (upNow || (!upSoon && Date.now() - lastAsk >= decideEveryMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but Drex's request budget had none to spare (client.mjs, BUDGET).
@@ -577,6 +594,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
     if (due && downFor <= lead && ownFor <= lead && budgetOk) {
       lastAsk = Date.now();
+      if (upNow) { upAsked = true; counts.upAsks = (counts.upAsks ?? 0) + 1; }
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
       const explain = {};
