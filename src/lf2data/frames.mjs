@@ -7,7 +7,7 @@
  * while the Jev call is still in flight.
  */
 
-import { framesFor, headerFor } from './tables.mjs';
+import { framesFor, headerFor, weapons } from './tables.mjs';
 
 /**
  * itr kinds that actually hurt someone. `kind 0` is an ordinary attack and
@@ -102,6 +102,41 @@ export function reachOfFrame(frame) {
 }
 
 /**
+ * A swing with a weapon in hand. The fighter's frame has no hitbox of its own,
+ * only a wpoint whose `attacking` tells the engine to strike with the weapon's
+ * box, so the swing read as recovering: Freeze's hoe (frames 20-23) and
+ * Firen's swing (20-29) were punished into, 4 of 4 hit us for 162 HP
+ * (2026-10-19T16-12-22 tick 333; Firen earlier). The weapon's tip is
+ * measured from its grip in the frame it is drawn in (`weaponact`), the
+ * longest over every weapon file, since the frames do not say which is held;
+ * the guard cost is the highest of the weapons' strength entries for that swing.
+ * The reach is the longest over the swing's striking frames: a jump swing
+ * starts with the weapon over the head (Davis's frame 31 reaches 3) and comes
+ * down in front (frame 32, 88).
+ */
+const tipCache = new Map();
+function weaponTip(act) {
+  if (!tipCache.has(act)) {
+    let tip = 0;
+    for (const w of Object.values(weapons)) {
+      const f = framesFor(w.id)?.[act];
+      const grip = f?.wpoint?.[0]?.x ?? f?.centerx ?? 0;
+      for (const it of f?.itr ?? []) if (it.kind === 5) tip = Math.max(tip, (it.x ?? 0) + (it.w ?? 0) - grip);
+    }
+    tipCache.set(act, tip);
+  }
+  return tipCache.get(act);
+}
+export function weaponSwing(frame) {
+  const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
+  if (!wp) return null;
+  const centre = frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
+  const guard = Object.values(weapons).flatMap((w) => Object.values(w.attacks ?? {}))
+    .filter((a) => a.entry === wp.attacking).map((a) => a.bdefend ?? 0);
+  return { reach: Math.max(0, (wp.x ?? 0) - centre + weaponTip(wp.weaponact)), bdefend: Math.max(0, ...guard) };
+}
+
+/**
  * The next damaging hitbox along this fighter's frame chain, or `null` if none
  * goes live inside the horizon. `ticks` is how long until it does — `0` means it
  * is live right now — and `reach` is how far *that* frame reaches.
@@ -127,6 +162,14 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
     if (hits.length > 0) {
       return { ticks: Math.max(0, elapsed), reach: reachOfFrame(frame),
                bdefend: Math.max(...hits.map((it) => it.bdefend ?? 0)) };
+    }
+    const swing = weaponSwing(frame);
+    if (swing) {
+      let reach = swing.reach;
+      for (let k = frame.next, n = 0; n < 6 && weaponSwing(frames[k]); k = frames[k].next, n++) {
+        reach = Math.max(reach, weaponSwing(frames[k]).reach);
+      }
+      return { ticks: Math.max(0, elapsed), reach, bdefend: swing.bdefend };
     }
     elapsed += (frame.wait ?? 1) + 1;
     if (elapsed > horizon) return null;
