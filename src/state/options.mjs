@@ -253,10 +253,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // than specials unless specials would take the same time firing", the user,
   // 2026-10-19). From 2026-09-30 only the ranged specials were held back here,
   // and bursts, streams and melee specials stayed.
+  // Judged on the gap now, not once the answer takes effect: counting an
+  // enemy walking in, John's force field and energy blast were held back
+  // 121 px out against a punch that reaches 57 (2026-10-19T19-19-23, note at
+  // tick 670: "he doesn't attack while not in melee range that often anymore").
   const strikeIn = (m) => (m.category === 'special' ? m.input?.length ?? 2 : 0) * PRESS_EVERY
     + (m.hitTicks ?? m.startupTicks ?? 0);
-  const plainHits = hasTarget && levelThen ? melee.filter((m) => m.category !== 'special'
-    && m.name !== 'run_attack' && gapThen <= m.reach + REACH_SLACK).map(strikeIn) : [];
+  const plainHits = hasTarget && aligned ? melee.filter((m) => m.category !== 'special'
+    && m.name !== 'run_attack' && nearest <= m.reach + REACH_SLACK).map(strikeIn) : [];
   const plainFastest = plainHits.length ? Math.min(...plainHits) : null;
   const plainInReach = plainFastest != null;
   const slower = (m) => (plainInReach && m.category === 'special' && strikeIn(m) > plainFastest

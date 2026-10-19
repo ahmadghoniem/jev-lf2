@@ -21,7 +21,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | threatened | a foe swing or projectile can reach us within 12 ticks (0.4 s) |
 | weaponInbound | a thrown weapon is flying at us |
 | targetDown | the foe cannot be hit now (lying, getting up, out of play) |
-| plainInReach | a plain melee move will reach the foe once the answer takes effect (gap after 10 ticks within reach + 25, and on the line in depth); its time to hit is the bar for specials |
+| plainInReach | a plain melee move reaches the foe now (gap within reach + 25, and on the line in depth; since 2026-10-19 the gap now, before it was the gap once the answer takes effect); its time to hit is the bar for specials |
 | runWindow | the foe is in a state with a known end that leaves it open (reeling with a known end, broken guard, caught, frozen, drinking, burning, casting) |
 | levelOnArrival | we will be on the foe's line in depth (within 13) when the answer takes effect |
 
