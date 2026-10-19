@@ -119,18 +119,16 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
   const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
-  // A ranged special is aimed on the enemy's line and fired within AIM_MIN_Z
-  // of it; the plain shot keeps the off-line aim (see `BOT.AIM_Z`). Freeze's
-  // ice column cast from 11-16 off landed 0 of 3 (note 2026-10-02T21-24-10,
-  // tick 2458: "the ice ground attack needs the same lane").
-  const aimZ = onLine ? 0 : BOT.AIM_Z;
+  // Every move is aimed at the enemy's line. A ranged special is fired within
+  // AIM_MIN_Z of it, anything else within AIM_MAX_Z. Freeze's ice column cast
+  // from 11-16 off landed 0 of 3 (note 2026-10-02T21-24-10, tick 2458: "the
+  // ice ground attack needs the same lane").
   const fireZ = onLine ? BOT.AIM_MIN_Z : BOT.AIM_MAX_Z;
   // The enemy's depth gap `ticks` from now, at its own depth speed (ours is
   // left out, we stop when keying): an on-line special starts and fires only
   // when it is within ON_LINE_Z then.
   const gapThen = (a, t, ticks) => Math.abs(t.z + (t.zSpeed ?? 0) * ticks - a.me.z);
   let step = 0;
-  let side = null;    // the side of the enemy's line aimed from (see `aimSide`)
   let calls = 0;      // ticks this stance has run
   let pressedAt = -Infinity;   // the tick of its last press, sequence or repeat
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
@@ -176,10 +174,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       if (danger && danger.eta < groups.length * PRESS_EVERY + busy) return { hold: [] };
     }
     // Out of sight nothing lands, so walk on until it is back in view.
-    side = aimSide(side, a, t);
     if (!inSight(t, profile)) {
       if (started()) step = 0;
-      return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
+      return { hold: toward(a, keys, t) };
     }
     // An enemy that goes down while the sequence is being played would take
     // the MP and nothing else — the observer saw blastpush fired into a
@@ -215,9 +212,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // and forward pressed, attack not) is neither a move nor a safe state to
     // resume from. A completed sequence is not restarted — that would be a
     // second cast paid for by the same answer.
-    // Aim from beside the enemy's line rather than on it: too far off and
-    // nothing connects, so step in. Nearer than AIM_MIN_Z it presses from
-    // where it stands: stepping out first (--no-step-out trial, 2026-10-02)
+    // Too far off the enemy's line nothing connects, so step toward it. Within
+    // the firing band it presses from where it stands: stepping out first
+    // (--no-step-out trial, 2026-10-02)
     // took a median 9 ticks to the press, 64 of 162 close plain shots (40%)
     // were hit before it, and Henry's arrows fired 5-13 off the line were
     // blocked no less than those fired on it (scratch/aim-stepout.mjs,
@@ -231,12 +228,12 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     if (!anyDepth && Math.abs(dz) > fireZ) {
       if (started()) step = 0;
       if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
-        return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
+        return { hold: toward(a, keys, t) };
       }
-      return { hold: depthTo(a, keys, t.z + side * aimZ) };
+      return { hold: depthTo(a, keys, t.z) };
     }
     if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
-      return { hold: toward(a, keys, t, { zOff: side * aimZ }) };
+      return { hold: toward(a, keys, t) };
     }
     const castTicks = groups.length * PRESS_EVERY + startup;
     // Walked to the enemy's line itself, not to where it is heading: aimed
@@ -574,12 +571,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // lane question without walking into the melee.
   if (name === 'close_distance') {
     if (!target) return null;
-    let side = null;
     const apart = keepApart();
     return stance((a) => {
       const t = enemy(a);
       if (!t) return { hold: [] };
-      side = aimSide(side, a, t);
       const apartKeys = apart(a, keys, t);
       if (apartKeys) return apartKeys;
       // While a weapon is inbound through our lane, depth is not corrected: the
@@ -604,7 +599,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // the stop came in close_distance went from 20% of the game to 25-30%.
       // At its own firing stand-off it still corrects depth for the shot.
       const held = theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
-      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held, zOff: side * BOT.AIM_Z });
+      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held });
       // Facing is not free: it only changes with a direction press, and a
       // stance that has stopped walking at the stand-off never presses one,
       // so Jev keeps whatever facing he had, often
@@ -790,14 +785,12 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // punish a helpless enemy: close the distance, then hit once in range
   if (name === 'rush_attack') {
     if (!target) return null;
-    let side = null;
     return stance((a) => {
       const t = enemy(a);
       // An answer can arrive after the enemy has fallen: the rush pressed on
       // a downed enemy in three games of 2026-10-02 (21-03-15 t408,
       // 21-06-33 t1926, 21-24-10 t2178).
       if (!t || unhittable(t)) return { hold: [] };
-      side = aimSide(side, a, t);
       if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
         // A plain Attack over an item picks it up: a rush pressed over a
         // lying weapon did (2026-09-25T04-27-43, tick 1385). Step off its line first.
@@ -805,7 +798,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         return { hold: [], tap: [keys.attack] };
       }
-      return { hold: toward(a, keys, t, { zOff: side * BOT.AIM_Z }) };
+      return { hold: toward(a, keys, t) };
     });
   }
 
@@ -1172,15 +1165,14 @@ const dirTo = (me, t) => (t && t.x >= me.x ? 'right' : 'left');
  * `stopAt` is the range to hold: past it the sideways key is dropped even
  * though the gap is still real, which is what keeps a ranged fighter from
  * walking into the melee. Depth is still corrected, because depth is what makes
- * a fired move connect. The depth dead zone is the CPU's own 3. `zOff` aims
- * the depth beside the target's rather than at it (see `BOT.AIM_Z`).
+ * a fired move connect. The depth dead zone is the CPU's own 3.
  */
 function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BOT.Z_DEADZONE,
-                             noDepth = false, zOff = 0 } = {}) {
+                             noDepth = false } = {}) {
   if (!t) return [];
   const out = [];
   const dx = t.x - arena.me.x;
-  const dz = onStage(arena, t.z + zOff) - arena.me.z;
+  const dz = onStage(arena, t.z) - arena.me.z;
   const wall = Math.abs(dx) > xDead && Math.abs(dx) > stopAt ? wallAhead(arena, t, Math.sign(dx)) : null;
   if (wall) {
     const clear = wall.zHalf + WALL_Z_MARGIN;
@@ -1237,23 +1229,6 @@ function wallAhead(arena, t, sign) {
 
 /** A wall on our depth, which walking or running straight would hit. */
 const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
-
-/**
- * Which side of the enemy's line to aim from: +1 for the larger depth, -1 for
- * the smaller. It follows the side Jev stands on once he is clearly off the
- * line, and keeps the last choice while he is near it, so it does not flip
- * as the gap passes zero. A side whose aim point is past the stage edge is
- * swapped for the other: with the enemy 3 above Henry at the bottom edge
- * (z 510), aiming 11 below its line held Down into the edge for 19 ticks
- * (2026-10-02T12-02-15, ticks 1121-1139); 265 such ticks in that batch.
- */
-function aimSide(prev, arena, t) {
-  let side = prev == null || Math.abs(t.z - arena.me.z) >= BOT.AIM_MIN_Z ? (arena.me.z >= t.z ? 1 : -1) : prev;
-  const { top = -Infinity, bottom = Infinity } = arena.stageDepth ?? {};
-  const inside = (s) => { const z = t.z + s * BOT.AIM_Z; return z >= top && z <= bottom; };
-  if (!inside(side) && inside(-side)) side = -side;
-  return side;
-}
 
 /** Depth `z` moved inside the stage's depth limits, where the fighter can stand. */
 function onStage(arena, z) {

@@ -23,15 +23,14 @@ export const BOT = {
   X_DEADZONE: 6,
   Z_DEADZONE: 3,
 
-  // --- where to stand to hit without being hit (px.js TI2f)
+  // --- the depth band a move is fired from
   // A hit connects while the depth gap is under the attack's zwidth, 16 when
-  // the data leaves it unset (px.js). The CPU starts its own attacks only
-  // within 5 of depth and blocks only within 9. So Jev aims
-  // AIM_Z off the enemy's line: his hits land, and the CPU neither swings,
-  // throws nor blocks. In the Henry v Rudolf runs, 170-300 away cost 39 hp
-  // per 100 ticks on Rudolf's line and 11 when 5 or more off it.
+  // the data leaves it unset (px.js). Moves are aimed at the enemy's line and
+  // fired once within AIM_MAX_Z of it, a ranged special within AIM_MIN_Z.
+  // Standing 11 off the line on purpose (the CPU swings only within 5 and
+  // blocks within 9) was dropped on 2026-10-20: it relied on a gap in the
+  // CPU and kept Drex walking in depth instead of fighting.
   HIT_Z: 16,
-  AIM_Z: 11,
   AIM_MIN_Z: 9,
   AIM_MAX_Z: 13,
   // A ranged special aimed on the enemy's line (actions.mjs `aimedAttack`)

@@ -78,8 +78,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
-  opponent (hit depth 16, the guard meter, fall > 40 on a falling target). Kept for now: `AIM_Z`
-  in `bot.mjs`, the energy-ball blocking hint in `options.mjs`.
+  opponent (hit depth 16, the guard meter, fall > 40 on a falling target). Kept for now: the
+  energy-ball blocking hint in `options.mjs`.
 - Report results as counts with percentages in a table, stating each game's difficulty; compare
   only games on the same difficulty.
 - Commit each change on the working branch. `scratch/` and `runs/` are gitignored; every new
