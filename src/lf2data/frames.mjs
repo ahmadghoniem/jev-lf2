@@ -127,7 +127,7 @@ function weaponTip(act) {
   }
   return tipCache.get(act);
 }
-export function weaponSwing(frame) {
+function weaponSwing(frame) {
   const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
   if (!wp) return null;
   const centre = frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
