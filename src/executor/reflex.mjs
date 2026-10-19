@@ -540,31 +540,28 @@ const LEAP_WINDOW = 5;
 const LEAP_MAX_Z = 20;
 const LEAP_FROM = new Set(['neutral', 'walking']);
 /**
- * The gaps a leap lands from: where its first hit's box stands the tick it
- * comes out (`firstBox` in profile.mjs), widened by half the enemy's body
- * each way. Deep's reads 56-149 and Davis's 95-179. Of the leaps started at
- * an enemy in the air since 2026-10-04, Deep's hit 12 of 15 inside his and 2
- * of 9 outside (the 5 from 162-170 all missed); Davis's 10 of 12 inside and
- * about half below (scratch/leap-gaps.mjs). The old range, 100 to the reach
- * less 10, let Deep leap from up to 194 and hit 12 of 20.
+ * The farthest gap a leap starts from, one number for every fighter (the
+ * user, 2026-10-19). Of 45 leaps at an enemy in the air from 2026-10-04 to
+ * 10-17 (Deep and Davis, scratch/leap-gaps.mjs), 29 of 40 within 155 hit
+ * (72%) and all 5 past it missed (154 hit; 162-170 missed). The gaps read
+ * from each leap's first hit box before (Deep 56-149, Davis 95-179) hit 1 of
+ * 4 on 2026-10-19.
  */
-const leapGaps = (move) => (move.firstBox
-  ? [move.firstBox.back - BODY_HALF, move.firstBox.front + BODY_HALF] : null);
+const LEAP_MAX_GAP = 155;
 /**
  * The leap at the nearest enemy's plain jump, when the jump is at the tick to
- * start it, the enemy is in the leap's gaps and depth, and the fighter can key
+ * start it, the enemy is within LEAP_MAX_GAP and depth, and the fighter can key
  * it (Defend while running is a roll). Null otherwise. It needs no answer:
  * asked whether to leap or let the enemy land, Drex said leap in 3,290 of
  * 3,291 answers from 2026-10-12 (the user, 2026-10-18).
  */
 export function jumpLeap(arena, move, airTicks) {
   const t = arena.threats[0];
-  const gaps = move && leapGaps(move);
-  if (!t || !gaps || !LEAP_FROM.has(doing(arena.me))) return null;
+  if (!t || !move || !LEAP_FROM.has(doing(arena.me))) return null;
   const at = airTicks(t.slot);
   const from = JUMP_AIR_TICKS + LEAP_LEAD - move.startupTicks;
   if (at == null || at < from || at >= from + LEAP_WINDOW) return null;
-  if (t.gap < gaps[0] || t.gap > gaps[1] || t.zGap > LEAP_MAX_Z) return null;
+  if (t.gap > LEAP_MAX_GAP || t.zGap > LEAP_MAX_Z) return null;
   return { action: `special_${label(move)}`,
            reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing` };
 }

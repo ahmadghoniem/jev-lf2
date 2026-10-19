@@ -170,7 +170,7 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
  */
 function strikeOf(chain) {
   let x = 0, y = 0, vx = 0, vy = 0, tick = 0, ready = 0, fall = 0;
-  let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false, firstBox = null;
+  let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false;
   for (const f of chain) {
     if (f.dvx > 500) vx = f.dvx - 550;
     else if (f.dvx > vx) vx = f.dvx;
@@ -178,7 +178,6 @@ function strikeOf(chain) {
     const it = damagingItr(f).reduce((a, b) => (!a || b.injury > a.injury ? b : a), null);
     for (let w = 0; w <= (f.wait ?? 0); w++, tick++) {
       if (it) reach = Math.max(reach, Math.round(x + (it.x ?? 0) + (it.w ?? 0) - centreOf(f)));
-      if (it && !firstBox) firstBox = { back: Math.round(x + (it.x ?? 0) - centreOf(f)), front: Math.round(x + (it.x ?? 0) + (it.w ?? 0) - centreOf(f)) };
       if (it && !knocksDown) {
         if (tick >= ready) {
           hits++;
@@ -196,7 +195,7 @@ function strikeOf(chain) {
       } else vx = vx > 0 ? Math.max(0, vx - 1) : Math.min(0, vx + 1);
     }
   }
-  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps, firstBox };
+  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps };
 }
 
 /**
@@ -470,9 +469,6 @@ export function buildProfile(name, frames, objects, id = null) {
         // A melee move's whole chain (`strikeOf`): how many hits land on a
         // target in the way, their sum, and how far the fighter goes.
         ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps } : {}),
-        // Where the first hit's box stands, from the start, the tick it comes
-        // out: what a leap at a jumping enemy has to land on (`jumpLeap`).
-        ...(strike?.firstBox ? { firstBox: strike.firstBox } : {}),
         // The first hit's reach, before any ground the move covers: what sets
         // where a fighter stands to trade hits (`meleeReach` in bot.mjs).
         ...(projectiles.length === 0 ? { hitReach: m.reach } : {}),
