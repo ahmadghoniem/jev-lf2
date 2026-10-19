@@ -11,7 +11,7 @@
  * `reflex` — because otherwise there is no way to tell whose result it is.
  */
 
-import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, ENERGY_SLACK } from '../state/arena.mjs';
+import { readArena, doing, unhittable, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -19,7 +19,7 @@ import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
-import { PRESS_EVERY, BOT } from '../state/bot.mjs';
+import { PRESS_EVERY, BOT, attackReach } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
@@ -147,6 +147,18 @@ const waitsForAttack = (a) => isAttack(a) || MOVES_IN(a);
 /** What an attack can still be walking in from. */
 const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding', 'rolling']);
 /**
+ * Melee in melee range: with an enemy that can be hit inside the plain
+ * attack's reach and on our line, a wait or move-in answer, or none, punches
+ * at once rather than waiting for the next answer. Answers come 11-16 ticks
+ * after the picture they judge; of 19 first hits taken under a wait in 20
+ * games, 10 landed after the enemy had walked in since that picture, with the
+ * next answer (an attack or a step back) arriving after the hit (2026-10-19,
+ * CRAZY). User: "we can settle for melee in melee range always", and "melee
+ * range shouldn't be wide so that drex could choose specials": only the plain
+ * attack's own reach counts, and closing in is unchanged.
+ */
+const MELEE_FREE = new Set(['neutral', 'walking', 'running']);
+/**
  * No question goes out while the fighter cannot act for longer than an answer
  * takes, and the first one goes out so that it lands as it can act again.
  * 32% of 7455 answers at 350 ms landed while Dennis was knocked down (16%),
@@ -206,6 +218,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // The order is the bot's own leap (`jumpLeap`): it runs as a model answer
   // would, but the log says 'leap', not the model.
   let ownLeap = false;
+  let ownMelee = false;    // the punch is ours, not the answer's (MELEE_FREE)
+  let meleeFrom = null;    // the answer it stands in for, back once the enemy is out of reach ownMelee = false;
   let stance = null;
   let burst = null;
   let pending = null;
@@ -410,7 +424,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       held = null;
       // A reflex tick is a new order, re-planned, except a rush under way.
       if (!(rushing && reflex.action === 'pain_rush')) plannedFor = null;
-      action = reflex.action; source = 'reflex'; stance = null; ownLeap = false;
+      action = reflex.action; source = 'reflex'; stance = null; ownLeap = false; ownMelee = false;
     }
 
     // --- a decision that arrived since the last tick
@@ -472,7 +486,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // the same energy answer arrived during frames 235-241, 40% otherwise).
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.());
-        action = result.action; source = policy.name; stance = null; ownLeap = false;
+        action = result.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -500,7 +514,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     if (deferred && source === policy.name && !planned?.committed?.()) {
       if (Date.now() - deferred.askedAtMs <= staleMs) {
-        action = deferred.action; stance = null; ownLeap = false;
+        action = deferred.action; stance = null; ownLeap = false; ownMelee = false;
         plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -512,7 +526,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // runs out of time.
     if (held && !walkingIn(arena)) {
       if (source === policy.name && Date.now() - held.askedAtMs <= staleMs) {
-        action = held.action; stance = null; ownLeap = false;
+        action = held.action; stance = null; ownLeap = false; ownMelee = false;
         plannedFor = null;
 
         counts.heldApplied = (counts.heldApplied ?? 0) + 1;
@@ -527,7 +541,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       && !(source === policy.name && (planned?.busy?.() || planned?.committed?.()))
       ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
     if (leap && !(action === leap.action && source === policy.name)) {
-      action = leap.action; source = policy.name; stance = null; ownLeap = true;
+      action = leap.action; source = policy.name; stance = null; ownLeap = true; ownMelee = false;
       plannedFor = null; deferred = null; held = null;
       counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
     }
@@ -543,7 +557,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       strike = blockStrike(arena, move, { hit: blockHit });
       const plan = strike && planBlockStrike(strike.action, { profile, keys });
       if (plan) {
-        action = strike.action; source = policy.name; stance = null; ownLeap = false;
+        action = strike.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
         planned = plan; plannedFor = action;
         deferred = null; held = null;
         strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
@@ -557,7 +571,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
     if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
-      action = standing.action; source = policy.name; stance = null; ownLeap = false;
+      action = standing.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
@@ -566,8 +580,26 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // to, the last one stayed on: when eight decision calls in a row timed
       // out (2026-09-24T20-09-01, from tick 1379), a lane dodge was held for
       // 275 ticks into the top edge of the stage.
-      action = 'wait'; source = 'idle'; stance = null; ownLeap = false;
+      action = 'wait'; source = 'idle'; stance = null; ownLeap = false; ownMelee = false;
       plannedFor = null;
+    }
+
+    // --- melee in melee range; see MELEE_FREE.
+    // It ends with the reach: a punch left on would chase the enemy as an
+    // answer's punch does, and closing in stays the answer's.
+    const close = arena.threats[0];
+    const inReach = !!close && !unhittable(close) && close.gap <= attackReach(profile, close)
+      && Math.abs(close.dz) <= BOT.AIM_MAX_Z;
+    if (!reflex && !burst && inReach && MELEE_FREE.has(doing(arena.me))
+        && (source === 'idle' || (source === policy.name && !ownLeap && !ownMelee
+            && (action === 'wait' || MOVES_IN(action))))) {
+      meleeFrom = { action, source };
+      action = 'punch'; source = policy.name; stance = null; ownLeap = false; ownMelee = true;
+      plannedFor = null; deferred = null; held = null;
+      counts.meleeInReach = (counts.meleeInReach ?? 0) + 1;
+    } else if (ownMelee && !inReach && !burst) {
+      ({ action, source } = meleeFrom);
+      stance = null; ownMelee = false; plannedFor = null;
     }
 
     // --- ask for the next one, without waiting for it
@@ -710,7 +742,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...observed(arena),
       ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
-      action, source: ownLeap ? 'leap' : source,
+      action, source: ownLeap ? 'leap' : ownMelee ? 'melee' : source,
       ...(held && { held: held.action }),
       ...(afterHitNow && { afterHit: afterHitNow }),
       ...(leap && { jumpLeap: leap.reason }),
