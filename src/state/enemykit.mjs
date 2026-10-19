@@ -1,0 +1,190 @@
+/**
+ * The enemy's special moves as Drex reads them: what each looks like when it
+ * comes, what it costs and does, and how its ball fares against ours. Drex
+ * was told only "attacking" and could not tell Dennis's whirlwind kick, which
+ * sends a ball back, from his energy ball (the user: "describe the enemies
+ * movement… he can't map it to what the enemy move does", 2026-10-20). Built
+ * from the move and frame data, in the same words for every fighter, never as
+ * keys. The ball classes are the game's own states (LF-Empire "States"; how
+ * px.js settles them is in scratch/enemy-kit/ball-rules.md): 3000 a normal
+ * ball, 3006 a piercing ball, 3005 the strongest ball.
+ */
+
+import { profileFor, framesFor, index } from '../lf2data/tables.mjs';
+import { plainName } from './options.mjs';
+
+/** The frames a fighter's move plays, from its entry frame along `next`. */
+function chainOf(frames, entry) {
+  const out = [];
+  for (let id = entry, n = 0; n < 40 && frames?.[id] && !out.some((c) => c.id === id); n++) {
+    out.push({ id, frame: frames[id] });
+    const next = frames[id].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  return out;
+}
+
+/** The frames a spawned object plays from the action it is spawned at, through the copies it makes of itself. */
+function playedFrom(frames, id, action) {
+  const seen = new Set();
+  const todo = [action ?? 0];
+  while (todo.length && seen.size < 80) {
+    for (let f = todo.pop(), n = 0; n < 40 && frames[f] && !seen.has(f); n++) {
+      seen.add(f);
+      for (const o of frames[f].opoint ?? []) if (o.oid === id) todo.push(o.action ?? 0);
+      const next = frames[f].next;
+      if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+      f = next;
+    }
+  }
+  return [...seen].map((f) => frames[f]);
+}
+
+/** The base balls a hit of Freeze's or the ice sword turns to ice (px.js 907809). */
+const ICEABLE = new Set([200, 203, 205, 206, 207, 215, 216]);
+const ICE_BALL = 209;
+
+/**
+ * How a spawned object fares against balls, blocks and hits, from the frames
+ * it plays: one object can be several things, as Freeze's column object (212)
+ * is a whirlwind from action 150 and a row of ice columns from action 100.
+ * Null for an object that touches nothing (Henry's puff behind his blastpush)
+ * or only fighters (Firen's trail on the burn run, effect 20).
+ */
+function ballOf(id, action) {
+  const row = index.find((r) => r.id === id);
+  const frames = framesFor(id);
+  if (!row || !frames) return null;
+  if (row.type !== 3) return { cls: 'thrown', name: plainName(row.file) };
+  const live = playedFrom(frames, id, action).filter((f) => (f.itr ?? []).length || (f.bdy ?? []).length);
+  if (!live.length) return null;
+  if (live.every((f) => (f.itr ?? []).every((it) => it.effect === 20))) return null;
+  const states = new Set(live.map((f) => f.state));
+  const cls = live.some((f) => (f.itr ?? []).some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
+    : states.has(3005) ? 'strongest' : states.has(3006) ? 'piercing' : states.has(18) ? 'flame'
+    : states.has(15) ? 'column' : 'normal';
+  // Frame 31 is the rebound: most balls spawn a copy of themselves facing back.
+  return { cls, returns: (frames[31]?.opoint ?? []).some((o) => o.oid === id), ice: id === ICE_BALL };
+}
+
+function moveBall(frames, m) {
+  for (const { frame } of chainOf(frames, m.entry)) {
+    for (const o of frame.opoint ?? []) {
+      const b = ballOf(o.oid, o.action);
+      if (b) return b;
+    }
+  }
+  return null;
+}
+
+/** What a ball is called, the class word first. */
+const BALL_WORD = {
+  normal: 'a normal ball', piercing: 'a piercing ball', strongest: 'a strongest ball',
+};
+
+/** What each class does when it meets a ball of ours, a block and a hit. */
+function ballText(b) {
+  if (!b) return '';
+  if (b.cls === 'strongest') return 'It wipes out any ball it meets and carries on; a block takes its hit without stopping it, and no hit sends it back.';
+  if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out, and only a strongest ball stops it; a block takes its hit without stopping it, and no hit sends it back.';
+  if (b.cls === 'whirl') return 'A block does not stop it, and balls pass through it.';
+  if (b.cls === 'flame') return 'Its fire burns away a normal ball that flies into it, and nothing can hit the fire.';
+  if (b.cls === 'column') return 'A ball that meets the ice breaks it, and a normal ball is wiped out with it.';
+  if (b.cls === 'normal') return `A normal ball of yours and it wipe each other out${b.ice ? ', or yours turns to ice and flies back at you if it can be' : ''}; a punch or kick of yours ${b.returns ? 'sends it back' : 'makes it vanish'}.`;
+  return '';
+}
+
+/** Kicks, a sword or punches, from the frame names the data gives the move: [on the move, in place]. */
+function limbOf(chain) {
+  const names = chain.map(({ frame }) => frame.name ?? '').join(' ').toLowerCase();
+  return /foot|leg|kick/.test(names) ? ['kicking', 'kicks'] : /sword/.test(names) ? ['swinging a sword', 'swings a sword']
+    : /punch/.test(names) ? ['punching', 'punches'] : ['striking', 'strikes'];
+}
+
+const UTILITY = {
+  heal_self: 'heals itself', heal_ally: 'heals an ally', weapon: 'makes a weapon and holds it',
+  lift: 'lifts everyone around it', teleport_to_enemy: 'teleports next to you', teleport_to_ally: 'teleports to an ally',
+  invisible: 'turns invisible', clone: 'makes copies of itself', transform: 'turns into the fighter it last touched',
+  grab: 'grabs you from a distance',
+};
+
+/** What the move looks like as it comes: the words both the list and "doing" use. */
+function lookOf(m, chain, b) {
+  if (m.kind === 'utility') return UTILITY[m.effect] ?? 'uses a move of its own';
+  if (m.shield) return 'pushes out at you and leaves a force field where it stands';
+  if (m.form === 'whirlwind') return 'raises a whirlwind that drifts forward';
+  if (m.form === 'stream') return 'pours fire out in front of it';
+  if (m.form === 'burst') return 'sets off a blast around it';
+  if (m.form === 'charge') return 'charges forward on fire, leaving fire behind';
+  if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
+  if (b?.cls === 'thrown') return m.volley ? `fires a volley of ${b.name}s` : `throws ${b.name}`;
+  if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball (a normal ball that freezes)' : BALL_WORD[b.cls]}${m.homes ? ' that steers itself to you' : ''}`;
+  const [moving, still] = limbOf(chain);
+  if (m.leaps) return `leaps forward about ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
+  if ((m.travel ?? 0) > 60) return `rushes forward about ${Math.round(m.travel / 10) * 10}, ${moving}`;
+  return `${still} where it stands`;
+}
+
+function damageText(m) {
+  if (m.shield) return `${m.hits} hits for ${m.totalDamage}, then ${m.shield.damage}${m.shield.knocksDown ? ' and a knock-down' : ''} to whoever walks into the field in the next ${m.shield.ticks} ticks`;
+  const near = m.falloff?.[0]?.injury;
+  const far = m.falloff?.at(-1)?.injury;
+  if (near != null && near !== far) return `${near} up close, ${far} farther off`;
+  if (near != null) return `${near}`;
+  const total = m.totalDamage ?? m.damage;
+  return `${m.hits > 1 ? `${m.hits} hits for ` : ''}${total}`;
+}
+
+function describe(m, chain, b) {
+  const look = lookOf(m, chain, b);
+  if (m.kind === 'utility') return `${m.mp} MP: ${look}.`;
+  const guard = m.breaksGuard || ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
+    : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.' : ' A block stops it.';
+  const fieldText = m.shield ? ' A normal or piercing ball that flies into the field is sent back at you, or vanishes if it cannot come back.' : '';
+  return `${m.mp} MP: ${look}, ${damageText(m)}${m.knocksDown ? ', knocking you down' : ''}`
+    + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}.`
+    + `${b && b.cls !== 'thrown' ? ` ${ballText(b)}` : ''}${guard}${fieldText}`;
+}
+
+const kits = new Map();
+
+/** A fighter's specials as told, and which frames belong to which, by data id; null for one with none. */
+function kitOf(id, name) {
+  if (kits.has(id)) return kits.get(id);
+  const profile = profileFor(name);
+  const frames = framesFor(id);
+  let kit = null;
+  if (profile && frames) {
+    const lines = [];
+    const byFrame = new Map();
+    for (const m of profile.moves.filter((x) => x.category === 'special' && !x.needsWeapon)) {
+      const chain = chainOf(frames, m.entry);
+      // A move with a form of its own is told by the form, keeping only its
+      // fire or whirlwind: Julian's blast object also plays piercing frames.
+      const spawned = m.kind === 'ranged' ? moveBall(frames, m) : null;
+      const b = !m.form || ['flame', 'whirl'].includes(spawned?.cls) ? spawned : null;
+      lines.push(describe(m, chain, b));
+      const look = lookOf(m, chain, b);
+      for (const { id: f } of chain) if (!byFrame.has(f)) byFrame.set(f, look);
+    }
+    if (lines.length) {
+      kit = { lines: [...lines, 'Any punch or kick of its sends a normal ball of yours back at you.'], byFrame };
+    }
+  }
+  kits.set(id, kit);
+  return kit;
+}
+
+/** The enemy's special moves for the state, or null when it has none. */
+export const enemyMoves = (t) => (t ? kitOf(t.id, t.name)?.lines ?? null : null);
+
+/** The special the enemy is in, in the list's own words ("rushes forward about 230, kicking"), or null. */
+export const enemyMoveNow = (t) => (t ? kitOf(t.id, t.name)?.byFrame.get(t.frame) ?? null : null);
+
+/** A ball in the air, by the state of the frame it is in: "Dennis's normal ball", or null for anything else. */
+export function ballNow(item) {
+  const state = framesFor(item?.id)?.[item.frame]?.state;
+  const cls = state === 3005 ? 'strongest' : state === 3006 ? 'piercing' : state === 3000 ? 'normal' : null;
+  return cls && BALL_WORD[cls];
+}

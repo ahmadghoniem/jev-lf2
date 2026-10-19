@@ -627,7 +627,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       : move.category === 'special' ? `Damage is ${tierDamage(total)}${move.hits > 1 ? '' : ` (${total})`}.`
       : `Damage is ${move.damageTier}.`,
     move.shield ? '' : effects(move),
-    CLASH_TEXT[move.clash] ?? '',
+    ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
       : '',
@@ -648,11 +648,22 @@ function fireText(move) {
     : `It hits ${fireTicks(move)} ticks after the keys.`;
 }
 
-/** What its ball does to an enemy ball it meets (`clashOf` in profile.mjs). */
+/**
+ * Its ball's class, in the words the enemy's move list uses (`enemykit.mjs`):
+ * what it does to an enemy ball it meets (`clashOf` in profile.mjs) and to a
+ * punch or kick. Frame 31 is a ball's rebound: most spawn a copy of
+ * themselves facing back, and Deep's ball just vanishes.
+ */
 const CLASH_TEXT = {
-  all: 'An enemy energy ball that meets it is wiped out, and this one carries on.',
-  shots: 'It goes through ordinary enemy energy balls, wiping them out; only the strongest blasts stop it.',
+  all: 'It is a strongest ball: it wipes out any enemy ball it meets and carries on.',
+  shots: 'It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a strongest ball stops it.',
 };
+function ballClassText(move) {
+  if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
+  if (move.form || !firesBall(move)) return '';
+  const returns = (move.spawns ?? []).some((id) => (framesFor(id)?.[31]?.opoint ?? []).some((o) => o.oid === id));
+  return `It is a normal ball: an enemy normal ball and it wipe each other out, and an enemy punch or kick ${returns ? 'sends it back at you' : 'makes it vanish'}.`;
+}
 
 /**
  * How far a projectile carries, and what it would do from here. A move with no

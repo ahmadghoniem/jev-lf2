@@ -12,6 +12,7 @@ import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName } from './options.mjs';
+import { enemyMoves, enemyMoveNow, ballNow } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
@@ -683,16 +684,19 @@ export function semanticState({ arena, profile }) {
     },
     // The id only names the enemies for the focus question, which is asked
     // with 2 or more of them (the user, 2026-10-18).
-    threats: threats.slice(0, 3).map((t) => ({
+    // A special the enemy is in is named in its move list's words, and the
+    // list goes once per fighter (`enemykit.mjs`).
+    threats: threats.slice(0, 3).map((t, i, near) => ({
       ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
       distance: Math.round(t.gap),
       side: t.infront ? 'front' : 'behind',
       line: depthOf(t),
       line_gap: lineGap(t),
-      doing: told(t.doing),
+      doing: enemyMoveNow(t) ?? told(t.doing),
       vulnerable: t.vulnerable,
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
+      ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
     })),
     // Weapons to walk over and take. A weapon in flight is not one of these, so
     // it is listed separately below rather than as a pickup. Drinks are left
@@ -709,7 +713,7 @@ export function semanticState({ arena, profile }) {
     // The things already travelling at us, which no amount of walking toward
     // them will answer.
     danger: flying.slice(0, 2).map((i) => ({
-      what: plainName(i.name),
+      what: (i.energy && ballNow(i)) || plainName(i.name),
       distance: Math.round(i.range),
       line: depthOf(i),
       line_gap: lineGap(i),
