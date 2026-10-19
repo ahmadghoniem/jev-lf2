@@ -194,6 +194,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let tick = 0;
   let action = 'wait';
   let source = 'idle';
+  // The order is the bot's own leap (`jumpLeap`): it runs as a model answer
+  // would, but the log says 'leap', not the model.
+  let ownLeap = false;
   let stance = null;
   let burst = null;
   let pending = null;
@@ -397,7 +400,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       held = null;
       // A reflex tick is a new order, re-planned, except a rush under way.
       if (!(rushing && reflex.action === 'pain_rush')) plannedFor = null;
-      action = reflex.action; source = 'reflex'; stance = null;
+      action = reflex.action; source = 'reflex'; stance = null; ownLeap = false;
     }
 
     // --- a decision that arrived since the last tick
@@ -459,7 +462,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // the same energy answer arrived during frames 235-241, 40% otherwise).
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.());
-        action = result.action; source = policy.name; stance = null;
+        action = result.action; source = policy.name; stance = null; ownLeap = false;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -487,7 +490,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     if (deferred && source === policy.name && !planned?.committed?.()) {
       if (Date.now() - deferred.askedAtMs <= staleMs) {
-        action = deferred.action; stance = null;
+        action = deferred.action; stance = null; ownLeap = false;
         plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -499,7 +502,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // runs out of time.
     if (held && !walkingIn(arena)) {
       if (source === policy.name && Date.now() - held.askedAtMs <= staleMs) {
-        action = held.action; stance = null;
+        action = held.action; stance = null; ownLeap = false;
         plannedFor = null;
 
         counts.heldApplied = (counts.heldApplied ?? 0) + 1;
@@ -514,7 +517,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       && !(source === policy.name && (planned?.busy?.() || planned?.committed?.()))
       ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
     if (leap && !(action === leap.action && source === policy.name)) {
-      action = leap.action; source = policy.name; stance = null;
+      action = leap.action; source = policy.name; stance = null; ownLeap = true;
       plannedFor = null; deferred = null; held = null;
       counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
     }
@@ -530,7 +533,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       strike = blockStrike(arena, move, { hit: blockHit });
       const plan = strike && planBlockStrike(strike.action, { profile, keys });
       if (plan) {
-        action = strike.action; source = policy.name; stance = null;
+        action = strike.action; source = policy.name; stance = null; ownLeap = false;
         planned = plan; plannedFor = action;
         deferred = null; held = null;
         strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
@@ -544,7 +547,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
     if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
-      action = standing.action; source = policy.name; stance = null;
+      action = standing.action; source = policy.name; stance = null; ownLeap = false;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
@@ -553,7 +556,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // to, the last one stayed on: when eight decision calls in a row timed
       // out (2026-09-24T20-09-01, from tick 1379), a lane dodge was held for
       // 275 ticks into the top edge of the stage.
-      action = 'wait'; source = 'idle'; stance = null;
+      action = 'wait'; source = 'idle'; stance = null; ownLeap = false;
       plannedFor = null;
     }
 
@@ -687,7 +690,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...observed(arena),
       ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
-      action, source,
+      action, source: ownLeap ? 'leap' : source,
       ...(held && { held: held.action }),
       ...(afterHitNow && { afterHit: afterHitNow }),
       ...(leap && { jumpLeap: leap.reason }),
