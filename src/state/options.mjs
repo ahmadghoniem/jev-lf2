@@ -229,7 +229,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : longLeap(m) ? ['longLeap', 'a long leap fires on its own at a jumping enemy']
     : down(m) ? ['targetDown', 'the enemy cannot be hit now']
-    : leapReach(m) ? ['leapReach', `the enemy is ${away} away, past its reach of ${m.reach}`]
+    : leapReach(m) ? ['leapReach', levelThen ? `the enemy is ${away} away, past its reach of ${m.reach}`
+      : `the enemy is ${Math.round(depth)} off your line`]
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
