@@ -9,7 +9,7 @@
  */
 
 import { framesFor, headerFor, profileFor, centreX } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, heldSwingReach, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -765,7 +765,16 @@ function painRush(arena, profile) {
  * inside its reach, or a shot inside its range while the MP covers it. Depth
  * within `BOT.AIM_MAX_Z`, where a hit still lands.
  */
-/** The standing attack's first frame, where its pick box is. */
+/**
+ * The standing attack's first frame, where its pick box is. The game measures
+ * the box from where the fighter stands when Attack is pressed: all 91
+ * pick-ups since 09-20 went straight from a standing or walking frame to the
+ * pick-up, none through the punch. Measured from the punch frame's own centre
+ * (Henry's 45, against 39 standing), the box ended 6 short, and a boomerang
+ * 45 ahead was picked up by the punish reflex (2026-10-20T22-35-58, tick
+ * 579; note at 1337); from the standing centre Henry's box reaches 47 ahead and 36
+ * behind, as the furthest pick-ups seen (47 and 35).
+ */
 const PUNCH_FRAME = 60;
 /**
  * Half the width of an item lying on the ground: the widest body on its
@@ -793,10 +802,10 @@ export function itemUnderHand(arena, facing = arena.me.facing) {
   // With a weapon in hand Attack swings it: px.js picks a light weapon up
   // only into empty hands, and the swing frames carry no pick-up box.
   if (arena.held) return null;
-  const f = framesFor(arena.me.id)?.[PUNCH_FRAME];
-  const box = f?.itr?.find((i) => i.kind === 2);
+  const frames = framesFor(arena.me.id);
+  const box = frames?.[PUNCH_FRAME]?.itr?.find((i) => i.kind === 2);
   if (!box) return null;
-  const from = box.x - centreX(arena.me.id, f);
+  const from = box.x - centreX(arena.me.id, frames[arena.me.frame] ?? frames[PUNCH_FRAME]);
   const to = from + box.w;
   const ahead = facing === 'right' ? 1 : -1;
   return (arena.items ?? []).find((i) => !i.inFlight && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
@@ -859,7 +868,13 @@ function punish(arena, profile) {
   if (laneDanger(arena)) return null;
   if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
   if (t.zGap > BOT.AIM_MAX_Z) return null;
-  const inReach = basic.kind === 'ranged'
+  // With a weapon in hand Attack swings it, also for an archer: read as his
+  // arrow, Henry swung a boomerang 8 times at Rudolf 162-373 away
+  // (2026-10-20T22-35-58).
+  const swing = arena.held ? heldSwingReach(arena.me.id, arena.held.id) : null;
+  if (arena.held && swing == null) return null;
+  const inReach = swing != null ? t.gap <= swing + REACH_SLACK
+    : basic.kind === 'ranged'
     ? t.gap <= (basic.range ?? 0) && (arena.me.mp ?? 0) >= (basic.mp ?? 0)
     : t.gap <= (basic.reach ?? 0) + REACH_SLACK;
   if (!inReach) return null;
