@@ -21,7 +21,6 @@
  * `DREX_PROVIDER=liquid` sends the same requests to Liquid AI's d1 models
  * instead (see PROVIDERS), with `LIQUID_API_KEY`. d1 also takes `images`, a
  * list of data URIs (Liquid's d1-ultra post); Drex has no such field.
- * `DREX_PROVIDER=vllm` sends them to vLLM-SR's d3-turbo, with `VLLM_SR_API_KEY`.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -42,8 +41,6 @@ const DEFAULTS = {
 const PROVIDERS = {
   drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
   liquid: { baseURL: 'https://api.liquid.ai/decisions', model: 'd1-ultra', keyVar: 'LIQUID_API_KEY', budgetFile: 'liquid-budget.json' },
-  // Same format again (checked 2026-10-21: 224-635 ms a call, a limit of 540 requests).
-  vllm: { baseURL: 'https://decision.vllm-sr.ai', model: 'vllm-sr/d3-turbo', keyVar: 'VLLM_SR_API_KEY', budgetFile: 'vllm-budget.json' },
 };
 const providerOf = (name) => {
   if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
