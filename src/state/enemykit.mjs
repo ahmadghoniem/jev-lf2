@@ -142,7 +142,12 @@ function describe(m, chain, b) {
   const guard = m.breaksGuard || ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
     : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.' : ' A block stops it.';
   const fieldText = m.shield ? ' A normal or piercing ball that flies into the field is sent back at you, or vanishes if it cannot come back.' : '';
-  return `${m.mp} MP: ${look}, ${damageText(m)}${m.knocksDown ? ', knocking you down' : ''}`
+  // A hit's reach and how soon it lands after it starts: Woody's free up-kick
+  // (reach 67, 4 ticks) did 2,027 of 4,507 HP in 9 games of 2026-10-20 while
+  // its line said only "punches where it stands, 70".
+  const reach = m.kind === 'melee' && m.reach ? `, reaching about ${Math.round(m.reach / 5) * 5}` : '';
+  const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
+  return `${m.mp} MP: ${look}, ${damageText(m)}${m.knocksDown ? ', knocking you down' : ''}${reach}${lands}`
     + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}.`
     + `${b && b.cls !== 'thrown' ? ` ${ballText(b)}` : ''}${guard}${fieldText}`;
 }
