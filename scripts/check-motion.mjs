@@ -148,6 +148,13 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
     walls: [{ name: 'weapon3', x: 60, z: 0, dx: 60, dz: 0, half: 8, zHalf: 16 }] });
   const h = planAction('special_super_arrow', { arena: at(), profile: henry, keys }).step(at(), { down: [] });
   console.log(`6c) super_arrow, boulder in lane: hold ${h.hold.join('+') || '-'}, tap ${(h.tap ?? []).join('+') || '-'} (expect a tap of Defend)`);
+  // John's force field sends the arrow back, so it is not fired into one;
+  // the blastpush (3005) goes through it.
+  const field = () => ({ ...at(), walls: [{ name: 'john_ball', x: 60, z: 0, dx: 60, dz: 0, half: 12, zHalf: 16, field: true }] });
+  const f = planAction('special_super_arrow', { arena: field(), profile: henry, keys }).step(field(), { down: [] });
+  const b = planAction('special_blastpush', { arena: field(), profile: henry, keys }).step(field(), { down: [] });
+  console.log(`6d) force field in lane: super_arrow tap ${(f.tap ?? []).join('+') || '-'}, hold ${f.hold.join('+') || '-'};`
+    + ` blastpush tap ${(b.tap ?? []).join('+') || '-'} (expect no tap and a depth key; a tap of Defend)`);
 }
 
 // --- 7. close_distance from far off lines up only to a hit's reach in depth

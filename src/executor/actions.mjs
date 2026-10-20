@@ -121,7 +121,7 @@ function keepApart(until = MIN_GAP) {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, line = true }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, pass = null }) {
   const groups = pressGroups(seq, entry);
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
@@ -222,9 +222,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // round it first. Davis's rapid punches went into a boulder lying in
     // front of Firen twice; in 128 games since 10-15, Attack was down for 238
     // ticks with one there (scratch/wall-blocks.mjs). A ball in state 3005 or
-    // 3006 (`line` false) flies on through it: px.js stops only a 3000 ball at
-    // its first hit.
-    if (line && !started() && wallBetween(a, t)) return { hold: toward(a, keys, t) };
+    // 3006 (`pass`, the move's clash) flies on through it: px.js stops only a
+    // 3000 ball at its first hit. An enemy's force field sends back all but a 3005.
+    if (!started() && wallBetween(a, t, pass)) return { hold: toward(a, keys, t) };
     const dz = t.z - a.me.z;
     // A chasing ball finds its target from any depth, so it is fired as soon
     // as the fighter faces the enemy. Held back until the enemy was busy, it
@@ -811,7 +811,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, line: !move.clash,
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, pass: move.clash ?? null,
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
                                       startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
@@ -1288,12 +1288,15 @@ const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
 
 /**
  * A wall between us and the enemy that a move along our line would meet: on
- * our depth, or on the enemy's, where lining up with it would put us.
+ * our depth, or on the enemy's, where lining up with it would put us. `pass`
+ * is a ball's clash: 'shots' or 'all' flies through an obstacle, and only
+ * 'all' through a force field.
  */
-function wallBetween(arena, t) {
+function wallBetween(arena, t, pass = null) {
   const sign = Math.sign(t.x - arena.me.x);
   const gap = Math.abs(t.x - arena.me.x);
-  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
+  return (arena.walls ?? []).find((w) => (w.field ? pass !== 'all' : !pass)
+    && Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
     && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
 }
 

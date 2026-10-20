@@ -412,11 +412,17 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   // (2026-10-05T21-37-59, ticks 1008-1068). A column (type 3) breaks at the
   // first hit from anyone (px.js sends it to its `hit` frame, then
   // `disappear`); a stone or box (type 2) is knocked about and Attack beside
-  // it picks it up, so `breaks` is the column only.
+  // it picks it up, so `breaks` is the column only. An enemy's force field
+  // (itr kind 9, John's) is one too, as `field`: px.js hits a fighter who
+  // touches it (40, knocked down) and turns any ball but a 3005 back at its
+  // thrower.
   const walls = entities.filter((e) => e.type !== 0).map((e) => {
-    const box = framesFor(e.id)?.[e[F.frame]]?.itr?.find((i) => i.kind === 14);
+    const itr = framesFor(e.id)?.[e[F.frame]]?.itr ?? [];
+    const field = e.group !== me.team && itr.find((i) => i.kind === 9);
+    const box = field || itr.find((i) => i.kind === 14);
     return box ? { ...geo({ slot: e.slot, name: e.name, x: e.x, y: e.y, z: e.z }),
-                   half: box.w / 2, zHalf: box.zwidth ?? BOT.HIT_Z, breaks: e.type === 3 } : null;
+                   half: box.w / 2, zHalf: box.zwidth ?? BOT.HIT_Z, breaks: !field && e.type === 3,
+                   ...(field && { field: true }) } : null;
   }).filter(Boolean);
 
   const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
