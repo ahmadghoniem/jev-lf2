@@ -575,7 +575,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // 0.5-1 s after the star had passed, which read as blocking at nothing.
     // An enemy merely standing close is not something coming; held on that,
     // Henry blocked in punching range with nothing on its way.
-    return stance((a) => {
+    const block = (a) => {
       const t = enemy(a);
       const weapon = inboundWeapon(a);
       if (!incoming(a, { within: 12 }) && !weapon) return { hold: [] };
@@ -587,7 +587,14 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       const side = weapon ? (Math.abs(weapon.dx) > PASSING_DX ? (weapon.dx > 0 ? 'right' : 'left') : a.me.facing)
         : t ? dirTo(a.me, t) : a.me.facing;
       return { hold: side !== a.me.facing ? [keys[side], keys.defend] : [keys.defend] };
-    });
+    };
+    // Running, a hit coming is rolled under: Defend there is a roll, whose
+    // frames (102-107) have no body. Stopping the run first skidded, which
+    // cannot block, and Dennis's kicks landed both times (2026-10-20T11-00-16,
+    // ticks 166 and 179). With nothing coming the run is stopped as before.
+    const stopped = stopRunFirst(block, keys);
+    return stance((a, o) => (doing(a.me) === 'running' && (incoming(a, { within: 12 }) || inboundWeapon(a))
+      ? { hold: [keys.defend] } : stopped(a, o)), { stop: false });
   }
 
   // Closing is range-relative, not "walk at the enemy until you are touching

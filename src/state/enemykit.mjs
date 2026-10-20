@@ -7,7 +7,7 @@
  * from the move and frame data, in the same words for every fighter, never as
  * keys. The ball classes are the game's own states (LF-Empire "States"; how
  * px.js settles them is in scratch/enemy-kit/ball-rules.md): 3000 a normal
- * ball, 3006 a piercing ball, 3005 the strongest ball.
+ * ball, 3006 a piercing ball, 3005 the ball-breaker.
  */
 
 import { profileFor, framesFor, index } from '../lf2data/tables.mjs';
@@ -80,14 +80,14 @@ function moveBall(frames, m) {
 
 /** What a ball is called, the class word first. */
 const BALL_WORD = {
-  normal: 'a normal ball', piercing: 'a piercing ball', strongest: 'a strongest ball',
+  normal: 'a normal ball', piercing: 'a piercing ball', strongest: 'a ball-breaker',
 };
 
 /** What each class does when it meets a ball of ours, a block and a hit. */
 function ballText(b) {
   if (!b) return '';
-  if (b.cls === 'strongest') return 'It wipes out any ball it meets and carries on; a block takes its hit without stopping it, and no hit sends it back.';
-  if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out, and only a strongest ball stops it; a block takes its hit without stopping it, and no hit sends it back.';
+  if (b.cls === 'strongest') return 'It wipes out any ball it meets and carries on; a block takes its hit without stopping it, and no punch or kick sends it back.';
+  if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out, and only a ball-breaker stops it; a block takes its hit without stopping it, and no punch or kick sends it back.';
   if (b.cls === 'whirl') return 'A block does not stop it, and balls pass through it.';
   if (b.cls === 'flame') return 'Its fire burns away a normal ball that flies into it, and nothing can hit the fire.';
   if (b.cls === 'column') return 'A ball that meets the ice breaks it, and a normal ball is wiped out with it.';

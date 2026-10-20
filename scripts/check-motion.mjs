@@ -167,3 +167,18 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const seen = [-5, 8, 16, 24, 32, 41, 41].map((dx) => sp.step(downAt(dx), { down: [] }).hold.join('+') || '-');
   console.log(`7c) stepping off a lying enemy at gaps 5..41: ${seen.join(' ')} (expect one direction until 41)`);
 }
+
+// --- 8. defend while running: a hit coming is rolled under with Defend at
+// once; with nothing coming the run is stopped first (2026-10-20T11-00-16,
+// ticks 166 and 179: Back skidded John into Dennis's kick).
+{
+  const run = (foeFrame) => {
+    const a = arena(60);
+    a.me = { ...me, id: 1, frame: 9, facing: 'right' };
+    a.threats[0] = { ...a.threats[0], id: 9, name: 'Dennis', frame: foeFrame, facing: 'left', doing: 'attacking' };
+    return a;
+  };
+  const hot = planAction('defend', { arena: run(281), profile: profileFor('deep'), keys }).step(run(281), { down: [] });
+  const calm = planAction('defend', { arena: run(0), profile: profileFor('deep'), keys }).step(run(0), { down: [] });
+  console.log(`8) defend while running: kick coming ${hot.hold.join('+') || '-'}; nothing coming ${calm.hold.join('+') || '-'} (expect Period; KeyJ)`);
+}

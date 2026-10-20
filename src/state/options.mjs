@@ -655,8 +655,8 @@ function fireText(move) {
  * themselves facing back, and Deep's ball just vanishes.
  */
 const CLASH_TEXT = {
-  all: 'It is a strongest ball: it wipes out any enemy ball it meets and carries on.',
-  shots: 'It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a strongest ball stops it.',
+  all: 'It is a ball-breaker: it wipes out any enemy ball it meets and carries on.',
+  shots: 'It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a ball-breaker stops it.',
 };
 function ballClassText(move) {
   if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
@@ -985,7 +985,7 @@ function describeMelee(move) {
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
     const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a strongest ball is stopped`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a ball-breaker is stopped`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered only inside its reach (`leapReach` above), so the reach is told.
