@@ -121,7 +121,7 @@ function keepApart(until = MIN_GAP) {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, pass = null }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false }) {
   const groups = pressGroups(seq, entry);
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
@@ -217,14 +217,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // 16 games, 11 (41%) were hit within 15 ticks (Deep v Freeze, note at 41.9 s).
     const apartKeys = started() || t.infront ? null : apart(a, keys, t);
     if (apartKeys) return apartKeys;
-    // A wall before the enemy on our line, or on its line where the line-up
-    // would take us (`wallBetween`), takes the hit instead, so the walk goes
-    // round it first. Davis's rapid punches went into a boulder lying in
-    // front of Firen twice; in 128 games since 10-15, Attack was down for 238
-    // ticks with one there (scratch/wall-blocks.mjs). A ball in state 3005 or
-    // 3006 (`pass`, the move's clash) flies on through it: px.js stops only a
-    // 3000 ball at its first hit. An enemy's force field sends back all but a 3005.
-    if (!started() && wallBetween(a, t, pass)) return { hold: toward(a, keys, t) };
+    // An obstacle before the enemy is not walked round first: the first hit
+    // breaks a column, and a piercing ball flies through (the user,
+    // 2026-10-20). Attack over a stone or box picks it up (`itemUnderHand`).
     const dz = t.z - a.me.z;
     // A chasing ball finds its target from any depth, so it is fired as soon
     // as the fighter faces the enemy. Held back until the enemy was busy, it
@@ -811,7 +806,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, pass: move.clash ?? null,
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
                                       startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
@@ -827,7 +822,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // a downed enemy in three games of 2026-10-02 (21-03-15 t408,
       // 21-06-33 t1926, 21-24-10 t2178).
       if (!t || unhittable(t)) return { hold: [] };
-      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z && !wallBetween(a, t)) {
+      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
         // A plain Attack over an item picks it up: a rush pressed over a
         // lying weapon did (2026-09-25T04-27-43, tick 1385). Step off its line first.
         const item = itemUnderHand(a, dirTo(a.me, t));
@@ -1288,15 +1283,13 @@ const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
 
 /**
  * A wall between us and the enemy that a move along our line would meet: on
- * our depth, or on the enemy's, where lining up with it would put us. `pass`
- * is a ball's clash: 'shots' or 'all' flies through an obstacle, and only
- * 'all' through a force field.
+ * our depth, or on the enemy's, where lining up with it would put us. A run
+ * attack is not started with one there, as it stops the run.
  */
-function wallBetween(arena, t, pass = null) {
+function wallBetween(arena, t) {
   const sign = Math.sign(t.x - arena.me.x);
   const gap = Math.abs(t.x - arena.me.x);
-  return (arena.walls ?? []).find((w) => (w.field ? pass !== 'all' : !pass)
-    && Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
+  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
     && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
 }
 

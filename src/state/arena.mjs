@@ -9,7 +9,7 @@
  */
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES, spawnedByFighters } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow } from './enemykit.mjs';
@@ -17,7 +17,6 @@ import { BOT } from './bot.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
-const DRINK_TYPE = 6;
 /**
  * Energy a fighter casts: balls, arrows fired by a special, chasers, ground
  * flames and ice columns. Nobody picks these up, so they are kept out of the
@@ -681,7 +680,7 @@ const mana = (f) => {
 // "neutral" (the user asked what "neutral" was for, 2026-10-18).
 const told = (d) => (d === 'neutral' ? 'standing' : d);
 export function semanticState({ arena, profile }) {
-  const { me, threats, allies, held, items, flying } = arena;
+  const { me, threats, allies, held, flying } = arena;
   return {
     me: {
       archetype: profile?.archetype ?? 'unknown',
@@ -707,18 +706,8 @@ export function semanticState({ arena, profile }) {
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
       ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
     })),
-    // Weapons to walk over and take. A weapon in flight is not one of these, so
-    // it is listed separately below rather than as a pickup. Drinks are left
-    // out, and so is what a fighter spawned, as an arrow lying where it fell
-    // (the user, 2026-10-17).
-    items: items.filter((i) => !i.inFlight && i.type !== DRINK_TYPE && !spawnedByFighters().has(i.id))
-      .slice(0, 3).map((i) => ({
-      what: plainName(i.name),
-      distance: Math.round(i.range),
-      line: depthOf(i),
-      line_gap: lineGap(i),
-      contested: i.contested,
-    })),
+    // Weapons lying on the ground are not listed: picking them up is ruled
+    // out (the user, 2026-10-20).
     // The things already travelling at us, which no amount of walking toward
     // them will answer.
     danger: flying.slice(0, 2).map((i) => ({

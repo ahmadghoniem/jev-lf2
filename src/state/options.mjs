@@ -985,7 +985,7 @@ function describeMelee(move) {
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
     const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, and an enemy energy ball that flies into it is stopped`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a strongest ball is stopped`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered only inside its reach (`leapReach` above), so the reach is told.
