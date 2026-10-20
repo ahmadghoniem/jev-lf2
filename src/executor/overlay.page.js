@@ -34,6 +34,8 @@
     #jev-overlay {
       position: fixed; left: .6vmin; bottom: .6vmin; z-index: 99999;
       width: 46.7vmin; min-width: 380px; pointer-events: none;
+      /* At 75% of its size (note 2026-10-20T22-42-13: "the left overlay, make it smaller"). */
+      transform: scale(.75); transform-origin: bottom left;
       font-family: Consolas, "Courier New", monospace;
       color: #fff;
       background: rgba(16, 32, 108, 0.93);
@@ -196,6 +198,7 @@
     #jev-subpick {
       position: fixed; z-index: 99999; pointer-events: none; display: none;
       width: 30vmin; min-width: 260px;
+      transform: scale(.75); transform-origin: top left;
       font-family: Consolas, "Courier New", monospace; font-size: 1.45vmin;
       color: rgb(190, 208, 255);
       background: rgba(16, 32, 108, 0.96);

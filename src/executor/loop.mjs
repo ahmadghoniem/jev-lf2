@@ -191,16 +191,27 @@ const ENEMY_DOWN = 'knocked_down';
 /**
  * The options not offered this ask, one per name with its reason, for the
  * panel to draw dimmed under the offered ones: hidden, the list read as all
- * the fighter could do (the user, 2026-10-18). Code names in brackets are cut.
+ * the fighter could do (the user, 2026-10-18). Each reason is cut to a few
+ * words from its rule ("cut the desc of the attacks that are withheld even
+ * more", note 2026-10-20T22-42-13); the full text stays in the judgements.
  */
 function offPanel(withheld = [], options) {
   const seen = new Map();
   for (const w of withheld) {
     if (w.option in options || seen.has(w.option)) continue;
-    seen.set(w.option, w.because.replace(/\s*\([^)]*`[^)]*\)/g, ''));
+    seen.set(w.option, shortReason(w));
   }
   return [...seen].map(([option, because]) => ({ option, because }));
 }
+const SHORT_REASON = {
+  mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, far: () => 'too far', close: () => 'too close',
+  inBand: () => 'too close', outOfRange: () => 'out of range', offScreen: () => 'off screen',
+  executor: () => 'can\'t from here', noThreat: () => 'nothing coming', runWindow: () => 'not reeling',
+  fightBack: () => 'out of its reach', targetDown: () => 'enemy down', keepOut: () => 'shoot instead',
+  plainInReach: () => 'plain attack reaches', needs: () => 'nothing to act on', cannotEvade: () => 'busy',
+};
+/** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */
+const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();
 
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = 500, seconds = 120, onTick, keys,
