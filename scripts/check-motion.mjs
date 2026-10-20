@@ -189,3 +189,16 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const keyed = (o) => plan.step(stand, o).hold.join('+') || '-';
   console.log(`8b) Defend held out of a block: ${keyed({ down: ['Period'], before: 'blocking' })}; next tick ${keyed({ down: [], before: 'neutral' })}; held while already standing ${keyed({ down: ['Period'], before: 'neutral' })} (expect -; Period; Period)`);
 }
+
+// --- 9. lining up in depth under a wall: Freeze below his own columns, Woody
+// behind them on their depth (2026-10-20T22-42-13, ticks 1049-1092: Up held
+// for 42 ticks). The column in front is broken; not with the enemy attacking
+// close by; a stone is walked out from under, never into.
+{
+  const under = (breaks = true, foeDoing = 'frozen', foeDx = 131) => ({ ...arena(foeDx), me: { ...me, id: 8, name: 'Freeze', frame: 0 },
+    threats: [{ slot: 11, id: 10, name: 'Woody', x: foeDx, z: -16, y: 0, dx: foeDx, dz: -16, gap: foeDx, zGap: 16, range: foeDx, frame: foeDoing === 'attacking' ? 70 : 201, doing: foeDoing, infront: true, aligned: false }],
+    walls: [-22, 22, 92].map((dx, i) => ({ name: breaks ? 'freeze_column' : 'weapon1', x: dx, z: -15, dx, dz: -15, half: [25, 32, 31][i], zHalf: 16, breaks })) });
+  const keyed = (a) => planAction('run_attack', { arena: a, profile: profileFor('freeze'), keys }).step(a, { down: [] }).hold.join('+') || '-';
+  console.log(`9) run attack, Woody behind columns: ${keyed(under())}; Woody attacking 90 away: ${keyed(under(true, 'attacking', 90))}; stones: ${keyed(under(false))}`
+    + ' (expect KeyK; no KeyK and no KeyI; no KeyI)');
+}

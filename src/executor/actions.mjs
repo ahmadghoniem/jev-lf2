@@ -1064,9 +1064,12 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // (2026-09-24T20-28-06, ticks 1652-1705).
       // (A start off the line, steering into it during the run, was trialled
       // as --angled-run and removed on 2026-10-02 at the user's request.)
-      if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z) };
-      // Nor with a wall in the way, which stops the run: the walk goes round it.
+      // Nor with a wall in the way, which stops the run: the walk goes round
+      // it. Checked before lining up, which would walk into a wall on the
+      // enemy's depth: Freeze held Up for 42 ticks under his own columns with
+      // Woody behind them (note 2026-10-20T22-42-13, tick 1148).
       if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
+      if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z) };
       dir = dirTo(a.me, t);
       phase = now === 'running' && a.me.facing === dir ? 'run' : 'tap';
       ticks = 0;
@@ -1236,6 +1239,9 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
     // back from it at the same time.
     if (inLane(wall)) {
       const near = t.z >= wall.z ? 1 : -1;
+      // Over it in x, only its depth edge is in the way: the step round it
+      // would walk into it.
+      if (depthBlock(arena, near)) return depthStep(arena, keys, near);
       const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear
         && !(arena.walls ?? []).some((o) => o !== wall && Math.abs(o.dx - wall.dx) < o.half + wall.half + BODY_HALF
           && Math.abs(o.z - (wall.z + s * clear)) < o.zHalf + WALL_Z_MARGIN);
@@ -1327,7 +1333,38 @@ function onStage(arena, z) {
 /** The depth keys that walk toward depth `z`, stopping within a step of it (the walk's own dead zone). */
 function depthTo(arena, keys, z) {
   const dz = onStage(arena, z) - arena.me.z;
-  return dz < -BOT.Z_DEADZONE ? [keys.up] : dz > BOT.Z_DEADZONE ? [keys.down] : [];
+  return dz < -BOT.Z_DEADZONE ? depthStep(arena, keys, -1) : dz > BOT.Z_DEADZONE ? depthStep(arena, keys, 1) : [];
+}
+
+/**
+ * A wall that a depth step `step` (-1 up, 1 down) walks into: over our x and
+ * at its depth edge on that side, where the game refuses the step. Freeze
+ * held Up for 42 ticks under his own columns, 15 below them
+ * (2026-10-20T22-42-13, ticks 1049-1092). The one in front first, since
+ * Attack goes out that way.
+ */
+function depthBlock(arena, step) {
+  const ahead = arena.me.facing === 'right' ? 1 : -1;
+  return (arena.walls ?? []).filter((w) => Math.abs(w.dx) < w.half + BODY_HALF && Math.sign(w.dz) === step
+    && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN)
+    .sort((p, q) => (Math.sign(q.dx) === ahead) - (Math.sign(p.dx) === ahead) || Math.abs(p.dx) - Math.abs(q.dx))[0] ?? null;
+}
+
+/**
+ * The keys for a depth step, or the way past a wall that refuses it: an ice
+ * column is broken with one Attack, turning to it first, with nothing coming
+ * at us; anything else is walked out from under, away from its middle.
+ * Running, a press would be the run attack, so the step is dropped.
+ */
+function depthStep(arena, keys, step) {
+  const wall = depthBlock(arena, step);
+  if (!wall) return [keys[step < 0 ? 'up' : 'down']];
+  const side = wall.dx >= 0 ? 'right' : 'left';
+  if (wall.breaks && breakSafe(arena)) {
+    if (!['neutral', 'walking'].includes(doing(arena.me))) return [];
+    return arena.me.facing === side ? [keys.attack] : [keys[side], keys.attack];
+  }
+  return doing(arena.me) === 'running' ? [] : [keys[side === 'right' ? 'left' : 'right']];
 }
 
 /**
