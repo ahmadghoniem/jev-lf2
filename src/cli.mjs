@@ -17,7 +17,7 @@ export const has = (name) => process.argv.includes(`--${name}`);
 export function loadApiKey(envFile = new URL('../.env', import.meta.url)) {
   if (!existsSync(envFile)) return;
   const text = readFileSync(envFile, 'utf8');
-  for (const name of ['DREX_API_KEY', 'LIQUID_API_KEY']) {
+  for (const name of ['DREX_API_KEY', 'LIQUID_API_KEY', 'VLLM_SR_API_KEY']) {
     const found = text.match(new RegExp(`^${name}=(.+)$`, 'm'));
     if (found && !process.env[name]) process.env[name] = found[1].trim();
   }
