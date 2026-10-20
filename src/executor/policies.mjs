@@ -176,10 +176,15 @@ export function drexPolicy(client, profile, { deadlineMs = 1400 } = {}) {
       const answer = await client.ask({ state, questions, deadlineMs, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
       if (!answer) return { action: null, latencyMs, state, questions, miss };
+      // With one special to strike back with, the block question is not asked
+      // (`questionSet`), and that special is the answer.
+      const strikes = blockStrikeMoves(profile, arena.me);
+      const answers = strikes.length === 1 && !questions.if_blocked
+        ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
       return {
         action: resolveChoice(answer.answers?.action?.choice ?? null, answer.answers,
           nestOptions(options).groups),
-        answers: answer.answers,
+        answers,
         usage: answer.usage,
         requestId: answer.requestId,
         model: answer.model,
@@ -318,8 +323,10 @@ function questionSet(options, arena, profile) {
   // took it 142 of 145 times (2026-10-17T14-48-08, 14-49-05), so the
   // question is only which move (the user, 2026-10-17).
   // Told with the main menu's sentences (`moveFacts` in options.mjs).
+  // With one special there is nothing to choose; Liquid's d1 also refuses a
+  // choice of one (422), so it is not asked (`drexPolicy` fills it in).
   const strikes = blockStrikeMoves(profile, arena.me);
-  if (strikes.length) {
+  if (strikes.length > 1) {
     const criteria = {};
     for (const m of strikes) {
       criteria[label(m)] = [...moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes }),
