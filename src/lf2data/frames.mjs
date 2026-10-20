@@ -150,19 +150,28 @@ function weaponSwing(frame) {
  * the current frame's `wait` runs out.
  *
  * `bdefend` is what the hit adds to a blocking defender's guard meter.
+ *
+ * `sweep` is how far ahead of where the fighter stands now the move's hits
+ * reach once its forward push is counted (`dvx` each tick, to the last hit
+ * of the chain): Woody's rushing kick hits 43 ahead from its frames but moves
+ * 8 a tick for 16 ticks, about 170 in all.
  */
 export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
   if (!frames) return null;
   let id = frameId;
   let elapsed = -waiting;
+  let travel = 0;
   for (let hop = 0; hop < 6; hop++) {
     const frame = frames[id];
     if (!frame) return null;
     const hits = damagingItr(frame);
     if (hits.length > 0) {
-      return { ticks: Math.max(0, elapsed), reach: reachOfFrame(frame),
-               bdefend: Math.max(...hits.map((it) => it.bdefend ?? 0)) };
+      const reach = reachOfFrame(frame);
+      return { ticks: Math.max(0, elapsed), reach,
+               bdefend: Math.max(...hits.map((it) => it.bdefend ?? 0)),
+               sweep: sweepFrom(frames, id, travel, reach) };
     }
+    travel += push(frame) * Math.max(0, (frame.wait ?? 1) + 1 - (hop === 0 ? waiting : 0));
     const swing = weaponSwing(frame);
     if (swing) {
       let reach = swing.reach;
@@ -178,6 +187,26 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
     id = next;
   }
   return null;
+}
+
+/** A frame's forward push a tick; 550 and up is the engine's "stop" code, not a speed. */
+const push = (frame) => (Math.abs(frame.dvx ?? 0) < 500 ? frame.dvx ?? 0 : 0);
+
+/** The farthest any hit along the chain from `id` reaches, with the push up to it. */
+function sweepFrom(frames, id, travel, reach) {
+  let sweep = travel + reach;
+  for (let hop = 0, ticks = 0; hop < 16 && ticks < 40; hop++) {
+    const frame = frames[id];
+    if (!frame) break;
+    if (damagingItr(frame).length > 0) sweep = Math.max(sweep, travel + reachOfFrame(frame));
+    const step = (frame.wait ?? 1) + 1;
+    travel += push(frame) * step;
+    ticks += step;
+    const next = frame.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === id) break;
+    id = next;
+  }
+  return sweep;
 }
 
 /**

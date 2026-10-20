@@ -29,9 +29,14 @@ export function incoming(arena, { within = 6 } = {}) {
     if (!hit) continue;
     // Measured on the frame the hitbox goes live on, not the one the fighter is
     // in — a wind-up frame reaches nowhere, which is how wind-ups went unseen.
-    if (t.gap > hit.reach + REACH_SLACK) continue;
+    // Facing us, the move's forward push counts too: Woody's rushing kick took
+    // 393 of Davis's 600 HP, two of its hits from 65-100 away, past its
+    // frames' own 43 (2026-10-19, 5-game batch).
+    const facesUs = (t.facing === 'right') === (t.dx < 0);
+    const reach = facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach;
+    if (t.gap > reach + REACH_SLACK) continue;
     if (!worst || hit.ticks < worst.ticks) {
-      worst = { slot: t.slot, ticks: hit.ticks, reach: hit.reach, gap: t.gap, bdefend: hit.bdefend };
+      worst = { slot: t.slot, ticks: hit.ticks, reach, gap: t.gap, bdefend: hit.bdefend };
     }
   }
   return worst;

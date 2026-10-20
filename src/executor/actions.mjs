@@ -221,8 +221,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // would take us (`wallBetween`), takes the hit instead, so the walk goes
     // round it first. Davis's rapid punches went into a boulder lying in
     // front of Firen twice; in 128 games since 10-15, Attack was down for 238
-    // ticks with one there (scratch/wall-blocks.mjs). A blast around us
-    // (`line` false) is not stopped by it.
+    // ticks with one there (scratch/wall-blocks.mjs). A ball in state 3005 or
+    // 3006 (`line` false) flies on through it: px.js stops only a 3000 ball at
+    // its first hit.
     if (line && !started() && wallBetween(a, t)) return { hold: toward(a, keys, t) };
     const dz = t.z - a.me.z;
     // A chasing ball finds its target from any depth, so it is fired as soon
@@ -810,7 +811,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, line: move.form !== 'burst',
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee, line: !move.clash,
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
                                       startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
@@ -1224,10 +1225,12 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
       const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear
         && !(arena.walls ?? []).some((o) => o !== wall && Math.abs(o.dx - wall.dx) < o.half + wall.half + BODY_HALF
           && Math.abs(o.z - (wall.z + s * clear)) < o.zHalf + WALL_Z_MARGIN);
-      // No way round on the stage, and touching it: Attack breaks it (an ice
-      // column) or picks it up (a stone or box lying), only with nothing
-      // coming at us. Let go during the swing, so the next press is a new one.
-      if (!fits(near) && !fits(-near) && Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT && breakSafe(arena)) {
+      // No way round on the stage, and touching an ice column: Attack breaks
+      // it, only with nothing coming at us. Let go during the swing, so the
+      // next press is a new one. A stone or box is left alone: Attack beside
+      // it would pick it up, and the fighters don't carry things.
+      if (!fits(near) && !fits(-near) && wall.breaks && Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT
+          && breakSafe(arena)) {
         return ['neutral', 'walking', 'running'].includes(doing(arena.me)) ? [keys.attack] : [];
       }
       const side = fits(near) || !fits(-near) ? near : -near;

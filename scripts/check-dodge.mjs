@@ -104,3 +104,14 @@ console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(
   }
   console.log(`4b) volley above us, no wall: ${seen[0]}; stone 25 below us: ${seen[1]} (expect dodge_down, then not dodge_down)`);
 }
+
+// --- 5. an attack that travels: Woody starting his rushing kick 150 away
+// counts as incoming facing us, and not facing away.
+{
+  const { incoming } = await import('../src/executor/reflex.mjs');
+  const woody = (facing) => ({ me: { id: 11, x: 0, z: 0, y: 0, facing: 'left' }, threats: [{ slot: 1, id: 10, name: 'woody',
+    frame: 260, waiting: 0, x: 150, dx: 150, z: 0, dz: 0, gap: 150, zGap: 0, yGap: 0, facing }] });
+  const seen = ['left', 'right'].map((f) => incoming(woody(f), { within: 6 }));
+  console.log(`5) rushing kick from 150: facing us ${seen[0] ? `reach ${seen[0].reach}` : 'none'}; facing away ${seen[1] ? 'seen' : 'none'}`
+    + ' (expect a reach past 150; none)');
+}

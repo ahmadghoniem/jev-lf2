@@ -129,13 +129,25 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 {
   const boxed = (doingNow, foeDoing = 'standing') => ({ ...arena(200), me: { ...me, id: 11, frame: doingNow === 'attacking' ? 61 : 0 },
     stageDepth: { top: -10, bottom: 15 },
-    walls: [{ name: 'freeze_column', x: 25, z: 0, dx: 25, dz: 0, half: 10, zHalf: 16 }] });
+    walls: [{ name: 'freeze_column', x: 25, z: 0, dx: 25, dz: 0, half: 10, zHalf: 16, breaks: true }] });
   const p = planAction('close_distance', { arena: boxed('standing'), profile: profileFor('davis'), keys });
   const seen = ['standing', 'attacking', 'standing'].map((d) => p.step(boxed(d), { down: [] }).hold.join('+') || '-');
   const near = boxed('standing');
   near.threats = [{ ...near.threats[0], x: 90, dx: 90, gap: 90, range: 90, doing: 'attacking' }];
+  const stone = boxed('standing');
+  stone.walls = [{ ...stone.walls[0], name: 'weapon1', breaks: false }];
+  const q = planAction('close_distance', { arena: stone, profile: profileFor('davis'), keys });
   console.log(`6b) boxed in by a column: ${seen.join(' ')}; enemy attacking 90 away: ${p.step(near, { down: [] }).hold.join('+') || '-'}`
-    + ' (expect KeyK - KeyK, then no KeyK)');
+    + `; by a stone: ${q.step(stone, { down: [] }).hold.join('+') || '-'} (expect KeyK - KeyK, then no KeyK, then no KeyK)`);
+}
+// A ball that flies through (Henry's super arrow, state 3006) is fired with
+// the boulder in our lane.
+{
+  const henry = profileFor('henry');
+  const at = () => ({ ...arena(200), me: { ...me, id: 4 },
+    walls: [{ name: 'weapon3', x: 60, z: 0, dx: 60, dz: 0, half: 8, zHalf: 16 }] });
+  const h = planAction('special_super_arrow', { arena: at(), profile: henry, keys }).step(at(), { down: [] });
+  console.log(`6c) super_arrow, boulder in lane: hold ${h.hold.join('+') || '-'}, tap ${(h.tap ?? []).join('+') || '-'} (expect a tap of Defend)`);
 }
 
 // --- 7. close_distance from far off lines up only to a hit's reach in depth
