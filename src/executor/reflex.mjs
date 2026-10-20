@@ -790,6 +790,9 @@ const halfWidth = (item) => {
  * judged after the turn.
  */
 export function itemUnderHand(arena, facing = arena.me.facing) {
+  // With a weapon in hand Attack swings it: px.js picks a light weapon up
+  // only into empty hands, and the swing frames carry no pick-up box.
+  if (arena.held) return null;
   const f = framesFor(arena.me.id)?.[PUNCH_FRAME];
   const box = f?.itr?.find((i) => i.kind === 2);
   if (!box) return null;

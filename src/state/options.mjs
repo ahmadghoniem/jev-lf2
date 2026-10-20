@@ -378,8 +378,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
+    // With a weapon in hand the plain Attack swings it; told as a punch, the
+    // ice sword read as "chip, only staggers" and was made, then barely used.
+    const swung = move.name === 'punch' && held ? swing(held.id) : null;
     options[meleeName(move)] = [
-      ...moveFacts(move, { profile }),
+      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
+        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile })),
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
@@ -940,16 +944,22 @@ const UTILITY_TEXT = {
   // offered as a bare "weapon" and never picked (note, 2026-10-02T18-07-34
   // tick 1734). Effect 3 is the game's freezing hit.
   weapon: (move) => {
-    const hit = weapons[move.weaponId]?.attacks;
-    if (!hit?.normal) return 'Make a weapon in your hands to fight with.';
-    const run = hit.run?.injury;
-    return [`Make a weapon in your hands to fight with: Attack swings it for ${hit.normal.injury}`,
-      run && run !== hit.normal.injury ? ` (${run} on the run)` : '',
-      hit.normal.effect === 3 ? ', and each hit freezes the enemy solid for a moment' : '',
-      '. It stays in your hands until it breaks or you drop it.'].join('');
+    const s = swing(move.weaponId);
+    if (!s) return 'Make a weapon in your hands to fight with.';
+    return `Make a weapon in your hands to fight with: Attack swings it for ${s.damage}`
+      + `${s.freezes ? ', and each hit freezes the enemy solid for a moment' : ''}. It stays in your hands until it breaks or you drop it.`;
   },
   unknown: (move) => `The game calls this move "${move.name}"; the game data does not show what it does.`,
 };
+
+/** A weapon's swing from its own table: damage, and the run swing's where it differs. */
+function swing(weaponId) {
+  const hit = weapons[weaponId]?.attacks;
+  if (!hit?.normal) return null;
+  const run = hit.run?.injury;
+  return { damage: `${hit.normal.injury}${run && run !== hit.normal.injury ? ` (${run} on the run)` : ''}`,
+           freezes: hit.normal.effect === 3 };
+}
 
 /**
  * Jev is documented as distracted by large irrelevant state, and most of a

@@ -450,7 +450,7 @@ const JUMP_TO_ATTACK = 7;
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
  */
-function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {}) {
+function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
   let primed = false;
@@ -466,6 +466,7 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false } = {})
       return { hold: [] };
     }
     if (mine !== 'in_the_air') jumped = false;
+    if (step === 0 && blocked?.(a)) return { hold: [] };
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
     if (step === 0 && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame) : canStart(a.me, mine, seq))) return { hold: [] };
@@ -802,7 +803,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
                                           needReach: true, reach: move.reach ?? 0,
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
-      return stance(keyedSpecial(keys, seq, entry));
+      // A weapon is not made into hands already holding one: an answer asked
+      // before the first one was out made a second ice sword, and the first
+      // fell for Woody to take (2026-10-20T13-27-03, ticks 944-1074).
+      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null }));
     }
     // A projectile that weakens with distance fires only inside its full-damage
     // band. The answer is chosen against where the enemy was half a second ago;
