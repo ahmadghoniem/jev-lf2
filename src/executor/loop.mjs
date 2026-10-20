@@ -226,6 +226,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let planned = null;      // the cached plan for the current action
   let plannedFor = null;   // which action it was planned for
   let lastAsk = 0;
+  let lastDoing = null;    // what our fighter was doing the tick before
   let upAsked = false;     // whether the question timed to the enemy getting up has gone out
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
@@ -606,6 +607,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Not while down or in its own move for longer than an answer takes to
     // arrive; see DOWN and OWN_MOVE.
     const myDoing = doing(arena.me);
+    const doingBefore = lastDoing;
+    lastDoing = myDoing;
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
     const downFor = DOWN.has(myDoing) ? left : 0;
@@ -711,7 +714,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         burst = kb.hold([]).then(() => plan.run(kb)).finally(() => { burst = null; });
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
-        const step = stance(arena, { down: kb.stats.down });
+        const step = stance(arena, { down: kb.stats.down, before: doingBefore });
         // A run started inside one tick (`tapStep`).
         if (step.run) await kb.quickDouble(step.run);
         // Only a stance that runs on purpose, or a special's own presses, may

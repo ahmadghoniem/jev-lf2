@@ -576,7 +576,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // 0.5-1 s after the star had passed, which read as blocking at nothing.
     // An enemy merely standing close is not something coming; held on that,
     // Henry blocked in punching range with nothing on its way.
-    const block = (a) => {
+    const block = (a, { down = [], before = null } = {}) => {
       const t = enemy(a);
       const weapon = inboundWeapon(a);
       if (!incoming(a, { within: 12 }) && !weapon) return { hold: [] };
@@ -587,7 +587,15 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // closing 9 a tick, hit for 50 (2026-10-16T00-49-36, ticks 1712-1713).
       const side = weapon ? (Math.abs(weapon.dx) > PASSING_DX ? (weapon.dx > 0 ? 'right' : 'left') : a.me.facing)
         : t ? dirTo(a.me, t) : a.me.facing;
-      return { hold: side !== a.me.facing ? [keys[side], keys.defend] : [keys.defend] };
+      const turn = side !== a.me.facing ? [keys[side]] : [];
+      // The game starts a block only on a new press of Defend. Held through a
+      // block, a stagger or a roll into a standing frame, it starts none and the
+      // fighter stands unguarded: Henry for 5 ticks before a star hit him for 22
+      // (2026-10-20T16-58-22, ticks 83-88), and 59 times in 113 games of
+      // 2026-10-19/20, 19 ending in a hit. So it is let go for that one tick
+      // and pressed again on the next.
+      if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
+      return { hold: [...turn, keys.defend] };
     };
     // Running, a hit coming is rolled under: Defend there is a roll, whose
     // frames (102-107) have no body. Stopping the run first skidded, which

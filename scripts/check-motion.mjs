@@ -181,4 +181,11 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const hot = planAction('defend', { arena: run(281), profile: profileFor('deep'), keys }).step(run(281), { down: [] });
   const calm = planAction('defend', { arena: run(0), profile: profileFor('deep'), keys }).step(run(0), { down: [] });
   console.log(`8) defend while running: kick coming ${hot.hold.join('+') || '-'}; nothing coming ${calm.hold.join('+') || '-'} (expect Period; KeyJ)`);
+
+  // 8b. Defend held from a block into a standing frame starts no block, so it
+  // is let go for one tick and pressed again (2026-10-20T16-58-22, ticks 83-88).
+  const stand = run(281); stand.me = { ...stand.me, frame: 0 };
+  const plan = planAction('defend', { arena: stand, profile: profileFor('deep'), keys });
+  const keyed = (o) => plan.step(stand, o).hold.join('+') || '-';
+  console.log(`8b) Defend held out of a block: ${keyed({ down: ['Period'], before: 'blocking' })}; next tick ${keyed({ down: [], before: 'neutral' })}; held while already standing ${keyed({ down: ['Period'], before: 'neutral' })} (expect -; Period; Period)`);
 }
