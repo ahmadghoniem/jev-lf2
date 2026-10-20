@@ -947,7 +947,8 @@ const UTILITY_TEXT = {
     const s = swing(move.weaponId);
     if (!s) return 'Make a weapon in your hands to fight with.';
     return `Make a weapon in your hands to fight with: Attack swings it for ${s.damage}`
-      + `${s.freezes ? ', and each hit freezes the enemy solid for a moment' : ''}. It stays in your hands until it breaks or you drop it.`;
+      + `${s.freezes ? ', and each hit freezes the enemy solid for a moment' : ''}. It stays in your hands until it breaks or you drop it;`
+      + ' knocked down, you drop it, and the enemy can pick it up and use it on you.';
   },
   unknown: (move) => `The game calls this move "${move.name}"; the game data does not show what it does.`,
 };
