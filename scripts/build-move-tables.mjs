@@ -45,8 +45,13 @@ const FRAME_ZERO = ['state', 'wait', 'next', 'dvx', 'dvy', 'dvz'];
 const ITR_ZERO = ['dvx', 'dvy', 'fall', 'arest', 'vrest', 'bdefend', 'effect'];
 const OPOINT_ZERO = ['action', 'dvx', 'dvy', 'facing'];
 const zero = (o, keys) => { for (const k of keys) o[k] ??= 0; };
+// A frame named "-" takes the name of frame id-1 if the game has read that
+// frame already (file order), as px.js does when it reads the file.
 for (const { header, frames } of parsed.values()) {
+  const read = new Map();
   for (const frame of frames.values()) {
+    if (frame.name == null && read.has(frame.id - 1)) frame.name = read.get(frame.id - 1);
+    read.set(frame.id, frame.name);
     if (header.default_centerx != null) frame.centerx ??= header.default_centerx;
     zero(frame, FRAME_ZERO);
     for (const it of frame.itr ?? []) zero(it, ITR_ZERO);

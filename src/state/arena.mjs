@@ -460,11 +460,7 @@ function otherState(frames, n, from) {
   // run11 while the game counted 0 pickups (run 2026-10-05T21-18-18, t219). A
   // real pick starts from the fighter's own pose, never by a frame's `next`.
   if (from != null && frames[from]?.next === n && !frames[from]?.name?.startsWith('picking')) return 'recovering';
-  let name = null;
-  for (let i = n; i >= n - 12 && !name; i--) {
-    if (frames[i]?.state !== 15 && i !== n) break;
-    name = frames[i]?.name ?? null;
-  }
+  const name = frames[n]?.name;
   if (!name) return 'casting';
   if (name === 'crouch' || name === 'crouch2') return 'landing';
   if (name === 'stop_running') return 'skidding';

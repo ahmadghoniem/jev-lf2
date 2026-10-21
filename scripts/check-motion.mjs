@@ -85,7 +85,7 @@ console.log(`4) presses across the wobble: ${presses}, direction flips: ${flips}
 // turning to face it with each step (2026-10-19T19-55-20, ticks 1866-1890).
 const deepMe = { ...me, id: 1 };   // data id 1: Deep
 const downAt = (dx) => { const a = arena(dx); a.me = deepMe; a.threats[0] = { ...a.threats[0], doing: 'knocked_down', frame: 230 }; return a; };
-const sPlan = planAction('special_jump_sword', { arena: downAt(-11), profile: profileFor('deep'), keys });
+const sPlan = planAction('special_jump_sword_Da', { arena: downAt(-11), profile: profileFor('deep'), keys });
 let sFlips = 0, sLast = null;
 const sSeen = [-11, 6, -8, 9, -12, 7].map((dx) => {
   const h = sPlan.step(downAt(dx), { down: [] });
@@ -95,7 +95,7 @@ const sSeen = [-11, 6, -8, 9, -12, 7].map((dx) => {
   if (now) sLast = now;
   return ks.join('+') || '-';
 });
-console.log(`4b) special_jump_sword over a downed enemy: ${sSeen.join(' ')}, direction flips: ${sFlips} (expect one direction, 0 flips)`);
+console.log(`4b) special_jump_sword_Da over a downed enemy: ${sSeen.join(' ')}, direction flips: ${sFlips} (expect one direction, 0 flips)`);
 
 // --- 5. a run left going by run_in is stopped before the next stance starts
 // (2026-10-10T09-43-38, ticks 371-412: close_distance, then jump_back, ran
@@ -163,7 +163,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 
 // --- 7c. over a lying enemy the step off goes on to 40, not 20.
 {
-  const sp = planAction('special_jump_sword', { arena: downAt(-5), profile: profileFor('deep'), keys });
+  const sp = planAction('special_jump_sword_Da', { arena: downAt(-5), profile: profileFor('deep'), keys });
   const seen = [-5, 8, 16, 24, 32, 41, 41].map((dx) => sp.step(downAt(dx), { down: [] }).hold.join('+') || '-');
   console.log(`7c) stepping off a lying enemy at gaps 5..41: ${seen.join(' ')} (expect one direction until 41)`);
 }
