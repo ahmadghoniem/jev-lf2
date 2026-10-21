@@ -4,7 +4,7 @@
  * `Ts` gives the frame a fighter is in and `waiting` how many ticks it has been
  * there, so "is a hitbox live" and "how long until one is" are table lookups,
  * not predictions. That is what lets the reflex layer answer inside one tick
- * while the Jev call is still in flight.
+ * while the Drex call is still in flight.
  */
 
 import { framesFor, headerFor, weapons } from './tables.mjs';
@@ -92,13 +92,12 @@ export function lifeTicks(frames, frameId, hp = OBJECT_HP) {
  * How far a frame's hit reaches past the fighter's own body, in game units.
  * Measured from where the fighter stands in the frame, its centerx, which
  * the build fills from the file's default_centerx where the frame gives
- * none; the hurt box's middle only for frames that never had either.
+ * none.
  */
 export function reachOfFrame(frame) {
   const hits = damagingItr(frame);
   if (hits.length === 0) return 0;
-  const centre = frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
-  return Math.max(...hits.map((it) => (it.x ?? 0) + (it.w ?? 0) - centre));
+  return Math.max(...hits.map((it) => (it.x ?? 0) + (it.w ?? 0) - frame.centerx));
 }
 
 /**
@@ -145,15 +144,14 @@ export function heldSwingReach(fighterId, weaponId) {
     const frame = frames?.[id];
     const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
     if (!wp) continue;
-    const centre = frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
-    reach = Math.max(reach ?? 0, (wp.x ?? 0) - centre + weaponTip(wp.weaponact, weaponId));
+    reach = Math.max(reach ?? 0, (wp.x ?? 0) - frame.centerx + weaponTip(wp.weaponact, weaponId));
   }
   return reach;
 }
 function weaponSwing(frame) {
   const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
   if (!wp) return null;
-  const centre = frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
+  const centre = frame.centerx;
   const guard = Object.values(weapons).flatMap((w) => Object.values(w.attacks ?? {}))
     .filter((a) => a.entry === wp.attacking).map((a) => a.bdefend ?? 0);
   return { reach: Math.max(0, (wp.x ?? 0) - centre + weaponTip(wp.weaponact)), bdefend: Math.max(0, ...guard) };

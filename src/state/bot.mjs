@@ -74,7 +74,7 @@ export const BOT = {
 export const meleeReach = (profile) => {
   const best = profile?.bestMelee?.hitReach ?? profile?.bestMelee?.reach;
   const basic = profile?.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : null;
-  return (best == null && basic == null) ? 45 : Math.max(best ?? 0, basic ?? 0);
+  return Math.max(best ?? 0, basic ?? 0);
 };
 
 /**

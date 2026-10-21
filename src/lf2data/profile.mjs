@@ -73,7 +73,7 @@ const BASIC_ATTACKS = {
  */
 const reachOf = (frame) => Math.round(Math.max(0, reachOfFrame(frame)));
 /** A frame's centre, the way `reachOfFrame` places it. */
-const centreOf = (frame) => frame.centerx ?? (frame.bdy?.[0] ? frame.bdy[0].x + frame.bdy[0].w / 2 : 0);
+const centreOf = (frame) => frame.centerx;
 
 /**
  * Walks a move's `next` chain, collecting reach, spawns and damage. A melee
@@ -382,7 +382,7 @@ export function buildProfile(name, frames, objects, id = null) {
         : null;
       if (effect === 'grab') {
         const box = chain.flatMap((f) => (f.itr ?? []).filter((it) => it.kind === 3).map((it) => ({ f, it })))[0];
-        m = { ...m, reach: box ? Math.round(Math.max(0, (box.it.x ?? 0) + (box.it.w ?? 0) - (box.f.centerx ?? 0))) : 0 };
+        m = { ...m, reach: box ? Math.round(Math.max(0, (box.it.x ?? 0) + (box.it.w ?? 0) - box.f.centerx)) : 0 };
       }
       // A lift starts on its first kind 10 frame, which takes one not yet up
       // (px.js); kind 11, wider, only keeps one already up. The walk above
@@ -392,7 +392,7 @@ export function buildProfile(name, frames, objects, id = null) {
         const at = chain.findIndex((f) => (f.itr ?? []).some((it) => it.kind === 10));
         const before = at < 0 ? [] : chain.slice(0, at);
         const boxes = at < 0 ? [] : (chain[at].itr ?? []).filter((it) => it.kind === 10);
-        const cx = chain[at]?.centerx ?? 0;
+        const cx = chain[at]?.centerx;
         const lifts = (at < 0 ? [] : chain.slice(at)).filter((f) => (f.itr ?? []).some((it) => it.kind === 10 || it.kind === 11));
         m = { ...m,
               startupTicks: before.reduce((s, f) => s + (f.wait ?? 0), 0),

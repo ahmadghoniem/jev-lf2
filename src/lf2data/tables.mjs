@@ -18,21 +18,6 @@ export const index = load('_index');
 /** data-file id → its registry row, which is how a live entity finds its file. */
 const byId = new Map(index.map((row) => [row.id, row]));
 
-/**
- * Data ids of the objects a fighter's own frames throw out (an `opoint` of
- * kind 1): Henry's arrows, Rudolf's stars. Kind 2 puts a weapon in the hand,
- * as Freeze's ice sword, which is a weapon like any other once dropped. Read
- * once, on first use, from every fighter file.
- */
-let spawned = null;
-export function spawnedByFighters() {
-  if (spawned) return spawned;
-  spawned = new Set(index.filter((row) => row.type === 0)
-    .flatMap((row) => Object.values(load(row.file).frames))
-    .flatMap((frame) => frame.opoint ?? []).filter((o) => o.kind === 1).map((o) => o.oid));
-  return spawned;
-}
-
 const frameCache = new Map();
 
 /** The parsed frames of whatever data file this entity came from. */
@@ -42,23 +27,6 @@ export function framesFor(dataId) {
   const frames = row ? load(row.file).frames : null;
   frameCache.set(dataId, frames);
   return frames;
-}
-
-/**
- * Where the fighter stands in a frame, in the frame's own units: its centerx,
- * or the data file's default_centerx when the frame gives none, as px.js
- * reads it (each frame starts from the default before its own fields). Most
- * walking frames give none; read as 0 there, the dizzy grab's catch box sat
- * 44 too far ahead (2026-10-13).
- */
-const centreCache = new Map();
-export function centreX(dataId, frame) {
-  if (frame?.centerx != null) return frame.centerx;
-  if (!centreCache.has(dataId)) {
-    const row = byId.get(dataId);
-    centreCache.set(dataId, (row ? load(row.file).header?.default_centerx : null) ?? 0);
-  }
-  return centreCache.get(dataId);
 }
 
 const headerCache = new Map();

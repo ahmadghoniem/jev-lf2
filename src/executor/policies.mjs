@@ -1,9 +1,6 @@
 /**
- * The two things that can be sitting in the decision seat.
- *
- * They answer the same question and get logged the same way, which is the
- * whole point: the heuristic is the control arm. If Jev does not clearly beat
- * it, the harness is doing the work and the result means nothing.
+ * What sits in the decision seat: Drex, or a test seat that answers one move.
+ * Both answer the same questions and are logged the same way.
  */
 
 import { buildOptions, label, moveFacts, mpCost } from '../state/options.mjs';
@@ -12,7 +9,7 @@ import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
-import { wouldWhiff, incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
+import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
   blockStrikeMoves } from './reflex.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -120,27 +117,6 @@ const REFLECT_SLACK = 100;
 const REFLECT_Z = 20;
 
 /**
- * Phase 0's stand-in: close, and hit when in range. Deliberately simple — it is a baseline,
- * not a competitor.
- */
-export function heuristicPolicy(profile) {
-  const reach = profile?.basicAttack?.reach ?? 40;
-  return {
-    name: 'heuristic',
-    questions: (options) => ({ action: { type: 'choice', instructions: 'heuristic', criteria: options } }),
-    async decide({ arena, options }) {
-      if (!wouldWhiff(arena, reach)) {
-        const attack = ['dash_attack', 'punch', 'shoot', 'swing']
-          .flatMap((p) => Object.keys(options).filter((o) => o === p || o.startsWith(`${p}_`)));
-        if (attack.length) return { action: attack[0] };
-      }
-      if (arena.threats.length === 0) return { action: 'wait' };
-      return { action: 'close_distance' };
-    },
-  };
-}
-
-/**
  * A test seat: answers `move` whenever it is offered and waits otherwise, so
  * one move's keys can be watched firing in a real fight. `ifBlocked` gives
  * the same answer to the block question every time, to watch the strike
@@ -163,7 +139,7 @@ export function forcePolicy(move, { ifBlocked = null } = {}) {
  * on a miss, which the loop treats as "keep doing what you were doing".
  * Runs before 2026-10-10 logged this policy and its ticks as `jev`.
  */
-export function drexPolicy(client, profile, { deadlineMs = 1400 } = {}) {
+export function drexPolicy(client, profile) {
   return {
     name: 'drex',
     model: client.model,
@@ -173,7 +149,7 @@ export function drexPolicy(client, profile, { deadlineMs = 1400 } = {}) {
       const state = semanticState({ arena, profile });
       const t0 = Date.now();
       let miss = null;
-      const answer = await client.ask({ state, questions, deadlineMs, onMiss: (m) => { miss = m; } });
+      const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
       if (!answer) return { action: null, latencyMs, state, questions, miss };
       // With one special to strike back with, the block question is not asked

@@ -3,7 +3,7 @@
  *
  * Closes the harness iteration loop: parses high-rate ticks and sparse
  * judgements to explain why a policy succeeded or failed, and compares
- * candidate runs against baseline heuristics. Reports metrics unavailable
+ * two runs. Reports metrics unavailable
  * from the game's summary screen (whiff rates, confidence vs outcome,
  * option coverage, and latency distributions).
  */
@@ -119,7 +119,7 @@ export function analyzeRun(runDir) {
 
   // --- 4. Action mix
   // Runs before 2026-10-10 logged the model's ticks as `jev`; counted as `drex` so old and new compare.
-  const sourceCounts = { drex: 0, heuristic: 0, reflex: 0, idle: 0 };
+  const sourceCounts = { drex: 0, reflex: 0, idle: 0 };
   const actionCounts = new Map();
 
   for (const t of liveTicks) {
@@ -149,12 +149,7 @@ export function analyzeRun(runDir) {
   const totalJudgements = judgements.length;
   const missedJudgements = judgements.filter((j) => !j.answers).length;
 
-  const isHeuristicRun = manifest.policy === 'heuristic'
-    || (totalJudgements > 0 && latencies.length === 0 && judgements.every((j) => j.source === 'heuristic'));
-
-  const missRate = isHeuristicRun
-    ? null
-    : (totalJudgements > 0 ? (missedJudgements / totalJudgements) * 100 : null);
+  const missRate = totalJudgements > 0 ? (missedJudgements / totalJudgements) * 100 : null;
 
   const inputTokenCounts = judgements
     .map((j) => j.usage?.input_tokens)
@@ -270,7 +265,7 @@ export function analyzeRun(runDir) {
   return {
     runDir,
     manifest,
-    policy: manifest.policy ?? (isHeuristicRun ? 'heuristic' : 'unknown'),
+    policy: manifest.policy ?? 'unknown',
     character: charName,
     archetype: manifest.archetype ?? profile?.archetype ?? 'melee',
     effectiveMeleeReach,
@@ -301,7 +296,6 @@ export function analyzeRun(runDir) {
       liveTicksCount,
     },
     latency: {
-      isHeuristicRun,
       p50,
       p95,
       max: maxLatency,
@@ -401,19 +395,11 @@ export function formatSingleRun(m) {
 
   // Decision latency & usage
   add('Decision Latency & Usage');
-  if (m.latency.isHeuristicRun) {
-    add('  Latency p50:                          not available (heuristic policy)');
-    add('  Latency p95:                          not available (heuristic policy)');
-    add('  Latency max:                          not available (heuristic policy)');
-    add('  Miss rate:                            not available (heuristic policy)');
-    add('  Mean input tokens:                    not available (heuristic policy)');
-  } else {
-    add(`  Latency p50:                          ${m.latency.p50 !== null ? `${m.latency.p50} ms` : 'not available'}`);
-    add(`  Latency p95:                          ${m.latency.p95 !== null ? `${m.latency.p95} ms` : 'not available'}`);
-    add(`  Latency max:                          ${m.latency.max !== null ? `${m.latency.max} ms` : 'not available'}`);
-    add(`  Miss rate:                            ${m.latency.missRate !== null ? `${m.latency.missRate.toFixed(1)}% (${m.latency.misses}/${m.latency.totalJudgements})` : 'not available'}`);
-    add(`  Mean input tokens:                    ${m.latency.meanInputTokens !== null ? m.latency.meanInputTokens.toFixed(1) : 'not available'}`);
-  }
+  add(`  Latency p50:                          ${m.latency.p50 !== null ? `${m.latency.p50} ms` : 'not available'}`);
+  add(`  Latency p95:                          ${m.latency.p95 !== null ? `${m.latency.p95} ms` : 'not available'}`);
+  add(`  Latency max:                          ${m.latency.max !== null ? `${m.latency.max} ms` : 'not available'}`);
+  add(`  Miss rate:                            ${m.latency.missRate !== null ? `${m.latency.missRate.toFixed(1)}% (${m.latency.misses}/${m.latency.totalJudgements})` : 'not available'}`);
+  add(`  Mean input tokens:                    ${m.latency.meanInputTokens !== null ? m.latency.meanInputTokens.toFixed(1) : 'not available'}`);
   add();
 
   // Whiff rate
@@ -566,7 +552,7 @@ export function formatComparison(a, b) {
     ...Object.keys(a.actionMix.sources),
     ...Object.keys(b.actionMix.sources),
   ]);
-  for (const src of ['drex', 'heuristic', 'reflex', 'idle', ...allSources]) {
+  for (const src of ['drex', 'reflex', 'idle', ...allSources]) {
     if (!allSources.has(src)) continue;
     allSources.delete(src);
     const cntA = a.actionMix.sources[src] || 0;
@@ -601,7 +587,6 @@ export function formatComparison(a, b) {
   add(row('  Latency max', fmtLat(a.latency.max), fmtLat(b.latency.max), (a.latency.max && b.latency.max) ? numDelta(a.latency.max, b.latency.max, ' ms') : '-'));
 
   const fmtMiss = (lat) => {
-    if (lat.isHeuristicRun) return 'not available*';
     if (lat.missRate === null) return 'not available';
     return `${lat.missRate.toFixed(1)}% (${lat.misses}/${lat.totalJudgements})`;
   };
@@ -609,9 +594,6 @@ export function formatComparison(a, b) {
 
   const fmtTok = (tok) => (tok !== null ? tok.toFixed(1) : 'not available');
   add(row('  Mean input tokens', fmtTok(a.latency.meanInputTokens), fmtTok(b.latency.meanInputTokens), (a.latency.meanInputTokens && b.latency.meanInputTokens) ? numDelta(a.latency.meanInputTokens, b.latency.meanInputTokens, '', 1) : '-'));
-  if (a.latency.isHeuristicRun || b.latency.isHeuristicRun) {
-    add('  *Note: Heuristic runs do not call an LLM; latency and tokens are not available.');
-  }
   add();
 
   // Whiff rate

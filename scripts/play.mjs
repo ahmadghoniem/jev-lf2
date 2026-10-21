@@ -1,12 +1,12 @@
 /**
  * Puts the harness in control of a fighter.
  *
- *   node scripts/play.mjs --name Deep  --policy heuristic --seconds 60
- *   node scripts/play.mjs --name Henry --policy drex      --seconds 120
- *   node scripts/play.mjs --name Henry --policy drex --video   # also records game.mkv (src/capture/recorder.mjs)
+ *   node scripts/play.mjs --name Henry --seconds 120
+ *   node scripts/play.mjs --name Henry --video   # also records game.mkv (src/capture/recorder.mjs)
+ *   node scripts/play.mjs --name Henry --policy force --move shoot
  *
- * The heuristic policy is the control arm; `--policy drex` asks the model.
- * Either way the run lands in `runs/<id>/` with one tick row per
+ * Drex plays by default; `--policy force` answers one move whenever it is
+ * offered. The run lands in `runs/<id>/` with one tick row per
  * frame and one judgement row per decision, including the ones that missed.
  *
  * Needs a match already running with that fighter in the harness's slot, and
@@ -16,8 +16,8 @@
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
-import { runLoop } from '../src/executor/loop.mjs';
-import { heuristicPolicy, drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
+import { runLoop, DECIDE_EVERY_MS, STALE_MS } from '../src/executor/loop.mjs';
+import { drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
@@ -29,20 +29,14 @@ import { arg, has, loadApiKey } from '../src/cli.mjs';
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-const name = arg('name', 'Deep');
-const kind = arg('policy', 'heuristic');
+const name = arg('name');
+if (!name) throw new Error('--name <fighter> is required');
+const kind = arg('policy', 'drex');
+if (kind !== 'drex' && kind !== 'force') throw new Error(`unknown --policy ${kind}; drex or force`);
 const seconds = Number(arg('seconds', 60));
 const hz = Number(arg('hz', 30));
-// Asks go out every max(this, reply time). At 0 against 350, with replies near
-// 350 ms, the asks came 367 ms apart either way (10 games each, 2026-09-29).
-const decideEveryMs = Number(arg('decide-ms', 350));
-// Must track loop.mjs's own STALE_MS default: passing staleMs at all, even
-// via this flag's default, overrides that constant, so a change to one and
-// not the other is silently inert. Caught 2026-09-28: loop.mjs was retuned to
-// 900 but every play.mjs run -- including the ones that validated other
-// fixes the same day -- kept running at the old 1500, since series.mjs never
-// passes --stale-ms and this default did the overriding.
-const staleMs = Number(arg('stale-ms', 900));
+const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
+const staleMs = Number(arg('stale-ms', STALE_MS));
 // The code a run was played with, so runs are grouped by commit rather than
 // by flags; a checkout with local changes is marked "+dirty".
 const gitCommit = () => {
@@ -77,12 +71,10 @@ let policy;
 let client = null;
 if (kind === 'drex') {
   loadApiKey();
-  client = createClient();
-  policy = drexPolicy(client, profile, { deadlineMs: Number(arg('deadline-ms', 1400)) });
-} else if (kind === 'force') {
-  policy = forcePolicy(arg('move', 'shoot'), { ifBlocked: arg('if-blocked', null) });
+  client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
+  policy = drexPolicy(client, profile);
 } else {
-  policy = heuristicPolicy(profile);
+  policy = forcePolicy(arg('move', 'shoot'), { ifBlocked: arg('if-blocked', null) });
 }
 
 const cdp = await connect();

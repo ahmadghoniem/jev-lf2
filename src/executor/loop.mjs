@@ -7,7 +7,7 @@
  * fight that has already moved on. In between, the character keeps playing on
  * reflexes and on whatever it was last told to do.
  *
- * Every tick records which layer produced the action — `jev`, `heuristic` or
+ * Every tick records which layer produced the action — the policy (`drex`) or
  * `reflex` — because otherwise there is no way to tell whose result it is.
  */
 
@@ -36,7 +36,12 @@ import { bucketRange } from '../lf2data/profile.mjs';
  * fired and let the loop treat any answer as fresh for three decide cycles.
  * Set with margin over the observed max instead.
  */
-const STALE_MS = 900;
+export const STALE_MS = 900;
+/**
+ * Asks go out every max(this, reply time). At 0 against 350, with replies near
+ * 350 ms, the asks came 367 ms apart either way (10 games each, 2026-09-29).
+ */
+export const DECIDE_EVERY_MS = 350;
 /**
  * How many ticks a chosen, non-reflex action is left pressing nothing before
  * it is asked about again, instead of waiting out the rest of decideEveryMs.
@@ -214,7 +219,7 @@ const SHORT_REASON = {
 const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();
 
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
-                               decideEveryMs = 500, seconds = 120, onTick, keys,
+                               decideEveryMs = DECIDE_EVERY_MS, seconds = 120, onTick, keys,
                                staleMs = STALE_MS, verifyInput = true } = {}) {
   const period = 1000 / hz;
   // `hz` is only the fallback pace, for a pool that cannot wait on a frame.
@@ -572,7 +577,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         action = strike.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
         planned = plan; plannedFor = action;
         deferred = null; held = null;
-        strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + (move.startupTicks ?? 5) + 2;
+        strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + move.startupTicks + 2;
         counts.blockStrikes = (counts.blockStrikes ?? 0) + 1;
       } else strike = null;
     }

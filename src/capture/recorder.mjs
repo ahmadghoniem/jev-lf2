@@ -29,7 +29,7 @@ const STAGE = { w: 794, h: 400 };
 const PAD = 4;
 
 /** The game window's client area in the coordinates gdigrab reads: `{ x, y, w, h }`. */
-export function gameWindowRect() {
+function gameWindowRect() {
   const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', RECT_PS1],
     { encoding: 'utf8' }).trim();
   const [x, y, w, h] = out.split(/\s+/).map(Number);

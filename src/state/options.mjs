@@ -257,7 +257,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // enemy walking in, John's force field and energy blast were held back
   // 121 px out against a punch that reaches 57 (2026-10-19T19-19-23, note at
   // tick 670: "he doesn't attack while not in melee range that often anymore").
-  const strikeIn = (m) => (m.category === 'special' ? m.input?.length ?? 2 : 0) * PRESS_EVERY
+  const strikeIn = (m) => (m.category === 'special' ? m.input.length : 0) * PRESS_EVERY
     + (m.hitTicks ?? m.startupTicks ?? 0);
   const plainHits = hasTarget && aligned ? melee.filter((m) => m.category !== 'special'
     && m.name !== 'run_attack' && nearest <= m.reach + REACH_SLACK).map(strikeIn) : [];
@@ -541,11 +541,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A jump back against a swing up close. Not against a weapon in the air:
   // a shot or star hits an airborne body as well as a standing one.
   const header = headerFor(profile.name);
-  const carry = header?.jump_distance && header?.jump_height
-    ? Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10 : null;
+  const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   if (downJump) {
     options.jump_back = [
-      `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry ?? 190} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
+      `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
     ].join(' ');
   } else if (hasTarget && !targetDown && !weaponInbound
@@ -556,7 +555,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
     options.jump_back = [
-      `Jump back out of the enemy's reach: you land about ${carry ?? 190} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
+      `Jump back out of the enemy's reach: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'A punch or kick that starts after you leave the ground, about 6 ticks from now, misses.',
       'It starts sooner than a roll and is the quickest way out of punching range.',
     ].join(' ');

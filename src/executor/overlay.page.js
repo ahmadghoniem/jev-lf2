@@ -74,7 +74,7 @@
       background: #f0a830; color: rgb(16, 32, 108);
     }
     #jev-overlay .jv-badge.reflex { background: #e2604a; color: #fff; }
-    #jev-overlay .jv-badge.heuristic { background: rgb(90, 119, 216); color: #fff; }
+    #jev-overlay .jv-badge.other { background: rgb(90, 119, 216); color: #fff; }
     #jev-overlay .jv-row {
       display: grid; grid-template-columns: 1fr auto; gap: .5vmin;
       align-items: center; margin: .15vmin 0;
@@ -389,7 +389,7 @@
     const badge = q('badge');
     badge.textContent = (d.source || 'idle').toUpperCase();
     badge.className = 'jv-badge'
-      + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' heuristic');
+      + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' other');
 
     // The title names the model answering (drex-v1.5),
     // so a game with another model in the seat says so.

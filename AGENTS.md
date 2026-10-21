@@ -1,7 +1,7 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. Branch `drex` runs Drex 2.0 (`DREX_API_KEY` in `.env`);
+tick is logged so games can be compared. Branch `drex` runs drex-max (`DREX_API_KEY` in `.env`);
 `main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=liquid` sends the
 same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
 `src/drex/client.mjs`).
@@ -48,7 +48,8 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   of the user's skills, rules or memory (they added about 20k tokens a call). About $0.04-0.07
   and 1-2.5 min a clip; `grok usage <session>` gives the cost, and the session id is in the
   answer's first line. Never run grok at medium effort (6-10 min and $0.2-1.5 a clip for the
-  same causes). Use grok as a second pass after agy, on a few clips. Crops place
+  same causes). Grok sees no video, only the digest and still crops, so it is not used for
+  video review; agy watches the clips. Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).

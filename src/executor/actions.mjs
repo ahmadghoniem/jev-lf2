@@ -807,7 +807,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // A grab and a lift walk in to their reach, like an attack; a heal,
       // teleport, clone or the like is simply keyed.
       if (move.effect === 'grab' || move.effect === 'lift') {
-        return stance(aimedAttack(keys, { seq, entry, profile, startup: move.startupTicks ?? 5,
+        return stance(aimedAttack(keys, { seq, entry, profile, startup: move.startupTicks,
                                           needReach: true, reach: move.reach ?? 0,
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
@@ -827,7 +827,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const melee = move.kind === 'melee';
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
-                                      startup: move.startupTicks ?? 5, mp: move.allowedWhenShort ? 0 : move.mp,
+                                      startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
                                       reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));
   }

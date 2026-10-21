@@ -134,9 +134,7 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
     const flags = [];
     const add = (id, labelText, tone) => flags.push({ id, label: labelText, tone });
 
-    // The heuristic policy never calls the API, so an absent `answers` is normal
-    // for it — only a network-backed policy can actually miss a decision.
-    const miss = !j.answers && j.source !== 'heuristic';
+    const miss = !j.answers;
     if (miss) add('miss', 'no answer (deadline)', 'red');
     if (j.latencyMs >= 1200) add('slow', `slow ${j.latencyMs}ms`, 'amber');
     if (reflexTicks > 0 && j.answers) add('reflex', `reflex overruled ${reflexTicks} ticks`, 'amber');
@@ -267,7 +265,7 @@ function probabilityBars(probs, chosen) {
 }
 
 function situation(state) {
-  if (!state) return '<span class="muted">state not recorded (heuristic policy)</span>';
+  if (!state) return '<span class="muted">state not recorded</span>';
   const me = state.me ?? {};
   const threats = (state.threats ?? []).map((t) =>
     `${esc(t.id)} ${esc(t.distance)} ${esc(t.side)} ${esc(t.doing)} hp:${esc(t.hp)}`).join(' · ');
@@ -364,7 +362,6 @@ function renderHtml(b) {
   .src { margin-left:auto; font-size:11px; padding:2px 8px; border-radius:999px; background:#202634; color:#b6bdcb; }
   .src-jev, .src-drex { background:#1f2b4d; color:#9db4ff; }
   .src-reflex { background:#4a3410; color:#f5c66b; }
-  .src-heuristic { background:#1c3326; color:#7de0a5; }
   .flag { font-size:11px; padding:2px 8px; border-radius:999px; }
   .flag-red { background:#3a1d1f; color:#ff8a8f; }
   .flag-amber { background:#3a2f14; color:#f5c66b; }

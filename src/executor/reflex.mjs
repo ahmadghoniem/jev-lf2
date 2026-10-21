@@ -8,7 +8,7 @@
  * could be the reflexes' doing and get credited to Jev.
  */
 
-import { framesFor, headerFor, profileFor, centreX } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, profileFor } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, heldSwingReach, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
@@ -40,13 +40,6 @@ export function incoming(arena, { within = 6 } = {}) {
     }
   }
   return worst;
-}
-
-/** Whether our own attack would reach anything from where we stand. */
-export function wouldWhiff(arena, reach) {
-  const t = arena.threats[0];
-  if (!t) return true;
-  return t.gap > reach + REACH_SLACK || t.zGap > Z_TOLERANCE;
 }
 
 /**
@@ -534,7 +527,7 @@ const JUMP_FRAMES = new Set([210, 211, 212]);
  * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
  * were hit (scratch/enemy-jumps.mjs).
  */
-export const JUMP_AIR_TICKS = 24;
+const JUMP_AIR_TICKS = 24;
 /**
  * Ticks into the jump of each enemy in a plain jump, by slot: `clock(arena,
  * tick)` once per live tick returns `slot => ticks | null`.
@@ -616,7 +609,7 @@ export function blockStrikeMoves(profile, me) {
  * reach on our lane; any other projectile flies along our lane, as far as its
  * range when it has one.
  */
-export function strikeReaches(arena, move) {
+function strikeReaches(arena, move) {
   const t = arena.threats[0];
   if (!t) return false;
   if (move.homes) return !!t.onScreen;
@@ -636,7 +629,7 @@ export const BLOCK_FREEZE_TICKS = 5;
  * 14-54-48), 6 of 13 strikes were cut off in their start-up: twice by the
  * next ball of a 3-ball volley, the rest by a swing at gaps under 60.
  */
-export function strikeClear(arena, move) {
+function strikeClear(arena, move) {
   // The Defend held by the block is let go for a tick before the fresh one,
   // and the move begins the tick after the keys: 2 ticks, plus 1 to spare.
   const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 3;
@@ -805,7 +798,7 @@ export function itemUnderHand(arena, facing = arena.me.facing) {
   const frames = framesFor(arena.me.id);
   const box = frames?.[PUNCH_FRAME]?.itr?.find((i) => i.kind === 2);
   if (!box) return null;
-  const from = box.x - centreX(arena.me.id, frames[arena.me.frame] ?? frames[PUNCH_FRAME]);
+  const from = box.x - (frames[arena.me.frame] ?? frames[PUNCH_FRAME]).centerx;
   const to = from + box.w;
   const ahead = facing === 'right' ? 1 : -1;
   return (arena.items ?? []).find((i) => !i.inFlight && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
