@@ -2,7 +2,9 @@
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Branch `drex` runs drex-max (`DREX_API_KEY` in `.env`);
-`main` is the old Jev branch, left as is. Never print API keys.
+`main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=baseten` sends the
+same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
+`DREX_MODEL`, default mammoth-27b; providers in `src/drex/client.mjs`).
 
 ## Commands
 

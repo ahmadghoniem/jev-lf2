@@ -18,6 +18,8 @@
  *
  * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
+ * `DREX_PROVIDER=baseten` sends the same requests to Baseten's decision models
+ * instead (see PROVIDERS), with `BASETEN_API_KEY`.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -40,7 +42,23 @@ const DEFAULTS = {
  * the repo, so back-to-back games, the reply probe before each one, and a
  * second worktree all draw on the same count, as the account does.
  */
-const BUDGET = { perMinute: 110, burst: 6, file: join(tmpdir(), 'drex-budget.json') };
+const BUDGET = { perMinute: 110, burst: 6 };
+
+/**
+ * Where the decisions are asked. Baseten's decision models take Drex's request
+ * format, `{ model, state, questions }` to `/v1/systemone`, and answer in the
+ * same shape (checked 2026-10-22, mammoth-27b and elephant-9b). Each has its
+ * own key and its own request budget file, since the limits are per account.
+ */
+const PROVIDERS = {
+  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
+  baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-mammoth-27b-latest',
+    keyVar: 'BASETEN_API_KEY', budgetFile: 'baseten-budget.json' },
+};
+const providerOf = (name) => {
+  if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
+  return PROVIDERS[name];
+};
 
 // ---------------------------------------------------------------- errors
 
@@ -149,7 +167,7 @@ function parseRetryAfter(headers, now = Date.now()) {
  * The shared request budget. `take()` spends one request if the bucket has
  * one and no 429 asked us to wait; `readyInMs()` says how long until it will.
  */
-function createBudget({ perMinute, burst, file } = BUDGET, now = Date.now) {
+function createBudget({ perMinute, burst, file }, now = Date.now) {
   const load = () => {
     try {
       const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
@@ -190,14 +208,15 @@ function createBudget({ perMinute, burst, file } = BUDGET, now = Date.now) {
 // ---------------------------------------------------------------- client
 
 export function createClient({
-  apiKey = process.env.DREX_API_KEY,
-  baseURL = process.env.DREX_BASE_URL ?? 'https://drex.nace.ai',
-  model = process.env.DREX_MODEL ?? 'drex-max',
+  provider = process.env.DREX_PROVIDER ?? 'drex',
+  apiKey = process.env[providerOf(provider).keyVar],
+  baseURL = process.env.DREX_BASE_URL ?? providerOf(provider).baseURL,
+  model = process.env.DREX_MODEL ?? providerOf(provider).model,
   deadlineMs = DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
-  budget = createBudget(BUDGET),
+  budget = createBudget({ ...BUDGET, file: join(tmpdir(), providerOf(provider).budgetFile) }),
 } = {}) {
-  if (!apiKey) throw new DrexError('no API key; set DREX_API_KEY or pass apiKey');
+  if (!apiKey) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
 
   const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
