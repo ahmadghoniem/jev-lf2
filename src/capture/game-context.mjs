@@ -61,7 +61,7 @@ function moveTable(name) {
 }
 
 /** The option-rule glossary of docs/option-rules.md: the gates and the rules, one line each. */
-export function glossary(repo) {
+function glossary(repo) {
   const md = readFileSync(join(repo, 'docs', 'option-rules.md'), 'utf8');
   const table = (head) => md.split(`## ${head}`)[1].split('\n## ')[0].split('\n')
     .filter((l) => l.startsWith('| ') && !/^\| (gate|rule) \|/.test(l)).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));

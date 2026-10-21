@@ -23,7 +23,7 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
-  `node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n]` cuts clips around the
+  `node scripts/review-clips.mjs runs/<id> [--agy] [--only n]` cuts clips around the
   user's notes, odd behaviour (blocking with every danger behind us, an attack started with our
   back to the foe), the end when we lost, big HP losses and runs of attacks that did no damage
   (a shot counts as a miss only after it could have arrived). Moments within 1 s of each other
@@ -41,15 +41,8 @@ same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
   clip against 15-23k, so the agent keeps view_file alone (`scratch/agy-stock/`). agy is asked
   first for anything odd in the clip, then one neutral question per moment. Flash at medium took about 2 min a clip.
   `--parallel N` asks N clips at once after all are cut (default 4). At medium, run at most 2 agy clips at once: 6 at once took
-  8-10 minutes each and hit the 600 s limit. agy's usage does not matter; grok's does (the
-  user's subscription). `--grok` makes one grok-4.7 call per clip at low effort with no tools:
-  the brief `src/capture/grok-review.md` (digest and option-rule glossary) and the crops go in
-  one prompt file, and grok runs from an empty temp folder with an empty home so it loads none
-  of the user's skills, rules or memory (they added about 20k tokens a call). About $0.04-0.07
-  and 1-2.5 min a clip; `grok usage <session>` gives the cost, and the session id is in the
-  answer's first line. Never run grok at medium effort (6-10 min and $0.2-1.5 a clip for the
-  same causes). Grok sees no video, only the digest and still crops, so it is not used for
-  video review; agy watches the clips. Crops place
+  8-10 minutes each and hit the 600 s limit. Grok is not used for clip review: it sees no
+  video, only the digest and still crops (removed 2026-10-22). Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).

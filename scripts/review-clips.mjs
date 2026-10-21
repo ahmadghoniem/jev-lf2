@@ -1,11 +1,10 @@
 /**
- * Cuts review clips from a recorded game (`play.mjs --video`) and, with `--agy` or `--grok`, has a
- * model review each one.
+ * Cuts review clips from a recorded game (`play.mjs --video`) and, with `--agy`, has agy watch
+ * and review each one.
  *
  *   node scripts/review-clips.mjs runs/<id>                 # clips, digests and crops only
  *   node scripts/review-clips.mjs runs/<id> --agy           # and agy's review of each (watches the mp4)
- *   node scripts/review-clips.mjs runs/<id> --grok          # and grok's review of each (digest and crops)
- *   node scripts/review-clips.mjs runs/<id> --grok --only 2 # clip 2 only
+ *   node scripts/review-clips.mjs runs/<id> --agy --only 2  # clip 2 only
  *
  * Moments: the user's notes, odd behaviour (blocking with every danger behind our back, an attack
  * started with our back to the foe), the end when we did not win, HP losses (60+ within 2 s),
@@ -28,9 +27,7 @@
  * - `clip-<n>-t<tick>.jpg`: the game picture, no band, cropped around the fighters, at up to
  *   8 ticks the digest names.
  * - `clip-<n>.agy.md` with `--agy` (agent `src/capture/agy-video.md`, copied to agy's agents
- *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent;
- *   `clip-<n>.grok-brief.md` always and `clip-<n>.grok.md` with `--grok` (brief
- *   `src/capture/grok-review.md`; see "grok" below for how it is kept cheap).
+ *   folder when it differs), and `clip-<n>.agy-prompt.md`, the message it was sent.
  * - `earlier/<time>/`: the cut this one replaced, with `why.txt` (`--why "..."`).
  *
  * Once every clip is cut (no `--only`), `game.mkv` is deleted, as the clips and crops hold all a
@@ -40,17 +37,16 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync, copyFileSync, readdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
-import { randomUUID } from 'node:crypto';
+import { homedir } from 'node:os';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { arg, has, readJsonl } from '../src/cli.mjs';
-import { gameContext, glossary } from '../src/capture/game-context.mjs';
+import { gameContext } from '../src/capture/game-context.mjs';
 import { plainName } from '../src/state/options.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'manifest.json'))) {
-  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--grok] [--only n] [--max n] [--before 75] [--after 45] [--model id]');
+  console.error('usage: node scripts/review-clips.mjs runs/<id> [--agy] [--only n] [--max n] [--before 75] [--after 45] [--model id]');
   process.exit(1);
 }
 const manifest = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
@@ -723,15 +719,13 @@ for (const clip of clips) {
   }
   rmSync(tmp, { recursive: true, force: true });
   writeFileSync(join(out, `clip-${clip.n}.digest.txt`), `${text}\n\nPictures (game picture only, cropped around the fighters):\n${crops.join('\n') || 'none'}\n`);
-  writeFileSync(join(out, `clip-${clip.n}.grok-brief.md`), grokBrief(clip));
   console.log(`clip ${clip.n}: ${clip.kind} at tick ${clip.tick} (ticks ${clip.lo}-${clip.hi}) ${clip.text}`);
 
-  for (const [flag, ask, file] of [['agy', askAgy, 'agy'], ['grok', askGrok, 'grok']]) {
-    if (!has(flag)) continue;
+  if (has('agy')) {
     jobs.push(async () => {
       const t0 = Date.now();
-      writeFileSync(join(out, `clip-${clip.n}.${file}.md`), await ask(clip, mp4, crops));
-      console.log(`  clip ${clip.n}: ${flag} answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.${file}.md`)}`);
+      writeFileSync(join(out, `clip-${clip.n}.agy.md`), await askAgy(clip, mp4));
+      console.log(`  clip ${clip.n}: agy answered in ${Math.round((Date.now() - t0) / 1000)} s -> ${join(out, `clip-${clip.n}.agy.md`)}`);
     });
   }
 }
@@ -739,7 +733,7 @@ const t0 = Date.now();
 await Promise.all(Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
   while (jobs.length) await jobs.shift()();
 }));
-if (jobs.length === 0 && (has('agy') || has('grok'))) console.log(`reviews done in ${Math.round((Date.now() - t0) / 1000)} s, ${PARALLEL} at once`);
+if (jobs.length === 0 && has('agy')) console.log(`reviews done in ${Math.round((Date.now() - t0) / 1000)} s, ${PARALLEL} at once`);
 writeFileSync(join(out, 'clips.json'), JSON.stringify(clips, null, 2));
 if (!ONLY && !has('keep-video')) {
   rmSync(resolve(dir, manifest.video.file));
@@ -750,13 +744,12 @@ if (!ONLY && !has('keep-video')) {
 // The task: first an open look for anything odd, then one neutral question per moment, each
 // tick with where it is in the video (video second N shows the clip's Nth row). The questions
 // state what the log shows without a guess at the cause (the user, 2026-10-18: the old miss
-// question listed reasons, and called Henry's arrows punches). Grok sees no video, so its
-// question has neither the open look nor the video times. The jobs run before the consts
+// question listed reasons, and called Henry's arrows punches). The jobs run before the consts
 // below this point are set, so the helpers live in the function.
-function question(clip, { video = true } = {}) {
+function question(clip) {
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const foe = foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe';
-  const v = (tick) => (video ? `tick ${tick} (video ${mmss(all.filter((t) => t.tick >= clip.lo && t.tick < tick).length)})` : at(tick));
+  const v = (tick) => `tick ${tick} (video ${mmss(all.filter((t) => t.tick >= clip.lo && t.tick < tick).length)})`;
   const ask = (m) => {
     switch (m.kind) {
       case 'note': return `The person watching paused at ${v(m.tick)} and wrote: "${m.text}". What happened on screen that the note is about, and why?`;
@@ -768,9 +761,9 @@ function question(clip, { video = true } = {}) {
     }
   };
   const asks = clip.moments.map((m, i) => `${i + 1}. ${ask(m)}`);
-  return video ? [`First watch the clip and list anything ${us} does that looks odd or wrong: facing, blocking, moving or attacking`
+  return [`First watch the clip and list anything ${us} does that looks odd or wrong: facing, blocking, moving or attacking`
     + ' the wrong way, at the wrong time or at nothing. Include what the log and the moments below do not mention. This goes under "Odd behaviour".',
-  '', 'Then answer for each moment the log flagged:', ...asks].join('\n') : asks.join(' ');
+  '', 'Then answer for each moment the log flagged:', ...asks].join('\n');
 }
 
 function installAgent() {
@@ -810,55 +803,3 @@ async function askAgy(clip, mp4) {
 }
 
 function rows0(clip) { return ticks.find((t) => t.tick >= clip.tick); }
-
-// --- grok
-// The grok subscription is the cost to keep down, so each review is one model call with
-// everything in the prompt: the brief `src/capture/grok-review.md` with {{name}} filled in (the
-// digest, and the gate and rule tables of docs/option-rules.md, about 1.1k tokens, all rows
-// because a rule can matter by what it left on the menu), then the crops as images
-// (`--prompt-file` takes JSON content blocks). Grok runs at low effort only (user: never
-// medium; on 6 clips medium cost $0.2-1.5 and 6-10 min a clip for the same causes). A plain
-// grok session sent about 20k tokens of its own on every call (the user's skills from ~/.agents
-// and ~/.claude, Claude rules, workflows, the repo's AGENTS.md); run from an empty folder with
-// HOME pointed at an empty folder, no memory, no workflows, no bundled skills and a short
-// system prompt, the overhead is about 4.9k (2026-10-16). Grok gets no tools (allowing read_file and then removing it, plus the two tool
-// search tools, leaves none; an empty --tools allows all): with read_file it opened the attached
-// pictures again from its session folder and read the log past the KO, a second call each time.
-// With no tools the overhead is about 3.8k and every review is one call.
-function grokBrief(clip) {
-  const fill = { question: question(clip, { video: false }), us, foe: foeOf(byTick.get(clip.tick) ?? rows0(clip))?.name ?? 'the foe',
-    difficulty: manifest.difficulty, glossary: glossary(REPO), digest: readFileSync(join(out, `clip-${clip.n}.digest.txt`), 'utf8') };
-  return readFileSync(join(REPO, 'src', 'capture', 'grok-review.md'), 'utf8').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');
-}
-
-// The clip loop above runs before any const here is set, so these live in the function.
-async function askGrok(clip, mp4, crops) {
-  const system = 'You review clips of Little Fighter 2 games played by a program. Follow the brief exactly and'
-    + ' answer from the brief, its digest and the attached pictures.';
-  const home = join(tmpdir(), 'jev-grok');
-  const blocks = [{ type: 'text', text: readFileSync(join(out, `clip-${clip.n}.grok-brief.md`), 'utf8') },
-    ...crops.flatMap((c) => [{ type: 'text', text: `Picture ${c}` },
-      { type: 'image', mimeType: 'image/jpeg', data: readFileSync(join(out, c.split(':')[0])).toString('base64') }])];
-  const prompt = join(out, `clip-${clip.n}.grok-prompt.json`);
-  writeFileSync(prompt, JSON.stringify(blocks));
-  mkdirSync(join(home, 'home'), { recursive: true });
-  const session = randomUUID();
-  const env = { ...process.env, GROK_HOME: process.env.GROK_HOME ?? join(homedir(), '.grok'), HOME: join(home, 'home'),
-    USERPROFILE: join(home, 'home'), GROK_MEMORY: '0', GROK_WORKFLOWS: '0', GROK_WORKSPACE_BUNDLED_SKILLS_ALLOWLIST: 'none' };
-  const run = await new Promise((done) => {
-    const child = spawn('grok', ['--prompt-file', resolve(prompt), '--system-prompt-override', system, '--tools', 'read_file',
-      '--disallowed-tools', 'read_file,search_tool,use_tool', '--always-approve', '-m', 'grok-4.7', '--reasoning-effort', 'low', '--no-plan', '--no-subagents', '--disable-web-search',
-      '--no-auto-update', '-s', session], { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = ''; let stderr = '';
-    child.stdout.on('data', (d) => { stdout += d; });
-    child.stderr.on('data', (d) => { stderr += d; });
-    const timer = setTimeout(() => spawnSync('taskkill', ['/F', '/T', '/PID', String(child.pid)]), 600_000);
-    child.on('exit', (status) => { clearTimeout(timer); done({ status, text: stdout || stderr.slice(-2000) }); });
-  });
-  let usage;
-  try {
-    const u = JSON.parse(spawnSync('grok', ['usage', session], { env, encoding: 'utf8' }).stdout).session;
-    usage = `${u.modelCalls} call(s), ${u.inputTokens} tokens in, ${u.outputTokens} out, $${(u.costUsdTicks / 1e10).toFixed(3)}`;
-  } catch { usage = 'no usage recorded'; }
-  return `<!-- grok-4.7 low, exit ${run.status}, ${usage}, session ${session} -->\n${run.text}`;
-}
