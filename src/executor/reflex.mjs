@@ -868,7 +868,7 @@ function punish(arena, profile) {
   if (arena.held && swing == null) return null;
   const inReach = swing != null ? t.gap <= swing + REACH_SLACK
     : basic.kind === 'ranged'
-    ? t.gap <= (basic.range ?? 0) && (arena.me.mp ?? 0) >= (basic.mp ?? 0)
+    ? (basic.range == null || t.gap <= basic.range) && (arena.me.mp ?? 0) >= (basic.mp ?? 0)
     : t.gap <= (basic.reach ?? 0) + REACH_SLACK;
   if (!inReach) return null;
   return { action: 'punish', reason: `${t.name ?? 'the enemy'} is ${t.doing} in reach — hit it now` };

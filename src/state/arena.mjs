@@ -566,9 +566,12 @@ export const unhittable = (t) => !!t && (t.doing === 'knocked_down'
  * the runs have it landing about 6 in 10 from 400-449, but the screen alone
  * cut every shot off at 367 (the half-view less a body): with Rudolf 320-375
  * away the observer marked two chances to fire that were never offered.
+ * A shot with no measured range (Rudolf's star flies until it hits)
+ * reaches off the screen as well.
  */
 export const inSight = (t, profile) => !!t && (t.onScreen !== false
-  || (profile?.basicAttack?.kind === 'ranged' && t.gap <= (profile.basicAttack.range ?? 0)));
+  || (profile?.basicAttack?.kind === 'ranged'
+    && (profile.basicAttack.range == null || t.gap <= profile.basicAttack.range)));
 
 // Each fighter's current frame and the one before it, by slot: see otherState.
 const curFrame = new Map(), prevFrame = new Map();
