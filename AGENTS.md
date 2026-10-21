@@ -2,9 +2,7 @@
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Branch `drex` runs drex-max (`DREX_API_KEY` in `.env`);
-`main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=liquid` sends the
-same asks to Liquid's d1-ultra instead (`LIQUID_API_KEY` in `.env`; providers in
-`src/drex/client.mjs`).
+`main` is the old Jev branch, left as is. Never print API keys.
 
 ## Commands
 

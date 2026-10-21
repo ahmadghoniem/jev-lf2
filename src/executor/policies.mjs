@@ -299,8 +299,8 @@ function questionSet(options, arena, profile) {
   // took it 142 of 145 times (2026-10-17T14-48-08, 14-49-05), so the
   // question is only which move (the user, 2026-10-17).
   // Told with the main menu's sentences (`moveFacts` in options.mjs).
-  // With one special there is nothing to choose; Liquid's d1 also refuses a
-  // choice of one (422), so it is not asked (`drexPolicy` fills it in).
+  // With one special there is nothing to choose, so it is not asked
+  // (`drexPolicy` fills it in).
   const strikes = blockStrikeMoves(profile, arena.me);
   if (strikes.length > 1) {
     const criteria = {};

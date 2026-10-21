@@ -18,8 +18,6 @@
  *
  * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
- * `DREX_PROVIDER=liquid` sends the same requests to Liquid AI's d1 models
- * instead (see PROVIDERS), with `LIQUID_API_KEY`.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,21 +27,6 @@ import { join } from 'node:path';
 const DEFAULTS = {
   /** Per-call ceiling. Beyond this the answer is worthless to a live fight. */
   deadlineMs: 1400,
-};
-
-/**
- * Where the decisions are asked. Liquid AI's d1 models take Drex's request
- * format, `{ model, state, questions }` to `/v1/systemone`, and answer in the
- * same shape (checked 2026-10-15, d1-ultra). Each has its own key and its own
- * request budget file, since the limits are per account.
- */
-const PROVIDERS = {
-  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
-  liquid: { baseURL: 'https://api.liquid.ai/decisions', model: 'd1-ultra', keyVar: 'LIQUID_API_KEY', budgetFile: 'liquid-budget.json' },
-};
-const providerOf = (name) => {
-  if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
-  return PROVIDERS[name];
 };
 
 /**
@@ -207,15 +190,14 @@ function createBudget({ perMinute, burst, file } = BUDGET, now = Date.now) {
 // ---------------------------------------------------------------- client
 
 export function createClient({
-  provider = process.env.DREX_PROVIDER ?? 'drex',
-  apiKey = process.env[providerOf(provider).keyVar],
-  baseURL = process.env.DREX_BASE_URL ?? providerOf(provider).baseURL,
-  model = process.env.DREX_MODEL ?? providerOf(provider).model,
+  apiKey = process.env.DREX_API_KEY,
+  baseURL = process.env.DREX_BASE_URL ?? 'https://drex.nace.ai',
+  model = process.env.DREX_MODEL ?? 'drex-max',
   deadlineMs = DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
-  budget = createBudget({ ...BUDGET, file: join(tmpdir(), providerOf(provider).budgetFile) }),
+  budget = createBudget(BUDGET),
 } = {}) {
-  if (!apiKey) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
+  if (!apiKey) throw new DrexError('no API key; set DREX_API_KEY or pass apiKey');
 
   const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
