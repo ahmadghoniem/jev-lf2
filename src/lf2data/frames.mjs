@@ -97,7 +97,7 @@ export function lifeTicks(frames, frameId, hp = OBJECT_HP) {
 export function reachOfFrame(frame) {
   const hits = damagingItr(frame);
   if (hits.length === 0) return 0;
-  return Math.max(...hits.map((it) => (it.x ?? 0) + (it.w ?? 0) - frame.centerx));
+  return Math.max(...hits.map((it) => it.x + it.w - frame.centerx));
 }
 
 /**
@@ -121,7 +121,7 @@ function weaponTip(act, weaponId = null) {
     for (const w of weaponId == null ? Object.values(weapons) : [weapons[weaponId]].filter(Boolean)) {
       const f = framesFor(w.id)?.[act];
       const grip = f?.wpoint?.[0]?.x ?? f?.centerx ?? 0;
-      for (const it of f?.itr ?? []) if (it.kind === 5) tip = Math.max(tip, (it.x ?? 0) + (it.w ?? 0) - grip);
+      for (const it of f?.itr ?? []) if (it.kind === 5) tip = Math.max(tip, it.x + it.w - grip);
     }
     tipCache.set(key, tip);
   }
@@ -144,7 +144,7 @@ export function heldSwingReach(fighterId, weaponId) {
     const frame = frames?.[id];
     const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
     if (!wp) continue;
-    reach = Math.max(reach ?? 0, (wp.x ?? 0) - frame.centerx + weaponTip(wp.weaponact, weaponId));
+    reach = Math.max(reach ?? 0, wp.x - frame.centerx + weaponTip(wp.weaponact, weaponId));
   }
   return reach;
 }
@@ -154,7 +154,7 @@ function weaponSwing(frame) {
   const centre = frame.centerx;
   const guard = Object.values(weapons).flatMap((w) => Object.values(w.attacks ?? {}))
     .filter((a) => a.entry === wp.attacking).map((a) => a.bdefend ?? 0);
-  return { reach: Math.max(0, (wp.x ?? 0) - centre + weaponTip(wp.weaponact)), bdefend: Math.max(0, ...guard) };
+  return { reach: Math.max(0, wp.x - centre + weaponTip(wp.weaponact)), bdefend: Math.max(0, ...guard) };
 }
 
 /**
@@ -189,10 +189,10 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
     if (hits.length > 0) {
       const reach = reachOfFrame(frame);
       return { ticks: Math.max(0, elapsed), reach,
-               bdefend: Math.max(...hits.map((it) => it.bdefend ?? 0)),
+               bdefend: Math.max(...hits.map((it) => it.bdefend)),
                sweep: sweepFrom(frames, id, travel, reach) };
     }
-    travel += push(frame) * Math.max(0, (frame.wait ?? 1) + 1 - (hop === 0 ? waiting : 0));
+    travel += push(frame) * Math.max(0, frame.wait + 1 - (hop === 0 ? waiting : 0));
     const swing = weaponSwing(frame);
     if (swing) {
       let reach = swing.reach;
@@ -201,17 +201,17 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
       }
       return { ticks: Math.max(0, elapsed), reach, bdefend: swing.bdefend };
     }
-    elapsed += (frame.wait ?? 1) + 1;
+    elapsed += frame.wait + 1;
     if (elapsed > horizon) return null;
     const next = frame.next;
-    if (typeof next !== 'number' || next <= 0 || next === id) return null;
+    if (next <= 0 || next === id) return null;
     id = next;
   }
   return null;
 }
 
 /** A frame's forward push a tick; 550 and up is the engine's "stop" code, not a speed. */
-const push = (frame) => (Math.abs(frame.dvx ?? 0) < 500 ? frame.dvx ?? 0 : 0);
+const push = (frame) => (Math.abs(frame.dvx) < 500 ? frame.dvx : 0);
 
 /** The farthest any hit along the chain from `id` reaches, with the push up to it. */
 function sweepFrom(frames, id, travel, reach) {
@@ -220,11 +220,11 @@ function sweepFrom(frames, id, travel, reach) {
     const frame = frames[id];
     if (!frame) break;
     if (damagingItr(frame).length > 0) sweep = Math.max(sweep, travel + reachOfFrame(frame));
-    const step = (frame.wait ?? 1) + 1;
+    const step = frame.wait + 1;
     travel += push(frame) * step;
     ticks += step;
     const next = frame.next;
-    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === id) break;
+    if (next <= 0 || next >= 999 || next === id) break;
     id = next;
   }
   return sweep;
@@ -248,8 +248,8 @@ function launchSpeed(oid, action) {
   for (let hop = 0; hop < 3; hop++) {
     const f = frames?.[id];
     if (!f) return 0;
-    if (Math.abs(f.dvx ?? 0) > 0) return Math.abs(f.dvx);
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next === id) return 0;
+    if (Math.abs(f.dvx) > 0) return Math.abs(f.dvx);
+    if (f.next <= 0 || f.next === id) return 0;
     id = f.next;
   }
   return 0;
@@ -264,13 +264,13 @@ export function nextSpawn(frames, frameId, waiting = 0, horizon = 10) {
     if (!frame) return null;
     for (const o of frame.opoint ?? []) {
       if (o.kind !== 1) continue;
-      const speed = Math.abs(o.dvx ?? 0) || launchSpeed(o.oid, o.action ?? 0);
-      if (speed > 0) return { ticks: Math.max(0, elapsed), speed, ahead: o.x ?? 0, oid: o.oid };
+      const speed = Math.abs(o.dvx) || launchSpeed(o.oid, o.action);
+      if (speed > 0) return { ticks: Math.max(0, elapsed), speed, ahead: o.x, oid: o.oid };
     }
-    elapsed += (frame.wait ?? 1) + 1;
+    elapsed += frame.wait + 1;
     if (elapsed > horizon) return null;
     const next = frame.next;
-    if (typeof next !== 'number' || next <= 0 || next === id) return null;
+    if (next <= 0 || next === id) return null;
     id = next;
   }
   return null;
@@ -287,9 +287,9 @@ export function animTicks(frames, frameId) {
   for (let hop = 0; hop < 12; hop++) {
     const frame = frames?.[id];
     if (!frame) break;
-    total += (frame.wait ?? 1) + 1;
+    total += frame.wait + 1;
     const next = frame.next;
-    if (typeof next !== 'number' || next <= 0 || next === 999 || next === id) break;
+    if (next <= 0 || next === 999 || next === id) break;
     id = next;
   }
   return total;
@@ -298,7 +298,7 @@ export function animTicks(frames, frameId) {
 /**
  * Ticks left until the animation this fighter is in hands back to standing
  * (`next: 999`), or Infinity when it has no fixed end: a fall lasts until the
- * fighter reaches the floor, and its frames carry no `next`. Dennis lying face
+ * fighter reaches the floor, and its frames carry `next: 0`. Dennis lying face
  * down is frame 230 (wait 30) and then the crouch 219, about 34 ticks.
  */
 export function ticksToEnd(frames, frameId, waiting = 0) {
@@ -307,10 +307,10 @@ export function ticksToEnd(frames, frameId, waiting = 0) {
   for (let hop = 0; hop < 12; hop++) {
     const frame = frames?.[id];
     if (!frame) return 0;
-    left += (frame.wait ?? 1) + 1;
+    left += frame.wait + 1;
     const next = frame.next;
     if (next === 999) return Math.max(0, left);
-    if (typeof next !== 'number' || next <= 0 || next === id) return Infinity;
+    if (next <= 0 || next === id) return Infinity;
     id = next;
   }
   return Infinity;

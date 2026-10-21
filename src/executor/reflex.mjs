@@ -247,7 +247,7 @@ function bdefendOf(id) {
   if (!bdefendCache.has(id)) {
     let most = 0;
     for (const f of Object.values(framesFor(id) ?? {})) {
-      for (const i of f.itr ?? []) if (i.kind === 0) most = Math.max(most, i.bdefend ?? 0);
+      for (const i of f.itr ?? []) if (i.kind === 0) most = Math.max(most, i.bdefend);
     }
     bdefendCache.set(id, most || 16);
   }

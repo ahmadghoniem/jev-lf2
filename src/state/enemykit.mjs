@@ -32,7 +32,7 @@ function playedFrom(frames, id, action) {
   while (todo.length && seen.size < 80) {
     for (let f = todo.pop(), n = 0; n < 40 && frames[f] && !seen.has(f); n++) {
       seen.add(f);
-      for (const o of frames[f].opoint ?? []) if (o.oid === id) todo.push(o.action ?? 0);
+      for (const o of frames[f].opoint ?? []) if (o.oid === id) todo.push(o.action);
       const next = frames[f].next;
       if (typeof next !== 'number' || next <= 0 || next >= 999) break;
       f = next;

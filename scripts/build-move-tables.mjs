@@ -33,13 +33,25 @@ mkdirSync(OUT_DIR, { recursive: true });
 const parsed = new Map();   // file -> { header, frames }
 for (const file of files) parsed.set(file, parseDataFile(readFileSync(join(DATA_DIR, file), 'utf8')));
 
-// px.js starts every frame from the file's default_centerx before reading the
-// frame's own fields, so a frame that gives none stands there. Filled in here
-// so every reach measured from a frame's centre, at build time or from
-// build/ at run time, uses where the fighter really stands (2026-10-16).
+// px.js starts every frame from the file's default_centerx and zeros, and
+// every itr and opoint from zeros, before reading the fields the data gives,
+// so a field the data leaves out has that value in the game. Filled in here so
+// every reader of build/, at build time or at run time, sees the game's value
+// (centres 2026-10-16; the rest 2026-10-22, when 128 fighter frames with no
+// `wait` were read as lasting 2 ticks instead of 1). An itr's `injury` and
+// `zwidth` are left out: the code tells a missing injury from a zero one, and
+// the game reads a zwidth of 0 as 16 at hit time.
+const FRAME_ZERO = ['state', 'wait', 'next', 'dvx', 'dvy', 'dvz'];
+const ITR_ZERO = ['dvx', 'dvy', 'fall', 'arest', 'vrest', 'bdefend', 'effect'];
+const OPOINT_ZERO = ['action', 'dvx', 'dvy', 'facing'];
+const zero = (o, keys) => { for (const k of keys) o[k] ??= 0; };
 for (const { header, frames } of parsed.values()) {
-  if (header.default_centerx == null) continue;
-  for (const frame of frames.values()) frame.centerx ??= header.default_centerx;
+  for (const frame of frames.values()) {
+    if (header.default_centerx != null) frame.centerx ??= header.default_centerx;
+    zero(frame, FRAME_ZERO);
+    for (const it of frame.itr ?? []) zero(it, ITR_ZERO);
+    for (const o of frame.opoint ?? []) zero(o, OPOINT_ZERO);
+  }
 }
 
 // Object ids come from the registry, not from the files, which carry no id.

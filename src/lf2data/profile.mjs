@@ -123,15 +123,15 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
       // A `facing` of 10 or more spawns floor(facing / 10) copies (px.js).
       // `ahead` is where it appears, ahead of the caster's centre.
       // An odd `facing` turns the spawn round to face the caster's back.
-      spawns.push({ oid: o.oid, action: o.action ?? 0, dvx: o.dvx ?? 0, dvy: o.dvy ?? 0,
-                    count: (o.facing ?? 0) >= 10 ? Math.floor(o.facing / 10) : 1,
-                    ahead: Math.round((o.x ?? 0) - centreOf(frame)),
-                    flipped: (o.facing ?? 0) % 2 === 1 });
+      spawns.push({ oid: o.oid, action: o.action, dvx: o.dvx, dvy: o.dvy,
+                    count: o.facing >= 10 ? Math.floor(o.facing / 10) : 1,
+                    ahead: Math.round(o.x - centreOf(frame)),
+                    flipped: o.facing % 2 === 1 });
     }
     const hit = damagingItr(frame)[0];
     if (hit && !melee) {
       melee = { mp, hpCost, allowedWhenShort, startupTicks: ticks, hitTicks, reach: Math.max(reach, reachOf(frame)),
-                spawns: [...spawns], injury: hit.injury, fall: hit.fall ?? 0, bdefend: hit.bdefend ?? 0,
+                spawns: [...spawns], injury: hit.injury, fall: hit.fall, bdefend: hit.bdefend,
                 landsOnFrame: id };
       // A hit and a shot on one frame are read as the hit, as before: Firen's
       // burn_run swings his body (45) and lays flames (20) from its first frame.
@@ -146,7 +146,7 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
 
     ticks += typeof frame.wait === 'number' ? frame.wait : 0;
     hitTicks += (typeof frame.wait === 'number' ? frame.wait : 0) + 1;
-    if (typeof frame.next !== 'number' || frame.next <= 0) break;
+    if (frame.next <= 0) break;
     id = frame.next;
   }
   if (melee && !shot) return melee;
@@ -176,8 +176,8 @@ function strikeOf(chain) {
     else if (f.dvx > vx) vx = f.dvx;
     if (f.dvy) { vy = f.dvy; if (f.dvy < 0) leaps = true; }
     const it = damagingItr(f).reduce((a, b) => (!a || b.injury > a.injury ? b : a), null);
-    for (let w = 0; w <= (f.wait ?? 0); w++, tick++) {
-      if (it) reach = Math.max(reach, Math.round(x + (it.x ?? 0) + (it.w ?? 0) - centreOf(f)));
+    for (let w = 0; w <= f.wait; w++, tick++) {
+      if (it) reach = Math.max(reach, Math.round(x + it.x + it.w - centreOf(f)));
       if (it && !knocksDown) {
         if (tick >= ready) {
           hits++;
@@ -208,13 +208,14 @@ function strikeOf(chain) {
  * that do nothing and the option is a recorded no-op.
  *
  * So only transitions on frames reachable from neutral are entry moves: the
- * standing loop (`state` absent), walking (1), running (2) and defending (7).
+ * standing loop (0, which its frames leave out), walking (1), running (2) and
+ * defending (7).
  * Everything else — attacking (3), rowing (6), throwing (15), drinking (17) and
  * the rest — is a continuation. Verified across all characters: no root frame
  * carries a lowercase `hit_a`/`hit_j`/`hit_d`, so nothing legitimate is lost.
  */
-const ENTRY_STATES = new Set([1, 2, 7]);
-const isEntryFrame = (frame) => frame.state === undefined || ENTRY_STATES.has(frame.state);
+const ENTRY_STATES = new Set([0, 1, 2, 7]);
+const isEntryFrame = (frame) => ENTRY_STATES.has(frame.state);
 
 /**
  * One character's profile.
@@ -257,7 +258,7 @@ export function buildProfile(name, frames, objects, id = null) {
     const info = { ...s, ...(o ?? {}), ...(o?.at?.(s.action) ?? {}) };
     if (o?.chasesAt?.(s.action)) info.homes = true;
     info.clash = o?.clashAt?.(s.action) ?? null;
-    info.speed = Math.max(info.speed ?? 0, Math.abs(s.dvx ?? 0)) || null;
+    info.speed = Math.max(info.speed ?? 0, Math.abs(s.dvx)) || null;
     if (info.homes && MEASURED_FLIGHT[o?.name]) info.flightTicks = MEASURED_FLIGHT[o.name];
     if (!(info.damage > 0) && o?.hiddenAt) {
       const hidden = o.hiddenAt(s.action);
@@ -359,7 +360,7 @@ export function buildProfile(name, frames, objects, id = null) {
       // A held move that carries the fighter is a charge (Firen's blaze runs
       // at 10 a tick until the MP is gone): it reaches wherever the run takes
       // it, so the trail it lays gives it no range.
-      const charges = !!held && held.loop.some((f) => Math.abs(f.dvx ?? 0) > 0);
+      const charges = !!held && held.loop.some((f) => Math.abs(f.dvx) > 0);
       if (charges) projectiles = projectiles.map((p) => ({ ...p, range: null, falloff: null, area: null }));
       const best = projectiles.reduce((a, b) => (!a || (b.damage ?? 0) > (a.damage ?? 0) ? b : a), null);
       // A force field left behind (kind 9, John's): see `shieldOf`.
@@ -382,7 +383,7 @@ export function buildProfile(name, frames, objects, id = null) {
         : null;
       if (effect === 'grab') {
         const box = chain.flatMap((f) => (f.itr ?? []).filter((it) => it.kind === 3).map((it) => ({ f, it })))[0];
-        m = { ...m, reach: box ? Math.round(Math.max(0, (box.it.x ?? 0) + (box.it.w ?? 0) - box.f.centerx)) : 0 };
+        m = { ...m, reach: box ? Math.round(Math.max(0, box.it.x + box.it.w - box.f.centerx)) : 0 };
       }
       // A lift starts on its first kind 10 frame, which takes one not yet up
       // (px.js); kind 11, wider, only keeps one already up. The walk above
@@ -395,14 +396,14 @@ export function buildProfile(name, frames, objects, id = null) {
         const cx = chain[at]?.centerx;
         const lifts = (at < 0 ? [] : chain.slice(at)).filter((f) => (f.itr ?? []).some((it) => it.kind === 10 || it.kind === 11));
         m = { ...m,
-              startupTicks: before.reduce((s, f) => s + (f.wait ?? 0), 0),
-              hitTicks: before.reduce((s, f) => s + (f.wait ?? 0) + 1, 0),
-              reach: Math.round(Math.max(0, ...boxes.map((it) => (it.x ?? 0) + (it.w ?? 0) - cx))),
+              startupTicks: before.reduce((s, f) => s + f.wait, 0),
+              hitTicks: before.reduce((s, f) => s + f.wait + 1, 0),
+              reach: Math.round(Math.max(0, ...boxes.map((it) => it.x + it.w - cx))),
               lift: { behind: Math.round(Math.max(0, ...boxes.map((it) => cx - (it.x ?? 0)))),
                       // Each box's front and depth: the narrow ones reach further off the line.
-                      boxes: boxes.map((it) => ({ front: Math.round((it.x ?? 0) + (it.w ?? 0) - cx), depth: it.zwidth || 16 })),
-                      holdTicks: lifts.reduce((s, f) => s + (f.wait ?? 0) + 1, 0),
-                      busyTicks: chain.reduce((s, f) => s + (f.wait ?? 0) + 1, 0) } };
+                      boxes: boxes.map((it) => ({ front: Math.round(it.x + it.w - cx), depth: it.zwidth || 16 })),
+                      holdTicks: lifts.reduce((s, f) => s + f.wait + 1, 0),
+                      busyTicks: chain.reduce((s, f) => s + f.wait + 1, 0) } };
       }
 
       moves.push({
@@ -549,17 +550,17 @@ function fromAction(frames, action, maxDepth = 40) {
     for (const it of damagingItr(f)) {
       injury = Math.max(injury, it.injury);
       damage = Math.max(damage, it.injury);
-      fall = Math.max(fall, it.fall ?? 0);
-      bdefend = Math.max(bdefend, it.bdefend ?? 0);
+      fall = Math.max(fall, it.fall);
+      bdefend = Math.max(bdefend, it.bdefend);
     }
-    order.push({ id, injury, dvx: Math.abs(f.dvx ?? 0) });
-    if (Math.abs(f.dvx ?? 0) > 0) moving = true;
-    travelled += Math.abs(f.dvx ?? 0) * (f.wait ?? 0);
+    order.push({ id, injury, dvx: Math.abs(f.dvx) });
+    if (Math.abs(f.dvx) > 0) moving = true;
+    travelled += Math.abs(f.dvx) * f.wait;
     const last = falloff.at(-1);
     if (last && last.injury === injury) last.to = travelled;
     else falloff.push({ to: travelled, injury });
     if (f.next === 1000) { range = travelled; break; }
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) { id = null; break; }
+    if (f.next <= 0 || f.next >= 999) { id = null; break; }
     id = f.next;
   }
   // A thing that flies until it hits spends its flight in the frames it loops
@@ -643,7 +644,7 @@ function chases(frames, action) {
     // 999 starts the object over at frame 0: John's biscuit flies straight
     // from frame 40 to 44, then steers from 0.
     if (f.next === 999) { id = 0; continue; }
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next > 999) break;
+    if (f.next <= 0 || f.next > 999) break;
     id = f.next;
   }
   return false;
@@ -662,10 +663,10 @@ function hiddenHit(frames, action, objectDamage) {
     if (f.state === 3005 && f.transitions?.Fa) return objectDamage > 0 ? { damage: objectDamage } : null;
     const freeze = (f.itr ?? []).filter((it) => (it.kind === 15 || it.kind === 16) && it.injury > 0);
     if (freeze.length) {
-      return { damage: Math.max(...freeze.map((it) => it.injury)), fall: Math.max(...freeze.map((it) => it.fall ?? 0)),
-               bdefend: Math.max(...freeze.map((it) => it.bdefend ?? 0)), whirlwind: freeze.some((it) => it.kind === 15) };
+      return { damage: Math.max(...freeze.map((it) => it.injury)), fall: Math.max(...freeze.map((it) => it.fall)),
+               bdefend: Math.max(...freeze.map((it) => it.bdefend)), whirlwind: freeze.some((it) => it.kind === 15) };
     }
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    if (f.next <= 0 || f.next >= 999) break;
     id = f.next;
   }
   return null;
@@ -697,17 +698,17 @@ function placedOf(frames, action, flipped, self, depth = 0) {
     const f = frames.get(id);
     const cx = centreOf(f);
     const boxes = [...damagingItr(f), ...(f.itr ?? []).filter((it) => PLACED_KINDS.has(it.kind) && it.injury > 0)];
-    const wait = (f.wait ?? 0) + 1;
+    const wait = f.wait + 1;
     const moved = pos + dir * (f.dvx ?? 0) * wait;
     for (const it of boxes) {
-      const a = (it.x ?? 0) - cx, b = (it.x ?? 0) + (it.w ?? 0) - cx;
+      const a = it.x - cx, b = it.x + it.w - cx;
       for (const p of [pos, moved]) sweep(dir > 0 ? p + a : p - b, dir > 0 ? p + b : p - a);
     }
     for (const o of f.opoint ?? []) {
       if (o.oid !== self || depth > 0) continue;
-      const child = placedOf(frames, o.action ?? 0, flipped !== ((o.facing ?? 0) % 2 === 1), self, depth + 1);
+      const child = placedOf(frames, o.action, flipped !== (o.facing % 2 === 1), self, depth + 1);
       if (!child) continue;
-      const at = pos + dir * ((o.x ?? 0) - cx);
+      const at = pos + dir * (o.x - cx);
       sweep(at - child.back, at + child.front);
       life = Math.max(life, ticks + child.ticks);
     }
@@ -720,7 +721,7 @@ function placedOf(frames, action, flipped, self, depth = 0) {
     }
     // 999 starts it over at frame 0, as a ball that flies on does.
     if (f.next === 999) { id = 0; continue; }
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next > 999) { ended = true; break; }
+    if (f.next <= 0 || f.next > 999) { ended = true; break; }
     id = f.next;
   }
   if (front == null) return null;
@@ -744,7 +745,7 @@ function elementOf(itrs) {
  */
 function shieldOf(chain, objects) {
   for (const o of chain.flatMap((f) => f.opoint ?? [])) {
-    const hit = objects.get(o.oid)?.shieldAt?.(o.action ?? 0);
+    const hit = objects.get(o.oid)?.shieldAt?.(o.action);
     if (hit) return hit;
   }
   return null;
@@ -779,15 +780,15 @@ function laidHit(frames, action, self) {
     seen.add(id);
     const f = frames.get(id);
     for (const o of f.opoint ?? []) {
-      if (o.oid !== self || !frames.has(o.action ?? 0) || o.action === action) continue;
-      const hit = fromAction(frames, o.action ?? 0);
+      if (o.oid !== self || !frames.has(o.action) || o.action === action) continue;
+      const hit = fromAction(frames, o.action);
       if (!(hit.damage > 0)) continue;
-      const front = Math.max(0, ...chainFrom(frames, o.action ?? 0).map((c) => reachOfFrame(c)));
-      const reach = travelled + (o.x ?? 0) - centreOf(f) + front;
+      const front = Math.max(0, ...chainFrom(frames, o.action).map((c) => reachOfFrame(c)));
+      const reach = travelled + o.x - centreOf(f) + front;
       if (!best || reach > best.reach) best = { damage: hit.damage, fall: hit.fall, bdefend: hit.bdefend, reach };
     }
-    travelled += Math.abs(f.dvx ?? 0) * (f.wait ?? 0);
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    travelled += Math.abs(f.dvx) * f.wait;
+    if (f.next <= 0 || f.next >= 999) break;
     id = f.next;
   }
   return best;
@@ -830,7 +831,7 @@ function heldLoop(chain) {
   const loop = chain.slice(at);
   const drain = loop.reduce((s, f) => s + (f.mp < 0 ? -f.mp : 0), 0);
   if (!drain) return null;
-  const ticks = loop.reduce((s, f) => s + (f.wait ?? 0) + 1, 0);
+  const ticks = loop.reduce((s, f) => s + f.wait + 1, 0);
   return { loop, mpPerSecond: Math.round((drain / ticks) * 30) };
 }
 
@@ -855,7 +856,7 @@ function chainFrom(frames, entry, maxDepth = 40) {
     seen.add(id);
     const f = frames.get(id);
     out.push(f);
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    if (f.next <= 0 || f.next >= 999) break;
     id = f.next;
   }
   return out;
@@ -887,7 +888,7 @@ function volleyOf(frames, entry, spawnInfo, isProjectile, maxFrames = 80) {
     const f = frames.get(id);
     if (typeof f.mp === 'number' && (id === entry || linkAt.has(id))) mp += Math.abs(f.mp) % 1000;
     for (const o of f.opoint ?? []) {
-      const s = spawnInfo({ oid: o.oid, action: o.action ?? 0, count: (o.facing ?? 0) >= 10 ? Math.floor(o.facing / 10) : 1 });
+      const s = spawnInfo({ oid: o.oid, action: o.action, count: o.facing >= 10 ? Math.floor(o.facing / 10) : 1 });
       if (!isProjectile(s)) continue;
       for (let c = 0; c < (s.count ?? 1); c++) shots.push({ tick, damage: s.damage, mp });
     }
@@ -895,17 +896,17 @@ function volleyOf(frames, entry, spawnInfo, isProjectile, maxFrames = 80) {
     if (to != null && frames.get(to)?.mp) {
       if (linkAt.has(to)) { loop = marks[linkAt.get(to)]; break; }
       linkAt.set(to, marks.length);
-      marks.push({ tick: tick + (f.wait ?? 0) + 1, mp, shots: shots.length });
+      marks.push({ tick: tick + f.wait + 1, mp, shots: shots.length });
       links++;
-      tick += (f.wait ?? 0) + 1;
+      tick += f.wait + 1;
       id = to;
       seen.clear();
       continue;
     }
     if (seen.has(id)) break;
     seen.add(id);
-    tick += (f.wait ?? 0) + 1;
-    if (typeof f.next !== 'number' || f.next <= 0 || f.next >= 999) break;
+    tick += f.wait + 1;
+    if (f.next <= 0 || f.next >= 999) break;
     id = f.next;
   }
   if (!links || shots.length < 2) return null;
@@ -984,7 +985,7 @@ export function buildObjectIndex(parsedById) {
     for (const f of frames.values()) {
       for (const it of damagingItr(f)) damage = Math.max(damage, it.injury);
       hits.push(...(f.itr ?? []).filter((it) => it.injury > 0));
-      if (Math.abs(f.dvx ?? 0) > 0) moving = true;
+      if (Math.abs(f.dvx) > 0) moving = true;
     }
     objects.set(id, {
       name: header.name ?? null,
@@ -1010,7 +1011,7 @@ export function buildObjectIndex(parsedById) {
         const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);
         if (!box) return null;
         const placed = placedOf(frames, action, false, id);
-        return { damage: box.injury, knocksDown: (box.fall ?? 0) > 60, ticks: placed?.ticks ?? 0 };
+        return { damage: box.injury, knocksDown: box.fall > 60, ticks: placed?.ticks ?? 0 };
       },
       element: elementOf(hits),
     });
