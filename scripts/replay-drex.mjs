@@ -3,8 +3,8 @@
  * state and options seen then, and reports how often it picks the same. Run it
  * when a game ends with "model changed": a shift in picks that the replay also
  * shows is the model's, not the harness's. Runs before 2026-10-10 recorded the
- * policy as `jev`; they are replayed too. The shared request budget paces the
- * calls (about 110 a minute).
+ * policy as `jev`; they are replayed too. The provider's shared request budget
+ * paces the calls (about 110 a minute for Drex, 450 for Baseten).
  *
  *   node scripts/replay-drex.mjs --n 200
  *   node scripts/replay-drex.mjs --n 200 --since 2026-09-27T09 --character Dennis

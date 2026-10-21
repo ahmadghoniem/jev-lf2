@@ -14,7 +14,7 @@
  * runs offline against recorded states where latency does not matter.
  *
  * Every call, live or offline and from any script, goes through one request
- * budget shared on disk; see BUDGET.
+ * budget per provider, shared on disk; see PROVIDERS.
  *
  * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
@@ -32,28 +32,28 @@ const DEFAULTS = {
 };
 
 /**
- * Drex's free tier takes 120 requests a minute per account, counted over a
- * sliding 60 s, and refuses the rest with a 429. Games asking every 350 ms
- * sent 120-149 a minute: 0 of 444 asks missed with 115 or fewer sent in the
- * previous 60 s, 42 of 179 above that (the 5 Drex games of 2026-10-07).
- * A bucket refilled at `perMinute` and holding at most `burst` lets no 60 s
- * hold more than perMinute + burst = 116, while still letting a few asks go
- * close together after a quiet spell. The bucket is kept in a file outside
- * the repo, so back-to-back games, the reply probe before each one, and a
- * second worktree all draw on the same count, as the account does.
- */
-const BUDGET = { perMinute: 110, burst: 6 };
-
-/**
  * Where the decisions are asked. Baseten's decision models take Drex's request
  * format, `{ model, state, questions }` to `/v1/systemone`, and answer in the
  * same shape (checked 2026-10-22, mammoth-27b and elephant-9b). Each has its
- * own key and its own request budget file, since the limits are per account.
+ * own key and its own request budget, since the limits are per account.
+ *
+ * A budget is a bucket refilled at `perMinute` and holding at most `burst`, so
+ * no 60 s holds more than perMinute + burst, while a few asks can still go
+ * close together after a quiet spell. It is kept in a file outside the repo,
+ * so back-to-back games, the reply probe before each one, and a second
+ * worktree all draw on the same count, as the account does.
+ * - Drex's free tier takes 120 requests a minute, counted over a sliding 60 s,
+ *   and refuses the rest with a 429. Games asking every 350 ms sent 120-149 a
+ *   minute: 0 of 444 asks missed with 115 or fewer sent in the previous 60 s,
+ *   42 of 179 above that (the 5 Drex games of 2026-10-07). 110 + 6 = 116.
+ * - Baseten's decision models take 500 a minute (the account page,
+ *   2026-10-22). 450 + 10 = 460.
  */
 const PROVIDERS = {
-  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY', budgetFile: 'drex-budget.json' },
-  baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-mammoth-27b-latest',
-    keyVar: 'BASETEN_API_KEY', budgetFile: 'baseten-budget.json' },
+  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY',
+    budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
+  baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
+    keyVar: 'BASETEN_API_KEY', budget: { perMinute: 450, burst: 10, file: 'baseten-budget.json' } },
 };
 const providerOf = (name) => {
   if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
@@ -214,7 +214,7 @@ export function createClient({
   model = process.env.DREX_MODEL ?? providerOf(provider).model,
   deadlineMs = DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
-  budget = createBudget({ ...BUDGET, file: join(tmpdir(), providerOf(provider).budgetFile) }),
+  budget = createBudget({ ...providerOf(provider).budget, file: join(tmpdir(), providerOf(provider).budget.file) }),
 } = {}) {
   if (!apiKey) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
 

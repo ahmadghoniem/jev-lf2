@@ -640,7 +640,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const due = !pending && !burst && (upNow || (!upSoon && Date.now() - lastAsk >= decideEveryMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
-    // Ticks an ask was due but Drex's request budget had none to spare (client.mjs, BUDGET).
+    // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
     if (due && downFor <= lead && ownFor <= lead && budgetOk) {

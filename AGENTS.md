@@ -4,7 +4,9 @@ A System One model plays a fighter in Little Fighter 2 Remastered against the ga
 tick is logged so games can be compared. Branch `drex` runs drex-max (`DREX_API_KEY` in `.env`);
 `main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=baseten` sends the
 same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
-`DREX_MODEL`, default mammoth-27b; providers in `src/drex/client.mjs`).
+`DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
+`src/drex/client.mjs`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
+refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
 
 ## Commands
 
@@ -17,9 +19,9 @@ same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, mod
 - `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/batch-by-label.mjs` groups games by it. Timing flags: `--decide-ms`
-  (default 350), `--stale-ms` (900), `--deadline-ms` (1400). Every Drex call from any script
-  draws on one request budget of about 110 a minute, kept in the temp folder (`src/drex/client.mjs`),
-  because the free tier refuses requests past 120 a minute.
+  (default 350), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
+  on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
+  110 a minute for Drex, whose free tier refuses requests past 120, and 450 for Baseten (500).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
