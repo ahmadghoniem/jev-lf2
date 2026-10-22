@@ -356,7 +356,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // stance holding the arrow key at tick 784 of 2026-09-24T02-44-46.
     const grip = framesFor(arena.me.id)?.[arena.me.frame]?.cpoint?.find((c) => c.kind === 1);
     if (grip) {
-      return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true,
+      return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true, kind: 'grip',
                reason: 'holding the enemy — punch it while the grip lasts' };
     }
     // No roll on landing, no stepping out of a swing seen early, no Defend to
@@ -422,7 +422,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
           // Held back by a wall, not the stage edge, it is not recorded as one.
           if (evade.still >= 3) { if (!Number.isFinite(wallRoom(arena, dir))) walls[dir] = z; evade = null; }
         } else evade = { dir, z, still: 0 };
-        return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', thrown: true, eta: lane.eta,
+        return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', thrown: true, eta: lane.eta, kind: 'lane_dodge',
                  reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks — step ${dir} off it` };
       }
     } else if (!laneLines(arena, VOLLEY_BAND).length) evade = null;
@@ -458,7 +458,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // the HP. So a worn block is marked, and an attack or roll Jev chose
       // takes the keys instead.
       const worn = !guardHolds(arena.me, thrown);
-      return { action: 'defend', thrown: true, worn, threat: null, eta: thrown.eta,
+      return { action: 'defend', thrown: true, worn, threat: null, eta: thrown.eta, kind: 'block_thrown',
                reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it${worn ? ' (guard worn)' : ''}` };
     }
 
@@ -470,7 +470,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       if (rest > 0) { rest--; return null; }
       if (blocked >= maxBlockTicks) { blocked = 0; rest = restTicks; return null; }
       blocked++;
-      return { action: 'defend', reason: `hit from slot ${threat.slot} in ${threat.ticks} ticks`, threat };
+      return { action: 'defend', kind: 'block_swing', reason: `hit from slot ${threat.slot} in ${threat.ticks} ticks`, threat };
     }
     blocked = 0;
     if (rest > 0) rest--;
@@ -697,7 +697,7 @@ function grabDizzy(arena) {
   if (laneDanger(arena)) return null;
   if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
   if (t.zGap > BOT.AIM_MAX_Z) return null;
-  return { action: 'grab', owns: true, reason: `${t.name ?? 'the enemy'} is dizzy ${Math.round(t.gap)} away — walk into it and grab it` };
+  return { action: 'grab', owns: true, kind: 'grab_dizzy', reason: `${t.name ?? 'the enemy'} is dizzy ${Math.round(t.gap)} away — walk into it and grab it` };
 }
 /** The first walking frame, where the catch box is. */
 const WALK_FRAME = 5;
@@ -747,7 +747,7 @@ function painRush(arena, profile) {
   const arrive = (runs ? RUN_START : 0) + Math.ceil(Math.max(0, t.gap - move.reach - REACH_SLACK) / closing)
     + (move.startupTicks ?? 0) + 1;
   if (!(arrive <= left)) return null;
-  return { action: 'pain_rush', reason: `${t.name ?? 'the enemy'} cannot act for ${left} ticks — ${runs ? 'run' : 'walk'} in and hit it (${arrive} ticks)` };
+  return { action: 'pain_rush', kind: 'pain_rush', reason: `${t.name ?? 'the enemy'} cannot act for ${left} ticks — ${runs ? 'run' : 'walk'} in and hit it (${arrive} ticks)` };
 }
 
 /**
@@ -871,5 +871,5 @@ function punish(arena, profile) {
     ? (basic.range == null || t.gap <= basic.range) && (arena.me.mp ?? 0) >= (basic.mp ?? 0)
     : t.gap <= (basic.reach ?? 0) + REACH_SLACK;
   if (!inReach) return null;
-  return { action: 'punish', reason: `${t.name ?? 'the enemy'} is ${t.doing} in reach — hit it now` };
+  return { action: 'punish', kind: 'punish', reason: `${t.name ?? 'the enemy'} is ${t.doing} in reach — hit it now` };
 }

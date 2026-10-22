@@ -256,6 +256,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let tick = 0;
   let action = 'wait';
   let source = 'idle';
+  let idleWhy = 'no answer yet';   // why source is idle, for the log
+  let prevKeys = [];               // keys down the tick before, to count new presses
   // The order is the bot's own leap (`jumpLeap`): it runs as a model answer
   // would, but the log says 'leap', not the model.
   let ownLeap = false;
@@ -280,7 +282,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let noEnemyStreak = 0;
   let idleTicks = 0;      // consecutive ticks a chosen action has pressed nothing
   const counts = { ticks: 0, decisions: 0, misses: 0, reflexes: 0, stale: 0, bursts: 0, dead: 0,
-                   defused: 0, outcome: 'time' };
+                   defused: 0, outcome: 'time',
+                   // Alive ticks and new key presses by who held the keys (controlOf), and
+                   // ticks each enemy was in the threat list, for `vs`. Logging only.
+                   control: { ticks: {}, presses: {} }, foes: {} };
+  const controlOf = (src, reflexNow, struck) => (src === 'reflex' ? `reflex:${reflexNow?.kind ?? 'other'}`
+    : src === policy.name ? (struck ? 'block_strike' : 'model') : src);
 
   // One tracker for the whole run, so fighters left over from an earlier match
   // drop out of the threat list about a second in.
@@ -413,6 +420,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     deadStreak = 0;
     noEnemyStreak = arena.threats.length ? 0 : noEnemyStreak + 1;
+    for (const name of new Set(arena.threats.map((t) => t.name))) counts.foes[name] = (counts.foes[name] ?? 0) + 1;
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
 
     // --- the layer that cannot wait for a network call
@@ -436,7 +444,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const rushing = source === 'reflex' && action === 'pain_rush'
       && (planned?.busy?.() || doing(arena.me) === 'running');
     if (rushing && (!reflex || PUNISHES.has(reflex.action))) {
-      reflex = { action: 'pain_rush', reason: 'running in on an enemy that cannot act' };
+      reflex = { action: 'pain_rush', kind: 'pain_rush', reason: 'running in on an enemy that cannot act' };
     }
     // A roll owns the keys until it is done, since the block would cut it
     // short — except against a weapon about to land during the run-up, where
@@ -645,6 +653,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // 275 ticks into the top edge of the stage.
       action = 'wait'; source = 'idle'; stance = null; ownLeap = false; ownMelee = false;
       plannedFor = null;
+      idleWhy = standing ? 'answer too old' : 'no answer since the reflex';
     }
 
     // --- melee in melee range; see MELEE_FREE.
@@ -826,13 +835,24 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
     }
 
+    const logged = ownLeap ? 'leap' : ownMelee ? 'melee' : source;
+    const control = controlOf(logged, reflex, strike);
+    const keysNow = kb.stats.down;
+    const pressedNow = keysNow.filter((k) => !prevKeys.includes(k)).length;
+    prevKeys = [...keysNow];
+    counts.control.ticks[control] = (counts.control.ticks[control] ?? 0) + 1;
+    if (pressedNow) counts.control.presses[control] = (counts.control.presses[control] ?? 0) + pressedNow;
     run?.tick({
       tick,
       ...observed(arena),
       ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
-      action, source: ownLeap ? 'leap' : ownMelee ? 'melee' : source,
+      action, source: logged,
       ...(held && { held: held.action }),
+      // An answer that landed and waits: for a special to finish, or for the reflex to let go.
+      ...(deferred && { deferred: deferred.action }),
+      ...(source === 'reflex' && standing && { waiting: standing.action }),
+      ...(logged === 'idle' && { idle: idleWhy, asksOut: inFlight.length }),
       ...(afterHitNow && { afterHit: afterHitNow }),
       ...(leap && { jumpLeap: leap.reason }),
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
@@ -842,6 +862,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),
       reflex: reflex?.reason ?? null,
+      ...(reflex?.kind && { reflexKind: reflex.kind }),
       keys: kb.stats.down,
     });
     if (!inputProven) {
@@ -868,6 +889,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     timing.work.push(performance.now() - t0);
     if (!sync) await pace(t0, period);
   }
+  const most = Math.max(0, ...Object.values(counts.foes));
+  counts.vs = Object.keys(counts.foes).filter((n) => counts.foes[n] >= 0.2 * most).join(', ') || null;
   counts.timing = summarise(timing);
   counts.coverage = coverage.report();
 

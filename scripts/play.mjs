@@ -158,7 +158,7 @@ const lastModels = () => {
 };
 const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
-const manifest = await run.close({ loop: counts, ...(recording && { video: recording.info }),
+const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
   ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
 await cdp.close();
 
