@@ -61,3 +61,17 @@ The same 300 asks from 11 runs (`scratch/colab-vs-baseten/`), one at a time:
   VM was in Singapore) and about 170 ms to Baseten, from Alexandria. The server itself answers
   that POST in 2 ms (`x-qev-server-time-ms`).
 - Setup to serving took about 20 minutes; the session used about 1 CU of the 2.2 spent that day.
+
+## Result (2026-10-22, A100 40 GB, default fp32 head, CUDA graphs on)
+
+| | reply ms median / p90 | same pick as Baseten | same pick as the L4 | TVD v L4 |
+|---|---|---|---|---|
+| Colab A100 | 728 / 1010 | 77% | 97% | 0.007 |
+
+- The A100 answers almost exactly as the L4 did, so the bf16 head was not the cause. The gap to
+  Baseten comes from what Baseten serves: OneJev @81ce62f with the public elephant-1 weights
+  answers differently from `baseten-elephant-9b-latest`.
+- About 360 ms of the 728 ms median is the network round trip to Colab; the A100 is steadier than
+  Baseten (p90 1010 against 2297) but slower at the median (728 against 516).
+- Measured CU rates: A100 5.3/hr, L4 1.54, G4 (RTX PRO 6000 Blackwell, 96 GB) about 8.9, T4 about
+  1.07 (15 GB, too small for the 18.8 GB weights). H100 is not on the plan; TPUs cannot run qev.
