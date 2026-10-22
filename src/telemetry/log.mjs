@@ -77,12 +77,13 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
      * is data. `state` is stored verbatim because replay needs the exact input.
      */
     // `withheld` and `gates`: the options left off this decision and why (buildOptions in src/state/options.mjs).
-    judgement({ tick, schema, criteria, withheld, gates, state, answers, latencyMs, evalMs, usage, requestId, model, source, action, miss, error }) {
+    // `superseded`: its answer was dropped for a newer ask (CHANGE_DOINGS in loop.mjs); `arena`: what was asked about.
+    judgement({ tick, schema, criteria, withheld, gates, state, answers, latencyMs, evalMs, usage, requestId, model, source, action, miss, superseded, arena, error }) {
       counts.judgements++;
       if (answers) counts.answers++; else counts.misses++;
       write('judgements', {
         t: Date.now() - started, tick, schema, criteria, withheld, gates, state, answers,
-        latencyMs, evalMs, usage, requestId, model, source, action, miss,
+        latencyMs, evalMs, usage, requestId, model, source, action, miss, superseded, arena,
         error: error ? String(error.message ?? error) : undefined,
       });
     },

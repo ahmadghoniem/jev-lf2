@@ -47,6 +47,10 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   video, only the digest and still crops (removed 2026-10-22). Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
 - Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
+- `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
+  from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
+  pick share, picks that moved, options added or gone. Run it after an option, note or rule
+  change, before games; on elephant 73 asks take about 9 s.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
 ## How it works

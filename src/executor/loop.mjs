@@ -55,6 +55,18 @@ export const DECIDE_EVERY_MS = 350;
  * within 8 ticks of the one before came from such ticks (2026-09-29).
  */
 const IDLE_REASK_TICKS = 4;
+/**
+ * What the nearest enemy starts doing that is asked about at once, without
+ * waiting out decideEveryMs: an attack or a shot. So is a new thing flying at
+ * us. An ask already out then describes the fight before it, so its answer is
+ * dropped (the judgement row says `superseded`) and a new ask goes out in its
+ * place, the request budget allowing. An ask that went out on such a change is
+ * not dropped for the next one: in a 25 s test game, dropping every time
+ * (26 of 74 asks) chained up to 5 drops in a row through Rudolf's star
+ * volleys, and the answers that were used came up to 22 ticks (about 0.7 s)
+ * apart at the 90th percentile, against 11-14 (about 0.4 s) without.
+ */
+const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting']);
 
 // A single frame can read hp as 0/undefined while the entity is mid-transition
 // (spawn, certain hit states), which used to log a false death at t≈0. A fighter
@@ -244,6 +256,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastAsk = 0;
   let lastDoing = null;    // what our fighter was doing the tick before
   let upAsked = false;     // whether the question timed to the enemy getting up has gone out
+  let lastFoe = null;      // the nearest enemy's slot and what it was doing the tick before (CHANGE_DOINGS)
+  let lastFlying = new Set();   // the slots flying at us the tick before
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
@@ -637,18 +651,35 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!foeLeft) upAsked = false;
     const upNow = !upAsked && foeLeft > 0 && foeLeft <= lead + 1;
     const upSoon = !upAsked && foeLeft > lead + 1 && foeLeft <= 2 * lead + 1;
-    const due = !pending && !burst && (upNow || (!upSoon && Date.now() - lastAsk >= decideEveryMs));
+    // The enemy starting an attack or a shot, or a new thing flying at us; see CHANGE_DOINGS.
+    const foeDoing = foe ? doing(foe) : null;
+    const flyingNow = new Set(arena.flying.map((i) => i.slot));
+    const changeNow = (!!foe && CHANGE_DOINGS.has(foeDoing)
+        && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
+      || [...flyingNow].some((s) => !lastFlying.has(s));
+    lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
+    lastFlying = flyingNow;
+    const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
+    if (changeNow && pending && !pending.settled && !pending.onChange && !burst
+        && downFor <= lead && ownFor <= lead && budgetOk) {
+      pending.superseded = true;
+      pending = null;
+      counts.superseded = (counts.superseded ?? 0) + 1;
+    }
+    const due = !pending && !burst && (upNow || changeNow || (!upSoon && Date.now() - lastAsk >= decideEveryMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
-    const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
     if (due && downFor <= lead && ownFor <= lead && budgetOk) {
       lastAsk = Date.now();
       if (upNow) { upAsked = true; counts.upAsks = (counts.upAsks ?? 0) + 1; }
+      if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
       const explain = {};
+      // The arena as asked about, so scripts/replay-asks.mjs can rebuild the ask with later code.
+      const arenaAt = JSON.parse(JSON.stringify(arena));
       const options = offer(arena, profile, explain);
       // The panel names the options as they are chosen, so the list on screen is
       // the list Jev was handed — not a redraw of the last answer's keys.
@@ -659,7 +690,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const questions = policy.questions(options, arena);
       const schema = run?.useSchema(questions);
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null,
+      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow,
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
       pending = record;
       counts.decisions++;
@@ -669,7 +700,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           tick: askedAt, schema, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
           state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
-          action: result?.action, miss: result?.miss ?? undefined,
+          action: result?.action, miss: result?.miss ?? undefined, superseded: record.superseded, arena: arenaAt,
         });
       }).catch((error) => {
         record.settled = true;
