@@ -1,8 +1,8 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. Branch `drex` runs drex-max (`DREX_API_KEY` in `.env`);
-`main` is the old Jev branch, left as is. Never print API keys. `DREX_PROVIDER=baseten` sends the
+tick is logged so games can be compared. It runs drex-max (`DREX_API_KEY` in `.env`) on `main`;
+the `drex` branch was merged into it on 2026-10-22. Never print API keys. `DREX_PROVIDER=baseten` sends the
 same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
 `DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
 `src/drex/client.mjs`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
