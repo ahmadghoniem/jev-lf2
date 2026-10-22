@@ -14,6 +14,15 @@ week ends (2026-10-27), and for keeping elephant after it.
   `serve.patch`, the public repo `OmniJev/OneJev`) on the VM's PyTorch, falling back to torch
   2.8.0+cu128 as in their Docker image; the 18.8 GB weights go to the VM disk (`/content/elephant-1`),
   not Drive. Then OneJev's own server, `qev serve`, on 127.0.0.1:8000.
+- On an L4 (22 GB usable) the server runs with `--head-dtype bfloat16`: the weights take 19.65 GB
+  and qev's default fp32 LM head needs 3.8 GB more, which ran out of memory (2026-10-22). The rest
+  of the model is unchanged; Baseten's head dtype is not known. `QEV_ARGS` overrides the flags.
+  `--quantize fp8` does not fit either: it loads the bf16 weights first and runs out of memory
+  while converting them. With so little memory left qev also drops its CUDA graphs and runs eagerly.
+- causal-conv1d compiles against the VM's PyTorch (a few minutes, a 207 MB wheel). With Google Drive
+  mounted at /content/drive (`colab drivemount`, which asks for a browser consent each session),
+  setup-vm.sh keeps the wheel under `MyDrive/colab-cache/elephant-1/<torch>-<python>/` and the next
+  session installs it from there.
 - `scripts/colab/vm.sh forward` carries an SSH port forward through the CLI's SSH bridge, so the
   server is reached at `http://localhost:8000` and is never public; it has no key. WSL passes the
   port on to Windows. `DREX_BASE_URL` points the client elsewhere if needed.
@@ -33,3 +42,22 @@ week ends (2026-10-27), and for keeping elephant after it.
 on one provider and saves each answer; `compare` reports same picks, same answer per question, how
 far the action probabilities moved, and reply times. Two Baseten passes give its disagreement with
 itself, the floor for the Colab comparison.
+
+## Result (2026-10-22, L4, bf16 head)
+
+The same 300 asks from 11 runs (`scratch/colab-vs-baseten/`), one at a time:
+
+| | reply ms median / p90 | same pick as the game | same pick as Baseten | action probabilities moved (TVD) |
+|---|---|---|---|---|
+| Baseten, second pass | 516 / 2297 | 97% | 98% (v the first pass) | 0.015 |
+| Colab L4 | 1312 / 1716 | 78% | 78% | 0.153 |
+
+- The Colab answers move in one direction: `wait -> close_distance` is the most common change
+  (16), and its probabilities are flatter (mean top probability 0.56 against Baseten's 0.66).
+  Averaging over option orders (`?debias=4`) brought back 9 of 40 changed picks and doubled the
+  reply time, so it is not the cause. The bf16 head and a different checkpoint behind Baseten's
+  `elephant-9b-latest` are both still open; an A100 with the default fp32 head would separate them.
+- Network: a rejected empty POST takes about 370 ms to Colab (through the CLI's SSH bridge; the
+  VM was in Singapore) and about 170 ms to Baseten, from Alexandria. The server itself answers
+  that POST in 2 ms (`x-qev-server-time-ms`).
+- Setup to serving took about 20 minutes; the session used about 1 CU of the 2.2 spent that day.
