@@ -2,6 +2,7 @@
 # elephant-1 on a Colab GPU, driven from WSL (the Colab CLI is Linux-only).
 #   bash scripts/colab/vm.sh start     new session, upload setup-vm.sh, run it on the VM
 #   bash scripts/colab/vm.sh log [n]   last n lines of the VM's setup, download and server logs
+#   bash scripts/colab/vm.sh wait      until setup-vm.sh has ended (serving or failed), then the log
 #   bash scripts/colab/vm.sh forward   localhost:8000 here -> the VM's qev serve (keep it open)
 #   bash scripts/colab/vm.sh stop      release the VM; compute units stop with it
 # COLAB_SESSION (default elephant) and COLAB_GPU (default L4) pick the session. docs/colab.md.
@@ -16,7 +17,9 @@ case $1 in
     colab upload -s "$S" "$HERE/setup-vm.sh" /content/setup-vm.sh
     "${SSH[@]}" 'nohup bash /content/setup-vm.sh > /content/setup.log 2>&1 &' ;;
   log) "${SSH[@]}" "cd /content && tail -n ${2:-20} setup.log download.log qev.log 2>/dev/null" ;;
+  wait) "${SSH[@]}" 'while pgrep -f setup-vm.sh >/dev/null; do sleep 15; done
+         cd /content && grep -v "━━" setup.log | tail -n 25; tail -n 15 qev.log 2>/dev/null' ;;
   forward) exec "${SSH[@]}" -N -L 8000:127.0.0.1:8000 ;;
   stop) colab stop -s "$S" ;;
-  *) sed -n 2,7p "$0"; exit 1 ;;
+  *) sed -n 2,8p "$0"; exit 1 ;;
 esac
