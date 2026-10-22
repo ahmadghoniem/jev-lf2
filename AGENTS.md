@@ -129,3 +129,6 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 - Play more games with Woody (2026-10-22: one game vs Rudolf on crazy in the five-fighter batch,
   `runs/2026-10-22T08-40-26`). Remind the user at the start of a session until done.
+- Look into `docs/robustness-proposals.md` (2026-10-22: a dead game hanging a batch, the last
+  asks of each game not logged, menu.mjs ignoring the one-driver lock). Propose each to the user;
+  remove its section once built or turned down.
