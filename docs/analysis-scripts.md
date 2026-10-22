@@ -80,7 +80,8 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   `commit`, and only runs on the same difficulty and matchup.
 - Dealt and lost per 1000 ticks makes games of different length comparable;
   wins need 10+ games per arm to mean much (`scratch/dealt-sd.mjs`).
-- `scratch/` and `runs/` are append-only for now: give every new script and
-  log a name that does not exist yet.
+- `scratch/` was pruned on 2026-10-22; the moved items are in
+  `scratch/_pruned/2026-10-22/`. Still give every new script and log a name
+  that does not exist yet.
 - Scripts take `[since] [until]` run-id prefixes as arguments
   (`node scratch/x.mjs 2026-09-29T08-4`) rather than hard-coded run lists.
