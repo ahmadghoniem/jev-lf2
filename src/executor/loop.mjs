@@ -34,7 +34,9 @@ import { bucketRange } from '../lf2data/profile.mjs';
  * rather than measured. Decision latency across three recent games (352
  * answers) ran p50 350ms, p99 530-630ms, max 628ms — so 1500 never once
  * fired and let the loop treat any answer as fresh for three decide cycles.
- * Set with margin over the observed max instead.
+ * Set with margin over the observed max instead. Elephant-9b's slow spell on
+ * 2026-10-22 ran a median 705 ms, still under it; with this at 500 and the
+ * deadline at 700, half the asks of that game went unanswered.
  */
 export const STALE_MS = 900;
 /**
@@ -247,7 +249,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // would, but the log says 'leap', not the model.
   let ownLeap = false;
   let ownMelee = false;    // the punch is ours, not the answer's (MELEE_FREE)
-  let meleeFrom = null;    // the answer it stands in for, back once the enemy is out of reach ownMelee = false;
+  let meleeFrom = null;    // the answer it stands in for, back once the enemy is out of reach
   let stance = null;
   let burst = null;
   let pending = null;
@@ -314,6 +316,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
   let fired = false;       // whether its plan has pressed Attack
+  let pressedOf = -1;      // the attackTick of the last attack counted as pressed
+  // Attacks taken up from an answer, and those that pressed Attack: more
+  // answers mean more chances to replace an attack before it lands.
+  const pressed = () => {
+    fired = true;
+    if (attackOf && pressedOf !== attackTick) { pressedOf = attackTick; counts.attacksPressed = (counts.attacksPressed ?? 0) + 1; }
+  };
   let stepEmpty = false;   // whether the last tick's plan pressed nothing
   let inputProven = !verifyInput;
   let pressedTicks = 0;    // ticks with keys down before input was proven
@@ -660,7 +669,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
-    if (changeNow && pending && !pending.settled && !pending.onChange && !burst
+    // An ask sent on a change, or timed to the enemy getting up, is not dropped for another.
+    if (changeNow && pending && !pending.settled && !pending.onChange && !pending.onUp && !burst
         && downFor <= lead && ownFor <= lead && budgetOk) {
       pending.superseded = true;
       pending = null;
@@ -690,7 +700,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const questions = policy.questions(options, arena);
       const schema = run?.useSchema(questions);
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow,
+      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow, onUp: upNow,
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
       pending = record;
       counts.decisions++;
@@ -742,7 +752,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     } else if (!burst) {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
-        if (attackOf !== action) attackTick = tick;
+        if (attackOf !== action) { attackTick = tick; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
         attackOf = action; fired = false;
       }
       if (plannedFor !== action) {
@@ -754,7 +764,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (plan?.kind === 'burst') {
         counts.bursts++;
         plannedFor = null;
-        fired = true;
+        pressed();
         // Keys a stance or the block left down would play into the burst: a
         // dash attack started over a held Defend and a left from the block's
         // turn jumped Henry the wrong way and spent 18 MP on a special.
@@ -777,7 +787,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // about stopped holding. Ask again rather than sit out the interval.
         const empty = !step.hold?.length && !step.tap?.length;
         stepEmpty = empty;
-        if (step.tap?.includes(attackCode) || step.hold?.includes(attackCode)) fired = true;
+        if (step.tap?.includes(attackCode) || step.hold?.includes(attackCode)) pressed();
         if (empty && source === policy.name && action !== 'wait' && !plan.busy?.()
             && !DOWN.has(myDoing) && !OWN_MOVE.has(myDoing)) {
           if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; }

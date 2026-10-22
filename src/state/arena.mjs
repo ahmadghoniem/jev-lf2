@@ -3,9 +3,10 @@
  *
  * Two shapes come out of here. The *arena* is numeric and is what the executor
  * and the reflexes use — distances, who is where, what is in hand. The
- * *semantic state* is what Jev sees, and it carries no raw numbers at all,
- * because Jev is documented as unreliable at comparing them and there is no
- * reason to make it try.
+ * *semantic state* is what Jev sees. It is words but for HP and MP ("n of
+ * max") and the rounded distance to each enemy and each thing flying, because
+ * Jev is documented as unreliable at comparing numbers and there is no reason
+ * to make it try more than that.
  */
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';

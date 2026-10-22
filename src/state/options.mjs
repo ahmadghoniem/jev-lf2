@@ -330,7 +330,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // picked on the way in went off once the energy ball would have lined up
   // (2026-09-29T17-39-21 note, tick 1587).
   const levelOnArrival = aligned
-    || (zClosing > 0 && depth - zClosing * ANSWER_TICKS <= BOT.AIM_MAX_Z);
+    || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   const chains = reachable.some((m) => !m.homes && m.volley);
   const ranged = hasTarget && levelOnArrival && chains
     ? reachable.filter((m) => !m.homes || m.volley) : reachable;
@@ -728,9 +728,11 @@ function fireTicks(move) {
 const JUMP_RISE_TICKS = 7;
 
 /**
- * Ticks from asking to the answer being carried out: Jev's median reply over
- * the 825 asks from 2026-09-28T22 on was 327 ms (p10 299, p90 385), at about
- * 34 ms a tick.
+ * Ticks from asking to the answer being carried out, when the loop has not
+ * timed a reply yet (it passes `answerTicks` from the measured reply time):
+ * Drex's median reply over the 825 asks from 2026-09-28T22 on was 327 ms
+ * (p10 299, p90 385), at about 34 ms a tick. Elephant-9b's is about 260 ms,
+ * 8 ticks (2026-10-22).
  */
 const ANSWER_TICKS = 10;
 /** Ticks of the one-frame double-tap before a run moves (`tapStep` in actions.mjs). */

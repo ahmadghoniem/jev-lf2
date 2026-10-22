@@ -184,8 +184,10 @@ function createBudget({ perMinute, burst, file }, now = Date.now) {
   let state = load();
 
   return {
+    // From the file, as take() reads it: another script spending the budget
+    // would otherwise leave this saying yes and the ask coming back a miss.
     readyInMs() {
-      state = refill(state);
+      state = refill(load());
       const short = state.tokens >= 1 ? 0 : Math.ceil(((1 - state.tokens) * 60000) / perMinute);
       return Math.max(short, state.blockedUntil - state.at);
     },
