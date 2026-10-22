@@ -5,7 +5,8 @@ tick is logged so games can be compared. It runs drex-max (`DREX_API_KEY` in `.e
 the `drex` branch was merged into it on 2026-10-22. Never print API keys. `DREX_PROVIDER=baseten` sends the
 same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
 `DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
-`src/drex/client.mjs`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
+`src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
+SSH port forward (docs/colab.md). A 13-character `BASETEN_API_KEY` in the Windows user environment is
 refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
 
 ## Commands

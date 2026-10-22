@@ -19,7 +19,8 @@
  * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
  * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
  * `DREX_PROVIDER=baseten` sends the same requests to Baseten's decision models
- * instead (see PROVIDERS), with `BASETEN_API_KEY`.
+ * instead (see PROVIDERS), with `BASETEN_API_KEY`. `DREX_PROVIDER=colab` sends
+ * them to elephant-1 served on a Colab GPU (docs/colab.md), with no key.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -48,12 +49,17 @@ const DEFAULTS = {
  *   42 of 179 above that (the 5 Drex games of 2026-10-07). 110 + 6 = 116.
  * - Baseten's decision models take 500 a minute (the account page,
  *   2026-10-22). 450 + 10 = 460.
+ * - Colab is OneJev's own `qev serve` on one GPU, reached through an SSH port
+ *   forward to localhost, so it has no key and no account limit; it answers
+ *   one request at a time and the rest wait in turn.
  */
 const PROVIDERS = {
   drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY',
     budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
   baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
     keyVar: 'BASETEN_API_KEY', budget: { perMinute: 450, burst: 10, file: 'baseten-budget.json' } },
+  colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
+    budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
 };
 const providerOf = (name) => {
   if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
@@ -218,11 +224,11 @@ export function createClient({
   fetchImpl = globalThis.fetch,
   budget = createBudget({ ...providerOf(provider).budget, file: join(tmpdir(), providerOf(provider).budget.file) }),
 } = {}) {
-  if (!apiKey) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
+  if (!apiKey && providerOf(provider).keyVar) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
 
   const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
-    Authorization: `Bearer ${apiKey}`,
+    ...(apiKey && { Authorization: `Bearer ${apiKey}` }),
     Accept: 'application/json',
     'Content-Type': 'application/json',
     'User-Agent': 'jev-harness/0.1 (from typesafe-sdk/0.6.0)',
