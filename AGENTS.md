@@ -124,3 +124,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
   proposal or code actually does.
 - Credit a move's outcome to whatever pressed its keys: a reflex can start a swing and hand the
   keys back to the model's answer.
+
+## To do
+
+- Play more games with Woody (2026-10-22: one game vs Rudolf on crazy in the five-fighter batch,
+  `runs/2026-10-22T08-40-26`). Remind the user at the start of a session until done.
