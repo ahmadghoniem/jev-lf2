@@ -1,10 +1,11 @@
 /**
  * The executor.
  *
- * Reads the arena at 30 Hz, decides at about 2 Hz, and never lets the second
- * rate hold up the first: a decision is asked for without awaiting it, tagged
- * with the tick it was asked at, and thrown away if it comes back describing a
- * fight that has already moved on. In between, the character keeps playing on
+ * Reads the arena at 30 Hz, asks about every half a reply with two asks in
+ * flight, and never lets the asking hold up the reading: a decision is asked
+ * for without awaiting it, tagged with the tick it was asked at, and thrown
+ * away if it comes back describing a fight that has already moved on, or
+ * after a newer answer. In between, the character keeps playing on
  * reflexes and on whatever it was last told to do.
  *
  * Every tick records which layer produced the action — the policy (`drex`) or
@@ -40,10 +41,20 @@ import { bucketRange } from '../lf2data/profile.mjs';
  */
 export const STALE_MS = 900;
 /**
- * Asks go out every max(this, reply time). At 0 against 350, with replies near
- * 350 ms, the asks came 367 ms apart either way (10 games each, 2026-09-29).
+ * The least time between asks. Up to MAX_IN_FLIGHT asks are out at once, one
+ * every max(this, reply time / MAX_IN_FLIGHT), and the newest answer to land
+ * is the one carried out. With one ask in flight and this at 350, elephant-9b's
+ * 260 ms replies left the answer in force 8-19 ticks old (2026-10-22); at 0
+ * against 350, with Drex's replies near 350 ms, the asks came 367 ms apart
+ * either way (10 games each, 2026-09-29). 140 keeps a steady stream under
+ * Baseten's budget of 450 a minute (client.mjs), with room for the asks sent
+ * on a change; the budget paces Drex's 110.
  */
-export const DECIDE_EVERY_MS = 350;
+export const DECIDE_EVERY_MS = 140;
+/** Asks out at once. Two at a 260 ms reply already reach the budget; a third adds nothing. */
+const MAX_IN_FLIGHT = 2;
+/** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22. */
+const REPLY_GUESS_MS = 260;
 /**
  * How many ticks a chosen, non-reflex action is left pressing nothing before
  * it is asked about again, instead of waiting out the rest of decideEveryMs.
@@ -252,7 +263,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let meleeFrom = null;    // the answer it stands in for, back once the enemy is out of reach
   let stance = null;
   let burst = null;
-  let pending = null;
+  let inFlight = [];       // asks not yet carried out, oldest first
+  let appliedMs = 0;       // when the answer last carried out was asked
   let planned = null;      // the cached plan for the current action
   let plannedFor = null;   // which action it was planned for
   let lastAsk = 0;
@@ -348,7 +360,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (paused) {
       if (!pausedAtMs) {
         pausedAtMs = Date.now();
-        pending = null;   // its answer would describe the fight before the pause
+        inFlight = [];   // their answers would describe the fight before the pause
         await kb.releaseAll();
       }
       fromPage(await overlay?.update({ ...shown, paused: true }, { force: true }));
@@ -468,9 +480,20 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     // --- a decision that arrived since the last tick
-    if (pending?.settled) {
-      const { result, askedAt, askedAtMs, rolling } = pending;
-      pending = null;
+    // The newest answer wins: one asked before an answer already carried out,
+    // or landing on the same tick as a newer one, describes an older fight.
+    const landed = inFlight.filter((r) => r.settled);
+    if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
+    let newest = landed.findLast((r) => r.result?.action) ?? landed.at(-1);
+    for (const r of landed) {
+      if (r === newest && r.askedAtMs > appliedMs) continue;
+      if (r.result?.action) counts.overtaken = (counts.overtaken ?? 0) + 1;
+      else counts.misses++;
+      if (r === newest) newest = null;
+    }
+    if (newest) {
+      const { result, askedAt, askedAtMs, rolling } = newest;
+      if (result?.action) appliedMs = askedAtMs;
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
@@ -652,7 +675,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
     const downFor = DOWN.has(myDoing) ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
-    const lead = Math.ceil((latencyMs ?? decideEveryMs) * hz / 1000);
+    const replyMs = latencyMs ?? REPLY_GUESS_MS;
+    const lead = Math.ceil(replyMs * hz / 1000);
     // The enemy getting up; see ENEMY_DOWN.
     const foe = arena.threats[0];
     const foeLeft = foe && doing(foe) === ENEMY_DOWN
@@ -669,14 +693,19 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
-    // An ask sent on a change, or timed to the enemy getting up, is not dropped for another.
-    if (changeNow && pending && !pending.settled && !pending.onChange && !pending.onUp && !burst
-        && downFor <= lead && ownFor <= lead && budgetOk) {
-      pending.superseded = true;
-      pending = null;
+    // A change with every seat taken drops the oldest ask out; one sent on a
+    // change, or timed to the enemy getting up, is not dropped for another.
+    const dropped = changeNow && inFlight.length >= MAX_IN_FLIGHT && !burst
+      && downFor <= lead && ownFor <= lead && budgetOk
+      ? inFlight.find((r) => !r.settled && !r.onChange && !r.onUp) : null;
+    if (dropped) {
+      dropped.superseded = true;
+      inFlight = inFlight.filter((r) => r !== dropped);
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
-    const due = !pending && !burst && (upNow || changeNow || (!upSoon && Date.now() - lastAsk >= decideEveryMs));
+    const gapMs = Math.max(decideEveryMs, replyMs / MAX_IN_FLIGHT);
+    const due = inFlight.length < MAX_IN_FLIGHT && !burst
+      && (upNow || changeNow || (!upSoon && Date.now() - lastAsk >= gapMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
@@ -702,7 +731,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const askedAt = tick;
       const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow, onUp: upNow,
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
-      pending = record;
+      inFlight.push(record);
       counts.decisions++;
       policy.decide({ arena, options, questions }).then((result) => {
         record.result = result; record.settled = true;
