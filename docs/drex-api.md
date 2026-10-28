@@ -20,10 +20,13 @@ were read through summaries, so check a page before relying on an exact figure.
 
 | Model | State limit | State + longest question | Fast fleet up to |
 |---|---|---|---|
-| `drex-max` (default from 2026-10-19, the user; limits not yet read) | ? | ? | ? |
+| `drex-max` (Drex Max 1.1 per the models page, 2026-10-28; default from 2026-10-19, the user; limits not yet read) | ? | ? | ? |
 | `drex-v2.0` (used 2026-10-13 to 10-19; limits not yet read) | ? | ? | ? |
 | `drex-v1.5` (`drex-latest` on 2026-10-13) | 131,072 tokens | 139,264 | 8,192 tokens of state (16,383 with the longest question) |
 | `drex-v1.0` | 32,768 | 32,768 | 4,096 |
+
+An id that is not listed (`drex-max-1.1`, `drex-max-v1.1`) is answered by `drex-v2.0` with a 200,
+not refused; check `model` in the reply (2026-10-28).
 
 Beyond the fast-fleet size a request goes to the long fleet. No latency figures are published.
 Measured 2026-10-10 (`scratch/state-size-latency.mjs`, recorded asks with a synthetic event list
