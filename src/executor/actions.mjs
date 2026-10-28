@@ -531,16 +531,42 @@ const HURT = new Set(['staggered', 'broken_guard', 'knocked_down', 'in_the_air']
 /** What an attack sequence can start from. */
 const CAN_START = new Set(['neutral', 'walking']);
 /**
- * From the block pose only what its frame carries a transition for goes off:
- * the standing block (frame 110) takes the specials, which open with Defend,
- * but has no plain Attack, and the frame a blocked hit holds (111) has none at
- * all. A punch pressed there is dropped and the pose runs its 13 ticks (12
- * ticks of Dennis blocking with a punch picked, 2026-09-25T12-23-32).
+ * A Defend combo starts where the frames take it (`takesCombo`). A plain
+ * press starts standing or walking; from the block pose only what its frame
+ * carries a transition for goes off: the standing block (frame 110) has no
+ * plain Attack, and the frame a blocked hit holds (111) has none at all. A
+ * punch pressed there is dropped and the pose runs its 13 ticks (12 ticks of
+ * Dennis blocking with a punch picked, 2026-09-25T12-23-32).
  */
 function canStart(me, mine, seq) {
-  if (CAN_START.has(mine)) return true;
-  if (mine !== 'blocking' || seq.length < 2) return false;
-  return Object.keys(framesFor(me.id)?.[me.frame]?.transitions ?? {}).length > 0;
+  const combo = comboOf(seq);
+  if (combo) return takesCombo(framesFor(me.id), me.frame, combo);
+  return CAN_START.has(mine);
+}
+
+/** A Defend combo's input as the frames' transitions name it (`Uj`, `Fa`, `ja`), or null. */
+const COMBO_LETTER = { up: 'U', down: 'D', forward: 'F', jump: 'j', attack: 'a' };
+function comboOf(seq) {
+  if (seq.length < 3 || seq[0] !== 'defend') return null;
+  return `${COMBO_LETTER[seq[1]]}${COMBO_LETTER[seq[2]]}`;
+}
+
+/**
+ * Whether a combo pressed on this frame starts its move: the frame carries a
+ * transition for it, or the frame it plays into next does and the game holds
+ * the combo till then (the blocked-hit frame 111 goes to 110: 292 presses
+ * there since 2026-10-02 started 96%). A `next` of 999 is the standing pose,
+ * which a walk or a breath reaches by reading the combo's Jump or Attack as
+ * a plain move first. On a frame that takes neither the presses wait: Woody's
+ * teleport is on standing frame 0 only, and pressed while walking or on
+ * standing frames 1-4 it became a jump (80% of 69 presses while walking,
+ * scratch/combo-frames.mjs). Holding no keys ends a walk on frame 0 the next
+ * tick; a breath reaches frame 0 in at most 23 ticks.
+ */
+function takesCombo(frames, id, combo) {
+  const takes = (n) => combo in (frames?.[n]?.transitions ?? {});
+  const next = frames?.[id]?.next;
+  return takes(id) || (typeof next === 'number' && next > 0 && next !== 999 && takes(next));
 }
 
 /** The strike from the block (`blockStrike` in reflex.mjs): the special's keys, from the block's armed input. */

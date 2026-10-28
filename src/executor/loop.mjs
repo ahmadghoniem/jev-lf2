@@ -216,15 +216,6 @@ const DOWN = new Set(['knocked_down', 'staggered', 'broken_guard']);
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
 /**
- * The enemy lying down: one question is timed so its answer lands as the enemy
- * gets up, and no other goes out in the stretch before it that would still be
- * waiting for its answer then. On the regular interval alone, a wait answer
- * was held a median 26 ticks before the next replaced it (2026-10-19 batch),
- * so the enemy often got up into an answer about it lying down. User: "when
- * he gets up so less wait time".
- */
-const ENEMY_DOWN = 'knocked_down';
-/**
  * The options not offered this ask, one per name with its reason, for the
  * panel to draw dimmed under the offered ones: hidden, the list read as all
  * the fighter could do (the user, 2026-10-18). Each reason is cut to a few
@@ -277,7 +268,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let plannedFor = null;   // which action it was planned for
   let lastAsk = 0;
   let lastDoing = null;    // what our fighter was doing the tick before
-  let upAsked = false;     // whether the question timed to the enemy getting up has gone out
   let lastFoe = null;      // the nearest enemy's slot and what it was doing the tick before (CHANGE_DOINGS)
   let lastFlying = new Set();   // the slots flying at us the tick before
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
@@ -692,13 +682,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const replyMs = latencyMs ?? REPLY_GUESS_MS;
     const lead = Math.ceil(replyMs * hz / 1000);
-    // The enemy getting up; see ENEMY_DOWN.
+    // A question timed to land as the enemy got up (2026-10-20) was taken out
+    // on 2026-10-29: over 1038 get-ups before it and 604 after, the answer in
+    // use at the get-up was 19 and 17 ticks old, damage in the next 3 s
+    // dealt/taken 18.7/26.9 and 17.9/26.3, and with three asks out a new
+    // answer lands every 3 ticks anyway (scratch/getup-ask.mjs).
     const foe = arena.threats[0];
-    const foeLeft = foe && doing(foe) === ENEMY_DOWN
-      ? ticksToEnd(framesFor(foe.id), foe.frame, foe.waiting ?? 0) : 0;
-    if (!foeLeft) upAsked = false;
-    const upNow = !upAsked && foeLeft > 0 && foeLeft <= lead + 1;
-    const upSoon = !upAsked && foeLeft > lead + 1 && foeLeft <= 2 * lead + 1;
     // The enemy starting an attack or a shot, or a new thing flying at us; see CHANGE_DOINGS.
     const foeDoing = foe ? doing(foe) : null;
     const flyingNow = new Set(arena.flying.map((i) => i.slot));
@@ -709,10 +698,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastFlying = flyingNow;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     // A change with every seat taken drops the oldest ask out; one sent on a
-    // change, or timed to the enemy getting up, is not dropped for another.
+    // change is not dropped for another.
     const dropped = changeNow && inFlight.length >= inFlightMax && !burst
       && downFor <= lead && ownFor <= lead && budgetOk
-      ? inFlight.find((r) => !r.settled && !r.onChange && !r.onUp) : null;
+      ? inFlight.find((r) => !r.settled && !r.onChange) : null;
     if (dropped) {
       dropped.superseded = true;
       inFlight = inFlight.filter((r) => r !== dropped);
@@ -720,14 +709,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
     const due = inFlight.length < inFlightMax && !burst
-      && (upNow || changeNow || (!upSoon && Date.now() - lastAsk >= gapMs));
+      && (changeNow || Date.now() - lastAsk >= gapMs);
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
     if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
     if (due && downFor <= lead && ownFor <= lead && budgetOk) {
       lastAsk = Date.now();
-      if (upNow) { upAsked = true; counts.upAsks = (counts.upAsks ?? 0) + 1; }
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
@@ -744,7 +732,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const questions = policy.questions(options, arena);
       const schema = run?.useSchema(questions);
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow, onUp: upNow,
+      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow,
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
       inFlight.push(record);
       counts.decisions++;

@@ -144,13 +144,23 @@ function moveEntry(name, frame) {
   return moves.filter((x) => x.name && chain(name, x.entry).has(frame))
     .sort((a, b) => (b.entry <= frame) - (a.entry <= frame) || b.entry - a.entry)[0] ?? null;
 }
-// Whether a frame starts a move: the first frame of a move, or a plain attack's second swing
-// (frame 65, the same for every fighter) straight after its first. Frames inside a move can run
-// backwards (Henry's arrow goes 65, 61, 62), so a lower frame is not a new move.
+// Whether a frame starts a move: one of a move's first 3 frames (the log can skip a short first
+// frame) or a frame the one before has a transition to, or a plain attack's second swing (frame
+// 65, the same for every fighter) straight after its first. Frames inside a move can run
+// backwards (Henry's arrow goes 65, 61, 62), so a lower frame is not a new move. A move's later
+// frames are reached from outside it too: Woody's jump lands on 215, the end of his super punch,
+// and Davis's later balls end on 266, the end of his first; counted as starts, 289 jump landings
+// in 30 Woody games and 111 ball ends in 77 Davis games went to agy as missed attacks
+// (scratch/move-starts.mjs, 2026-10-29).
 function startsMove(name, prev, frame) {
   const m = moveEntry(name, frame);
   if (!m) return false;
-  if (moveEntry(name, prev)?.name !== m.name) return true;
+  if (moveEntry(name, prev)?.name !== m.name) {
+    if (m.entry == null) return true;
+    const at = [...chain(name, m.entry)].indexOf(frame);
+    return (at >= 0 && at < 3)
+      || Object.values(framesOf(name)[prev]?.transitions ?? {}).some((to) => Math.abs(to) === frame);
+  }
   return prev !== frame && (frame === m.entry || (m.entry === 60 && frame === 65));
 }
 // Reach only for the plain moves: a special's reach includes the distance it travels.

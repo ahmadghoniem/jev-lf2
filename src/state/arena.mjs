@@ -608,7 +608,10 @@ export function doing(f) {
   // away, ran in, and was hit by the next ball (note 2026-10-05T20-33-47,
   // tick 1279).
   if (frame.state === 3) return chainsOn(frames, f.frame) ?? 'recovering';
-  if (frame.state === 15) return otherState(frames, f.frame, prevFrame.get(key));
+  // States 400 and 401 are the teleport's move to the enemy (px.js Y3W6), one
+  // frame inside Woody's state-15 vanish. Read as neutral, 97 specials were
+  // pressed into it and dropped (scratch/combo-frames.mjs).
+  if (frame.state === 15 || frame.state === 400 || frame.state === 401) return otherState(frames, f.frame, prevFrame.get(key));
   if (frame.state === 2) return 'running';
   if (frame.state === 1) return 'walking';
   if (frame.state === 4) return 'in_the_air';
