@@ -1,8 +1,8 @@
 /**
  * The executor.
  *
- * Reads the arena at 30 Hz, asks about every half a reply with two asks in
- * flight, and never lets the asking hold up the reading: a decision is asked
+ * Reads the arena at 30 Hz, asks about every third of a reply with three asks
+ * in flight, and never lets the asking hold up the reading: a decision is asked
  * for without awaiting it, tagged with the tick it was asked at, and thrown
  * away if it comes back describing a fight that has already moved on, or
  * after a newer answer. In between, the character keeps playing on
@@ -46,17 +46,19 @@ export const STALE_MS = 900;
  * is the one carried out. With one ask in flight and this at 350, elephant-9b's
  * 260 ms replies left the answer in force 8-19 ticks old (2026-10-22); at 0
  * against 350, with Drex's replies near 350 ms, the asks came 367 ms apart
- * either way (10 games each, 2026-09-29). 140 keeps a steady stream under
- * Baseten's budget of 450 a minute (client.mjs), with room for the asks sent
- * on a change; the budget paces Drex's 110.
+ * either way (10 games each, 2026-09-29). Two out every 140 ms ran 233-312
+ * asks a minute; three every 90 ms ran 378-453, under Baseten's budget of 540
+ * (client.mjs), dealt 246 a 1000 ticks against 216 and took 369 against 360
+ * (Woody v Rudolf on crazy, 10 games each, 2026-10-28).
  */
-export const DECIDE_EVERY_MS = 140;
+export const DECIDE_EVERY_MS = 90;
 /**
- * Asks out at once. At elephant-1's 257 ms replies, two already go out every
- * 140 ms, the floor above (257 / 2 = 128), so a third only adds asks with a
- * lower floor (`--in-flight 3 --decide-ms 90`, 2026-10-28).
+ * Asks out at once. At elephant-1's 257 ms replies, two out every 140 ms is
+ * already at its floor (257 / 2 = 128); three lower it to 86, so 90 is kept.
+ * The answer in force on ticks the fighter can act was 10 ticks old against
+ * 11, and a new one landed every 3 ticks against 5 (2026-10-28).
  */
-export const MAX_IN_FLIGHT = 2;
+export const MAX_IN_FLIGHT = 3;
 /** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22. */
 const REPLY_GUESS_MS = 260;
 /**

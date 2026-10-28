@@ -20,7 +20,7 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
 - `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/batch-by-label.mjs` groups games by it. Timing flags: `--decide-ms`
-  (the least gap between asks, default 140), `--in-flight` (asks out at once, default 2, one
+  (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
   every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
   on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
   110 a minute for Drex, whose free tier refuses requests past 120, and 540 for Baseten (600).
@@ -60,7 +60,7 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
 ## How it works
 
 Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
-grouped options, `policies.mjs` asks the model (up to two asks out, the newest answer wins; an
+grouped options, `policies.mjs` asks the model (up to three asks out, the newest answer wins; an
 answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and
 `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a

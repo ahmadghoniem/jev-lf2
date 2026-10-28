@@ -22,7 +22,7 @@ Proposal:
 
 ## 2. The last asks of each game are never logged
 
-- `runLoop` (`src/executor/loop.mjs`) returns while up to two asks are still out. `play.mjs`
+- `runLoop` (`src/executor/loop.mjs`) returns while up to three asks are still out. `play.mjs`
   then calls `run.close()`, and an answer that lands afterwards is written to an ended stream,
   which Node drops without an error.
 - Counted over the runs on 2026-10-22: 115 of 30,775 asks (0.4%) have no judgement row, in 112
