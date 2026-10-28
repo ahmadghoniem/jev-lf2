@@ -22,6 +22,7 @@ import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './ac
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT, attackReach } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
+import { GRIP_ACTIONS } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -424,6 +425,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const afterHitNow = afterHit && Date.now() - afterHit.askedAtMs <= staleMs ? afterHit.choice : null;
     const airTicks = jumpClock(arena, tick);
     let reflex = reflexFor(arena, { profile, hold: afterHitNow === 'hold_range' });
+    // A hold is the model's once it has answered with one of the hold's moves
+    // (`gripOptions` in options.mjs); the reflex punches until then.
+    if (reflex?.kind === 'grip' && GRIP_ACTIONS.has(answered?.action) && Date.now() - answered.askedAtMs <= staleMs) reflex = null;
     // The punish reflex does not cut into a special being keyed in.
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;

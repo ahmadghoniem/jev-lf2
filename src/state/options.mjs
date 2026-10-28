@@ -1007,6 +1007,44 @@ function describeMelee(move) {
     move.held ? `; ${heldText(move)}` : ''].join('');
 }
 
+/** The moves of a hold (`gripOptions`), which only a catching frame offers. */
+export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backward']);
+
+/**
+ * Holding an enemy by the neck (a catching frame): the hold's own moves, read
+ * from the catcher's frames. Punching was the grip reflex's alone until
+ * 2026-10-29, and no hold had ever ended in a throw; the user wanted the
+ * model to choose. Across 226 holds since 2026-10-02 the reflex punched to
+ * the end: a median 5 punches in 53-59 ticks and 67-68 HP lost by 30 ticks
+ * after (scratch/grips.mjs). A throw is keyed on the frame between punches
+ * (the cpoint's `taction`); `inPath` names what lies each way (policies.mjs).
+ */
+export function gripOptions(frames, { inPath = {} } = {}) {
+  const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
+    .find((c) => c.kind === 1 && (c.aaction || c.taction));
+  if (!grip) return {};
+  // The first value of `key` on a held cpoint along the move a cpoint action starts.
+  const along = (from, key) => {
+    for (let n = Math.abs(from), hop = 0; frames[n] && hop < 6; n = frames[n].next, hop++) {
+      const v = frames[n].cpoint?.find((c) => c.kind === 1)?.[key];
+      if (v > 0) return v;
+    }
+    return null;
+  };
+  const options = {};
+  if (grip.aaction) {
+    const punch = along(grip.aaction, 'injury');
+    options.punch_held = `Punch the enemy you hold${punch ? `, ${punch} a punch` : ''}. Punched to its end, a hold has lasted about 55 ticks and 5 punches.`;
+  }
+  if (grip.taction) {
+    const thrown = along(grip.taction, 'throwinjury');
+    const text = (way, key) => `Throw the enemy you hold ${way}. This ends the hold${thrown ? `; the enemy takes ${thrown} when it lands` : ''}, and on the way its body hits any other fighter it meets.${inPath[key] ? ` ${inPath[key]}` : ''}`;
+    options.throw_forward = text('the way you face', 'forward');
+    options.throw_backward = text('behind you', 'backward');
+  }
+  return options;
+}
+
 /** `weapon5` means nothing to a reader; the registry name does. */
 const FRIENDLY = {
   weapon0: 'stick', weapon1: 'stone', weapon2: 'hoe', weapon3: 'boulder', weapon4: 'knife',

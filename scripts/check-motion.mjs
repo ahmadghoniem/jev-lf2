@@ -234,3 +234,25 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`11) teleport walking, standing frame 2, frame 0: ${tele.join(' ')}; ball from frame 111: ${ball}; frames 282, 283: ${mid.join(' ')}`
     + ' (expect wait wait press; press; no neutral)');
 }
+
+// --- 12. holding an enemy: the hold's own moves are the only options, the
+// throw text names a boulder on the line ahead, and throw_backward holds the
+// arrow behind the fighter as it presses Attack on the frame that takes a
+// throw (121) and through the throw's turn (232, facing flipped by -232).
+{
+  const { doing } = await import('../src/state/arena.mjs');
+  const { offer } = await import('../src/executor/policies.mjs');
+  const woody = profileFor('woody');
+  const at = (frame, facing = 'right') => ({ ...arena(40), me: { ...me, id: 10, name: 'Woody', frame, facing },
+    items: [{ id: 213, name: 'weapon3', dx: 120, dz: 3, gap: 120, zGap: 3, inFlight: false, carried: false }] });
+  const held = [121, 232].map((frame) => doing({ id: 10, frame, waiting: 0, slot: 'grip' }));
+  const opts = offer(at(121), woody);
+  const names = Object.keys(opts?.options ?? opts ?? {});
+  const forward = (opts?.options ?? opts)?.throw_forward ?? '';
+  const plan = planAction('throw_backward', { arena: at(120), profile: woody, keys });
+  const steps = [at(120), at(121), at(232, 'left'), at(233, 'left')]
+    .map((a) => { const s = plan.step(a, { down: [] }); return [...s.hold, ...(s.tap ?? []).map((k) => `tap ${k}`)].join('+') || '-'; });
+  console.log(`12) frames 121, 232: ${held.join(' ')}; options: ${names.join(' ')}; boulder named ahead: ${/boulder/i.test(forward)};`
+    + ` throw back from 120, 121, 232, 233: ${steps.join(' ')}; busy: ${plan.busy()}`
+    + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; true; - KeyJ+tap KeyK KeyJ KeyJ; true)');
+}

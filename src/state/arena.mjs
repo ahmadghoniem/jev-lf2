@@ -582,6 +582,10 @@ export function doing(f) {
   if (curFrame.get(key) !== f.frame) { prevFrame.set(key, curFrame.get(key)); curFrame.set(key, f.frame); }
   if (BUSY_STATES.has(frame.state)) return frame.state === 14 ? 'knocked_down' : 'staggered';
   if (frame.state === 7) return 'blocking';
+  // State 9 is the catcher's: an enemy held by the neck, then thrown. It
+  // read as neutral, so the model was told the fighter stood free.
+  if (frame.state === 9 && frame.name === 'catching') return 'holding_enemy';
+  if (frame.state === 9 && frame.name === 'throw_lying_man') return 'throwing';
   // Before the hit test: the fire frames (203-206) carry an itr and read as
   // attacking, 67 ticks of our fighter burning in batches 2-4 (2026-10-17).
   if (LOCKED_STATES[frame.state]) return LOCKED_STATES[frame.state];

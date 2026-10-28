@@ -444,6 +444,27 @@ function jumpAttackStance(keys, { reach = 0 } = {}) {
   run.busy = () => phase === 'air';
   return faced(keys, run);
 }
+/**
+ * Throwing a held enemy: Attack with any arrow on the catching frame that has
+ * a `taction` (px.js), which turns the catcher round when the action is
+ * negative (Woody's -232); the throw's first frame has `dircontrol`, so the
+ * arrow held through it sets the way the enemy flies. The way is fixed on the
+ * first frame of the hold seen, before the turn.
+ */
+function throwHeld(keys, forward) {
+  let way = null;
+  let thrown = false;
+  const run = (a) => {
+    const cp = framesFor(a.me.id)?.[a.me.frame]?.cpoint?.find((c) => c.kind === 1);
+    if (!cp) return { hold: [] };
+    if (!thrown) way ??= forward ? a.me.facing : opposite(a.me.facing);
+    if (!way) return { hold: [] };
+    if (cp.taction && !thrown) { thrown = true; return { hold: [keys[way]], tap: [keys.attack] }; }
+    return { hold: thrown ? [keys[way]] : [] };
+  };
+  run.busy = () => thrown;
+  return run;
+}
 /** The old burst's 220 ms from Jump to Attack. */
 const JUMP_TO_ATTACK = 7;
 /**
@@ -765,6 +786,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
   // No arrow held: a direction with Attack throws the held enemy instead.
   if (name === 'punch_held') return stance(() => ({ hold: [], tap: [keys.attack] }));
+  if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'));
   if (name === 'hold_grip') return stance(() => ({ hold: [] }));
   if (name === 'dodge_up' || name === 'dodge_down') {
     const key = name === 'dodge_up' ? keys.up : keys.down;

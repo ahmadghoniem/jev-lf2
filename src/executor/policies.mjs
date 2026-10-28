@@ -3,7 +3,7 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, moveFacts, mpCost } from '../state/options.mjs';
+import { buildOptions, label, moveFacts, mpCost, gripOptions, plainName } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
@@ -11,7 +11,7 @@ import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand, afterHitMove,
   blockStrikeMoves } from './reflex.mjs';
-import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
+import { standoffOf, meleeReach, attackReach, BOT } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 
@@ -37,6 +37,11 @@ function guardWorn(arena) {
  * (see buildOptions); the loop writes both on the judgement row.
  */
 export function offer(arena, profile, explain = null) {
+  // Holding an enemy, the hold's moves are the only ones (`gripOptions`).
+  if (doing(arena.me) === 'holding_enemy') {
+    const grip = gripOptions(framesFor(arena.me.id), { inPath: thrownPath(arena) });
+    if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
+  }
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
   const upper = upperHand(near);
@@ -240,6 +245,19 @@ function situationNotes(options, arena, profile) {
     [arena.me.mp < MP_LOW,
       'Your MP is nearly spent, so spend what is left only on a shot that will land.'],
   ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
+}
+
+/** Ground items within THROWN_PATH_X either way along our line, for the throw texts. */
+const THROWN_PATH_X = 250;
+function thrownPath(arena) {
+  const ahead = arena.me.facing === 'right' ? 1 : -1;
+  const out = {};
+  for (const [key, sign] of [['forward', ahead], ['backward', -ahead]]) {
+    const item = (arena.items ?? []).filter((i) => !i.inFlight && !i.carried && Math.sign(i.dx) === sign
+      && Math.abs(i.dx) <= THROWN_PATH_X && i.zGap <= BOT.AIM_MAX_Z).sort((a, b) => Math.abs(a.dx) - Math.abs(b.dx))[0];
+    if (item) out[key] = `A ${plainName(item.name)} lies ${Math.round(Math.abs(item.dx))} that way, on your line.`;
+  }
+  return out;
 }
 
 /**
