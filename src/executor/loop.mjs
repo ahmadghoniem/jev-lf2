@@ -51,8 +51,12 @@ export const STALE_MS = 900;
  * on a change; the budget paces Drex's 110.
  */
 export const DECIDE_EVERY_MS = 140;
-/** Asks out at once. Two at a 260 ms reply already reach the budget; a third adds nothing. */
-const MAX_IN_FLIGHT = 2;
+/**
+ * Asks out at once. At elephant-1's 257 ms replies, two already go out every
+ * 140 ms, the floor above (257 / 2 = 128), so a third only adds asks with a
+ * lower floor (`--in-flight 3 --decide-ms 90`, 2026-10-28).
+ */
+export const MAX_IN_FLIGHT = 2;
 /** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22. */
 const REPLY_GUESS_MS = 260;
 /**
@@ -245,7 +249,7 @@ const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)
 
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = DECIDE_EVERY_MS, seconds = 120, onTick, keys,
-                               staleMs = STALE_MS, verifyInput = true } = {}) {
+                               staleMs = STALE_MS, inFlightMax = MAX_IN_FLIGHT, verifyInput = true } = {}) {
   const period = 1000 / hz;
   // `hz` is only the fallback pace, for a pool that cannot wait on a frame.
   const sync = typeof pool.next === 'function' && !noSync;
@@ -704,7 +708,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change, or timed to the enemy getting up, is not dropped for another.
-    const dropped = changeNow && inFlight.length >= MAX_IN_FLIGHT && !burst
+    const dropped = changeNow && inFlight.length >= inFlightMax && !burst
       && downFor <= lead && ownFor <= lead && budgetOk
       ? inFlight.find((r) => !r.settled && !r.onChange && !r.onUp) : null;
     if (dropped) {
@@ -712,8 +716,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       inFlight = inFlight.filter((r) => r !== dropped);
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
-    const gapMs = Math.max(decideEveryMs, replyMs / MAX_IN_FLIGHT);
-    const due = inFlight.length < MAX_IN_FLIGHT && !burst
+    const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
+    const due = inFlight.length < inFlightMax && !burst
       && (upNow || changeNow || (!upSoon && Date.now() - lastAsk >= gapMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;

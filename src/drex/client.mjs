@@ -47,8 +47,8 @@ const DEFAULTS = {
  *   and refuses the rest with a 429. Games asking every 350 ms sent 120-149 a
  *   minute: 0 of 444 asks missed with 115 or fewer sent in the previous 60 s,
  *   42 of 179 above that (the 5 Drex games of 2026-10-07). 110 + 6 = 116.
- * - Baseten's decision models take 500 a minute (the account page,
- *   2026-10-22). 450 + 10 = 460.
+ * - Baseten's decision models take 600 a minute (the account page,
+ *   2026-10-28; 500 on 2026-10-22). 540 + 10 = 550.
  * - Colab is OneJev's own `qev serve` on one GPU, reached through an SSH port
  *   forward to localhost, so it has no key and no account limit; it answers
  *   one request at a time and the rest wait in turn.
@@ -57,7 +57,7 @@ const PROVIDERS = {
   drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY',
     budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
   baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
-    keyVar: 'BASETEN_API_KEY', budget: { perMinute: 450, burst: 10, file: 'baseten-budget.json' } },
+    keyVar: 'BASETEN_API_KEY', budget: { perMinute: 540, burst: 10, file: 'baseten-budget.json' } },
   colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
     budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
 };

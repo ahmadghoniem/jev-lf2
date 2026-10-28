@@ -16,7 +16,7 @@
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
-import { runLoop, DECIDE_EVERY_MS, STALE_MS } from '../src/executor/loop.mjs';
+import { runLoop, DECIDE_EVERY_MS, STALE_MS, MAX_IN_FLIGHT } from '../src/executor/loop.mjs';
 import { drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
@@ -37,6 +37,7 @@ const seconds = Number(arg('seconds', 60));
 const hz = Number(arg('hz', 30));
 const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
 const staleMs = Number(arg('stale-ms', STALE_MS));
+const inFlightMax = Number(arg('in-flight', MAX_IN_FLIGHT));
 // The code a run was played with, so runs are grouped by commit rather than
 // by flags; a checkout with local changes is marked "+dirty".
 const gitCommit = () => {
@@ -95,7 +96,7 @@ const warming = client?.warm().then((ms) => console.log(`drex warm in ${ms} ms`)
 const level = (await menuState(cdp).catch(() => null))?.difficulty;
 const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) ?? 'unknown';
 const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: kind, character: name,
-                              archetype: profile.archetype, difficulty, hz, decideEveryMs, seconds,
+                              archetype: profile.archetype, difficulty, hz, decideEveryMs, inFlightMax, seconds,
                               commit: gitCommit(), keys } });
 
 // Started before the match and the input check: ffmpeg takes about 0.5 s to
@@ -135,7 +136,7 @@ console.log('ctrl-c releases the keys and closes the run\n');
 
 let lastShown = '';
 const counts = await runLoop({
-  cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, keys,
+  cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, inFlightMax, keys,
   noSync: has('no-sync'), verifyInput: !has('no-verify'),
   onTick: ({ arena, action, source }) => {
     const line = `${source.padEnd(9)} ${action.padEnd(24)} hp ${String(arena.me.hp).padStart(4)}  mp ${String(arena.me.mp).padStart(4)}  nearest ${Math.round(arena.nearest)}`;
