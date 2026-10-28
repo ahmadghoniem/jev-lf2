@@ -12,7 +12,6 @@
  */
 
 import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
-import { mpRegenPerSecond } from './fields.mjs';
 import { REACH_SLACK } from '../lf2data/frames.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
@@ -120,7 +119,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null,
-                               answerTicks = ANSWER_TICKS, canDo = () => true, explain = null }) {
+                               answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
+                               sameFacing = null }) {
   const options = {};
   const withheld = explain ? (explain.withheld ??= []) : null;
   const skip = (option, rule, because) => withheld?.push({ option, rule, because });
@@ -129,7 +129,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   const affordable = (m) => m.mp <= mp || m.allowedWhenShort;
   const basic = profile.basicAttack;
-  const cost = (m) => mpCost(m, { mp, hp, profile });
+  const cost = mpCost;
 
   // Where a fighter that can fire wants to stand, and so where "close the
   // distance" stops meaning "walk into it". A fighter with nothing to fire has
@@ -429,7 +429,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
-      UTILITY_TEXT[move.effect]?.(move) ?? UTILITY_TEXT.unknown(move),
+      UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing }) ?? UTILITY_TEXT.unknown(move),
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
       cost(move),
     ].filter(Boolean).join(' ');
@@ -876,46 +876,43 @@ const effects = (move) => [
 ].filter(Boolean).join(' ');
 
 /**
- * What a move costs, worked out against the MP in hand, so Jev never has to do
- * the arithmetic or compare tiers: the exact price, how many times it can be
- * paid now, what is left after one, whether that still buys a special, and how
- * long the bar takes to pay for it again. The same sentence for every fighter,
- * because the costs are read from the data and the refill rate from px.js.
+ * What a move costs, and nothing worked out from it: the MP in hand is in the
+ * state, and the model does the rest (the user, 2026-10-29). Worked out against
+ * the MP in hand ("Costs 50 of your 230 MP (you can afford it 4 times),
+ * leaving 180: enough to use it again"), Woody teleported up to 5 times in a
+ * row (2026-10-28T19-35-56).
  */
-export function mpCost(move, { mp, hp, profile }) {
+export function mpCost(move) {
   if (!move.mp) return move.hpCost ? `Costs no MP but ${move.hpCost} HP.` : 'Costs no MP.';
   const hpPart = move.hpCost ? ` and ${move.hpCost} HP` : '';
-  const times = Math.floor(mp / move.mp);
-  const left = mp - move.mp;
-  const specials = profile.moves.filter((m) => m.mp > 20 && !m.allowedWhenShort);
-  const cheapest = specials.length ? Math.min(...specials.map((m) => m.mp)) : Infinity;
-  if (move.allowedWhenShort && move.mp <= 20) {
-    // Said only when this one use takes MP from enough for a special to not
-    // enough: Henry's 12-MP arrow was picked in 30% of asks after 2026-10-02
-    // and his MP sat under blastpush's 150 in 64-84% of them (the user
-    // agreed, cautiously, 2026-10-04).
-    const crosses = mp >= cheapest && left < cheapest;
-    return `Costs only ${move.mp} MP${hpPart}, and still works when MP runs out.${crosses
-      ? ` This one takes you from ${mp} MP to ${left}, under the ${cheapest} your cheapest special needs.` : ''}`;
-  }
-  const priciest = specials.length ? Math.max(...specials.map((m) => m.mp)) : 0;
-  const wait = (need) => Math.ceil((need * 30) / mpRegenPerSecond(hp ?? 500));
-  const again = left >= move.mp ? 'enough to use it again'
-    : left >= cheapest ? `enough for a cheaper special but not this one again for about ${wait(move.mp - left)} ticks`
-    : `too little for any special for about ${wait(Math.min(cheapest, move.mp) - Math.max(0, left))} ticks`;
-  return [
-    `Costs ${move.mp} of your ${mp} MP${hpPart}`,
-    times > 1 ? `(you can afford it ${times} times)` : '',
-    `, leaving ${Math.max(0, left)}: ${again}.`,
-    specials.length > 1 && move.mp === priciest ? 'It is your most expensive move.' : '',
-  ].filter(Boolean).join(' ').replace(' ,', ',');
+  return `Costs ${move.mp} MP${hpPart}${move.allowedWhenShort ? ', and still works when MP runs out' : ''}.`;
 }
+
+/** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */
+const TELEPORT_GAP = 120;
+
+/** The specials a move's last frame goes straight into, as their option names (`endsInto` in profile.mjs). */
+const endsIntoText = (move, profile) => {
+  const next = (move.endsInto ?? []).map((input) => profile?.moves.find((m) => m.category === 'special' && m.input === input))
+    .filter(Boolean).map((m) => `special_${label(m)}`);
+  return next.length ? `, except ${next.join(' or ')}, which start straight out of it` : '';
+};
 
 /** What a special that deals no measured damage does, from `effectOf` in profile.mjs. */
 const UTILITY_TEXT = {
   heal_self: () => 'Heal yourself: you stand still while it plays and get health back.',
   heal_ally: () => 'Heal an ally: it sends healing to a fighter on your side.',
-  teleport_to_enemy: () => 'Vanish and reappear right next to the enemy.',
+  // Where it lands is set when the fighter moves (px.js Y3W6): facing the way
+  // it faced, so on the enemy's side behind its back if the enemy faces the
+  // same way. 63 of 63 landings matched from 2026-10-20 to 10-28.
+  teleport_to_enemy: (move, { profile, sameFacing } = {}) => {
+    const gone = move.goneTicks ?? move.startupTicks;
+    const side = sameFacing == null ? ''
+      : sameFacing ? ' The enemy faces the way you face now, so unless it turns you land behind its back.'
+      : ' The enemy faces you now, so unless it turns you land in front of it.';
+    return `Vanish for ${gone} ticks, then reappear ${TELEPORT_GAP} from the nearest enemy on its line, facing it.${side}`
+      + ` After reappearing you cannot act for ${move.hitTicks - gone} ticks${endsIntoText(move, profile)}.`;
+  },
   teleport_to_ally: () => 'Vanish and reappear next to an ally.',
   // `becomes` in profile.mjs. The harness keeps the first fighter's move list
   // after a transform, so what follows one is not described.

@@ -419,6 +419,12 @@ export function buildProfile(name, frames, objects, id = null) {
         ...(HP_BELOW[id]?.[target] ? { hpBelow: HP_BELOW[id][target] } : {}),
         ...(effect === 'transform' ? { becomes: becomesOf(chain) } : {}),
         ...(effect === 'invisible' ? { hiddenTicks: chain.at(-1).next - 1000 } : {}),
+        // px.js moves the fighter on the frame of state 400/401 (Y3W6); it is
+        // gone from the first frame through that one, the rest is reappearing.
+        ...(effect?.startsWith('teleport') ? { goneTicks: goneTicksOf(chain) } : {}),
+        // Combos the move's last frame accepts: Woody's teleport ends on a
+        // frame that goes straight into his super punch (Ua) or fly crash (Fj).
+        ...(effect ? { endsInto: Object.keys(chain.at(-1).transitions ?? {}) } : {}),
         ...(m.lift ? { lift: m.lift } : {}),
         mp: m.mp,
         hpCost: m.hpCost,
@@ -792,6 +798,12 @@ function laidHit(frames, action, self) {
     id = f.next;
   }
   return best;
+}
+
+/** Ticks a teleport is gone: its frames through the one that moves it (state 400 or 401). */
+function goneTicksOf(chain) {
+  const at = chain.findIndex((f) => f.state === 400 || f.state === 401);
+  return chain.slice(0, at + 1).reduce((s, f) => s + (typeof f.wait === 'number' ? f.wait : 0) + 1, 0);
 }
 
 /**
