@@ -12,7 +12,7 @@
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
-import { plainName } from './options.mjs';
+import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 
@@ -481,7 +481,9 @@ function otherState(frames, n, from) {
   const name = frames[n]?.name;
   if (!name) return 'casting';
   if (name === 'crouch' || name === 'crouch2') return 'landing';
-  if (name === 'stop_running') return 'skidding';
+  // The dash attack's frames past its hit (90-92) read as casting, a run-in window.
+  if (name === 'dash_attack') return 'recovering';
+  if (name === 'stop_running' || name === 'heavy_stop_run') return 'skidding';
   if (name.startsWith('picking')) return 'picking_up';
   if (name.endsWith('_thw')) return 'throwing';
   return 'casting';
@@ -587,6 +589,20 @@ export const inSight = (t, profile) => !!t && (t.onScreen !== false
   || (profile?.basicAttack?.kind === 'ranged'
     && (profile.basicAttack.range == null || t.gap <= profile.basicAttack.range)));
 
+/**
+ * The busy states by their own names. Falling (12) and the dance of pain (16)
+ * read as staggered, so a fighter knocked into the air was told it was
+ * staggered while the question said it was falling (141 landing asks,
+ * 2026-10-30).
+ */
+const BUSY_WORD = { 11: 'staggered', 12: 'falling', 14: 'knocked_down', 16: 'dizzy' };
+/**
+ * Moves that run in states of their own and read as standing: John's and the
+ * Sorcerer's heal (1700), Rudolf's and Louis's transforms (500, 501, 9995, 9996).
+ * scratch/doing-audit.mjs.
+ */
+const CAST_STATES = new Set([500, 501, 1700, 9995, 9996]);
+
 // Each fighter's current frame and the one before it, by slot: see otherState.
 const curFrame = new Map(), prevFrame = new Map();
 
@@ -597,7 +613,7 @@ export function doing(f) {
   if (!frame) return 'unknown';
   const key = f.slot ?? f.id;
   if (curFrame.get(key) !== f.frame) { prevFrame.set(key, curFrame.get(key)); curFrame.set(key, f.frame); }
-  if (BUSY_STATES.has(frame.state)) return frame.state === 14 ? 'knocked_down' : 'staggered';
+  if (BUSY_STATES.has(frame.state)) return BUSY_WORD[frame.state];
   if (frame.state === 7) return 'blocking';
   // State 9 is the catcher's: an enemy held by the neck, then thrown. It
   // read as neutral, so the model was told the fighter stood free.
@@ -612,7 +628,10 @@ export function doing(f) {
   // A roll (state 6) has no hurtbox and takes no keys until it ends. It read
   // as neutral, so the log and the reviews counted its ticks as ones the
   // fighter could act on (the user, 2026-10-18).
-  if (frame.state === 6) return 'rolling';
+  // The flip upright from a fall runs on rowing frames of its own (100-101,
+  // 108-109), in the air: told as a roll, it put the fighter on the floor.
+  if (frame.state === 6) return rowingOf(frames).includes(f.frame) ? 'flipping' : 'rolling';
+  if (CAST_STATES.has(frame.state)) return 'casting';
   const hit = ticksToHit(frames, f.frame, f.waiting);
   if (hit === 0) return 'attacking';
   if (hit !== null) return 'winding_up_attack';
@@ -628,12 +647,19 @@ export function doing(f) {
   // the next ball. Read as recovering, Jev was told Dennis was helpless 260
   // away, ran in, and was hit by the next ball (note 2026-10-05T20-33-47,
   // tick 1279).
-  if (frame.state === 3) return chainsOn(frames, f.frame) ?? 'recovering';
+  // Deep's dash sword (301) is an attack state of its own.
+  if (frame.state === 3 || frame.state === 301) return chainsOn(frames, f.frame) ?? 'recovering';
+  // A catch move's frames between its hits (Louis's whirlwind throw, Rudolf's
+  // transform from a catch) read as standing.
+  if (frame.state === 9) return 'holding_enemy';
   // States 400 and 401 are the teleport's move to the enemy (px.js Y3W6), one
   // frame inside Woody's state-15 vanish. Read as neutral, 97 specials were
   // pressed into it and dropped (scratch/combo-frames.mjs).
   if (frame.state === 15 || frame.state === 400 || frame.state === 401) return otherState(frames, f.frame, prevFrame.get(key));
   if (frame.state === 2) return 'running';
+  // A dash (run, then Jump) is a long low jump that read as standing: Rudolf
+  // dashed 62 times in the last 60 runs.
+  if (frame.state === 5) return 'dashing';
   if (frame.state === 1) return 'walking';
   if (frame.state === 4) return 'in_the_air';
   return 'neutral';

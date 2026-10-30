@@ -266,31 +266,43 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 // frames up to 182 or 188) the fall's two options are the only ones, flip_up
 // taps Jump there and nothing once the fall is past it, and neither is
 // planned after the window or with no HP left. The move on landing is its own
-// question beside the fall's, and its keys: Defend for the roll, the arrow
-// away from or toward the enemy with Jump for a dash, nothing to stand. The
-// roll reads toward the enemy facing it and away with it behind.
+// question beside the fall's, with each move only when the state gives it a
+// reason: the roll with a star flying at us on our line (toward the enemy
+// facing it, away with it behind), the dash away from a Davis punch that
+// reaches us now (40 away, not 100), the dash toward a vulnerable enemy; with
+// none of them, stand alone and no question. Its keys: Defend for the roll,
+// the arrow away from or toward the enemy with Jump for a dash, nothing to stand.
 {
   const { offer, drexPolicy } = await import('../src/executor/policies.mjs');
   const { landingStep } = await import('../src/executor/actions.mjs');
   const woody = profileFor('woody');
-  const at = (frame, hp = 300, dx = 80) => ({ ...arena(dx), me: { ...me, id: 10, name: 'Woody', frame, hp } });
+  const star = { name: 'rudolf_weapon', aligned: true };
+  const at = (frame, hp = 300, dx = 80, foe = {}, flying = []) => {
+    const a = arena(dx);
+    return { ...a, flying, threats: [{ ...a.threats[0], ...foe }], me: { ...me, id: 10, name: 'Woody', frame, hp } };
+  };
   const opts = (a) => { const o = offer(a, woody); return o?.options ?? o ?? {}; };
   const names = (frame) => Object.keys(opts(at(frame))).join(' ') || '-';
   const seat = drexPolicy({ model: 'test', readyInMs: () => 0 }, woody);
-  const landingQ = (frame, dx = 80) => seat.questions(opts(at(frame, 300, dx)), at(frame, 300, dx)).on_landing;
+  const landingQ = (a) => seat.questions(opts(a), a).on_landing;
+  const asked = (a) => Object.keys(landingQ(a)?.criteria ?? {}).join(' ') || '-';
+  const punch = (dx) => ({ id: 11, name: 'Davis', frame: 60, waiting: 0, facing: dx > 0 ? 'left' : 'right', doing: 'winding_up_attack' });
   const plan = planAction('flip_up', { arena: at(180), profile: woody, keys });
   const taps = [180, 182, 188, 183, 100].map((f) => (plan.step(at(f), { down: [] }).tap ?? []).join('+') || '-');
   const late = planAction('flip_up', { arena: at(183), profile: woody, keys });
   const dead = planAction('stay_down', { arena: at(181, 0), profile: woody, keys });
   const show = (s) => [...s.hold, ...(s.tap ?? []).map((k) => `tap ${k}`)].join('+') || '-';
   const lk = ['roll', 'dash_away', 'dash_toward', 'stand'].map((c) => show(landingStep(c, at(215), keys)));
-  const way = (dx) => (/toward the enemy/.test(landingQ(181, dx).criteria.roll) ? 'toward' : /away from the enemy/.test(landingQ(181, dx).criteria.roll) ? 'away' : '?');
+  const rollText = (dx) => landingQ(at(181, 300, dx, {}, [star]))?.criteria.roll ?? '';
+  const way = (dx) => (/toward the enemy/.test(rollText(dx)) ? 'toward' : /away from the enemy/.test(rollText(dx)) ? 'away' : '?');
   console.log(`13) options at 181: ${names(181)}; at 186: ${names(186)}; at 183 first: ${names(183).split(' ')[0]}; flip_up taps at 180, 182, 188, 183, 100: ${taps.join(' ')};`
-    + ` planned after the window: ${late !== null}, with no HP: ${dead !== null}; landing question at 181: ${Object.keys(landingQ(181)?.criteria ?? {}).join(' ')}, at 183: ${!!landingQ(183)};`
+    + ` planned after the window: ${late !== null}, with no HP: ${dead !== null};`
+    + ` landing question with nothing: ${asked(at(181))}, star: ${asked(at(181, 300, 80, {}, [star]))}, star off our line: ${asked(at(181, 300, 80, {}, [{ ...star, aligned: false }]))},`
+    + ` punch at 40: ${asked(at(181, 300, 40, punch(40)))}, at 100: ${asked(at(181, 300, 100, punch(100)))}, vulnerable: ${asked(at(181, 300, 80, { vulnerable: true }))}, at 183: ${!!landingQ(at(183, 300, 80, {}, [star]))};`
     + ` landing keys roll, dash away, dash toward, stand: ${lk.join(' ')}; roll facing it / behind: ${way(80)} ${way(-80)}`
-    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; dash_away dash_toward roll stand, false;'
+    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; -, roll stand, -, dash_away stand, -, dash_toward stand, false;'
     + ' tap Period KeyJ+tap Space KeyL+tap Space -; toward away)');
-  console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${JSON.stringify(landingQ(181))}`);
+  console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}\n    ${JSON.stringify(landingQ(at(181, 300, 40, { ...punch(40), vulnerable: true }, [star]))?.criteria)}`);
 }
 
 // --- 14. a star flying through us at 19 a read, 4 off our line: passed from

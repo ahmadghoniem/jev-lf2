@@ -14,7 +14,7 @@
 
 import { readArena, doing, unhittable, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
-import { profileFor, framesFor } from '../lf2data/tables.mjs';
+import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
@@ -184,7 +184,7 @@ const MOVES_IN = GROUPS.find((g) => g.name === 'move_toward').match;
 /** Answers that wait for an attack walking in; a roll, a block or a retreat does not. */
 const waitsForAttack = (a) => isAttack(a) || MOVES_IN(a);
 /** What an attack can still be walking in from. */
-const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding', 'rolling']);
+const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding', 'rolling', 'flipping']);
 /**
  * Melee in melee range: with an enemy that can be hit inside the plain
  * attack's reach and on our line, a wait or move-in answer, or none, punches
@@ -203,7 +203,7 @@ const MELEE_FREE = new Set(['neutral', 'walking', 'running']);
  * 32% of 7455 answers at 350 ms landed while Dennis was knocked down (16%),
  * staggered (13%) or in a broken guard (3%), about a fight that had moved on.
  */
-const DOWN = new Set(['knocked_down', 'staggered', 'broken_guard']);
+const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
 /**
  * The same for the fighter's own move: a swing and its recovery, a shot, a
  * landing, a skid. Across 463 runs 36% of the answers that took the keys
@@ -706,7 +706,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastDoing = myDoing;
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
-    // A fall reads as staggered with no fixed end, so it would wait out the
+    // A fall has no fixed end, so it would wait out the
     // whole fall; while the flip can still be pressed it asks (`fallOptions`).
     const falling = canFlip(framesFor(arena.me.id), arena.me);
     if (falling && !wasFalling) fallSince = Date.now();

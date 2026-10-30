@@ -46,3 +46,5 @@ export const profileFor = (name) => profiles[name?.toLowerCase()] ?? null;
 
 /** Frame states that mean the fighter cannot act on input right now. */
 export const BUSY_STATES = new Set([11, 12, 14, 16]); // injured, falling, lying, dizzy
+/** What `doing` calls a fighter reeling from a hit (states 11, 12, 16). */
+export const REELING = new Set(['staggered', 'falling', 'dizzy']);

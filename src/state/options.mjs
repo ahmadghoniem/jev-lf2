@@ -12,9 +12,10 @@
  */
 
 import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, ticksToEnd } from '../lf2data/frames.mjs';
+import { REACH_SLACK, ticksToEnd, nextHit } from '../lf2data/frames.mjs';
+import { ballNow } from './enemykit.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
-import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -50,13 +51,13 @@ const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack
  */
 
 /** Our own states in which no evasion can start. */
-const CANNOT_EVADE = new Set(['staggered', 'blocking', 'broken_guard', 'knocked_down']);
+const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_down']);
 /**
  * What the enemy is doing when a run in at it pays: reeling from a hit or
  * locked (arena.mjs HELPLESS) apart from a weapon throw, which the runs
  * score as a trade (above, at `runWindow`).
  */
-const RUN_IN_WINDOW = new Set(['staggered', 'broken_guard', 'caught', 'frozen', 'drinking', 'burning', 'casting']);
+const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'burning', 'casting']);
 /**
  * Where jump_back is offered: the window scratch/melee-hits-taken.mjs counts
  * close swings in, where 68% of the HP Henry lost over 62 games went.
@@ -166,12 +167,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const lateBy = (move) => (move ? meleeArrival(move, nearest, depth, profile, xComing) : null);
   const arrival = (move) => { const at = lateBy(move); return at == null ? null : at - ANSWER_TICKS + answerTicks; };
   const inTime = (move) => { const at = arrival(move); return at == null || at <= windowLeft; };
-  // Only while the enemy's state has a known end. `staggered` covers a hit
+  // Only while the enemy's state has a known end. Reeling covers a hit
   // (state 11), the dance of pain (16) and falling (12); a fall has no end in
   // the frame data and ends lying down, out of reach: Drex picked 63 rushes
   // at falling enemies and none landed (scratch/rush-idle.mjs). Caught,
   // frozen, drinking and burning stay, though their frames give no end either.
-  const knownEnd = enemyDoing !== 'staggered' || Number.isFinite(windowLeft);
+  const knownEnd = !REELING.has(enemyDoing) || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
   const walkIn = basic ? { ...basic, name: 'rush', reach: plainReach ?? meleeReach(profile) } : null;
   const runMove = profile.moves.find((m) => m.name === 'run_attack');
@@ -1063,7 +1064,7 @@ export const FLIP_LANDING = 215;
 /** The roll's first frame (px.js), followed through its rowing frames. */
 const ROLL_FRAME = 102;
 /** The flip's rowing frames, 100 or 108 and the frame after each. */
-const rowingOf = (frames) => ROWING.flatMap((n) => [n, frames?.[n]?.next])
+export const rowingOf = (frames) => ROWING.flatMap((n) => [n, frames?.[n]?.next])
   .filter((n) => frames?.[n]?.name === 'rowing');
 
 /** Whether this fighter can still flip upright on this frame. */
@@ -1123,20 +1124,39 @@ export function fallOptions(frames, me) {
  * (scratch/flip-test.mjs --behind, 8 of 8). Whether it ends past the enemy
  * is left out: it turns on the gap at the landing, and from a gap of 80 Davis
  * rolled past Rudolf 5 times in 8.
+ *
+ * Each move is offered only when the state at the ask gives it a reason, and
+ * its text says the reason. Offered every fall, with the move alone, stand
+ * won all 141 asks of 10 CRAZY games (2026-10-30, no other above 0.31). The
+ * roll with something flying at us on our line, for a fighter whose roll
+ * frames have no body (Julian's and Knight's do); the dash away from an
+ * enemy attack that reaches us now and not past the dash; the dash toward
+ * an enemy that is vulnerable. Stand is always there, so with nothing else
+ * there is no question.
  */
-export function landingOptions(frames, near = null) {
+export function landingOptions(frames, arena) {
   const options = {};
-  if (near) {
-    options.dash_away = 'Dash away from the enemy.';
-    options.dash_toward = 'Dash toward the enemy.';
-  }
+  const near = arena?.threats?.[0] ?? null;
   const roll = rollOf(frames);
-  if (roll.ok) {
+  const shot = arena?.flying?.find((i) => i.aligned);
+  if (roll.ok && roll.unhit === roll.all && shot) {
     const way = !near ? 'the way you face' : near.infront ? 'toward the enemy, the way you face' : 'away from the enemy, the way you face';
-    // Said only when no roll frame has a body: Julian's and Knight's do.
-    const safe = roll.unhit === roll.all ? ' Nothing can hit you while you roll.' : '';
-    options.roll = `Roll ${way}.${safe}`;
+    const what = ((shot.energy && ballNow(shot)) || plainName(shot.name)).replace(/^an? /, 'the ').replace(/^(?!the |[A-Za-z]+'s )/, 'the ');
+    options.roll = `Roll ${way}. Nothing can hit you while you roll, ${what} flying at you included.`;
   }
+  if (near && ['attacking', 'winding_up_attack'].includes(near.doing)) {
+    const hit = nextHit(framesFor(near.id), near.frame, near.waiting ?? 0);
+    const header = headerFor(arena.me?.name);
+    if (hit && header) {
+      // Facing us, the move's forward push counts, as in `incoming`.
+      const facesUs = (near.facing === 'right') === (near.dx < 0);
+      const reach = (facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach) + REACH_SLACK;
+      // In the air for 2 x dash_height / gravity ticks at dash_distance a tick.
+      const dash = (header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY;
+      if (near.gap <= reach && near.gap + dash > reach) options.dash_away = 'Dash away from the enemy, out of reach of the attack it is making.';
+    }
+  }
+  if (near?.vulnerable) options.dash_toward = 'Dash toward the enemy while it is vulnerable.';
   options.stand = 'Stand and act at once.';
   return options;
 }

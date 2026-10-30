@@ -51,7 +51,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | downJump | run_out | the foe is down close by; jump_back is offered instead |
 | noThreat | defend | nothing is coming within 12 ticks |
 | weaponInbound | jump_back | a weapon in the air hits a jumping body too |
-| cannotEvade | jump_back | we are staggered, blocking, broken guard or knocked down |
+| cannotEvade | jump_back | we are reeling (staggered, falling, dizzy), blocking, broken guard or knocked down |
 | depth | jump_back | depth gap past 20 |
 | fightBack | roll_away, jump_back | an attack is on the menu and the foe is outside its own reach |
 | drinking | wait, defend, roll_away, jump_back | the foe is drinking and nothing is coming |

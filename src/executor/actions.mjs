@@ -17,7 +17,7 @@
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
-import { framesFor, profileFor } from '../lf2data/tables.mjs';
+import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
@@ -548,7 +548,7 @@ function repeats(me) {
 /** The standing attack's first frame, the same in every fighter's data. */
 const ATTACK_FRAME = 60;
 /** States a hit leaves a fighter in, where key presses do nothing. */
-const HURT = new Set(['staggered', 'broken_guard', 'knocked_down', 'in_the_air']);
+const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
 /** What an attack sequence can start from. */
 const CAN_START = new Set(['neutral', 'walking']);
 /**

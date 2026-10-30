@@ -319,10 +319,11 @@ function questionSet(options, arena, profile) {
   }
   // The move on landing from a flip, asked with the fall (`landingOptions`):
   // there is no time to ask once in the air.
-  if ('flip_up' in options) {
+  const landing = 'flip_up' in options ? landingOptions(framesFor(arena.me.id), arena) : {};
+  if (Object.keys(landing).length > 1) {
     questions.on_landing = { type: 'choice',
       instructions: 'If you flip upright, what do you do the moment you land?',
-      criteria: landingOptions(framesFor(arena.me.id), arena.threats[0]) };
+      criteria: landing };
   }
   // The leap at an enemy's jump is the bot's alone (`jumpLeap` in reflex.mjs).
   const near = arena.threats[0];
