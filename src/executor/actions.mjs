@@ -18,7 +18,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
+import { label, LONG_LEAP_TICKS, canFlip, flipping, landingKeys, FLIP_ACTIONS } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
@@ -784,13 +784,24 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
     }) : null;
   }
-  // A fall (`fallOptions`), only while the flip can still be pressed: an answer
-  // that lands after it plans nothing. The game wants Jump down and pressed
-  // within 5 frames on the flip frame, so it is tapped afresh through the fall.
-  if (name === 'flip_up' || name === 'stay_down') {
-    const open = (a) => canFlip(framesFor(a.me.id), a.me);
-    if (!arena || !open(arena)) return null;
-    return stance((a) => ({ hold: [], tap: name === 'flip_up' && open(a) ? [keys.jump] : [] }));
+  // A fall (`fallOptions`), only while the flip can still be pressed, or for a
+  // flip, until it lands: an answer that lands after that plans nothing. The
+  // game wants Jump down and pressed within 5 frames on the flip frame, so it
+  // is tapped afresh through the fall; the landing move's keys likewise from
+  // the last rowing frames through the crouch (`landingKeys`).
+  if (name === 'stay_down' || FLIP_ACTIONS.has(name)) {
+    const frames = arena && framesFor(arena.me.id);
+    if (!arena || !(canFlip(frames, arena.me) || (name !== 'stay_down' && (flipping(frames, arena.me) || landingKeys(frames, arena.me))))) return null;
+    return stance((a) => {
+      const fr = framesFor(a.me.id);
+      if (canFlip(fr, a.me)) return { hold: [], tap: name === 'stay_down' ? [] : [keys.jump] };
+      if (!landingKeys(fr, a.me)) return { hold: [] };
+      if (name === 'flip_roll') return { hold: [], tap: [keys.defend] };
+      const t = enemy(a);
+      if (!t || name === 'flip_stand' || name === 'stay_down') return { hold: [] };
+      const to = dirTo(a.me, t);
+      return { hold: [keys[name === 'flip_dash_toward' ? to : to === 'right' ? 'left' : 'right']], tap: [keys.jump] };
+    });
   }
   // No arrow held: a direction with Attack throws the held enemy instead.
   if (name === 'punch_held') return stance(() => ({ hold: [], tap: [keys.attack] }));

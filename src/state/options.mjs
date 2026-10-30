@@ -1054,10 +1054,43 @@ export function gripOptions(frames, { inPath = {} } = {}) {
  */
 const FLIP_WINDOW = new Set([180, 181, 182, 186, 187, 188]);
 const ROWING = [100, 108];
+/**
+ * The crouch a flip lands in. px.js reads it for about 3 frames: Defend down
+ * and pressed within 5 frames rolls (frame 102), Jump down and pressed within
+ * 5 frames with an arrow held dashes that way (213/214).
+ */
+export const FLIP_LANDING = 215;
+/** The roll's first frame (px.js), followed through its rowing frames. */
+const ROLL_FRAME = 102;
+/** The flip's rowing frames, 100 or 108 and the frame after each. */
+const rowingOf = (frames) => ROWING.flatMap((n) => [n, frames?.[n]?.next])
+  .filter((n) => frames?.[n]?.name === 'rowing');
 
 /** Whether this fighter can still flip upright on this frame. */
 export const canFlip = (frames, me) => FLIP_WINDOW.has(me?.frame) && (me.hp ?? 1) > 0
   && ROWING.every((n) => frames?.[n]?.name === 'rowing');
+/** Whether this fighter has flipped upright and is still in the air. */
+export const flipping = (frames, me) => (me?.hp ?? 1) > 0 && rowingOf(frames).includes(me?.frame);
+/**
+ * Whether the landing move's keys go in on this frame: the flip's last rowing
+ * frames, so the press is fresh on the crouch, and the crouch. The scripted
+ * test pressed them there and rolled 16 of 16 and dashed 15 of 16
+ * (scratch/flip-test.mjs, 2026-10-30).
+ */
+export const landingKeys = (frames, me) => (me?.hp ?? 1) > 0
+  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame));
+/** The fall's and the flip's answers. */
+export const FLIP_ACTIONS = new Set(['flip_dash_away', 'flip_dash_toward', 'flip_roll', 'flip_stand']);
+
+/** The roll's frames from the landing crouch, and how much of it has no body. */
+function rollOf(frames) {
+  const chain = [];
+  for (let n = ROLL_FRAME; frames?.[n]?.name === 'rowing' && !chain.includes(n); n = frames[n].next) chain.push(n);
+  const ticks = (n) => (frames[n].wait ?? 0) + 1;
+  const all = chain.reduce((s, n) => s + ticks(n), 0);
+  const unhit = chain.filter((n) => !frames[n].bdy?.length).reduce((s, n) => s + ticks(n), 0);
+  return { ok: chain.length > 0, all, unhit };
+}
 
 /**
  * Knocked into the air, before the flip frame has passed: flip upright or
@@ -1068,16 +1101,44 @@ export const canFlip = (frames, me) => FLIP_WINDOW.has(me?.frame) && (me.hp ?? 1
  * 2026-10-30. A fall reaches the flip frame about 12 ticks after it starts
  * (median of 46 falls, scratch/fall-window.mjs), so the loop asks the tick
  * the fall starts.
+ *
+ * The flip comes with the move on landing (the user, 2026-10-30: the model
+ * decides, the harness only times the press), since the crouch takes it for
+ * about 3 frames and an answer takes 11-16 ticks. Asked again once the flip
+ * has started, without lying down. With no answer by the landing, nothing is
+ * pressed. The roll goes the way the fighter faces: toward the enemy after a
+ * hit from the front, away from it after one from behind (scratch/flip-test.mjs
+ * --behind, 8 of 8).
  */
-export function fallOptions(frames, me) {
-  if (!canFlip(frames, me)) return {};
+export function fallOptions(frames, me, near = null) {
+  const falling = canFlip(frames, me);
+  if (!falling && !flipping(frames, me)) return {};
   const unhit = (n) => frames[n] && !frames[n].bdy?.length;
-  const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
-  const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
-  return {
-    flip_up: `Press Jump to flip upright in the air${ROWING.every(unhit) ? ', where nothing can hit you,' : ''} and land on your feet, able to act at once but standing where the enemy can hit you again.`,
-    stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`,
-  };
+  const air = ROWING.every(unhit) ? ', where nothing can hit you,' : '';
+  const lead = falling ? `Flip upright in the air${air} then, the moment you land, ` : 'The moment you land, ';
+  const options = {};
+  if (near) {
+    options.flip_dash_away = `${lead}dash away from the enemy.`;
+    options.flip_dash_toward = `${lead}dash toward the enemy.`;
+  }
+  const roll = rollOf(frames);
+  if (roll.ok) {
+    const way = !near ? 'the way you face' : near.infront ? 'toward the enemy, the way you face' : 'away from the enemy, the way you face';
+    // Whether it ends past the enemy is left out: it turns on the gap at the
+    // landing, and from a gap of 80 Davis rolled past Rudolf 5 times in 8
+    // (scratch/flip-test.mjs, 2026-10-30).
+    // Said only when no roll frame has a body: Julian's and Knight's do.
+    const safe = roll.unhit === roll.all ? ' Nothing can hit you while you roll.' : '';
+    options.flip_roll = `${lead}roll ${way}.${safe}`;
+  }
+  options.flip_stand = falling ? `Flip upright in the air${air} and land, able to act at once.`
+    : 'Land and act at once.';
+  if (falling) {
+    const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
+    const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
+    options.stay_down = `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`;
+  }
+  return options;
 }
 
 /** `weapon5` means nothing to a reader; the registry name does (the comments in the game's data.txt). */

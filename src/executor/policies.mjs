@@ -42,8 +42,8 @@ export function offer(arena, profile, explain = null) {
     const grip = gripOptions(framesFor(arena.me.id), { inPath: thrownPath(arena) });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
-  // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
-  const fall = fallOptions(framesFor(arena.me.id), arena.me);
+  // Knocked into the air with the flip still to press, or flipping, the fall's ways are the only ones.
+  const fall = fallOptions(framesFor(arena.me.id), arena.me, arena.threats[0]);
   if (Object.keys(fall).length) return executableOptions(fall, { arena, profile });
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
@@ -210,8 +210,10 @@ function dryOf(t, profile) {
  */
 function situationNotes(options, arena, profile) {
   // Falling, the notes about the fight on foot do not apply (`fallOptions`).
-  if ('flip_up' in options) {
-    return ' You were knocked into the air and are falling. The flip has to be pressed within the next few ticks.'
+  if ('flip_stand' in options) {
+    return ('stay_down' in options
+      ? ' You were knocked into the air and are falling. The flip has to be pressed within the next few ticks.'
+      : ' You have flipped upright and are about to land. The move on landing has to be chosen now.')
       + (inboundWeapon(arena) ? ' A weapon thrown at you is still in the air and closing.' : '');
   }
   const near = arena.threats[0];
