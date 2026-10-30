@@ -101,3 +101,15 @@ for (const x of [60, 250]) {
     `on hold ${createReflex()(dance, { profile: henry, hold: true })?.action}`,
     x === 60 ? '(expect false, grab, grab)' : '(expect true, pain_rush, punish)');
 }
+
+// Louis's transform is offered only on a frame its combo (ja) starts from,
+// and below 150 HP; the jump back only with the jump's carry behind.
+{
+  const louis = profileFor('louis');
+  const t = (frame) => 'special_transform' in buildOptions({ profile: louis, nearest: 200, mp: 300, hp: 100, hpMax: 500,
+    hasTarget: true, myId: 6, myFrame: frame });
+  const jb = (room) => 'jump_back' in buildOptions({ profile, nearest: 60, mp: 500, hp: 400, hpMax: 500, hasTarget: true,
+    roomBehind: room, myDoing: 'neutral' });
+  console.log(`transform at standing 0, walking 6, punch 60, injured 220, crouch 215: ${[0, 6, 60, 220, 215].map(t).join(' ')}`
+    + ` (expect true true false false false); jump_back with 101, 250 behind: ${jb(101)} ${jb(250)} (expect false true)`);
+}

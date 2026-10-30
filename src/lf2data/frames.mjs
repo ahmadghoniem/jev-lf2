@@ -316,6 +316,24 @@ export function ticksToEnd(frames, frameId, waiting = 0) {
   return Infinity;
 }
 
+/**
+ * Whether a Defend combo (`Uj`, `Fa`, `ja`) pressed on this frame starts its
+ * move: the frame carries a transition for it, or the frame it plays into
+ * next does and the game holds the combo till then (the blocked-hit frame 111
+ * goes to 110: 292 presses there since 2026-10-02 started 96%). A `next` of
+ * 999 is the standing pose, which a walk or a breath reaches by reading the
+ * combo's Jump or Attack as a plain move first. On a frame that takes neither
+ * the presses wait: Woody's teleport is on standing frame 0 only, and pressed
+ * while walking or on standing frames 1-4 it became a jump (80% of 69 presses
+ * while walking, scratch/combo-frames.mjs). Holding no keys ends a walk on
+ * frame 0 the next tick; a breath reaches frame 0 in at most 23 ticks.
+ */
+export function takesCombo(frames, id, combo) {
+  const takes = (n) => combo in (frames?.[n]?.transitions ?? {});
+  const next = frames?.[id]?.next;
+  return takes(id) || (typeof next === 'number' && next > 0 && next !== 999 && takes(next));
+}
+
 /** Ticks until this fighter's next damaging hitbox goes live, or `null`. */
 export const ticksToHit = (frames, frameId, waiting = 0, horizon = 12) =>
   nextHit(frames, frameId, waiting, horizon)?.ticks ?? null;

@@ -44,10 +44,11 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | fan | fan shots | offered only against 2 or more foes |
 | chains | homing shots | on the foe's line a straight shot that chains is offered instead |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
+| cannotStart | transforms | the transform's combo does not start from our frame now (held in a hit, in the air, mid-move) |
 | close | run_in | the foe is within 200 |
 | keepOut | run_in | the keepOut gate is true. With canShoot false (MP below the cheapest shot) run_in stays on the menu even for a shooter |
 | far | run_out, roll_away, jump_back | the foe is too far: run_out past 160, roll_away past 220 with nothing coming, jump_back past 120 |
-| room | run_out, roll_away, jump_back | not enough ground behind: 150, 180, 100 |
+| room | run_out, roll_away, jump_back | not enough ground behind: 150, 180, and for jump_back the jump's carry (jump_distance over 2 x jump_height / gravity ticks) |
 | downJump | run_out | the foe is down close by; jump_back is offered instead |
 | noThreat | defend | nothing is coming within 12 ticks |
 | weaponInbound | jump_back | a weapon in the air hits a jumping body too |

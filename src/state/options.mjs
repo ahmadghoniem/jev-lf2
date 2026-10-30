@@ -12,7 +12,7 @@
  */
 
 import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, ticksToEnd, nextHit } from '../lf2data/frames.mjs';
+import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -64,7 +64,6 @@ const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', '
  */
 const JUMP_BACK_X = 120;
 const JUMP_BACK_Z = 20;
-const JUMP_BACK_ROOM = 100;
 /**
  * A special that leaps with a wind-up this long or longer is offered only
  * against an enemy in a jump within its reach: Davis's jumphit (18 ticks)
@@ -119,7 +118,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
-                               atCloseStop = false, plainReach = null,
+                               atCloseStop = false, plainReach = null, myId = null, myFrame = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
   const options = {};
@@ -427,6 +426,13 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     }[move.effect] ?? true;
     const name = `special_${label(move)}`;
     if (!needs) { skip(name, 'needs', `nothing for its ${move.effect} to act on`); continue; }
+    // A transform is offered only when its combo starts on this frame, as the
+    // executor requires before pressing. Picked while held in a hit, in the
+    // air or mid-punch, it was replaced by the next answer before the fighter
+    // could act, 3 times in 3 games (2026-10-30, Louis v Davis, John, Deep).
+    if (move.effect === 'transform' && myFrame != null && !takesCombo(framesFor(myId), myFrame, move.input)) {
+      skip(name, 'cannotStart', `its ${move.input} does not start from frame ${myFrame}`); continue;
+    }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
@@ -460,8 +466,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Only from close by: from further off (an average 150) the next attack
   // came a median 55-62 ticks later and none was hit within 20 ticks
   // (2026-10-02T21-03 to 21-24, scratch/jump-back-scenarios.mjs).
+  // How far a jump back carries, from the fighter's own jump: in the air
+  // 2 x jump_height / gravity ticks at jump_distance a tick. It needs that much
+  // ground behind: offered with 101 behind and a carry of about 190, Rudolf
+  // landed against the wall at x 0 and was cornered there until he died
+  // (2026-10-30T22-20-00, tick 599).
+  const header = headerFor(profile.name);
+  const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
-    && nearest <= JUMP_BACK_X && roomBehind >= JUMP_BACK_ROOM;
+    && nearest <= JUMP_BACK_X && roomBehind >= carry;
   if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM && !downJump) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   } else if (hasTarget) {
@@ -541,8 +554,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
   // A jump back against a swing up close. Not against a weapon in the air:
   // a shot or star hits an airborne body as well as a standing one.
-  const header = headerFor(profile.name);
-  const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   if (downJump) {
     options.jump_back = [
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
@@ -550,7 +561,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].join(' ');
   } else if (hasTarget && !targetDown && !weaponInbound
       && !CANNOT_EVADE.has(myDoing) && nearest <= JUMP_BACK_X && depth <= JUMP_BACK_Z
-      && roomBehind >= JUMP_BACK_ROOM) {
+      && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
@@ -566,7 +577,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
       : nearest > JUMP_BACK_X ? ['far', `the enemy is ${away} away, past ${JUMP_BACK_X}`]
       : depth > JUMP_BACK_Z ? ['depth', `depth gap ${Math.round(depth)}, past ${JUMP_BACK_Z}`]
-      : ['room', `${Math.round(roomBehind)} of ground behind, needs ${JUMP_BACK_ROOM}`]));
+      : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
   }
   options.wait = 'Hold position and do nothing this instant.';
 
@@ -1186,7 +1197,13 @@ export function landingOptions(frames, arena) {
       if (near.gap <= reach && near.gap + dash > reach) options.dash_away = 'Dash away from the enemy, out of reach of the attack it is making.';
     }
   }
-  if (near?.vulnerable) options.dash_toward = 'Dash toward the enemy while it is vulnerable.';
+  // How far the dash carries is said, not judged: the model sets it against
+  // the enemy's distance in the state (the user, 2026-10-30).
+  if (near?.vulnerable) {
+    const header = headerFor(arena.me?.name);
+    const dash = header && Math.round((header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY / 10) * 10;
+    options.dash_toward = `Dash toward the enemy while it is vulnerable.${dash ? ` The dash carries you about ${dash}.` : ''}`;
+  }
   options.stand = 'Stand and act at once.';
   return options;
 }

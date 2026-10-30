@@ -121,6 +121,7 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
   const speeds = new Map();     // the last few closing speeds, for `pace`
   const zSpeeds = new Map();    // the last few depth moves, for `vz`
   const stillFor = new Map();   // reads in a row this weapon has not moved
+  const gone = new Set();       // weapons that have gone past us and not come back
   return (item, fighters = []) => {
     const now = { x: Math.round(item.x), z: Math.round(item.z), range: item.range };
     // Where we stand now. Closing is measured from here to where the weapon was
@@ -139,7 +140,7 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // out read as closing on us at 28 a read.
     const jump = was ? Math.hypot(now.x - was.x, now.z - was.z) : 0;
     const launched = !!was && (jump > RESPAWN_JUMP || (left === 0 && jump > slack));
-    if (launched) { was = undefined; prevOffset.delete(item.slot); speeds.delete(item.slot); zSpeeds.delete(item.slot); }
+    if (launched) { was = undefined; prevOffset.delete(item.slot); speeds.delete(item.slot); zSpeeds.delete(item.slot); gone.delete(item.slot); }
     const was2 = launched ? undefined : prev2.get(item.slot);
     prev2.set(item.slot, was ?? now);
     prev.set(item.slot, now);
@@ -188,8 +189,13 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // a read or two after it passed (18 reads in 2 games, scratch/passed-stars.mjs);
     // its direction says it at once, and a ball that steers back reads as
     // coming again on the read it turns.
+    // Once past, it stays past until it moves back toward us: Rudolf's star
+    // stopped on the floor 60 beyond Davis, slid 5 back, read as closing and
+    // the block turned him to face it (2026-10-30T21-18-33, tick 1494).
     const vx = now.x - was.x;
-    const passed = Math.abs(vx) > slack && Math.sign(vx) === Math.sign(now.x - meX);
+    const away = Math.sign(vx) === Math.sign(now.x - meX);
+    if (Math.abs(vx) > slack) { if (away) gone.add(item.slot); else gone.delete(item.slot); }
+    const passed = gone.has(item.slot);
     const recent = [...(speeds.get(item.slot) ?? []), wasRange - ownRange].slice(-3);
     speeds.set(item.slot, recent);
     // Depth per read, averaged over the last three. A thrown weapon keeps the

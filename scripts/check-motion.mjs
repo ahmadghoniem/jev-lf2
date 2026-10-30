@@ -324,3 +324,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const out = xs.map((x) => (ball({ slot: 70, x, y: 0, z: 3, dx: x, dz: 3, range: Math.hypot(x, 3) }).passed ? 'p' : '.'));
   console.log(`14b) passed as a ball goes by and turns back: ${out.join('')} (expect ....pppp...)`);
 }
+
+// --- 14c. a star flies past, stops on the floor 60 beyond us and slides 5
+// back: still passed (2026-10-30T21-18-33, tick 1494).
+{
+  const star = createItemMotion();
+  const xs = [38, 19, 0, -19, -38, -57, -60, -60, -55, -55];
+  const out = xs.map((x) => (star({ slot: 55, x, y: 0, z: 4, dx: x, dz: 4, range: Math.hypot(x, 4) }).passed ? 'p' : '.'));
+  console.log(`14c) passed as a star stops past us and slides back: ${out.join('')} (expect ...ppppppp)`);
+}

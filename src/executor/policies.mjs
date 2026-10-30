@@ -78,6 +78,8 @@ export function offer(arena, profile, explain = null) {
     atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
     plainReach: near ? attackReach(profile, near) : null,
     myDoing: doing(arena.me),
+    myId: arena.me.id,
+    myFrame: arena.me.frame,
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
     guardWorn: guardWorn(arena),
