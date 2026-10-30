@@ -324,6 +324,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let standing = null;     // Jev's latest answer, for when a reflex lets go
   let deferred = null;     // a different answer waiting for a committed special
   let answered = null;     // Jev's latest answer, kept even once applied
+  let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
@@ -426,8 +427,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const airTicks = jumpClock(arena, tick);
     let reflex = reflexFor(arena, { profile, hold: afterHitNow === 'hold_range' });
     // A hold is the model's once it has answered with one of the hold's moves
-    // (`gripOptions` in options.mjs); the reflex punches until then.
-    if (reflex?.kind === 'grip' && GRIP_ACTIONS.has(answered?.action) && Date.now() - answered.askedAtMs <= staleMs) reflex = null;
+    // (`gripOptions` in options.mjs); the reflex punches until then. The answer
+    // stays in force for the whole hold, not for staleMs: a hold lasts about
+    // 1.8-2 s and a throw keys only on the frame between punches, so a throw
+    // answered late or missing that frame once is tried again at the next.
+    const holding = doing(arena.me) === 'holding_enemy';
+    if (holding && !wasHolding) gripSince = Date.now();
+    wasHolding = holding;
+    const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
+    if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
     // The punish reflex does not cut into a special being keyed in.
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;
@@ -641,7 +649,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // away, and the fighter stood in a dropped guard until the next decision:
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
-    if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
+    if (!reflex && standing && (Date.now() - standing.askedAtMs <= staleMs || gripAnswer(standing)) && source === 'reflex') {
       action = standing.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
