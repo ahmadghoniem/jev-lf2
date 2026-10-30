@@ -18,7 +18,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand } from '../lf2data/frames.mjs';
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
+import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
@@ -783,6 +783,14 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       const hold = toward(a, keys, t, { xDead: 0 });
       return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
     }) : null;
+  }
+  // A fall (`fallOptions`), only while the flip can still be pressed: an answer
+  // that lands after it plans nothing. The game wants Jump down and pressed
+  // within 5 frames on the flip frame, so it is tapped afresh through the fall.
+  if (name === 'flip_up' || name === 'stay_down') {
+    const open = (a) => canFlip(framesFor(a.me.id), a.me);
+    if (!arena || !open(arena)) return null;
+    return stance((a) => ({ hold: [], tap: name === 'flip_up' && open(a) ? [keys.jump] : [] }));
   }
   // No arrow held: a direction with Attack throws the held enemy instead.
   if (name === 'punch_held') return stance(() => ({ hold: [], tap: [keys.attack] }));

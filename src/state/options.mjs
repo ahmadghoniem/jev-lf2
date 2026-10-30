@@ -12,7 +12,7 @@
  */
 
 import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK } from '../lf2data/frames.mjs';
+import { REACH_SLACK, ticksToEnd } from '../lf2data/frames.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, weapons } from '../lf2data/tables.mjs';
 
@@ -1043,6 +1043,41 @@ export function gripOptions(frames, { inPath = {} } = {}) {
     options.throw_backward = text('behind you', 'backward');
   }
   return options;
+}
+
+/**
+ * The falling frames on which Jump can still flip a fighter upright. px.js
+ * flips on frame 182 or 188 when Jump is down and was pressed within the last
+ * 5 frames, the fighter has HP left and is not rising, into a rowing frame
+ * (100 or 108, by its speed against its facing). The frames before them in
+ * each fall are where the press can start.
+ */
+const FLIP_WINDOW = new Set([180, 181, 182, 186, 187, 188]);
+const ROWING = [100, 108];
+
+/** Whether this fighter can still flip upright on this frame. */
+export const canFlip = (frames, me) => FLIP_WINDOW.has(me?.frame) && (me.hp ?? 1) > 0
+  && ROWING.every((n) => frames?.[n]?.name === 'rowing');
+
+/**
+ * Knocked into the air, before the flip frame has passed: flip upright or
+ * fall and lie. The air recovery was a reflex from 2026-09-23 to 09-24 that
+ * flipped whenever nothing was flying at us; it was taken out because Henry
+ * flipped up into Rudolf's star volleys (34-112 HP per 100 ticks against
+ * 27-30 before). The user brought it back as the model's choice on
+ * 2026-10-30. A fall reaches the flip frame about 12 ticks after it starts
+ * (median of 46 falls, scratch/fall-window.mjs), so the loop asks the tick
+ * the fall starts.
+ */
+export function fallOptions(frames, me) {
+  if (!canFlip(frames, me)) return {};
+  const unhit = (n) => frames[n] && !frames[n].bdy?.length;
+  const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
+  const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
+  return {
+    flip_up: `Press Jump to flip upright in the air${ROWING.every(unhit) ? ', where nothing can hit you,' : ''} and land on your feet, able to act at once but standing where the enemy can hit you again.`,
+    stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`,
+  };
 }
 
 /** `weapon5` means nothing to a reader; the registry name does (the comments in the game's data.txt). */

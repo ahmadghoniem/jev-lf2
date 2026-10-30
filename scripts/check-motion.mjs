@@ -256,3 +256,21 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
     + ` throw back from 120, 121, 232, 233: ${steps.join(' ')}; busy: ${plan.busy()}; arrow re-pressed at once: ${plan.runs}`
     + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; true; - KeyJ+tap KeyK KeyJ KeyJ; true; true)');
 }
+
+// --- 13. knocked into the air: while the flip can still be pressed (falling
+// frames up to 182 or 188) the fall's two options are the only ones, flip_up
+// taps Jump there and nothing once the fall is past it, and neither is
+// planned after the window or with no HP left.
+{
+  const { offer } = await import('../src/executor/policies.mjs');
+  const woody = profileFor('woody');
+  const at = (frame, hp = 300) => ({ ...arena(80), me: { ...me, id: 10, name: 'Woody', frame, hp } });
+  const names = (frame, hp) => { const o = offer(at(frame, hp), woody); return Object.keys(o?.options ?? o ?? {}).join(' ') || '-'; };
+  const plan = planAction('flip_up', { arena: at(180), profile: woody, keys });
+  const taps = [180, 182, 188, 183, 100].map((f) => (plan.step(at(f), { down: [] }).tap ?? []).join('+') || '-');
+  const late = planAction('flip_up', { arena: at(183), profile: woody, keys });
+  const dead = planAction('stay_down', { arena: at(181, 0), profile: woody, keys });
+  console.log(`13) options at 181: ${names(181)}; at 186: ${names(186)}; at 183 first: ${names(183).split(' ')[0]}; flip_up taps at 180, 182, 188, 183, 100: ${taps.join(' ')};`
+    + ` planned after the window: ${late !== null}, with no HP: ${dead !== null}`
+    + ' (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false)');
+}

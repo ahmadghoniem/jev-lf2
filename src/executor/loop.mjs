@@ -22,7 +22,7 @@ import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './ac
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT, attackReach } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
-import { GRIP_ACTIONS } from '../state/options.mjs';
+import { GRIP_ACTIONS, canFlip } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -271,6 +271,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastDoing = null;    // what our fighter was doing the tick before
   let lastFoe = null;      // the nearest enemy's slot and what it was doing the tick before (CHANGE_DOINGS)
   let lastFlying = new Set();   // the slots flying at us the tick before
+  let wasFalling = false;  // whether the flip could still be pressed the tick before (`fallOptions`)
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
@@ -690,7 +691,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastDoing = myDoing;
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
-    const downFor = DOWN.has(myDoing) ? left : 0;
+    // A fall reads as staggered with no fixed end, so it would wait out the
+    // whole fall; while the flip can still be pressed it asks (`fallOptions`).
+    const falling = canFlip(framesFor(arena.me.id), arena.me);
+    const downFor = DOWN.has(myDoing) && !falling ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const replyMs = latencyMs ?? REPLY_GUESS_MS;
     const lead = Math.ceil(replyMs * hz / 1000);
@@ -703,11 +707,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // The enemy starting an attack or a shot, or a new thing flying at us; see CHANGE_DOINGS.
     const foeDoing = foe ? doing(foe) : null;
     const flyingNow = new Set(arena.flying.map((i) => i.slot));
+    // The start of a fall too: its answer has about 12 ticks to land.
     const changeNow = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
-      || [...flyingNow].some((s) => !lastFlying.has(s));
+      || [...flyingNow].some((s) => !lastFlying.has(s))
+      || (falling && !wasFalling);
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
+    wasFalling = falling;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change is not dropped for another.
