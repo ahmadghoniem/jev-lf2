@@ -3,7 +3,7 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, moveFacts, mpCost, gripOptions, fallOptions, plainName } from '../state/options.mjs';
+import { buildOptions, label, moveFacts, mpCost, gripOptions, fallOptions, landingOptions, plainName } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor } from '../lf2data/tables.mjs';
@@ -42,8 +42,8 @@ export function offer(arena, profile, explain = null) {
     const grip = gripOptions(framesFor(arena.me.id), { inPath: thrownPath(arena) });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
-  // Knocked into the air with the flip still to press, or flipping, the fall's ways are the only ones.
-  const fall = fallOptions(framesFor(arena.me.id), arena.me, arena.threats[0]);
+  // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
+  const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) return executableOptions(fall, { arena, profile });
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
@@ -210,10 +210,8 @@ function dryOf(t, profile) {
  */
 function situationNotes(options, arena, profile) {
   // Falling, the notes about the fight on foot do not apply (`fallOptions`).
-  if ('flip_stand' in options) {
-    return ('stay_down' in options
-      ? ' You were knocked into the air and are falling. The flip has to be pressed within the next few ticks.'
-      : ' You have flipped upright and are about to land. The move on landing has to be chosen now.')
+  if ('flip_up' in options) {
+    return ' You were knocked into the air and are falling. The flip has to be pressed within the next few ticks.'
       + (inboundWeapon(arena) ? ' A weapon thrown at you is still in the air and closing.' : '');
   }
   const near = arena.threats[0];
@@ -318,6 +316,13 @@ function questionSet(options, arena, profile) {
           : 'Stay where you are; your ordinary attack still fires if the enemy is in its reach.',
       },
     };
+  }
+  // The move on landing from a flip, asked with the fall (`landingOptions`):
+  // there is no time to ask once in the air.
+  if ('flip_up' in options) {
+    questions.on_landing = { type: 'choice',
+      instructions: 'If you flip upright, what do you do the moment you land?',
+      criteria: landingOptions(framesFor(arena.me.id), arena.threats[0]) };
   }
   // The leap at an enemy's jump is the bot's alone (`jumpLeap` in reflex.mjs).
   const near = arena.threats[0];

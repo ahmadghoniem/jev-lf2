@@ -18,11 +18,11 @@ import { profileFor, framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
-import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS } from './actions.mjs';
+import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT, attackReach } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
-import { GRIP_ACTIONS, canFlip, flipping, landingKeys, FLIP_ACTIONS } from '../state/options.mjs';
+import { GRIP_ACTIONS, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -275,7 +275,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastFoe = null;      // the nearest enemy's slot and what it was doing the tick before (CHANGE_DOINGS)
   let lastFlying = new Set();   // the slots flying at us the tick before
   let wasFalling = false;  // whether the flip could still be pressed the tick before (`fallOptions`)
-  let wasFlipping = false; // whether we were flipping upright the tick before
+  let fallSince = 0;       // when the fall in which the flip could be pressed began
+  let flipped = false;     // flipped upright and not yet past the landing crouch
+  let landing = null;      // the latest landing answer (`landingOptions`)
+  let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
@@ -481,12 +484,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Davis dealt less with it on (75 v 103 and 118 v 194 per 1000 ticks).
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
-    // The landing after a flip is the model's: on the crouch Defend rolls, so
-    // the block against a weapon would roll where the model chose otherwise.
-    // Also when the answer landed while the block held the keys.
-    const landingAnswer = (source === policy.name && FLIP_ACTIONS.has(action))
-      || (FLIP_ACTIONS.has(answered?.action) && Date.now() - answered.askedAtMs <= staleMs);
-    if (landingAnswer && (flipping(framesFor(arena.me.id), arena.me) || landingKeys(framesFor(arena.me.id), arena.me))) reflex = null;
+    // The landing after a flip is the model's (`landingOptions`): on the
+    // crouch Defend rolls, so the block against a weapon would roll where the
+    // model chose otherwise, or where it had not answered.
+    const myFrames = framesFor(arena.me.id);
+    if (flipping(myFrames, arena.me)) flipped = true;
+    else if (arena.me.frame !== FLIP_LANDING) flipped = false;
+    if (flipped) reflex = null;
     // A strike from the block is keyed and started before the block may come back.
     if (strikeLeft > 0) { strikeLeft--; reflex = null; }
     // A block the guard meter cannot take only delays the hit by one star, so
@@ -524,6 +528,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
+      if (result?.answers?.on_landing?.choice) landing = { choice: result.answers.on_landing.choice, askedAtMs };
       if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
@@ -704,7 +709,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // A fall reads as staggered with no fixed end, so it would wait out the
     // whole fall; while the flip can still be pressed it asks (`fallOptions`).
     const falling = canFlip(framesFor(arena.me.id), arena.me);
-    const flipped = flipping(framesFor(arena.me.id), arena.me);
+    if (falling && !wasFalling) fallSince = Date.now();
     const downFor = DOWN.has(myDoing) && !falling ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const replyMs = latencyMs ?? REPLY_GUESS_MS;
@@ -718,16 +723,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // The enemy starting an attack or a shot, or a new thing flying at us; see CHANGE_DOINGS.
     const foeDoing = foe ? doing(foe) : null;
     const flyingNow = new Set(arena.flying.map((i) => i.slot));
-    // The start of a fall too: its answer has about 12 ticks to land. And the
-    // start of a flip, for the move on landing.
+    // The start of a fall too: its answer has about 12 ticks to land.
     const changeNow = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
       || [...flyingNow].some((s) => !lastFlying.has(s))
-      || (falling && !wasFalling) || (flipped && !wasFlipping);
+      || (falling && !wasFalling);
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
-    wasFlipping = flipped;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change is not dropped for another.
@@ -811,7 +814,18 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     };
     const blockWait = !!ifBlockedNow && !strike && strikeLeft === 0 && BLOCK_STRIKE_FRAMES.has(arena.me.frame)
       && blockAwaits(arena, findSpecial(profile, `special_${ifBlockedNow}`));
-    if (blockWait) {
+    // The move on landing from a flip, answered during this fall; with no
+    // answer, nothing is pressed (`landingOptions`).
+    const landingNow = flipped && !burst && landingKeys(framesFor(arena.me.id), arena.me)
+      ? (landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
+    if (landingNow) {
+      counts.landings = counts.landings ?? {};
+      if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
+      if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
+      const step = landingNow === 'none' ? { hold: [] } : landingStep(landingNow, arena, keys ?? P4_KEYS);
+      await kb.hold(step.hold);
+      for (const code of step.tap ?? []) await kb.tap(code);
+    } else if (blockWait) {
       counts.blockWaits = (counts.blockWaits ?? 0) + 1;
       await kb.hold([]);
     } else if (!burst) {
@@ -885,6 +899,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
       ...(strike && { blockStrike: strike.reason }),
       ...(blockWait && { blockWait: true }),
+      ...(landingNow && { landing: landingNow }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
       ...(ownFor > 0 && { ownFor }),

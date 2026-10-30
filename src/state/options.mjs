@@ -1079,9 +1079,6 @@ export const flipping = (frames, me) => (me?.hp ?? 1) > 0 && rowingOf(frames).in
  */
 export const landingKeys = (frames, me) => (me?.hp ?? 1) > 0
   && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame));
-/** The fall's and the flip's answers. */
-export const FLIP_ACTIONS = new Set(['flip_dash_away', 'flip_dash_toward', 'flip_roll', 'flip_stand']);
-
 /** The roll's frames from the landing crouch, and how much of it has no body. */
 function rollOf(frames) {
   const chain = [];
@@ -1100,44 +1097,47 @@ function rollOf(frames) {
  * 27-30 before). The user brought it back as the model's choice on
  * 2026-10-30. A fall reaches the flip frame about 12 ticks after it starts
  * (median of 46 falls, scratch/fall-window.mjs), so the loop asks the tick
- * the fall starts.
- *
- * The flip comes with the move on landing (the user, 2026-10-30: the model
- * decides, the harness only times the press), since the crouch takes it for
- * about 3 frames and an answer takes 11-16 ticks. Asked again once the flip
- * has started, without lying down. With no answer by the landing, nothing is
- * pressed. The roll goes the way the fighter faces: toward the enemy after a
- * hit from the front, away from it after one from behind (scratch/flip-test.mjs
- * --behind, 8 of 8).
+ * the fall starts. The move on landing is its own question (`landingOptions`).
  */
-export function fallOptions(frames, me, near = null) {
-  const falling = canFlip(frames, me);
-  if (!falling && !flipping(frames, me)) return {};
+export function fallOptions(frames, me) {
+  if (!canFlip(frames, me)) return {};
   const unhit = (n) => frames[n] && !frames[n].bdy?.length;
-  const air = ROWING.every(unhit) ? ', where nothing can hit you,' : '';
-  const lead = falling ? `Flip upright in the air${air} then, the moment you land, ` : 'The moment you land, ';
+  const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
+  const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
+  return {
+    flip_up: `Flip upright in the air${ROWING.every(unhit) ? ', where nothing can hit you,' : ''} and land.`,
+    stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`,
+  };
+}
+
+/**
+ * The move on landing from a flip, asked beside the fall's question and kept
+ * for the landing: the crouch takes it for 1-2 ticks, the flip is 5-10 ticks
+ * in the air and an answer takes about 7. Asked again once in the air, the
+ * answer came in time for 1 landing of 12; offered inside the fall's own
+ * options, the flip with standing won 65 asks of 66 (2026-10-30, 5 CRAZY
+ * games, scratch/landing-report.mjs). The model decides, the harness only
+ * times the press, and with no answer nothing is pressed (the user,
+ * 2026-10-30). The roll goes the way the fighter faces: toward the enemy
+ * after a hit from the front, away from it after one from behind
+ * (scratch/flip-test.mjs --behind, 8 of 8). Whether it ends past the enemy
+ * is left out: it turns on the gap at the landing, and from a gap of 80 Davis
+ * rolled past Rudolf 5 times in 8.
+ */
+export function landingOptions(frames, near = null) {
   const options = {};
   if (near) {
-    options.flip_dash_away = `${lead}dash away from the enemy.`;
-    options.flip_dash_toward = `${lead}dash toward the enemy.`;
+    options.dash_away = 'Dash away from the enemy.';
+    options.dash_toward = 'Dash toward the enemy.';
   }
   const roll = rollOf(frames);
   if (roll.ok) {
     const way = !near ? 'the way you face' : near.infront ? 'toward the enemy, the way you face' : 'away from the enemy, the way you face';
-    // Whether it ends past the enemy is left out: it turns on the gap at the
-    // landing, and from a gap of 80 Davis rolled past Rudolf 5 times in 8
-    // (scratch/flip-test.mjs, 2026-10-30).
     // Said only when no roll frame has a body: Julian's and Knight's do.
     const safe = roll.unhit === roll.all ? ' Nothing can hit you while you roll.' : '';
-    options.flip_roll = `${lead}roll ${way}.${safe}`;
+    options.roll = `Roll ${way}.${safe}`;
   }
-  options.flip_stand = falling ? `Flip upright in the air${air} and land, able to act at once.`
-    : 'Land and act at once.';
-  if (falling) {
-    const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
-    const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
-    options.stay_down = `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`;
-  }
+  options.stand = 'Stand and act at once.';
   return options;
 }
 
