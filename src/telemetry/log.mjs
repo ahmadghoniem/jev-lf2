@@ -25,7 +25,7 @@
  * way, against 1 file and 4.56 MB with the varying parts on the row.
  */
 
-import { createWriteStream, mkdirSync, writeFileSync } from 'node:fs';
+import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
@@ -41,6 +41,11 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
   const write = (stream, row) => streams[stream].write(`${JSON.stringify(row)}\n`);
 
   const started = Date.now();
+  // What the run is, written before it starts and removed when manifest.json is
+  // written, so a game stopped or crashed partway still names its arm, commit and
+  // fighter. Scripts that need a finished run keep checking for manifest.json.
+  const startFile = join(runDir, 'started.json');
+  writeFileSync(startFile, JSON.stringify({ id, startedAt: new Date(started).toISOString(), ...meta }, null, 2));
   let base = null, baseId = null;
   const counts = { ticks: 0, judgements: 0, answers: 0, misses: 0, notes: 0 };
 
@@ -108,6 +113,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
         ...extra,
       };
       writeFileSync(join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+      rmSync(startFile, { force: true });
       await Promise.all(Object.values(streams).map((s) => new Promise((r) => s.end(r))));
       return manifest;
     },
