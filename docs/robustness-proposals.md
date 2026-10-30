@@ -19,16 +19,3 @@ Proposal:
   `play.mjs` ends through `stop()` and writes the manifest with `aborted`.
 - In `series.mjs`, give each `play.mjs` a `timeout` of `--seconds` + 60 s and report a timeout
   as its own failure.
-
-## 2. The last asks of each game are never logged
-
-- `runLoop` (`src/executor/loop.mjs`) returns while up to three asks are still out. `play.mjs`
-  then calls `run.close()`, and an answer that lands afterwards is written to an ended stream,
-  which Node drops without an error.
-- Counted over the runs on 2026-10-22: 115 of 30,775 asks (0.4%) have no judgement row, in 112
-  of 306 Drex games, always the final 1-2 asks of the game, near the KO.
-
-Proposal:
-- Keep the promises of asks still out and have `runLoop` (or `play.mjs` before `run.close()`)
-  await them, capped at the deadline (`--deadline-ms`, default 1400).
-- Check afterwards: `manifest.loop.decisions` equals the lines in `judgements.jsonl`.

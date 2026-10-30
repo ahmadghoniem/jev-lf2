@@ -41,6 +41,8 @@ import { bucketRange } from '../lf2data/profile.mjs';
  * deadline at 700, half the asks of that game went unanswered.
  */
 export const STALE_MS = 900;
+/** The longest the end of a game waits for the asks still out (`runLoop`). */
+const LAST_ASKS_MS = 2000;
 /**
  * The least time between asks. Up to MAX_IN_FLIGHT asks are out at once, one
  * every max(this, reply time / MAX_IN_FLIGHT), and the newest answer to land
@@ -264,6 +266,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let stance = null;
   let burst = null;
   let inFlight = [];       // asks not yet carried out, oldest first
+  const unlogged = new Set();  // asks whose answer is not yet written, awaited at the end
   let appliedMs = 0;       // when the answer last carried out was asked
   let planned = null;      // the cached plan for the current action
   let plannedFor = null;   // which action it was planned for
@@ -755,7 +758,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
       inFlight.push(record);
       counts.decisions++;
-      policy.decide({ arena, options, questions }).then((result) => {
+      const logged = policy.decide({ arena, options, questions }).then((result) => {
         record.result = result; record.settled = true;
         run?.judgement({
           tick: askedAt, schema, questions: asked, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
@@ -767,7 +770,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         record.settled = true;
         run?.judgement({ tick: askedAt, schema, source: policy.name, error });
         fatal = error;
-      });
+      }).finally(() => unlogged.delete(logged));
+      unlogged.add(logged);
     }
 
     // --- carry out whatever is current
@@ -908,6 +912,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   counts.coverage = coverage.report();
 
   await kb.releaseAll();
+  // The asks still out at the end are logged before the run closes: their
+  // answers came after it, and 115 of 30,775 asks (2026-10-22) had no row,
+  // always the last 1-2 of a game. An ask ends at its deadline (1.4 s).
+  await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);
   // A note typed in the last moments is still waiting in the page.
   fromPage(await overlay?.update({ ...shown, counts }, { force: true }));
   counts.defused = kb.stats.defused ?? 0;
