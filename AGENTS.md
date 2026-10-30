@@ -131,5 +131,5 @@ header comment is its documentation. Before writing a script over `runs/`, read
 ## To do
 
 - Look into `docs/robustness-proposals.md` (2026-10-22: a dead game hanging a batch, the last
-  asks of each game not logged, menu.mjs ignoring the one-driver lock). Propose each to the user;
+  asks of each game not logged). Propose each to the user;
   remove its section once built or turned down.

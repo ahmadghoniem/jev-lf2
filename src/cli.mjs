@@ -2,7 +2,7 @@
  * What every script under scripts/ needs: flags, the API key, and run data.
  */
 
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
 
 /** `--name value`, or the fallback when the flag is absent. */
 export const arg = (name, fallback) => {
@@ -21,6 +21,29 @@ export function loadApiKey(envFile = new URL('../.env', import.meta.url)) {
     const found = text.match(new RegExp(`^${name}=(.+)$`, 'm'));
     if (found && !process.env[name]) process.env[name] = found[1].trim();
   }
+}
+
+/**
+ * One script drives the game at a time: every script that presses keys or
+ * reloads the page takes `runs/.play.lock` (the pid) and refuses to start,
+ * exit 3, while another live process holds it. Only play.mjs used to: a batch
+ * stopped from outside left its play.mjs running, and the next batch's
+ * menu.mjs walked the menus while it still pressed keys. Released on exit.
+ */
+export function takeDriveLock(script) {
+  const lock = 'runs/.play.lock';
+  if (existsSync(lock)) {
+    const pid = Number(readFileSync(lock, 'utf8'));
+    let alive = false;
+    try { process.kill(pid, 0); alive = true; } catch { /* gone */ }
+    if (alive && pid !== process.pid) {
+      console.error(`${script}: another script (pid ${pid}) is driving the game; stop it first`);
+      process.exit(3);
+    }
+  }
+  mkdirSync('runs', { recursive: true });
+  writeFileSync(lock, String(process.pid));
+  process.on('exit', () => { try { if (Number(readFileSync(lock, 'utf8')) === process.pid) unlinkSync(lock); } catch { /* already gone */ } });
 }
 
 /** The newest recorded run under runs/, as a path. */

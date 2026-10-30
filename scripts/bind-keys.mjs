@@ -18,11 +18,12 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from '../src/cdp/client.mjs';
 import { bindingStore, decodeBindings, encodeBindings, BINDING_SLOTS } from '../src/executor/keyboard.mjs';
-import { arg, has } from '../src/cli.mjs';
+import { arg, has, takeDriveLock } from '../src/cli.mjs';
 
 const KEY_SLOTS = BINDING_SLOTS.slice(0, 7);
 const BACKUP = 'build/keybinds-backup.json';
 
+takeDriveLock('bind-keys.mjs');
 const cdp = await connect();
 const store = await bindingStore(cdp);
 const raw = await store.read();

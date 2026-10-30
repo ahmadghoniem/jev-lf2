@@ -21,7 +21,7 @@ import { openEntityPool } from '../src/state/entities.mjs';
 import { readArena } from '../src/state/arena.mjs';
 import { profileFor, framesFor } from '../src/lf2data/tables.mjs';
 import { keyboard, P4_KEYS } from '../src/executor/keyboard.mjs';
-import { arg, has } from '../src/cli.mjs';
+import { arg, has, takeDriveLock } from '../src/cli.mjs';
 
 const SEQUENCE = {
   a: ['attack'], j: ['jump'], d: ['defend'],
@@ -29,6 +29,7 @@ const SEQUENCE = {
   Fj: ['forward', 'jump'], Dj: ['down', 'jump'], ja: ['jump', 'attack'],
 };
 
+takeDriveLock('prove-specials.mjs');
 const cdp = await connect();
 const pool = await openEntityPool(cdp);
 const kb = keyboard(cdp, P4_KEYS);

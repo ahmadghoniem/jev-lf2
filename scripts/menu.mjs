@@ -24,7 +24,7 @@
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { startMatch, living } from '../src/executor/match.mjs';
-import { arg, has } from '../src/cli.mjs';
+import { arg, has, takeDriveLock } from '../src/cli.mjs';
 import { setupMatch, menuState, DIFFICULTY } from '../src/executor/setup.mjs';
 import { readBindings } from '../src/executor/keyboard.mjs';
 
@@ -50,6 +50,7 @@ async function inProgress(pool) {
   return foe ? [me, foe] : null;
 }
 
+takeDriveLock('menu.mjs');
 const cdp = await connect();
 
 // The pool keeps fighters from earlier matches, so the wanted opponents need

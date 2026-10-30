@@ -32,15 +32,3 @@ Proposal:
 - Keep the promises of asks still out and have `runLoop` (or `play.mjs` before `run.close()`)
   await them, capped at the deadline (`--deadline-ms`, default 1400).
 - Check afterwards: `manifest.loop.decisions` equals the lines in `judgements.jsonl`.
-
-## 4. Only play.mjs checks the one-driver lock
-
-- `runs/.play.lock` is taken and checked only by `scripts/play.mjs`. `menu.mjs` and the other
-  scripts that send keys do not check it.
-- AGENTS.md notes that a stopped batch can leave its loop and `node` processes running. A new
-  `series.mjs` then walks the menus with `menu.mjs --setup` while the old `play.mjs` is still
-  pressing keys; the lock only stops the second `play.mjs`.
-
-Proposal:
-- Move the lock check into a shared helper and call it from `menu.mjs --setup` (and any script
-  that sends keys), refusing to start while the lock's pid is alive.

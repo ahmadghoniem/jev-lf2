@@ -12,10 +12,11 @@ import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { readBindings } from '../src/executor/keyboard.mjs';
 import { proveInput, reportProbe } from '../src/executor/inputcheck.mjs';
-import { arg } from '../src/cli.mjs';
+import { arg, takeDriveLock } from '../src/cli.mjs';
 
 const name = arg('name', 'Deep');
 
+takeDriveLock('prove-input.mjs');
 const cdp = await connect();
 const pool = await openEntityPool(cdp);
 const keys = await readBindings(cdp, 'P4');
