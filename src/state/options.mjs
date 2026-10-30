@@ -1045,9 +1045,9 @@ export function gripOptions(frames, { inPath = {} } = {}) {
   return options;
 }
 
-/** `weapon5` means nothing to a reader; the registry name does. */
+/** `weapon5` means nothing to a reader; the registry name does (the comments in the game's data.txt). */
 const FRIENDLY = {
-  weapon0: 'stick', weapon1: 'stone', weapon2: 'hoe', weapon3: 'boulder', weapon4: 'knife',
+  weapon0: 'stick', weapon1: 'stone', weapon2: 'hoe', weapon3: 'wooden box', weapon4: 'knife',
   weapon5: 'baseball bat', weapon6: 'milk', weapon7: 'ice sword', weapon8: 'beer',
   weapon9: 'blade', weapon10: 'armour', weapon11: 'armour',
   rudolf_weapon: "Rudolf's throwing star", henry_arrow1: 'arrow',

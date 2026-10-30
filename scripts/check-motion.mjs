@@ -111,7 +111,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 }
 
 // --- 6. a wall between us and the enemy: the special is keyed at once,
-// whether or not the boulder is on our line.
+// whether or not the wooden box is on our line.
 {
   const davis = profileFor('davis');
   const at = (wallDz) => ({ ...arena(60), me: { ...me, id: 11 },
@@ -119,7 +119,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   for (const wallDz of [0, 60]) {
     const p = planAction('special_many_punch', { arena: at(wallDz), profile: davis, keys });
     const h = p.step(at(wallDz), { down: [] });
-    console.log(`6) many_punch, boulder at dz ${wallDz}: hold ${h.hold.join('+') || '-'}, tap ${(h.tap ?? []).join('+') || '-'}`
+    console.log(`6) many_punch, wooden box at dz ${wallDz}: hold ${h.hold.join('+') || '-'}, tap ${(h.tap ?? []).join('+') || '-'}`
       + ' (expect a tap of Defend)');
   }
 }
@@ -236,7 +236,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 }
 
 // --- 12. holding an enemy: the hold's own moves are the only options, the
-// throw text names a boulder on the line ahead, and throw_backward holds the
+// throw text names a wooden box on the line ahead, and throw_backward holds the
 // arrow behind the fighter as it presses Attack on the frame that takes a
 // throw (121) and through the throw's turn (232, facing flipped by -232).
 {
@@ -252,7 +252,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const plan = planAction('throw_backward', { arena: at(120), profile: woody, keys });
   const steps = [at(120), at(121), at(232, 'left'), at(233, 'left')]
     .map((a) => { const s = plan.step(a, { down: [] }); return [...s.hold, ...(s.tap ?? []).map((k) => `tap ${k}`)].join('+') || '-'; });
-  console.log(`12) frames 121, 232: ${held.join(' ')}; options: ${names.join(' ')}; boulder named ahead: ${/boulder/i.test(forward)};`
-    + ` throw back from 120, 121, 232, 233: ${steps.join(' ')}; busy: ${plan.busy()}`
-    + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; true; - KeyJ+tap KeyK KeyJ KeyJ; true)');
+  console.log(`12) frames 121, 232: ${held.join(' ')}; options: ${names.join(' ')}; wooden box named ahead: ${/wooden box/i.test(forward)};`
+    + ` throw back from 120, 121, 232, 233: ${steps.join(' ')}; busy: ${plan.busy()}; arrow re-pressed at once: ${plan.runs}`
+    + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; true; - KeyJ+tap KeyK KeyJ KeyJ; true; true)');
 }

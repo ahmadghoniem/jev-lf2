@@ -786,7 +786,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
   // No arrow held: a direction with Attack throws the held enemy instead.
   if (name === 'punch_held') return stance(() => ({ hold: [], tap: [keys.attack] }));
-  if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'));
+  // `runs`: the arrow and Attack go in one tick, and an arrow let go inside the
+  // double-tap window (the walk into the grab) was held back, so the Attack
+  // alone punched (scratch/throw-test.mjs, 2026-10-30). A held fighter's
+  // frames take no run, so the re-press is safe.
+  if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'), { runs: true });
   if (name === 'hold_grip') return stance(() => ({ hold: [] }));
   if (name === 'dodge_up' || name === 'dodge_down') {
     const key = name === 'dodge_up' ? keys.up : keys.down;
@@ -1429,7 +1433,7 @@ export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'
   || name.startsWith('special_') || name === 'rush_attack';
 
-/** `runs`: the stance double-taps on purpose, so the keyboard lets it re-press a direction at once. */
+/** `runs`: the stance double-taps on purpose, or a re-press cannot start a run, so the keyboard lets it re-press a direction at once. */
 /** `stop`: a run already going is stopped first (`stopRunFirst`, applied in `planAction`). */
 const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
                             committed: step.committed ?? (() => false), runs, stop });
