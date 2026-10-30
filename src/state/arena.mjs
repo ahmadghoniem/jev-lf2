@@ -438,14 +438,14 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   // it picks it up, so `breaks` is the column only. An enemy's force field
   // (itr kind 9, John's) is one too, as `field`: px.js hits a fighter who
   // touches it (40, knocked down) and turns any ball but a 3005 back at its
-  // thrower.
+  // thrower. Hitting a fighter sets the field's HP to 0, so it ends there.
   const walls = entities.filter((e) => e.type !== 0).map((e) => {
     const itr = framesFor(e.id)?.[e[F.frame]]?.itr ?? [];
     const field = e.group !== me.team && itr.find((i) => i.kind === 9);
     const box = field || itr.find((i) => i.kind === 14);
     return box ? { ...geo({ slot: e.slot, name: e.name, x: e.x, y: e.y, z: e.z }),
                    half: box.w / 2, zHalf: box.zwidth ?? BOT.HIT_Z, breaks: !field && e.type === 3,
-                   ...(field && { field: true }) } : null;
+                   ...(field && { field: true, damage: field.injury, knocksDown: field.fall > 60 }) } : null;
   }).filter(Boolean);
 
   const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
@@ -736,7 +736,7 @@ const mana = (f) => {
 // "neutral" (the user asked what "neutral" was for, 2026-10-18).
 const told = (d) => (d === 'neutral' ? 'standing' : d);
 export function semanticState({ arena, profile }) {
-  const { me, threats, allies, held, flying } = arena;
+  const { me, threats, allies, held, flying, walls = [] } = arena;
   return {
     me: {
       archetype: profile?.archetype ?? 'unknown',
@@ -766,12 +766,26 @@ export function semanticState({ arena, profile }) {
     // out (the user, 2026-10-20).
     // The things already travelling at us, which no amount of walking toward
     // them will answer.
-    danger: flying.slice(0, 2).map((i) => ({
-      what: (i.energy && ballNow(i)) || plainName(i.name),
-      distance: Math.round(i.range),
-      line: depthOf(i),
-      line_gap: lineGap(i),
-    })),
+    // An enemy's force field standing on the stage, with what it does: it was
+    // in the state only while its caster was casting, and Drex fired balls
+    // into it (2026-10-30 Louis batch; the user, 2026-10-31).
+    danger: [
+      ...flying.slice(0, 2).map((i) => ({
+        what: (i.energy && ballNow(i)) || plainName(i.name),
+        distance: Math.round(i.range),
+        line: depthOf(i),
+        line_gap: lineGap(i),
+      })),
+      ...walls.filter((w) => w.field).map((w) => ({
+        what: 'force field',
+        distance: Math.round(w.range),
+        side: w.infront ? 'front' : 'behind',
+        line: depthOf(w),
+        line_gap: lineGap(w),
+        does: `Walking into it costs you ${w.damage}${w.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`
+          + ' A normal or piercing ball that flies into it is sent back at its thrower; a ball-breaker is stopped.',
+      })),
+    ],
     phase: {
       enemies_left: threats.length,
       allies: allies.length,

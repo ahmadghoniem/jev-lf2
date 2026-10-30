@@ -15,6 +15,7 @@ import { executableOptions, planAction, standoffFor } from '../src/executor/acti
 import { createReflex } from '../src/executor/reflex.mjs';
 import { drexPolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
+import { semanticState } from '../src/state/arena.mjs';
 
 const profile = profileFor('davis');
 const me = { x: 0, z: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
@@ -112,4 +113,14 @@ for (const x of [60, 250]) {
     roomBehind: room, myDoing: 'neutral' });
   console.log(`transform at standing 0, walking 6, punch 60, injured 220, crouch 215: ${[0, 6, 60, 220, 215].map(t).join(' ')}`
     + ` (expect true true false false false); jump_back with 101, 250 behind: ${jb(101)} ${jb(250)} (expect false true)`);
+}
+
+// An enemy's force field standing 159 in front, on our line, is in the
+// state's danger list with what it does.
+{
+  const me = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
+  const field = { name: 'john_ball', range: 159, dx: 159, dz: 0, infront: true, aligned: true,
+    field: true, damage: 40, knocksDown: true };
+  const { danger } = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [], walls: [field] }, profile: null });
+  console.log('field entry:', JSON.stringify(danger), '(expect one force field at 159, front, on your line, with what it does)');
 }
