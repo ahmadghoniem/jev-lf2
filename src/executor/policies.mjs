@@ -148,13 +148,17 @@ export function forcePolicy(move, { ifBlocked = null } = {}) {
  * on a miss, which the loop treats as "keep doing what you were doing".
  * Runs before 2026-10-10 logged this policy and its ticks as `jev`.
  */
-export function drexPolicy(client, profile) {
+// The fighter's profile is looked up per ask, so a transform (Louis to LouisEX)
+// is asked about with the new form's moves; `profile` is the one it started as.
+export function drexPolicy(client, startProfile) {
+  const now = (arena) => profileFor(arena?.me?.name) ?? startProfile;
   return {
     name: 'drex',
     model: client.model,
     readyInMs: () => client.readyInMs(),
-    questions: (options, arena) => questionSet(options, arena, profile),
-    async decide({ arena, options, questions = questionSet(options, arena, profile) }) {
+    questions: (options, arena) => questionSet(options, arena, now(arena)),
+    async decide({ arena, options, questions = questionSet(options, arena, now(arena)) }) {
+      const profile = now(arena);
       const state = semanticState({ arena, profile });
       const t0 = Date.now();
       let miss = null;

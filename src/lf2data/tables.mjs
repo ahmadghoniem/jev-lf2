@@ -41,8 +41,16 @@ export function headerFor(name) {
   return headerCache.get(key);
 }
 
-/** The derived fighting profile for a live fighter, keyed the way it is stored. */
-export const profileFor = (name) => profiles[name?.toLowerCase()] ?? null;
+/**
+ * The derived fighting profile for a live fighter, by name in any case. Keyed
+ * as stored, 'louisEX' was never found for the live 'LouisEX', so a Louis who
+ * had shed his armour had no reach, no swing and no move list.
+ */
+const profileKey = new Map(Object.keys(profiles).map((k) => [k.toLowerCase(), k]));
+export const profileFor = (name) => profiles[profileKey.get(name?.toLowerCase())] ?? null;
+
+/** The profile of the fighter in data file `dataId`, as `framesFor` finds the file. */
+export const profileById = (dataId) => profileFor(byId.get(dataId)?.character);
 
 /** Frame states that mean the fighter cannot act on input right now. */
 export const BUSY_STATES = new Set([11, 12, 14, 16]); // injured, falling, lying, dizzy

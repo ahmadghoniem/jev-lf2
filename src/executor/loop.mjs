@@ -316,7 +316,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // Ticks into each enemy's plain jump, for the leap answered ahead.
   const jumpClock = createJumpClock();
 
-  const profile = profileFor(name);
+  let profile = profileFor(name);
   if (!profile) throw new Error(`no derived profile for ${name} — rebuild build/_profiles.json`);
   // Where the camera can go, so "on screen" can be worked out from positions.
   const stageWidth = await readStageWidth(cdp);
@@ -405,6 +405,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!arena) { await kb.releaseAll(); if (!sync) await pace(t0, period); continue; }
     kb.facing = arena.me.facing;
     kb.gameKeys = arena.me.keyHistory;
+    // A transform changes the fighter's data file (Louis to LouisEX), and with
+    // it the moves; the move list follows the fighter on screen.
+    if (arena.me.name !== profile.name) profile = profileFor(arena.me.name) ?? profile;
 
     if (!arena.me.alive) {
       deadStreak++;

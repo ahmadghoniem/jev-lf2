@@ -15,7 +15,7 @@ import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
-import { framesFor, headerFor, weapons, REELING } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -889,6 +889,34 @@ export function mpCost(move) {
   return `Costs ${move.mp} MP${hpPart}${move.allowedWhenShort ? ', and still works when MP runs out' : ''}.`;
 }
 
+/** The data file Louis turns into when his armour comes off (px.js state 9995: LouisEX, id 50). */
+const ARMOUR_OFF_INTO = 50;
+
+/**
+ * What a transform's form can do, against the form the fighter is now: its
+ * speed, and each of its moves with its damage tier, knock-down, MP and
+ * whether it breaks balls. The harness switches to its moves on the change
+ * (loop.mjs).
+ */
+function formText(form, now) {
+  if (!form) return '';
+  const a = headerFor(form.name), b = headerFor(now?.name);
+  const faster = a && b && ['walking_speed', 'running_speed', 'dash_distance'].every((k) => Math.abs(a[k]) > Math.abs(b[k]));
+  const seen = new Set();
+  const moves = form.moves.filter((m) => !m.needsWeapon && !seen.has(m.name) && seen.add(m.name)).map((m) => {
+    const facts = [
+      m.kind === 'ranged' ? 'a shot' : m.hits > 1 ? `${m.hits} hits` : '',
+      m.hits > 1 && m.totalDamage ? `${tierDamage(m.totalDamage)} in all`
+        : m.damageTier ? `${m.damageTier}${m.kind === 'ranged' ? ' up close' : ''}` : '',
+      m.knocksDown ? 'knocks down' : '',
+      m.clash === 'all' ? 'breaks any enemy ball' : '',
+      m.mp ? `${m.mp} MP` : m.category === 'special' ? 'no MP' : '',
+    ].filter(Boolean);
+    return `${m.name.replace(/_/g, ' ')} (${facts.join(', ')})`;
+  });
+  return `${faster ? ' Without it you walk, run and dash faster than now.' : ''} Your moves become: ${moves.join(', ')}.`;
+}
+
 /** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */
 const TELEPORT_GAP = 120;
 
@@ -915,10 +943,12 @@ const UTILITY_TEXT = {
       + ` After reappearing you cannot act for ${move.hitTicks - gone} ticks${endsIntoText(move, profile)}.`;
   },
   teleport_to_ally: () => 'Vanish and reappear next to an ally.',
-  // `becomes` in profile.mjs. The harness keeps the first fighter's move list
-  // after a transform, so what follows one is not described.
-  transform: (move) => (move.becomes === 'armour_off'
-    ? `Throw off your armour and fight on without it, as a different fighter with its own moves, for the rest of the fight.${move.hpBelow ? ` It only works below ${move.hpBelow} HP.` : ''}`
+  // `becomes` in profile.mjs. Told only "a different fighter with its own
+  // moves", it was offered 28 times and weighted 0.05 (2026-10-30T22-17-41),
+  // so the form it turns into is described from that form's own data.
+  transform: (move, { profile } = {}) => (move.becomes === 'armour_off'
+    ? `Throw off your armour and fight on without it for the rest of the fight.${move.hpBelow ? ` It only works below ${move.hpBelow} HP.` : ''}`
+      + formText(profileById(ARMOUR_OFF_INTO), profile)
     : move.becomes === 'last_caught'
     ? 'Turn into the last fighter you caught and fight with its moves for a while. It does nothing until you have caught one.'
     : 'Transform into another fighter for a while.'),
