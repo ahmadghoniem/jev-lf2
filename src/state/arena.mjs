@@ -182,6 +182,12 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // mid-flight keeps its pace, a weapon crawling never gets one.
     const wasRange = from(was);
     const ownRange = from(now);
+    // Travelling away from us along x, on the far side of us: it has gone past.
+    // Read from the range, a star crossing our line still closed in depth for
+    // a read or two after it passed (18 reads in 2 games, scratch/passed-stars.mjs);
+    // a thrown weapon does not turn back, so its direction says it at once.
+    const vx = now.x - was.x;
+    const passed = Math.abs(vx) > slack && Math.sign(vx) === Math.sign(now.x - meX);
     const recent = [...(speeds.get(item.slot) ?? []), wasRange - ownRange].slice(-3);
     speeds.set(item.slot, recent);
     // Depth per read, averaged over the last three. A thrown weapon keeps the
@@ -209,6 +215,7 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
              speed: was.range - now.range,
              pace: Math.max(...recent),
              vz: zs.reduce((s, v) => s + v, 0) / zs.length,
+             passed,
              carried };
   };
 }
@@ -367,7 +374,9 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     // and 89 lane dodges and 9 blocks since 09-20 were against it
     // (scratch/own-item-dodges.mjs); one stepped him off a dazed Davis's line
     // (2026-10-02T17-58-16, tick 1179).
-    .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && i.group !== me.team
+    // One that has gone past us is not coming (`passed`); a block turned to it
+    // would turn its back on the next one. Energy is left out: some balls steer.
+    .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && !i.passed && i.group !== me.team
       && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
 
   const inHand = items.filter((i) => i.gap <= HELD_DX && i.zGap <= HELD_DZ);

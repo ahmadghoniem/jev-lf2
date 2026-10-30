@@ -135,7 +135,7 @@ function observed(arena) {
     // rate, which is what the dodge's reaction maths is built on.
     items: arena.items.map((i) => ({ slot: i.slot, name: i.name, side: sideOf(arena, i.group), state: stateOf(i),
       range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), dy: Math.round(i.dy),
-      inFlight: !!i.inFlight, closing: !!i.closing,
+      inFlight: !!i.inFlight, closing: !!i.closing, passed: !!i.passed,
       hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1),
       ...(i.holder != null ? { holder: i.holder } : {}) })),
     // Cast energy while it is moving, both sides'; an ended ball keeps its

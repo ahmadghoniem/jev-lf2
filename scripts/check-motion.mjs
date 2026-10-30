@@ -274,3 +274,14 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
     + ` planned after the window: ${late !== null}, with no HP: ${dead !== null}`
     + ' (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false)');
 }
+
+// --- 14. a star flying through us at 19 a read, 4 off our line: passed from
+// the first read past our x, and not before (we stand at x 0).
+{
+  const star = createItemMotion();
+  const out = [76, 57, 38, 19, 0, -19, -38, -57].map((x) => {
+    const m = star({ slot: 54, x, y: 0, z: 4, dx: x, dz: 4, range: Math.hypot(x, 4) });
+    return m.passed ? 'p' : '.';
+  });
+  console.log(`14) passed as a star flies through us: ${out.join('')} (expect .....ppp)`);
+}
