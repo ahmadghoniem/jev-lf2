@@ -185,7 +185,8 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     // Travelling away from us along x, on the far side of us: it has gone past.
     // Read from the range, a star crossing our line still closed in depth for
     // a read or two after it passed (18 reads in 2 games, scratch/passed-stars.mjs);
-    // a thrown weapon does not turn back, so its direction says it at once.
+    // its direction says it at once, and a ball that steers back reads as
+    // coming again on the read it turns.
     const vx = now.x - was.x;
     const passed = Math.abs(vx) > slack && Math.sign(vx) === Math.sign(now.x - meX);
     const recent = [...(speeds.get(item.slot) ?? []), wasRange - ownRange].slice(-3);
@@ -375,7 +376,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     // (scratch/own-item-dodges.mjs); one stepped him off a dazed Davis's line
     // (2026-10-02T17-58-16, tick 1179).
     // One that has gone past us is not coming (`passed`); a block turned to it
-    // would turn its back on the next one. Energy is left out: some balls steer.
+    // would turn its back on the next one.
     .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && !i.passed && i.group !== me.team
       && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
 
@@ -402,7 +403,9 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .map((i) => ({ ...i, energy: true, ...((energyTracker ?? motionTracker)
       ? (energyTracker ?? motionTracker)(i, [])
       : { inFlight: false, closing: false, carried: false }) }))
-    .map((i) => ({ ...i, hostile: i.inFlight && i.closing && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
+    // Past us too (`passed`). A ball that steers back is read afresh each
+    // read, and counts again from the read it turns toward us.
+    .map((i) => ({ ...i, hostile: i.inFlight && i.closing && !i.passed && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
     .sort((a, b) => a.range - b.range);
   // Our side's energy, for the log only: the review could not tell our ball
   // from none at all. Its own tracker, so the enemy's reads are unchanged.

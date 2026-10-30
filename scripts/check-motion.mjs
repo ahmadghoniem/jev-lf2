@@ -285,3 +285,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   });
   console.log(`14) passed as a star flies through us: ${out.join('')} (expect .....ppp)`);
 }
+
+// --- 14b. a steering ball flies past us at 12 a read, turns back, and closes
+// again: passed only while it travels away (energy slack, as the loop uses).
+{
+  const ball = createItemMotion({ slack: 1 });
+  const xs = [36, 24, 12, 0, -12, -24, -30, -32, -26, -14, -2];
+  const out = xs.map((x) => (ball({ slot: 70, x, y: 0, z: 3, dx: x, dz: 3, range: Math.hypot(x, 3) }).passed ? 'p' : '.'));
+  console.log(`14b) passed as a ball goes by and turns back: ${out.join('')} (expect ....pppp...)`);
+}
