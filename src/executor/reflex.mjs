@@ -790,6 +790,12 @@ const halfWidth = (item) => {
  *
  * `facing` is the way the Attack goes out: an attack that turns first is
  * judged after the turn.
+ *
+ * Only an item the game would let go of: lying on a pick-up frame, in no
+ * hand. Henry's spent arrows and Rudolf's stars counted, the plain shot
+ * stepped off their line, out of the aiming band, and back onto it, up and
+ * down for 15 ticks (2026-10-30T16-14-29, ticks 597-611; note at 799: "henry
+ * kept gonig up and down"); 5 such runs in 37 Henry games since 10-20.
  */
 export function itemUnderHand(arena, facing = arena.me.facing) {
   // With a weapon in hand Attack swings it: px.js picks a light weapon up
@@ -801,7 +807,8 @@ export function itemUnderHand(arena, facing = arena.me.facing) {
   const from = box.x - (frames[arena.me.frame] ?? frames[PUNCH_FRAME]).centerx;
   const to = from + box.w;
   const ahead = facing === 'right' ? 1 : -1;
-  return (arena.items ?? []).find((i) => !i.inFlight && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
+  return (arena.items ?? []).find((i) => i.pickable && i.holder == null && !i.carried && !i.inFlight
+    && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
     && ahead * i.dx + halfWidth(i) >= from && ahead * i.dx - halfWidth(i) <= to) ?? null;
 }
 

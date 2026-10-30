@@ -18,6 +18,7 @@ import { BOT } from './bot.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
+const PICK_STATES = new Set([1004, 2004]);
 /**
  * Energy a fighter casts: balls, arrows fired by a special, chasers, ground
  * flames and ice columns. Nobody picks these up, so they are kept out of the
@@ -361,7 +362,11 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
                       // stone blocked at 39 rolled back in at 1-5 a read, too slow for
                       // the motion test, and hit Freeze for 60 (2026-10-16T00-52-59,
                       // ticks 385-397).
-                      hurts: !!framesFor(e.id)?.[e[F.frame]]?.itr?.some((b) => b.kind === 0) }))
+                      hurts: !!framesFor(e.id)?.[e[F.frame]]?.itr?.some((b) => b.kind === 0),
+                      // On a frame the game lets a hand take it from (px.js: state 1004
+                      // light, 2004 heavy). Spent arrows and stars lie in 1003 until
+                      // they vanish and are never picked up.
+                      pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
     // Every fighter is handed in, because the carried test needs the holder:
     // the same read that says "this weapon moved" has to be able to say "but it
     // moved with the fighter standing next to it".
