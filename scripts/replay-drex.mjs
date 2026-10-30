@@ -14,6 +14,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
 import { createClient } from '../src/drex/client.mjs';
 import { nestOptions, followUps, resolveChoice } from '../src/state/nest.mjs';
+import { askedQuestions } from '../src/telemetry/log.mjs';
 
 loadApiKey();
 const N = Number(arg('n', 200));
@@ -43,9 +44,9 @@ const shifts = {};
 const models = {};
 await Promise.all(sample.map(async ({ j, f }, idx) => {
   await new Promise((res) => setTimeout(res, idx * 40));
-  const schema = JSON.parse(readFileSync(f, 'utf8'));
+  const asked = askedQuestions(JSON.parse(readFileSync(f, 'utf8')), j);
   const { top, groups } = nestOptions(j.criteria.action);
-  const questions = { action: { ...schema.action, criteria: top }, ...followUps(groups) };
+  const questions = { action: { ...asked.action, criteria: top }, ...followUps(groups) };
   try {
     const a = await drex.replay({ state: j.state, questions });
     const now = resolveChoice(a.answers?.action?.choice ?? null, a.answers, groups);

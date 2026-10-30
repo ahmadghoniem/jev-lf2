@@ -734,7 +734,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // The question set is built once and both hashed and sent, so the schema
       // on record is the one the policy actually asked.
       const questions = policy.questions(options, arena);
-      const schema = run?.useSchema(questions);
+      const { schema, questions: asked } = run?.useSchema(questions) ?? {};
       const askedAt = tick;
       const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow,
                        rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil };
@@ -743,7 +743,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       policy.decide({ arena, options, questions }).then((result) => {
         record.result = result; record.settled = true;
         run?.judgement({
-          tick: askedAt, schema, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
+          tick: askedAt, schema, questions: asked, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
           state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
           action: result?.action, miss: result?.miss ?? undefined, superseded: record.superseded, arena: arenaAt,

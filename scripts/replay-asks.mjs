@@ -2,15 +2,19 @@
  * Replays recorded asks through today's code: rebuilds the state, the options
  * and the questions from the arena logged with each ask (logged since
  * 2026-10-22), asks the model, and reports how often it picks what was picked
- * then, which picks moved, and which options came or went. Run it after a
+ * then, how far the action probabilities moved (total variation, and the mean
+ * change per option: a shift that flips no pick still shows which way a change
+ * pushes), which picks moved, and which options came or went. Run it after a
  * change to an option, a note or a rule, before spending games on it: a change
  * whose picks do not move here will not move them in a game either.
  *
  *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200]
  *
  * With the code unchanged, the rebuilt state and options are the logged ones;
- * the first line says how many differ. The provider's request budget paces the
- * calls (DREX_PROVIDER, DREX_MODEL as in a game).
+ * the first line says how many differ. Baseten asked twice about the same
+ * moments differed by 0.015 on average (2026-10-22), so a mean total variation
+ * near that is noise. The provider's request budget paces the calls
+ * (DREX_PROVIDER, DREX_MODEL as in a game).
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -38,7 +42,8 @@ if (!sample.length) { console.log('no recorded asks with an arena'); process.exi
 
 const client = createClient();
 let same = 0, done = 0, failed = 0, stateDiffers = 0, optionsDiffer = 0;
-const shifts = {}, came = {}, went = {};
+const shifts = {}, came = {}, went = {}, moved = {};
+let tvd = 0, tvdN = 0;
 const count = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
 await Promise.all(sample.map(async ({ j, character }) => {
   // JSON wrote the nearest gap with no enemy (Infinity) as null.
@@ -56,6 +61,18 @@ await Promise.all(sample.map(async ({ j, character }) => {
     const a = await client.replay({ state, questions });
     const pick = resolveChoice(a.answers?.action?.choice ?? null, a.answers, nestOptions(options).groups);
     done++;
+    // Probabilities over the labels of the action question as sent (groups, not their members).
+    const then = j.answers?.action?.probabilities, now = a.answers?.action?.probabilities;
+    if (then && now) {
+      const labels = new Set([...Object.keys(then), ...Object.keys(now)]);
+      let d = 0;
+      for (const k of labels) {
+        const by = (now[k] ?? 0) - (then[k] ?? 0);
+        d += Math.abs(by);
+        (moved[k] ??= { sum: 0, n: 0 }).sum += by; moved[k].n++;
+      }
+      tvd += d / 2; tvdN++;
+    }
     if (pick === j.action) same++;
     else count(shifts, `${j.action} -> ${pick}`);
   } catch (e) { failed++; console.error(String(e.message).slice(0, 120)); }
@@ -64,6 +81,13 @@ await Promise.all(sample.map(async ({ j, character }) => {
 const pct = (n, of) => `${n} of ${of} (${Math.round((100 * n) / Math.max(1, of))}%)`;
 console.log(`${sample.length} asks of ${rows.length} recorded; rebuilt state differs in ${pct(stateDiffers, sample.length)}, options in ${pct(optionsDiffer, sample.length)}`);
 console.log(`replayed by ${client.model}${failed ? `, ${failed} failed` : ''}: same pick in ${pct(same, done)}`);
+if (tvdN) {
+  console.log(`action probabilities moved by ${(tvd / tvdN).toFixed(3)} on average (total variation over ${tvdN} asks; 0 same, 1 disjoint, about 0.015 is noise)`);
+  console.log('mean change per option (over the asks that offered it):');
+  for (const [k, { sum, n }] of Object.entries(moved).sort((a, b) => Math.abs(b[1].sum / b[1].n) - Math.abs(a[1].sum / a[1].n)).slice(0, 10)) {
+    console.log(`  ${k}: ${sum / n >= 0 ? '+' : ''}${(sum / n).toFixed(3)} (${n} asks)`);
+  }
+}
 const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 12);
 if (Object.keys(shifts).length) console.log('picks that moved:');
 for (const [k, n] of top(shifts)) console.log(`  ${k}: ${n}`);
