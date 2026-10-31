@@ -42,7 +42,8 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   `reflex`, `idle`, `leap` or `melee`; `action` is the answer in force. Match both names, or
   newer runs drop out silently.
 - From 2026-10-22 (logging only, no change to play): `reflexKind` (`lane_dodge`,
-  `block_thrown`, `block_swing`, `grip`, `grab_dizzy`, `pain_rush`, `punish`) on ticks with a
+  `block_thrown`, `block_swing`, `grip`, `grab_dizzy`, `pain_rush`, and `punish` until the
+  punish reflex was removed on 2026-10-31) on ticks with a
   reflex; the reflex held the keys when `source` is `reflex`, else an answer overruled it.
   `idle` (`no answer yet`, `no answer since the reflex`, `answer too old`) and `asksOut` (asks
   not yet answered) on idle ticks. `deferred` (an answer waiting for a special to finish) and

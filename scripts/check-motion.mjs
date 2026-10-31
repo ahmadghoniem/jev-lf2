@@ -204,22 +204,18 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 }
 
 // --- 10. the pick box measured from the standing frame: Henry's boomerang
-// 45 ahead is under his hand (2026-10-20T22-35-58, tick 579), 49 is not; with
-// one in hand, the punish reflex swings only within the swing's reach. A
+// 45 ahead is under his hand (2026-10-20T22-35-58, tick 579), 49 is not. A
 // spent arrow, an item off its pick-up frame, and a held stone are not.
 {
-  const { itemUnderHand, createReflex } = await import('../src/executor/reflex.mjs');
+  const { itemUnderHand } = await import('../src/executor/reflex.mjs');
   const at = (dx, item = {}) => ({ ...arena(300), me: { ...me, id: 4, name: 'Henry', frame: 0 },
     items: [{ id: 124, name: 'weapon9', dx, dz: 0, inFlight: false, pickable: true, ...item }] });
   const under = [45, 49, -35, -38].map((dx) => (itemUnderHand(at(dx)) ? 'under' : '-'));
   const never = [{ id: 201, name: 'henry_arrow1', pickable: false }, { pickable: false }, { id: 150, name: 'weapon1', holder: 3 }]
     .map((item) => (itemUnderHand(at(20, item)) ? 'under' : '-'));
-  const holding = (gap) => ({ ...arena(gap), me: { ...me, id: 4, name: 'Henry', frame: 0, mp: 500 }, held: { id: 124, name: 'weapon9' },
-    threats: [{ ...arena(gap).threats[0], id: 5, name: 'Rudolf', frame: 0, doing: 'staggered', vulnerable: true }] });
-  const fired = [200, 50].map((gap) => createReflex()(holding(gap), { profile: profileFor('henry') })?.action ?? '-');
-  console.log(`10) boomerang at 45, 49, -35, -38: ${under.join(' ')}; holding one, Rudolf open at 200 and 50: ${fired.join(' ')};`
+  console.log(`10) boomerang at 45, 49, -35, -38: ${under.join(' ')};`
     + ` spent arrow, off its pick-up frame, held stone at 20: ${never.join(' ')}`
-    + ' (expect under - under -; - punish; - - -)');
+    + ' (expect under - under -; - - -)');
 }
 
 // --- 11. a combo is pressed only on a frame that takes it (`takesCombo` in

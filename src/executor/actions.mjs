@@ -721,16 +721,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // since it sees the stage edge; this only holds the key. Always the step,
   // never the jump: Rudolf's shuriken hits an airborne body, and in three runs
   // 45 of 65 jump dodges were hit within 25 ticks against 34 of 77 steps.
-  // The punish reflex: face the enemy, then the ordinary attack.
-  if (name === 'punish') {
-    return target ? stance((a) => {
-      const t = enemy(a);
-      if (!t || itemUnderHand(a, dirTo(a.me, t))) return { hold: [] };
-      if (t.infront) return { hold: [], tap: [keys.attack] };
-      // Turned and pressed in one tick.
-      return { hold: [], tap: [keys[dirTo(a.me, t)], keys.attack], turn: true };
-    }) : null;
-  }
   // The pain rush: run at an enemy that cannot act or block and swing the
   // run attack (`painRush` in reflex.mjs); where the run attack hits less or
   // knocks down less than the super punch, walk in and press Attack, which on

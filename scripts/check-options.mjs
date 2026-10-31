@@ -92,15 +92,15 @@ console.log('dance at 260, 20 left, sliding 5 away:', window({ nearest: 260, win
 console.log('caught at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), '(expect rush_attack,run_attack)');
 
 // The follow-up (Henry v Davis in a dance of pain, frame 226): the grab up
-// close either way; beyond the super punch, the run in, or the arrow on "hold".
+// close either way; beyond the super punch, the run in, or nothing on "hold".
 for (const x of [60, 250]) {
   const dance = { me: { id: 4, frame: 0, waiting: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 },
     threats: [{ ...foe(x, 0), id: 11, name: 'Davis', frame: 226, waiting: 0, y: 0, dy: 0, yGap: 0, doing: 'staggered', xComing: 0 }],
     items: [], held: null, flying: [], energy: [] };
   const asked = 'after_hit' in drexPolicy({ model: 'drex-v1.5' }, henry).questions({ wait: 'Hold position.' }, dance);
   console.log(`dance at ${x}: asked ${asked}, reflex ${createReflex()(dance, { profile: henry })?.action},`,
-    `on hold ${createReflex()(dance, { profile: henry, hold: true })?.action}`,
-    x === 60 ? '(expect false, grab, grab)' : '(expect true, pain_rush, punish)');
+    `on hold ${createReflex()(dance, { profile: henry, hold: true })?.action ?? '-'}`,
+    x === 60 ? '(expect false, grab, grab)' : '(expect true, pain_rush, -)');
 }
 
 // Louis's transform is offered only on a frame its combo (ja) starts from,

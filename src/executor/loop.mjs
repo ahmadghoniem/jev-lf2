@@ -358,7 +358,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     && tick - attackTick <= HOLD_TICKS
     && (planned?.busy?.() || (!stepEmpty && HOLDABLE.has(doing(arena.me))));
   const HOLDS = new Set(['defend', 'wait']);
-  const PUNISHES = new Set(['punish', 'pain_rush', 'grab']);
+  const PUNISHES = new Set(['pain_rush', 'grab']);
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
@@ -447,16 +447,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     wasHolding = holding;
     const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
     if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
-    // The punish reflex does not cut into a special being keyed in.
+    // The pain rush and the grab do not cut into a special being keyed in.
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;
-    // Nor does it take the place of a special Jev picked and the bar can pay
-    // for. Henry's punish is an arrow that staggers again, so against Rudolf
-    // it fired at every return to neutral and 9 super-arrow answers never got
-    // a key in (2026-09-27T09-57-23, 09-58-17).
-    // A rush or grab on an enemy that cannot act is kept.
-    if (reflex?.action === 'punish' && source === policy.name && action?.startsWith('special_')
-        && (findSpecial(profile, action)?.mp ?? Infinity) <= arena.me.mp) reflex = null;
     // A run into a dance of pain goes on until it has swung, even once the
     // reflex no longer asks for it: a run let go carries on into the enemy
     // without the swing. Answers wait for it (see the answer below).

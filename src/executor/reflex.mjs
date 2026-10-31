@@ -9,7 +9,7 @@
  */
 
 import { framesFor, headerFor, profileFor } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, heldSwingReach, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -475,9 +475,10 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     blocked = 0;
     if (rest > 0) rest--;
     // `hold`: the model's latest follow-up answer was "hold range", which
-    // switches off the pain rush only; the grab and the punish still fire.
-    return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile))
-      ?? punish(arena, opts.profile);
+    // switches off the pain rush only; the grab still fires. Hitting an enemy
+    // stuck in a recovery is the model's call (the punish reflex that did it
+    // was removed on 2026-10-31: "i wanted the model to be taking that decision").
+    return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile));
   };
 }
 
@@ -707,19 +708,17 @@ const WALK_FRAME = 5;
  * were caught 62 of 62; the 33 within 80 not caught all began while we were
  * attacking; past 80, 5 of 186 were caught. Caught enemies lost about 50-55
  * HP, the others about 30 (scratch/dizzy-episodes.mjs, dizzy-misses.mjs).
- * Further out the pain rush or the punish reflex answers.
+ * Further out the pain rush answers.
  */
 const GRAB_WALK_GAP = 80;
 
 /**
  * The pain rush (trialled as --pain-rush, default since 2026-10-02). An enemy whose frame carries an itr kind 6 (the dance of
  * pain, 226-229, 28 ticks; the broken guard, 112-114) cannot act or block,
- * and an Attack touching it is the super punch. Out of the super punch's
- * reach, the punish reflex fires the ordinary attack, for Henry an arrow (40,
- * fall 20) that knocks down only within 20 ticks of the dance starting. So
- * the fighter runs in when the hit lands before the state ends: its start,
- * the run at running_speed to the move's reach, and the move's wind-up.
- * Otherwise null, and punish goes on as before.
+ * and an Attack touching it is the super punch. So the fighter runs in when
+ * the hit lands before the state ends: its start, the run at running_speed to
+ * the move's reach, and the move's wind-up. Otherwise null, and the model's
+ * answer stands.
  */
 function painRush(arena, profile) {
   const t = arena.threats[0];
@@ -732,7 +731,7 @@ function painRush(arena, profile) {
   if (!['neutral', 'walking', 'running'].includes(doing(arena.me))) return null;
   if (t.zGap > BOT.AIM_MAX_Z) return null;
   const punch = profile.moves.find((m) => m.name === 'super_punch');
-  // In reach, the plain Attack of the punish reflex is the super punch.
+  // Already in the super punch's reach the model's own attack is the hit.
   if (t.gap <= punch.reach + REACH_SLACK) return null;
   const runs = move.name === 'run_attack';
   const speed = runs ? header.running_speed : header.walking_speed;
@@ -750,14 +749,6 @@ function painRush(arena, profile) {
   return { action: 'pain_rush', kind: 'pain_rush', reason: `${t.name ?? 'the enemy'} cannot act for ${left} ticks — ${runs ? 'run' : 'walk'} in and hit it (${arrive} ticks)` };
 }
 
-/**
- * Hit an enemy stuck in a recovery the moment it is in reach, as the CPU does:
- * it swings 1 time in 3 every tick a target is in range (px.js TI2f),
- * where an answer from Jev arrives up to a second later, after the window.
- * The ordinary attack only, read from the fighter's own profile: a swing
- * inside its reach, or a shot inside its range while the MP covers it. Depth
- * within `BOT.AIM_MAX_Z`, where a hit still lands.
- */
 /**
  * The standing attack's first frame, where its pick box is. The game measures
  * the box from where the fighter stands when Attack is pressed: all 91
@@ -857,26 +848,3 @@ function rollEndsInReach(arena) {
 const LAND_ROLL_X = 190;
 /** Ground the enemy can cover while a roll or jump gets going (about 6 ticks). */
 const ROLL_SLACK = 40;
-
-function punish(arena, profile) {
-  const t = arena.threats[0];
-  const basic = profile?.basicAttack;
-  if (!t || !basic || !(t.vulnerable || stunned(t)) || unhittable(t)) return null;
-  if (itemUnderHand(arena, t.x >= arena.me.x ? 'right' : 'left')) return null;
-  // Not with a star or a throw on our line: the attack's animation roots us
-  // on it until the star lands.
-  if (laneDanger(arena)) return null;
-  if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
-  if (t.zGap > BOT.AIM_MAX_Z) return null;
-  // With a weapon in hand Attack swings it, also for an archer: read as his
-  // arrow, Henry swung a boomerang 8 times at Rudolf 162-373 away
-  // (2026-10-20T22-35-58).
-  const swing = arena.held ? heldSwingReach(arena.me.id, arena.held.id) : null;
-  if (arena.held && swing == null) return null;
-  const inReach = swing != null ? t.gap <= swing + REACH_SLACK
-    : basic.kind === 'ranged'
-    ? (basic.range == null || t.gap <= basic.range) && (arena.me.mp ?? 0) >= (basic.mp ?? 0)
-    : t.gap <= (basic.reach ?? 0) + REACH_SLACK;
-  if (!inReach) return null;
-  return { action: 'punish', kind: 'punish', reason: `${t.name ?? 'the enemy'} is ${t.doing} in reach — hit it now` };
-}
