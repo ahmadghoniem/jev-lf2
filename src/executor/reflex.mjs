@@ -22,9 +22,13 @@ import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 export function incoming(arena, { within = 6 } = {}) {
   let worst = null;
   for (const t of arena.threats) {
-    // Same depth and the same height: an attack from a platform above or a
-    // ledge below cannot reach us, so reacting to it is a wasted block.
-    if (t.zGap > Z_TOLERANCE || t.yGap > Y_TOLERANCE) continue;
+    // Same depth. An enemy above us is coming down: John's jump attack hit
+    // from 45-86 above a tick before it landed, and skipped on height, 7 of
+    // its 14 hits in 25 games were never seen (2026-10-31). Counted,
+    // 14 of the 54 it is seen in hit (26%), as against 7 of 31 (23%) before
+    // (scratch/jump-seen.mjs). An enemy below us is not: we are in the
+    // air, where no block goes up.
+    if (t.zGap > Z_TOLERANCE || t.dy > Y_TOLERANCE) continue;
     const hit = nextHit(framesFor(t.id), t.frame, t.waiting, within);
     if (!hit) continue;
     // Measured on the frame the hitbox goes live on, not the one the fighter is

@@ -238,7 +238,7 @@ function situationNotes(options, arena, profile) {
       'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.'],
     [near && !near.aligned,
       'You and the enemy are at different depths, so nothing fired from here will connect until you line up on its depth.'],
-    [near?.aligned && canShoot && near.gap <= standoffOf(profile),
+    [near?.aligned && !unhittable(near) && canShoot && near.gap <= standoffOf(profile),
       'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.'],
     [near && near.gap <= 80,
       'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.'],

@@ -345,7 +345,13 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
              infront: (dx >= 0) === (me.facing === 'right'),
              // Level where the executor presses without stepping in depth, so
              // an option called level fires as described (was Z_TOLERANCE 12).
-             aligned: Math.abs(dz) <= BOT.AIM_MAX_Z && Math.abs(dy) <= Y_TOLERANCE,
+             // Depth alone: with height counted too, a ball at chest height,
+             // John's force field (38 off the ground) and any fighter in a jump
+             // read as off our line, and the options told the model to line
+             // up in depth with an enemy it was already level with, 1,248
+             // asks in 25 games v John (2026-10-31, scratch/height-asks.mjs).
+             // A jumping enemy is out of reach by `unhittable` instead.
+             aligned: Math.abs(dz) <= BOT.AIM_MAX_Z,
              onScreen: e.x >= viewLeft && e.x <= viewRight };
   };
 
@@ -699,16 +705,14 @@ function chainsOn(frames, frameId) {
  * the camera (dz > 0) is lower down. "Closer to the camera" made Drex picture
  * a camera; the user, 2026-10-17.
  */
-const depthOf = (e) => (e.aligned ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
 /**
- * The same words by depth alone, for what hits a fighter on the ground at
- * the height it flies or stands at: a ball flies at chest height and John's
- * force field stands 38 off the ground, its hit box covering a standing body.
- * Judged by `aligned`, which counts height too, the state called 106 of 122
- * fields and 121 of 166 balls and thrown weapons within 13 "above you" or
- * "below you" (10 games v John, 2026-10-31), and Davis walked into a field
- * told "below you, line gap 2" (2026-10-31T17-56-56, ticks 362-379).
- * `within` is the depth the thing hits across: the field's own.
+ * By depth alone: a ball flies at chest height and John's force field stands
+ * 38 off the ground, its hit box covering a standing body. Judged with height
+ * too, the state called 106 of 122 fields and 121 of 166 balls and thrown
+ * weapons within 13 "above you" or "below you" (10 games v John, 2026-10-31),
+ * and Davis walked into a field told "below you, line gap 2"
+ * (2026-10-31T17-56-56, ticks 362-379). `within` is the depth the thing hits
+ * across: the field's own.
  */
 const lineOf = (e, within = BOT.AIM_MAX_Z) => (Math.abs(e.dz ?? 0) <= within ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
 /**
@@ -765,7 +769,7 @@ export function semanticState({ arena, profile }) {
       ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
       distance: Math.round(t.gap),
       side: t.infront ? 'front' : 'behind',
-      line: depthOf(t),
+      line: lineOf(t),
       line_gap: lineGap(t),
       doing: enemyMoveNow(t) ?? told(t.doing),
       vulnerable: t.vulnerable,

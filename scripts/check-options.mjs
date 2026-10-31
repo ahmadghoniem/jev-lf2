@@ -130,3 +130,15 @@ for (const x of [60, 250]) {
   console.log('danger:', JSON.stringify(danger), `; field 20 off: ${off}`,
     '(expect the ball at 120 on your line, one force field at 159, front, on your line, with what it does; below you)');
 }
+
+// John's jump attack (frame 81) 20 away on our line, 60 above us, is seen
+// coming; with us 60 above him (in the air) it is not. In the state an enemy
+// 60 up and 2 off our depth is on our line.
+{
+  const { incoming } = await import('../src/executor/reflex.mjs');
+  const john = (dy) => ({ id: 2, name: 'John', frame: 81, waiting: 0, dx: 20, dz: 2, dy, gap: 20, zGap: 2, yGap: Math.abs(dy), facing: 'left' });
+  const seen = [-60, 60].map((dy) => (incoming({ threats: [john(dy)] }, { within: 12 }) ? 'seen' : '-'));
+  const me = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
+  const line = semanticState({ arena: { me, threats: [{ ...john(-60), doing: 'attacking', hp: 400 }], allies: [], held: null, flying: [], walls: [] }, profile: null }).threats[0].line;
+  console.log(`jump attack 60 above, 60 below: ${seen.join(' ')}; enemy 60 up, 2 off: ${line} (expect seen -; on your line)`);
+}
