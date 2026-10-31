@@ -373,12 +373,6 @@ export const choice = (instructions, criteria) => {
   return { type: 'choice', instructions, criteria };
 };
 
-/** Ordered rubric. `criteria` is a list of level descriptions from zero up. */
-const score = (instructions, criteria) => {
-  if (!Array.isArray(criteria)) throw new DrexError('score criteria must be a list indexed from zero');
-  return { type: 'score', instructions, criteria };
-};
-
 function validateQuestions(questions) {
   if (!questions || Object.keys(questions).length === 0) throw new DrexError('at least one question is required');
   for (const [name, q] of Object.entries(questions)) {

@@ -480,9 +480,9 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     if (rest > 0) rest--;
     // `hold`: the model's latest follow-up answer is not "rush in" (held
     // range, none yet, or too old), which switches off the pain rush only;
-    // the grab still fires. Hitting an enemy
-    // stuck in a recovery is the model's call (the punish reflex that did it
-    // was removed on 2026-10-31: "i wanted the model to be taking that decision").
+    // the grab still fires. Hitting an enemy stuck in a recovery is the
+    // model's call (the punish reflex that did it was removed on 2026-10-31:
+    // "i wanted the model to be taking that decision").
     return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile));
   };
 }
@@ -688,9 +688,10 @@ export function blockStrike(arena, move, { hit = false } = {}) {
  * grabs it: every fighter's walking frames carry an itr kind 1 (catch) in
  * front of the body, and the hold_grip/punch_held reflex then punches it.
  * A grab dealt 72 HP on average and knocked down in 29 of 30 (Henry, 09-24
- * to 09-27), against 35 for the super punch an Attack gives there. Since the
- * punish reflex took the dance too (223eadd, 09-27) it fires first, and
- * Henry's grabs fell from 17 in 70 games to 1 in 134 (scratch/catches.mjs).
+ * to 09-27), against 35 for the super punch an Attack gives there. Once the
+ * punish reflex (removed 2026-10-31) took the dance too (223eadd, 09-27), it
+ * fired first, and Henry's grabs fell from 17 in 70 games to 1 in 134
+ * (scratch/catches.mjs).
  * So the fighter walks in when the enemy is close and we are free.
  * Trialled as --grab (2026-10-02): 15 grabs, 66 HP each, 13 knocked down
  * (87%); made the default the same day.

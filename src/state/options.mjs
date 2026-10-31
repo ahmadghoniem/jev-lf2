@@ -11,7 +11,7 @@
  * subtract two numbers to get there, because the numbers arrive as tiers.
  */
 
-import { tierDamage, bucketRange, damageAt } from '../lf2data/profile.mjs';
+import { tierDamage, damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';

@@ -57,7 +57,6 @@ console.log('2b) closing on a still weapon as we walk to it:', walk.map((c) => (
 
 // --- 3. no attack options while the enemy is down
 const me = { slot: 0, x: 0, z: 0, y: 0, facing: 'right', hp: 400, hpMax: 500, mp: 500, frame: 0, waiting: 0, alive: true, name: 'Firen', human: true };
-const foeDown = { slot: 11, x: 300, z: 0, y: 0, facing: 'left', hp: 300, frame: 230, waiting: 3, alive: true, name: 'John', human: false, team: 1 };
 const optsDown = buildOptions({ profile, nearest: 300, mp: 500, hp: 400, hpMax: 500,
   hasTarget: true, aligned: true, enemyDoing: 'knocked_down', targetDown: true, canDo: () => true });
 const attacks = Object.keys(optsDown).filter((k) =>

@@ -114,39 +114,17 @@ export function reachOfFrame(frame) {
  * down in front (frame 32, 88).
  */
 const tipCache = new Map();
-function weaponTip(act, weaponId = null) {
-  const key = `${act}:${weaponId}`;
-  if (!tipCache.has(key)) {
+function weaponTip(act) {
+  if (!tipCache.has(act)) {
     let tip = 0;
-    for (const w of weaponId == null ? Object.values(weapons) : [weapons[weaponId]].filter(Boolean)) {
+    for (const w of Object.values(weapons)) {
       const f = framesFor(w.id)?.[act];
       const grip = f?.wpoint?.[0]?.x ?? f?.centerx ?? 0;
       for (const it of f?.itr ?? []) if (it.kind === 5) tip = Math.max(tip, it.x + it.w - grip);
     }
-    tipCache.set(key, tip);
+    tipCache.set(act, tip);
   }
-  return tipCache.get(key);
-}
-
-/**
- * How far the standing swing of light weapon `weaponId` in fighter
- * `fighterId`'s hands reaches past its body: the longest over the swing
- * frames 20-29 (the Attack from a stance), measured as `weaponSwing` does
- * but with that weapon's own tip. Null for anything else in hand (a heavy
- * weapon is thrown, a bottle drunk). Henry's 53 with a boomerang, 99 with
- * the ice sword; held weapons' hits since 09-20 landed up to 55 and 95.
- */
-export function heldSwingReach(fighterId, weaponId) {
-  if (weapons[weaponId]?.type !== 1) return null;
-  const frames = framesFor(fighterId);
-  let reach = null;
-  for (let id = 20; id <= 29; id++) {
-    const frame = frames?.[id];
-    const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
-    if (!wp) continue;
-    reach = Math.max(reach ?? 0, wp.x - frame.centerx + weaponTip(wp.weaponact, weaponId));
-  }
-  return reach;
+  return tipCache.get(act);
 }
 function weaponSwing(frame) {
   const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);

@@ -520,7 +520,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (r === newest) newest = null;
     }
     if (newest) {
-      const { result, askedAt, askedAtMs, rolling } = newest;
+      const { result, askedAtMs, rolling } = newest;
       if (result?.action) appliedMs = askedAtMs;
       if (result?.action) answered = { action: result.action, askedAtMs };
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };

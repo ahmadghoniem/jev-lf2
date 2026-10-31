@@ -585,7 +585,7 @@ export function planAction(name, ctx = {}) {
   return plan?.kind === 'stance' && plan.stop ? { ...plan, step: stopRunFirst(plan.step, ctx.keys ?? P4_KEYS) } : plan;
 }
 function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
-  const { me, threats, held } = arena;
+  const { threats } = arena;
   const target = threats[0];
 
   // Waiting faces the enemy. A block and a special cover only the side faced,

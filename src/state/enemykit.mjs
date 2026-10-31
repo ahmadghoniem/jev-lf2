@@ -41,8 +41,7 @@ function playedFrom(frames, id, action) {
   return [...seen].map((f) => frames[f]);
 }
 
-/** The base balls a hit of Freeze's or the ice sword turns to ice (px.js 907809). */
-const ICEABLE = new Set([200, 203, 205, 206, 207, 215, 216]);
+/** Freeze's ice ball, which turns the base balls it hits to ice (px.js 907809). */
 const ICE_BALL = 209;
 
 /**

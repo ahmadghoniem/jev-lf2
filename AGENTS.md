@@ -1,8 +1,8 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. It runs drex-max (`DREX_API_KEY` in `.env`) on `main`;
-the `drex` branch was merged into it on 2026-10-22. Never print API keys. `DREX_PROVIDER=baseten` sends the
+tick is logged so games can be compared. By default it asks drex-max (`DREX_API_KEY` in `.env`);
+games now run on Baseten (see Commands). Never print API keys. `DREX_PROVIDER=baseten` sends the
 same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
 `DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
 `src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
@@ -19,7 +19,8 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   stay on screen (a hidden window stops the frame loop).
 - `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
-  manifest; `scratch/batch-by-label.mjs` groups games by it. Timing flags: `--decide-ms`
+  manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
+  dealt and taken, HP taken by source). Timing flags: `--decide-ms`
   (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
   every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
   on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about

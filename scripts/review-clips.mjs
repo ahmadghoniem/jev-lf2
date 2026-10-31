@@ -102,7 +102,6 @@ const foeName = ticks.map(foeOf).find(Boolean)?.name;
 writeFileSync(join(out, 'context.md'), gameContext({ repo: REPO, us, foe: foeName, manifest }));
 
 // --- the band and the log slice
-const pad = (s, n) => String(s).padEnd(n);
 const keyText = (keys) => (keys ?? []).map((k) => keyNames[k] ?? k).join('+') || '-';
 // The order, with what gave it only when that was not the model ("(drex)" on every row told
 // the reviewer nothing; the user, 2026-10-18).
