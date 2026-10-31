@@ -115,12 +115,18 @@ for (const x of [60, 250]) {
     + ` (expect true true false false false); jump_back with 101, 250 behind: ${jb(101)} ${jb(250)} (expect false true)`);
 }
 
-// An enemy's force field standing 159 in front, on our line, is in the
-// state's danger list with what it does.
+// An enemy's force field standing 159 in front, 2 off our line, is in the
+// state's danger list with what it does. It stands 38 off the ground, so it is
+// not `aligned` (depth and height), and a ball flying 40 up is not either;
+// both are on our line by depth (2026-10-31T17-56-56, tick 362: "below you,
+// line gap 2"). A field 20 off is below us.
 {
   const me = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
-  const field = { name: 'john_ball', range: 159, dx: 159, dz: 0, infront: true, aligned: true,
-    field: true, damage: 40, knocksDown: true };
-  const { danger } = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [], walls: [field] }, profile: null });
-  console.log('field entry:', JSON.stringify(danger), '(expect one force field at 159, front, on your line, with what it does)');
+  const field = (dz) => ({ name: 'john_ball', range: 159, dx: 159, dz, dy: -38, infront: true, aligned: false,
+    zHalf: 16, field: true, damage: 40, knocksDown: true });
+  const ball = { name: 'john_ball', energy: true, range: 120, dx: 120, dz: 0, dy: -40, aligned: false, hostile: true };
+  const { danger } = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [ball], walls: [field(2)] }, profile: null });
+  const off = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [], walls: [field(20)] }, profile: null }).danger[0].line;
+  console.log('danger:', JSON.stringify(danger), `; field 20 off: ${off}`,
+    '(expect the ball at 120 on your line, one force field at 159, front, on your line, with what it does; below you)');
 }

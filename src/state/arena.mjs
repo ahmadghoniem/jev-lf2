@@ -701,6 +701,17 @@ function chainsOn(frames, frameId) {
  */
 const depthOf = (e) => (e.aligned ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
 /**
+ * The same words by depth alone, for what hits a fighter on the ground at
+ * the height it flies or stands at: a ball flies at chest height and John's
+ * force field stands 38 off the ground, its hit box covering a standing body.
+ * Judged by `aligned`, which counts height too, the state called 106 of 122
+ * fields and 121 of 166 balls and thrown weapons within 13 "above you" or
+ * "below you" (10 games v John, 2026-10-31), and Davis walked into a field
+ * told "below you, line gap 2" (2026-10-31T17-56-56, ticks 362-379).
+ * `within` is the depth the thing hits across: the field's own.
+ */
+const lineOf = (e, within = BOT.AIM_MAX_Z) => (Math.abs(e.dz ?? 0) <= within ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
+/**
  * Distance and depth gap as numbers beside the words: "one_step" and "below
  * you" could not give 200 and 21, which the reach and line texts are in (the
  * user, 2026-10-18).
@@ -773,14 +784,14 @@ export function semanticState({ arena, profile }) {
       ...flying.slice(0, 2).map((i) => ({
         what: (i.energy && ballNow(i)) || plainName(i.name),
         distance: Math.round(i.range),
-        line: depthOf(i),
+        line: lineOf(i),
         line_gap: lineGap(i),
       })),
       ...walls.filter((w) => w.field).map((w) => ({
         what: 'force field',
         distance: Math.round(w.range),
         side: w.infront ? 'front' : 'behind',
-        line: depthOf(w),
+        line: lineOf(w, w.zHalf),
         line_gap: lineGap(w),
         does: `Walking into it costs you ${w.damage}${w.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`
           + ' A normal or piercing ball that flies into it is sent back at its thrower; a ball-breaker is stopped.',
