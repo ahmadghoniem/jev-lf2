@@ -86,7 +86,6 @@ export function offer(arena, profile, explain = null) {
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
     keepOut: !!near && shoots && !upper,
-    swingReflects: swingReflects(near),
     explain,
   });
   const out = executableOptions(options, { arena, profile });
@@ -101,20 +100,6 @@ export function offer(arena, profile, explain = null) {
 }
 
 /**
- * Whether an energy ball fired now would meet the enemy's swing: it is
- * attacking or winding up, faces us, on our line and within its own reach
- * plus what a ball flies before the swing ends. px.js sends a flying ball
- * (state 3000) back at its thrower when a fighter's attack hits it: Freeze's
- * ice ball met Dennis's whirlwind kick and froze Freeze, 77 to 32 HP
- * (2026-10-02T19-23-04, tick 1718).
- */
-function swingReflects(t) {
-  if (!t || (t.doing !== 'attacking' && t.doing !== 'winding_up_attack')) return false;
-  const facesUs = (t.dx < 0) === (t.facing === 'right');
-  const reach = meleeReach(profileFor(t.name)) ?? 0;
-  return facesUs && t.zGap <= REFLECT_Z && t.gap <= reach + REFLECT_SLACK;
-}
-/**
  * Ticks from the start of a fighter's quickest hand-to-hand hit to its first
  * hitting frame, from its own frame data; null if it has none.
  */
@@ -123,10 +108,6 @@ function quickestSwing(profile) {
     .map((m) => m.hitTicks ?? m.startupTicks).filter(Number.isFinite);
   return ticks.length ? Math.min(...ticks) : null;
 }
-/** Ground a ball covers in the ticks a swing stays live, and the depth a hit lands within (with margin). */
-const REFLECT_SLACK = 100;
-const REFLECT_Z = 20;
-
 /**
  * A test seat: answers `move` whenever it is offered and waits otherwise, so
  * one move's keys can be watched firing in a real fight. `ifBlocked` gives

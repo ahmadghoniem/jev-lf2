@@ -115,7 +115,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
-                               roomBehind = Infinity, allies = 0, pain = null, swingReflects = false,
+                               roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, myId = null, myFrame = null,
@@ -360,9 +360,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       hasTarget && firesBall(move) && FREE_TO_BLOCK.has(enemyDoing)
         ? 'The enemy is free to act, and a computer enemy blocks every energy ball that comes near it while it is free; this lands when it is busy attacking, hurt, in the air or getting up.'
         : '',
-      // Keyed on what the enemy is doing (`swingReflects` in policies.mjs);
-      // the user, 2026-10-02.
-      swingReflects && firesBall(move) ? 'The enemy is swinging toward you: a shot that meets its attack is knocked back at you.' : '',
       outswung(move)
         ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
