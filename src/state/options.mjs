@@ -1059,9 +1059,15 @@ export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backw
  * model to choose. Across 226 holds since 2026-10-02 the reflex punched to
  * the end: a median 5 punches in 53-59 ticks and 67-68 HP lost by 30 ticks
  * after (scratch/grips.mjs). A throw is keyed on the frame between punches
- * (the cpoint's `taction`); `inPath` names what lies each way (policies.mjs).
+ * (the cpoint's `taction`).
+ *
+ * Where the thrown enemy lands, from the throw's cpoint: it leaves at the
+ * cpoint (x ahead of the thrower's centre, y above the ground), moves throwvx
+ * a tick and starts upward at throwvy, gravity GRAVITY, until it reaches the
+ * ground. Woody's throw: 45 + 13 a tick for 12 ticks = 201, as measured in
+ * 61 of 66 throws (scratch/throw-test.mjs, 2026-10-30); it slides about 40 more.
  */
-export function gripOptions(frames, { inPath = {} } = {}) {
+export function gripOptions(frames, header = null) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
   if (!grip) return {};
@@ -1073,6 +1079,18 @@ export function gripOptions(frames, { inPath = {} } = {}) {
     }
     return null;
   };
+  const lands = (from) => {
+    for (let n = Math.abs(from), hop = 0; frames[n] && hop < 6; n = frames[n].next, hop++) {
+      const f = frames[n];
+      const c = f.cpoint?.find((p) => p.kind === 1 && p.throwvx);
+      if (!c) continue;
+      let y = c.y - (f.centery ?? header?.default_centery ?? 0);
+      let vy = c.throwvy ?? 0, ticks = 0;
+      while (y < 0 && ticks < 60) { y += vy; vy += GRAVITY; ticks++; }
+      return Math.round((c.x - f.centerx + Math.abs(c.throwvx) * ticks) / 10) * 10;
+    }
+    return null;
+  };
   const options = {};
   if (grip.aaction) {
     const punch = along(grip.aaction, 'injury');
@@ -1080,9 +1098,12 @@ export function gripOptions(frames, { inPath = {} } = {}) {
   }
   if (grip.taction) {
     const thrown = along(grip.taction, 'throwinjury');
-    const text = (way, key) => `Throw the enemy you hold ${way}. This ends the hold${thrown ? `; the enemy takes ${thrown} when it lands` : ''}, and on the way its body hits any other fighter it meets.${inPath[key] ? ` ${inPath[key]}` : ''}`;
-    options.throw_forward = text('the way you face', 'forward');
-    options.throw_backward = text('behind you', 'backward');
+    const far = lands(grip.taction);
+    const landing = far && thrown ? `the enemy lands about ${far} away and takes ${thrown}`
+      : far ? `the enemy lands about ${far} away` : thrown ? `the enemy takes ${thrown} when it lands` : '';
+    const text = (way) => `Throw the enemy you hold ${way}. This ends the hold${landing ? `; ${landing}` : ''}, and on the way its body hits any other fighter it meets.`;
+    options.throw_forward = text('the way you face');
+    options.throw_backward = text('behind you');
   }
   return options;
 }
