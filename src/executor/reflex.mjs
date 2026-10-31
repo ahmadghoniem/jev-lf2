@@ -474,8 +474,9 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     blocked = 0;
     if (rest > 0) rest--;
-    // `hold`: the model's latest follow-up answer was "hold range", which
-    // switches off the pain rush only; the grab still fires. Hitting an enemy
+    // `hold`: the model's latest follow-up answer is not "rush in" (held
+    // range, none yet, or too old), which switches off the pain rush only;
+    // the grab still fires. Hitting an enemy
     // stuck in a recovery is the model's call (the punish reflex that did it
     // was removed on 2026-10-31: "i wanted the model to be taking that decision").
     return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile));

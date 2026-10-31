@@ -433,10 +433,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
 
     // --- the layer that cannot wait for a network call
-    // With no follow-up answer, or one too old to use, the pain rush runs as before.
+    // The pain rush runs only on the model's "rush in": with no follow-up
+    // answer, or one too old to use, nothing is pressed for it (2026-10-31).
     const afterHitNow = afterHit && Date.now() - afterHit.askedAtMs <= staleMs ? afterHit.choice : null;
     const airTicks = jumpClock(arena, tick);
-    let reflex = reflexFor(arena, { profile, hold: afterHitNow === 'hold_range' });
+    let reflex = reflexFor(arena, { profile, hold: afterHitNow !== 'rush_in' });
     // A hold is the model's once it has answered with one of the hold's moves
     // (`gripOptions` in options.mjs); the reflex punches until then. The answer
     // stays in force for the whole hold, not for staleMs: a hold lasts about
