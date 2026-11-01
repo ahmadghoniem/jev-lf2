@@ -1270,6 +1270,43 @@ export function fallOptions(frames, me) {
 }
 
 /**
+ * Getting up from the floor, nothing hit the fighter sooner than 16 ticks
+ * after, in 380 recorded get-ups (CRAZY, 2026-10-30 to 11-01), though the
+ * crouch it rises through has a body: the game's own blink after lying.
+ * After a flip, 45 of 99 landings with the enemy within 80 were hit within
+ * 15 ticks, at a median of 8.
+ */
+const GET_UP_SAFE = 15;
+
+/**
+ * v2, v3: what each way out of a fall ends in, said in both. The flip lands
+ * in a crouch that can be hit; getting up from the floor is safe for a
+ * while. With the back to the stage edge, the knock (away from the enemy)
+ * cannot carry the fighter far. In 2 of the 3 games lost on 2026-11-01 at
+ * d5936aa (Henry v John, CRAZY, one v1, one v3) Henry was knocked down
+ * against the edge, flipped up 2-3 times, landed beside John and was hit
+ * again: 331 and 311 HP lost there (scratch/v2/corner.mjs). The flip was
+ * picked at about 0.8 on every ask, and the edge sentence alone left it
+ * there (0.83 against 0.85 on 120 recorded edge falls, scratch/v2/edge-fall.mjs).
+ */
+export function fallFacts(options, { frames, arena }) {
+  if (!('flip_up' in options)) return options;
+  const near = arena.threats?.[0];
+  const room = near && Math.round(Math.max(0, near.x >= arena.me.x ? arena.me.x : (arena.stageWidth ?? Infinity) - arena.me.x));
+  const most = near && room <= 60 ? Math.round(near.gap) + room : null;
+  const inside = most != null && most <= 80 ? ', inside punching range' : '';
+  const edge = most == null ? ''
+    : `${room ? `The edge of the stage is ${room} behind you` : 'Your back is against the edge of the stage'}, so`;
+  const crouch = frames?.[FLIP_LANDING]?.bdy?.length ? ' You land in a crouch that can be hit.' : '';
+  options.flip_up = `${options.flip_up}${crouch}${edge ? ` ${edge} you land no more than ${most} from the enemy${inside}.` : ''}`;
+  if ('stay_down' in options) {
+    options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`
+      + (edge ? ` ${edge} you lie and get up no more than ${most} from the enemy${inside}.` : '');
+  }
+  return options;
+}
+
+/**
  * The move on landing from a flip, asked beside the fall's question and kept
  * for the landing: the crouch takes it for 1-2 ticks, the flip is 5-10 ticks
  * in the air and an answer takes about 7. Asked again once in the air, the

@@ -13,7 +13,8 @@
  * it depends on. A special starts "MP cost N. MP you have M." and, when the bar
  * is short, says what picking it now does. A ball option says what it does to
  * the enemy ball coming at you on your line, and the moves toward the enemy say
- * what the force field between you does. Facts only: no option is told it is
+ * what the force field between you does. A fall says what each way out ends
+ * in, and how near the enemy at the stage edge (`fallFacts`). Facts only: no option is told it is
  * the better one. On 160 recorded asks (offline bench, elephant 9b,
  * 2026-11-01) the MP-first wording with every special on the menu fired an
  * unaffordable special 1% of the time.

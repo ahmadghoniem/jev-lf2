@@ -3,7 +3,7 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, landingOptions } from '../state/options.mjs';
+import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
 import { inlinesFacts, notesAdvise } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
@@ -45,7 +45,10 @@ export function offer(arena, profile, explain = null) {
   }
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
-  if (Object.keys(fall).length) return executableOptions(fall, { arena, profile });
+  if (Object.keys(fall).length) {
+    if (inlinesFacts()) fallFacts(fall, { frames: framesFor(arena.me.id), arena });
+    return executableOptions(fall, { arena, profile });
+  }
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
   const upper = upperHand(near);
