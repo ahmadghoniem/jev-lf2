@@ -662,8 +662,8 @@ const flyingRank = (item) => ({ 3005: 3, 3006: 2, 3000: 1 })[framesFor(item?.id)
  * line from the enemy's side, and when it would land first; a ball option and
  * the moves toward the enemy say what a force field standing on your line
  * between you and the enemy does to them. In v1 the model had these only as
- * `danger` rows at the top, and ran into a standing field in 46% of benched
- * asks (scenario bench, elephant 9b, 2026-11-01).
+ * `danger` rows at the top, and picked a walk or run into a standing field in
+ * 34 of 100 recorded asks (scratch/v2/ab.mjs, elephant 9b, 2026-11-01).
  */
 export function inlineDanger(options, { profile, arena }) {
   const near = arena.threats?.[0];
@@ -684,8 +684,11 @@ export function inlineDanger(options, { profile, arena }) {
     const rank = clashRank(m);
     if (rank && ball) {
       const theirs = flyingRank(ball);
-      // From now: the answer's own wait (`answerTicks`), then the move's start-up.
-      const out = (arena.answerTicks ?? 0) + (m.startupTicks ?? 0);
+      // From now: the answer's own wait (`answerTicks`), the wait for the MP
+      // when the bar is short (`mpLine`), then the move's start-up.
+      const short = !m.allowedWhenShort && m.mp > (arena.me?.mp ?? 0)
+        ? Math.ceil(((m.mp - arena.me.mp) * 30) / mpRegenPerSecond(arena.me.hp ?? 500)) : 0;
+      const out = (arena.answerTicks ?? 0) + short + (m.startupTicks ?? 0);
       add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
         + (eta != null && eta <= out ? ` reaches you in about ${eta} ticks, and this comes out in about ${out} from now, so it hits you before this is out.`
           : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
