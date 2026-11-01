@@ -17,9 +17,15 @@
  * the better one. On 160 recorded asks (offline bench, elephant 9b,
  * 2026-11-01) the MP-first wording with every special on the menu fired an
  * unaffordable special 1% of the time.
+ *
+ * v3: v2's options with v1's situation notes, advice included. In 3 games
+ * each (Henry v John, CRAZY, 2026-11-01) v2 took 501 HP a game to v1's 196,
+ * most of it from punches while it jumped or rolled away at close range,
+ * where v1's notes say "hitting it first is the faster answer". v3 tests
+ * whether the notes' advice, rather than the inlined facts, made the difference.
  */
 
-const PROMPT_VERSIONS = ['v1', 'v2'];
+const PROMPT_VERSIONS = ['v1', 'v2', 'v3'];
 
 let version = 'v1';
 
@@ -29,3 +35,9 @@ export function setPromptVersion(v) {
 }
 
 export const promptVersion = () => version;
+
+/** Every special stays on the menu and the options carry their facts (v2, v3). */
+export const inlinesFacts = () => version !== 'v1';
+
+/** The situation notes keep their advice after the fact (v1, v3). */
+export const notesAdvise = () => version !== 'v2';

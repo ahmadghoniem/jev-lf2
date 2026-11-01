@@ -14,7 +14,7 @@
 import { tierDamage, damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
-import { promptVersion } from './prompt.mjs';
+import { inlinesFacts } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -131,7 +131,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   // v2 keeps every special on the menu and starts each paid option with its
   // MP line (`mpLine`, added at the end); v1 leaves the unaffordable ones off.
-  const v2 = promptVersion() === 'v2';
+  const v2 = inlinesFacts();
   const affordable = (m) => v2 || m.mp <= mp || m.allowedWhenShort;
   const basic = profile.basicAttack;
   const cost = v2 ? (m) => (m.mp || m.hpCost ? '' : mpCost(m)) : mpCost;

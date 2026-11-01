@@ -4,7 +4,7 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, landingOptions } from '../state/options.mjs';
-import { promptVersion } from '../state/prompt.mjs';
+import { inlinesFacts, notesAdvise } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, headerFor } from '../lf2data/tables.mjs';
@@ -89,7 +89,7 @@ export function offer(arena, profile, explain = null) {
     keepOut: !!near && shoots && !upper,
     explain,
   });
-  if (promptVersion() === 'v2') inlineDanger(options, { profile, arena });
+  if (inlinesFacts()) inlineDanger(options, { profile, arena });
   const out = executableOptions(options, { arena, profile });
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
@@ -213,8 +213,8 @@ function situationNotes(options, arena, profile) {
   // elephant 9b walked into the field half the time though the walk's own
   // option said what the field does (John v John, 2026-10-31T18-56-48, tick
   // 788). No v2 text means the same as v1; null leaves the note out, as the
-  // MP one, which every special now carries (`mpLine`).
-  const v2 = promptVersion() === 'v2';
+  // MP one, which every special now carries (`mpLine`). v3 keeps the v1 texts.
+  const v2 = !notesAdvise();
   return [
     [dry,
       `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`,
@@ -286,7 +286,7 @@ function questionSet(options, arena, profile) {
     action: {
       type: 'choice',
       // v2 keeps the specials the bar cannot pay for, each saying so (`mpLine`).
-      instructions: (promptVersion() === 'v2' ? 'Choose what to do next in this fight.'
+      instructions: (inlinesFacts() ? 'Choose what to do next in this fight.'
         : 'Choose what to do next in this fight. Every option listed is available right now.')
         + situationNotes(options, arena, profile),
       criteria: top,
@@ -343,7 +343,7 @@ function questionSet(options, arena, profile) {
     const criteria = {};
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });
-      criteria[label(m)] = (promptVersion() === 'v2' && (m.mp || m.hpCost)
+      criteria[label(m)] = (inlinesFacts() && (m.mp || m.hpCost)
         ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp }), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',
