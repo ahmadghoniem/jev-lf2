@@ -21,6 +21,7 @@
  * `DREX_PROVIDER=baseten` sends the same requests to Baseten's decision models
  * instead (see PROVIDERS), with `BASETEN_API_KEY`. `DREX_PROVIDER=colab` sends
  * them to elephant-1 served on a Colab GPU (docs/colab.md), with no key.
+ * `DREX_PROVIDER=fastino` sends them to Fastino's Glide, with `FASTINO_API_KEY`.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -49,6 +50,9 @@ const DEFAULTS = {
  *   42 of 179 above that (the 5 Drex games of 2026-10-07). 110 + 6 = 116.
  * - Baseten's decision models take 600 a minute (the account page,
  *   2026-10-28; 500 on 2026-10-22). 540 + 10 = 550.
+ * - Fastino's Glide answered 186 of 186 asks sent at 600 a minute for 20 s,
+ *   no 429, median 407 ms, slowest tenth 693 ms (scratch/bench/burst.mjs,
+ *   2026-11-02). Same budget as Baseten.
  * - Colab is OneJev's own `qev serve` on one GPU, reached through an SSH port
  *   forward to localhost, so it has no key and no account limit; it answers
  *   one request at a time and the rest wait in turn.
@@ -58,6 +62,8 @@ const PROVIDERS = {
     budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
   baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
     keyVar: 'BASETEN_API_KEY', budget: { perMinute: 540, burst: 10, file: 'baseten-budget.json' } },
+  fastino: { baseURL: 'https://api.fastino.ai', model: 'fastino/glide', keyVar: 'FASTINO_API_KEY',
+    budget: { perMinute: 540, burst: 10, file: 'fastino-budget.json' } },
   colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
     budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
 };
@@ -137,7 +143,7 @@ class AuthenticationError extends APIError {}
 /** Out of credit or no payment method: nothing more will be answered until the account is topped up. */
 class CreditError extends APIError {
   constructor(status, body, headers) {
-    super(status, body, headers, `${APIError.describe(status, body)} — Drex will not answer until the account at console.nace.ai has credit`);
+    super(status, body, headers, `${APIError.describe(status, body)} — the provider (DREX_PROVIDER, default drex) will not answer until its account has credit`);
   }
 }
 class UnprocessableEntityError extends APIError {}

@@ -6,7 +6,8 @@ games now run on Baseten (see Commands). Never print API keys. `DREX_PROVIDER=ba
 same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
 `DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
 `src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
-SSH port forward (docs/colab.md). A 13-character `BASETEN_API_KEY` in the Windows user environment is
+SSH port forward (docs/colab.md). `DREX_PROVIDER=fastino` asks Fastino's Glide (`FASTINO_API_KEY`
+in `.env`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
 refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
 
 ## Commands
@@ -24,7 +25,8 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
   every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
   on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
-  110 a minute for Drex, whose free tier refuses requests past 120, and 540 for Baseten (600).
+  110 a minute for Drex, whose free tier refuses requests past 120, and 540 for Baseten and
+  Fastino (600).
   Drex is no longer played or compared (the user, 2026-10-28): games and trials run on Baseten
   elephant-1 (`env -u BASETEN_API_KEY DREX_PROVIDER=baseten`, see the Windows key note).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
