@@ -9,6 +9,8 @@
  * as that member.
  */
 
+import { specialsAlone } from './prompt.mjs';
+
 export const GROUPS = [
   { name: 'special_move', match: (o) => o.startsWith('special_'),
     text: 'Fire one of your special moves; which one is chosen separately.',
@@ -45,7 +47,7 @@ export function nestOptions(options) {
   const top = {};
   const groups = {};
   for (const [name, text] of Object.entries(options)) {
-    const group = GROUPS.find((g) => g.match(name));
+    const group = GROUPS.find((g) => g.match(name) && !(g.name === 'special_move' && specialsAlone()));
     if (group) (groups[group.name] ??= {})[name] = text;
     else top[name] = text;
   }

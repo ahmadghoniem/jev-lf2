@@ -24,9 +24,17 @@
  * most of it from punches while it jumped or rolled away at close range,
  * where v1's notes say "hitting it first is the faster answer". v3 tests
  * whether the notes' advice, rather than the inlined facts, made the difference.
+ *
+ * v4: v3, with each special offered on the action question by itself rather
+ * than all of them inside one "special_move" option (`nest.mjs`). v1 drops the
+ * specials the bar cannot pay for, so at 150 to 199 MP blastpush is the only
+ * one and stands alone; v3 keeps three, always grouped. On 100 recorded Henry
+ * asks with MP 150 or more (scratch/v2/menu.mjs, elephant 9b, 2026-11-01) a
+ * special was picked 55 times as v1, 35 as v3 and 56 as v4, and v4 picked
+ * none the bar could not pay for.
  */
 
-const PROMPT_VERSIONS = ['v1', 'v2', 'v3'];
+const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4'];
 
 let version = 'v1';
 
@@ -37,8 +45,11 @@ export function setPromptVersion(v) {
 
 export const promptVersion = () => version;
 
-/** Every special stays on the menu and the options carry their facts (v2, v3). */
+/** Every special stays on the menu and the options carry their facts (v2, v3, v4). */
 export const inlinesFacts = () => version !== 'v1';
 
-/** The situation notes keep their advice after the fact (v1, v3). */
+/** The situation notes keep their advice after the fact (v1, v3, v4). */
 export const notesAdvise = () => version !== 'v2';
+
+/** Each special is its own option on the action question, never grouped (v4). */
+export const specialsAlone = () => version === 'v4';
