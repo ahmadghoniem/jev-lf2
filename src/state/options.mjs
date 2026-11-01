@@ -1022,13 +1022,18 @@ function dedupe(moves, limit) {
 /** A readable option name: the frame's own name, else the input that reaches it. */
 export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
+// Every strike says how far it reaches (its travel included), so the distance
+// in the state tells whether it lands: with only "the enemy is out of its
+// reach" to go on, elephant 9b and mammoth 27b punched from 300 away in 85% and
+// 78% of 40 asks once that sentence was taken out (scenario bench, 2026-11-01).
 function describeMelee(move) {
-  if (move.name === 'dash_attack') return 'Dash in and attack, which commits you to the movement';
-  if (move.name === 'run_attack') return 'Run in and attack, closing distance with the hit';
-  if (move.name === 'jump_attack') return 'Jump and attack on the way down';
-  if (move.name === 'super_punch') return 'Throw the heavy punch';
-  if (move.name === 'punch') return 'Punch from where you stand';
-  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}`;
+  const reach = move.reach ? `, reaching about ${move.reach}` : '';
+  if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${reach}`;
+  if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${reach}`;
+  if (move.name === 'jump_attack') return `Jump and attack on the way down${reach}`;
+  if (move.name === 'super_punch') return `Throw the heavy punch${reach}`;
+  if (move.name === 'punch') return `Punch from where you stand${reach}`;
+  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${reach}`;
   // A special is told by what its frames do (`strikeOf` in profile.mjs): the
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
@@ -1038,9 +1043,9 @@ function describeMelee(move) {
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered only inside its reach (`leapReach` above), so the reach is told.
   const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump`
-    : move.held && far > 60 ? 'Rush forward while striking'
-    : far > 60 ? `Rush forward about ${far} while striking`
-    : 'Strike from where you stand';
+    : move.held && far > 60 ? `Rush forward while striking${reach}`
+    : far > 60 ? `Rush forward about ${far} while striking${reach}`
+    : `Strike from where you stand${reach}`;
   return [how,
     move.hits > 1 ? `, hitting up to ${move.hits} times for ${move.totalDamage} in all` : '',
     move.held ? `; ${heldText(move)}` : ''].join('');
