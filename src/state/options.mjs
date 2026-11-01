@@ -363,7 +363,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       outswung(move)
         ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
-      behind ? 'You will turn to face the enemy first.' : '',
     ].filter(Boolean).join(' ');
   }
 
@@ -390,7 +389,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // next ball (note 2026-10-05T20-33-47, tick 1279).
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
-      behind ? 'The enemy is behind you; you will turn first, which costs a moment.' : '',
       hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
