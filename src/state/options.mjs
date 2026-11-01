@@ -14,6 +14,8 @@
 import { tierDamage, damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
+import { promptVersion } from './prompt.mjs';
+import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
@@ -127,9 +129,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const away = Math.round(nearest);
   const kept = (name, bar) => { if (bar) skip(name, ...bar); return !bar; };
 
-  const affordable = (m) => m.mp <= mp || m.allowedWhenShort;
+  // v2 keeps every special on the menu and starts each paid option with its
+  // MP line (`mpLine`, added at the end); v1 leaves the unaffordable ones off.
+  const v2 = promptVersion() === 'v2';
+  const affordable = (m) => v2 || m.mp <= mp || m.allowedWhenShort;
   const basic = profile.basicAttack;
-  const cost = mpCost;
+  const cost = v2 ? (m) => (m.mp || m.hpCost ? '' : mpCost(m)) : mpCost;
 
   // Where a fighter that can fire wants to stand, and so where "close the
   // distance" stops meaning "walk into it". A fighter with nothing to fire has
@@ -609,6 +614,94 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.close_distance = text;
   }
 
+  if (v2) {
+    const done = new Set();
+    for (const m of profile.moves) {
+      const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
+      if (done.has(name) || !(name in options)) continue;
+      done.add(name);
+      const line = mpLine(m, { mp, hp });
+      if (line) options[name] = `${line} ${options[name]}`;
+    }
+  }
+
+  return options;
+}
+
+/**
+ * v2's price line, at the start of the option (`prompt.mjs`): the cost and
+ * the bar side by side, and when the bar is short, what picking it now does.
+ * The executor does not press a special the bar cannot pay for (actions.mjs:
+ * the game reads its last key as a plain move), so the fighter stands until
+ * the MP is there or the next answer replaces it. No count of uses: told "you
+ * can afford it 4 times", Woody teleported up to 5 times in a row
+ * (2026-10-28T19-35-56).
+ */
+export function mpLine(move, { mp, hp = null }) {
+  const parts = [];
+  if (move.mp) {
+    parts.push(`MP cost ${move.mp}. MP you have ${mp}.`);
+    if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
+    else if (move.mp > mp) {
+      const ticks = Math.ceil(((move.mp - mp) * 30) / mpRegenPerSecond(hp ?? 500));
+      parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, you stand still and nothing comes out until your MP reaches ${move.mp}, in about ${ticks} ticks.`);
+    }
+  }
+  if (move.hpCost) parts.push(`HP cost ${move.hpCost}. HP you have ${hp}.`);
+  return parts.join(' ');
+}
+
+/** How a ball ranks when two meet (`clashOf` in profile.mjs): the higher wipes out the lower, equals cancel; 0 is no ball. */
+const clashRank = (move) => (move.clash === 'all' ? 3 : move.clash === 'shots' ? 2 : !move.form && firesBall(move) ? 1 : 0);
+const flyingRank = (item) => ({ 3005: 3, 3006: 2, 3000: 1 })[framesFor(item?.id)?.[item.frame]?.state] ?? 0;
+
+/**
+ * v2's facts about what is already on the stage, written into the options they
+ * bear on (`prompt.mjs`), from the same arena the state is read from. A ball
+ * option says what it does to the nearest enemy ball coming at you on your
+ * line from the enemy's side, and when it would land first; a ball option and
+ * the moves toward the enemy say what a force field standing on your line
+ * between you and the enemy does to them. In v1 the model had these only as
+ * `danger` rows at the top, and ran into a standing field in 46% of benched
+ * asks (scenario bench, elephant 9b, 2026-11-01).
+ */
+export function inlineDanger(options, { profile, arena }) {
+  const near = arena.threats?.[0];
+  if (!near) return options;
+  const side = Math.sign(near.dx);
+  const ball = (arena.flying ?? []).find((i) => i.energy && flyingRank(i) && i.aligned && Math.sign(i.dx) === side);
+  const field = (arena.walls ?? []).find((w) => w.field && Math.abs(w.dz ?? 0) <= (w.zHalf ?? BOT.AIM_MAX_Z)
+    && Math.sign(w.dx) === side && w.gap < near.gap);
+  const basic = profile.basicAttack;
+  const nameOf = (m) => (m.kind === 'ranged' && basic && m.entry === basic.entry ? 'shoot'
+    : m.category === 'special' || m.kind !== 'melee' ? `special_${label(m)}` : label(m));
+  const add = (name, text) => { if (name in options && text) options[name] = `${options[name]} ${text}`; };
+  const fieldAt = field && `A force field stands on your line between you and the enemy, ${Math.round(field.gap)} away:`;
+  const ballWord = ball && ({ 3: 'ball-breaker', 2: 'piercing ball', 1: 'normal ball' })[flyingRank(ball)];
+  const eta = ball && ball.pace > 0 ? Math.max(1, Math.round(ball.range / ball.pace)) : null;
+  for (const m of profile.moves) {
+    const name = nameOf(m);
+    const rank = clashRank(m);
+    if (rank && ball) {
+      const theirs = flyingRank(ball);
+      // From now: the answer's own wait (`answerTicks`), then the move's start-up.
+      const out = (arena.answerTicks ?? 0) + (m.startupTicks ?? 0);
+      add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
+        + (eta != null && eta <= out ? ` reaches you in about ${eta} ticks, and this comes out in about ${out} from now, so it hits you before this is out.`
+          : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
+          : rank === theirs ? ' and this one wipe each other out.'
+          : ' goes through this one and keeps coming at you.'));
+    }
+    if (rank && field) add(name, `${fieldAt} ${rank === 3 ? 'it stops this ball.' : 'it sends this ball back at you.'}`);
+    if (field && !rank && m.kind === 'melee' && (m.leaps || (m.travel ?? 0) > 60)) {
+      add(name, `${fieldAt} rushing through it costs you ${field.damage}${field.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`);
+    }
+  }
+  if (field) {
+    const walk = `costs you ${field.damage}${field.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`;
+    add('close_distance', `${fieldAt} walking into it ${walk}`);
+    add('run_in', `${fieldAt} running into it ${walk}`);
+  }
   return options;
 }
 
