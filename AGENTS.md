@@ -83,7 +83,7 @@ header comment is its documentation. Before writing a script over `runs/`, read
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
   One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4` (play.mjs, after `--` in
   series.mjs, replay-asks.mjs) picks how the asks are written, recorded as `prompt` in the
-  manifest; v1 is the default. What each version does is in `src/state/prompt.mjs`.
+  manifest; v4 is the default. What each version does is in `src/state/prompt.mjs`.
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any

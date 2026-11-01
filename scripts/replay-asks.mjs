@@ -28,7 +28,7 @@ import { setPromptVersion } from '../src/state/prompt.mjs';
 
 loadApiKey();
 const N = Number(arg('n', 200));
-setPromptVersion(arg('prompt', 'v1'));
+setPromptVersion(arg('prompt', 'v4'));
 const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n', '--prompt'].includes(all[i - 1]));
 
 const rows = [];

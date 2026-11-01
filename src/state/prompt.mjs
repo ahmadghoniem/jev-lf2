@@ -31,12 +31,15 @@
  * one and stands alone; v3 keeps three, always grouped. On 100 recorded Henry
  * asks with MP 150 or more (scratch/v2/menu.mjs, elephant 9b, 2026-11-01) a
  * special was picked 55 times as v1, 35 as v3 and 56 as v4, and v4 picked
- * none the bar could not pay for.
+ * none the bar could not pay for. In games (CRAZY, 2026-11-01, alternating)
+ * v4 won 6 of 10 to v1's 7 of 10, over Henry v John and six other pairs, and
+ * fired a special more often than v1 once MP covered the cheapest one on all
+ * six other fighters. The default since then.
  */
 
 const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4'];
 
-let version = 'v1';
+let version = 'v4';
 
 export function setPromptVersion(v) {
   if (!PROMPT_VERSIONS.includes(v)) throw new Error(`unknown --prompt ${v}; ${PROMPT_VERSIONS.join(' or ')}`);
