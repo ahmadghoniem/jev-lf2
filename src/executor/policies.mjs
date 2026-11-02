@@ -4,7 +4,7 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise } from '../state/prompt.mjs';
+import { inlinesFacts, notesAdvise, fallPlain } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, headerFor } from '../lf2data/tables.mjs';
@@ -203,7 +203,7 @@ function dryOf(t, profile) {
 function situationNotes(options, arena, profile) {
   // Falling, the notes about the fight on foot do not apply (`fallOptions`).
   if ('flip_up' in options) {
-    return ' You were knocked into the air and are falling. The flip has to be pressed within the next few ticks.'
+    return ` You were knocked into the air and are falling.${fallPlain() ? '' : ' The flip has to be pressed within the next few ticks.'}`
       + (inboundWeapon(arena) ? ' A weapon thrown at you is still in the air and closing.' : '');
   }
   const near = arena.threats[0];

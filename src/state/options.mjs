@@ -14,7 +14,7 @@
 import { tierDamage, damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
-import { inlinesFacts } from './prompt.mjs';
+import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -1288,6 +1288,7 @@ const GET_UP_SAFE = 15;
  * again: 331 and 311 HP lost there (scratch/v2/corner.mjs). The flip was
  * picked at about 0.8 on every ask, and the edge sentence alone left it
  * there (0.83 against 0.85 on 120 recorded edge falls, scratch/v2/edge-fall.mjs).
+ * In v5 only the flip carries the edge sentence (`fallPlain` in prompt.mjs).
  */
 export function fallFacts(options, { frames, arena }) {
   if (!('flip_up' in options)) return options;
@@ -1301,7 +1302,7 @@ export function fallFacts(options, { frames, arena }) {
   options.flip_up = `${options.flip_up}${crouch}${edge ? ` ${edge} you land no more than ${most} from the enemy${inside}.` : ''}`;
   if ('stay_down' in options) {
     options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`
-      + (edge ? ` ${edge} you lie and get up no more than ${most} from the enemy${inside}.` : '');
+      + (edge && !fallPlain() ? ` ${edge} you lie and get up no more than ${most} from the enemy${inside}.` : '');
   }
   return options;
 }

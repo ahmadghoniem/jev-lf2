@@ -34,12 +34,23 @@
  * none the bar could not pay for. In games (CRAZY, 2026-11-01, alternating)
  * v4 won 6 of 10 to v1's 7 of 10, over Henry v John and six other pairs, and
  * fired a special more often than v1 once MP covered the cheapest one on all
- * six other fighters. The default since then.
+ * six other fighters.
+ *
+ * v5: v4, with the fall told without a push toward the flip. The note "The
+ * flip has to be pressed within the next few ticks" is gone, and staying down
+ * no longer says the stage edge keeps you within N of the enemy: that holds
+ * for the flip's landing, but the enemy moves while you lie. Scripted, Henry
+ * knocked down 80 from Rudolf, 8 times each
+ * (scratch/flip-test/henry-rudolf-escape.log): staying down lost 0 HP in the
+ * 30 ticks after getting up and was hit in 3 of 8 within 120 ticks; the flip
+ * lost 41 in 30 ticks and was hit in 8 of 8. Offline, with the edge sentence
+ * on both options, staying down was picked 0 of 160 times
+ * (scratch/v2/edge-fall.mjs). The default since 2026-11-02.
  */
 
-const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4'];
+const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4', 'v5'];
 
-let version = 'v4';
+let version = 'v5';
 
 export function setPromptVersion(v) {
   if (!PROMPT_VERSIONS.includes(v)) throw new Error(`unknown --prompt ${v}; ${PROMPT_VERSIONS.join(' or ')}`);
@@ -48,11 +59,14 @@ export function setPromptVersion(v) {
 
 export const promptVersion = () => version;
 
-/** Every special stays on the menu and the options carry their facts (v2, v3, v4). */
+/** Every special stays on the menu and the options carry their facts (v2 to v5). */
 export const inlinesFacts = () => version !== 'v1';
 
-/** The situation notes keep their advice after the fact (v1, v3, v4). */
+/** The situation notes keep their advice after the fact (v1, v3, v4, v5). */
 export const notesAdvise = () => version !== 'v2';
 
-/** Each special is its own option on the action question, never grouped (v4). */
-export const specialsAlone = () => version === 'v4';
+/** Each special is its own option on the action question, never grouped (v4, v5). */
+export const specialsAlone = () => version === 'v4' || version === 'v5';
+
+/** The fall carries no urgency note, and staying down no edge sentence (v5). */
+export const fallPlain = () => version === 'v5';

@@ -40,7 +40,7 @@ const hz = Number(arg('hz', 30));
 const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
 const staleMs = Number(arg('stale-ms', STALE_MS));
 const inFlightMax = Number(arg('in-flight', MAX_IN_FLIGHT));
-setPromptVersion(arg('prompt', 'v4'));
+setPromptVersion(arg('prompt', 'v5'));
 // The code a run was played with, so runs are grouped by commit rather than
 // by flags; a checkout with local changes is marked "+dirty".
 const gitCommit = () => {
