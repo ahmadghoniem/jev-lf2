@@ -52,7 +52,7 @@ const DEFAULTS = {
  *   2026-10-28; 500 on 2026-10-22). 540 + 10 = 550.
  * - Fastino's Glide answered 186 of 186 asks sent at 600 a minute for 20 s,
  *   no 429, median 407 ms, slowest tenth 693 ms (scratch/bench/burst.mjs,
- *   2026-11-02). Same budget as Baseten.
+ *   2026-11-02). 590 + 10 = 600, its limit.
  * - Colab is OneJev's own `qev serve` on one GPU, reached through an SSH port
  *   forward to localhost, so it has no key and no account limit; it answers
  *   one request at a time and the rest wait in turn.
@@ -63,7 +63,7 @@ const PROVIDERS = {
   baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
     keyVar: 'BASETEN_API_KEY', budget: { perMinute: 540, burst: 10, file: 'baseten-budget.json' } },
   fastino: { baseURL: 'https://api.fastino.ai', model: 'fastino/glide', keyVar: 'FASTINO_API_KEY',
-    budget: { perMinute: 540, burst: 10, file: 'fastino-budget.json' } },
+    budget: { perMinute: 590, burst: 10, file: 'fastino-budget.json' } },
   colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
     budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
 };

@@ -25,8 +25,8 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
   every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
   on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
-  110 a minute for Drex, whose free tier refuses requests past 120, and 540 for Baseten and
-  Fastino (600).
+  110 a minute for Drex, whose free tier refuses requests past 120, 540 for Baseten (600) and
+  590 for Fastino (600).
   Drex is no longer played or compared (the user, 2026-10-28): games and trials run on Baseten
   elephant-1 (`env -u BASETEN_API_KEY DREX_PROVIDER=baseten`, see the Windows key note).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
@@ -83,9 +83,9 @@ header comment is its documentation. Before writing a script over `runs/`, read
   on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
 - Read every `runs/<id>/notes.jsonl` after a batch; investigate, fix, or report each note.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
-  One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4` (play.mjs, after `--` in
+  One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4|v5` (play.mjs, after `--` in
   series.mjs, replay-asks.mjs) picks how the asks are written, recorded as `prompt` in the
-  manifest; v4 is the default. What each version does is in `src/state/prompt.mjs`.
+  manifest; v5 is the default. What each version does is in `src/state/prompt.mjs`.
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
