@@ -47,10 +47,10 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   reflex; the reflex held the keys when `source` is `reflex`, else an answer overruled it.
   `idle` (`no answer yet`, `no answer since the reflex`, `answer too old`) and `asksOut` (asks
   not yet answered) on idle ticks. `deferred` (an answer waiting for a special to finish) and
-  `waiting` (an answer waiting for the reflex to let go), next to the older `held` (waiting for
-  an attack walking in). The manifest has `vs` (the enemies in the threat list for at least a
+  `waiting` (an answer waiting for the reflex to let go), next to `held` (waiting for an attack
+  walking in) in runs before 2026-11-02. The manifest has `vs` (the enemies in the threat list for at least a
   fifth of the ticks of the most-seen one) and `loop.control`: alive ticks and new key presses by
-  who held the keys (`model`, `block_strike`, `leap`, `melee`, `idle`, `reflex:<kind>`), which is
+  who held the keys (`model`, `block_strike`, `leap`, `idle`, `reflex:<kind>`, and `melee` before 2026-11-02), which is
   what `scratch/control-share.mjs` counts from the ticks.
   An answer is a run of consecutive ticks with the model's source and the same
   action. The same action twice in a row merges into one run, so
