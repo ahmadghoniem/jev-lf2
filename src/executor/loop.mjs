@@ -168,23 +168,9 @@ const DECIDED_TICKS = 90;
 /** How long a chosen roll keeps the reflex off: run-up, tumble, and a margin. */
 const ROLL_OWNS_MS = 1000;
 
-/**
- * An attack Jev chose keeps the keys from the next attack or
- * move-in answer until its attack key is pressed, for up to this many ticks.
- * In 30 games at 350 ms, 64% of attack answers ended before Attack was ever
- * pressed; 43-48% were replaced by the next answer after a median 10-11 ticks
- * (one answer interval), with the enemy a median 141-148 away, still walking
- * in (2026-09-28). Two intervals give that walk room to finish.
- * Removed in 76facef and put back: without it Dennis dealt 307 per game and
- * won 1 of 10, against 464 and 2 of 10 with it (difficult, 2026-09-29).
- */
-const HOLD_TICKS = 20;
+/** Experiment: the 20-tick hold on an attack walking in is removed; the melee-reach punch stays. */
 const isAttack = (a) => GROUPS.some((g) => (g.name === 'special_move' || g.name === 'melee_attack') && g.match(a));
 const MOVES_IN = GROUPS.find((g) => g.name === 'move_toward').match;
-/** Answers that wait for an attack walking in; a roll, a block or a retreat does not. */
-const waitsForAttack = (a) => isAttack(a) || MOVES_IN(a);
-/** What an attack can still be walking in from. */
-const HOLDABLE = new Set(['neutral', 'walking', 'running', 'blocking', 'landing', 'skidding', 'rolling', 'flipping']);
 /**
  * Melee in melee range: with an enemy that can be hit inside the plain
  * attack's reach and on our line, a wait or move-in answer, or none, punches
@@ -337,7 +323,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
   let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
-  let held = null;         // an answer waiting for an attack to walk in
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
   let fired = false;       // whether its plan has pressed Attack
@@ -348,15 +333,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     fired = true;
     if (attackOf && pressedOf !== attackTick) { pressedOf = attackTick; counts.attacksPressed = (counts.attacksPressed ?? 0) + 1; }
   };
-  let stepEmpty = false;   // whether the last tick's plan pressed nothing
   let inputProven = !verifyInput;
   let pressedTicks = 0;    // ticks with keys down before input was proven
   let latencyMs = null;    // ask to arrival, smoothed
   const attackCode = (keys ?? P4_KEYS).attack;
-  // An attack Jev chose, not yet pressed, still walking in or mid-move.
-  const walkingIn = (arena) => source === policy.name && attackOf === action && !fired
-    && tick - attackTick <= HOLD_TICKS
-    && (planned?.busy?.() || (!stepEmpty && HOLDABLE.has(doing(arena.me))));
   const HOLDS = new Set(['defend', 'wait']);
   const PUNISHES = new Set(['pain_rush', 'grab']);
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
@@ -501,7 +481,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex) {
       counts.reflexes++;
       deferred = null;     // the reflex hands back through `standing`
-      held = null;
       // A reflex tick is a new order, re-planned, except a rush under way.
       if (!(rushing && reflex.action === 'pain_rush')) plannedFor = null;
       action = reflex.action; source = 'reflex'; stance = null; ownLeap = false; ownMelee = false;
@@ -526,7 +505,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
       if (result?.answers?.on_landing?.choice) landing = { choice: result.answers.on_landing.choice, askedAtMs };
-      if (result?.action) held = null;   // a newer answer replaces a held one
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
       if (Date.now() - askedAtMs > staleMs) counts.stale++;
@@ -547,11 +525,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                && planned?.committed?.()) {
         deferred = standing = { action: result.action, askedAtMs };
         counts.deferred = (counts.deferred ?? 0) + 1;
-      }
-      // An attack still walking in is let finish; see HOLD_TICKS.
-      else if (result?.action && result.action !== action && waitsForAttack(result.action) && walkingIn(arena)) {
-        held = standing = { action: result.action, askedAtMs };
-        counts.held = (counts.held ?? 0) + 1;
       }
       // A thrown weapon is already in the air and the block answers it, so that
       // one reflex holds against a late answer; everything else steps aside.
@@ -614,18 +587,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;
     }
 
-    // The held answer takes over once the attack is pressed, gives up, or
-    // runs out of time.
-    if (held && !walkingIn(arena)) {
-      if (source === policy.name && Date.now() - held.askedAtMs <= staleMs) {
-        action = held.action; stance = null; ownLeap = false; ownMelee = false;
-        plannedFor = null;
-
-        counts.heldApplied = (counts.heldApplied ?? 0) + 1;
-      }
-      held = null;
-    }
-
     // --- the leap at an enemy's jump, keyed on time (`jumpLeap`). It goes in
     // as the model's answer would; it waits for a reflex and for a special
     // already being keyed.
@@ -634,7 +595,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
     if (leap && !(action === leap.action && source === policy.name)) {
       action = leap.action; source = policy.name; stance = null; ownLeap = true; ownMelee = false;
-      plannedFor = null; deferred = null; held = null;
+      plannedFor = null; deferred = null;
       counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
     }
 
@@ -651,7 +612,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (plan) {
         action = strike.action; source = policy.name; stance = null; ownLeap = false; ownMelee = false;
         planned = plan; plannedFor = action;
-        deferred = null; held = null;
+        deferred = null;
         strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + move.startupTicks + 2;
         counts.blockStrikes = (counts.blockStrikes ?? 0) + 1;
       } else strike = null;
@@ -688,7 +649,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
             && (action === 'wait' || MOVES_IN(action))))) {
       meleeFrom = { action, source };
       action = 'punch'; source = policy.name; stance = null; ownLeap = false; ownMelee = true;
-      plannedFor = null; deferred = null; held = null;
+      plannedFor = null; deferred = null;
       counts.meleeInReach = (counts.meleeInReach ?? 0) + 1;
     } else if (ownMelee && !inReach && !burst) {
       ({ action, source } = meleeFrom);
@@ -836,7 +797,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         plannedFor = action;
       }
       const plan = planned;
-      stepEmpty = !plan;
       if (plan?.kind === 'burst') {
         counts.bursts++;
         plannedFor = null;
@@ -862,7 +822,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // Nothing pressed and nothing mid-move: what this action was asked
         // about stopped holding. Ask again rather than sit out the interval.
         const empty = !step.hold?.length && !step.tap?.length;
-        stepEmpty = empty;
         if (step.tap?.includes(attackCode) || step.hold?.includes(attackCode)) pressed();
         if (empty && source === policy.name && action !== 'wait' && !plan.busy?.()
             && !DOWN.has(myDoing) && !OWN_MOVE.has(myDoing)) {
@@ -886,7 +845,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
         dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
       action, source: logged,
-      ...(held && { held: held.action }),
       // An answer that landed and waits: for a special to finish, or for the reflex to let go.
       ...(deferred && { deferred: deferred.action }),
       ...(source === 'reflex' && standing && { waiting: standing.action }),
