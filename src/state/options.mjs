@@ -220,9 +220,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // hindering its work").
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  // A long leap is never offered: the bot fires it on its own at a jumping
-  // enemy (`jumpLeap` in reflex.mjs; the user, 2026-10-19).
-  const longLeap = (m) => m.category === 'special' && m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS;
+  // A long leap (Deep's D^J, Davis's jump hit) was kept off the menu from
+  // 2026-10-19 to 11-04; it is offered again (the user: "i'd like it added").
+  // The bot still fires it on its own at a jumping enemy (`jumpLeap` in
+  // reflex.mjs) until the fast layer lets the model time that leap.
   // Any other leap (Davis's rising uppercut, Woody's tiger dash) was offered
   // only with the enemy inside its reach from 2026-10-19 to 2026-11-04; it is
   // offered at any gap again, told "closing in first" when out of reach: the
@@ -232,7 +233,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : longLeap(m) ? ['longLeap', 'a long leap fires on its own at a jumping enemy']
     : down(m) ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))

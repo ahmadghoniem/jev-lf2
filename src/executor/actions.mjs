@@ -835,7 +835,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // where the fighter stands and only walks in once the enemy is past its end.
     const melee = move.kind === 'melee';
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
-                                      antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS,
+                                      // Timed at a jump only when the enemy is in one as it is planned
+                                      // (the bot's own leap); picked at an enemy on the ground, it goes.
+                                      antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS
+                                        && target?.doing === 'in_the_air',
                                       startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
                                       reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));

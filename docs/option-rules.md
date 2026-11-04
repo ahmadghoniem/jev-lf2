@@ -29,7 +29,6 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 |---|---|---|
 | mp | any move | it costs more MP than we have (and is not allowed when short). v1 only: v2 and v3 keep it on the menu and its text says how short the bar is (`mpLine`, `src/state/prompt.mjs`) |
 | targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now (a leap is still offered at a foe in a jump) |
-| longLeap | leaping specials (startup 10+ ticks) | always: the bot leaps on its own at a jumping foe |
 | runWindow | rush_attack, run_attack | the foe is not in a run-in window (see the gate) |
 | inTime | rush_attack, run_attack | we would arrive after the window ends |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
