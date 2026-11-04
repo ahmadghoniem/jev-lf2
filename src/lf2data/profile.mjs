@@ -27,7 +27,7 @@ const RANGE_BUCKETS = [
 
 export const bucketRange = (d) => RANGE_BUCKETS.find((b) => Math.abs(d) <= b.max).name;
 
-/** Damage tiers, so Jev is given a word rather than a number to compare. */
+/** Damage tiers, which group moves for the menu's cap. The asks give the number (the user, 2026-11-04). */
 const DAMAGE_TIERS = [
   { name: 'chip', max: 20 },
   { name: 'light', max: 40 },
@@ -36,7 +36,7 @@ const DAMAGE_TIERS = [
   { name: 'huge', max: Infinity },
 ];
 
-export const tierDamage = (n) => DAMAGE_TIERS.find((t) => n <= t.max).name;
+const tierDamage = (n) => DAMAGE_TIERS.find((t) => n <= t.max).name;
 
 /** MP tiers against the 500 bar the game uses. */
 const tierMp = (mp) =>

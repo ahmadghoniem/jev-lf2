@@ -11,7 +11,7 @@
  * subtract two numbers to get there, because the numbers arrive as tiers.
  */
 
-import { tierDamage, damageAt } from '../lf2data/profile.mjs';
+import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
 import { inlinesFacts, fallPlain } from './prompt.mjs';
@@ -219,14 +219,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A long leap is never offered: the bot fires it on its own at a jumping
   // enemy (`jumpLeap` in reflex.mjs; the user, 2026-10-19).
   const longLeap = (m) => m.category === 'special' && m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS;
-  // Any other leap (Davis's rising uppercut, Woody's tiger dash) only with the
-  // enemy inside its reach once the answer takes effect, on the ground or in a
-  // jump: "the punch from the ground up works whether the enemy is on the
-  // ground within reach or jumping within reach" (the user, 2026-10-19).
-  // Offered at any gap, it was told "closing in first", and Davis's uppercut
-  // started 110-140 away missed 3 of 3 (2026-10-19T16-08-22).
-  const leapReach = (m) => m.category === 'special' && m.leaps && hasTarget
-    && !(levelThen && gapThen <= m.reach + REACH_SLACK);
+  // Any other leap (Davis's rising uppercut, Woody's tiger dash) was offered
+  // only with the enemy inside its reach from 2026-10-19 to 2026-11-04; it is
+  // offered at any gap again, told "closing in first" when out of reach: the
+  // user wants the model to choose.
   // A jump close by reads as `targetDown` (shots arrive after the landing); a
   // leap meets the jump in the air.
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
@@ -234,8 +230,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : longLeap(m) ? ['longLeap', 'a long leap fires on its own at a jumping enemy']
     : down(m) ? ['targetDown', 'the enemy cannot be hit now']
-    : leapReach(m) ? ['leapReach', levelThen ? `the enemy is ${away} away, past its reach of ${m.reach}`
-      : `the enemy is ${Math.round(depth)} off your line`]
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
@@ -252,24 +246,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // ticks 837-862: hit on landing, 178 to 124).
     && m.name !== 'jump_attack'
     && kept(meleeName(m), meleeBar(m)));
-  // Inside a plain attack's reach a special is offered only when it hits as
-  // soon as the quickest plain attack that reaches, its three presses counted
-  // ("melee range should be melee/regular attacks that will fire much faster
-  // than specials unless specials would take the same time firing", the user,
-  // 2026-10-19). From 2026-09-30 only the ranged specials were held back here,
-  // and bursts, streams and melee specials stayed.
-  // Judged on the gap now, not once the answer takes effect: counting an
-  // enemy walking in, John's force field and energy blast were held back
-  // 121 px out against a punch that reaches 57 (2026-10-19T19-19-23, note at
-  // tick 670: "he doesn't attack while not in melee range that often anymore").
-  const strikeIn = (m) => (m.category === 'special' ? m.input.length : 0) * PRESS_EVERY
-    + (m.hitTicks ?? m.startupTicks ?? 0);
-  const plainHits = hasTarget && aligned ? melee.filter((m) => m.category !== 'special'
-    && m.name !== 'run_attack' && nearest <= m.reach + REACH_SLACK).map(strikeIn) : [];
-  const plainFastest = plainHits.length ? Math.min(...plainHits) : null;
-  const plainInReach = plainFastest != null;
-  const slower = (m) => (plainInReach && m.category === 'special' && strikeIn(m) > plainFastest
-    ? ['plainInReach', `a plain attack reaches the enemy and hits in ${plainFastest} ticks, this in ${strikeIn(m)}`] : null);
+  // Specials were held back inside a plain attack's reach unless they hit as
+  // soon (2026-09-30 to 2026-11-04): the user wants the model to choose.
   // The ordinary attack always belongs on the list. It costs nothing, it is the
   // archetype in one option, and the cap would otherwise spend all four slots on
   // heavier variants and drop the one move that is always available.
@@ -277,7 +255,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // so `basicAttack` and its twin in `moves` are separate objects.
   const plain = melee.filter((m) => m.category !== 'special');
   const shortlist = [...dedupe(plain, MAX_MELEE),
-    ...melee.filter((m) => m.category === 'special' && kept(meleeName(m), slower(m)))];
+    ...melee.filter((m) => m.category === 'special')];
   const basicMove = basic ? melee.find((m) => m.entry === basic.entry) : null;
   if (basicMove && !shortlist.some((m) => m.entry === basicMove.entry)) shortlist.push(basicMove);
   for (const m of plain) if (!shortlist.some((s) => meleeName(s) === meleeName(m))) skip(meleeName(m), 'cap', `another move of the same damage and MP tier is listed, or more than ${MAX_MELEE} plain melee moves`);
@@ -299,7 +277,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
-    : slower(m) ? slower(m)
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
@@ -308,7 +285,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), MAX_RANGED),
     ...ranged.filter((m) => m.category === 'special')];
   for (const m of ranged) if (!rangedList.some((s) => rangedName(s) === rangedName(m))) skip(rangedName(m), 'cap', `another shot of the same damage and MP tier is listed, or more than ${MAX_RANGED} plain shots`);
-  if (explain) explain.gates = { ...explain.gates, plainInReach, runWindow };
+  if (explain) explain.gates = { ...explain.gates, runWindow };
   // A free enemy inside its own reach, once the answer takes effect, whose
   // quickest hit lands before the shot does. Henry's shots since 10-01 at a
   // free enemy within 80 were hit within 15 ticks 67% of the time (238) and
@@ -689,12 +666,13 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
     // A move that weakens has its numbers in the bands above.
-    ranged && move.falloff && !move.area ? `Damage is ${move.damageTier} up close${volleyDamage(move)}.`
-      : ranged ? `Damage is ${move.damageTier} (${move.damage})${volleyDamage(move)}.`
-      : move.shield ? `Damage is ${tierDamage(move.shield.damage)} (${move.shield.damage}) from the field.`
+    // Numbers only: the words (chip to huge) added nothing (the user, 2026-11-04).
+    ranged && move.falloff && !move.area ? `Damage is ${move.damage} up close${volleyDamage(move)}.`
+      : ranged ? `Damage is ${move.damage}${volleyDamage(move)}.`
+      : move.shield ? `Damage is ${move.shield.damage} from the field.`
       // A special of several hits has its sum in `describeMelee`.
-      : move.category === 'special' ? `Damage is ${tierDamage(total)}${move.hits > 1 ? '' : ` (${total})`}.`
-      : `Damage is ${move.damageTier}.`,
+      : move.category === 'special' ? (move.hits > 1 ? '' : `Damage is ${total}.`)
+      : move.damage ? `Damage is ${move.damage}.` : '',
     move.shield ? '' : effects(move),
     ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
@@ -760,7 +738,7 @@ function reachText(move, distance) {
     `Attack from where you stand. Its damage drops with distance: ${bands}, and nothing past that.`,
     now === null ? ''
       : now === first.injury ? `The enemy is close enough to take the full ${now}.`
-      : now > 0 ? `At the enemy's distance now it hits for ${now}, which is ${tierDamage(now)}.`
+      : now > 0 ? `At the enemy's distance now it hits for ${now}.`
       : 'The enemy is beyond its reach now.',
   ].filter(Boolean).join(' ');
 }
@@ -845,7 +823,7 @@ function painText(move, arrive, pain, profile) {
     : `This lands in ${Math.round(arrive)} ticks, before it recovers, `
       + `${hit.fall > pain.gone + arrive ? 'and knocks it down' : 'but does not knock it down'}.`;
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
-    + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damageTier}).` : '');
+    + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
 }
 /**
  * The walk into line a straight shot needs first: the executor steps in depth
@@ -971,8 +949,8 @@ function formText(form, now) {
   const moves = form.moves.filter((m) => !m.needsWeapon && !seen.has(m.name) && seen.add(m.name)).map((m) => {
     const facts = [
       m.kind === 'ranged' ? 'a shot' : m.hits > 1 ? `${m.hits} hits` : '',
-      m.hits > 1 && m.totalDamage ? `${tierDamage(m.totalDamage)} in all`
-        : m.damageTier ? `${m.damageTier}${m.kind === 'ranged' ? ' up close' : ''}` : '',
+      m.hits > 1 && m.totalDamage ? `${m.totalDamage} in all`
+        : m.damage ? `${m.damage}${m.kind === 'ranged' ? ' up close' : ''}` : '',
       m.knocksDown ? 'knocks down' : '',
       m.clash === 'all' ? 'breaks any enemy ball' : '',
       m.mp ? `${m.mp} MP` : m.category === 'special' ? 'no MP' : '',
@@ -1098,7 +1076,7 @@ function describeMelee(move) {
     return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a ball-breaker is stopped`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
-  // Offered only inside its reach (`leapReach` above), so the reach is told.
+  // Offered at any gap, so the reach is told.
   const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump`
     : move.held && far > 60 ? `Rush forward while striking${reach}`
     : far > 60 ? `Rush forward about ${far} while striking${reach}`

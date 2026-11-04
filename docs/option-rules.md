@@ -21,7 +21,6 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | threatened | a foe swing or projectile can reach us within 12 ticks (0.4 s) |
 | weaponInbound | a thrown weapon is flying at us |
 | targetDown | the foe cannot be hit now (lying, getting up, out of play) |
-| plainInReach | a plain melee move reaches the foe now (gap within reach + 25, and on the line in depth; since 2026-10-19 the gap now, before it was the gap once the answer takes effect); its time to hit is the bar for specials |
 | runWindow | the foe is in a state with a known end that leaves it open (reeling with a known end, broken guard, caught, frozen, drinking, burning, casting) |
 
 ## Rules
@@ -31,14 +30,12 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | mp | any move | it costs more MP than we have (and is not allowed when short). v1 only: v2 and v3 keep it on the menu and its text says how short the bar is (`mpLine`, `src/state/prompt.mjs`) |
 | targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now (a leap is still offered at a foe in a jump) |
 | longLeap | leaping specials (startup 10+ ticks) | always: the bot leaps on its own at a jumping foe |
-| leapReach | other leaping specials | the foe, on the ground or in a jump, will be past the leap's reach + 25 once the answer takes effect, or off its line |
 | runWindow | rush_attack, run_attack | the foe is not in a run-in window (see the gate) |
 | inTime | rush_attack, run_attack | we would arrive after the window ends |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
 | cap | melee, plain shots | the menu keeps one move per damage and MP tier, at most 4 plain melee moves and 3 plain shots |
 | offScreen | shots | the foe is off the screen |
 | outOfRange | shots | the shot does no damage at this gap |
-| plainInReach | specials, melee and ranged | a plain attack reaches and hits sooner than the special, its three presses (4 ticks) counted (since 2026-10-19; before, ranged specials only, bursts and streams kept) |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
 | cannotStart | transforms | the transform's combo does not start from our frame now (held in a hit, in the air, mid-move) |
 | close | run_in | the foe is within 200 |

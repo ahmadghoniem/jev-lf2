@@ -221,7 +221,7 @@ const SHORT_REASON = {
   outOfRange: () => 'out of range', offScreen: () => 'off screen',
   executor: () => 'can\'t from here', noThreat: () => 'nothing coming', runWindow: () => 'not reeling',
   fightBack: () => 'out of its reach', targetDown: () => 'enemy down', keepOut: () => 'shoot instead',
-  plainInReach: () => 'plain attack reaches', needs: () => 'nothing to act on', cannotEvade: () => 'busy',
+  needs: () => 'nothing to act on', cannotEvade: () => 'busy',
 };
 /** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */
 const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();
