@@ -254,7 +254,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
     .map((a) => { const s = plan.step(a, { down: [] }); return [...s.hold, ...(s.tap ?? []).map((k) => `tap ${k}`)].join('+') || '-'; });
   console.log(`12) frames 121, 232: ${held.join(' ')}; options: ${names.join(' ')}; ${forward};`
     + ` throw back from 120, 121, 232, 233: ${steps.join(' ')}; busy: ${plan.busy()}; arrow re-pressed at once: ${plan.runs}`
-    + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; lands about 200 away and takes 30; - KeyJ+tap KeyK KeyJ KeyJ; true; true)');
+    + ' (expect holding_enemy throwing; punch_held throw_forward throw_backward; takes 30 on landing about 200 away; - KeyJ+tap KeyK KeyJ KeyJ; true; true)');
 }
 
 // --- 13. knocked into the air: while the flip can still be pressed (falling

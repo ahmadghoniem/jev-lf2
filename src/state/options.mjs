@@ -1110,6 +1110,9 @@ function describeMelee(move) {
 
 /** The moves of a hold (`gripOptions`), which only a catching frame offers. */
 export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backward']);
+/** A hold by the neck, for all ten fighters: 120 the grab, 121 the throw key's frame, 122-123 a punch. */
+export const NECK_HOLD = new Set([120, 121, 122, 123]);
+export const HOLD_PUNCH_FRAME = 122;
 
 /**
  * Holding an enemy by the neck (a catching frame): the hold's own moves, read
@@ -1125,8 +1128,16 @@ export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backw
  * a tick and starts upward at throwvy, gravity GRAVITY, until it reaches the
  * ground. Woody's throw: 45 + 13 a tick for 12 ticks = 201, as measured in
  * 61 of 66 throws (scratch/throw-test.mjs, 2026-10-30); it slides about 40 more.
+ *
+ * The times in the text are measured, and the same for all ten fighters' frames:
+ * 5 punches in 116 of 119 holds since 2026-10-29, about 11 ticks each; the
+ * enemy then falls beside us and stands up 38 ticks later; a thrown enemy stands
+ * up 55 ticks after the throw, and the thrower acts again after 8. Replayed on
+ * 60 recorded holds with Drex (scratch/hold-replay.mjs, 2026-11-04), the old text
+ * threw in 0 and this one, with the punches so far in the state, in 13: all 12
+ * asks at 4 punches and 1 of 12 at 3.
  */
-export function gripOptions(frames, header = null) {
+export function gripOptions(frames, header = null, enemies = 1) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
   if (!grip) return {};
@@ -1151,16 +1162,18 @@ export function gripOptions(frames, header = null) {
     return null;
   };
   const options = {};
+  const punch = grip.aaction ? along(grip.aaction, 'injury') : null;
   if (grip.aaction) {
-    const punch = along(grip.aaction, 'injury');
-    options.punch_held = `Punch the enemy you hold${punch ? `, ${punch} a punch` : ''}. Punched to its end, a hold has lasted about 55 ticks and 5 punches.`;
+    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about 11 ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
   }
   if (grip.taction) {
     const thrown = along(grip.taction, 'throwinjury');
     const far = lands(grip.taction);
-    const landing = far && thrown ? `the enemy lands about ${far} away and takes ${thrown}`
-      : far ? `the enemy lands about ${far} away` : thrown ? `the enemy takes ${thrown} when it lands` : '';
-    const text = (way) => `Throw the enemy you hold ${way}. This ends the hold${landing ? `; ${landing}` : ''}, and on the way its body hits any other fighter it meets.`;
+    const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
+      : far ? `It lands about ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
+    const sums = punch && thrown ? ` Four punches and then a throw deal ${4 * punch + thrown} in all; five punches deal ${5 * punch}.` : '';
+    const others = enemies > 1 ? ' On the way its body hits any other fighter it meets.' : '';
+    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${sums}${others}`;
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
   }

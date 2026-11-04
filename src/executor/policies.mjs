@@ -40,7 +40,7 @@ function guardWorn(arena) {
 export function offer(arena, profile, explain = null) {
   // Holding an enemy, the hold's moves are the only ones (`gripOptions`).
   if (doing(arena.me) === 'holding_enemy') {
-    const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name));
+    const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name), arena.threats.length);
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.

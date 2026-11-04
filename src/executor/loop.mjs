@@ -22,7 +22,7 @@ import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
-import { GRIP_ACTIONS, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
+import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -314,6 +314,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let deferred = null;     // a different answer waiting for a committed special
   let answered = null;     // Jev's latest answer, kept even once applied
   let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
+  let holdPunches = 0, holdFrame = null;   // punches started in that hold, for the state
   let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
@@ -417,8 +418,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // 1.8-2 s and a throw keys only on the frame between punches, so a throw
     // answered late or missing that frame once is tried again at the next.
     const holding = doing(arena.me) === 'holding_enemy';
-    if (holding && !wasHolding) gripSince = Date.now();
+    if (holding && !wasHolding) { gripSince = Date.now(); holdPunches = 0; }
     wasHolding = holding;
+    if (arena.me.frame === HOLD_PUNCH_FRAME && holdFrame !== HOLD_PUNCH_FRAME) holdPunches++;
+    holdFrame = arena.me.frame;
+    if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
     const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
     if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
     // The pain rush and the grab do not cut into a special being keyed in.

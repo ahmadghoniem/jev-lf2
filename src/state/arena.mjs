@@ -759,6 +759,7 @@ export function semanticState({ arena, profile }) {
       mp: mana(me),
       holding: held ? plainName(held.name) : 'none',
       stance: told(doing(me)),
+      ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
     },
     // The id only names the enemies for the focus question, which is asked
