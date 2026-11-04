@@ -116,7 +116,7 @@ export const PRESS_EVERY = 2;
  * off (notes 2026-09-23T18-38-06 tick 417, 2026-10-04T19-52-26 tick 527:
  * "shouldn't fire at the tip of his arrow range"; scratch/arrow-distance.mjs).
  */
-export const SHOT_REACH_SHARE = 0.6;
+const SHOT_REACH_SHARE = 0.6;
 
 /**
  * The stand-off for a fighter whose ordinary attack is a shot with a measured

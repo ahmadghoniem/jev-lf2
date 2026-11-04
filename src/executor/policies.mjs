@@ -76,7 +76,6 @@ export function offer(arena, profile, explain = null) {
     xClosing: near?.xClosing ?? 0,
     xComing: near?.xComing ?? 0,
     windowLeft: windowLeft(near),
-    enemies: arena.threats.length,
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
     enemySwingTicks: near ? quickestSwing(profileFor(near.name)) : null,
     atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),

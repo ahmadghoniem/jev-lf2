@@ -16,7 +16,7 @@ import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.
 import { ballNow } from './enemykit.mjs';
 import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
+import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
@@ -119,7 +119,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
-                               windowLeft = Infinity, enemies = 1, enemyReach = null, enemySwingTicks = null,
+                               windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, myId = null, myFrame = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
@@ -284,68 +284,31 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   // --- what the character can throw from where it stands
   const rangedName = (m) => (basic && m.entry === basic.entry ? 'shoot' : `special_${label(m)}`);
-  // A short-lived projectile is offered only while the enemy is inside its
-  // full-damage band, because that is where the executor fires it; further
-  // out it walks in first, and the observer saw Henry walk toward Rudolf's
-  // stars with arrows he could have fired instead.
   // Nothing is fired at an enemy off the screen: the observer saw every such
   // shot as wasted, and the log agrees (arrows fired from 700 on landed 1 in 7).
-  // A short-lived one stays on the list for as long as it still does damage
-  // at the enemy's distance, which its description states: kept to its
-  // full-damage band, Henry's five arrows (full within 54) were offered in 10
-  // of 131 decisions of one game.
+  // A short-lived shot stays on the list for as long as it still does damage
+  // at the enemy's distance, which its description states. Rules that kept a
+  // shot off the list although it could fire (only inside 0.6 of its range, a
+  // fan only against a crowd, a steering shot only off the enemy's line) were
+  // removed 2026-11-04: the user wants these to be the model's choice.
   // A blast round the fighter, a held stream or a whirlwind in front of it
-  // hits only up close, like a melee special, so the rule above leaves it on
-  // the list: Firen's explosion reaches about 90.
+  // hits only up close, like a melee special: Firen's explosion reaches about 90.
   const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
-  // A fan of shots fired at once (Henry's 5_arrow, Rudolf's punch_Fa) is for a
-  // crowd: against one enemy most of it flies past (the note "5 arrows only for
-  // multiple enemies", 2026-10-02T21-03-15, tick 825).
-  const fan = (m) => { const s = m.volley?.shots; return !!s && s.length > 1 && s[1].tick === s[0].tick; };
-  // A projectile that dies at a set distance is offered only within
-  // SHOT_REACH_SHARE of it: Henry fired 13 of his 20 arrows from 400 and more
-  // in one game (2026-10-04T19-52-26). The close-up forms stay at full reach.
-  // Never short of the fighter's own firing stand-off, where it stops to
-  // shoot: Freeze's Down_punch (band 131) was not offered at his 150.
-  const inBand = (m) => !m.falloff || upClose(m)
-    || nearest <= Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range));
   // Why a shot is kept off the list, as [rule, because], or null.
   const rangedBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
-    : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)))}`]
     : slower(m) ? slower(m)
-    : fan(m) && enemies < 2 ? ['fan', 'a fan of shots is offered only against a crowd']
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
-  const reachable = profile.moves.filter((m) => m.kind === 'ranged'
+  const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
-  // On the enemy's line a straight shot that chains beats a single steering
-  // one: it goes off as soon, arrives sooner (Dennis's energy ball flies 15 a
-  // tick; his chasing ball starts at 3 and turns, and took about 0.5 s from
-  // its spawn at every distance) and keeps coming while Attack is pressed. The
-  // steering ball's one advantage, needing no lining up, is worth nothing
-  // there. Described side by side, level with Freeze, Jev still picked
-  // Dennis's chasing ball 29 times to his energy ball's 2 (4 games,
-  // 2026-09-26). Off the line both are offered.
-  // Level also counts when the depth gap is closing fast enough to be inside
-  // the line by the time the answer arrives: of 1,137 Dennis asks taken 14-40
-  // off the line with the gap closing, 80% were within 13 on arrival, against
-  // 22% of the others (scratch/dz-during-answer.mjs), and a chasing ball
-  // picked on the way in went off once the energy ball would have lined up
-  // (2026-09-29T17-39-21 note, tick 1587).
-  const levelOnArrival = aligned
-    || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  const chains = reachable.some((m) => !m.homes && m.volley);
-  const ranged = hasTarget && levelOnArrival && chains
-    ? reachable.filter((m) => !m.homes || m.volley) : reachable;
-  for (const m of reachable) if (!ranged.includes(m)) skip(rangedName(m), 'chains', 'level with the enemy, the chaining shot is offered instead of the homing one');
   // Specials are never collapsed: they are asked about as a group anyway
   // (src/state/nest.mjs), and every one a fighter has should be on offer.
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), MAX_RANGED),
     ...ranged.filter((m) => m.category === 'special')];
   for (const m of ranged) if (!rangedList.some((s) => rangedName(s) === rangedName(m))) skip(rangedName(m), 'cap', `another shot of the same damage and MP tier is listed, or more than ${MAX_RANGED} plain shots`);
-  if (explain) explain.gates = { ...explain.gates, plainInReach, runWindow, levelOnArrival };
+  if (explain) explain.gates = { ...explain.gates, plainInReach, runWindow };
   // A free enemy inside its own reach, once the answer takes effect, whose
   // quickest hit lands before the shot does. Henry's shots since 10-01 at a
   // free enemy within 80 were hit within 15 ticks 67% of the time (238) and
