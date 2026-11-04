@@ -675,6 +675,8 @@ export function inlineDanger(options, { profile, arena }) {
  * the main menu says before the situation.
  */
 export function moveFacts(move, { distance = null, depth = 0, profile, peers = [] }) {
+  // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
+  if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
   return [

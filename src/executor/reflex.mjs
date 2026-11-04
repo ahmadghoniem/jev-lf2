@@ -569,13 +569,16 @@ export const BLOCK_STRIKE_FRAMES = new Set([BLOCK_OPEN, BLOCK_HIT]);
  * it has: the answers to "if your block takes a hit". In the 46 guard breaks
  * from 10-12 to 10-17, 27 had both the MP for one and an open-block spell
  * before the breaking hit long enough to key it, and none was fired
- * (scratch/guard-breaks.mjs). Plain attacks and utility moves are left out.
+ * (scratch/guard-breaks.mjs). Plain attacks and utility moves are left out,
+ * except a lift: Henry's flute lifts the enemy and the drop costs it 20 HP
+ * ("it's a move and when the enemy hits the ground he is damaged", the user,
+ * 2026-11-04).
  */
 export function blockStrikeMoves(profile, me) {
   const from = new Set(Object.values(framesFor(me.id)?.[BLOCK_OPEN]?.transitions ?? {}));
-  // A long leap is left out, as in the main menu: from the block the enemy is
-  // close, and Davis's jumphit flew over it 8 times of 8 (2026-10-17T16-38-45).
-  return (profile?.moves ?? []).filter((m) => m.category === 'special' && m.kind !== 'utility'
+  // A long leap is left out: from the block the enemy is close, and Davis's
+  // jumphit flew over it 8 times of 8 (2026-10-17T16-38-45).
+  return (profile?.moves ?? []).filter((m) => m.category === 'special' && (m.kind !== 'utility' || m.effect === 'lift')
     && from.has(m.entry) && (m.mp ?? 0) <= me.mp && !(m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS));
 }
 
@@ -589,6 +592,8 @@ function strikeReaches(arena, move) {
   const t = arena.threats[0];
   if (!t) return false;
   if (move.homes) return !!t.onScreen;
+  // A lift takes whoever is inside one of its boxes in front of us.
+  if (move.effect === 'lift') return (move.lift?.boxes ?? []).some((b) => t.gap <= b.front && t.zGap <= b.depth);
   if (move.kind === 'melee') return t.gap <= (move.reach ?? 0) + REACH_SLACK && t.zGap <= Z_TOLERANCE;
   return !!t.onScreen && t.zGap <= BOT.AIM_MAX_Z && (!move.range || t.gap <= move.range);
 }
@@ -615,7 +620,7 @@ function strikeClear(arena, move) {
   // shot is out. Every ranged strike cut off by a punch in the test games
   // was at gaps 29-57, inside Dennis's or Freeze's punch reach plus slack (84-89).
   const t = arena.threats[0];
-  if (move.kind !== 'melee' && t && t.gap <= meleeReach(profileFor(t.name)) + REACH_SLACK) return false;
+  if (move.kind !== 'melee' && move.effect !== 'lift' && t && t.gap <= meleeReach(profileFor(t.name)) + REACH_SLACK) return false;
   // A ball in the air, or one the enemy is about to fire: a Dennis ball
   // spawned 1 tick after a strike was keyed and hit us in its start-up
   // (2026-10-17T16-40-23 tick 1291).

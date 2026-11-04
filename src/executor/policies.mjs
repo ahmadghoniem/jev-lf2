@@ -210,12 +210,12 @@ function situationNotes(options, arena, profile) {
   const canShoot = Object.keys(options).some((o) => o === 'shoot' || o.startsWith('special_'));
   const dry = enemyDry(near);
   const swing = incoming(arena, { within: 12 });
-  // A steering shot on the menu reaches an enemy on another depth from where
-  // we stand (Dennis's chasing ball, John's biscuit): the note said nothing
-  // fired from here connects, which the user flagged as wrong (2026-11-04).
-  const steering = profile.moves.filter((m) => m.kind === 'ranged' && m.homes)
-    .map((m) => (profile.basicAttack?.entry === m.entry ? 'shoot' : `special_${label(m)}`))
-    .filter((k) => k in options);
+  // No note says the fighters are at different depths. It once said nothing
+  // fired from here connects, wrong for a steering shot (Dennis's chasing
+  // ball, John's biscuit); naming the steering shot instead told the model
+  // which one to use. The model should work it out from the fighter it plays
+  // (the user, 2026-11-04). Each straight shot still says it walks onto the
+  // enemy's line first, and a steering one that it needs no lining up.
   // Each note as [when, v1 text, v2 text]. v2 (`prompt.mjs`) keeps the fact
   // and drops the advice after it ("This is the time to press it", "beats
   // trading"): told "close in and hit" with an enemy force field on the way,
@@ -242,10 +242,6 @@ function situationNotes(options, arena, profile) {
     [near?.vulnerable && !near.helpless,
       'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.',
       'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago.'],
-    [near && !near.aligned && steering.length,
-      `You and the enemy are at different depths. ${steering.join(' and ')} ${steering.length > 1 ? 'steer themselves' : 'steers itself'} onto the enemy from here; any other shot walks you onto its line first.`],
-    [near && !near.aligned && !steering.length,
-      'You and the enemy are at different depths, so a shot walks you onto its line before it goes off.'],
     [near?.aligned && !unhittable(near) && canShoot && near.gap <= standoffOf(profile),
       'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.',
       'You are level with the enemy and inside your firing range, so the shot reaches from where you stand.'],
