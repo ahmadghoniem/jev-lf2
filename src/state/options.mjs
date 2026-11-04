@@ -16,7 +16,7 @@ import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.
 import { ballNow } from './enemykit.mjs';
 import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT } from './bot.mjs';
+import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
@@ -266,17 +266,27 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // shot as wasted, and the log agrees (arrows fired from 700 on landed 1 in 7).
   // A short-lived shot stays on the list for as long as it still does damage
   // at the enemy's distance, which its description states. Rules that kept a
-  // shot off the list although it could fire (only inside 0.6 of its range, a
-  // fan only against a crowd, a steering shot only off the enemy's line) were
-  // removed 2026-11-04: the user wants these to be the model's choice.
+  // shot off the list although it could fire (a fan only against a crowd, a
+  // steering shot only off the enemy's line) were removed 2026-11-04: the user
+  // wants these to be the model's choice.
   // A blast round the fighter, a held stream or a whirlwind in front of it
   // hits only up close, like a melee special: Firen's explosion reaches about 90.
   const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
+  // A projectile that dies at a set distance is offered only within
+  // SHOT_REACH_SHARE of it: Henry fired 13 of his 20 arrows from 400 and more
+  // in one game (2026-10-04T19-52-26). Never short of the fighter's own
+  // firing stand-off, where it stops to shoot: Freeze's Down_punch (band 131)
+  // was not offered at his 150. Removed and restored on 2026-11-04: the user
+  // keeps it for now, so the model cannot fire from the tip of the range all
+  // game while the enemy walks in, and means to remove it later.
+  const bandOf = (m) => Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)));
+  const inBand = (m) => !m.falloff || upClose(m) || nearest <= bandOf(m);
   // Why a shot is kept off the list, as [rule, because], or null.
   const rangedBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
+    : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));

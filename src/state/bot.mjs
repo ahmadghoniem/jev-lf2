@@ -115,8 +115,11 @@ export const PRESS_EVERY = 2;
  * series; fired at 400 and more they reach an enemy that has time to step
  * off (notes 2026-09-23T18-38-06 tick 417, 2026-10-04T19-52-26 tick 527:
  * "shouldn't fire at the tip of his arrow range"; scratch/arrow-distance.mjs).
+ * Shots past it are kept off the menu (`buildOptions`): removed and restored
+ * on 2026-11-04, the user keeping it for now so a fighter cannot hold the
+ * enemy at the tip of a long shot's range all game, which is dull to watch.
  */
-const SHOT_REACH_SHARE = 0.6;
+export const SHOT_REACH_SHARE = 0.6;
 
 /**
  * The stand-off for a fighter whose ordinary attack is a shot with a measured

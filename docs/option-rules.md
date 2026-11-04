@@ -36,6 +36,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | cap | melee, plain shots | the menu keeps one move per damage and MP tier, at most 4 plain melee moves and 3 plain shots |
 | offScreen | shots | the foe is off the screen |
 | outOfRange | shots | the shot does no damage at this gap |
+| inBand | short-lived shots | the foe is past 0.6 of the shot's range (or past the stand-off); kept for now (2026-11-04) |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
 | cannotStart | transforms | the transform's combo does not start from our frame now (held in a hit, in the air, mid-move) |
 | close | run_in | the foe is within 200 |
