@@ -162,7 +162,11 @@ function kitOf(id, name) {
   if (profile && frames) {
     const lines = [];
     const byFrame = new Map();
-    for (const m of profile.moves.filter((x) => x.category === 'special' && !x.needsWeapon)) {
+    // Moves that act only on the enemy's own ally (John's heal, Woody's
+    // teleport to a teammate) are left out while games are 1 v 1 (the user,
+    // 2026-11-04: "we can remove for now").
+    const allyOnly = (x) => x.effect === 'heal_ally' || x.effect === 'teleport_to_ally';
+    for (const m of profile.moves.filter((x) => x.category === 'special' && !x.needsWeapon && !allyOnly(x))) {
       const chain = chainOf(frames, m.entry);
       // A move with a form of its own is told by the form, keeping only its
       // fire or whirlwind: Julian's blast object also plays piercing frames.
