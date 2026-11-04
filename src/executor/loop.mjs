@@ -315,7 +315,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let answered = null;     // Jev's latest answer, kept even once applied
   let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
   let holdPunches = 0, holdFrame = null;   // punches started in that hold, for the state
-  let afterHit = null;     // the latest follow-up answer (rush_in or hold_range), until stale
   let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
   let blockHit = false;    // whether the block under way has taken a hit
   let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
@@ -332,7 +331,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let latencyMs = null;    // ask to arrival, smoothed
   const attackCode = (keys ?? P4_KEYS).attack;
   const HOLDS = new Set(['defend', 'wait']);
-  const PUNISHES = new Set(['pain_rush', 'grab']);
+  const PUNISHES = new Set(['grab']);
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
@@ -407,11 +406,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
 
     // --- the layer that cannot wait for a network call
-    // The pain rush runs only on the model's "rush in": with no follow-up
-    // answer, or one too old to use, nothing is pressed for it (2026-10-31).
-    const afterHitNow = afterHit && Date.now() - afterHit.askedAtMs <= staleMs ? afterHit.choice : null;
     const airTicks = jumpClock(arena, tick);
-    let reflex = reflexFor(arena, { profile, hold: afterHitNow !== 'rush_in' });
+    let reflex = reflexFor(arena, { profile });
     // A hold is the model's once it has answered with one of the hold's moves
     // (`gripOptions` in options.mjs); the reflex punches until then. The answer
     // stays in force for the whole hold, not for staleMs: a hold lasts about
@@ -425,17 +421,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
     const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
     if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
-    // The pain rush and the grab do not cut into a special being keyed in.
+    // The grab does not cut into a special being keyed in, or into a run in
+    // at a helpless enemy (`helpless` in actions.mjs).
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;
-    // A run into a dance of pain goes on until it has swung, even once the
-    // reflex no longer asks for it: a run let go carries on into the enemy
-    // without the swing. Answers wait for it (see the answer below).
-    const rushing = source === 'reflex' && action === 'pain_rush'
-      && (planned?.busy?.() || doing(arena.me) === 'running');
-    if (rushing && (!reflex || PUNISHES.has(reflex.action))) {
-      reflex = { action: 'pain_rush', kind: 'pain_rush', reason: 'running in on an enemy that cannot act' };
-    }
     // A roll owns the keys until it is done, since the block would cut it
     // short — except against a weapon about to land during the run-up, where
     // Defend is what starts the tumble anyway (running + Defend is the roll).
@@ -478,8 +467,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex) {
       counts.reflexes++;
       deferred = null;     // the reflex hands back through `standing`
-      // A reflex tick is a new order, re-planned, except a rush under way.
-      if (!(rushing && reflex.action === 'pain_rush')) plannedFor = null;
+      // A reflex tick is a new order, re-planned.
+      plannedFor = null;
       action = reflex.action; source = 'reflex'; stance = null; ownLeap = false;
     }
 
@@ -499,7 +488,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const { result, askedAtMs, rolling } = newest;
       if (result?.action) appliedMs = askedAtMs;
       if (result?.action) answered = { action: result.action, askedAtMs };
-      if (result?.answers?.after_hit?.choice) afterHit = { choice: result.answers.after_hit.choice, askedAtMs };
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
       if (result?.answers?.on_landing?.choice) landing = { choice: result.answers.on_landing.choice, askedAtMs };
       const tookMs = Date.now() - askedAtMs;
@@ -529,17 +517,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // block when the weapon is far enough off for the roll to start first.
       // Without this, a roll chosen against Rudolf's stars — most of the times
       // it is offered — was always overruled by the block.
-      // No answer cuts a pain rush: it waits as the standing answer until the
-      // swing. A blastpush cut into one skidded and spent 150 MP on a dance a
-      // punch would have ended (2026-10-02T14-19-28, tick 394), and runs cut
-      // by any answer before the swing (Oct 2-4, difficult) cost the enemy
-      // 16.1 HP and dropped it 6 of 12 times, against 35.6 HP and 39 of 40
-      // for runs let go on (scratch/rush-cut-outcome.mjs). The model's say on
-      // the run is the follow-up question, answered before the dance.
       else if (result?.action && (!(reflex?.thrown || reflex?.owns)
                || (reflex.worn && !HOLDS.has(result.action))
-               || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))
-               && reflex?.action !== 'pain_rush') {
+               || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))) {
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat
@@ -828,7 +808,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(deferred && { deferred: deferred.action }),
       ...(source === 'reflex' && standing && { waiting: standing.action }),
       ...(logged === 'idle' && { idle: idleWhy, asksOut: inFlight.length }),
-      ...(afterHitNow && { afterHit: afterHitNow }),
       ...(leap && { jumpLeap: leap.reason }),
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
       ...(strike && { blockStrike: strike.reason }),

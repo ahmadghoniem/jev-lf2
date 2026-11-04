@@ -8,8 +8,8 @@
  * could be the reflexes' doing and get credited to Jev.
  */
 
-import { framesFor, headerFor, profileFor } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, ticksToEnd, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
+import { framesFor, profileFor } from '../lf2data/tables.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -478,42 +478,12 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     blocked = 0;
     if (rest > 0) rest--;
-    // `hold`: the model's latest follow-up answer is not "rush in" (held
-    // range, none yet, or too old), which switches off the pain rush only;
-    // the grab still fires. Hitting an enemy stuck in a recovery is the
-    // model's call (the punish reflex that did it was removed on 2026-10-31:
-    // "i wanted the model to be taking that decision").
-    return grabDizzy(arena) ?? (opts.hold ? null : painRush(arena, opts.profile));
+    // Hitting an enemy stuck in a recovery is the model's call (the punish
+    // reflex was removed on 2026-10-31: "i wanted the model to be taking that
+    // decision"), and so is running in on one in the dance of pain (the pain
+    // rush was removed on 2026-11-04). The grab up close stays for now.
+    return grabDizzy(arena);
   };
-}
-
-/**
- * The move a rush on a helpless enemy ends with: the run
- * attack when it hits and knocks down at least as hard as the super punch,
- * else the super punch, walked in to. Null for a fighter with no super punch
- * (Julian, Knight). Henry's run attack is his super punch's hit (35, fall 60).
- */
-export function painRunMove(profile) {
-  const punch = profile?.moves?.find((m) => m.name === 'super_punch' && m.input === 'a');
-  if (!punch) return null;
-  const run = profile.moves.find((m) => m.name === 'run_attack');
-  return run && run.damage >= punch.damage && (run.fall ?? 0) >= (punch.fall ?? 0) ? run : punch;
-}
-/** Ticks from the one-frame double-tap to a run that moves. */
-const RUN_START = 1;
-
-/**
- * The finishing move when the follow-up question ("rush in or hold range?")
- * can change something: the fighter has one (`painRunMove`) and the nearest
- * enemy is beyond the super punch's reach, inside which the pain rush never
- * fires. Null otherwise, and the question is not asked.
- */
-export function afterHitMove(arena, profile) {
-  const t = arena.threats[0];
-  const move = painRunMove(profile);
-  if (!t || !move) return null;
-  const punch = profile.moves.find((m) => m.name === 'super_punch');
-  return t.gap > punch.reach + REACH_SLACK ? move : null;
 }
 
 /**
@@ -714,46 +684,9 @@ const WALK_FRAME = 5;
  * were caught 62 of 62; the 33 within 80 not caught all began while we were
  * attacking; past 80, 5 of 186 were caught. Caught enemies lost about 50-55
  * HP, the others about 30 (scratch/dizzy-episodes.mjs, dizzy-misses.mjs).
- * Further out the pain rush answers.
+ * Further out the model decides, from the action menu.
  */
 const GRAB_WALK_GAP = 80;
-
-/**
- * The pain rush (trialled as --pain-rush, default since 2026-10-02). An enemy whose frame carries an itr kind 6 (the dance of
- * pain, 226-229, 28 ticks; the broken guard, 112-114) cannot act or block,
- * and an Attack touching it is the super punch. So the fighter runs in when
- * the hit lands before the state ends: its start, the run at running_speed to
- * the move's reach, and the move's wind-up. Otherwise null, and the model's
- * answer stands.
- */
-function painRush(arena, profile) {
-  const t = arena.threats[0];
-  const move = painRunMove(profile);
-  const header = headerFor(profile?.name);
-  if (!t || !move || !header) return null;
-  const frames = framesFor(t.id);
-  if (!frames?.[t.frame]?.itr?.some((i) => i.kind === 6)) return null;
-  if (laneDanger(arena)) return null;
-  if (!['neutral', 'walking', 'running'].includes(doing(arena.me))) return null;
-  if (t.zGap > BOT.AIM_MAX_Z) return null;
-  const punch = profile.moves.find((m) => m.name === 'super_punch');
-  // Already in the super punch's reach the model's own attack is the hit.
-  if (t.gap <= punch.reach + REACH_SLACK) return null;
-  const runs = move.name === 'run_attack';
-  const speed = runs ? header.running_speed : header.walking_speed;
-  if (!speed) return null;
-  const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
-  // An enemy still sliding from the hit gains ground on the run, so its
-  // current speed away is taken off ours: Henry ran from 363 at a Davis
-  // sliding away "26 ticks" off and reached it as it got up, 60 px further
-  // (note 2026-10-04T21-30-14, tick 1544).
-  const closing = speed - Math.max(0, -(t.xComing ?? 0));
-  if (closing <= 0) return null;
-  const arrive = (runs ? RUN_START : 0) + Math.ceil(Math.max(0, t.gap - move.reach - REACH_SLACK) / closing)
-    + (move.startupTicks ?? 0) + 1;
-  if (!(arrive <= left)) return null;
-  return { action: 'pain_rush', kind: 'pain_rush', reason: `${t.name ?? 'the enemy'} cannot act for ${left} ticks — ${runs ? 'run' : 'walk'} in and hit it (${arrive} ticks)` };
-}
 
 /**
  * The standing attack's first frame, where its pick box is. The game measures

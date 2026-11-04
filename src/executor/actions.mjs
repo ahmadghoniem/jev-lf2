@@ -19,7 +19,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, painRunMove, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -721,31 +721,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // since it sees the stage edge; this only holds the key. Always the step,
   // never the jump: Rudolf's shuriken hits an airborne body, and in three runs
   // 45 of 65 jump dodges were hit within 25 ticks against 34 of 77 steps.
-  // The pain rush: run at an enemy that cannot act or block and swing the
-  // run attack (`painRush` in reflex.mjs); where the run attack hits less or
-  // knocks down less than the super punch, walk in and press Attack, which on
-  // that enemy is the super punch.
-  if (name === 'pain_rush') {
-    const move = target && painRunMove(profile);
-    if (!move) return null;
-    if (move.name === 'run_attack') {
-      // Swung from nearer than a free run's swing: the enemy is still sliding
-      // from the hit that put it in the state. Henry swung from 116 at a Davis
-      // sliding away and missed, then again from 86 and hit (note
-      // 2026-10-04T18-30-32, tick 549). Pain rushes since 09-28 landed 19 of
-      // 20 swung within reach + 19, 11 of 19 from 20-49 past it
-      // (scratch/pain-rush-swing.mjs).
-      return stance(chargeStance(keys, { dash: false, reach: move.reach, swing: move.startupTicks ?? 0, skid: PAIN_SKID }),
-                    { runs: true });
-    }
-    return stance(faced(keys, (a) => {
-      const t = enemy(a);
-      if (!t || unhittable(t)) return { hold: [] };
-      const level = Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      if (t.gap > move.reach + REACH_SLACK || !level) return { hold: toward(a, keys, t) };
-      return t.infront ? { hold: [], tap: [keys.attack] } : { hold: [] };
-    }));
-  }
   // Walk into a dizzy enemy, level with its line; the catch box
   // in the walking frames grabs it (`grabDizzy` in reflex.mjs).
   if (name === 'grab') {
@@ -823,6 +798,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: (t) => attackReach(profile, t) })), as: 'punch' };
     }
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
+                                       skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
                                        swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
                                        band: name === 'dash_attack' ? dashBand(profile) : null,
                                        dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
@@ -868,8 +844,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // punish a helpless enemy: close the distance, then hit once in range
   if (name === 'rush_attack') {
     if (!target) return null;
-    return stance((a) => {
+    let closing = false;
+    const step = (a) => {
       const t = enemy(a);
+      closing = false;
       // An answer can arrive after the enemy has fallen: the rush pressed on
       // a downed enemy in three games of 2026-10-02 (21-03-15 t408,
       // 21-06-33 t1926, 21-24-10 t2178).
@@ -881,8 +859,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         return { hold: [], tap: [keys.attack] };
       }
+      closing = helpless(t);
       return { hold: toward(a, keys, t) };
-    });
+    };
+    // No other answer cuts in while walking in on a helpless enemy, until the
+    // swing (`helpless`).
+    step.committed = () => closing;
+    return stance(step);
   }
 
   return null; // anything unrecognised is not executable
@@ -1074,8 +1057,10 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
   // The smallest gap seen in the run, and the tick it was seen.
   let closest = Infinity;
   let closestAt = 0;
+  let atHelpless = false;
   const run = (a) => {
     const t = enemy(a);
+    atHelpless = !!t && helpless(t);
     const now = doing(a.me);
     ticks++;
     // A run toward the enemy is a run along its line, into anything thrown or
@@ -1201,8 +1186,19 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
     return { hold: [] };
   };
   run.busy = () => phase !== 'ready' && phase !== 'done';
+  run.committed = () => run.busy() && atHelpless;
   return faced(keys, run);
 }
+/**
+ * An enemy in the dance of pain or a broken guard (a frame with an itr kind
+ * 6): it cannot act or block, and Attack on it is the super punch. A run or
+ * walk in at one is committed until the swing, so no other answer cuts in:
+ * when the pain rush was the bot's (2026-10-02 to 11-04), runs cut by an
+ * answer before the swing (Oct 2-4, difficult) cost the enemy 16.1 HP and
+ * dropped it 6 of 12 times, against 35.6 HP and 39 of 40 for runs let go on
+ * (scratch/rush-cut-outcome.mjs).
+ */
+const helpless = (t) => !!framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
 /** Ticks into a run after which a charge that never got level gives up. */
 const CHARGE_GIVE_UP = 16;
 /** Ticks after the dash's Jump that the crouch may take before the dash shows. */
@@ -1221,8 +1217,14 @@ const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
 /** A run stopped by the opposite key still slides on. */
 const RUN_SKID = 40;
-/** The same allowance for the pain rush's swing (see `pain_rush`). */
-const PAIN_SKID = 20;
+/**
+ * The allowance for a run at a helpless enemy, still sliding from the hit
+ * that put it there: Henry swung from 116 at a Davis sliding away and missed,
+ * then again from 86 and hit (note 2026-10-04T18-30-32, tick 549); the pain
+ * rush's runs since 09-28 landed 19 of 20 swung within reach + 19, 11 of 19
+ * from 20-49 past it (scratch/pain-rush-swing.mjs).
+ */
+const HELPLESS_SKID = 20;
 /** Ground past the enemy's reach where close_distance stops: what it covers while we react. */
 const CLOSE_SLACK = 40;
 /** Gap in x at which close_distance stops: our stand-off, or past the enemy's reach. */

@@ -166,7 +166,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // included: a rush was offered with Davis staggered 497 away, and Henry
   // walked across while it lay down (2026-10-02T21-03-15, tick 1170).
   // The arrival counts the enemy sliding away from the hit, as the pain rush
-  // in reflex.mjs does: Henry was offered a run at a Davis sliding off 260
+  // in reflex.mjs did (removed 2026-11-04): Henry was offered a run at a Davis sliding off 260
   // away that could only arrive as it got up (note 2026-10-04T21-30-14, tick 1544).
   const lateBy = (move) => (move ? meleeArrival(move, nearest, depth, profile, xComing) : null);
   const arrival = (move) => { const at = lateBy(move); return at == null ? null : at - ANSWER_TICKS + answerTicks; };
@@ -187,7 +187,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + `${verb} in and hitting takes ${at} ticks, your answer included.`;
   };
-  if (runWindow && inTime(walkIn)) {
+  // In the dance of pain it says what the hit becomes (the super punch), and
+  // whether it knocks the enemy down, as the melee moves do (`painText`).
+  if (runWindow && inTime(walkIn) && pain) {
+    options.rush_attack = `Walk in and hit it. ${painText(walkIn, lateBy(walkIn), pain, profile)}`;
+  } else if (runWindow && inTime(walkIn)) {
     options.rush_attack = [enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : enemyDoing === 'staggered'
