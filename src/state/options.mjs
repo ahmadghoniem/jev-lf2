@@ -113,7 +113,7 @@ const RUN_OUT_ROOM = 150;
  *                   was not on the list. The rule ids are listed in docs/option-rules.md.
  */
 export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
-                               hp = null, hpMax = null, behind = false, vulnerable = false,
+                               hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
@@ -560,7 +560,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
       if (done.has(name) || !(name in options)) continue;
       done.add(name);
-      const line = mpLine(m, { mp, hp });
+      const line = mpLine(m, { mp, hp, enemyHp });
       if (line) options[name] = `${line} ${options[name]}`;
     }
   }
@@ -577,7 +577,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
  * can afford it 4 times", Woody teleported up to 5 times in a row
  * (2026-10-28T19-35-56).
  */
-export function mpLine(move, { mp, hp = null }) {
+export function mpLine(move, { mp, hp = null, enemyHp = null }) {
   const parts = [];
   if (move.mp) {
     parts.push(`MP cost ${move.mp}. MP you have ${mp}.`);
@@ -587,7 +587,10 @@ export function mpLine(move, { mp, hp = null }) {
       parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, you stand still and nothing comes out until your MP reaches ${move.mp}, in about ${ticks} ticks.`);
     }
   }
-  if (move.hpCost) parts.push(`HP cost ${move.hpCost}. HP you have ${hp}.`);
+  // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
+  // of the ten that costs HP, only while it has more HP than its target (the
+  // user wants the model told, 2026-11-04).
+  if (move.hpCost) parts.push(`HP cost ${move.hpCost}. HP you have ${hp}${enemyHp != null ? `; the enemy has ${enemyHp}` : ''}.`);
   return parts.join(' ');
 }
 

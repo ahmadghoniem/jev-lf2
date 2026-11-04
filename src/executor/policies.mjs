@@ -60,6 +60,7 @@ export function offer(arena, profile, explain = null) {
     mp: arena.me.mp,
     hp: arena.me.hp,
     hpMax: arena.me.hpMax,
+    enemyHp: near?.hp ?? null,
     behind: near ? !near.infront : false,
     sameFacing: near?.facing ? near.facing === arena.me.facing : null,
     vulnerable: near?.vulnerable ?? false,
@@ -346,7 +347,7 @@ function questionSet(options, arena, profile) {
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });
       criteria[label(m)] = (inlinesFacts() && (m.mp || m.hpCost)
-        ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp }), ...facts] : [...facts, mpCost(m)]).join(' ');
+        ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp, enemyHp: near?.hp ?? null }), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',
       instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',
