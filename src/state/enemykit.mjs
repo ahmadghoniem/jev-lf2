@@ -10,7 +10,7 @@
  * ball, 3006 a piercing ball, 3005 the ball-breaker.
  */
 
-import { profileFor, framesFor, index } from '../lf2data/tables.mjs';
+import { profileFor, framesFor, index, weapons } from '../lf2data/tables.mjs';
 import { plainName } from './options.mjs';
 import { holdTransform } from '../lf2data/frames.mjs';
 
@@ -195,6 +195,22 @@ function utilityText(m, look, frames) {
     return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands.`;
   }
   if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for about ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
+  // px.js puts the teleporter 120 from its target on the target's line; Woody
+  // landed 120 in front of Davis, 1 off his line, from 150, 300 and 500 away
+  // (scratch/kit-verify-live.mjs, 2026-11-05).
+  if (m.effect === 'teleport_to_enemy') return `${m.mp} MP: teleports to about 120 in front of you, on your line.`;
+  // John's heal: 124 HP back in 8 s against 20 without it (the same test).
+  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself about 100 HP over a few seconds.`;
+  // Louis's catch (the only grab of the ten), from 40-130 away in the same
+  // test: 65 within 70, 47-50 at 100 (caught, spun and thrown), missed at 130.
+  if (m.effect === 'grab') return `${m.mp} MP: lunges and grabs you from up to about 100 away: 65 if you are close, about 50 from a spin and throw if farther.`;
+  // A weapon it makes: its swings from the weapon's data (Freeze's ice sword hit 30 a swing and froze, 4 of 4).
+  const w = m.effect === 'weapon' && m.weaponId != null ? Object.values(weapons ?? {}).find((x) => x.id === m.weaponId) : null;
+  if (w?.attacks?.normal) {
+    const a = w.attacks;
+    const ice = Object.values(a).some((x) => x.effect === 3);
+    return `${m.mp} MP: makes ${ice ? 'an ice weapon' : 'a weapon'} and holds it: ${a.normal.injury} a swing${a.run ? `, ${a.run.injury} running` : ''}${ice ? ', freezing you' : ''}.`;
+  }
   if (m.effect === 'clone' && m.clones) return `${m.mp} MP: makes ${m.clones.count} copies of itself, ${m.clones.hp} HP each.`;
   return `${m.mp} MP: ${look}.`;
 }
