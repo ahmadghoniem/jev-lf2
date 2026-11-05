@@ -12,6 +12,7 @@
 
 import { profileFor, framesFor, index } from '../lf2data/tables.mjs';
 import { plainName } from './options.mjs';
+import { holdTransform } from '../lf2data/frames.mjs';
 
 /** The frames a fighter's move plays, from its entry frame along `next`. */
 function chainOf(frames, entry) {
@@ -104,12 +105,14 @@ function limbOf(chain) {
 const UTILITY = {
   heal_self: 'heals itself', heal_ally: 'heals an ally', weapon: 'makes a weapon and holds it',
   lift: 'lifts everyone around it', teleport_to_enemy: 'teleports next to you', teleport_to_ally: 'teleports to an ally',
-  invisible: 'turns invisible', clone: 'makes copies of itself', transform: 'turns into the fighter it last touched',
+  invisible: 'turns invisible', clone: 'makes copies of itself', transform: 'turns into another fighter',
   grab: 'grabs you from a distance',
 };
 
 /** What the move looks like as it comes: the words both the list and "doing" use. */
 function lookOf(m, chain, b) {
+  if (m.becomes === 'armour_off') return 'throws off its armour';
+  if (m.becomes === 'last_caught') return 'turns into the last fighter it turned into';
   if (m.kind === 'utility') return UTILITY[m.effect] ?? 'uses a move of its own';
   if (m.shield) return 'pushes out at you and leaves a force field where it stands';
   if (m.form === 'whirlwind') return 'raises a whirlwind that drifts forward';
@@ -117,7 +120,11 @@ function lookOf(m, chain, b) {
   if (m.form === 'burst') return 'sets off a blast around it';
   if (m.form === 'charge') return 'charges forward on fire, leaving fire behind';
   if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
-  if (b?.cls === 'thrown') return m.volley ? `fires a volley of ${b.name}s` : `throws ${b.name}`;
+  if (b?.cls === 'thrown' && m.volley) {
+    const n = m.volley.shots.filter((s) => s.tick === m.volley.shots[0].tick).length;
+    return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s at once${m.falloff?.length > 1 ? ', spreading out' : ''}`;
+  }
+  if (b?.cls === 'thrown') return `throws ${b.name}`;
   if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball (a normal ball that freezes)' : BALL_WORD[b.cls]}${m.homes ? ' that steers itself to you' : ''}`;
   const [moving, still] = limbOf(chain);
   if (m.leaps) return `leaps forward about ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
@@ -125,8 +132,17 @@ function lookOf(m, chain, b) {
   return `${still} where it stands`;
 }
 
-function damageText(m) {
+function damageText(m, b = null) {
   if (m.shield) return `${m.hits} hits for ${m.totalDamage}, then ${m.shield.damage}${m.shield.knocksDown ? ' and a knock-down' : ''} to whoever walks into the field in the next ${m.shield.ticks} ticks`;
+  // A volley: each shot's damage, then what lands at each distance (Henry's
+  // 5 arrows, 25 each: all five within about 54, three within about 125).
+  if (b?.cls === 'thrown' && m.volley?.shots?.length) {
+    const f = m.falloff ?? [];
+    const bands = f.length > 2 ? `: ${f[0].injury} up close, ${f.slice(1, -1).map((x) => `${x.injury} within about ${Math.round(x.to / 5) * 5}`).join(', ')}, ${f.at(-1).injury} farther off`
+      : f.length === 2 ? `: ${f[0].injury} up close, ${f[1].injury} farther off` : '';
+    const more = m.volley.loopShots && m.volley.loopMp ? `; it can fire ${m.volley.loopShots} more for every further ${m.volley.loopMp} MP` : '';
+    return `${m.volley.shots[0].damage} each${bands}${more}`;
+  }
   const near = m.falloff?.[0]?.injury;
   const far = m.falloff?.at(-1)?.injury;
   if (near != null && near !== far) return `${near} up close, ${far} farther off`;
@@ -135,9 +151,24 @@ function damageText(m) {
   return `${m.hits > 1 ? `${m.hits} hits for ` : ''}${total}`;
 }
 
-function describe(m, chain, b) {
+/** A utility move whose look leaves out what decides a fight: when it works, how far, what it costs the one hit. */
+function utilityText(m, look, frames) {
+  if (m.becomes === 'last_caught') {
+    const into = holdTransform(frames);
+    return `${into?.mp ?? m.mp} MP: throws a fighter it holds by the neck and turns into it at once, fighting with that fighter's moves until it turns back at no MP; after that it can turn into the same fighter again at no MP. Before such a catch it cannot.`;
+  }
+  if (m.becomes === 'armour_off') return `${m.mp} MP: throws off its armour for the rest of the fight${m.hpBelow ? `, only below ${m.hpBelow} HP` : ''}.`;
+  // px.js: each one the flute lifts loses 20 HP when it lands (options.mjs `lift`).
+  if (m.effect === 'lift' && m.lift?.boxes?.length) {
+    const front = Math.max(...m.lift.boxes.map((x) => x.front));
+    return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands.`;
+  }
+  return `${m.mp} MP: ${look}.`;
+}
+
+function describe(m, chain, b, frames = null) {
   const look = lookOf(m, chain, b);
-  if (m.kind === 'utility') return `${m.mp} MP: ${look}.`;
+  if (m.kind === 'utility') return utilityText(m, look, frames);
   const guard = m.breaksGuard || ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
     : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.' : ' A block stops it.';
   const fieldText = m.shield ? ' A normal or piercing ball that flies into the field is sent back at you, or vanishes if it cannot come back.' : '';
@@ -146,7 +177,7 @@ function describe(m, chain, b) {
   // its line said only "punches where it stands, 70".
   const reach = m.kind === 'melee' && m.reach ? `, reaching about ${Math.round(m.reach / 5) * 5}` : '';
   const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
-  return `${m.mp} MP: ${look}, ${damageText(m)}${m.knocksDown ? ', knocking you down' : ''}${reach}${lands}`
+  return `${m.mp} MP: ${look}, ${damageText(m, b)}${m.knocksDown ? ', knocking you down' : ''}${reach}${lands}`
     + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}.`
     + `${b && b.cls !== 'thrown' ? ` ${ballText(b)}` : ''}${guard}${fieldText}`;
 }
@@ -172,7 +203,7 @@ function kitOf(id, name) {
       // fire or whirlwind: Julian's blast object also plays piercing frames.
       const spawned = m.kind === 'ranged' ? moveBall(frames, m) : null;
       const b = !m.form || ['flame', 'whirl'].includes(spawned?.cls) ? spawned : null;
-      lines.push(describe(m, chain, b));
+      lines.push(describe(m, chain, b, frames));
       const look = lookOf(m, chain, b);
       for (const { id: f } of chain) if (!byFrame.has(f)) byFrame.set(f, look);
     }
