@@ -312,6 +312,20 @@ export function takesCombo(frames, id, combo) {
   return takes(id) || (typeof next === 'number' && next > 0 && next !== 999 && takes(next));
 }
 
+/**
+ * The transform a hold by the neck can key: Rudolf's catching frame 121 takes
+ * D J A to frame 235 (150 MP), and px.js switches him to the held fighter's
+ * data at frame 239's throw (cpoint throwinjury -1), setting `Mu` to his own
+ * id and `ts` to the victim's. Null for a fighter whose hold has none.
+ */
+export function holdTransform(frames) {
+  for (const f of Object.values(frames ?? {})) {
+    const to = f.name === 'catching' ? f.transitions?.ja : null;
+    if (to != null && frames[Math.abs(to)]) return { frame: Math.abs(to), mp: frames[Math.abs(to)].mp ?? 0 };
+  }
+  return null;
+}
+
 /** Ticks until this fighter's next damaging hitbox goes live, or `null`. */
 export const ticksToHit = (frames, frameId, waiting = 0, horizon = 12) =>
   nextHit(frames, frameId, waiting, horizon)?.ticks ?? null;

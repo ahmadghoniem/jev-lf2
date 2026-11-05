@@ -38,6 +38,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | inBand | short-lived shots | the foe is past 0.6 of the shot's range (or past the stand-off); kept for now (2026-11-04) |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
 | cannotStart | transforms | the transform's combo does not start from our frame now (held in a hit, in the air, mid-move) |
+| turnedInto | the form's D J A specials | Rudolf is playing a fighter he caught, and D J A only turns him back (`turn_back` is offered instead) |
 | close | run_in | the foe is within 200 |
 | keepOut | run_in | the keepOut gate is true. With canShoot false (MP below the cheapest shot) run_in stays on the menu even for a shooter |
 | far | run_out, roll_away, jump_back | the foe is too far: run_out past 160, roll_away past 220 with nothing coming, jump_back past 120 |

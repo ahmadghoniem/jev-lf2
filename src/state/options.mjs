@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, ticksToEnd, nextHit, takesCombo } from '../lf2data/frames.mjs';
+import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
 import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
@@ -121,6 +121,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, myId = null, myFrame = null,
+                               turnedFrom = null, lastForm = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
   const options = {};
@@ -128,6 +129,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const skip = (option, rule, because) => withheld?.push({ option, rule, because });
   const away = Math.round(nearest);
   const kept = (name, bar) => { if (bar) skip(name, ...bar); return !bar; };
+  // Turned into another fighter by Rudolf's hold (`turnedFrom`, his own
+  // profile), D J A only turns him back: px.js starts none of the form's
+  // D J A moves while `Mu` is set, so Henry's 5 arrows are out of reach.
+  if (turnedFrom) {
+    for (const m of profile.moves.filter((x) => x.category === 'special' && x.input === 'ja')) {
+      skip(`special_${label(m)}`, 'turnedInto', `D J A turns you back into ${turnedFrom.name}`);
+    }
+    profile = { ...profile, moves: profile.moves.filter((x) => x.input !== 'ja') };
+  }
 
   // v2 keeps every special on the menu and starts each paid option with its
   // MP line (`mpLine`, added at the end); v1 leaves the unaffordable ones off.
@@ -372,8 +382,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       teleport_to_enemy: hasTarget && !targetDown,
       lift: hasTarget && !targetDown,
       grab: hasTarget && !targetDown,
-      // px.js refuses Louis's armour coming off at 150 HP or more.
-      transform: !move.hpBelow || (hp != null && hp < move.hpBelow),
+      // px.js refuses Louis's armour coming off at 150 HP or more, and
+      // Rudolf's standing D J A does nothing before a transforming catch.
+      transform: move.becomes === 'last_caught' ? !!lastForm
+        : !move.hpBelow || (hp != null && hp < move.hpBelow),
       // A weapon conjured into hands already holding one is wasted MP
       // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
       weapon: !held,
@@ -390,10 +402,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
-      UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing }) ?? UTILITY_TEXT.unknown(move),
+      UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
       cost(move),
     ].filter(Boolean).join(' ');
+  }
+  // px.js turns a transformed Rudolf back on D J A, on the ground with HP
+  // left (frame 245, `Mu` back to -1), at no MP.
+  if (turnedFrom) {
+    if (canDo('turn_back')) {
+      options.turn_back = `Turn back into ${turnedFrom.name} and fight with its own moves again; it works only on the ground. Costs no MP.`
+        + formText(turnedFrom, profile, { lead: `As ${turnedFrom.name}` });
+    } else skip('turn_back', 'executor', 'no way to carry it out from here');
   }
 
   // --- the things that are always available
@@ -960,12 +980,13 @@ const ARMOUR_OFF_INTO = 50;
  * whether it breaks balls. The harness switches to its moves on the change
  * (loop.mjs).
  */
-function formText(form, now) {
+function formText(form, now, { lead = 'Without it', turned = false } = {}) {
   if (!form) return '';
   const a = headerFor(form.name), b = headerFor(now?.name);
   const faster = a && b && ['walking_speed', 'running_speed', 'dash_distance'].every((k) => Math.abs(a[k]) > Math.abs(b[k]));
   const seen = new Set();
-  const moves = form.moves.filter((m) => !m.needsWeapon && !seen.has(m.name) && seen.add(m.name)).map((m) => {
+  // `turned`: a form Rudolf turned into, whose D J A only turns him back.
+  const moves = form.moves.filter((m) => !m.needsWeapon && !(turned && m.input === 'ja') && !seen.has(m.name) && seen.add(m.name)).map((m) => {
     const facts = [
       m.kind === 'ranged' ? 'a shot' : m.hits > 1 ? `${m.hits} hits` : '',
       m.hits > 1 && m.totalDamage ? `${m.totalDamage} in all`
@@ -976,7 +997,7 @@ function formText(form, now) {
     ].filter(Boolean);
     return `${m.name.replace(/_/g, ' ')} (${facts.join(', ')})`;
   });
-  return `${faster ? ' Without it you walk, run and dash faster than now.' : ''} Your moves become: ${moves.join(', ')}.`;
+  return `${faster ? ` ${lead} you walk, run and dash faster than now.` : ''} Your moves become: ${moves.join(', ')}.`;
 }
 
 /** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */
@@ -1008,11 +1029,14 @@ const UTILITY_TEXT = {
   // `becomes` in profile.mjs. Told only "a different fighter with its own
   // moves", it was offered 28 times and weighted 0.05 (2026-10-30T22-17-41),
   // so the form it turns into is described from that form's own data.
-  transform: (move, { profile } = {}) => (move.becomes === 'armour_off'
+  transform: (move, { profile, lastForm } = {}) => (move.becomes === 'armour_off'
     ? `Throw off your armour and fight on without it for the rest of the fight.${move.hpBelow ? ` It only works below ${move.hpBelow} HP.` : ''}`
       + formText(profileById(ARMOUR_OFF_INTO), profile)
+    : move.becomes === 'last_caught' && lastForm
+    ? `Turn into ${lastForm.name} again, the fighter you last turned into, and fight with its moves until you turn back.`
+      + formText(lastForm, profile, { lead: `As ${lastForm.name}`, turned: true })
     : move.becomes === 'last_caught'
-    ? 'Turn into the last fighter you caught and fight with its moves for a while. It does nothing until you have caught one.'
+    ? 'Turn into the last fighter you turned into with a catch, and fight with its moves until you turn back. It does nothing before such a catch.'
     : 'Transform into another fighter for a while.'),
   // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
   invisible: (move) => `Turn invisible for ${move.hiddenTicks ?? 0} ticks.`,
@@ -1106,7 +1130,7 @@ function describeMelee(move) {
 }
 
 /** The moves of a hold (`gripOptions`), which only a catching frame offers. */
-export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backward']);
+export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backward', 'turn_into_held']);
 /** A hold by the neck, for all ten fighters: 120 the grab, 121 the throw key's frame, 122-123 a punch. */
 export const NECK_HOLD = new Set([120, 121, 122, 123]);
 export const HOLD_PUNCH_FRAME = 122;
@@ -1134,7 +1158,7 @@ export const HOLD_PUNCH_FRAME = 122;
  * threw in 0 and this one, with the punches so far in the state, in 13: all 12
  * asks at 4 punches and 1 of 12 at 3.
  */
-export function gripOptions(frames, header = null, enemies = 1) {
+export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false } = {}) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
   if (!grip) return {};
@@ -1173,6 +1197,16 @@ export function gripOptions(frames, header = null, enemies = 1) {
     const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${sums}${others}`;
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
+  }
+  // Rudolf's D J A in the hold (`holdTransform`): the enemy is thrown and he
+  // plays it at once. Only on the neck-hold frames, while the bar can pay
+  // (the frame does not start without its MP), and not while already turned
+  // into another fighter, when D J A only turns him back.
+  const into = holdTransform(frames);
+  if (into && held && !turned && (frame == null || NECK_HOLD.has(frame)) && mp >= into.mp) {
+    const text = `Throw the enemy you hold and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
+      + formText(held, me, { lead: `As ${held.name}`, turned: true });
+    options.turn_into_held = inlinesFacts() ? `${mpLine({ mp: into.mp }, { mp })} ${text}` : `${text} ${mpCost({ mp: into.mp })}`;
   }
   return options;
 }

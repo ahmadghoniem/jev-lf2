@@ -7,7 +7,7 @@ import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptio
 import { inlinesFacts, notesAdvise, fallPlain } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
-import { profileFor, headerFor } from '../lf2data/tables.mjs';
+import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
@@ -40,7 +40,9 @@ function guardWorn(arena) {
 export function offer(arena, profile, explain = null) {
   // Holding an enemy, the hold's moves are the only ones (`gripOptions`).
   if (doing(arena.me) === 'holding_enemy') {
-    const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name), arena.threats.length);
+    const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name), arena.threats.length, {
+      mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null,
+      held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
@@ -84,6 +86,8 @@ export function offer(arena, profile, explain = null) {
     myDoing: doing(arena.me),
     myId: arena.me.id,
     myFrame: arena.me.frame,
+    turnedFrom: arena.me.turnedFrom != null ? profileById(arena.me.turnedFrom) : null,
+    lastForm: arena.me.lastForm != null ? profileById(arena.me.lastForm) : null,
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
     guardWorn: guardWorn(arena),

@@ -31,6 +31,11 @@ export const F = {
   // means something while `dh` is negative.
   held: 'dh',
   holder: 'e3',
+  // Rudolf's transform (px.js): `Mu` is his own data id while he plays the
+  // fighter he caught, -1 otherwise; `ts` is the data id of the last fighter
+  // he turned into, -1 before any such catch.
+  turnedFrom: 'Mu',
+  lastForm: 'ts',
 };
 
 /** The pool index of the fighter holding this weapon, null if loose, undefined if the build lacks the field. */
@@ -75,5 +80,7 @@ export const readFighter = (e) => ({
   alive: e[F.hp] > 0,
   guard: e[F.guard] ?? 0,
   keyHistory: e[F.keyHistory] ?? null,
+  turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
+  lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
   readers: Object.fromEntries(Object.entries(READERS).map(([k, combo]) => [combo, e[k] ?? 0])),
 });

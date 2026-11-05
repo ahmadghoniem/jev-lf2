@@ -471,7 +471,7 @@ const JUMP_TO_ATTACK = 7;
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
  */
-function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null } = {}) {
+function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null, startWhen = null } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
   let primed = false;
@@ -490,7 +490,9 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     if (step === 0 && blocked?.(a)) return { hold: [] };
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
-    if (step === 0 && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame) : canStart(a.me, mine, seq))) return { hold: [] };
+    // `startWhen`: a combo the game reads outside the frames' transitions (Rudolf turning back).
+    if (step === 0 && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame)
+      : startWhen ? startWhen(a, mine) : canStart(a.me, mine, seq))) return { hold: [] };
     if (step >= groups.length * PRESS_EVERY) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
@@ -747,6 +749,18 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // alone punched (scratch/throw-test.mjs, 2026-10-30). A held fighter's
   // frames take no run, so the re-press is safe.
   if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'), { runs: true });
+  // Rudolf's D J A in a hold by the neck, on the frame that takes it (121),
+  // and never once turned: then the same keys would turn him back.
+  if (name === 'turn_into_held') {
+    return stance(keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
+      && a.me.turnedFrom == null && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) }));
+  }
+  // Turned into another fighter, D J A from standing or walking turns back
+  // (px.js reads it on the ground whatever the frame's transitions).
+  if (name === 'turn_back') {
+    if (arena && arena.me.turnedFrom == null) return null;
+    return stance(keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => a.me.turnedFrom != null && CAN_START.has(mine) }));
+  }
   if (name === 'hold_grip') return stance(() => ({ hold: [] }));
   if (name === 'dodge_up' || name === 'dodge_down') {
     const key = name === 'dodge_up' ? keys.up : keys.down;
