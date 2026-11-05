@@ -41,7 +41,7 @@ export function offer(arena, profile, explain = null) {
   // Holding an enemy, the hold's moves are the only ones (`gripOptions`).
   if (doing(arena.me) === 'holding_enemy') {
     const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name), arena.threats.length, {
-      mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null,
+      mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }

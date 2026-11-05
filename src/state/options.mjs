@@ -1134,6 +1134,22 @@ export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backw
 /** A hold by the neck, for all ten fighters: 120 the grab, 121 the throw key's frame, 122-123 a punch. */
 export const NECK_HOLD = new Set([120, 121, 122, 123]);
 export const HOLD_PUNCH_FRAME = 122;
+/**
+ * Punches before Rudolf's D J A in a hold. The hold's timer (px.js `i3`, 300
+ * at the catch) loses 61 a punch and 7 a tick on frame 121, where D J A is
+ * read; it lets go below 0. After 3 punches frame 121 lasts about 13 ticks,
+ * enough for the 5 ticks of D J A; after 4, about 5. In two Drex games
+ * (2026-11-05T00-42-40, 00-43-39) the model picked the transform 3 times, each
+ * after the 4th punch, and each answer came after the hold had ended.
+ */
+export const HOLD_PUNCHES_BEFORE_TURN = 3;
+/**
+ * The punch that ends a hold: after it frame 121 lets go at once, so from its
+ * start the throws and the transform can no longer happen and the menu leaves
+ * them out (the user, 2026-11-05: a fixed rule of the menu, like the plain
+ * arrow from the block). 5 punches in 116 of 119 holds since 2026-10-29.
+ */
+export const HOLD_LAST_PUNCH = 5;
 
 /**
  * Holding an enemy by the neck (a catching frame): the hold's own moves, read
@@ -1158,7 +1174,7 @@ export const HOLD_PUNCH_FRAME = 122;
  * threw in 0 and this one, with the punches so far in the state, in 13: all 12
  * asks at 4 punches and 1 of 12 at 3.
  */
-export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false } = {}) {
+export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0 } = {}) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
   if (!grip) return {};
@@ -1187,7 +1203,8 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   if (grip.aaction) {
     options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about 11 ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
   }
-  if (grip.taction) {
+  const ending = punches >= HOLD_LAST_PUNCH;
+  if (grip.taction && !ending) {
     const thrown = along(grip.taction, 'throwinjury');
     const far = lands(grip.taction);
     const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
@@ -1201,10 +1218,15 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   // Rudolf's D J A in the hold (`holdTransform`): the enemy is thrown and he
   // plays it at once. Only on the neck-hold frames, while the bar can pay
   // (the frame does not start without its MP), and not while already turned
-  // into another fighter, when D J A only turns him back.
+  // into another fighter, when D J A only turns him back. The plan punches
+  // first, up to `HOLD_PUNCHES_BEFORE_TURN`, so it can be picked at the start
+  // of the hold without giving up the punches.
   const into = holdTransform(frames);
-  if (into && held && !turned && (frame == null || NECK_HOLD.has(frame)) && mp >= into.mp) {
-    const text = `Throw the enemy you hold and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
+  if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame)) && mp >= into.mp) {
+    const more = Math.max(0, HOLD_PUNCHES_BEFORE_TURN - punches);
+    const first = more && grip.aaction ? `Punch the enemy you hold ${more === 1 ? 'once more' : `${more} ${punches ? 'more ' : ''}times`}${punch ? ` (${punch} a punch)` : ''}, then throw it`
+      : 'Throw the enemy you hold';
+    const text = `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
     options.turn_into_held = inlinesFacts() ? `${mpLine({ mp: into.mp }, { mp })} ${text}` : `${text} ${mpCost({ mp: into.mp })}`;
   }

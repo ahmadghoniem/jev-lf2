@@ -18,7 +18,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
-import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
+import { label, LONG_LEAP_TICKS, canFlip, HOLD_PUNCHES_BEFORE_TURN } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
@@ -750,10 +750,17 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // frames take no run, so the re-press is safe.
   if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'), { runs: true });
   // Rudolf's D J A in a hold by the neck, on the frame that takes it (121),
-  // and never once turned: then the same keys would turn him back.
+  // and never once turned: then the same keys would turn him back. Punches
+  // first, up to `HOLD_PUNCHES_BEFORE_TURN` in this hold, then the keys.
   if (name === 'turn_into_held') {
-    return stance(keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
-      && a.me.turnedFrom == null && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) }));
+    const punched = (a) => (a.me.holdPunches ?? 0) >= HOLD_PUNCHES_BEFORE_TURN;
+    const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
+      && a.me.turnedFrom == null && punched(a) && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) });
+    const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && !punched(a)
+      ? { hold: [], tap: [keys.attack] } : turn(a, opts));
+    step.busy = turn.busy;
+    step.committed = turn.committed;
+    return stance(step);
   }
   // Turned into another fighter, D J A from standing or walking turns back
   // (px.js reads it on the ground whatever the frame's transitions).
