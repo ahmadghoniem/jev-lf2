@@ -21,8 +21,12 @@ import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
- * 3000. The CPU blocks every one of these that comes within 200 of it while it
- * is free to act (px.js TI2f); arrows, stars and blasts are not in it.
+ * 3000; arrows, stars and blasts are not in it. The CPU blocks every one of
+ * these that comes within 200 of it while it is free to act (px.js TI2f). The
+ * shots said so from 2026-09-24 to 2026-11-05; the user had it removed: a
+ * blocked ball still fills the guard meter, and the model was told off firing
+ * at a free enemy that was a danger to it (with the sentence drex-max fired a
+ * ball in 4 of 80 recorded asks, without it 28, scratch/ball-hint-test.mjs).
  */
 const firesBall = (move) => (move.spawns ?? []).some((id) => {
   const f = framesFor(id);
@@ -326,9 +330,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
-      hasTarget && firesBall(move) && FREE_TO_BLOCK.has(enemyDoing)
-        ? 'The enemy is free to act, and a computer enemy blocks every energy ball that comes near it while it is free; this lands when it is busy attacking, hurt, in the air or getting up.'
-        : '',
       outswung(move)
         ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
@@ -1140,9 +1141,12 @@ export const HOLD_PUNCH_FRAME = 122;
  * read; it lets go below 0. After 3 punches frame 121 lasts about 13 ticks,
  * enough for the 5 ticks of D J A; after 4, about 5. In two Drex games
  * (2026-11-05T00-42-40, 00-43-39) the model picked the transform 3 times, each
- * after the 4th punch, and each answer came after the hold had ended.
+ * after the 4th punch, and each answer came after the hold had ended. With
+ * the answer in before the 4th punch, D J A after it turned 22 of 22 catches
+ * (scratch/rudolf-transform-live.mjs --picks, 2026-11-05), so the plan takes
+ * the 4th punch too (the user, 2026-11-05).
  */
-export const HOLD_PUNCHES_BEFORE_TURN = 3;
+export const HOLD_PUNCHES_BEFORE_TURN = 4;
 /**
  * The punch that ends a hold: after it frame 121 lets go at once, so from its
  * start the throws and the transform can no longer happen and the menu leaves
