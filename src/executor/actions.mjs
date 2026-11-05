@@ -16,7 +16,7 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo } from '../lf2data/frames.mjs';
+import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip, HOLD_PUNCHES_BEFORE_TURN } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
@@ -752,8 +752,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // Rudolf's D J A in a hold by the neck, on the frame that takes it (121),
   // and never once turned: then the same keys would turn him back. Punches
   // first, up to `HOLD_PUNCHES_BEFORE_TURN` in this hold, then the keys.
+  // Short of its MP (it is offered anyway, like every special) the frame
+  // would not start, so it goes on punching until the hold ends.
   if (name === 'turn_into_held') {
-    const punched = (a) => (a.me.holdPunches ?? 0) >= HOLD_PUNCHES_BEFORE_TURN;
+    const short = (a) => (a.me.mp ?? 0) < (holdTransform(framesFor(a.me.id))?.mp ?? 0);
+    const punched = (a) => (a.me.holdPunches ?? 0) >= HOLD_PUNCHES_BEFORE_TURN && !short(a);
     const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
       && a.me.turnedFrom == null && punched(a) && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) });
     const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && !punched(a)
