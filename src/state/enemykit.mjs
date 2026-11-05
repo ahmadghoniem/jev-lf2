@@ -118,7 +118,10 @@ function lookOf(m, chain, b) {
   if (m.form === 'whirlwind') return 'raises a whirlwind that drifts forward';
   if (m.form === 'stream') return 'pours fire out in front of it';
   if (m.form === 'burst') return 'sets off a blast around it';
-  if (m.form === 'charge') return 'charges forward on fire, leaving fire behind';
+  if (m.form === 'charge') {
+    const speed = Math.max(0, ...chain.map(({ frame }) => frame.dvx ?? 0).filter((v) => v < 500));
+    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind${m.held ? ', running on until its MP runs out or it stops' : ''}`;
+  }
   if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
   if (b?.cls === 'thrown' && m.volley) {
     const n = m.volley.shots.filter((s) => s.tick === m.volley.shots[0].tick).length;
@@ -150,8 +153,34 @@ function damageText(m, b = null) {
   if (near != null && near !== far) return m.falloff.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} about ${Math.round(x.to / 5) * 5}`).join(', ');
   if (near != null) return `${near}`;
   const total = m.totalDamage ?? m.damage;
+  // Each hit's damage (agy's review, 2026-11-05): "3 hits for 75" hid the 25 a hit.
+  const each = m.hitDamages ?? [];
+  if (m.hits > 1 && each.length === m.hits) {
+    return each.every((d) => d === each[0]) ? `${m.hits} hits of ${each[0]} (${total} in all)` : `${m.hits} hits for ${total} (${each.join(', ')})`;
+  }
   return `${m.hits > 1 ? `${m.hits} hits for ` : ''}${total}`;
 }
+
+/** A ball thrown again on Attack: Firen's 3 fireballs, Davis's balls that go on for as long as MP lasts. */
+function ballVolley(m, b) {
+  const v = m.volley;
+  if (!v?.shots?.length || v.shots.length < 2 || b?.cls === 'thrown') return '';
+  const last = v.shots.at(-1);
+  return v.loopShots && v.loopMp
+    ? `; pressing on, it throws more, ${v.loopShots} for every further ${v.loopMp} MP`
+    : `; pressing on, it throws up to ${v.shots.length} in a row, ${last.mp} MP in all`;
+}
+
+/** The ground a fire stream, a blast or a row of columns covers. */
+function areaText(m, b) {
+  if (!m.range) return '';
+  if (m.form === 'burst') return `, reaching about ${m.range} around it`;
+  if (m.form === 'stream' || b?.cls === 'column') return `, reaching about ${m.range}`;
+  return '';
+}
+
+/** Ordinal for the hit that breaks a block. */
+const nth = (k) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][k - 1] ?? `${k}th`;
 
 /** A utility move whose look leaves out what decides a fight: when it works, how far, what it costs the one hit. */
 function utilityText(m, look, frames) {
@@ -165,6 +194,8 @@ function utilityText(m, look, frames) {
     const front = Math.max(...m.lift.boxes.map((x) => x.front));
     return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands.`;
   }
+  if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for about ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
+  if (m.effect === 'clone' && m.clones) return `${m.mp} MP: makes ${m.clones.count} copies of itself, ${m.clones.hp} HP each.`;
   return `${m.mp} MP: ${look}.`;
 }
 
@@ -172,15 +203,19 @@ function describe(m, chain, b, frames = null) {
   const look = lookOf(m, chain, b);
   if (m.kind === 'utility') return utilityText(m, look, frames);
   const guard = m.breaksGuard || ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
-    : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.' : ' A block stops it.';
+    : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.'
+    : m.breaksBlockAt ? ` A block holds against the hit${m.breaksBlockAt > 2 ? 's' : ''} before its ${m.breaksBlockAt === m.hits ? 'last' : nth(m.breaksBlockAt)}, which breaks it.`
+    : ' A block stops it.';
+  // Davis's jump hit and Deep's leaping sword strike only on Attack in the air (`followUp`).
+  const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
   const fieldText = m.shield ? ' A normal or piercing ball that flies into the field is sent back at you, or vanishes if it cannot come back.' : '';
   // A hit's reach and how soon it lands after it starts: Woody's free up-kick
   // (reach 67, 4 ticks) did 2,027 of 4,507 HP in 9 games of 2026-10-20 while
   // its line said only "punches where it stands, 70".
   const reach = m.kind === 'melee' && m.reach ? `, reaching about ${Math.round(m.reach / 5) * 5}` : '';
   const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
-  return `${m.mp} MP: ${look}, ${damageText(m, b)}${m.knocksDown ? ', knocking you down' : ''}${reach}${lands}`
-    + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}.`
+  return `${m.mp} MP: ${look}, ${damageText(m, b)}${inAir}${m.knocksDown ? ', knocking you down' : ''}${reach}${areaText(m, b)}${lands}`
+    + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}${ballVolley(m, b)}.`
     + `${b && b.cls !== 'thrown' ? ` ${ballText(b)}` : ''}${guard}${fieldText}`;
 }
 

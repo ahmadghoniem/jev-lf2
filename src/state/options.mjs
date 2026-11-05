@@ -897,6 +897,8 @@ function guardText(move) {
   if (move.breaksGuard || b <= 0) return '';
   // "breaks the guard" read oddly (the user, 2026-10-18).
   if (b > GUARD_BREAK) return 'If the enemy blocks it, the block breaks and the enemy staggers.';
+  // Davis's many_punch: 16 a punch, the last 60 (`breaksBlockAt` in profile.mjs).
+  if (move.breaksBlockAt) return `If the enemy blocks it, the block holds until its ${move.breaksBlockAt === move.hits ? 'last' : ['first', 'second', 'third', 'fourth'][move.breaksBlockAt - 1] ?? `${move.breaksBlockAt}th`} hit, which breaks it and staggers the enemy.`;
   const ticks = (move.volley?.shots ?? []).map((s) => s.tick);
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]).filter((g) => g > 0);
   if (gaps.length && GUARD_AFTER_HIT - Math.max(...gaps) + b > GUARD_BREAK) {
@@ -1054,7 +1056,7 @@ const UTILITY_TEXT = {
     ? 'Turn into the last fighter you turned into with a catch, and fight with its moves until you turn back. It does nothing before such a catch.'
     : 'Transform into another fighter for a while.'),
   // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
-  invisible: (move) => `Turn invisible for ${move.hiddenTicks ?? 0} ticks.`,
+  invisible: (move) => `Turn invisible for ${move.hiddenTicks ?? 0} ticks; your MP does not refill meanwhile.`,
   // px.js: each flute hit (itr kind 10, or 11 on one already lifted) throws
   // the fighter up into a fall and sets 20 to lose when it lands from one.
   // Its boxes stand round the caster (`lift` in profile.mjs): the widest

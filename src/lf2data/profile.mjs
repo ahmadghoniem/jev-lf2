@@ -171,6 +171,10 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
 function strikeOf(chain) {
   let x = 0, y = 0, vx = 0, vy = 0, tick = 0, ready = 0, fall = 0;
   let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false;
+  // Each hit that lands, and its guard cost: Davis's many_punch blocks 16 a
+  // punch, and its last punch costs 60, which breaks the block (agy's review,
+  // 2026-11-05).
+  const each = [];
   for (const f of chain) {
     if (f.dvx > 500) vx = f.dvx - 550;
     else if (f.dvx > vx) vx = f.dvx;
@@ -182,6 +186,7 @@ function strikeOf(chain) {
         if (tick >= ready) {
           hits++;
           damage += it.injury;
+          each.push({ injury: it.injury, bdefend: it.bdefend ?? 0 });
           fall += it.fall || 20;
           ready = tick + Math.min(12, Math.max(4, it.vrest || it.arest || 4));
           if (fall > 60) knocksDown = true;
@@ -195,7 +200,11 @@ function strikeOf(chain) {
       } else vx = vx > 0 ? Math.max(0, vx - 1) : Math.min(0, vx + 1);
     }
   }
-  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps };
+  const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
+  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps,
+           hitDamages: each.map((h) => h.injury),
+           // The landed hit, counted from 1, that breaks a block the first one does not.
+           ...(each[0]?.bdefend <= 30 && late > 0 ? { breaksBlockAt: late + 1 } : {}) };
 }
 
 /**
@@ -431,7 +440,13 @@ export function buildProfile(name, frames, objects, id = null) {
         followUp,
         ...(HP_BELOW[id]?.[target] ? { hpBelow: HP_BELOW[id][target] } : {}),
         ...(effect === 'transform' ? { becomes: becomesOf(chain) } : {}),
-        ...(effect === 'invisible' ? { hiddenTicks: chain.at(-1).next - 1000 } : {}),
+        // px.js sets the invisibility counter to 1100 - next: Rudolf's 1280 is
+        // 180 ticks, measured 6.0 s in play, with no MP growth meanwhile
+        // (scratch/rudolf-utility-live.mjs, 2026-11-05). It read next - 1000, 280.
+        ...(effect === 'invisible' ? { hiddenTicks: chain.at(-1).next - 1100 } : {}),
+        // Rudolf's +man: an opoint of his own id, facing 20 making 2; each copy
+        // starts at 10 HP (px.js, and 2 of 10 HP in play, 2026-11-05).
+        ...(effect === 'clone' ? { clones: { count: Math.max(1, ...chain.flatMap((f) => (f.opoint ?? []).filter((o) => o.oid === id).map((o) => (o.facing >= 10 ? Math.floor(o.facing / 10) : 1)))), hp: 10 } } : {}),
         // px.js moves the fighter on the frame of state 400/401 (Y3W6); it is
         // gone from the first frame through that one, the rest is reappearing.
         ...(effect?.startsWith('teleport') ? { goneTicks: goneTicksOf(chain) } : {}),
@@ -488,7 +503,8 @@ export function buildProfile(name, frames, objects, id = null) {
         spawns: projectiles.map((p) => p.oid),
         // A melee move's whole chain (`strikeOf`): how many hits land on a
         // target in the way, their sum, and how far the fighter goes.
-        ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps } : {}),
+        ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps, hitDamages: strike.hitDamages,
+                       ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}) } : {}),
         // The first hit's reach, before any ground the move covers: what sets
         // where a fighter stands to trade hits (`meleeReach` in bot.mjs).
         ...(projectiles.length === 0 ? { hitReach: m.reach } : {}),
