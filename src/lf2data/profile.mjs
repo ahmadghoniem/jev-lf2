@@ -13,7 +13,6 @@
  */
 
 import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF, OBJECT_HP } from './frames.mjs';
-import { BOT } from '../state/bot.mjs';
 
 /** Distance buckets, in game units. Tuned to LF2's own numbers: a character is
  *  about 60 wide, a walk step ~5/tick, a dash covers ~150 before it lands. */
@@ -250,24 +249,6 @@ const MEASURED_RANGE = { henry_arrow1: 450 };
  * hits since 2026-09-20; scratch/ball-arrival.mjs), 6 of them before the spawn.
  */
 const MEASURED_FLIGHT = { dennis_chase: 15 };
-/**
- * Shots of a fan that hit one enemy, measured in play where the depth-drift
- * sum in `fanned` gets it wrong. Henry's 5 arrows at a held enemy on his line
- * in open stage (scratch/volley-hits-live.mjs at depth 400, 2026-11-05, 2
- * tries a distance, the same count every time): 1 at 50, 3 at 75-200, 2 at
- * 225, 1 at 250-450, none at 475; never all 5. px.js (Argon's read, 2026-11-05,
- * scratch/argon-5-arrows.md): all 5 leave 60 ahead at our depth + 1, the
- * outer two drift 5 a tick in depth and cannot hit for their first 3 ticks,
- * by when they are 19-21 off the line (a hit needs 15 or less), the next two
- * drift 2.5 a tick and leave the line after about 6 ticks, and all land after
- * 16 ticks of flight. At the stage's top edge (depth 300) the engine holds
- * objects inside the stage, the arrows drifting that way stay on the line,
- * and 4 hit from 110 to 200 (the first measurement, taken there).
- * Bands end halfway between the distances tried: shots hit up to `to`.
- */
-const MEASURED_FAN = {
-  'henry_arrow1:5': [{ to: 60, shots: 1 }, { to: 212, shots: 3 }, { to: 237, shots: 2 }, { to: 462, shots: 1 }],
-};
 
 /**
  * Specials px.js refuses by HP, by character id and the frame the input leads
@@ -348,7 +329,10 @@ export function buildProfile(name, frames, objects, id = null) {
       seen.add(key);
 
       let m = inspectMove(frames, target, (s) => isProjectile(spawnInfo(s)));
-      let projectiles = m.spawns.map(spawnInfo).filter(isProjectile).map(fanned);
+      // A fan (Henry's 5 arrows) keeps one shot's damage: how many land
+      // depends on the distance, the depth and anything in the way, so the
+      // count is not worked out (the user, 2026-11-05: "just the general case").
+      let projectiles = m.spawns.map(spawnInfo).filter(isProjectile);
       let damage = m.injury ?? (projectiles.length ? Math.max(...projectiles.map((p) => p.damage ?? 0)) : null);
       let followUp = null;
       let effect = null;
@@ -364,7 +348,7 @@ export function buildProfile(name, frames, objects, id = null) {
         // and Deep's jump into a hit): the hit is behind that press.
         const next = chain.at(-1)?.transitions?.a;
         const after = next != null ? inspectMove(frames, next, (s) => isProjectile(spawnInfo(s))) : null;
-        const afterShots = after ? after.spawns.map(spawnInfo).filter(isProjectile).map(fanned) : [];
+        const afterShots = after ? after.spawns.map(spawnInfo).filter(isProjectile) : [];
         if (after && (after.injury > 0 || afterShots.length)) {
           m = { ...after, mp: m.mp || after.mp, hpCost: m.hpCost || after.hpCost,
                 allowedWhenShort: m.allowedWhenShort, startupTicks: m.startupTicks + after.startupTicks,
@@ -972,43 +956,6 @@ export function damageAt(move, distance) {
   return move.falloff.find((b) => distance <= b.to)?.injury ?? 0;
 }
 
-/**
- * A volley's damage at each distance. px.js sends copy `u` of `n` with a
- * depth speed of `10u/(n-1) - 5` a tick, taken off its forward speed, so the
- * outer copies drift off the target's line and miss once they are more than
- * `BOT.HIT_Z` of depth away. Only a projectile with distance bands is
- * worked out; one that flies until it hits keeps its single-copy damage.
- * For Henry's five arrows this said all five within 54 and three within 124;
- * in play at most four land (`MEASURED_FAN`, which takes over where it has a row).
- */
-function fanned(p) {
-  const n = p.count ?? 1;
-  if (n <= 1 || !p.falloff) return p;
-  const measured = MEASURED_FAN[`${p.name}:${n}`];
-  if (measured) {
-    const single = p.falloff[0].injury;
-    const falloff = measured.filter((b) => b.shots > 0).map((b) => ({ to: b.to, injury: single * b.shots }));
-    return { ...p, falloff, range: falloff.at(-1).to, damage: Math.max(...falloff.map((b) => b.injury)) };
-  }
-  const speed = Math.abs(p.dvx ?? 0);
-  const limits = Array.from({ length: n }, (_, u) => {
-    const d = Math.abs((10 * u) / (n - 1) - 5);
-    return d === 0 ? Infinity : (BOT.HIT_Z * (speed - d)) / d;
-  });
-  const cuts = [...new Set([...limits.filter(Number.isFinite), ...p.falloff.map((b) => b.to)])]
-    .sort((a, b) => a - b).filter((c) => c <= p.range);
-  const falloff = [];
-  let from = 0;
-  for (const to of cuts) {
-    const single = p.falloff.find((b) => to <= b.to)?.injury ?? 0;
-    const injury = single * limits.filter((l) => l > from).length;
-    const last = falloff.at(-1);
-    if (last && last.injury === injury) last.to = Math.round(to);
-    else falloff.push({ to: Math.round(to), injury });
-    from = to;
-  }
-  return { ...p, falloff, damage: Math.max(...falloff.map((b) => b.injury)) };
-}
 
 /** The strongest projectile's range and damage bands, or none if any flies on. */
 function projectileRange(projectiles) {

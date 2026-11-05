@@ -774,7 +774,7 @@ function reachText(move, distance) {
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
-  // Henry's 5 arrows do the most from about 100 to 225, less nearer and farther (MEASURED_FAN).
+  // A move whose bands rise and then fall reads "changes" rather than "drops".
   const most = Math.max(...move.falloff.map((b) => b.injury));
   const drops = first.injury === most;
   return [

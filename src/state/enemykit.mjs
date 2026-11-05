@@ -125,7 +125,7 @@ function lookOf(m, chain, b) {
   if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
   if (b?.cls === 'thrown' && m.volley) {
     const n = m.volley.shots.filter((s) => s.tick === m.volley.shots[0].tick).length;
-    return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s at once${m.falloff?.length > 1 ? ', spreading out' : ''}`;
+    return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s at once${n > 1 ? ', spreading out' : ''}`;
   }
   if (b?.cls === 'thrown') return `throws ${b.name}`;
   if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball (a normal ball that freezes)' : BALL_WORD[b.cls]}${m.homes ? ' that steers itself to you' : ''}`;
@@ -138,7 +138,7 @@ function lookOf(m, chain, b) {
 function damageText(m, b = null) {
   if (m.shield) return `${m.hits} hits for ${m.totalDamage}, then ${m.shield.damage}${m.shield.knocksDown ? ' and a knock-down' : ''} to whoever walks into the field in the next ${m.shield.ticks} ticks`;
   // A volley: each shot's damage, then what lands at each distance (Henry's
-  // 5 arrows, 25 each: at most 4 land, from about 100 to 225; MEASURED_FAN in profile.mjs).
+  // 5 arrows, 25 each; how many land is left to the reader).
   if (b?.cls === 'thrown' && m.volley?.shots?.length) {
     const f = m.falloff ?? [];
     const to = (x) => Math.round(x.to / 5) * 5;
@@ -199,8 +199,11 @@ function utilityText(m, look, frames) {
   // landed 120 in front of Davis, 1 off his line, from 150, 300 and 500 away
   // (scratch/kit-verify-live.mjs, 2026-11-05).
   if (m.effect === 'teleport_to_enemy') return `${m.mp} MP: teleports to about 120 in front of you, on your line.`;
-  // John's heal: 124 HP back in 8 s against 20 without it (the same test).
-  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself about 100 HP over a few seconds.`;
+  // px.js: a frame of state 1700 (John's heal) starts a counter of 100 ticks
+  // that adds 8 HP every 8 ticks, 104 at most, never past the HP that can grow
+  // back (the dark part of the bar); a hit does not stop it once started.
+  // Measured: 124 HP back in 8 s against 20 without it (kit-verify-live.mjs).
+  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself up to about 100 HP over about 100 ticks, but never past the HP that can still grow back; once started, a hit does not stop it.`;
   // Louis's catch (the only grab of the ten), from 40-130 away in the same
   // test: 65 within 70, 47-50 at 100 (caught, spun and thrown), missed at 130.
   if (m.effect === 'grab') return `${m.mp} MP: lunges and grabs you from up to about 100 away: 65 if you are close, about 50 from a spin and throw if farther.`;
