@@ -253,15 +253,20 @@ const MEASURED_FLIGHT = { dennis_chase: 15 };
 /**
  * Shots of a fan that hit one enemy, measured in play where the depth-drift
  * sum in `fanned` gets it wrong. Henry's 5 arrows at a held enemy on his line
- * (scratch/volley-hits-live.mjs, 2026-11-05, 3 tries a distance, the same
- * count every time): 0 at 30, 1 at 50, 3 at 70-90, 4 at 110-200, 3 at 250-350,
- * 2 at 400, 1 at 450, none at 500; never all 5. The sum said 5 within 54 and
- * 3 within 124. 15 off the line 0-2 fewer hit, 30 off at most 2.
+ * in open stage (scratch/volley-hits-live.mjs at depth 400, 2026-11-05, 2
+ * tries a distance, the same count every time): 1 at 50, 3 at 75-200, 2 at
+ * 225, 1 at 250-450, none at 475; never all 5. px.js (Argon's read, 2026-11-05,
+ * scratch/argon-5-arrows.md): all 5 leave 60 ahead at our depth + 1, the
+ * outer two drift 5 a tick in depth and cannot hit for their first 3 ticks,
+ * by when they are 19-21 off the line (a hit needs 15 or less), the next two
+ * drift 2.5 a tick and leave the line after about 6 ticks, and all land after
+ * 16 ticks of flight. At the stage's top edge (depth 300) the engine holds
+ * objects inside the stage, the arrows drifting that way stay on the line,
+ * and 4 hit from 110 to 200 (the first measurement, taken there).
  * Bands end halfway between the distances tried: shots hit up to `to`.
  */
 const MEASURED_FAN = {
-  'henry_arrow1:5': [{ to: 40, shots: 0 }, { to: 60, shots: 1 }, { to: 100, shots: 3 }, { to: 225, shots: 4 },
-    { to: 375, shots: 3 }, { to: 425, shots: 2 }, { to: 475, shots: 1 }],
+  'henry_arrow1:5': [{ to: 60, shots: 1 }, { to: 212, shots: 3 }, { to: 237, shots: 2 }, { to: 462, shots: 1 }],
 };
 
 /**
