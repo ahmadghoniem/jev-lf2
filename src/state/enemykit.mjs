@@ -135,17 +135,19 @@ function lookOf(m, chain, b) {
 function damageText(m, b = null) {
   if (m.shield) return `${m.hits} hits for ${m.totalDamage}, then ${m.shield.damage}${m.shield.knocksDown ? ' and a knock-down' : ''} to whoever walks into the field in the next ${m.shield.ticks} ticks`;
   // A volley: each shot's damage, then what lands at each distance (Henry's
-  // 5 arrows, 25 each: all five within about 54, three within about 125).
+  // 5 arrows, 25 each: at most 4 land, from about 100 to 225; MEASURED_FAN in profile.mjs).
   if (b?.cls === 'thrown' && m.volley?.shots?.length) {
     const f = m.falloff ?? [];
-    const bands = f.length > 2 ? `: ${f[0].injury} up close, ${f.slice(1, -1).map((x) => `${x.injury} within about ${Math.round(x.to / 5) * 5}`).join(', ')}, ${f.at(-1).injury} farther off`
-      : f.length === 2 ? `: ${f[0].injury} up close, ${f[1].injury} farther off` : '';
+    const to = (x) => Math.round(x.to / 5) * 5;
+    const bands = f.length > 1 ? `: ${f.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} about ${to(x)}`).join(', ')}` : '';
     const more = m.volley.loopShots && m.volley.loopMp ? `; it can fire ${m.volley.loopShots} more for every further ${m.volley.loopMp} MP` : '';
     return `${m.volley.shots[0].damage} each${bands}${more}`;
   }
   const near = m.falloff?.[0]?.injury;
   const far = m.falloff?.at(-1)?.injury;
-  if (near != null && near !== far) return `${near} up close, ${far} farther off`;
+  // Every band (the user, 2026-11-05): Henry's blastpush read "80 up close, 5
+  // farther off" with its 55 to about 385 and 20 to about 495 left out.
+  if (near != null && near !== far) return m.falloff.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} about ${Math.round(x.to / 5) * 5}`).join(', ');
   if (near != null) return `${near}`;
   const total = m.totalDamage ?? m.damage;
   return `${m.hits > 1 ? `${m.hits} hits for ` : ''}${total}`;

@@ -707,7 +707,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     ranged ? volleyText(move) : '',
     // A move that weakens has its numbers in the bands above.
     // Numbers only: the words (chip to huge) added nothing (the user, 2026-11-04).
-    ranged && move.falloff && !move.area ? `Damage is ${move.damage} up close${volleyDamage(move)}.`
+    ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
       : ranged ? `Damage is ${move.damage}${volleyDamage(move)}.`
       : move.shield ? `Damage is ${move.shield.damage} from the field.`
       // A special of several hits has its sum in `describeMelee`.
@@ -774,10 +774,13 @@ function reachText(move, distance) {
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
+  // Henry's 5 arrows do the most from about 100 to 225, less nearer and farther (MEASURED_FAN).
+  const most = Math.max(...move.falloff.map((b) => b.injury));
+  const drops = first.injury === most;
   return [
-    `Attack from where you stand. Its damage drops with distance: ${bands}, and nothing past that.`,
+    `Attack from where you stand. Its damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
     now === null ? ''
-      : now === first.injury ? `The enemy is close enough to take the full ${now}.`
+      : now === most ? (drops ? `The enemy is close enough to take the full ${now}.` : `The enemy is where it does the most, ${now}.`)
       : now > 0 ? `At the enemy's distance now it hits for ${now}.`
       : 'The enemy is beyond its reach now.',
   ].filter(Boolean).join(' ');
@@ -919,8 +922,19 @@ function volleyDamage(move) {
   if (!v) return '';
   const first = v.shots.filter((s) => s.mp === move.mp);
   const most = Math.max(...v.shots.map((s) => s.damage));
-  return move.damage > most && first.length > 1
-    ? `, with all ${first.length} shots of one press landing (${most} each)` : ' per shot';
+  if (!(move.damage > most && first.length > 1)) return ' per shot';
+  const land = Math.round(move.damage / most);
+  return land >= first.length ? `, with all ${first.length} shots of one press landing (${most} each)`
+    : `, with ${land} of the ${first.length} shots of one press landing at most (${most} each)`;
+}
+
+/** Where a shot with distance bands does the most: " up close", or the band. */
+function peakAt(move) {
+  const f = move.falloff;
+  if (!f?.length) return '';
+  const most = Math.max(...f.map((b) => b.injury));
+  const i = f.findIndex((b) => b.injury === most);
+  return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
 }
 
 function volleyText(move) {
@@ -991,7 +1005,7 @@ function formText(form, now, { lead = 'Without it', turned = false } = {}) {
     const facts = [
       m.kind === 'ranged' ? 'a shot' : m.hits > 1 ? `${m.hits} hits` : '',
       m.hits > 1 && m.totalDamage ? `${m.totalDamage} in all`
-        : m.damage ? `${m.damage}${m.kind === 'ranged' ? ' up close' : ''}` : '',
+        : m.damage ? `${m.damage}${m.kind === 'ranged' ? peakAt(m) || ' up close' : ''}` : '',
       m.knocksDown ? 'knocks down' : '',
       m.clash === 'all' ? 'breaks any enemy ball' : '',
       m.mp ? `${m.mp} MP` : m.category === 'special' ? 'no MP' : '',

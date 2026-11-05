@@ -241,6 +241,19 @@ const MEASURED_RANGE = { henry_arrow1: 450 };
  * hits since 2026-09-20; scratch/ball-arrival.mjs), 6 of them before the spawn.
  */
 const MEASURED_FLIGHT = { dennis_chase: 15 };
+/**
+ * Shots of a fan that hit one enemy, measured in play where the depth-drift
+ * sum in `fanned` gets it wrong. Henry's 5 arrows at a held enemy on his line
+ * (scratch/volley-hits-live.mjs, 2026-11-05, 3 tries a distance, the same
+ * count every time): 0 at 30, 1 at 50, 3 at 70-90, 4 at 110-200, 3 at 250-350,
+ * 2 at 400, 1 at 450, none at 500; never all 5. The sum said 5 within 54 and
+ * 3 within 124. 15 off the line 0-2 fewer hit, 30 off at most 2.
+ * Bands end halfway between the distances tried: shots hit up to `to`.
+ */
+const MEASURED_FAN = {
+  'henry_arrow1:5': [{ to: 40, shots: 0 }, { to: 60, shots: 1 }, { to: 100, shots: 3 }, { to: 225, shots: 4 },
+    { to: 375, shots: 3 }, { to: 425, shots: 2 }, { to: 475, shots: 1 }],
+};
 
 /**
  * Specials px.js refuses by HP, by character id and the frame the input leads
@@ -942,13 +955,20 @@ export function damageAt(move, distance) {
  * A volley's damage at each distance. px.js sends copy `u` of `n` with a
  * depth speed of `10u/(n-1) - 5` a tick, taken off its forward speed, so the
  * outer copies drift off the target's line and miss once they are more than
- * `BOT.HIT_Z` of depth away. Henry's five arrows: all five land within 54,
- * three within 124, one beyond. Only a projectile with distance bands is
+ * `BOT.HIT_Z` of depth away. Only a projectile with distance bands is
  * worked out; one that flies until it hits keeps its single-copy damage.
+ * For Henry's five arrows this said all five within 54 and three within 124;
+ * in play at most four land (`MEASURED_FAN`, which takes over where it has a row).
  */
 function fanned(p) {
   const n = p.count ?? 1;
   if (n <= 1 || !p.falloff) return p;
+  const measured = MEASURED_FAN[`${p.name}:${n}`];
+  if (measured) {
+    const single = p.falloff[0].injury;
+    const falloff = measured.filter((b) => b.shots > 0).map((b) => ({ to: b.to, injury: single * b.shots }));
+    return { ...p, falloff, range: falloff.at(-1).to, damage: Math.max(...falloff.map((b) => b.injury)) };
+  }
   const speed = Math.abs(p.dvx ?? 0);
   const limits = Array.from({ length: n }, (_, u) => {
     const d = Math.abs((10 * u) / (n - 1) - 5);
