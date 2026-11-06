@@ -20,6 +20,21 @@ import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, 
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
+ * Menu filters switched off for a test or for labelling, by rule name (MENU_FILTERS_OFF=targetDown,...): the user
+ * wants the judgement calls taught to the model rather than applied (2026-11-06), so each is turned off for the
+ * teacher's labels in the next training round, and removed once the student has learned it.
+ */
+const FILTERS_OFF = new Set((process.env.MENU_FILTERS_OFF ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const filterOn = (rule) => !FILTERS_OFF.has(rule);
+/** What a hit started now meets, by what the enemy that cannot be hit is doing (`unhittable` in arena.mjs). */
+const DOWN_TEXT = {
+  knocked_down: 'The enemy is lying on the ground and cannot be hit until it stands up, so this would miss now.',
+  in_the_air: 'The enemy is in the air close by and lands before this arrives, so this would miss now.',
+  falling: 'The enemy is falling and cannot be hit until it lands and stands up, so this would miss now.',
+  other: 'The enemy cannot be hit right now, so this would miss.',
+};
+
+/**
  * Whether a move fires an energy ball: an object whose first frame is state
  * 3000; arrows, stars and blasts are not in it. The CPU blocks every one of
  * these that comes within 200 of it while it is free to act (px.js TI2f). The
@@ -245,9 +260,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A jump close by reads as `targetDown` (shots arrive after the landing); a
   // leap meets the jump in the air.
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
+  // With the filter off (MENU_FILTERS_OFF=targetDown), a hit that cannot land now stays on the menu and says so.
+  const downNote = (miss) => (miss && !filterOn('targetDown') ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : down(m) ? ['targetDown', 'the enemy cannot be hit now']
+    : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
@@ -304,7 +321,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // weighs the reach (the user, 2026-11-06: "the model can work that out on its own … i'd like it removed").
   // A shot that weakens with distance is still kept within its band (`inBand`), which also covers past its range.
   const rangedBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : targetDown ? ['targetDown', 'the enemy cannot be hit now']
+    : filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
@@ -329,6 +346,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
       ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList }),
+      downNote(targetDown),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
@@ -362,6 +380,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
       hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
+      downNote(down(move)),
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
       // blank, so without saying so the free melee moves read as the weaker
