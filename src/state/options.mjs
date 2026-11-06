@@ -300,10 +300,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const bandOf = (m) => Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)));
   const inBand = (m) => !m.falloff || upClose(m) || nearest <= bandOf(m);
   // Why a shot is kept off the list, as [rule, because], or null.
+  // A shot past its range is offered, told so ("out of its reach now, so you walk in first", `reachText`): the model
+  // weighs the reach (the user, 2026-11-06: "the model can work that out on its own … i'd like it removed").
+  // A shot that weakens with distance is still kept within its band (`inBand`), which also covers past its range.
   const rangedBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
-    : hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
     : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
