@@ -750,6 +750,23 @@ const mana = (f) => {
 // Standing and free to act reads as "standing" to the model; the log keeps
 // "neutral" (the user asked what "neutral" was for, 2026-10-18).
 const told = (d) => (d === 'neutral' ? 'standing' : d);
+/**
+ * For an enemy nothing can hit now (`unhittable`), when it can be hit again, from its frames: lying, the ticks to
+ * standing; falling, landing first and then the longest lie; in the air close by, landing first. A trial
+ * (STATE_HIT_IN=1, 2026-11-06; the user: "maybe the state is doing the model injustice"): the student was not trained
+ * with it.
+ */
+function hitAgainIn(t) {
+  if (process.env.STATE_HIT_IN !== '1' || !unhittable(t)) return null;
+  const frames = framesFor(t.id);
+  const left = frames?.[t.frame] ? ticksToEnd(frames, t.frame, t.waiting ?? 0) : Infinity;
+  if (Number.isFinite(left)) return `in about ${left} ticks, when it stands up`;
+  if (t.doing === 'in_the_air') return 'once it lands';
+  const lying = frames ? Object.keys(frames).filter((n) => frames[n].name === 'lying') : [];
+  const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
+  return down ? `once it lands and stands up, about ${down} ticks after landing` : 'once it lands and stands up';
+}
+
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   return {
@@ -774,6 +791,7 @@ export function semanticState({ arena, profile }) {
       line_gap: lineGap(t),
       doing: enemyMoveNow(t) ?? told(t.doing),
       vulnerable: t.vulnerable,
+      ...(hitAgainIn(t) && { can_be_hit_again: hitAgainIn(t) }),
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
       ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
