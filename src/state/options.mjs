@@ -720,22 +720,15 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
-  const total = move.totalDamage ?? move.damage;
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
     fireText(move),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
-    // A move that weakens has its numbers in the bands above.
-    // Numbers only: the words (chip to huge) added nothing (the user, 2026-11-04).
-    ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
-      : ranged ? `Damage is ${move.damage}${volleyDamage(move)}.`
-      : move.shield ? `Damage is ${move.shield.damage} from the field.`
-      // A special of several hits has its sum in `describeMelee`.
-      : move.category === 'special' ? (move.hits > 1 ? '' : `Damage is ${total}.`)
-      : move.damage ? `Damage is ${move.damage}.` : '',
+    // No "Damage is N": the damage is learned (quiz 74%). Without the sentence the student kept 97% of its picks on
+    // run D's games, and Drex Max sided with the old pick 6 times, the new 4 (2026-11-06). A shot that weakens keeps
+    // its numbers in the bands above.
     move.shield ? '' : effects(move),
-    ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
       : '',
@@ -756,22 +749,8 @@ function fireText(move) {
     : `It hits ${fireTicks(move)} ticks after the keys.`;
 }
 
-/**
- * Its ball's class, in the words the enemy's move list uses (`enemykit.mjs`):
- * what it does to an enemy ball it meets (`clashOf` in profile.mjs) and to a
- * punch or kick. Frame 31 is a ball's rebound: most spawn a copy of
- * themselves facing back, and Deep's ball just vanishes.
- */
-const CLASH_TEXT = {
-  all: 'It is a ball-breaker: it wipes out any enemy ball it meets and carries on.',
-  shots: 'It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a ball-breaker stops it.',
-};
-function ballClassText(move) {
-  if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
-  if (move.form || !firesBall(move)) return '';
-  const returns = (move.spawns ?? []).some((id) => (framesFor(id)?.[31]?.opoint ?? []).some((o) => o.oid === id));
-  return `It is a normal ball: an enemy normal ball and it wipe each other out, and an enemy punch or kick ${returns ? 'sends it back at you' : 'makes it vanish'}.`;
-}
+// A ball's class (breaker, piercing, normal) is learned (quiz 100%) and left out of the ask: without it the student
+// kept 94% of its picks on run D's games, and Drex Max sided with the old pick 12 times, the new 10 (2026-11-06).
 
 /**
  * How far a projectile carries, and what it would do from here. A move with no
@@ -935,22 +914,6 @@ function guardText(move) {
  * lasts. Told as a single 30 that only staggers, Dennis's energy ball was
  * picked 0 times in 506 offers next to his 65 chasing ball.
  */
-/**
- * Whose damage the figure is. A volley that fans out (Henry's five arrows)
- * carries the whole first press's total, 125; one that does not carries one
- * shot's. The text said "per shot" for both.
- */
-function volleyDamage(move) {
-  const v = move.volley;
-  if (!v) return '';
-  const first = v.shots.filter((s) => s.mp === move.mp);
-  const most = Math.max(...v.shots.map((s) => s.damage));
-  if (!(move.damage > most && first.length > 1)) return ' per shot';
-  const land = Math.round(move.damage / most);
-  return land >= first.length ? `, with all ${first.length} shots of one press landing (${most} each)`
-    : `, with ${land} of the ${first.length} shots of one press landing at most (${most} each)`;
-}
-
 /** Where a shot with distance bands does the most: " up close", or the band. */
 function peakAt(move) {
   const f = move.falloff;
