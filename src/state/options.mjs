@@ -321,8 +321,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
-  // Specials are never collapsed: they are asked about as a group anyway
-  // (src/state/nest.mjs), and every one a fighter has should be on offer.
+  // Specials are never collapsed: every one a fighter has should be on offer.
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), MAX_RANGED),
     ...ranged.filter((m) => m.category === 'special')];
   for (const m of ranged) if (!rangedList.some((s) => rangedName(s) === rangedName(m))) skip(rangedName(m), 'cap', `another shot of the same damage and MP tier is listed, or more than ${MAX_RANGED} plain shots`);
@@ -616,9 +615,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 }
 
 /**
- * The price line, at the start of the option: the cost and
- * the bar side by side, and when the bar is short, what picking it now does.
- * The executor does not press a special the bar cannot pay for (actions.mjs:
+ * The price line, at the start of the option: the cost and the bar side by
+ * side. Short of MP it says no more: the student learned from the MP pairs to
+ * tell a special it can pay for from one it cannot, and was trained without the
+ * "You are N short" sentence (the user, 2026-11-05; written so here since
+ * 2026-11-07). The executor does not press a special the bar cannot pay for (actions.mjs:
  * the game reads its last key as a plain move), so the fighter stands until
  * the MP is there or the next answer replaces it. No count of uses: told "you
  * can afford it 4 times", Woody teleported up to 5 times in a row
@@ -629,10 +630,6 @@ export function mpLine(move, { mp, hp = null, enemyHp = null }) {
   if (move.mp) {
     parts.push(`MP cost ${move.mp}. MP you have ${mp}.`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
-    else if (move.mp > mp) {
-      const ticks = Math.ceil(((move.mp - mp) * 30) / mpRegenPerSecond(hp ?? 500));
-      parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, you stand still and nothing comes out until your MP reaches ${move.mp}, in about ${ticks} ticks.`);
-    }
   }
   // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
   // of the ten that costs HP, only while it has more HP than its target (the
@@ -1225,10 +1222,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
       : 'Throw the enemy you hold';
     const text = `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
-    // The generic short line says you stand and wait for the MP; in a hold the
-    // frame never starts and the punches go on until the hold ends.
-    const cost = mp >= into.mp ? mpLine({ mp: into.mp }, { mp })
-      : `MP cost ${into.mp}. MP you have ${mp}. You are ${into.mp - mp} short, and a special does not start without its MP: picked now, you punch until the hold ends and nothing else happens.`;
+    const cost = mpLine({ mp: into.mp }, { mp });
     options.turn_into_held = `${cost} ${text}`;
   }
   return options;

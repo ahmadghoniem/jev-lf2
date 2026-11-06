@@ -13,6 +13,3 @@
 
 /** Written in each run's manifest. */
 export const promptVersion = () => 'v5';
-
-/** Each special is its own option on the action question, never grouped (`nest.mjs`). */
-export const specialsAlone = () => true;

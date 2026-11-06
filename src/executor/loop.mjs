@@ -16,7 +16,6 @@ import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, 
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
-import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
@@ -179,7 +178,8 @@ const ROLL_OWNS_MS = 1000;
  * always"). Answers now come every 90-120 ms, so the next one is the fix for
  * a stale one.
  */
-const isAttack = (a) => GROUPS.some((g) => (g.name === 'special_move' || g.name === 'melee_attack') && g.match(a));
+// A special, or one of the close-range attacks (once grouped as kinds in nest.mjs, gone 2026-11-07).
+const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(a);
 /**
  * No question goes out while the fighter cannot act for longer than an answer
  * takes, and the first one goes out so that it lands as it can act again.

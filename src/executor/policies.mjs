@@ -5,8 +5,6 @@
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
-import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
-import { forStudent } from '../state/student.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
@@ -147,32 +145,28 @@ export function drexPolicy(client, startProfile) {
   return {
     name: 'drex',
     model: client.model,
-    readyInMs: () => client.readyInMs(),
     questions: (options, arena) => questionSet(options, arena, now(arena)),
     async decide({ arena, options, questions = questionSet(options, arena, now(arena)) }) {
       const profile = now(arena);
-      // A local student gets its own copy of the ask (`student.mjs`), and the run logs that copy.
-      const sent = forStudent(semanticState({ arena, profile }), questions, arena);
-      const state = sent.state;
+      const state = semanticState({ arena, profile });
       const t0 = Date.now();
       let miss = null;
-      const answer = await client.ask({ state, questions: sent.questions, onMiss: (m) => { miss = m; } });
+      const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
-      if (!answer) return { action: null, latencyMs, state, questions: sent.questions, miss };
+      if (!answer) return { action: null, latencyMs, state, questions, miss };
       // With one special to strike back with, the block question is not asked
       // (`questionSet`), and that special is the answer.
       const strikes = blockStrikeMoves(profile, arena.me);
       const answers = strikes.length === 1 && !questions.if_blocked
         ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
       return {
-        action: resolveChoice(answer.answers?.action?.choice ?? null, answer.answers,
-          nestOptions(options).groups),
+        action: answer.answers?.action?.choice ?? null,
         answers,
         usage: answer.usage,
         requestId: answer.requestId,
         model: answer.model,
         evalMs: answer.evaluation_time_ms,
-        latencyMs, state, questions: sent.questions,
+        latencyMs, state, questions,
       };
     },
   };
@@ -261,9 +255,7 @@ function situationNotes(options, arena, profile) {
 }
 
 /**
- * Independent questions, evaluated in parallel by the service. Options of one
- * kind are offered once in the action question, and a follow-up per kind
- * picks between them in the same request (see `src/state/nest.mjs`).
+ * Independent questions, evaluated in parallel by the server.
  *
  * Built around what TypeSafe documents for Jev 1.13. It is unreliable at math,
  * counting and numeric comparison, so the code does the counting, and distance
@@ -272,16 +264,16 @@ function situationNotes(options, arena, profile) {
  * boundary cases. Question ids are not sent to the model, so every instruction
  * and criterion has to stand on its own.
  */
+// One flat menu, as the students were trained: the grouped kinds and their which_* follow-ups were for the hosted
+// models (nest.mjs, gone 2026-11-07).
 function questionSet(options, arena, profile) {
-  const { top, groups } = nestOptions(options);
   const questions = {
     action: {
       type: 'choice',
-      // The specials the bar cannot pay for stay on the menu, each saying so (`mpLine`).
+      // The specials the bar cannot pay for stay on the menu, each with its MP line (`mpLine`).
       instructions: 'Choose what to do next in this fight.' + situationNotes(options, arena, profile),
-      criteria: top,
+      criteria: options,
     },
-    ...followUps(groups),
   };
   if (arena.threats.length > 1) {
     questions.target = {

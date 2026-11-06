@@ -750,10 +750,22 @@ const mana = (f) => {
 // Standing and free to act reads as "standing" to the model; the log keeps
 // "neutral" (the user asked what "neutral" was for, 2026-10-18).
 const told = (d) => (d === 'neutral' ? 'standing' : d);
+/**
+ * The fighters the fact school taught (../local-model-bench, train_vela.py --taught): the student knows their moves by
+ * heart (recall 99%), so the state leaves their move list out, as in the half of its training asks that had none
+ * (the user, 2026-11-06: "i want without it"). Every other fighter keeps its list.
+ */
+export const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
+/**
+ * The ask as the local students of 2026-11-05 were trained to read it (train_vela.py, `student_state`): the fighters'
+ * names first in `me` and in each threat, and no move list for a taught fighter. Written here at the source since
+ * 2026-11-07; it was a copy made per ask before.
+ */
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   return {
     me: {
+      ...(me.name && { name: me.name }),
       archetype: profile?.archetype ?? 'unknown',
       hp: health(me),
       mp: mana(me),
@@ -767,6 +779,7 @@ export function semanticState({ arena, profile }) {
     // A special the enemy is in is named in its move list's words, and the
     // list goes once per fighter (`enemykit.mjs`).
     threats: threats.slice(0, 3).map((t, i, near) => ({
+      ...(t.name && { name: t.name }),
       ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
       distance: Math.round(t.gap),
       side: t.infront ? 'front' : 'behind',
@@ -776,7 +789,7 @@ export function semanticState({ arena, profile }) {
       vulnerable: t.vulnerable,
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
-      ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
+      ...(!TAUGHT.has(t.name) && enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
     })),
     // Weapons lying on the ground are not listed: picking them up is ruled
     // out (the user, 2026-10-20).

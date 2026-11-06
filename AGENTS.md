@@ -2,8 +2,9 @@
 
 A local student model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. This branch (exp/student-1105) is for the local student only:
-`DREX_PROVIDER=local` asks the student served by `../local-model-bench/scripts/vela_server.py` on
-127.0.0.1:8090, and the student reads its own copy of the ask (`src/state/student.mjs`).
+the harness asks the student served by `../local-model-bench/scripts/vela_server.py` on
+127.0.0.1:8090, with the ask written as it was trained to read it: the fighters' names in the state, no
+move list for the ten taught fighters, no "You are N short" sentence, one flat menu.
 `../local-model-bench/scripts/play_1105.sh` starts the server (16-bit, run D) and plays a batch.
 Drex Max, the teacher, is asked from the main checkout (labels, checks); never print API keys.
 
@@ -50,13 +51,13 @@ Drex Max, the teacher, is asked from the main checkout (labels, checks); never p
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
   pick share, picks that moved, options added or gone. Run it after an option, note or rule
-  change, before games (with `DREX_PROVIDER=local` and the server up).
+  change, before games (with the student's server up).
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
 ## How it works
 
 Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
-grouped options, `policies.mjs` asks the model (up to three asks out, the newest answer wins; an
+the options, `policies.mjs` asks the model (up to three asks out, the newest answer wins; an
 answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and
 `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
@@ -64,8 +65,8 @@ call had no answer; `withheld` lists the options left off with the rule and reas
 the tests behind the menu, explained in `docs/option-rules.md`), `notes.jsonl` (the user's
 in-game notes), `manifest.json`. Each module's
 header comment is its documentation. Before writing a script over `runs/`, read
-`docs/analysis-scripts.md` and `scratch/INDEX.md`. Drex's limits, statuses and models are in
-`docs/drex-api.md`.
+`docs/analysis-scripts.md` and `scratch/INDEX.md`. The student's server takes Drex's request
+format, described in `docs/drex-api.md`.
 
 ## Rules
 
@@ -76,9 +77,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
   on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
 - Read every `runs/<id>/notes.jsonl` after a batch; investigate, fix, or report each note.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
-  One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4|v5` (play.mjs, after `--` in
-  series.mjs, replay-asks.mjs) picks how the asks are written, recorded as `prompt` in the
-  manifest; v5 is the default. What each version does is in `src/state/prompt.mjs`.
+  One exception, asked for by the user (2026-11-06): `MENU_FILTERS_OFF=<rule>,...` switches a menu
+  filter off, for tests and for the teacher's labels (main has the same switch).
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any

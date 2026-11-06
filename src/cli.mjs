@@ -13,16 +13,6 @@ export const arg = (name, fallback) => {
 /** Whether a bare `--name` flag was passed. */
 export const has = (name) => process.argv.includes(`--${name}`);
 
-/** Loads the API keys from the repo's `.env` unless the environment already has them. */
-export function loadApiKey(envFile = new URL('../.env', import.meta.url)) {
-  if (!existsSync(envFile)) return;
-  const text = readFileSync(envFile, 'utf8');
-  for (const name of ['DREX_API_KEY', 'BASETEN_API_KEY', 'FASTINO_API_KEY']) {
-    const found = text.match(new RegExp(`^${name}=(.+)$`, 'm'));
-    if (found && !process.env[name]) process.env[name] = found[1].trim();
-  }
-}
-
 /**
  * One script drives the game at a time: every script that presses keys or
  * reloads the page takes `runs/.play.lock` (the pid) and refuses to start,

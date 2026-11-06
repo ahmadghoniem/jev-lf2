@@ -25,7 +25,7 @@ import { createClient } from '../src/drex/client.mjs';
 import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
-import { arg, has, loadApiKey, takeDriveLock } from '../src/cli.mjs';
+import { arg, has, takeDriveLock } from '../src/cli.mjs';
 import { promptVersion } from '../src/state/prompt.mjs';
 import { execSync } from 'node:child_process';
 
@@ -59,7 +59,6 @@ takeDriveLock('play.mjs');
 let policy;
 let client = null;
 if (kind === 'drex') {
-  loadApiKey();
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
   policy = drexPolicy(client, profile);
 } else {
@@ -138,7 +137,7 @@ await recording?.stop();
 if (!has('keep-overlay')) await overlay.remove();
 const models = client ? { ...client.usage.models } : null;
 const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
-  ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
+  ...(client && { drex: { models } }) });
 await cdp.close();
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `
