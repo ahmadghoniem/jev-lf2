@@ -7,6 +7,7 @@ import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptio
 import { inlinesFacts, notesAdvise, fallPlain } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
+import { forStudent } from '../state/student.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt } from './actions.mjs';
@@ -151,12 +152,14 @@ export function drexPolicy(client, startProfile) {
     questions: (options, arena) => questionSet(options, arena, now(arena)),
     async decide({ arena, options, questions = questionSet(options, arena, now(arena)) }) {
       const profile = now(arena);
-      const state = semanticState({ arena, profile });
+      // A local student gets its own copy of the ask (`student.mjs`), and the run logs that copy.
+      const sent = forStudent(semanticState({ arena, profile }), questions, arena);
+      const state = sent.state;
       const t0 = Date.now();
       let miss = null;
-      const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
+      const answer = await client.ask({ state, questions: sent.questions, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
-      if (!answer) return { action: null, latencyMs, state, questions, miss };
+      if (!answer) return { action: null, latencyMs, state, questions: sent.questions, miss };
       // With one special to strike back with, the block question is not asked
       // (`questionSet`), and that special is the answer.
       const strikes = blockStrikeMoves(profile, arena.me);
@@ -170,7 +173,7 @@ export function drexPolicy(client, startProfile) {
         requestId: answer.requestId,
         model: answer.model,
         evalMs: answer.evaluation_time_ms,
-        latencyMs, state, questions,
+        latencyMs, state, questions: sent.questions,
       };
     },
   };
