@@ -27,7 +27,6 @@ import { createOverlay } from '../src/executor/overlay.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
 import { arg, has, loadApiKey, takeDriveLock } from '../src/cli.mjs';
 import { promptVersion } from '../src/state/prompt.mjs';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const name = arg('name');
@@ -137,17 +136,6 @@ const counts = await runLoop({
 await kb.releaseAll();
 await recording?.stop();
 if (!has('keep-overlay')) await overlay.remove();
-// The newest earlier run that recorded which model answered, to say when it changed.
-const lastModels = () => {
-  for (const d of readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().reverse()) {
-    const f = `runs/${d}/manifest.json`;
-    if (d === run.id || !existsSync(f)) continue;
-    const m = JSON.parse(readFileSync(f, 'utf8')).drex?.models;
-    if (m && Object.keys(m).length) return m;
-  }
-  return null;
-};
-const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
 const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
   ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
@@ -158,13 +146,7 @@ console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.mi
   + `${counts.defused} specials defused, ${counts.unshouted} shouts prevented — ${counts.outcome}`);
 console.log(`run: ${run.dir} (${manifest.counts.judgements} judgement rows)`);
 if (counts.timing) console.log(`loop: ${JSON.stringify(counts.timing)}`);
-if (models) {
-  const names = (m) => Object.keys(m).sort().join(', ');
-  console.log(`drex: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
-  if (before && Object.keys(models).length && names(before) !== names(models)) {
-    console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-drex.mjs --n 200`);
-  }
-}
+if (models) console.log(`model: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
 // Anything that could hurt, moved in play, and was never read.
 const blind = counts.coverage?.blind ?? [];
 console.log(blind.length

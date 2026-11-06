@@ -1,14 +1,11 @@
 # jev-harness
 
-A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. By default it asks drex-max (`DREX_API_KEY` in `.env`);
-games now run on Baseten (see Commands). Never print API keys. `DREX_PROVIDER=baseten` sends the
-same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
-`DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
-`src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
-SSH port forward (docs/colab.md). `DREX_PROVIDER=fastino` asks Fastino's Glide (`FASTINO_API_KEY`
-in `.env`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
-refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
+A local student model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
+tick is logged so games can be compared. This branch (exp/student-1105) is for the local student only:
+`DREX_PROVIDER=local` asks the student served by `../local-model-bench/scripts/vela_server.py` on
+127.0.0.1:8090, and the student reads its own copy of the ask (`src/state/student.mjs`).
+`../local-model-bench/scripts/play_1105.sh` starts the server (16-bit, run D) and plays a batch.
+Drex Max, the teacher, is asked from the main checkout (labels, checks); never print API keys.
 
 ## Commands
 
@@ -23,12 +20,8 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
   (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
-  every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
-  on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
-  110 a minute for Drex, whose free tier refuses requests past 120, 540 for Baseten (600) and
-  590 for Fastino (600).
-  Drex is no longer played or compared (the user, 2026-10-28): games and trials run on Baseten
-  elephant-1 (`env -u BASETEN_API_KEY DREX_PROVIDER=baseten`, see the Windows key note).
+  every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). The student plays with
+  `--in-flight 1`.
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
@@ -57,7 +50,7 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
   pick share, picks that moved, options added or gone. Run it after an option, note or rule
-  change, before games; on elephant 73 asks take about 9 s.
+  change, before games (with `DREX_PROVIDER=local` and the server up).
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
 ## How it works
