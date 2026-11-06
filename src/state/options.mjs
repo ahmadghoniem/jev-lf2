@@ -261,8 +261,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // leap meets the jump in the air.
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
   // With the filter off (MENU_FILTERS_OFF=targetDown), a hit that cannot land now stays on the menu and says so.
-  // DOWN_NOTE=0 leaves the sentence out, to test the state's `can_be_hit_again` alone.
-  const downNote = (miss) => (miss && !filterOn('targetDown') && process.env.DOWN_NOTE !== '0' ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
+  const downNote = (miss) => (miss && !filterOn('targetDown') ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
