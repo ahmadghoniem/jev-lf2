@@ -4,7 +4,6 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise, fallPlain } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { forStudent } from '../state/student.mjs';
@@ -49,7 +48,7 @@ export function offer(arena, profile, explain = null) {
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
-    if (inlinesFacts()) fallFacts(fall, { frames: framesFor(arena.me.id), arena });
+    fallFacts(fall, { frames: framesFor(arena.me.id), arena });
     return executableOptions(fall, { arena, profile });
   }
   const near = arena.threats[0];
@@ -97,7 +96,7 @@ export function offer(arena, profile, explain = null) {
     keepOut: !!near && shoots && !upper,
     explain,
   });
-  if (inlinesFacts()) inlineDanger(options, { profile, arena });
+  inlineDanger(options, { profile, arena });
   const out = executableOptions(options, { arena, profile });
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
@@ -210,7 +209,7 @@ function dryOf(t, profile) {
 function situationNotes(options, arena, profile) {
   // Falling, the notes about the fight on foot do not apply (`fallOptions`).
   if ('flip_up' in options) {
-    return ` You were knocked into the air and are falling.${fallPlain() ? '' : ' The flip has to be pressed within the next few ticks.'}`
+    return ' You were knocked into the air and are falling.'
       + (inboundWeapon(arena) ? ' A weapon thrown at you is still in the air and closing.' : '');
   }
   const near = arena.threats[0];
@@ -223,63 +222,42 @@ function situationNotes(options, arena, profile) {
   // which one to use. The model should work it out from the fighter it plays
   // (the user, 2026-11-04). Each straight shot still says it walks onto the
   // enemy's line first, and a steering one that it needs no lining up.
-  // Each note as [when, v1 text, v2 text]. v2 (`prompt.mjs`) keeps the fact
-  // and drops the advice after it ("This is the time to press it", "beats
-  // trading"): told "close in and hit" with an enemy force field on the way,
-  // elephant 9b walked into the field half the time though the walk's own
-  // option said what the field does (John v John, 2026-10-31T18-56-48, tick
-  // 788). No v2 text means the same as v1; null leaves the note out, as the
-  // MP one, which every special now carries (`mpLine`). v3 keeps the v1 texts.
-  const v2 = !notesAdvise();
+  // Each note as [when, text], advice included, as the students were trained (v5). The fact-only wording, v2's, was
+  // tried on the hosted models and dropped here with them (2026-11-07).
   return [
     [dry,
-      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`,
-      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks.`],
+      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`],
     [near && near.gap < 100 && profileFor(near.name)?.basicAttack?.kind === 'ranged',
-      'This enemy fights from range: when you come within about 100, its computer runs away about half the time, so chasing it rarely lands unless its back is to the edge of the stage.',
-      'This enemy fights from range: when you come within about 100, its computer runs away about half the time.'],
+      'This enemy fights from range: when you come within about 100, its computer runs away about half the time, so chasing it rarely lands unless its back is to the edge of the stage.'],
     [near && !inSight(near, profile),
       'The enemy is off the screen, too far for any shot to land, so there is nothing to fire at until it is back on screen.'],
     [near?.doing === 'drinking',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, so hit it now: a shot that reaches from here lands and stops the drink, and running in works if nothing you fire reaches.',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
+      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, so hit it now: a shot that reaches from here lands and stops the drink, and running in works if nothing you fire reaches.'],
     [near?.helpless && near.doing !== 'drinking',
-      'An enemy is helpless right now — it cannot move or block — so a free hit is on the table.',
-      'An enemy is helpless right now: it cannot move or block.'],
+      'An enemy is helpless right now — it cannot move or block — so a free hit is on the table.'],
     [near?.vulnerable && !near.helpless,
-      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.',
-      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago.'],
+      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.'],
     [near?.aligned && !unhittable(near) && canShoot && near.gap <= standoffOf(profile),
-      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.',
-      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand.'],
+      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.'],
     [near && near.gap <= 80,
-      'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.',
-      'The enemy is inside punching range.'],
+      'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.'],
     [near && near.gap <= 100 && Object.keys(options).some((o) => o === 'dash_attack' || o === 'run_attack'),
       'The enemy is close enough for your free melee attacks, which cost no MP; an arrow or a special spends MP even at this range.'],
     [near && roomBehind(arena) < 60,
-      'Your back is to the edge of the stage, so there is no ground behind you to back away into; moving away only pins you in the corner. The way out is along the depth or past the enemy.',
-      'Your back is to the edge of the stage, so there is no ground behind you to back away into.'],
+      'Your back is to the edge of the stage, so there is no ground behind you to back away into; moving away only pins you in the corner. The way out is along the depth or past the enemy.'],
     [doing(arena.me) === 'blocking',
-      'You are holding a block. It absorbs a few hits and then breaks, so the moment the swing passes, answer with an attack rather than blocking again.',
-      'You are holding a block. It absorbs a few hits and then breaks.'],
+      'You are holding a block. It absorbs a few hits and then breaks, so the moment the swing passes, answer with an attack rather than blocking again.'],
     [unhittable(near),
-      'The enemy is on the floor or in the air, so nothing you fire can connect — spend no MP until it is back on its feet.',
-      'The enemy is on the floor or in the air, so nothing you fire can connect until it is back on its feet.'],
+      'The enemy is on the floor or in the air, so nothing you fire can connect — spend no MP until it is back on its feet.'],
     [inboundWeapon(arena) && !guardWorn(arena),
-      'A weapon that was thrown at you is still in the air and closing, so nothing you throw will stop it — block it, or roll away if it is still far enough off for the roll to start.',
-      'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
+      'A weapon that was thrown at you is still in the air and closing, so nothing you throw will stop it — block it, or roll away if it is still far enough off for the roll to start.'],
     [inboundWeapon(arena) && guardWorn(arena),
-      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands. Rolling, or hitting the thrower while it is throwing, ends the volley; standing in its line does not.',
-      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
+      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands. Rolling, or hitting the thrower while it is throwing, ends the volley; standing in its line does not.'],
     [swing,
-      'An enemy swing is already coming at you, so blocking or rolling away beats trading.',
-      `An enemy swing is already coming at you and lands in about ${swing?.ticks} ticks.`],
+      'An enemy swing is already coming at you, so blocking or rolling away beats trading.'],
     [arena.me.mp < MP_LOW,
-      'Your MP is nearly spent, so spend what is left only on a shot that will land.',
-      null],
-  ].filter(([when, , two]) => when && !(v2 && two === null))
-    .map(([, one, two]) => ` ${v2 && two !== undefined ? two : one}`).join('');
+      'Your MP is nearly spent, so spend what is left only on a shot that will land.'],
+  ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
 }
 
 /**
@@ -299,10 +277,8 @@ function questionSet(options, arena, profile) {
   const questions = {
     action: {
       type: 'choice',
-      // v2 keeps the specials the bar cannot pay for, each saying so (`mpLine`).
-      instructions: (inlinesFacts() ? 'Choose what to do next in this fight.'
-        : 'Choose what to do next in this fight. Every option listed is available right now.')
-        + situationNotes(options, arena, profile),
+      // The specials the bar cannot pay for stay on the menu, each saying so (`mpLine`).
+      instructions: 'Choose what to do next in this fight.' + situationNotes(options, arena, profile),
       criteria: top,
     },
     ...followUps(groups),
@@ -342,7 +318,7 @@ function questionSet(options, arena, profile) {
     const criteria = {};
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });
-      criteria[label(m)] = (inlinesFacts() && (m.mp || m.hpCost)
+      criteria[label(m)] = (m.mp || m.hpCost
         ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp, enemyHp: near?.hp ?? null }), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',

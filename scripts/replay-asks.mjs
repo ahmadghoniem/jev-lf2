@@ -8,7 +8,7 @@
  * change to an option, a note or a rule, before spending games on it: a change
  * whose picks do not move here will not move them in a game either.
  *
- *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200] [--prompt v2]
+ *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200]
  *
  * With the code unchanged, the rebuilt state and options are the logged ones;
  * the first line says how many differ. Baseten asked twice about the same
@@ -24,12 +24,10 @@ import { offer, drexPolicy } from '../src/executor/policies.mjs';
 import { semanticState } from '../src/state/arena.mjs';
 import { nestOptions, resolveChoice } from '../src/state/nest.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
-import { setPromptVersion } from '../src/state/prompt.mjs';
 
 loadApiKey();
 const N = Number(arg('n', 200));
-setPromptVersion(arg('prompt', 'v5'));
-const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n', '--prompt'].includes(all[i - 1]));
+const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && all[i - 1] !== '--n');
 
 const rows = [];
 for (const dir of dirs) {

@@ -14,7 +14,6 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow } from './enemykit.mjs';
-import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -158,12 +157,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     profile = { ...profile, moves: profile.moves.filter((x) => x.input !== 'ja') };
   }
 
-  // v2 keeps every special on the menu and starts each paid option with its
-  // MP line (`mpLine`, added at the end); v1 leaves the unaffordable ones off.
-  const v2 = inlinesFacts();
-  const affordable = (m) => v2 || m.mp <= mp || m.allowedWhenShort;
+  // Every special stays on the menu, and each paid option starts with its MP line (`mpLine`, added at the end).
   const basic = profile.basicAttack;
-  const cost = v2 ? (m) => (m.mp || m.hpCost ? '' : mpCost(m)) : mpCost;
+  const cost = (m) => (m.mp || m.hpCost ? '' : mpCost(m));
 
   // Where a fighter that can fire wants to stand, and so where "close the
   // distance" stops meaning "walk into it". A fighter with nothing to fire has
@@ -263,8 +259,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // With the filter off (MENU_FILTERS_OFF=targetDown), a hit that cannot land now stays on the menu and says so.
   const downNote = (miss) => (miss && !filterOn('targetDown') ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
   // Why a melee move is kept off the list, as [rule, because], or null.
-  const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
+  const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
     : m.name === 'run_attack' && !(runWindow && inTime(runMove))
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
@@ -320,8 +315,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A shot past its range is offered, told so ("out of its reach now, so you walk in first", `reachText`): the model
   // weighs the reach (the user, 2026-11-06: "the model can work that out on its own … i'd like it removed").
   // A shot that weakens with distance is still kept within its band (`inBand`), which also covers past its range.
-  const rangedBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
-    : filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
+  const rangedBar = (m) => (filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
@@ -396,7 +390,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Each is offered while it has something to act on; one that needs an ally
   // waits for one.
   for (const move of profile.moves.filter((m) => m.kind === 'utility')) {
-    if (!affordable(move)) { skip(`special_${label(move)}`, 'mp', `costs ${move.mp} MP, ${mp} left`); continue; }
     const needs = {
       heal_self: hp < hpMax,
       heal_ally: allies > 0,
@@ -610,22 +603,20 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.close_distance = text;
   }
 
-  if (v2) {
-    const done = new Set();
-    for (const m of profile.moves) {
-      const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
-      if (done.has(name) || !(name in options)) continue;
-      done.add(name);
-      const line = mpLine(m, { mp, hp, enemyHp });
-      if (line) options[name] = `${line} ${options[name]}`;
-    }
+  const done = new Set();
+  for (const m of profile.moves) {
+    const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
+    if (done.has(name) || !(name in options)) continue;
+    done.add(name);
+    const line = mpLine(m, { mp, hp, enemyHp });
+    if (line) options[name] = `${line} ${options[name]}`;
   }
 
   return options;
 }
 
 /**
- * v2's price line, at the start of the option (`prompt.mjs`): the cost and
+ * The price line, at the start of the option: the cost and
  * the bar side by side, and when the bar is short, what picking it now does.
  * The executor does not press a special the bar cannot pay for (actions.mjs:
  * the game reads its last key as a plain move), so the fighter stands until
@@ -655,8 +646,8 @@ const clashRank = (move) => (move.clash === 'all' ? 3 : move.clash === 'shots' ?
 const flyingRank = (item) => ({ 3005: 3, 3006: 2, 3000: 1 })[framesFor(item?.id)?.[item.frame]?.state] ?? 0;
 
 /**
- * v2's facts about what is already on the stage, written into the options they
- * bear on (`prompt.mjs`), from the same arena the state is read from. A ball
+ * The facts about what is already on the stage, written into the options they
+ * bear on, from the same arena the state is read from. A ball
  * option says what it does to the nearest enemy ball coming at you on your
  * line from the enemy's side, and when it would land first; a ball option and
  * the moves toward the enemy say what a force field standing on your line
@@ -1226,10 +1217,9 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   // the start of the hold without giving up the punches. Offered short of its
   // MP as well, like every special since v2, with the MP line saying so; it
   // was held back below 150 MP until the user asked for no special treatment
-  // (2026-11-05). v1 still leaves an unaffordable special off.
+  // (2026-11-05).
   const into = holdTransform(frames);
-  const pays = inlinesFacts() || mp >= (into?.mp ?? 0);
-  if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame)) && pays) {
+  if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame))) {
     const more = Math.max(0, HOLD_PUNCHES_BEFORE_TURN - punches);
     const first = more && grip.aaction ? `Punch the enemy you hold ${more === 1 ? 'once more' : `${more} ${punches ? 'more ' : ''}times`}${punch ? ` (${punch} a punch)` : ''}, then throw it`
       : 'Throw the enemy you hold';
@@ -1239,7 +1229,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     // frame never starts and the punches go on until the hold ends.
     const cost = mp >= into.mp ? mpLine({ mp: into.mp }, { mp })
       : `MP cost ${into.mp}. MP you have ${mp}. You are ${into.mp - mp} short, and a special does not start without its MP: picked now, you punch until the hold ends and nothing else happens.`;
-    options.turn_into_held = inlinesFacts() ? `${cost} ${text}` : `${text} ${mpCost({ mp: into.mp })}`;
+    options.turn_into_held = `${cost} ${text}`;
   }
   return options;
 }
@@ -1328,7 +1318,8 @@ const GET_UP_SAFE = 15;
  * again: 331 and 311 HP lost there (scratch/v2/corner.mjs). The flip was
  * picked at about 0.8 on every ask, and the edge sentence alone left it
  * there (0.83 against 0.85 on 120 recorded edge falls, scratch/v2/edge-fall.mjs).
- * In v5 only the flip carries the edge sentence (`fallPlain` in prompt.mjs).
+ * Only the flip carries the edge sentence (v5, see prompt.mjs): staying down
+ * no longer says it, since the enemy moves while you lie.
  */
 export function fallFacts(options, { frames, arena }) {
   if (!('flip_up' in options)) return options;
@@ -1341,8 +1332,7 @@ export function fallFacts(options, { frames, arena }) {
   const crouch = frames?.[FLIP_LANDING]?.bdy?.length ? ' You land in a crouch that can be hit.' : '';
   options.flip_up = `${options.flip_up}${crouch}${edge ? ` ${edge} you land no more than ${most} from the enemy${inside}.` : ''}`;
   if ('stay_down' in options) {
-    options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`
-      + (edge && !fallPlain() ? ` ${edge} you lie and get up no more than ${most} from the enemy${inside}.` : '');
+    options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`;
   }
   return options;
 }

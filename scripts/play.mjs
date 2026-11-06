@@ -4,7 +4,6 @@
  *   node scripts/play.mjs --name Henry --seconds 120
  *   node scripts/play.mjs --name Henry --video   # also records game.mkv (src/capture/recorder.mjs)
  *   node scripts/play.mjs --name Henry --policy force --move shoot
- *   node scripts/play.mjs --name Henry --prompt v2   # how the asks are written (src/state/prompt.mjs)
  *
  * Drex plays by default; `--policy force` answers one move whenever it is
  * offered. The run lands in `runs/<id>/` with one tick row per
@@ -27,7 +26,7 @@ import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
 import { arg, has, loadApiKey, takeDriveLock } from '../src/cli.mjs';
-import { setPromptVersion, promptVersion } from '../src/state/prompt.mjs';
+import { promptVersion } from '../src/state/prompt.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
@@ -40,7 +39,6 @@ const hz = Number(arg('hz', 30));
 const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
 const staleMs = Number(arg('stale-ms', STALE_MS));
 const inFlightMax = Number(arg('in-flight', MAX_IN_FLIGHT));
-setPromptVersion(arg('prompt', 'v5'));
 // The code a run was played with, so runs are grouped by commit rather than
 // by flags; a checkout with local changes is marked "+dirty".
 const gitCommit = () => {
