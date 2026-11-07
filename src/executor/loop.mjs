@@ -733,6 +733,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       && blockAwaits(arena, findSpecial(profile, `special_${ifBlockedNow}`));
     // The move on landing from a flip, answered during this fall; with no
     // answer, nothing is pressed (`landingOptions`).
+    // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
+    // left only by pressing Defend or Jump) is ended with one Defend once the answer is something else. Without it the
+    // fire poured on at a Freeze lying down after the model had picked "wait" (2026-11-07T00-41-30, ticks 1508-1543,
+    // MP 59 to 14). The user: "agreed let's try it out for a while" (2026-11-07).
+    const heldFrame = framesFor(arena.me.id)?.[arena.me.frame];
+    const heldEnd = !burst && heldFrame?.mp < 0 && heldFrame.transitions?.d != null && action !== `special_${heldFrame.name}`;
     const landingNow = flipped && !burst && landingKeys(framesFor(arena.me.id), arena.me)
       ? (landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
@@ -742,6 +748,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const step = landingNow === 'none' ? { hold: [] } : landingStep(landingNow, arena, keys ?? P4_KEYS);
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
+    } else if (heldEnd) {
+      counts.heldEnds = (counts.heldEnds ?? 0) + 1;
+      await kb.hold([]);
+      await kb.tap((keys ?? P4_KEYS).defend);
     } else if (blockWait) {
       counts.blockWaits = (counts.blockWaits ?? 0) + 1;
       await kb.hold([]);
