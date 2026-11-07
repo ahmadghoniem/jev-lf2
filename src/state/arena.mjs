@@ -13,7 +13,7 @@ import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
-import { enemyMoves, enemyMoveNow, ballNow } from './enemykit.mjs';
+import { enemyMoves, enemyMoveNow, ballNow, ballSpent } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
@@ -799,7 +799,7 @@ export function semanticState({ arena, profile }) {
     // in the state only while its caster was casting, and Drex fired balls
     // into it (2026-10-30 Louis batch; the user, 2026-10-31).
     danger: [
-      ...flying.slice(0, 2).map((i) => ({
+      ...flying.filter((i) => !ballSpent(i)).slice(0, 2).map((i) => ({
         what: (i.energy && ballNow(i)) || plainName(i.name),
         distance: Math.round(i.range),
         line: lineOf(i),
