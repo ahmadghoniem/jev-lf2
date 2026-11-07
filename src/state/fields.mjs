@@ -22,7 +22,7 @@ export const F = {
   guard: 'h3',
   // The game's own record of the last five presses (px.js `P3`, pushed by
   // `eg` once per new press): 9 Defend, 0 Jump, 5 Attack, 8 Up, 2 Down,
-  // 4 Left, 6 Right. The team shouts are read from its last four.
+  // 4 Left, 6 Right. The team shouts were read from its last four (off in the game since 2026-11-07).
   keyHistory: 'P3',
   // Who holds a weapon, as the game itself records it (px.js, the pick-up and
   // drop code): on a pick-up the weapon's `dh` goes negative (-1, -4 for a

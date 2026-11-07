@@ -115,7 +115,7 @@ function observed(arena) {
     me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
           darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
           facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
-          // The game's last presses (px.js P3), to trace team shouts.
+          // The game's last presses (px.js P3), to trace the key entry.
           keyHistory: arena.me.keyHistory,
           // The special readers past stage 0, to check the key entry after the fact.
           ...(() => {
@@ -867,7 +867,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // A note typed in the last moments is still waiting in the page.
   fromPage(await overlay?.update({ ...shown, counts }, { force: true }));
   counts.defused = kb.stats.defused ?? 0;
-  counts.unshouted = kb.stats.unshouted ?? 0;
   counts.heldBack = kb.stats.heldBack ?? 0;
   return counts;
 }
