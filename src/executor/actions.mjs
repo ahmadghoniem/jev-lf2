@@ -531,8 +531,11 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     step++;
     return { hold: [] };
   };
-  run.busy = () => step > 0 && step < groups.length * PRESS_EVERY;
-  run.committed = () => seq.length > 1 && run.busy();
+  // Busy from the depth step on (`comboReady`): the same answer arriving again
+  // re-planned it, and each new plan stepped again, Woody walking on the spot
+  // for 40 ticks before the teleport (2026-11-07T18-11-52, ticks 807-848).
+  run.busy = () => (step > 0 && step < groups.length * PRESS_EVERY) || (step === 0 && prep.stepped);
+  run.committed = () => seq.length > 1 && step > 0 && step < groups.length * PRESS_EVERY;
   return run;
 }
 
