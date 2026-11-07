@@ -284,35 +284,46 @@ export const enemyMoveNow = (t) => (t ? kitOf(t.id, t.name)?.byFrame.get(t.frame
  * (3003, whose copy facing back is a new object), and the flying frames for
  * one being born (John's biscuit, 40-43).
  */
-function liveAhead(item) {
+function chainAhead(item) {
   const frames = framesFor(item?.id);
-  const live = [];
+  const chain = [];
   for (let id = item?.frame, seen = new Set(); frames?.[id] && !seen.has(id) && seen.size < 40;) {
     seen.add(id);
     const f = frames[id];
-    if ((f.itr ?? []).length) live.push(f);
+    chain.push(f);
     if (typeof f.next !== 'number' || f.next === 0 || f.next >= 999) break;
     id = Math.abs(f.next);
   }
-  return live;
+  return chain;
 }
+const liveAhead = (item) => chainAhead(item).filter((f) => (f.itr ?? []).length);
 
 /**
  * A thing in the air in its class words, from the frames it still plays that
- * can hit (`ballOf`'s order): "a normal ball", or null when none can or the
- * class is not one of these. By the frame it was in alone, a ball bursting
+ * can hit (`ballOf`'s order): "a normal ball"; by its owner and frame name when
+ * no class fits; null when none can. By the frame it was in alone, a ball bursting
  * was named by its file in the danger list, "dennis_ball" or "davis_ball",
  * about 150 times in the asks of 2026-11-07, a name that fits a fighter's
  * normal ball and his ball-breaker alike (the user: "make sure to fix it").
  */
 export function ballNow(item) {
-  const live = liveAhead(item);
+  const chain = chainAhead(item);
+  const live = chain.filter((f) => (f.itr ?? []).length);
+  if (!live.length) return null;
   const states = new Set(live.map((f) => f.state));
+  // An ice column's tip frames are normal-ball frames (Freeze's 212, frames
+  // 4-5 and 54-55), so the column's own state anywhere ahead names it.
   const cls = live.some((f) => f.itr.some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
     : states.has(3005) ? 'strongest' : states.has(3006) ? 'piercing' : states.has(18) ? 'flame'
-    : states.has(15) ? 'column' : states.has(3000) ? 'normal' : null;
-  return cls && BALL_WORD[cls];
+    : chain.some((f) => f.state === 15) ? 'column' : states.has(3000) ? 'normal' : null;
+  if (cls) return BALL_WORD[cls];
+  // Anything else that can still hit fits no class and goes by its owner and
+  // its frame's own name: Firen's ground fire (211, 50-59), John's heal ball
+  // (200, 50-54). The user, 2026-11-07: "labeled with their names".
+  const owner = /^([a-z]+)_/.exec(index.find((r) => r.id === item.id)?.file ?? '')?.[1];
+  const what = (live[0].name ?? '').replace(/_/g, ' ').trim();
+  return owner && what ? `${owner[0].toUpperCase()}${owner.slice(1)}'s ${what}` : null;
 }
 
-/** A thing in the air that can hit nothing more: a ball bursting or bouncing off. Left out of the danger list. */
+/** A thing in the air that can hit nothing more: a ball bursting, or the frames a ball hit back plays while its copy flies back (the copy is listed). Left out of the danger list. */
 export const ballSpent = (item) => !!item?.energy && !liveAhead(item).length;
