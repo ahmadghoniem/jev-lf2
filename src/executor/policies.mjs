@@ -21,8 +21,12 @@ function windowLeft(t) {
   return ticksToEnd(frames, t.frame, t.waiting ?? 0);
 }
 
-/** Below this much MP, spending it is flagged as a last resort. */
-const MP_LOW = 100;
+/**
+ * The block question is asked with the enemy this near or nearer, as run E was taught (main's prompt v6): in run D's
+ * games every strike from the block at 117 to 288 away (6) landed nothing.
+ */
+const BLOCK_STRIKE_NEAR = 110;
+const blockNear = (arena) => (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
 
 /** Whether the next blocked hit would break the guard. */
 function guardWorn(arena) {
@@ -157,7 +161,7 @@ export function drexPolicy(client, startProfile) {
       // With one special to strike back with, the block question is not asked
       // (`questionSet`), and that special is the answer.
       const strikes = blockStrikeMoves(profile, arena.me);
-      const answers = strikes.length === 1 && !questions.if_blocked
+      const answers = strikes.length === 1 && !questions.if_blocked && blockNear(arena)
         ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
       return {
         action: answer.answers?.action?.choice ?? null,
@@ -216,41 +220,40 @@ function situationNotes(options, arena, profile) {
   // which one to use. The model should work it out from the fighter it plays
   // (the user, 2026-11-04). Each straight shot still says it walks onto the
   // enemy's line first, and a steering one that it needs no lining up.
-  // Each note as [when, text], advice included, as the students were trained (v5). The fact-only wording, v2's, was
-  // tried on the hosted models and dropped here with them (2026-11-07).
+  // Each note as [when, text]: the fact, without advice after it, as run E was taught (main's prompt v6, 2026-11-07).
+  // Drex Max followed the advice: cut to the fact, 36 of 150 of its picks moved, where asking twice moved none
+  // (main's scratch/advice-cut-test.mjs). The MP note was only advice and goes.
   return [
     [dry,
-      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`],
+      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks.`],
     [near && near.gap < 100 && profileFor(near.name)?.basicAttack?.kind === 'ranged',
-      'This enemy fights from range: when you come within about 100, its computer runs away about half the time, so chasing it rarely lands unless its back is to the edge of the stage.'],
+      'This enemy fights from range: when you come within about 100, its computer runs away about half the time.'],
     [near && !inSight(near, profile),
       'The enemy is off the screen, too far for any shot to land, so there is nothing to fire at until it is back on screen.'],
     [near?.doing === 'drinking',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, so hit it now: a shot that reaches from here lands and stops the drink, and running in works if nothing you fire reaches.'],
+      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
     [near?.helpless && near.doing !== 'drinking',
-      'An enemy is helpless right now — it cannot move or block — so a free hit is on the table.'],
+      'An enemy is helpless right now: it cannot move or block.'],
     [near?.vulnerable && !near.helpless,
-      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.'],
+      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago.'],
     [near?.aligned && !unhittable(near) && canShoot && near.gap <= standoffOf(profile),
-      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.'],
+      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand.'],
     [near && near.gap <= 80,
-      'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.'],
+      'The enemy is inside punching range.'],
     [near && near.gap <= 100 && Object.keys(options).some((o) => o === 'dash_attack' || o === 'run_attack'),
       'The enemy is close enough for your free melee attacks, which cost no MP; an arrow or a special spends MP even at this range.'],
     [near && roomBehind(arena) < 60,
-      'Your back is to the edge of the stage, so there is no ground behind you to back away into; moving away only pins you in the corner. The way out is along the depth or past the enemy.'],
+      'Your back is to the edge of the stage, so there is no ground behind you to back away into.'],
     [doing(arena.me) === 'blocking',
-      'You are holding a block. It absorbs a few hits and then breaks, so the moment the swing passes, answer with an attack rather than blocking again.'],
+      'You are holding a block. It absorbs a few hits and then breaks.'],
     [unhittable(near),
-      'The enemy is on the floor or in the air, so nothing you fire can connect — spend no MP until it is back on its feet.'],
+      'The enemy is on the floor or in the air, so nothing you fire can connect until it is back on its feet.'],
     [inboundWeapon(arena) && !guardWorn(arena),
-      'A weapon that was thrown at you is still in the air and closing, so nothing you throw will stop it — block it, or roll away if it is still far enough off for the roll to start.'],
+      'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
     [inboundWeapon(arena) && guardWorn(arena),
-      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands. Rolling, or hitting the thrower while it is throwing, ends the volley; standing in its line does not.'],
+      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
     [swing,
-      'An enemy swing is already coming at you, so blocking or rolling away beats trading.'],
-    [arena.me.mp < MP_LOW,
-      'Your MP is nearly spent, so spend what is left only on a shot that will land.'],
+      `An enemy swing is already coming at you and lands in about ${swing?.ticks} ticks.`],
   ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
 }
 
@@ -306,7 +309,7 @@ function questionSet(options, arena, profile) {
   // With one special there is nothing to choose, so it is not asked
   // (`drexPolicy` fills it in).
   const strikes = blockStrikeMoves(profile, arena.me);
-  if (strikes.length > 1) {
+  if (strikes.length > 1 && blockNear(arena)) {
     const criteria = {};
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });

@@ -11,5 +11,10 @@
  * was hit in 3 of 8 within 120 ticks; the flip lost 41 in 30 ticks and was hit in 8 of 8.
  */
 
-/** Written in each run's manifest. */
-export const promptVersion = () => 'v5';
+/**
+ * Written in each run's manifest. v6 (2026-11-07, run E): the situation notes say the fact without the advice after
+ * it, the block question is asked only with the enemy within 110, and the text run E learned is left out (what a
+ * melee move does and how far it reaches, whether it knocks down, the hold's fixed timings). Main's v6 also writes a
+ * note when well ahead, which only the teacher reads.
+ */
+export const promptVersion = () => 'v6';

@@ -25,13 +25,8 @@ import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/
  */
 const FILTERS_OFF = new Set((process.env.MENU_FILTERS_OFF ?? '').split(',').map((s) => s.trim()).filter(Boolean));
 const filterOn = (rule) => !FILTERS_OFF.has(rule);
-/** What a hit started now meets, by what the enemy that cannot be hit is doing (`unhittable` in arena.mjs). */
-const DOWN_TEXT = {
-  knocked_down: 'The enemy is lying on the ground and cannot be hit until it stands up, so this would miss now.',
-  in_the_air: 'The enemy is in the air close by and lands before this arrives, so this would miss now.',
-  falling: 'The enemy is falling and cannot be hit until it lands and stands up, so this would miss now.',
-  other: 'The enemy cannot be hit right now, so this would miss.',
-};
+// With the can't-be-hit filter off, a hit that cannot land stays on the menu and does not say so: run E learned it
+// without the sentence (it picked none of them on its 63 held-out asks that offered one, 2026-11-07).
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -256,8 +251,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A jump close by reads as `targetDown` (shots arrive after the landing); a
   // leap meets the jump in the air.
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
-  // With the filter off (MENU_FILTERS_OFF=targetDown), a hit that cannot land now stays on the menu and says so.
-  const downNote = (miss) => (miss && !filterOn('targetDown') ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
@@ -339,7 +332,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
       ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList }),
-      downNote(targetDown),
+
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
@@ -373,7 +366,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
       hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
-      downNote(down(move)),
+
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
       // blank, so without saying so the free melee moves read as the weaker
@@ -708,8 +701,10 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
+  // What a melee move does and how far it reaches is learned (quiz 98% and 90%, run E), and left out; the ticks to its
+  // first hit stay. So is a charge's (Firen's burning run), which run E read without it too.
   return [
-    ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
+    ranged && move.form !== 'charge' ? reachText(move, distance) : '',
     fireText(move),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
@@ -785,7 +780,7 @@ const heldText = (move) => (move.held
  */
 const FORM_TEXT = {
   burst: (move) => `Set off a blast around you: it hits anyone within about ${move.area.front} in front of you and ${move.area.back} behind, then dies out.`,
-  stream: (move) => `Pour ${move.element === 'fire' ? 'fire' : 'a stream'} out in front of you, reaching about ${move.area.front}; ${heldText(move)}.`,
+  stream: (move) => `Pour ${move.element === 'fire' ? 'fire' : 'a stream'} out in front of you; ${heldText(move)}.`,
   charge: (move) => `Charge forward${move.element === 'fire' ? ' on fire' : ''}, hitting anything in your way and leaving ${move.element === 'fire' ? 'fire on the ground' : 'a hurting trail'} behind you; ${heldText(move)}.`,
   whirlwind: (move) => `Raise a whirlwind in front of you that drifts forward to about ${move.area?.front ?? move.range} before it dies out: it pulls in and lifts anyone it touches, then hits them.`,
 };
@@ -930,16 +925,9 @@ function volleyText(move) {
  * identically without this, and Henry's 200 MP super arrow looked like a plain
  * shot with a price tag, so Jev never chose it.
  */
-// A move of several hits says how they add up: Dennis's many_foot read
-// "knocks the enemy down in one hit" where its third does (`strikeOf`).
+// Whether it knocks down is learned (quiz 79%, run E) and left out.
 // Ice (px.js effects 3 and 30, kind 16) freezes the one it hits.
 const effects = (move) => [
-  move.hits > 1
-    ? (move.knocksDown ? 'Its hits add up to knock the enemy down, which stops its attack and buys time.'
-      : 'Its hits stagger a fresh enemy but do not add up to knock it down.')
-    : move.knocksDown ? 'Knocks the enemy down in one hit, which stops its attack and buys time.'
-    : move.element === 'ice' ? ''
-    : 'Only staggers a fresh enemy; it goes down after a second quick hit.',
   move.element === 'ice'
     ? (move.knocksDown ? 'It also freezes the enemy solid.' : 'A hit freezes the enemy solid for a moment: it cannot move, block or attack.')
     : '',
@@ -1089,35 +1077,6 @@ function dedupe(moves, limit) {
 /** A readable option name: the frame's own name, else the input that reaches it. */
 export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
-// Every strike says how far it reaches (its travel included), so the distance
-// in the state tells whether it lands: with only "the enemy is out of its
-// reach" to go on, elephant 9b and mammoth 27b punched from 300 away in 85% and
-// 78% of 40 asks once that sentence was taken out (scenario bench, 2026-11-01).
-function describeMelee(move) {
-  const reach = move.reach ? `, reaching about ${move.reach}` : '';
-  if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${reach}`;
-  if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${reach}`;
-  if (move.name === 'jump_attack') return `Jump and attack on the way down${reach}`;
-  if (move.name === 'super_punch') return `Throw the heavy punch${reach}`;
-  if (move.name === 'punch') return `Punch from where you stand${reach}`;
-  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${reach}`;
-  // A special is told by what its frames do (`strikeOf` in profile.mjs): the
-  // frame names ("c_foot", "Fj_247") said nothing.
-  if (move.shield) {
-    const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a ball-breaker is stopped`;
-  }
-  const far = Math.round((move.travel ?? 0) / 10) * 10;
-  // Offered at any gap, so the reach is told.
-  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump`
-    : move.held && far > 60 ? `Rush forward while striking${reach}`
-    : far > 60 ? `Rush forward about ${far} while striking${reach}`
-    : `Strike from where you stand${reach}`;
-  return [how,
-    move.hits > 1 ? `, hitting up to ${move.hits} times for ${move.totalDamage} in all` : '',
-    move.held ? `; ${heldText(move)}` : ''].join('');
-}
-
 /** The moves of a hold (`gripOptions`), which only a catching frame offers. */
 export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backward', 'turn_into_held']);
 /** A hold by the neck, for all ten fighters: 120 the grab, 121 the throw key's frame, 122-123 a punch. */
@@ -1193,7 +1152,8 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   const options = {};
   const punch = grip.aaction ? along(grip.aaction, 'injury') : null;
   if (grip.aaction) {
-    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about 11 ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
+    // The timings (about 11 ticks a punch, the 5th ends the hold, up about 38 ticks later) are learned (quiz, run E).
+    options.punch_held = `Punch the enemy you hold${punch ? `, ${punch} a punch` : ''}.`;
   }
   const ending = punches >= HOLD_LAST_PUNCH;
   if (grip.taction && !ending) {
@@ -1201,9 +1161,8 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const far = lands(grip.taction);
     const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
       : far ? `It lands about ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
-    const sums = punch && thrown ? ` Four punches and then a throw deal ${4 * punch + thrown} in all; five punches deal ${5 * punch}.` : '';
     const others = enemies > 1 ? ' On the way its body hits any other fighter it meets.' : '';
-    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${sums}${others}`;
+    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${others}`;
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
   }
