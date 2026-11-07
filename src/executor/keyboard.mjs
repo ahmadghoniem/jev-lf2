@@ -146,7 +146,7 @@ function comboReader() {
  * one, given the presses before it.
  */
 /** px.js `P3` codes, as slots. */
-const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 4: 'left', 6: 'right' };
+export const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 4: 'left', 6: 'right' };
 
 /**
  * The special reader replayed over the game's own press history and the
@@ -167,7 +167,7 @@ function replayReader(slots) {
   return { stage, via };
 }
 
-function startsShout(history) {
+export function startsShout(history) {
   const [a, b, c] = [history.at(-3), history.at(-2), history.at(-1)];
   return (b === 'defend' && (c === 'attack' || c === 'jump'))
     || (a === 'defend' && b === 'defend' && c === 'defend');

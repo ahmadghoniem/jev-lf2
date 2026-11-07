@@ -595,6 +595,21 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.close_distance = text;
   }
 
+  // A Defend combo is offered while blocking or with the guard broken only
+  // when this frame, or the one it plays into, takes it (as the transform
+  // above): Woody's teleport was picked while he blocked (frame 110) and with
+  // his guard broken (112-114), where it cannot start, and sat unplayed until
+  // the next answer (2026-11-07T12-41-42, ticks 1889 and 1906). Standing or
+  // walking, the executor lets go and presses on a frame that takes it.
+  if (myFrame != null && (myDoing === 'blocking' || myDoing === 'broken_guard')) {
+    for (const m of profile.moves) {
+      const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
+      if (!(name in options) || !/^([UDF][aj]|ja)$/.test(m.input ?? '') || takesCombo(framesFor(myId), myFrame, m.input)) continue;
+      delete options[name];
+      skip(name, 'cannotStart', `its ${m.input} does not start from frame ${myFrame}`);
+    }
+  }
+
   const done = new Set();
   for (const m of profile.moves) {
     const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;

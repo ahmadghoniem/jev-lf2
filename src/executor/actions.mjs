@@ -14,7 +14,7 @@
  * them and re-deciding halfway would just cancel it.
  */
 
-import { P4_KEYS } from './keyboard.mjs';
+import { P4_KEYS, startsShout, SLOT_OF_CODE } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
@@ -475,6 +475,7 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
   const groups = pressGroups(seq, entry);
   let step = 0;
   let primed = false;
+  const prep = { stepped: false, armed: 0 };   // `comboReady`, once per answer
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
   // too, the same doing() a hit produces. Only the hit should abort the
   // sequence, so a jump we pressed ourselves is not read as one.
@@ -491,8 +492,13 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
     // `startWhen`: a combo the game reads outside the frames' transitions (Rudolf turning back).
-    if (step === 0 && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame)
-      : startWhen ? startWhen(a, mine) : canStart(a.me, mine, seq))) return { hold: [] };
+    if (step === 0 && (fromBlock || startWhen)
+      && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame) : startWhen(a, mine))) return { hold: [] };
+    if (step === 0 && !fromBlock && !startWhen) {
+      const t = enemy(a);
+      const wait = comboReady(a.me, mine, seq, keys, prep, t ? dirTo(a.me, t) : a.me.facing, down);
+      if (wait) return wait;
+    }
     if (step >= groups.length * PRESS_EVERY) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
@@ -565,6 +571,55 @@ function canStart(me, mine, seq) {
   const combo = comboOf(seq);
   if (combo) return takesCombo(framesFor(me.id), me.frame, combo);
   return CAN_START.has(mine);
+}
+
+/** The first walking frame, the same in every fighter's data. */
+const WALK_FRAME = 5;
+/** Ticks a combo's frame must still have: keys sent now are read on the game's next frame. */
+const FRAME_LEFT = 2;
+/** The most ticks a combo waits for another reader to lapse (px.js resets one about 5 frames after its key). */
+const ARMED_WAIT = 6;
+
+/**
+ * Before a keyed special's first press: null to press now, else this tick's
+ * keys. Pressed where the frames refuse it, a combo's direction starts a walk
+ * and its Jump comes out as a plain jump. Woody's teleport (D↑J) is taken on
+ * standing frame 0 only; in run E's Woody game 7 of 14 presses teleported, 4
+ * jumped and 2 came out as his D→J (2026-11-07T12-41-42), and forced to
+ * teleport, 6 of 23 did and 13 jumped (2026-11-07T16-42-16). Read from the
+ * frames and the game's own readers, so the same for every fighter:
+ * - On a standing frame that refuses it, one depth step lands on standing
+ *   frame 0 a tick after it is let go, instead of waiting out the standing
+ *   cycle (up to 23 ticks). A frame about to end into one that refuses it
+ *   counts as refusing.
+ * - Another reader armed past its direction (`aheadReader`) fires first on
+ *   the Jump: Woody's D→J came out instead. It lapses on its own, so this waits.
+ * - A Defend that would make a team shout (`startsShout`) is preceded by a
+ *   depth press in the keyboard, and on a fighter whose walk refuses the combo
+ *   that press loses it (8 of the 13 forced jumps). So the step goes first, on
+ *   its own tick, and leaves no shout behind.
+ */
+function comboReady(me, mine, seq, keys, prep, forward, down = []) {
+  const combo = comboOf(seq);
+  if (!combo) return canStart(me, mine, seq) ? null : { hold: [] };
+  // The step's key is up before the combo goes in: still down, it walks on
+  // through frame 0 (2026-11-07T16-46-05, tick 449).
+  if (prep.stepped && down.length) return { hold: [] };
+  const frames = framesFor(me.id);
+  const frame = frames?.[me.frame];
+  const takes = (n) => combo in (frames?.[n]?.transitions ?? {});
+  // A `next` of 999 is the standing pose, frame 0.
+  const ending = takes(me.frame) && !takes(frame?.next === 999 ? 0 : frame?.next)
+    && (frame?.wait ?? 0) - (me.waiting ?? 0) < FRAME_LEFT;
+  const step = { hold: [], tap: [keys[seq[1] === 'up' ? 'down' : 'up']] };
+  if (!takesCombo(frames, me.frame, combo) || ending) {
+    if (mine === 'neutral' && takes(0) && !prep.stepped) { prep.stepped = true; return step; }
+    return { hold: [] };
+  }
+  if (aheadReader(me, seq.slice(0, 3), forward) && prep.armed < ARMED_WAIT) { prep.armed++; return { hold: [] }; }
+  const pressed = (me.keyHistory ?? []).map((c) => SLOT_OF_CODE[c]);
+  if (!takes(WALK_FRAME) && startsShout(pressed) && !prep.stepped) { prep.stepped = true; return step; }
+  return null;
 }
 
 /** A Defend combo's input as the frames' transitions name it (`Uj`, `Fa`, `ja`), or null. */
