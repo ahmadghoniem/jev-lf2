@@ -19,7 +19,7 @@ import { ticksToEnd } from '../lf2data/frames.mjs';
 import { GROUPS } from '../state/nest.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
-import { createReflex, laneDanger, createJumpClock, jumpLeap, jumpLeapMove, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
+import { createReflex, laneDanger, createJumpClock, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
@@ -241,9 +241,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let source = 'idle';
   let idleWhy = 'no answer yet';   // why source is idle, for the log
   let prevKeys = [];               // keys down the tick before, to count new presses
-  // The order is the bot's own leap (`jumpLeap`): it runs as a model answer
-  // would, but the log says 'leap', not the model.
-  let ownLeap = false;
   let stance = null;
   let burst = null;
   let inFlight = [];       // asks not yet carried out, oldest first
@@ -294,7 +291,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // And the reflex layer's own state, so its block is a finite parry with a rest
   // between rather than a guard held until it breaks.
   const reflexFor = createReflex();
-  // Ticks into each enemy's plain jump, for the leap answered ahead.
+  // Ticks into each enemy's plain jump, said in the long leap option (`leapText`).
   const jumpClock = createJumpClock();
 
   let profile = profileFor(name);
@@ -407,6 +404,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     // --- the layer that cannot wait for a network call
     const airTicks = jumpClock(arena, tick);
+    for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
     let reflex = reflexFor(arena, { profile });
     // A hold is the model's once it has answered with one of the hold's moves
     // (`gripOptions` in options.mjs); the reflex punches until then. The answer
@@ -469,7 +467,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;     // the reflex hands back through `standing`
       // A reflex tick is a new order, re-planned.
       plannedFor = null;
-      action = reflex.action; source = 'reflex'; stance = null; ownLeap = false;
+      action = reflex.action; source = 'reflex'; stance = null;
     }
 
     // --- a decision that arrived since the last tick
@@ -528,7 +526,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // the same energy answer arrived during frames 235-241, 40% otherwise).
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.());
-        action = result.action; source = policy.name; stance = null; ownLeap = false;
+        action = result.action; source = policy.name; stance = null;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -556,24 +554,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     if (deferred && source === policy.name && !planned?.committed?.()) {
       if (Date.now() - deferred.askedAtMs <= staleMs) {
-        action = deferred.action; stance = null; ownLeap = false;
+        action = deferred.action; stance = null;
         plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
       }
       deferred = null;
-    }
-
-    // --- the leap at an enemy's jump, keyed on time (`jumpLeap`). It goes in
-    // as the model's answer would; it waits for a reflex and for a special
-    // already being keyed.
-    const leap = !reflex
-      && !(source === policy.name && (planned?.busy?.() || planned?.committed?.()))
-      ? jumpLeap(arena, jumpLeapMove(profile, arena.me.mp), airTicks) : null;
-    if (leap && !(action === leap.action && source === policy.name)) {
-      action = leap.action; source = policy.name; stance = null; ownLeap = true;
-      plannedFor = null; deferred = null;
-      counts.jumpLeaps = (counts.jumpLeaps ?? 0) + 1;
     }
 
     // --- the strike from the block the model chose ahead, keyed the tick it is due.
@@ -587,7 +573,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       strike = blockStrike(arena, move, { hit: blockHit });
       const plan = strike && planBlockStrike(strike.action, { profile, keys });
       if (plan) {
-        action = strike.action; source = policy.name; stance = null; ownLeap = false;
+        action = strike.action; source = policy.name; stance = null;
         planned = plan; plannedFor = action;
         deferred = null;
         strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + move.startupTicks + 2;
@@ -601,7 +587,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
     if (!reflex && standing && (Date.now() - standing.askedAtMs <= staleMs || gripAnswer(standing)) && source === 'reflex') {
-      action = standing.action; source = policy.name; stance = null; ownLeap = false;
+      action = standing.action; source = policy.name; stance = null;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
@@ -610,7 +596,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // to, the last one stayed on: when eight decision calls in a row timed
       // out (2026-09-24T20-09-01, from tick 1379), a lane dodge was held for
       // 275 ticks into the top edge of the stage.
-      action = 'wait'; source = 'idle'; stance = null; ownLeap = false;
+      action = 'wait'; source = 'idle'; stance = null;
       plannedFor = null;
       idleWhy = standing ? 'answer too old' : 'no answer since the reflex';
     }
@@ -801,7 +787,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
     }
 
-    const logged = ownLeap ? 'leap' : source;
+    const logged = source;
     const control = controlOf(logged, reflex, strike);
     const keysNow = kb.stats.down;
     const pressedNow = keysNow.filter((k) => !prevKeys.includes(k)).length;
@@ -818,7 +804,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(deferred && { deferred: deferred.action }),
       ...(source === 'reflex' && standing && { waiting: standing.action }),
       ...(logged === 'idle' && { idle: idleWhy, asksOut: inFlight.length }),
-      ...(leap && { jumpLeap: leap.reason }),
       ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
       ...(strike && { blockStrike: strike.reason }),
       ...(blockWait && { blockWait: true }),

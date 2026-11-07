@@ -102,6 +102,13 @@ const JUMP_BACK_Z = 20;
  * is jumping").
  */
 export const LONG_LEAP_TICKS = 10;
+/**
+ * Ticks a plain jump spends in frames 210-212 before the landing crouch: 24
+ * for Rudolf (23 jumps), Davis (16) and Freeze (5) in the games since
+ * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
+ * were hit (scratch/enemy-jumps.mjs).
+ */
+export const JUMP_AIR_TICKS = 24;
 /** LF2's fall speed added each tick in the air. */
 const GRAVITY = 1.7;
 
@@ -148,7 +155,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, myId = null, myFrame = null,
-                               turnedFrom = null, lastForm = null,
+                               turnedFrom = null, lastForm = null, enemyAirTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
   const options = {};
@@ -264,8 +271,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   // A long leap (Deep's D^J, Davis's jump hit) was kept off the menu from
   // 2026-10-19 to 11-04; it is offered again (the user: "i'd like it added").
-  // The bot still fires it on its own at a jumping enemy (`jumpLeap` in
-  // reflex.mjs) until the fast layer lets the model time that leap.
+  // At a jumping enemy the model times it too since 2026-11-07, from when the
+  // jump lands (`leapText`): the bot's own leap in a 5-tick window went, as
+  // the student answers in about 2 ticks (the user: "go ahead").
   // Any other leap (Davis's rising uppercut, Woody's tiger dash) was offered
   // only with the enemy inside its reach from 2026-10-19 to 2026-11-04; it is
   // offered at any gap again, told "closing in first" when out of reach: the
@@ -391,6 +399,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // "helpless" about Dennis between balls 260 away, Jev ran in and met the
       // next ball (note 2026-10-05T20-33-47, tick 1279).
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
+      leapText(move, enemyDoing, enemyAirTicks),
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
       // With the window filters off (runWindow, inTime) the run attack is offered outside a window, and says so as
       // the rush does.
@@ -1076,6 +1085,19 @@ function formText(form, now, { lead = 'Without it', turned = false } = {}) {
     return `${m.name.replace(/_/g, ' ')} (${facts.join(', ')})`;
   });
   return `${faster ? ` ${lead} you walk, run and dash faster than now.` : ''} Your moves become: ${moves.join(', ')}.`;
+}
+
+/**
+ * A long leap's timing against an enemy in a plain jump: how far into the
+ * jump it is, when it lands, and when the leap hits. The bot's own leap,
+ * removed 2026-11-07, keyed it so it struck as the enemy came down or in its
+ * landing crouch: Deep's 6 hits of 8 reached frame 266 18-21 ticks into the
+ * jump; of 45 leaps at a jumping enemy, 29 of 40 within 155 hit and all 5
+ * past it missed (2026-10-04 to 10-17).
+ */
+function leapText(move, enemyDoing, airTicks) {
+  if (!move.leaps || (move.startupTicks ?? 0) < LONG_LEAP_TICKS || enemyDoing !== 'in_the_air' || airTicks == null) return '';
+  return `The enemy is ${airTicks} ticks into a jump and lands in about ${Math.max(0, JUMP_AIR_TICKS - airTicks)}; this leap hits about ${move.hitTicks ?? move.startupTicks} ticks after the keys.`;
 }
 
 /** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */

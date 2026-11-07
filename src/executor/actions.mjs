@@ -531,8 +531,11 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     step++;
     return { hold: [] };
   };
-  run.busy = () => step > 0 && step < groups.length * PRESS_EVERY;
-  run.committed = () => seq.length > 1 && run.busy();
+  // Busy from the depth step on (`comboReady`): the same answer arriving again
+  // re-planned it, and each new plan stepped again, Woody walking on the spot
+  // for 40 ticks before the teleport (2026-11-07T18-11-52, ticks 807-848).
+  run.busy = () => (step > 0 && step < groups.length * PRESS_EVERY) || (step === 0 && prep.stepped);
+  run.committed = () => seq.length > 1 && step > 0 && step < groups.length * PRESS_EVERY;
   return run;
 }
 
@@ -918,7 +921,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const melee = move.kind === 'melee';
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
                                       // Timed at a jump only when the enemy is in one as it is planned
-                                      // (the bot's own leap); picked at an enemy on the ground, it goes.
+                                      // (the model times it from leapText); picked at an enemy on the ground, it goes.
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS
                                         && target?.doing === 'in_the_air',
                                       startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
