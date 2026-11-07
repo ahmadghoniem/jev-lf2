@@ -39,7 +39,7 @@ Check field names against a current `ticks.jsonl` line before relying on them.
 - `keys` is the keys down after this tick's input. A press is a key in `keys`
   that was not in the previous tick's `keys`.
 - `source` is `drex` (`jev` before 2026-10-10, as is the manifest's `policy`),
-  `reflex`, `idle`, `leap` or `melee`; `action` is the answer in force. Match both names, or
+  `reflex`, `idle`, `leap` (the bot's own long leap, until 2026-11-07) or `melee`; `action` is the answer in force. Match both names, or
   newer runs drop out silently.
 - From 2026-10-22 (logging only, no change to play): `reflexKind` (`lane_dodge`,
   `block_thrown`, `block_swing`, `grip`, `grab_dizzy`, `pain_rush` until the pain rush was
@@ -51,7 +51,7 @@ Check field names against a current `ticks.jsonl` line before relying on them.
   `waiting` (an answer waiting for the reflex to let go), next to `held` (waiting for an attack
   walking in) in runs before 2026-11-02. The manifest has `vs` (the enemies in the threat list for at least a
   fifth of the ticks of the most-seen one) and `loop.control`: alive ticks and new key presses by
-  who held the keys (`model`, `block_strike`, `leap`, `idle`, `reflex:<kind>`, and `melee` before 2026-11-02), which is
+  who held the keys (`model`, `block_strike`, `idle`, `reflex:<kind>`, `leap` before 2026-11-07 and `melee` before 2026-11-02), which is
   what `scratch/control-share.mjs` counts from the ticks.
   An answer is a run of consecutive ticks with the model's source and the same
   action. The same action twice in a row merges into one run, so
