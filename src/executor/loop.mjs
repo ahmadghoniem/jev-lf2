@@ -38,10 +38,14 @@ import { bucketRange } from '../lf2data/profile.mjs';
  * Set with margin over the observed max instead. Elephant-9b's slow spell on
  * 2026-10-22 ran a median 705 ms, still under it; with this at 500 and the
  * deadline at 700, half the asks of that game went unanswered.
+ *
+ * The local student (run E, 5,971 answers on 2026-11-07) answers in a median
+ * 54 ms, p99 157, max 427; 14 took over 250. So 250, about 8 ticks, where 900
+ * was 27 ticks of a different fight (the user: "let's apply those new values").
  */
-export const STALE_MS = 900;
-/** The longest the end of a game waits for the asks still out (`runLoop`). */
-const LAST_ASKS_MS = 2000;
+export const STALE_MS = 250;
+/** The longest the end of a game waits for the asks still out (`runLoop`): over the call's deadline (client.mjs). */
+const LAST_ASKS_MS = 350;
 /**
  * The least time between asks. Up to MAX_IN_FLIGHT asks are out at once, one
  * every max(this, reply time / MAX_IN_FLIGHT), and the newest answer to land
@@ -52,17 +56,24 @@ const LAST_ASKS_MS = 2000;
  * asks a minute; three every 90 ms ran 378-453, under Baseten's budget of 540
  * (client.mjs), dealt 246 a 1000 ticks against 216 and took 369 against 360
  * (Woody v Rudolf on crazy, 10 games each, 2026-10-28).
+ *
+ * The local student answers in about 54 ms, so at 90 the harness sat about 40
+ * ms idle after each answer. One tick (33) asks again as soon as the answer
+ * is in, about every 55 ms.
  */
-export const DECIDE_EVERY_MS = 90;
+export const DECIDE_EVERY_MS = 33;
 /**
  * Asks out at once. At elephant-1's 257 ms replies, two out every 140 ms is
  * already at its floor (257 / 2 = 128); three lower it to 86, so 90 is kept.
  * The answer in force on ticks the fighter can act was 10 ticks old against
  * 11, and a new one landed every 3 ticks against 5 (2026-10-28).
+ *
+ * The local student answers one ask at a time on the GPU: 3 at once took about
+ * 327 ms against 78 for one (run D, 2026-11-04), so one.
  */
-export const MAX_IN_FLIGHT = 3;
-/** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22. */
-const REPLY_GUESS_MS = 260;
+export const MAX_IN_FLIGHT = 1;
+/** The reply time assumed before the first is timed: run E's median, 2026-11-07. */
+const REPLY_GUESS_MS = 55;
 /**
  * How many ticks a chosen, non-reflex action is left pressing nothing before
  * it is asked about again, instead of waiting out the rest of decideEveryMs.
@@ -862,7 +873,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   await kb.releaseAll();
   // The asks still out at the end are logged before the run closes: their
   // answers came after it, and 115 of 30,775 asks (2026-10-22) had no row,
-  // always the last 1-2 of a game. An ask ends at its deadline (1.4 s).
+  // always the last 1-2 of a game. An ask ends at its deadline (300 ms).
   await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);
   // A note typed in the last moments is still waiting in the page.
   fromPage(await overlay?.update({ ...shown, counts }, { force: true }));

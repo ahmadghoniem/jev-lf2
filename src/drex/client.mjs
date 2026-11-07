@@ -15,8 +15,11 @@
 const DEFAULTS = {
   baseURL: 'http://127.0.0.1:8090',
   model: 'vela3-student',
-  /** Per-call ceiling. Beyond this the answer is worthless to a live fight. */
-  deadlineMs: 1400,
+  /**
+   * Per-call ceiling. Beyond this the answer is worthless to a live fight. The local student's slowest of 5,971
+   * answers took 427 ms and 9 took over 300 (2026-11-07); 1400 was set for hosted models.
+   */
+  deadlineMs: 300,
 };
 
 // ---------------------------------------------------------------- errors

@@ -20,9 +20,8 @@ Drex Max, the teacher, is asked from the main checkout (labels, checks); never p
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
-  (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
-  every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). The student plays with
-  `--in-flight 1`.
+  (the least gap between asks, default 33), `--in-flight` (asks out at once, default 1),
+  `--stale-ms` (250), `--deadline-ms` (300), set for the local student's 54 ms answers (2026-11-07).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
