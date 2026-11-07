@@ -69,6 +69,7 @@ export function offer(arena, profile, explain = null) {
     sameFacing: near?.facing ? near.facing === arena.me.facing : null,
     vulnerable: near?.vulnerable ?? false,
     enemyDoing: near?.doing ?? null,
+    enemyAirTicks: near?.airTicks ?? null,
     aligned: near?.aligned ?? true,
     targetDown: unhittable(near),
     hasTarget: !!near,
@@ -297,7 +298,6 @@ function questionSet(options, arena, profile) {
       instructions: 'If you flip upright, what do you do the moment you land?',
       criteria: landing };
   }
-  // The leap at an enemy's jump is the bot's alone (`jumpLeap` in reflex.mjs).
   const near = arena.threats[0];
   // Answered ahead: the open block frame lasts a few ticks between hits,
   // far shorter than a reply. Whether to strike is the bot's (`blockStrike`

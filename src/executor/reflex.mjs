@@ -486,27 +486,12 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   };
 }
 
-/**
- * The leap the bot meets an enemy's jump with: a melee special that leaps
- * with a wind-up of LONG_LEAP_TICKS or more (Deep's D^J, Davis's jumphit),
- * when the bar pays for it. Null otherwise.
- */
-export function jumpLeapMove(profile, mp) {
-  return profile?.moves?.find((m) => m.category === 'special' && m.kind === 'melee' && m.leaps
-    && !m.needsWeapon && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS && m.mp <= mp) ?? null;
-}
 /** A plain jump's frames; a jump attack (80-84) or a dash (213-) leaves them. */
 const JUMP_FRAMES = new Set([210, 211, 212]);
 /**
- * Ticks a plain jump spends in frames 210-212 before the landing crouch: 24
- * for Rudolf (23 jumps), Davis (16) and Freeze (5) in the games since
- * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
- * were hit (scratch/enemy-jumps.mjs).
- */
-const JUMP_AIR_TICKS = 24;
-/**
  * Ticks into the jump of each enemy in a plain jump, by slot: `clock(arena,
- * tick)` once per live tick returns `slot => ticks | null`.
+ * tick)` once per live tick returns `slot => ticks | null`. The long leap's
+ * option says it (`leapText` in options.mjs).
  */
 export function createJumpClock() {
   const since = new Map();
@@ -517,46 +502,6 @@ export function createJumpClock() {
     }
     return (slot) => (since.has(slot) ? tick - since.get(slot) : null);
   };
-}
-/**
- * The window to start keying the leap in, as ticks into the jump: from
- * JUMP_AIR_TICKS + LEAP_LEAD - the move's wind-up, LEAP_WINDOW ticks long.
- * Deep's 8 leaps at a jumping enemy (2026-10-04 to 10-10): the 6 that hit
- * reached frame 266 18-21 ticks into the jump (keys 1-3 ticks before) and
- * struck as the enemy came down or in its landing crouch; one reached it at
- * 9 and missed, one at 20 from 200 away and missed. For Deep (12) that is
- * keys at 14-18; for Davis's jumphit (18) 8-12, not yet seen in a game.
- */
-const LEAP_LEAD = 2;
-const LEAP_WINDOW = 5;
-/** Depth the leap may step first: 15 off was stepped in two ticks and hit. */
-const LEAP_MAX_Z = 20;
-const LEAP_FROM = new Set(['neutral', 'walking']);
-/**
- * The farthest gap a leap starts from, one number for every fighter (the
- * user, 2026-10-19). Of 45 leaps at an enemy in the air from 2026-10-04 to
- * 10-17 (Deep and Davis, scratch/leap-gaps.mjs), 29 of 40 within 155 hit
- * (72%) and all 5 past it missed (154 hit; 162-170 missed). The gaps read
- * from each leap's first hit box before (Deep 56-149, Davis 95-179) hit 1 of
- * 4 on 2026-10-19.
- */
-const LEAP_MAX_GAP = 155;
-/**
- * The leap at the nearest enemy's plain jump, when the jump is at the tick to
- * start it, the enemy is within LEAP_MAX_GAP and depth, and the fighter can key
- * it (Defend while running is a roll). Null otherwise. It needs no answer:
- * asked whether to leap or let the enemy land, Drex said leap in 3,290 of
- * 3,291 answers from 2026-10-12 (the user, 2026-10-18).
- */
-export function jumpLeap(arena, move, airTicks) {
-  const t = arena.threats[0];
-  if (!t || !move || !LEAP_FROM.has(doing(arena.me))) return null;
-  const at = airTicks(t.slot);
-  const from = JUMP_AIR_TICKS + LEAP_LEAD - move.startupTicks;
-  if (at == null || at < from || at >= from + LEAP_WINDOW) return null;
-  if (t.gap > LEAP_MAX_GAP || t.zGap > LEAP_MAX_Z) return null;
-  return { action: `special_${label(move)}`,
-           reason: `${t.name ?? 'the enemy'} is ${at} ticks into a jump ${Math.round(t.gap)} away — leap to meet its landing` };
 }
 
 /** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */
