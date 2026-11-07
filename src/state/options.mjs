@@ -1332,7 +1332,17 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const more = Math.max(0, HOLD_PUNCHES_BEFORE_TURN - punches);
     const first = more && grip.aaction ? `Punch the enemy you hold ${more === 1 ? 'once more' : `${more} ${punches ? 'more ' : ''}times`}${punch ? ` (${punch} a punch)` : ''}, then throw it`
       : 'Throw the enemy you hold';
-    const text = `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
+    // The MP left after the turn's cost stays with the new form (px.js swaps
+    // the fighter's data and keeps its bar), so the specials it pays for now
+    // are named (the user, 2026-11-07: "which he could afford would be better").
+    const left = Math.max(0, mp - (into.mp ?? 0));
+    const seen = new Set();
+    const affordable = held.moves.filter((m) => m.category === 'special' && m.mp > 0 && m.mp <= left && !m.needsWeapon
+      && m.input !== 'ja' && !seen.has(m.name) && seen.add(m.name)).map((m) => m.name.replace(/_/g, ' '));
+    const pays = mp < (into.mp ?? 0) ? ''
+      : affordable.length ? ` You keep ${left} MP after the turn, enough for its ${affordable.join(', ')}.`
+      : ` You keep ${left} MP after the turn, not enough for any of its specials that cost MP.`;
+    const text = `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.${pays}`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
     // The generic short line says you stand and wait for the MP; in a hold the
     // frame never starts and the punches go on until the hold ends.
