@@ -14,7 +14,7 @@
  * them and re-deciding halfway would just cancel it.
  */
 
-import { P4_KEYS, startsShout, SLOT_OF_CODE } from './keyboard.mjs';
+import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
@@ -586,18 +586,21 @@ const ARMED_WAIT = 6;
  * and its Jump comes out as a plain jump. Woody's teleport (D↑J) is taken on
  * standing frame 0 only; in run E's Woody game 7 of 14 presses teleported, 4
  * jumped and 2 came out as his D→J (2026-11-07T12-41-42), and forced to
- * teleport, 6 of 23 did and 13 jumped (2026-11-07T16-42-16). Read from the
- * frames and the game's own readers, so the same for every fighter:
+ * teleport, 6 of 23 did and 13 jumped (2026-11-07T16-42-16): 8 of the 13
+ * after the keyboard's press against a team shout walked him off frame 0
+ * (team shouts are now off in the game). Read from the frames and the game's
+ * own readers, so the same for every fighter:
  * - On a standing frame that refuses it, one depth step lands on standing
  *   frame 0 a tick after it is let go, instead of waiting out the standing
  *   cycle (up to 23 ticks). A frame about to end into one that refuses it
  *   counts as refusing.
  * - Another reader armed past its direction (`aheadReader`) fires first on
  *   the Jump: Woody's D→J came out instead. It lapses on its own, so this waits.
- * - A Defend that would make a team shout (`startsShout`) is preceded by a
- *   depth press in the keyboard, and on a fighter whose walk refuses the combo
- *   that press loses it (8 of the 13 forced jumps). So the step goes first, on
- *   its own tick, and leaves no shout behind.
+ * - A combo the walking frames refuse goes in from a frame 0 reached by a
+ *   walk let go: pressed on the frame 0 a recovery or a landing plays into,
+ *   its direction started a walk in 8 of 53 forced presses
+ *   (2026-11-07T18-10-04, 18-10-44); from a walk let go, 4 of 68. So a fighter
+ *   standing there takes the depth step first.
  */
 function comboReady(me, mine, seq, keys, prep, forward, down = []) {
   const combo = comboOf(seq);
@@ -612,13 +615,13 @@ function comboReady(me, mine, seq, keys, prep, forward, down = []) {
   const ending = takes(me.frame) && !takes(frame?.next === 999 ? 0 : frame?.next)
     && (frame?.wait ?? 0) - (me.waiting ?? 0) < FRAME_LEFT;
   const step = { hold: [], tap: [keys[seq[1] === 'up' ? 'down' : 'up']] };
+  if (mine === 'walking') prep.walked = true;
   if (!takesCombo(frames, me.frame, combo) || ending) {
     if (mine === 'neutral' && takes(0) && !prep.stepped) { prep.stepped = true; return step; }
     return { hold: [] };
   }
   if (aheadReader(me, seq.slice(0, 3), forward) && prep.armed < ARMED_WAIT) { prep.armed++; return { hold: [] }; }
-  const pressed = (me.keyHistory ?? []).map((c) => SLOT_OF_CODE[c]);
-  if (!takes(WALK_FRAME) && startsShout(pressed) && !prep.stepped) { prep.stepped = true; return step; }
+  if (!takes(WALK_FRAME) && mine === 'neutral' && !prep.stepped && !prep.walked) { prep.stepped = true; return step; }
   return null;
 }
 

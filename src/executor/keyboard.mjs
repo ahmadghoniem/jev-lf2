@@ -138,15 +138,12 @@ function comboReader() {
 }
 
 /**
- * The game's team commands (px.js, the `P3` key history of a human fighter):
- * the last four presses Defend-Defend-Defend-Defend shout "Stay",
- * Defend-Attack-Defend-Attack "Move" and Defend-Jump-Defend-Jump "Come here".
- * Repeated blocks and block-then-attack produced them in play, where they are
- * noise. Returns whether pressing Defend now is the third or fourth press of
- * one, given the presses before it.
+ * px.js `P3` codes, as slots. The game's team commands, read from the last
+ * four of these (D D D D "Stay", D A D A "Move", D J D J "Come here"), are
+ * switched off in the game itself (px.js, 2026-11-07; the original is
+ * px.js.pre-noshout), so no press is spent breaking them up.
  */
-/** px.js `P3` codes, as slots. */
-export const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 4: 'left', 6: 'right' };
+const SLOT_OF_CODE = { 9: 'defend', 0: 'jump', 5: 'attack', 8: 'up', 2: 'down', 4: 'left', 6: 'right' };
 
 /**
  * The special reader replayed over the game's own press history and the
@@ -167,12 +164,6 @@ function replayReader(slots) {
   return { stage, via };
 }
 
-export function startsShout(history) {
-  const [a, b, c] = [history.at(-3), history.at(-2), history.at(-1)];
-  return (b === 'defend' && (c === 'attack' || c === 'jump'))
-    || (a === 'defend' && b === 'defend' && c === 'defend');
-}
-
 export function keyboard(cdp, bindings = P4_KEYS) {
   const allowed = new Set(Object.values(bindings));
   const slotOf = new Map(Object.entries(bindings).map(([slot, code]) => [code, slot]));
@@ -182,29 +173,15 @@ export function keyboard(cdp, bindings = P4_KEYS) {
   const releasedAt = new Map(); // code -> when it last went up
   let dispatched = 0;
   let defused = 0;
-  let unshouted = 0;
   let heldBack = 0;
   let facing = null;
   let pressedAt = -Infinity; // when the last key went down
-  const history = []; // the last presses the game counted, as slots
-  // The game's own press history, read each tick, and every press sent since.
-  // Our own count alone missed shouts: a key let go for one game frame (33 ms)
-  // is a new press to the game, but under FRAME_MS (50) it was not counted
-  // here, and "Stay" was shouted in 8 of 12 games on 2026-09-24 evening.
+  // The game's own press history, read each tick, and every press sent since:
+  // a key let go for one game frame (33 ms) is a new press to the game, but
+  // under FRAME_MS (50) it is not counted here.
   let game = null;
   let since = [];
   const presses = []; // the last presses the reader counted, for the overlay
-
-  /** Breaks a team-command pattern with one depth tap before the Defend. */
-  async function unshout() {
-    const slot = ['up', 'down'].find((s) => bindings[s] && !down.has(bindings[s]));
-    if (!slot) return;
-    unshouted++;
-    await press(bindings[slot], { intended: true });
-    await sleep(FRAME_MS);
-    await release(bindings[slot]);
-    await sleep(FRAME_MS);
-  }
 
   /**
    * Resets an armed special reader with one press of a direction it is not
@@ -251,8 +228,6 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     if (!intended && (combo.completes(slot) || gameFires)) {
       await defuse(read?.via ?? null);
     }
-    if (slot === 'defend' && (startsShout(history)
-        || (game && startsShout([...game.map((c) => SLOT_OF_CODE[c]), ...since])))) await unshout();
     since.push(slot);
     // A key let go and pressed again inside one frame never looks up to the
     // game, so it is no new press and does not reset the reader. Counted as
@@ -261,8 +236,6 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     // blastpush.
     if (!(Date.now() - (releasedAt.get(code) ?? -Infinity) < FRAME_MS)) {
       combo.press(slot);
-      history.push(slot);
-      if (history.length > 4) history.shift();
       presses.push({ slot, at: Date.now() });
       if (presses.length > 8) presses.shift();
     }
@@ -340,7 +313,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       since = [];
     },
 
-    get stats() { return { dispatched, defused, unshouted, heldBack, down: [...down] }; },
+    get stats() { return { dispatched, defused, heldBack, down: [...down] }; },
 
     /**
      * For the overlay, as slots: the keys held now, the presses of the last

@@ -16,7 +16,7 @@ Drex Max, the teacher, is asked from the main checkout (labels, checks); never p
   `_profiles.json` and `_weapons.json` and `[]` to `_index.json`, then run it twice.
 - `node scripts/launch-game.mjs` starts the game with the CDP port open. The game window must
   stay on screen (a hidden window stops the frame loop).
-- `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
+- `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty crazy -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
@@ -86,7 +86,10 @@ format, described in `docs/drex-api.md`.
   blocking hint (a free CPU blocks every ball) was removed from the asks on 2026-11-05 and is not
   taught in fact school.
 - Report results as counts with percentages in a table, stating each game's difficulty; compare
-  only games on the same difficulty.
+  only games on the same difficulty. Games are played on CRAZY (the user, 2026-11-07: "keep it
+  crazy level instead don't go for difficult any more").
+- The game's team shouts (D D D D, D A D A, D J D J) are switched off in its px.js (2026-11-07,
+  original kept as `px.js.pre-noshout`), so the keyboard spends no press breaking them up.
 - Commit each change on the working branch. `scratch/` and `runs/` are gitignored; every new
   scratch script gets a row in `scratch/INDEX.md`.
 - The user often replies by quoting a line of the previous message: the quoted line is the item
