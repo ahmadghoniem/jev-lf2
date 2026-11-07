@@ -302,7 +302,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // And the reflex layer's own state, so its block is a finite parry with a rest
   // between rather than a guard held until it breaks.
   const reflexFor = createReflex();
-  // Ticks into each enemy's plain jump, for the leap answered ahead.
+  // Ticks into each enemy's plain jump, said in the long leap option (`leapText`).
   const jumpClock = createJumpClock();
 
   let profile = profileFor(name);
@@ -478,7 +478,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;     // the reflex hands back through `standing`
       // A reflex tick is a new order, re-planned.
       plannedFor = null;
-      action = reflex.action; source = 'reflex'; stance = null; ownLeap = false;
+      action = reflex.action; source = 'reflex'; stance = null;
     }
 
     // --- a decision that arrived since the last tick
@@ -537,7 +537,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // the same energy answer arrived during frames 235-241, 40% otherwise).
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.());
-        action = result.action; source = policy.name; stance = null; ownLeap = false;
+        action = result.action; source = policy.name; stance = null;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -565,7 +565,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     if (deferred && source === policy.name && !planned?.committed?.()) {
       if (Date.now() - deferred.askedAtMs <= staleMs) {
-        action = deferred.action; stance = null; ownLeap = false;
+        action = deferred.action; stance = null;
         plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -584,7 +584,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       strike = blockStrike(arena, move, { hit: blockHit });
       const plan = strike && planBlockStrike(strike.action, { profile, keys });
       if (plan) {
-        action = strike.action; source = policy.name; stance = null; ownLeap = false;
+        action = strike.action; source = policy.name; stance = null;
         planned = plan; plannedFor = action;
         deferred = null;
         strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + move.startupTicks + 2;
@@ -598,7 +598,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
     if (!reflex && standing && (Date.now() - standing.askedAtMs <= staleMs || gripAnswer(standing)) && source === 'reflex') {
-      action = standing.action; source = policy.name; stance = null; ownLeap = false;
+      action = standing.action; source = policy.name; stance = null;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
@@ -607,7 +607,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // to, the last one stayed on: when eight decision calls in a row timed
       // out (2026-09-24T20-09-01, from tick 1379), a lane dodge was held for
       // 275 ticks into the top edge of the stage.
-      action = 'wait'; source = 'idle'; stance = null; ownLeap = false;
+      action = 'wait'; source = 'idle'; stance = null;
       plannedFor = null;
       idleWhy = standing ? 'answer too old' : 'no answer since the reflex';
     }
