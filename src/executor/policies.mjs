@@ -4,7 +4,7 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise, fallPlain } from '../state/prompt.mjs';
+import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
@@ -25,6 +25,20 @@ function windowLeft(t) {
 
 /** Below this much MP, spending it is flagged as a last resort. */
 const MP_LOW = 100;
+
+/**
+ * Well ahead (v6, `spendAhead`): the enemy at this HP or less, and ours at least twice its and at least AHEAD_HP.
+ * Firen won a recent game without once firing his explosion, which costs HP, while far ahead (the user, 2026-11-06).
+ */
+const AHEAD_ENEMY_HP = 150, AHEAD_HP = 200;
+
+/**
+ * The block question is asked with the enemy this near or nearer (v6, `blockStrikeNear`). In run D's games every
+ * strike from the block at 117 to 288 away (6) landed nothing: the enemy had 6 to 14 ticks to see it coming and
+ * blocked 4, jumped 2; up close the strikes landed 75 to 108 (2026-11-06).
+ */
+const BLOCK_STRIKE_NEAR = 110;
+const blockNear = (arena) => !blockStrikeNear() || (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
 
 /** Whether the next blocked hit would break the guard. */
 function guardWorn(arena) {
@@ -160,7 +174,7 @@ export function drexPolicy(client, startProfile) {
       // With one special to strike back with, the block question is not asked
       // (`questionSet`), and that special is the answer.
       const strikes = blockStrikeMoves(profile, arena.me);
-      const answers = strikes.length === 1 && !questions.if_blocked
+      const answers = strikes.length === 1 && !questions.if_blocked && blockNear(arena)
         ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
       return {
         action: resolveChoice(answer.answers?.action?.choice ?? null, answer.answers,
@@ -275,8 +289,20 @@ function situationNotes(options, arena, profile) {
     [arena.me.mp < MP_LOW,
       'Your MP is nearly spent, so spend what is left only on a shot that will land.',
       null],
+    // The teacher's asks only (v6): the student's copy leaves this sentence out (`train_vela.py`).
+    [spendAhead() && aheadOf(options, arena, profile),
+      `You are well ahead, ${arena.me.hp} HP to the enemy's ${near?.hp}: this is the time to spend MP, or HP on a move that costs it, on a special that lands, since a hit or two more ends the fight.`],
   ].filter(([when, , two]) => when && !(v2 && two === null))
     .map(([, one, two]) => ` ${v2 && two !== undefined ? two : one}`).join('');
+}
+
+/** Well ahead, with a special on the menu that the bar can pay for and that does not cost the HP we have (v6). */
+function aheadOf(options, arena, profile) {
+  const near = arena.threats[0];
+  if (!near || unhittable(near) || near.hp == null || near.hp > AHEAD_ENEMY_HP) return false;
+  if (arena.me.hp < AHEAD_HP || arena.me.hp < 2 * near.hp) return false;
+  return (profile?.moves ?? []).some((m) => m.category === 'special' && m.kind !== 'utility'
+    && `special_${label(m)}` in options && (m.mp ?? 0) <= arena.me.mp && (m.hpCost ?? 0) < arena.me.hp);
 }
 
 /**
@@ -335,7 +361,7 @@ function questionSet(options, arena, profile) {
   // With one special there is nothing to choose, so it is not asked
   // (`drexPolicy` fills it in).
   const strikes = blockStrikeMoves(profile, arena.me);
-  if (strikes.length > 1) {
+  if (strikes.length > 1 && blockNear(arena)) {
     const criteria = {};
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });

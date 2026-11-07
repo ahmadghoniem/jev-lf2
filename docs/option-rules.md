@@ -52,3 +52,5 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | drinking | wait, defend, roll_away, jump_back | the foe is drinking and nothing is coming |
 
 dash_attack and jump_attack are never offered and are not logged.
+
+MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` stands for targetDown, outOfRange, inBand, runWindow, inTime, keepOut, close, far, noThreat, fightBack, drinking and downJump, the rules the model is to learn rather than have applied (2026-11-07). With targetDown off a hit that cannot land says "this would miss now"; with runWindow or inTime off the rush says why the window does not hold; with noThreat off the block says nothing is coming.

@@ -46,9 +46,17 @@
  * lost 41 in 30 ticks and was hit in 8 of 8. Offline, with the edge sentence
  * on both options, staying down was picked 0 of 160 times
  * (scratch/v2/edge-fall.mjs). The default since 2026-11-02.
+ *
+ * v6, for the teacher's labels of the local student's next round (2026-11-07): v5 with the situation notes in their
+ * fact-only wording (v2's). Asked of Drex Max on 150 recorded asks, the advice moved 36 picks where asking twice
+ * moved none; "This is the time to press it: close in and hit" alone moved 18 of its 45
+ * (scratch/advice-cut-test.mjs). Two notes are added for the teacher only, which the student's copy leaves out
+ * (`train_vela.py`): when well ahead, that this is the time to spend on a special that lands (`spendAhead`), and
+ * the block question is asked only with the enemy near enough for a strike from the block to land
+ * (`blockStrikeNear`).
  */
 
-const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4', 'v5'];
+const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'];
 
 let version = 'v5';
 
@@ -63,10 +71,16 @@ export const promptVersion = () => version;
 export const inlinesFacts = () => version !== 'v1';
 
 /** The situation notes keep their advice after the fact (v1, v3, v4, v5). */
-export const notesAdvise = () => version !== 'v2';
+export const notesAdvise = () => version !== 'v2' && version !== 'v6';
 
-/** Each special is its own option on the action question, never grouped (v4, v5). */
-export const specialsAlone = () => version === 'v4' || version === 'v5';
+/** Each special is its own option on the action question, never grouped (v4, v5, v6). */
+export const specialsAlone = () => version === 'v4' || version === 'v5' || version === 'v6';
 
-/** The fall carries no urgency note, and staying down no edge sentence (v5). */
-export const fallPlain = () => version === 'v5';
+/** The fall carries no urgency note, and staying down no edge sentence (v5, v6). */
+export const fallPlain = () => version === 'v5' || version === 'v6';
+
+/** Well ahead, a note says this is the time to spend on a special that lands (v6, the teacher's asks only). */
+export const spendAhead = () => version === 'v6';
+
+/** The block question only with the enemy near enough for a strike from the block to land (v6). */
+export const blockStrikeNear = () => version === 'v6';

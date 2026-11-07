@@ -23,9 +23,16 @@ import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/
  * Menu filters switched off by rule name (MENU_FILTERS_OFF=targetDown,outOfRange), all on by default: the teacher's
  * labels for the local student's next round are made here with the student's menu (branch exp/student-1105, which
  * offers shots past their reach and is to learn the can't-be-hit call rather than have it applied). Copied from the
- * branch, 2026-11-07 (the user: "agreed").
+ * branch, 2026-11-07 (the user: "agreed"). `judgement` switches off every filter that is a judgement the model is to
+ * learn rather than a limit of the game or the executor (the user, 2026-11-07: the next round's labels are made with
+ * all of them off).
  */
-const FILTERS_OFF = new Set((process.env.MENU_FILTERS_OFF ?? '').split(',').map((s) => s.trim()).filter(Boolean));
+const JUDGEMENT = ['targetDown', 'outOfRange', 'inBand', 'runWindow', 'inTime', 'keepOut', 'close', 'far', 'noThreat',
+  'fightBack', 'drinking', 'downJump'];
+const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
+let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
+/** Sets the filters that are off, as MENU_FILTERS_OFF names them; the labeller builds each ask with them on and off. */
+export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
 const filterOn = (rule) => !FILTERS_OFF.has(rule);
 /** What a hit started now meets, by what the enemy that cannot be hit is doing (`unhittable` in arena.mjs). */
 const DOWN_TEXT = {
@@ -228,6 +235,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
       : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
       timing(walkIn, 'Walking')].filter(Boolean).join(' ');
+  } else if (hasTarget && !targetDown && !filterOn(runWindow ? 'inTime' : 'runWindow')) {
+    // With the filter off, the rush stays on the menu and says why the window does not hold.
+    options.rush_attack = runWindow
+      ? `Walk in and hit it. The walk in takes ${arrival(walkIn)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
+      : `Walk in and hit it. The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`;
   } else if (hasTarget) {
     skip('rush_attack', runWindow ? 'inTime' : 'runWindow', runWindow
       ? `the walk in takes ${arrival(walkIn)} ticks, the enemy is open for ${windowLeft}`
@@ -267,7 +279,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     // The run attack only into a run-in window, as the rush above.
-    : m.name === 'run_attack' && !(runWindow && inTime(runMove))
+    : m.name === 'run_attack' && !(runWindow && inTime(runMove)) && filterOn(runWindow ? 'inTime' : 'runWindow')
       ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon
@@ -324,7 +336,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : filterOn('outOfRange') && hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
-    : hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
+    : filterOn('inBand') && hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
@@ -451,10 +463,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // dazed or dance of pain"; Dennis ran in at a standing Deep from 177 and lost
   // 87 hp without attacking). The rush and the melee moves out of reach stay
   // while that is judged ("cut off run-ins, the rest stays for assessment").
-  if (hasTarget && nearest > RUN_IN_MIN_X && !keepOut) {
+  if (hasTarget && (nearest > RUN_IN_MIN_X || !filterOn('close')) && !(keepOut && filterOn('keepOut'))) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
   } else if (hasTarget) {
-    skip('run_in', nearest <= RUN_IN_MIN_X ? 'close' : 'keepOut', nearest <= RUN_IN_MIN_X
+    skip('run_in', nearest <= RUN_IN_MIN_X && filterOn('close') ? 'close' : 'keepOut', nearest <= RUN_IN_MIN_X && filterOn('close')
       ? `the enemy is ${away} away, within ${RUN_IN_MIN_X}` : `a shot is affordable (${mp} MP) and the enemy is not reeling`);
   }
   // Against an enemy knocked down the way out is a jump back, not a run: the
@@ -472,10 +484,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM && !downJump) {
+  if (hasTarget && (nearest <= RUN_OUT_MAX_X || !filterOn('far')) && roomBehind >= RUN_OUT_ROOM && !(downJump && filterOn('downJump'))) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   } else if (hasTarget) {
-    skip('run_out', ...(nearest > RUN_OUT_MAX_X ? ['far', `the enemy is ${away} away, past ${RUN_OUT_MAX_X}`]
+    skip('run_out', ...(nearest > RUN_OUT_MAX_X && filterOn('far') ? ['far', `the enemy is ${away} away, past ${RUN_OUT_MAX_X}`]
       : roomBehind < RUN_OUT_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`]
       : ['downJump', 'the enemy is down close by: the jump back is offered instead']));
   }
@@ -509,8 +521,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // where the other is wrong: the block is instant but finite and leaves you
   // where you stand, the roll takes a moment to start but nothing gets through
   // it and it ends out of reach.
-  if (threatened || weaponInbound) {
-    options.defend = 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
+  // With the filter off (noThreat), it is offered with nothing coming and says so.
+  if (threatened || weaponInbound || !filterOn('noThreat')) {
+    options.defend = (threatened || weaponInbound
+      ? 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops'
+      : 'Block. Nothing is coming at you right now. A block goes up at once and stops')
+      + ' thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
       + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '');
   } else {
     skip('defend', 'noThreat', 'no swing is live and no weapon is coming (`threatened` looks 12 ticks ahead)');
@@ -530,8 +546,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Kept while we are staggered, blocking or down, where it cannot start: taken
   // away there (--roll-gate), 0 of 4 games won against 2 of 4 with it
   // (2026-10-01T23-54 to 10-02T00-09, evade-ab.sh).
-  if (hasTarget && roomBehind >= ROLL_ROOM && (threatened || weaponInbound || nearest <= 220)
-      && !(targetDown && !threatened && !weaponInbound)) {
+  if (hasTarget && roomBehind >= ROLL_ROOM && (threatened || weaponInbound || nearest <= 220 || !filterOn('far'))
+      && !(filterOn('targetDown') && targetDown && !threatened && !weaponInbound)) {
     options.roll_away = [
       'Roll away from the enemy: a short run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
       // ROLL_START_TICKS in actions.mjs, which imports this file.
@@ -546,7 +562,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].filter(Boolean).join(' ');
   } else if (hasTarget) {
     skip('roll_away', ...(roomBehind < ROLL_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`]
-      : !(threatened || weaponInbound || nearest <= 220) ? ['far', `nothing coming and the enemy is ${away} away, past 220`]
+      : !(threatened || weaponInbound || nearest <= 220) && filterOn('far') ? ['far', `nothing coming and the enemy is ${away} away, past 220`]
       : ['targetDown', 'the enemy is down or in the air with nothing coming: a window to hit it']));
   }
   // A jump back against a swing up close. Not against a weapon in the air:
@@ -556,8 +572,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (hasTarget && !targetDown && !weaponInbound
-      && !CANNOT_EVADE.has(myDoing) && nearest <= JUMP_BACK_X && depth <= JUMP_BACK_Z
+  } else if (hasTarget && !(targetDown && filterOn('targetDown')) && !weaponInbound
+      && !CANNOT_EVADE.has(myDoing) && (nearest <= JUMP_BACK_X || !filterOn('far')) && depth <= JUMP_BACK_Z
       && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
@@ -569,10 +585,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       'It starts sooner than a roll and is the quickest way out of punching range.',
     ].join(' ');
   } else if (hasTarget) {
-    skip('jump_back', ...(targetDown ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
+    skip('jump_back', ...(targetDown && filterOn('targetDown') ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
       : weaponInbound ? ['weaponInbound', 'a weapon in the air hits a jumping body too']
       : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
-      : nearest > JUMP_BACK_X ? ['far', `the enemy is ${away} away, past ${JUMP_BACK_X}`]
+      : nearest > JUMP_BACK_X && filterOn('far') ? ['far', `the enemy is ${away} away, past ${JUMP_BACK_X}`]
       : depth > JUMP_BACK_Z ? ['depth', `depth gap ${Math.round(depth)}, past ${JUMP_BACK_Z}`]
       : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
   }
@@ -587,7 +603,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const attacking = Object.keys(options).some((k) => k === 'shoot' || k === 'rush_attack'
     || (k.startsWith('special_') && !profile.moves.some((m) => m.kind === 'utility' && `special_${label(m)}` === k))
     || shortlist.some((m) => meleeName(m) === k));
-  if (hasTarget && attacking && enemyReach != null && nearest > enemyReach + REACH_SLACK) {
+  if (filterOn('fightBack') && hasTarget && attacking && enemyReach != null && nearest > enemyReach + REACH_SLACK) {
     for (const out of ['roll_away', ...(downJump ? [] : ['jump_back'])]) {
       if (out in options) skip(out, 'fightBack', `an attack is listed and the enemy is ${away} away, outside its own reach ${enemyReach}`);
       delete options[out];
@@ -598,7 +614,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // every tick left alone is health back (Rudolf drank from 386 to 500 in one
   // run while Henry waited and shot from 350). With nothing coming at us, the
   // passive answers are closed so the choice is only how to hit it.
-  if (enemyDoing === 'drinking' && !threatened && !weaponInbound) {
+  if (filterOn('drinking') && enemyDoing === 'drinking' && !threatened && !weaponInbound) {
     for (const passive of ['wait', 'defend', 'roll_away', 'jump_back']) {
       if (passive in options) skip(passive, 'drinking', 'the enemy is drinking and nothing is coming');
       delete options[passive];

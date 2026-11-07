@@ -163,13 +163,38 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
  * the furthest any live hitbox sweeps from where the move started, so a move
  * that travels while it hits can be started from further away: Woody's tiger
  * dash flies 257 with its box out, where its first frame reached 31.
- * Dennis's many_foot reads 3 hits for 81 (measured 87 in 3.3 drops), Louis's
- * thunder kick 4 for 90 over about 200 of ground, where the first box alone
- * said 27 and 20.
+ * Dennis's many_foot reads 4 hits for 108, Louis's thunder kick 5 for 110 over
+ * about 200 of ground, where the first box alone said 27 and 20.
+ *
+ * A landed hit, blocked or not, freezes the attacker for 3 ticks (px.js sets
+ * `s3 = 3`): its frames stop while the victim's no-rehit timer (the vrest)
+ * keeps counting, so the next hit comes sooner by the frames' clock. The
+ * attacker's own rest (the arest, 4 when neither is set) counts only while its
+ * frames run. Without the freeze Woody's breakdance read 2 hits for 40 where
+ * the game lands 3 for 60 (`scratch/hits-recount.mjs`, 2026-11-07).
+ *
+ * Blocked (`blocked`), a hit adds its guard cost to the victim's meter, which
+ * falls 1 a tick; past 30, or one hit over 60, the guard breaks and the hits
+ * after it count as open. Nothing knocks a blocking victim down, so a one-hit
+ * move whose box stays out lands twice into a block (Woody's tiger dash).
  */
+const HIT_PAUSE = 3, FALL_DOWN = 60, GUARD_BREAK = 30, BREAKS_AT_ONCE = 60;
 function strikeOf(chain) {
-  let x = 0, y = 0, vx = 0, vy = 0, tick = 0, ready = 0, fall = 0;
-  let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false;
+  const open = playStrike(chain, false);
+  const blocked = playStrike(chain, true);
+  const { each, ...rest } = open;
+  const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
+  return { ...rest,
+           hitDamages: each.map((h) => h.injury),
+           // The landed hit, counted from 1, that breaks a block the first one does not.
+           ...(each[0]?.bdefend <= 30 && late > 0 ? { breaksBlockAt: late + 1 } : {}),
+           // Into a block, when that lands a different number of hits.
+           ...(blocked.hits !== open.hits ? { blockedHits: blocked.hits } : {}) };
+}
+
+function playStrike(chain, blocked) {
+  let x = 0, y = 0, vx = 0, vy = 0, tick = 0, frozen = 0, ready = 0, armed = 0, fall = 0, guard = 0;
+  let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false, broke = !blocked;
   // Each hit that lands, and its guard cost: Davis's many_punch blocks 16 a
   // punch, and its last punch costs 60, which breaks the block (agy's review,
   // 2026-11-05).
@@ -180,17 +205,26 @@ function strikeOf(chain) {
     if (f.dvy) { vy = f.dvy; if (f.dvy < 0) leaps = true; }
     const it = damagingItr(f).reduce((a, b) => (!a || b.injury > a.injury ? b : a), null);
     for (let w = 0; w <= f.wait; w++, tick++) {
+      const real = tick + frozen;
       if (it) reach = Math.max(reach, Math.round(x + it.x + it.w - centreOf(f)));
-      if (it && !knocksDown) {
-        if (tick >= ready) {
-          hits++;
-          damage += it.injury;
-          each.push({ injury: it.injury, bdefend: it.bdefend ?? 0 });
+      if (it && !knocksDown && real >= ready && armed <= 0) {
+        hits++;
+        damage += it.injury;
+        each.push({ injury: it.injury, bdefend: it.bdefend ?? 0 });
+        if (!broke) {
+          guard += it.bdefend ?? 0;
+          if (guard > GUARD_BREAK || (it.bdefend ?? 0) > BREAKS_AT_ONCE) broke = true;
+        } else {
           fall += it.fall || 20;
-          ready = tick + Math.min(12, Math.max(4, it.vrest || it.arest || 4));
-          if (fall > 60) knocksDown = true;
+          if (fall > FALL_DOWN) knocksDown = true;
         }
+        if (it.vrest > 0) ready = real + Math.min(12, Math.max(4, it.vrest));
+        armed = !it.vrest && (it.arest ?? 0) < 4 ? 4 : Math.min(it.arest ?? 0, 12);
+        frozen += HIT_PAUSE;
+        guard = Math.max(0, guard - HIT_PAUSE);
       }
+      if (armed > 0) armed--;
+      guard = Math.max(0, guard - 1);
       x += vx;
       if (y < 0 || vy < 0) {
         y += vy;
@@ -199,11 +233,7 @@ function strikeOf(chain) {
       } else vx = vx > 0 ? Math.max(0, vx - 1) : Math.min(0, vx + 1);
     }
   }
-  const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
-  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps,
-           hitDamages: each.map((h) => h.injury),
-           // The landed hit, counted from 1, that breaks a block the first one does not.
-           ...(each[0]?.bdefend <= 30 && late > 0 ? { breaksBlockAt: late + 1 } : {}) };
+  return { hits, damage, knocksDown, reach, travel: Math.round(x), leaps, each };
 }
 
 /**
@@ -493,7 +523,9 @@ export function buildProfile(name, frames, objects, id = null) {
         // A melee move's whole chain (`strikeOf`): how many hits land on a
         // target in the way, their sum, and how far the fighter goes.
         ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps, hitDamages: strike.hitDamages,
-                       ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}) } : {}),
+                       ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}),
+                       // Not for a held move: its loop is played twice, so a blocked count says only how long it was held.
+                       ...(strike.blockedHits != null && !held ? { blockedHits: strike.blockedHits } : {}) } : {}),
         // The first hit's reach, before any ground the move covers: what sets
         // where a fighter stands to trade hits (`meleeReach` in bot.mjs).
         ...(projectiles.length === 0 ? { hitReach: m.reach } : {}),
