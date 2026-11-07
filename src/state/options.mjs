@@ -13,7 +13,7 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
-import { ballNow } from './enemykit.mjs';
+import { ballNow, ballSpent } from './enemykit.mjs';
 import { inlinesFacts, fallPlain } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
@@ -1473,7 +1473,7 @@ export function landingOptions(frames, arena) {
   const options = {};
   const near = arena?.threats?.[0] ?? null;
   const roll = rollOf(frames);
-  const shot = arena?.flying?.find((i) => i.aligned);
+  const shot = arena?.flying?.find((i) => i.aligned && !ballSpent(i));
   if (roll.ok && roll.unhit === roll.all && shot) {
     const way = !near ? 'the way you face' : near.infront ? 'toward the enemy, the way you face' : 'away from the enemy, the way you face';
     const what = ((shot.energy && ballNow(shot)) || plainName(shot.name)).replace(/^an? /, 'the ').replace(/^(?!the |[A-Za-z]+'s )/, 'the ');
