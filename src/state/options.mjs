@@ -392,6 +392,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // next ball (note 2026-10-05T20-33-47, tick 1279).
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
+      // With the window filters off (runWindow, inTime) the run attack is offered outside a window, and says so as
+      // the rush does.
+      move.name === 'run_attack' && !plainHere && hasTarget && !targetDown && !(runWindow && inTime(move))
+        ? (runWindow ? `The run takes ${arrival(move)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
+          : `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`) : '',
       hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
       downNote(down(move)),
       shotHere ? '' : cost(move),
@@ -579,7 +584,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
-    options.jump_back = [
+    // Past JUMP_BACK_X only with the filter off (far): the enemy is already out of punching range.
+    options.jump_back = nearest > JUMP_BACK_X
+      ? `Jump back: you land about ${carry} further away, facing it. The enemy is ${away} away, already past punching range.`
+      : [
       `Jump back out of the enemy's reach: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'A punch or kick that starts after you leave the ground, about 6 ticks from now, misses.',
       'It starts sooner than a roll and is the quickest way out of punching range.',
