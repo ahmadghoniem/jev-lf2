@@ -94,12 +94,14 @@ const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', '
 const JUMP_BACK_X = 120;
 const JUMP_BACK_Z = 20;
 /**
- * A special that leaps with a wind-up this long or longer is offered only
- * against an enemy in a jump within its reach: Davis's jumphit (18 ticks)
- * started 29 times with the enemy on the ground and landed 2 (7%) in his
- * games since 2026-09-20 (scratch/jumphit-starts.mjs; notes
- * 2026-10-04T19-25-06, ticks 766 and 1027: "it should be only when his enemy
- * is jumping").
+ * A special that leaps with a wind-up this long or longer is a long leap
+ * (Deep's D^J, Davis's jump hit): its option says how far into a jump the
+ * enemy is (`leapText`), picked at a jumping enemy it is begun only while the
+ * jump lasts (`antiAir` in actions.mjs), and it is not among the specials
+ * keyed from the block. It is offered at any gap; which gap pays is the
+ * teacher's to label (the user, 2026-11-07: "let the teacher's labels teach
+ * it"). Davis's jumphit started 29 times with the enemy on the ground and
+ * landed 2 (7%) in his games from 2026-09-20 to 10-04 (scratch/jumphit-starts.mjs).
  */
 export const LONG_LEAP_TICKS = 10;
 /**
@@ -270,10 +272,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   // A long leap (Deep's D^J, Davis's jump hit) was kept off the menu from
-  // 2026-10-19 to 11-04; it is offered again (the user: "i'd like it added").
-  // At a jumping enemy the model times it too since 2026-11-07, from when the
-  // jump lands (`leapText`): the bot's own leap in a 5-tick window went, as
-  // the student answers in about 2 ticks (the user: "go ahead").
+  // 2026-10-19 to 11-04; it is offered again (the user: "i'd like it added"),
+  // and the model alone times it at a jumping enemy (`leapText`).
   // Any other leap (Davis's rising uppercut, Woody's tiger dash) was offered
   // only with the enemy inside its reach from 2026-10-19 to 2026-11-04; it is
   // offered at any gap again, told "closing in first" when out of reach: the

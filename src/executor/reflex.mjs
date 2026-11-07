@@ -486,24 +486,6 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   };
 }
 
-/** A plain jump's frames; a jump attack (80-84) or a dash (213-) leaves them. */
-const JUMP_FRAMES = new Set([210, 211, 212]);
-/**
- * Ticks into the jump of each enemy in a plain jump, by slot: `clock(arena,
- * tick)` once per live tick returns `slot => ticks | null`. The long leap's
- * option says it (`leapText` in options.mjs).
- */
-export function createJumpClock() {
-  const since = new Map();
-  return (arena, tick) => {
-    for (const t of arena.threats) {
-      if (!JUMP_FRAMES.has(t.frame)) since.delete(t.slot);
-      else if (!since.has(t.slot)) since.set(t.slot, tick);
-    }
-    return (slot) => (since.has(slot) ? tick - since.get(slot) : null);
-  };
-}
-
 /** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */
 const BLOCK_OPEN = 110;
 const BLOCK_HIT = 111;
