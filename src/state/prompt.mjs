@@ -100,3 +100,12 @@ export const turnAtOnce = () => version === 'v7';
 
 /** Two walks where the walk stopped by itself just outside the enemy's reach: stop there, or close in to punch (v7, run F). */
 export const twoWalks = () => version === 'v7';
+
+/** No filter for a drinking enemy, and no "to heal", since beer gives only MP (v7, run F; taught by quiz and asks). */
+export const drinkTaught = () => version === 'v7';
+
+/**
+ * A ball coming at us is not called unstoppable, and the teacher is told what the automatic block does with it and
+ * which specials stop it and go ahead of the block (v7, run F; those two sentences in the teacher's asks only).
+ */
+export const blockNotes = () => version === 'v7';

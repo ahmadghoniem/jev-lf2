@@ -458,7 +458,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // an attack or roll Jev chose goes ahead of it.
     // A special that stops the ball coming (`stopsBall`) goes ahead of the block, as a roll with time to start does.
     if (reflex?.thrown && answered && Date.now() - answered.askedAtMs <= staleMs
-        && stopsBall(findSpecial(profile, answered.action), inboundWeapon(arena))) {
+        && stopsBall(findSpecial(profile, answered.action), inboundWeapon(arena), arena.me.mp)) {
       counts.stopYields = (counts.stopYields ?? 0) + 1;
       if (source === 'reflex') standing = answered;
       reflex = null;
@@ -525,7 +525,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else if (result?.action && (!(reflex?.thrown || reflex?.owns)
                || (reflex.worn && !HOLDS.has(result.action))
                || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS)
-               || (reflex.thrown && stopsBall(findSpecial(profile, result.action), inboundWeapon(arena))))) {
+               || (reflex.thrown && stopsBall(findSpecial(profile, result.action), inboundWeapon(arena), arena.me.mp)))) {
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat

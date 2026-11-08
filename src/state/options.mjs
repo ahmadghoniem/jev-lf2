@@ -14,7 +14,7 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { inlinesFacts, fallPlain, exactTicks, turnAtOnce, twoWalks } from './prompt.mjs';
+import { inlinesFacts, fallPlain, exactTicks, turnAtOnce, twoWalks, drinkTaught } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -254,7 +254,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (runWindow && inTime(walkIn) && pain) {
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, exactTicks() ? arrival(walkIn) : lateBy(walkIn), pain, profile, answerTicks)}`;
   } else if (runWindow && inTime(walkIn)) {
-    options.rush_attack = [enemyDoing === 'drinking'
+    options.rush_attack = [enemyDoing === 'drinking' && drinkTaught()
+      ? 'The enemy is drinking: it cannot move, block or hit back until it finishes, and it gains for as long as it is left. Run in and hit it; the first hit also stops the drink.'
+      : enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : enemyDoing === 'staggered'
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
@@ -665,7 +667,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // every tick left alone is health back (Rudolf drank from 386 to 500 in one
   // run while Henry waited and shot from 350). With nothing coming at us, the
   // passive answers are closed so the choice is only how to hit it.
-  if (filterOn('drinking') && enemyDoing === 'drinking' && !threatened && !weaponInbound) {
+  // Gone from v7: the user, 2026-11-08: "i don't want the filter", "i want the model to act aggresively towards an
+  // eenmy that's drinking".
+  if (filterOn('drinking') && !drinkTaught() && enemyDoing === 'drinking' && !threatened && !weaponInbound) {
     for (const passive of ['wait', 'defend', 'roll_away', 'jump_back']) {
       if (passive in options) skip(passive, 'drinking', 'the enemy is drinking and nothing is coming');
       delete options[passive];

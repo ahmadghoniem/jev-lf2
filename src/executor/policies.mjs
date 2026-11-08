@@ -4,14 +4,14 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions, landsIn } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear, exactTicks } from '../state/prompt.mjs';
+import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear, exactTicks, drinkTaught, blockNotes } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
-  blockStrikeMoves } from './reflex.mjs';
+  blockStrikeMoves, stopsBall } from './reflex.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -115,6 +115,7 @@ export function offer(arena, profile, explain = null) {
     explain,
   });
   if (inlinesFacts()) inlineDanger(options, { profile, arena });
+  if (blockNotes()) stopNotes(options, arena, profile);
   const out = executableOptions(options, { arena, profile });
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
@@ -257,7 +258,8 @@ function situationNotes(options, arena, profile) {
       'The enemy is off the screen, too far for any shot to land, so there is nothing to fire at until it is back on screen.'],
     [near?.doing === 'drinking',
       'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, so hit it now: a shot that reaches from here lands and stops the drink, and running in works if nothing you fire reaches.',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
+      drinkTaught() ? 'The enemy is drinking and cannot move, block or attack until it finishes. It gains for as long as it drinks, and a hit stops the drink.'
+        : 'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
     [near?.helpless && near.doing !== 'drinking',
       'An enemy is helpless right now — it cannot move or block — so a free hit is on the table.',
       'An enemy is helpless right now: it cannot move or block.'],
@@ -283,7 +285,12 @@ function situationNotes(options, arena, profile) {
       'The enemy is on the floor or in the air, so nothing you fire can connect until it is back on its feet.'],
     [inboundWeapon(arena) && !guardWorn(arena),
       'A weapon that was thrown at you is still in the air and closing, so nothing you throw will stop it — block it, or roll away if it is still far enough off for the roll to start.',
-      'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
+      blockNotes() && inboundWeapon(arena)?.energy ? 'A ball thrown at you is closing on your line.'
+        : 'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
+    // The teacher's asks only (v7): the student's copy leaves this sentence out (`train_vela.py`). The user,
+    // 2026-11-08: "we need to account for the automatic block doing work for us".
+    [blockNotes() && inboundWeapon(arena),
+      'Your block goes up by itself against what is coming at you on your line: what you pick starts only once it has passed, unless its option says it stops the ball.'],
     [inboundWeapon(arena) && guardWorn(arena),
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands. Rolling, or hitting the thrower while it is throwing, ends the volley; standing in its line does not.',
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
@@ -298,6 +305,23 @@ function situationNotes(options, arena, profile) {
       `You are well ahead, ${arena.me.hp} HP to the enemy's ${near?.hp}: this is the time to spend MP, or HP on a move that costs it, on a special that lands, since a hit or two more ends the fight.`],
   ].filter(([when, , two]) => when && !(v2 && two === null))
     .map(([, one, two]) => ` ${v2 && two !== undefined ? two : one}`).join('');
+}
+
+/**
+ * The teacher's asks only (v7; the student's copy leaves these out, `train_vela.py`): with a ball coming that the
+ * automatic block will take, each special that stops it (`stopsBall`, from the game data) says it goes ahead of the
+ * block, and one short of its MP says to block. Drex Max made the fire run its top pick in 7 of 894 labels while its
+ * text never mentioned balls (the user, 2026-11-08: "if the mp is present then go for the run if not go for the block").
+ */
+function stopNotes(options, arena, profile) {
+  const ball = inboundWeapon(arena);
+  if (!ball?.energy) return;
+  for (const m of profile?.moves ?? []) {
+    const name = `special_${label(m)}`;
+    if (m.category !== 'special' || !(name in options)) continue;
+    if (stopsBall(m, ball, arena.me.mp)) options[name] += ' It stops the coming ball before it reaches you, ahead of your automatic block, so it beats blocking the ball.';
+    else if (stopsBall(m, ball, Infinity)) options[name] += ' Short of its MP it does not start: block the coming ball instead.';
+  }
 }
 
 /** Well ahead, with a special on the menu that the bar can pay for and that does not cost the HP we have (v6). */
