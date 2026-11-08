@@ -11,7 +11,7 @@
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
-import { BOT, meleeReach } from '../state/bot.mjs';
+import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 
@@ -84,6 +84,34 @@ export function inboundWeapon(arena) {
     return { ...item, eta };
   }
   return null;
+}
+
+/**
+ * Whether a special picked with a ball on its way stops that ball before it lands, by the game data: a ball-breaker
+ * stops any ball, a piercing ball a normal one, a normal ball trades with a normal one (Firen's fire run among them:
+ * the fire it runs in is a normal ball), and an attack box sends a normal ball back. It has to face the ball and be
+ * out first: its keys, one press every PRESS_EVERY ticks, then its first box or spawn, inside the ticks the ball
+ * needs. Such an answer takes the keys from the automatic block (loop.mjs); with the fire run on the menu, the
+ * teacher is told to run with the MP for it and block without it (the user, 2026-11-08: "this be more like an option
+ * ... the model needs intuition not filters"). Every other special waits behind the block: in CRAZY games since
+ * 10-22, a special started with an enemy ball on our line lost a mean 19.2 HP before the ball was gone (39 times),
+ * against 3.3 when the block took the keys (124), and the enemy lost about the same in the next 30 ticks, 8.2 and 8.8
+ * (scratch/special-vs-ball.mjs). The rest follow once the student shows it knows which moves stop which ball.
+ */
+const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
+const classAt = (id, frame) => BALL_CLASS[framesFor(id)?.[frame]?.state] ?? null;
+const spawnClass = (id) => { const f = framesFor(id); const first = f && Object.keys(f).map(Number).sort((a, b) => a - b)[0]; return first == null ? null : classAt(id, first); };
+export function stopsBall(move, ball) {
+  if (!move || move.category !== 'special' || !ball?.energy || !ball.infront || !Number.isFinite(ball.eta)) return false;
+  const cls = classAt(ball.id, ball.frame);
+  if (!cls) return false;
+  const spawn = (move.spawns ?? []).map(spawnClass).find(Boolean) ?? null;
+  const beats = move.clash === 'all' || spawn === 'breaker'
+    || (cls === 'normal' && (move.clash === 'shots' || spawn === 'piercing' || spawn === 'normal' || (move.kind === 'melee' && move.damage > 0)));
+  if (!beats) return false;
+  const keys = PRESS_EVERY * String(move.input ?? '').length;
+  const out = move.kind === 'melee' ? (move.hitTicks ?? move.startupTicks) : move.startupTicks;
+  return out != null && keys + out < ball.eta;
 }
 
 const contactCache = new Map();
