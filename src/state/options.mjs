@@ -15,7 +15,7 @@ import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, RUN_IN_MIN_X, RUN_OUT_MAX_X, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
+import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
 
 /**
@@ -436,19 +436,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Movement is a gear as well as a direction. The game reads a run only from a
   // double-tap, so running is a separate choice: it covers ground about twice as
   // fast, but commits to the direction, where walking can be revised every tick.
-  // Offered once the distance is long enough that walking would be slow, and
-  // out to a run when there is ground to cover to break off.
+  // Offered at any distance since 2026-11-08 (the limits were 200 in and 160
+  // out): with them back on 1,252 real asks run E never picked either.
   // `keepOut`: a fighter that can shoot, against an enemy that is not reeling,
   // dizzy, falling or helpless, is not offered the run in (the user's note,
   // 2026-10-02T18-01-00 tick 1534: "closing up into the enemy should be when
   // dazed or dance of pain"; Dennis ran in at a standing Deep from 177 and lost
   // 87 hp without attacking). The rush and the melee moves out of reach stay
   // while that is judged ("cut off run-ins, the rest stays for assessment").
-  if (hasTarget && nearest > RUN_IN_MIN_X && !keepOut) {
+  if (hasTarget && !keepOut) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
   } else if (hasTarget) {
-    skip('run_in', nearest <= RUN_IN_MIN_X ? 'close' : 'keepOut', nearest <= RUN_IN_MIN_X
-      ? `the enemy is ${away} away, within ${RUN_IN_MIN_X}` : `a shot is affordable (${mp} MP) and the enemy is not reeling`);
+    skip('run_in', 'keepOut', `a shot is affordable (${mp} MP) and the enemy is not reeling`);
   }
   // Against an enemy knocked down the way out is a jump back, not a run: the
   // user found it the better-looking and more efficient move (2026-10-02), and
@@ -465,11 +464,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  if (hasTarget && nearest <= RUN_OUT_MAX_X && roomBehind >= RUN_OUT_ROOM && !downJump) {
+  if (hasTarget && roomBehind >= RUN_OUT_ROOM && !downJump) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   } else if (hasTarget) {
-    skip('run_out', ...(nearest > RUN_OUT_MAX_X ? ['far', `the enemy is ${away} away, past ${RUN_OUT_MAX_X}`]
-      : roomBehind < RUN_OUT_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`]
+    skip('run_out', ...(roomBehind < RUN_OUT_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`]
       : ['downJump', 'the enemy is down close by: the jump back is offered instead']));
   }
 
@@ -523,7 +521,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Kept while we are staggered, blocking or down, where it cannot start: taken
   // away there (--roll-gate), 0 of 4 games won against 2 of 4 with it
   // (2026-10-01T23-54 to 10-02T00-09, evade-ab.sh).
-  if (hasTarget && roomBehind >= ROLL_ROOM && (threatened || weaponInbound || nearest <= 220)
+  if (hasTarget && roomBehind >= ROLL_ROOM
       && !(targetDown && !threatened && !weaponInbound)) {
     options.roll_away = [
       'Roll away from the enemy: a short run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
@@ -539,7 +537,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].filter(Boolean).join(' ');
   } else if (hasTarget) {
     skip('roll_away', ...(roomBehind < ROLL_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`]
-      : !(threatened || weaponInbound || nearest <= 220) ? ['far', `nothing coming and the enemy is ${away} away, past 220`]
       : ['targetDown', 'the enemy is down or in the air with nothing coming: a window to hit it']));
   }
   // A jump back against a swing up close. Not against a weapon in the air:
