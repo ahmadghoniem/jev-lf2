@@ -76,7 +76,7 @@ explosion costs him HP as well as MP. Without MP he has little, and the wiki's a
 ## Louis
 
 An armoured knight and martial artist, good at both combos and charges. The armour takes most of a hit's damage, he
-jumps higher than the others, and below a third of his HP he can throw the armour off and fight as Louis EX.
+jumps higher than the others, and below 150 of his 500 HP he can throw the armour off and fight as Louis EX.
 
 | Keys | Wiki name | Data name | MP |
 |---|---|---|---|
