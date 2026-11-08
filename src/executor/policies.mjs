@@ -4,7 +4,7 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions, landsIn } from '../state/options.mjs';
-import { exactTicks } from '../state/prompt.mjs';
+import { exactTicks, drinkTaught, blockNotes } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
@@ -236,7 +236,8 @@ function situationNotes(options, arena, profile) {
     [near && !inSight(near, profile),
       'The enemy is off the screen, too far for any shot to land, so there is nothing to fire at until it is back on screen.'],
     [near?.doing === 'drinking',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
+      drinkTaught() ? 'The enemy is drinking and cannot move, block or attack until it finishes. It gains for as long as it drinks, and a hit stops the drink.'
+        : 'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
     [near?.helpless && near.doing !== 'drinking',
       'An enemy is helpless right now: it cannot move or block.'],
     [near?.vulnerable && !near.helpless,
@@ -254,7 +255,8 @@ function situationNotes(options, arena, profile) {
     [unhittable(near),
       'The enemy is on the floor or in the air, so nothing you fire can connect until it is back on its feet.'],
     [inboundWeapon(arena) && !guardWorn(arena),
-      'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
+      blockNotes() && inboundWeapon(arena)?.energy ? 'A ball thrown at you is closing on your line.'
+        : 'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
     [inboundWeapon(arena) && guardWorn(arena),
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
     [swing,

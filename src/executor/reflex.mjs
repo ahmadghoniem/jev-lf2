@@ -101,8 +101,10 @@ export function inboundWeapon(arena) {
 const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
 const classAt = (id, frame) => BALL_CLASS[framesFor(id)?.[frame]?.state] ?? null;
 const spawnClass = (id) => { const f = framesFor(id); const first = f && Object.keys(f).map(Number).sort((a, b) => a - b)[0]; return first == null ? null : classAt(id, first); };
-export function stopsBall(move, ball) {
+export function stopsBall(move, ball, mp = 0) {
   if (!move || move.category !== 'special' || !ball?.energy || !ball.infront || !Number.isFinite(ball.eta)) return false;
+  // Short of its MP the special does not start, and the block has to stay.
+  if (!move.allowedWhenShort && (move.mp ?? 0) > mp) return false;
   const cls = classAt(ball.id, ball.frame);
   if (!cls) return false;
   const spawn = (move.spawns ?? []).map(spawnClass).find(Boolean) ?? null;
