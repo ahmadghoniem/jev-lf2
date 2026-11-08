@@ -832,7 +832,8 @@ function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
   }
   if (!best) return null;
   const what = best.shot.energy ? (ballNow(best.shot) ?? plainName(best.shot.name)) : plainName(best.shot.name);
-  const name = `your ${String(what).replace(/^(an?|the) /, '')}`;
+  // A ball named by owner and frame ("Firen's ground fire") drops the owner after "your".
+  const name = `your ${String(what).replace(/^(an?|the) /, '').replace(/^[A-Z][a-z]*'s /, '')}`;
   return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} tick${best.ticks === 1 ? '' : 's'}, ${best.does}`;
 }
 export function semanticState({ arena, profile }) {

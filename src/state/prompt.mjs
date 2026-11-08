@@ -109,3 +109,9 @@ export const drinkTaught = () => version === 'v7';
  * which specials stop it and go ahead of the block (v7, run F; those two sentences in the teacher's asks only).
  */
 export const blockNotes = () => version === 'v7';
+
+/**
+ * The jump back and the roll give facts only: when each leaves the enemy's reach, in ticks after the keys, and the
+ * enemy's punch reach and quickest hit, with no advice on when to use them (v7, run F).
+ */
+export const evadeFacts = () => version === 'v7';

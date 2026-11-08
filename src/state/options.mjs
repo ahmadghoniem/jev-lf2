@@ -14,7 +14,7 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { inlinesFacts, fallPlain, exactTicks, turnAtOnce, twoWalks, drinkTaught } from './prompt.mjs';
+import { inlinesFacts, fallPlain, exactTicks, turnAtOnce, twoWalks, drinkTaught, evadeFacts } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -599,9 +599,27 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Kept while we are staggered, blocking or down, where it cannot start: taken
   // away there (--roll-gate), 0 of 4 games won against 2 of 4 with it
   // (2026-10-01T23-54 to 10-02T00-09, evade-ab.sh).
+  // v7 (run F): facts only for the two ways out. The enemy's punch reach and quickest hit are said while we are inside
+  // that reach. A jump back leaves the ground 5 ticks after the jump key in 22 of 29 recorded jumps (76%) and 6 in 6
+  // (21%) (scratch/jump-takeoff.mjs, 2026-11-08): the two take-off frames, each held its wait plus one tick, then the
+  // tick the air frame starts.
+  const inItsReach = enemyReach != null && nearest <= enemyReach + REACH_SLACK;
+  const swingNote = inItsReach && enemySwingTicks != null ? `, and its quickest hit lands ${enemySwingTicks} ticks after it starts one` : '';
+  const keysWait = `${answerTicks} tick${answerTicks === 1 ? '' : 's'}`;
+  const takeoff = ((f) => (f?.[210] && f?.[211] ? f[210].wait + f[211].wait + 3 : 5))(framesFor(myId));
+  const jumpBackFacts = () => (inItsReach || (enemyReach == null && nearest <= JUMP_BACK_X)
+    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}. `
+      + `You leave the ground ${takeoff} ticks after your keys, which go in ${keysWait} from now; a punch or kick that starts after that misses${swingNote}.`
+    : `Jump back: you land about ${carry} further away, facing it. The enemy is ${away} away, `
+      + `${enemyReach != null ? `outside its punch reach (${enemyReach})` : 'already past punching range'}.`);
   if (hasTarget && roomBehind >= ROLL_ROOM
       && !(filterOn('targetDown') && targetDown && !threatened && !weaponInbound)) {
-    options.roll_away = [
+    // ROLL_START_TICKS (9) in actions.mjs, which imports this file.
+    options.roll_away = evadeFacts() ? [
+      'Roll away from the enemy: a run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
+      `The tumble starts 9 ticks after your keys, which go in ${keysWait} from now; until then you can be hit${swingNote}.`,
+      'You cannot attack or block until it finishes.',
+    ].join(' ') : [
       'Roll away from the enemy: a short run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
       // ROLL_START_TICKS in actions.mjs, which imports this file.
       'It takes 9 ticks to start, so it is for an enemy that is close or pressing you, not for a weapon about to land.',
@@ -632,7 +650,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
     // Past JUMP_BACK_X only with the filter off (far): the enemy is already out of punching range.
-    options.jump_back = nearest > JUMP_BACK_X
+    options.jump_back = evadeFacts() ? jumpBackFacts() : nearest > JUMP_BACK_X
       ? `Jump back: you land about ${carry} further away, facing it. The enemy is ${away} away, already past punching range.`
       : [
       `Jump back out of the enemy's reach: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
