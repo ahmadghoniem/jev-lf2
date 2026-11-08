@@ -13,7 +13,8 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
-import { ballNow, ballSpent } from './enemykit.mjs';
+import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
+import { exactTicks } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -98,6 +99,22 @@ export const LONG_LEAP_TICKS = 10;
 export const JUMP_AIR_TICKS = 24;
 /** LF2's fall speed added each tick in the air. */
 const GRAVITY = 1.7;
+/**
+ * Ticks until a fighter in the air lands, from its height and height speed (`vy`; px.js: each tick the height moves by
+ * the speed, then 1.7 is added to the speed while it is still off the ground). Null on the ground or without the speed
+ * (logs before 2026-11-08), where the plain jump's 24 ticks stand.
+ */
+export function landsIn(t) {
+  if (!Number.isFinite(t?.vy) || !Number.isFinite(t?.y) || (t.y >= 0 && t.vy >= 0)) return null;
+  let { y, vy } = t, n = 0;
+  while (n < 120) { y += vy; n++; if (y >= -1e-4) return n; vy += GRAVITY; }
+  return null;
+}
+/**
+ * The answer's own wait, said apart from the move's own time (v7): the loop's measured reply time, rounded up to
+ * ticks (`answerTicks`). The compiled server moved it from 3 ticks to 2, so a total learned in training would go stale.
+ */
+const keysIn = (w, start = false) => `${start ? 'Your' : 'your'} keys go in ${w} tick${w === 1 ? '' : 's'} from now`;
 
 /** How a weapon's four swing types read as options. */
 /** Room the roll needs behind the fighter to end out of reach. */
@@ -142,7 +159,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, myId = null, myFrame = null,
-                               turnedFrom = null, lastForm = null, enemyAirTicks = null,
+                               turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
   const options = {};
@@ -213,12 +230,13 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const at = arrival(move);
     if (at == null) return '';
     return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
-      + `${verb} in and hitting takes ${at} ticks, your answer included.`;
+      + (exactTicks() ? `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`
+        : `${verb} in and hitting takes ${at} ticks, your answer included.`);
   };
   // In the dance of pain it says what the hit becomes (the super punch), and
   // whether it knocks the enemy down, as the melee moves do (`painText`).
   if (runWindow && inTime(walkIn) && pain) {
-    options.rush_attack = `Walk in and hit it. ${painText(walkIn, lateBy(walkIn), pain, profile)}`;
+    options.rush_attack = `Walk in and hit it. ${painText(walkIn, exactTicks() ? arrival(walkIn) : lateBy(walkIn), pain, profile, answerTicks)}`;
   } else if (runWindow && inTime(walkIn)) {
     options.rush_attack = [enemyDoing === 'drinking'
       ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
@@ -350,7 +368,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window && shotInTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       outswung(move)
-        ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
+        ? `The enemy is free and inside its own punching reach: ${exactTicks() ? `its quickest hit lands ${enemySwingTicks} ticks after it starts one, this shot ${move.hitTicks ?? move.startupTicks} ticks after your keys` : `its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}`}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
     ].filter(Boolean).join(' ');
   }
@@ -377,9 +395,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // "helpless" about Dennis between balls 260 away, Jev ran in and met the
       // next ball (note 2026-10-05T20-33-47, tick 1279).
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
-      leapText(move, enemyDoing, enemyAirTicks),
+      leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
-      hasTarget && !targetDown ? painText(move, lateBy(move), pain, profile) : '',
+      hasTarget && !targetDown ? painText(move, exactTicks() ? arrival(move) : lateBy(move), pain, profile, answerTicks) : '',
 
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
@@ -682,7 +700,10 @@ export function inlineDanger(options, { profile, arena }) {
   const add = (name, text) => { if (name in options && text) options[name] = `${options[name]} ${text}`; };
   const fieldAt = field && `A force field stands on your line between you and the enemy, ${Math.round(field.gap)} away:`;
   const ballWord = ball && ({ 3: 'ball-breaker', 2: 'piercing ball', 1: 'normal ball' })[flyingRank(ball)];
-  const eta = ball && ball.pace > 0 ? Math.max(1, Math.round(ball.range / ball.pace)) : null;
+  // v7: walked through the ball's own frames to the near side of our body; before, its distance over its measured pace.
+  const paced = ball && ball.pace > 0 ? Math.max(1, Math.round(ball.range / ball.pace)) : null;
+  const eta = ball && exactTicks() ? (ticksToMeet(ball, arena.me, Math.sign(arena.me.x - ball.x) || 1) ?? paced) : paced;
+  const wait = arena.answerTicks ?? 0;
   for (const m of profile.moves) {
     const name = nameOf(m);
     const rank = clashRank(m);
@@ -694,7 +715,9 @@ export function inlineDanger(options, { profile, arena }) {
         ? Math.ceil(((m.mp - arena.me.mp) * 30) / mpRegenPerSecond(arena.me.hp ?? 500)) : 0;
       const out = (arena.answerTicks ?? 0) + short + (m.startupTicks ?? 0);
       add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
-        + (eta != null && eta <= out ? ` reaches you in about ${eta} ticks, and this comes out in about ${out} from now, so it hits you before this is out.`
+        + (eta != null && eta <= out ? (exactTicks()
+          ? ` reaches you in ${eta} ticks; ${keysIn(wait)} and this comes out ${out - wait} ticks after them, so it hits you before this is out.`
+          : ` reaches you in about ${eta} ticks, and this comes out in about ${out} from now, so it hits you before this is out.`)
           : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
           : rank === theirs ? ' and this one wipe each other out.'
           : ' goes through this one and keeps coming at you.'));
@@ -864,13 +887,13 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
  * more than the ticks the dance will have run when it lands: Dennis's
  * many_foot (fall 1) and Firen's super punch (fall 1) never do.
  */
-function painText(move, arrive, pain, profile) {
+function painText(move, arrive, pain, profile, wait = 0) {
   if (arrive == null || !pain) return '';
   const superPunch = move.input === 'a' && move.name !== 'super_punch'
     && profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
   const hit = superPunch || move;
   const lands = arrive > pain.left ? 'It recovers before this lands.'
-    : `This lands in ${Math.round(arrive)} ticks, before it recovers, `
+    : `${exactTicks() ? `${keysIn(wait, true)} and this lands ${Math.round(arrive) - wait} ticks after them` : `This lands in ${Math.round(arrive)} ticks`}, before it recovers, `
       + `${hit.fall > pain.gone + arrive ? 'and knocks it down' : 'but does not knock it down'}.`;
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
@@ -1009,8 +1032,12 @@ function formText(form, now, { lead = 'Without it', turned = false } = {}) {
  * jump; of 45 leaps at a jumping enemy, 29 of 40 within 155 hit and all 5
  * past it missed (2026-10-04 to 10-17).
  */
-function leapText(move, enemyDoing, airTicks) {
+function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
   if (!move.leaps || (move.startupTicks ?? 0) < LONG_LEAP_TICKS || enemyDoing !== 'in_the_air' || airTicks == null) return '';
+  if (exactTicks()) {
+    return `The enemy is ${airTicks} ticks into a jump and lands in ${landTicks ?? Math.max(0, JUMP_AIR_TICKS - airTicks)}; `
+      + `${keysIn(wait)} and this leap hits ${move.hitTicks ?? move.startupTicks} ticks after them.`;
+  }
   return `The enemy is ${airTicks} ticks into a jump and lands in about ${Math.max(0, JUMP_AIR_TICKS - airTicks)}; this leap hits about ${move.hitTicks ?? move.startupTicks} ticks after the keys.`;
 }
 

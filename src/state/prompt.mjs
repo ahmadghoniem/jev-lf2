@@ -32,3 +32,6 @@ export const promptVersion = () => version;
 
 /** The enemy's open ticks and bottle, and our own shot about to land, in the state (v7). */
 export const stateLines = () => version === 'v7';
+
+/** Tick counts from the game data with no "about", and the answer's own wait as a number of its own (v7). */
+export const exactTicks = () => version === 'v7';

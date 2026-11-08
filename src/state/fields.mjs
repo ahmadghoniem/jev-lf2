@@ -23,6 +23,9 @@ export const F = {
   // The fall meter, px.js `Xo`: a hit adds its fall value (20 if none), and past 60 the fighter falls, past 40 it is
   // dizzy (set to 60), past 20 hurt 2 (set to 40), else hurt 1 (set to 20). It falls by one a tick outside hit freeze.
   fall: 'Xo',
+  // The height speed, px.js `Xs`: each tick the height (below 0 in the air) moves by it, then 1.7 is added to it
+  // while the fighter is still off the ground. Read since 2026-11-08, for when a fighter in the air lands.
+  vy: 'Xs',
   // The game's own record of the last five presses (px.js `P3`, pushed by
   // `eg` once per new press): 9 Defend, 0 Jump, 5 Attack, 8 Up, 2 Down,
   // 4 Left, 6 Right. The team shouts were read from its last four (off in the game since 2026-11-07).
@@ -83,6 +86,7 @@ export const readFighter = (e) => ({
   alive: e[F.hp] > 0,
   guard: e[F.guard] ?? 0,
   fall: e[F.fall] ?? null,
+  vy: e[F.vy] ?? null,
   keyHistory: e[F.keyHistory] ?? null,
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
