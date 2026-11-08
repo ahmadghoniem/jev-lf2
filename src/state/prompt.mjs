@@ -56,7 +56,11 @@
  * (`blockStrikeNear`).
  */
 
-const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6'];
+/*
+ * v7, for run F (2026-11-08): v6 with three state lines the user agreed on 2026-11-08, `open_ticks` and `bottle` in
+ * each enemy's entry and `about_to_land` for our own shot in flight (`semanticState` in arena.mjs).
+ */
+const PROMPT_VERSIONS = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
 
 let version = 'v5';
 
@@ -71,16 +75,19 @@ export const promptVersion = () => version;
 export const inlinesFacts = () => version !== 'v1';
 
 /** The situation notes keep their advice after the fact (v1, v3, v4, v5). */
-export const notesAdvise = () => version !== 'v2' && version !== 'v6';
+export const notesAdvise = () => version !== 'v2' && version !== 'v6' && version !== 'v7';
 
 /** Each special is its own option on the action question, never grouped (v4, v5, v6). */
-export const specialsAlone = () => version === 'v4' || version === 'v5' || version === 'v6';
+export const specialsAlone = () => version === 'v4' || version === 'v5' || version === 'v6' || version === 'v7';
 
 /** The fall carries no urgency note, and staying down no edge sentence (v5, v6). */
-export const fallPlain = () => version === 'v5' || version === 'v6';
+export const fallPlain = () => version === 'v5' || version === 'v6' || version === 'v7';
 
 /** Well ahead, a note says this is the time to spend on a special that lands (v6, the teacher's asks only). */
-export const spendAhead = () => version === 'v6';
+export const spendAhead = () => version === 'v6' || version === 'v7';
 
 /** The block question only with the enemy near enough for a strike from the block to land (v6). */
-export const blockStrikeNear = () => version === 'v6';
+export const blockStrikeNear = () => version === 'v6' || version === 'v7';
+
+/** The enemy's open ticks and bottle, and our own shot about to land, in the state (v7, run F). */
+export const stateLines = () => version === 'v7';

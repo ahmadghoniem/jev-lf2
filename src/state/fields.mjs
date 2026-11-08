@@ -20,6 +20,9 @@ export const F = {
   // sets it to 45, and it falls by one a tick. A blocked hit that takes it over
   // 30 breaks the guard (frame 112).
   guard: 'h3',
+  // The fall meter, px.js `Xo`: a hit adds its fall value (20 if none), and past 60 the fighter falls, past 40 it is
+  // dizzy (set to 60), past 20 hurt 2 (set to 40), else hurt 1 (set to 20). It falls by one a tick outside hit freeze.
+  fall: 'Xo',
   // The game's own record of the last five presses (px.js `P3`, pushed by
   // `eg` once per new press): 9 Defend, 0 Jump, 5 Attack, 8 Up, 2 Down,
   // 4 Left, 6 Right. The team shouts were read from its last four (off in the game since 2026-11-07).
@@ -79,6 +82,7 @@ export const readFighter = (e) => ({
   human: e[F.human] === true,
   alive: e[F.hp] > 0,
   guard: e[F.guard] ?? 0,
+  fall: e[F.fall] ?? null,
   keyHistory: e[F.keyHistory] ?? null,
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,

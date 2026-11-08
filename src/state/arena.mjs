@@ -15,6 +15,7 @@ import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
+import { stateLines } from './prompt.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
@@ -750,6 +751,106 @@ const mana = (f) => {
 // Standing and free to act reads as "standing" to the model; the log keeps
 // "neutral" (the user asked what "neutral" was for, 2026-10-18).
 const told = (d) => (d === 'neutral' ? 'standing' : d);
+
+/*
+ * Run F's three state lines (v7, `stateLines` in prompt.mjs; each agreed by the user on 2026-11-08). Off before v7,
+ * so run E keeps playing the asks it was trained on.
+ */
+/**
+ * `open_ticks`, beside the enemy's state: the ticks until it can act again, in a state whose frames give an end
+ * (dizzy from its own count, the rest from the frames left). Replayed on recorded games, within 2 ticks of what
+ * happened for recovering 95%, dizzy 97%, throwing 92%, staggered 92%, broken guard 87%, casting 85%. Drinking,
+ * frozen, caught and burning have no end in their frames and get no line.
+ */
+const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting']);
+export function openTicks(t) {
+  if (!t || !OPEN_STATES.has(t.doing)) return null;
+  const pain = painWindow(t);
+  if (pain) return pain.left;
+  const frames = framesFor(t.id);
+  if (!frames?.[t.frame]) return null;
+  const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
+  return Number.isFinite(left) ? left : null;
+}
+/** `bottle`: the bottle an enemy holds, by name, for the milk and beer facts; the ask did not say which. */
+const BOTTLES = new Set(['weapon6', 'weapon8']);
+const bottleOf = (t, items = []) => {
+  const b = items.find((i) => i.holder === t.slot && BOTTLES.has(i.name));
+  return b ? plainName(b.name) : null;
+};
+/**
+ * The enemy's fall meter (px.js `Xo`, read since 2026-11-08). Older logs lack it, so it is rebuilt from the state the
+ * last hit left: a dizzy starts at 60, hurt 2 at 40, hurt 1 at 20, each less 1 a tick since.
+ */
+const HURT_METER = { 220: 20, 221: 20, 222: 40, 223: 40, 224: 40, 225: 40 };
+function fallMeter(t) {
+  if (Number.isFinite(t.fall)) return t.fall;
+  const pain = painWindow(t);
+  if (pain) return Math.max(0, 60 - pain.gone);
+  const set = HURT_METER[t.frame];
+  return set != null ? Math.max(0, set - (t.waiting ?? 0)) : 0;
+}
+/**
+ * `about_to_land`: our own ball, arrow or star still flying at an enemy on its line and short of it, with its class,
+ * the ticks until its hit box meets that enemy's body, and what the hit does by the game's fall rule (px.js): the
+ * hit's fall value (20 if none) is added to the enemy's fall meter, which falls 1 a tick until then; over 60 knocks
+ * down, over 40 dizzies, anything less staggers. A frozen body always falls. An enemy free to block and facing the
+ * shot reads "unless blocked". No line for a body lying, falling or in the air, or with an enemy ball on the line
+ * in between, which the shot meets first: replayed on 898 recorded asks before those were left out, the shot hit a
+ * falling enemy 50 of 210 times and one throwing its own ball 42 of 120, against 281 of 349 for one standing. Of the
+ * hits, 381 of 487 came within 2 ticks of the count. The shot flies away from us, the way it left our hand. The
+ * rush kept running in after our own ball had floored the enemy: 87 of 221 rushes with our ball on its way, over 283
+ * CRAZY games (the user, 2026-11-08: "atleast our own ball is a safe middle ground").
+ */
+const LAND_LOOKAHEAD = 90;
+function landing(shot, t, me, theirs) {
+  const f = framesFor(shot.id)?.[shot.frame];
+  const hit = f?.itr?.find((b) => b.kind === 0);
+  if (!hit || ballSpent(shot) || Math.abs((shot.z ?? 0) - (t.z ?? 0)) > BOT.AIM_MAX_Z) return null;
+  const dir = Math.sign(shot.x - me.x) || (me.facing === 'right' ? 1 : -1);
+  if (Math.sign(t.x - shot.x) !== dir) return null;
+  const state = framesFor(t.id)?.[t.frame]?.state;
+  const fall = hit.fall || 20;
+  if (state === 14 || state === 12 || (t.y ?? 0) < -10) return null;
+  const meets = theirs.some((b) => Math.abs((b.z ?? 0) - (shot.z ?? 0)) <= BOT.AIM_MAX_Z && (b.x - shot.x) * dir > 0 && (t.x - b.x) * dir > 0);
+  if (meets) return null;
+  // From the front of the shot's hit box to the near side of the enemy's body.
+  const front = shot.x + dir * (hit.x + hit.w - (f.centerx ?? 0));
+  const tf = framesFor(t.id)?.[t.frame];
+  const bdy = tf?.bdy?.[0];
+  if (!bdy) return null;
+  const fe = t.facing === 'left' ? -1 : 1;
+  const edges = bdy ? [t.x + fe * (bdy.x - (tf.centerx ?? 0)), t.x + fe * (bdy.x + bdy.w - (tf.centerx ?? 0))] : [t.x, t.x];
+  const gap = dir * ((dir > 0 ? Math.min(...edges) : Math.max(...edges)) - front);
+  // The shot's own frames give its speed a tick; a homing shot's frames have none, so its measured speed stands.
+  const frames = framesFor(shot.id);
+  let n = shot.frame, waited = 0, v = Math.abs(f.dvx ?? 0) || Math.abs(shot.speed ?? 0), went = 0, ticks = 0;
+  if (!v && gap > 0) return null;
+  while (went < gap && ticks < LAND_LOOKAHEAD) {
+    const fr = frames?.[n];
+    if (fr?.dvx) v = Math.abs(fr.dvx);
+    went += v; ticks++;
+    if (fr && ++waited > (fr.wait ?? 0)) { waited = 0; n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n; }
+  }
+  if (went < gap) return null;
+  const meter = Math.max(0, fallMeter(t) - ticks) + fall;
+  const does = state === 13 || meter > 60 ? 'knocks down' : meter > 40 ? 'dizzies' : 'staggers';
+  const blocks = [0, 1, 7].includes(state) && (t.facing === 'left') === (dir > 0);
+  return { ticks, does: blocks ? `${does}, unless blocked` : does };
+}
+function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
+  const theirs = flying.filter((b) => b.energy && b.hostile);
+  const shots = [...ownEnergy.filter((i) => i.inFlight), ...items.filter((i) => i.group === me.team && i.inFlight && !i.carried && i.hurts)];
+  let best = null;
+  for (const shot of shots) for (const t of threats.slice(0, 3)) {
+    const l = landing(shot, t, me, theirs);
+    if (l && (!best || l.ticks < best.ticks)) best = { ...l, shot, t };
+  }
+  if (!best) return null;
+  const what = best.shot.energy ? (ballNow(best.shot) ?? plainName(best.shot.name)) : plainName(best.shot.name);
+  const name = `your ${String(what).replace(/^(an?|the) /, '')}`;
+  return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} ticks, ${best.does}`;
+}
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   return {
@@ -774,10 +875,13 @@ export function semanticState({ arena, profile }) {
       line_gap: lineGap(t),
       doing: enemyMoveNow(t) ?? told(t.doing),
       vulnerable: t.vulnerable,
+      ...(stateLines() && openTicks(t) != null && { open_ticks: openTicks(t) }),
+      ...(stateLines() && bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
       ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
     })),
+    ...(stateLines() && aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
     // Weapons lying on the ground are not listed: picking them up is ruled
     // out (the user, 2026-10-20).
     // The things already travelling at us, which no amount of walking toward
