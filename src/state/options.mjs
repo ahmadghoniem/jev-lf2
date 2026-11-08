@@ -28,7 +28,7 @@ import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/
  * all of them off).
  */
 const JUDGEMENT = ['targetDown', 'outOfRange', 'inBand', 'runWindow', 'inTime', 'keepOut', 'far', 'noThreat',
-  'fightBack', 'drinking', 'downJump'];
+  'fightBack', 'drinking', 'downJump', 'hpBelow'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 /** Sets the filters that are off, as MENU_FILTERS_OFF names them; the labeller builds each ask with them on and off. */
@@ -457,8 +457,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       grab: hasTarget && !targetDown,
       // px.js refuses Louis's armour coming off at 150 HP or more, and
       // Rudolf's standing D J A does nothing before a transforming catch.
+      // With the filter off (hpBelow) the armour stays on the menu at any HP and its text says the limit, for the
+      // HP pairs of run F's labels (taught-ledger.md, "Louis's armour from HP").
       transform: move.becomes === 'last_caught' ? !!lastForm
-        : !move.hpBelow || (hp != null && hp < move.hpBelow),
+        : !move.hpBelow || (hp != null && hp < move.hpBelow) || !filterOn('hpBelow'),
       // A weapon conjured into hands already holding one is wasted MP
       // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
       weapon: !held,
