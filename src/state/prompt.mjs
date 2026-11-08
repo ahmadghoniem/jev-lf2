@@ -17,4 +17,18 @@
  * melee move does and how far it reaches, whether it knocks down, the hold's fixed timings). Main's v6 also writes a
  * note when well ahead, which only the teacher reads.
  */
-export const promptVersion = () => 'v6';
+/*
+ * v7 (run F, 2026-11-08): v6 with three state lines, `open_ticks` and `bottle` in each enemy's entry and
+ * `about_to_land` for our own shot in flight (`semanticState` in arena.mjs). Run E plays v6, the default until run F
+ * is trained; `--prompt v7` (play.mjs) plays run F's asks.
+ */
+const VERSIONS = ['v6', 'v7'];
+let version = 'v6';
+export function setPromptVersion(v) {
+  if (!VERSIONS.includes(v)) throw new Error(`unknown --prompt ${v}; ${VERSIONS.join(' or ')}`);
+  version = v;
+}
+export const promptVersion = () => version;
+
+/** The enemy's open ticks and bottle, and our own shot about to land, in the state (v7). */
+export const stateLines = () => version === 'v7';

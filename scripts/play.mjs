@@ -26,9 +26,10 @@ import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
 import { arg, has, takeDriveLock } from '../src/cli.mjs';
-import { promptVersion } from '../src/state/prompt.mjs';
+import { promptVersion, setPromptVersion } from '../src/state/prompt.mjs';
 import { execSync } from 'node:child_process';
 
+setPromptVersion(arg('prompt', 'v6'));
 const name = arg('name');
 if (!name) throw new Error('--name <fighter> is required');
 const kind = arg('policy', 'drex');
