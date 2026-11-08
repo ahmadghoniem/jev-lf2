@@ -336,6 +336,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const outswung = (move) => hasTarget && FREE_TO_SWING.has(enemyDoing) && levelThen && !upClose(move)
     && enemyReach != null && enemySwingTicks != null && gapThen <= enemyReach + REACH_SLACK
     && (move.hitTicks ?? move.startupTicks ?? 0) > enemySwingTicks;
+  // A shot reaches the enemy after the answer's wait, the time to leave the hand and the flight (a homing ball's measured
+  // time). 75% of the 12,469 shot options that said "helpless" arrived after the enemy was free (the user, 2026-11-08: agreed).
+  const shotInTime = (move) => {
+    const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
+    return flight == null || !Number.isFinite(nearest) || answerTicks + fireTicks(move) + flight <= windowLeft;
+  };
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
@@ -343,7 +349,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
-      window ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
+      window && shotInTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       outswung(move)
         ? `The enemy is free and inside its own punching reach: its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
@@ -1014,13 +1020,6 @@ function leapText(move, enemyDoing, airTicks) {
 /** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */
 const TELEPORT_GAP = 120;
 
-/** The specials a move's last frame goes straight into, as their option names (`endsInto` in profile.mjs). */
-const endsIntoText = (move, profile) => {
-  const next = (move.endsInto ?? []).map((input) => profile?.moves.find((m) => m.category === 'special' && m.input === input))
-    .filter(Boolean).map((m) => `special_${label(m)}`);
-  return next.length ? `, except ${next.join(' or ')}, which start straight out of it` : '';
-};
-
 /** What a special that deals no measured damage does, from `effectOf` in profile.mjs. */
 const UTILITY_TEXT = {
   heal_self: () => 'Heal yourself: you stand still while it plays and get health back.',
@@ -1028,13 +1027,12 @@ const UTILITY_TEXT = {
   // Where it lands is set when the fighter moves (px.js Y3W6): facing the way
   // it faced, so on the enemy's side behind its back if the enemy faces the
   // same way. 63 of 63 landings matched from 2026-10-20 to 10-28.
-  teleport_to_enemy: (move, { profile, sameFacing } = {}) => {
+  teleport_to_enemy: (move, { sameFacing } = {}) => {
     const gone = move.goneTicks ?? move.startupTicks;
     const side = sameFacing == null ? ''
       : sameFacing ? ' The enemy faces the way you face now, so unless it turns you land behind its back.'
       : ' The enemy faces you now, so unless it turns you land in front of it.';
-    return `Vanish for ${gone} ticks, then reappear ${TELEPORT_GAP} from the nearest enemy on its line, facing it.${side}`
-      + ` After reappearing you cannot act for ${move.hitTicks - gone} ticks${endsIntoText(move, profile)}.`;
+    return `Vanish for ${gone} ticks, then reappear ${TELEPORT_GAP} from the nearest enemy on its line, facing it.${side}`;
   },
   teleport_to_ally: () => 'Vanish and reappear next to an ally.',
   // `becomes` in profile.mjs. Told only "a different fighter with its own
