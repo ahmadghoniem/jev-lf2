@@ -39,9 +39,8 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
 | cannotStart | transforms; every Defend combo while blocking or with the guard broken | the combo does not start from our frame now (held in a hit, in the air, mid-move; Woody's block frame takes no D↑J, a broken guard takes none) |
 | turnedInto | the form's D J A specials | Rudolf is playing a fighter he caught, and D J A only turns him back (`turn_back` is offered instead) |
-| close | run_in | the foe is within 200 |
 | keepOut | run_in | the keepOut gate is true. With canShoot false (MP below the cheapest shot) run_in stays on the menu even for a shooter |
-| far | run_out, roll_away, jump_back | the foe is too far: run_out past 160, roll_away past 220 with nothing coming, jump_back past 120 |
+| far | jump_back | the foe is past 120 |
 | room | run_out, roll_away, jump_back | not enough ground behind: 150, 180, and for jump_back the jump's carry (jump_distance over 2 x jump_height / gravity ticks) |
 | downJump | run_out | the foe is down close by; jump_back is offered instead |
 | noThreat | defend | nothing is coming within 12 ticks |
