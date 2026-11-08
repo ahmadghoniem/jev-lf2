@@ -8,7 +8,7 @@ import { exactTicks } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
-import { executableOptions, planAction, closeStopAt } from './actions.mjs';
+import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
   blockStrikeMoves } from './reflex.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
@@ -87,6 +87,8 @@ export function offer(arena, profile, explain = null) {
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
     enemySwingTicks: near ? quickestSwing(profileFor(near.name)) : null,
     atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
+    reachStop: near ? reachStopAt(profile, arena.me, near) : null,
+    xGap: near ? Math.abs(near.x - arena.me.x) : null,
     plainReach: near ? attackReach(profile, near) : null,
     myDoing: doing(arena.me),
     myId: arena.me.id,

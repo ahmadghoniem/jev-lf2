@@ -38,3 +38,6 @@ export const exactTicks = () => version === 'v7';
 
 /** Rudolf's turn in a hold goes in at once, at whichever punch it is picked, instead of after the 4th (v7). */
 export const turnAtOnce = () => version === 'v7';
+
+/** Two walks where the walk stopped by itself just outside the enemy's reach: stop there, or close in to punch (v7). */
+export const twoWalks = () => version === 'v7';

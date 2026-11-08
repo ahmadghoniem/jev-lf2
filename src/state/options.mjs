@@ -14,7 +14,7 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { exactTicks, turnAtOnce } from './prompt.mjs';
+import { exactTicks, turnAtOnce, twoWalks } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -158,7 +158,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
-                               atCloseStop = false, plainReach = null, myId = null, myFrame = null,
+                               atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null }) {
@@ -513,6 +513,23 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : (standoff
       ? 'Close on the enemy, but stop at your firing range. Once the shot reaches, hold and fire rather than walking in.'
       : 'Move toward the enemy to get into range.');
+  // Run F's two walks (v7; the user, 2026-11-07: "exactly i want this detailed as much as possible"; 2026-11-08:
+  // "agreed"). Where the walk would stop by itself just outside the enemy's reach (no MP for a shot, the enemy free),
+  // the menu has two, each saying where it ends: there, or in to your own punch's reach. Walks to that stop lost 22.3
+  // HP in the next 30 ticks against 7.1-10.0 at the other stops (2026-11-05, closing-distance-redesign.md). A walk
+  // whose stop you are already at or inside is left off.
+  if (twoWalks() && hasTarget && targetOnScreen && reachStop != null && plainReach != null && xGap != null && xGap > plainReach) {
+    const ours = Math.round(plainReach), stop = Math.round(reachStop), walk = behind ? 'Turn around and walk' : 'Walk';
+    if (xGap > reachStop) {
+      options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `
+        + `Your own punch reaches ${ours}, so from there ${ours >= stop ? 'yours reaches it and its does not' : 'neither of you can hit with a punch'}.`;
+    } else {
+      delete options.close_distance;
+      skip('close_distance', 'atStop', `already at its stop, ${stop} from the enemy`);
+    }
+    options.close_in = `${walk} toward the enemy until your punch reaches it, ${ours} away. `
+      + `Its punch reaches ${enemyReach}, so there ${enemyReach >= ours ? 'it can hit you too' : 'it falls short of you'}.`;
+  }
   // Blocking is only offered while a swing is live or a weapon is inbound. A
   // guard held against an idle enemy wears down for nothing (73 defend ticks
   // with the enemy more than 120 away in one run), and offered whenever the
@@ -730,6 +747,7 @@ export function inlineDanger(options, { profile, arena }) {
   if (field) {
     const walk = `costs you ${field.damage}${field.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`;
     add('close_distance', `${fieldAt} walking into it ${walk}`);
+    add('close_in', `${fieldAt} walking into it ${walk}`);
     add('run_in', `${fieldAt} running into it ${walk}`);
   }
   return options;
