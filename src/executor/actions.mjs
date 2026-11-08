@@ -703,7 +703,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // it". A fighter that can shoot stops at its firing band and only corrects
   // depth from there, which is how the game's own CPU fights: it answers the
   // lane question without walking into the melee.
-  if (name === 'close_distance') {
+  // `close_in`, v7's second walk where close_distance stops outside the enemy's reach (`reachStopAt`), walks in to our
+  // own punch's reach instead, lining up in depth on the way.
+  if (name === 'close_distance' || name === 'close_in') {
     if (!target) return null;
     const apart = keepApart();
     return stance((a) => {
@@ -726,13 +728,14 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // to their own reach when chosen.
       const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
       const standoff = standoffFor(profile, a.me.mp);
-      const stopAt = closeStopAt(profile, a.me, t);
+      const ownPunch = name === 'close_in' ? attackReach(profile, t) : null;
+      const stopAt = ownPunch ?? closeStopAt(profile, a.me, t);
       // Held there by the enemy's reach, it stops lining up in depth as well
       // and waits for the next answer: Firen walked 50 in depth at John's
       // reach for 16 ticks (note 2026-10-04T18-37-11, tick 612), and since
       // the stop came in close_distance went from 20% of the game to 25-30%.
       // At its own firing stand-off it still corrects depth for the shot.
-      const held = theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
+      const held = ownPunch == null && theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
       // Far off, depth is lined up only to within a hit's reach (AIM_MAX_Z).
       // To within a step, Davis and Firen, the CPU lining up with him at the
       // same time, crossed each other's line every tick and he pressed up,
@@ -1320,6 +1323,9 @@ const CLOSE_SLACK = 40;
 /** Gap in x at which close_distance stops: our stand-off, or past the enemy's reach. */
 export const closeStopAt = (profile, me, t) =>
   Math.max(standoffFor(profile, me.mp), upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK);
+/** The stop just outside the enemy's reach, where v7's menu has two walks; null where another stop is in force. */
+export const reachStopAt = (profile, me, t) =>
+  (!upperHand(t) && !standoffFor(profile, me.mp) ? meleeReach(profileFor(t.name)) + CLOSE_SLACK : null);
 /** Ground between the fighter and the stage edge in a direction. */
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
