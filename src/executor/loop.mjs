@@ -738,6 +738,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.heldEnds = (counts.heldEnds ?? 0) + 1;
       await kb.hold([]);
       await kb.tap((keys ?? P4_KEYS).defend);
+    } else if (!burst && heldFrame?.name === 'teleport') {
+      // No key goes in during a teleport: its last frames accept an Attack or a Jump, and the super punch came straight
+      // out of them 120 from the enemy. The answer that lands as it ends picks from the real position (the user, 2026-11-08).
+      counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
+      await kb.hold([]);
     } else if (blockWait) {
       counts.blockWaits = (counts.blockWaits ?? 0) + 1;
       await kb.hold([]);
