@@ -92,7 +92,6 @@ const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', '
  * close swings in, where 68% of the HP Henry lost over 62 games went.
  */
 const JUMP_BACK_X = 120;
-const JUMP_BACK_Z = 20;
 /**
  * A special that leaps with a wind-up this long or longer is a long leap
  * (Deep's D^J, Davis's jump hit): its option says how far into a jump the
@@ -582,15 +581,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     skip('roll_away', ...(roomBehind < ROLL_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`]
       : ['targetDown', 'the enemy is down or in the air with nothing coming: a window to hit it']));
   }
-  // A jump back against a swing up close. Not against a weapon in the air:
-  // a shot or star hits an airborne body as well as a standing one.
+  // A jump back against a swing up close. It is offered off the enemy's line and with a weapon in the air too, for the
+  // model to judge; a regression in games would bring those limits back (the user, 2026-11-08).
   if (downJump) {
     options.jump_back = [
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (hasTarget && !(targetDown && filterOn('targetDown')) && !weaponInbound
-      && !CANNOT_EVADE.has(myDoing) && (nearest <= JUMP_BACK_X || !filterOn('far')) && depth <= JUMP_BACK_Z
+  } else if (hasTarget && !(targetDown && filterOn('targetDown'))
+      && !CANNOT_EVADE.has(myDoing) && (nearest <= JUMP_BACK_X || !filterOn('far'))
       && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
@@ -606,10 +605,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].join(' ');
   } else if (hasTarget) {
     skip('jump_back', ...(targetDown && filterOn('targetDown') ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
-      : weaponInbound ? ['weaponInbound', 'a weapon in the air hits a jumping body too']
       : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
       : nearest > JUMP_BACK_X && filterOn('far') ? ['far', `the enemy is ${away} away, past ${JUMP_BACK_X}`]
-      : depth > JUMP_BACK_Z ? ['depth', `depth gap ${Math.round(depth)}, past ${JUMP_BACK_Z}`]
       : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
   }
   options.wait = 'Hold position and do nothing this instant.';
