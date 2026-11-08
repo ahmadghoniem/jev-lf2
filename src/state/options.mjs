@@ -14,7 +14,7 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { exactTicks, turnAtOnce, twoWalks, drinkTaught, evadeFacts } from './prompt.mjs';
+import { exactTicks, turnAtOnce, twoWalks, drinkTaught, evadeFacts, numbersInState } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -700,13 +700,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 export function mpLine(move, { mp, hp = null, enemyHp = null }) {
   const parts = [];
   if (move.mp) {
-    parts.push(`MP cost ${move.mp}. MP you have ${mp}.`);
+    // v7: the cost only; the student reads its MP from the state (the MP pairs of run F).
+    parts.push(numbersInState() ? `MP cost ${move.mp}.` : `MP cost ${move.mp}. MP you have ${mp}.`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
   }
   // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
   // of the ten that costs HP, only while it has more HP than its target (the
   // user wants the model told, 2026-11-04).
-  if (move.hpCost) parts.push(`HP cost ${move.hpCost}. HP you have ${hp}${enemyHp != null ? `; the enemy has ${enemyHp}` : ''}.`);
+  if (move.hpCost) parts.push(numbersInState() ? `HP cost ${move.hpCost}.` : `HP cost ${move.hpCost}. HP you have ${hp}${enemyHp != null ? `; the enemy has ${enemyHp}` : ''}.`);
   return parts.join(' ');
 }
 

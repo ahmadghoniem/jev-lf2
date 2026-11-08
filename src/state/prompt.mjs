@@ -50,3 +50,6 @@ export const blockNotes = () => version === 'v7';
 
 /** The jump back and the roll give facts only: when each leaves the enemy's reach, in ticks after the keys (v7). */
 export const evadeFacts = () => version === 'v7';
+
+/** A special's price line gives the cost only: the MP and HP it is weighed against are read from the state (v7). */
+export const numbersInState = () => version === 'v7';
