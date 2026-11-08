@@ -328,3 +328,31 @@ export function ballNow(item) {
 
 /** A thing in the air that can hit nothing more: a ball bursting, or the frames a ball hit back plays while its copy flies back (the copy is listed). Left out of the danger list. */
 export const ballSpent = (item) => !!item?.energy && !liveAhead(item).length;
+
+/**
+ * Ticks until a flying shot's hit box meets a fighter's body (`t`: x, facing, id, frame), the shot flying `dir` (1 to
+ * the right, -1 to the left): from the front of its hit box to the near side of the body. The shot's own frames give
+ * its speed a tick; a homing shot's frames have none, so its measured speed stands. Null without a hit box, or if it
+ * does not get there within `lookahead` ticks.
+ */
+export function ticksToMeet(shot, t, dir, lookahead = 90) {
+  const frames = framesFor(shot.id);
+  const f = frames?.[shot.frame];
+  const hit = f?.itr?.find((b) => b.kind === 0);
+  if (!hit) return null;
+  const front = shot.x + dir * (hit.x + hit.w - (f.centerx ?? 0));
+  const tf = framesFor(t.id)?.[t.frame];
+  const bdy = tf?.bdy?.[0];
+  const fe = t.facing === 'left' ? -1 : 1;
+  const edges = bdy ? [t.x + fe * (bdy.x - (tf.centerx ?? 0)), t.x + fe * (bdy.x + bdy.w - (tf.centerx ?? 0))] : [t.x, t.x];
+  const gap = dir * ((dir > 0 ? Math.min(...edges) : Math.max(...edges)) - front);
+  let n = shot.frame, waited = 0, v = Math.abs(f.dvx ?? 0) || Math.abs(shot.speed ?? 0), went = 0, ticks = 0;
+  if (!v && gap > 0) return null;
+  while (went < gap && ticks < lookahead) {
+    const fr = frames?.[n];
+    if (fr?.dvx) v = Math.abs(fr.dvx);
+    went += v; ticks++;
+    if (fr && ++waited > (fr.wait ?? 0)) { waited = 0; n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n; }
+  }
+  return went < gap ? null : ticks;
+}

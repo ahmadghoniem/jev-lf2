@@ -3,8 +3,8 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear } from '../state/prompt.mjs';
+import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions, landsIn } from '../state/options.mjs';
+import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear, exactTicks } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
@@ -82,6 +82,7 @@ export function offer(arena, profile, explain = null) {
     vulnerable: near?.vulnerable ?? false,
     enemyDoing: near?.doing ?? null,
     enemyAirTicks: near?.airTicks ?? null,
+    enemyLandTicks: near ? landsIn(near) : null,
     aligned: near?.aligned ?? true,
     targetDown: unhittable(near),
     hasTarget: !!near,
@@ -286,7 +287,7 @@ function situationNotes(options, arena, profile) {
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
     [swing,
       'An enemy swing is already coming at you, so blocking or rolling away beats trading.',
-      `An enemy swing is already coming at you and lands in about ${swing?.ticks} ticks.`],
+      `An enemy swing is already coming at you and lands in ${exactTicks() ? '' : 'about '}${swing?.ticks} ticks.`],
     [arena.me.mp < MP_LOW,
       'Your MP is nearly spent, so spend what is left only on a shot that will land.',
       null],

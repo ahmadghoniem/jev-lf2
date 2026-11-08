@@ -13,7 +13,7 @@ import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
-import { enemyMoves, enemyMoveNow, ballNow, ballSpent } from './enemykit.mjs';
+import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 import { stateLines } from './prompt.mjs';
 
@@ -814,25 +814,9 @@ function landing(shot, t, me, theirs) {
   if (state === 14 || state === 12 || (t.y ?? 0) < -10) return null;
   const meets = theirs.some((b) => Math.abs((b.z ?? 0) - (shot.z ?? 0)) <= BOT.AIM_MAX_Z && (b.x - shot.x) * dir > 0 && (t.x - b.x) * dir > 0);
   if (meets) return null;
-  // From the front of the shot's hit box to the near side of the enemy's body.
-  const front = shot.x + dir * (hit.x + hit.w - (f.centerx ?? 0));
-  const tf = framesFor(t.id)?.[t.frame];
-  const bdy = tf?.bdy?.[0];
-  if (!bdy) return null;
-  const fe = t.facing === 'left' ? -1 : 1;
-  const edges = bdy ? [t.x + fe * (bdy.x - (tf.centerx ?? 0)), t.x + fe * (bdy.x + bdy.w - (tf.centerx ?? 0))] : [t.x, t.x];
-  const gap = dir * ((dir > 0 ? Math.min(...edges) : Math.max(...edges)) - front);
-  // The shot's own frames give its speed a tick; a homing shot's frames have none, so its measured speed stands.
-  const frames = framesFor(shot.id);
-  let n = shot.frame, waited = 0, v = Math.abs(f.dvx ?? 0) || Math.abs(shot.speed ?? 0), went = 0, ticks = 0;
-  if (!v && gap > 0) return null;
-  while (went < gap && ticks < LAND_LOOKAHEAD) {
-    const fr = frames?.[n];
-    if (fr?.dvx) v = Math.abs(fr.dvx);
-    went += v; ticks++;
-    if (fr && ++waited > (fr.wait ?? 0)) { waited = 0; n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n; }
-  }
-  if (went < gap) return null;
+  if (!framesFor(t.id)?.[t.frame]?.bdy?.[0]) return null;
+  const ticks = ticksToMeet(shot, t, dir, LAND_LOOKAHEAD);
+  if (ticks == null) return null;
   const meter = Math.max(0, fallMeter(t) - ticks) + fall;
   const does = state === 13 || meter > 60 ? 'knocks down' : meter > 40 ? 'dizzies' : 'staggers';
   const blocks = [0, 1, 7].includes(state) && (t.facing === 'left') === (dir > 0);
@@ -849,7 +833,7 @@ function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
   if (!best) return null;
   const what = best.shot.energy ? (ballNow(best.shot) ?? plainName(best.shot.name)) : plainName(best.shot.name);
   const name = `your ${String(what).replace(/^(an?|the) /, '')}`;
-  return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} ticks, ${best.does}`;
+  return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} tick${best.ticks === 1 ? '' : 's'}, ${best.does}`;
 }
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
