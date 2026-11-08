@@ -47,3 +47,6 @@ export const drinkTaught = () => version === 'v7';
 
 /** A ball coming at us is not called unstoppable (v7; the teacher's asks also say what the automatic block does). */
 export const blockNotes = () => version === 'v7';
+
+/** The jump back and the roll give facts only: when each leaves the enemy's reach, in ticks after the keys (v7). */
+export const evadeFacts = () => version === 'v7';
