@@ -14,7 +14,7 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { inlinesFacts, fallPlain, exactTicks } from './prompt.mjs';
+import { inlinesFacts, fallPlain, exactTicks, turnAtOnce } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -1340,7 +1340,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   // plays it at once. Only on the neck-hold frames, and not while already
   // turned into another fighter, when D J A only turns him back. The plan
   // punches first, up to `HOLD_PUNCHES_BEFORE_TURN`, so it can be picked at
-  // the start of the hold without giving up the punches. Offered short of its
+  // the start of the hold without giving up the punches; from v7 it goes at once, whichever punch it is picked at. Offered short of its
   // MP as well, like every special since v2, with the MP line saying so; it
   // was held back below 150 MP until the user asked for no special treatment
   // (2026-11-05). v1 still leaves an unaffordable special off.
@@ -1350,13 +1350,16 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const more = Math.max(0, HOLD_PUNCHES_BEFORE_TURN - punches);
     const first = more && grip.aaction ? `Punch the enemy you hold ${more === 1 ? 'once more' : `${more} ${punches ? 'more ' : ''}times`}${punch ? ` (${punch} a punch)` : ''}, then throw it`
       : 'Throw the enemy you hold';
-    const text = `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`
+    const text = (turnAtOnce() ? `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`
+      : `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`)
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
+    // v7 says first that the turn repeats at no MP (the user, 2026-11-08: "agreed").
+    const again = `After this, turning into ${held.name} again costs no MP.`;
     // The generic short line says you stand and wait for the MP; in a hold the
     // frame never starts and the punches go on until the hold ends.
     const cost = mp >= into.mp ? mpLine({ mp: into.mp }, { mp })
       : `MP cost ${into.mp}. MP you have ${mp}. You are ${into.mp - mp} short, and a special does not start without its MP: picked now, you punch until the hold ends and nothing else happens.`;
-    options.turn_into_held = inlinesFacts() ? `${cost} ${text}` : `${text} ${mpCost({ mp: into.mp })}`;
+    options.turn_into_held = turnAtOnce() ? `${again} ${cost} ${text}` : inlinesFacts() ? `${cost} ${text}` : `${text} ${mpCost({ mp: into.mp })}`;
   }
   return options;
 }
