@@ -14,7 +14,6 @@
 import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { exactTicks, turnAtOnce, twoWalks, drinkTaught, evadeFacts, numbersInState } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
@@ -230,18 +229,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const at = arrival(move);
     if (at == null) return '';
     return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
-      + (exactTicks() ? `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`
-        : `${verb} in and hitting takes ${at} ticks, your answer included.`);
+      + `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`;
   };
   // In the dance of pain it says what the hit becomes (the super punch), and
   // whether it knocks the enemy down, as the melee moves do (`painText`).
   if (runWindow && inTime(walkIn) && pain) {
-    options.rush_attack = `Walk in and hit it. ${painText(walkIn, exactTicks() ? arrival(walkIn) : lateBy(walkIn), pain, profile, answerTicks)}`;
+    options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
   } else if (runWindow && inTime(walkIn)) {
-    options.rush_attack = [enemyDoing === 'drinking' && drinkTaught()
+    options.rush_attack = [enemyDoing === 'drinking'
       ? 'The enemy is drinking: it cannot move, block or hit back until it finishes, and it gains for as long as it is left. Run in and hit it; the first hit also stops the drink.'
-      : enemyDoing === 'drinking'
-      ? 'The enemy is drinking to heal: it cannot move, block or hit back until it finishes, and every moment it keeps drinking comes back to it as health. Run in and hit it; the first hit also stops the drink.'
       : enemyDoing === 'staggered'
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
       : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
@@ -370,7 +366,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window && shotInTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       outswung(move)
-        ? `The enemy is free and inside its own punching reach: ${exactTicks() ? `its quickest hit lands ${enemySwingTicks} ticks after it starts one, this shot ${move.hitTicks ?? move.startupTicks} ticks after your keys` : `its quickest hit lands in about ${enemySwingTicks} ticks, this shot in ${move.hitTicks ?? move.startupTicks}`}, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
+        ? `The enemy is free and inside its own punching reach: its quickest hit lands ${enemySwingTicks} ticks after it starts one, this shot ${move.hitTicks ?? move.startupTicks} ticks after your keys, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
         : '',
     ].filter(Boolean).join(' ');
   }
@@ -399,7 +395,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
-      hasTarget && !targetDown ? painText(move, exactTicks() ? arrival(move) : lateBy(move), pain, profile, answerTicks) : '',
+      hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
 
       shotHere ? '' : cost(move),
       // An archer's attack button fires an arrow that costs MP even point
@@ -423,10 +419,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       teleport_to_enemy: hasTarget && !targetDown,
       lift: hasTarget && !targetDown,
       grab: hasTarget && !targetDown,
-      // px.js refuses Louis's armour coming off at 150 HP or more, and
-      // Rudolf's standing D J A does nothing before a transforming catch.
-      transform: move.becomes === 'last_caught' ? !!lastForm
-        : !move.hpBelow || (hp != null && hp < move.hpBelow),
+      // Rudolf's standing D J A does nothing before a transforming catch. Louis's armour is offered at any HP: px.js
+      // refuses it at 150 HP or more, which F0 was taught from the HP pairs (taught-ledger.md, "Louis's armour from
+      // HP"), so the menu no longer hides it and its text no longer says the limit (2026-11-11).
+      transform: move.becomes === 'last_caught' ? !!lastForm : true,
       // A weapon conjured into hands already holding one is wasted MP
       // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
       weapon: !held,
@@ -489,11 +485,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  if (hasTarget && roomBehind >= RUN_OUT_ROOM && !downJump) {
+  // The run out stays on the menu beside the jump back from an enemy that is down close by: the swap was taught
+  // (Drex Max picks the jump back in 207 of 212) and the filter removed (taught-ledger.md, "Enemy down"; 2026-11-11).
+  if (hasTarget && roomBehind >= RUN_OUT_ROOM) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   } else if (hasTarget) {
-    skip('run_out', ...(roomBehind < RUN_OUT_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`]
-      : ['downJump', 'the enemy is down close by: the jump back is offered instead']));
+    skip('run_out', 'room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`);
   }
 
   // Inside the gap where it stops (stand-off or past the enemy's reach), it
@@ -520,7 +517,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // the menu has two, each saying where it ends: there, or in to your own punch's reach. Walks to that stop lost 22.3
   // HP in the next 30 ticks against 7.1-10.0 at the other stops (2026-11-05, closing-distance-redesign.md). A walk
   // whose stop you are already at or inside is left off.
-  if (twoWalks() && hasTarget && targetOnScreen && reachStop != null && plainReach != null && xGap != null && xGap > plainReach) {
+  if (hasTarget && targetOnScreen && reachStop != null && plainReach != null && xGap != null && xGap > plainReach) {
     const ours = Math.round(plainReach), stop = Math.round(reachStop), walk = behind ? 'Turn around and walk' : 'Walk';
     if (xGap > reachStop) {
       options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `
@@ -577,22 +574,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (hasTarget && roomBehind >= ROLL_ROOM
       && !(targetDown && !threatened && !weaponInbound)) {
     // ROLL_START_TICKS (9) in actions.mjs, which imports this file.
-    options.roll_away = evadeFacts() ? [
+    options.roll_away = [
       'Roll away from the enemy: a run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
       `The tumble starts 9 ticks after your keys, which go in ${keysWait} from now; until then you can be hit${swingNote}.`,
       'You cannot attack or block until it finishes.',
-    ].join(' ') : [
-      'Roll away from the enemy: a short run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
-      // ROLL_START_TICKS in actions.mjs, which imports this file.
-      'It takes 9 ticks to start, so it is for an enemy that is close or pressing you, not for a weapon about to land.',
-      // Inside 90, 20% of 387 rolls since 09-24 were hit before the tumble
-      // began (9% at 91-160), about 8 hp a try. Still the cheaper way out:
-      // over the next 1.5 s a roll lost 16.5 hp there, a block 27, a wait 24.
-      // Said without the second sentence, replayed on 146 old decisions,
-      // rolls fell from 31% to 9% and blocks doubled; with it, 26%.
-      nearest <= 90 ? 'The enemy is inside punching range. About one roll in five is caught before the tumble starts, since its punch is quicker than the run-up, but rolling here still costs less than blocking or waiting.' : '',
-      'You cannot attack or block until it finishes.',
-    ].filter(Boolean).join(' ');
+    ].join(' ');
   } else if (hasTarget) {
     skip('roll_away', ...(roomBehind < ROLL_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`]
       : ['targetDown', 'the enemy is down or in the air with nothing coming: a window to hit it']));
@@ -611,11 +597,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
-    options.jump_back = evadeFacts() ? jumpBackFacts() : [
-      `Jump back out of the enemy's reach: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
-      'A punch or kick that starts after you leave the ground, about 6 ticks from now, misses.',
-      'It starts sooner than a roll and is the quickest way out of punching range.',
-    ].join(' ');
+    options.jump_back = jumpBackFacts();
   } else if (hasTarget) {
     skip('jump_back', ...(targetDown ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
       : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
@@ -637,19 +619,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     for (const out of ['roll_away', ...(downJump ? [] : ['jump_back'])]) {
       if (out in options) skip(out, 'fightBack', `an attack is listed and the enemy is ${away} away, outside its own reach ${enemyReach}`);
       delete options[out];
-    }
-  }
-
-  // An enemy drinking is the one window that pays twice: it cannot answer, and
-  // every tick left alone is health back (Rudolf drank from 386 to 500 in one
-  // run while Henry waited and shot from 350). With nothing coming at us, the
-  // passive answers are closed so the choice is only how to hit it.
-  // Gone from v7: the user, 2026-11-08: "i don't want the filter", "i want the model to act aggresively towards an
-  // eenmy that's drinking".
-  if (!drinkTaught() && enemyDoing === 'drinking' && !threatened && !weaponInbound) {
-    for (const passive of ['wait', 'defend', 'roll_away', 'jump_back']) {
-      if (passive in options) skip(passive, 'drinking', 'the enemy is drinking and nothing is coming');
-      delete options[passive];
     }
   }
 
@@ -700,14 +669,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 export function mpLine(move, { mp, hp = null, enemyHp = null }) {
   const parts = [];
   if (move.mp) {
-    // v7: the cost only; the student reads its MP from the state (the MP pairs of run F).
-    parts.push(numbersInState() ? `MP cost ${move.mp}.` : `MP cost ${move.mp}. MP you have ${mp}.`);
+    // The cost only; the student reads its MP from the state (the MP pairs of run F).
+    parts.push(`MP cost ${move.mp}.`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
   }
   // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
   // of the ten that costs HP, only while it has more HP than its target (the
   // user wants the model told, 2026-11-04).
-  if (move.hpCost) parts.push(numbersInState() ? `HP cost ${move.hpCost}.` : `HP cost ${move.hpCost}. HP you have ${hp}${enemyHp != null ? `; the enemy has ${enemyHp}` : ''}.`);
+  if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
 }
 
@@ -738,9 +707,9 @@ export function inlineDanger(options, { profile, arena }) {
   const add = (name, text) => { if (name in options && text) options[name] = `${options[name]} ${text}`; };
   const fieldAt = field && `A force field stands on your line between you and the enemy, ${Math.round(field.gap)} away:`;
   const ballWord = ball && ({ 3: 'ball-breaker', 2: 'piercing ball', 1: 'normal ball' })[flyingRank(ball)];
-  // v7: walked through the ball's own frames to the near side of our body; before, its distance over its measured pace.
+  // Walked through the ball's own frames to the near side of our body; its distance over its measured pace otherwise.
   const paced = ball && ball.pace > 0 ? Math.max(1, Math.round(ball.range / ball.pace)) : null;
-  const eta = ball && exactTicks() ? (ticksToMeet(ball, arena.me, Math.sign(arena.me.x - ball.x) || 1) ?? paced) : paced;
+  const eta = ball ? (ticksToMeet(ball, arena.me, Math.sign(arena.me.x - ball.x) || 1) ?? paced) : paced;
   const wait = arena.answerTicks ?? 0;
   for (const m of profile.moves) {
     const name = nameOf(m);
@@ -753,9 +722,8 @@ export function inlineDanger(options, { profile, arena }) {
         ? Math.ceil(((m.mp - arena.me.mp) * 30) / mpRegenPerSecond(arena.me.hp ?? 500)) : 0;
       const out = (arena.answerTicks ?? 0) + short + (m.startupTicks ?? 0);
       add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
-        + (eta != null && eta <= out ? (exactTicks()
+        + (eta != null && eta <= out
           ? ` reaches you in ${eta} ticks; ${keysIn(wait)} and this comes out ${out - wait} ticks after them, so it hits you before this is out.`
-          : ` reaches you in about ${eta} ticks, and this comes out in about ${out} from now, so it hits you before this is out.`)
           : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
           : rank === theirs ? ' and this one wipe each other out.'
           : ' goes through this one and keeps coming at you.'));
@@ -932,7 +900,7 @@ function painText(move, arrive, pain, profile, wait = 0) {
     && profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
   const hit = superPunch || move;
   const lands = arrive > pain.left ? 'It recovers before this lands.'
-    : `${exactTicks() ? `${keysIn(wait, true)} and this lands ${Math.round(arrive) - wait} ticks after them` : `This lands in ${Math.round(arrive)} ticks`}, before it recovers, `
+    : `${keysIn(wait, true)} and this lands ${Math.round(arrive) - wait} ticks after them, before it recovers, `
       + `${hit.fall > pain.gone + arrive ? 'and knocks it down' : 'but does not knock it down'}.`;
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
@@ -1073,11 +1041,8 @@ function formText(form, now, { lead = 'Without it', turned = false } = {}) {
  */
 function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
   if (!move.leaps || (move.startupTicks ?? 0) < LONG_LEAP_TICKS || enemyDoing !== 'in_the_air' || airTicks == null) return '';
-  if (exactTicks()) {
-    return `The enemy is ${airTicks} ticks into a jump and lands in ${landTicks ?? Math.max(0, JUMP_AIR_TICKS - airTicks)}; `
-      + `${keysIn(wait)} and this leap hits ${move.hitTicks ?? move.startupTicks} ticks after them.`;
-  }
-  return `The enemy is ${airTicks} ticks into a jump and lands in about ${Math.max(0, JUMP_AIR_TICKS - airTicks)}; this leap hits about ${move.hitTicks ?? move.startupTicks} ticks after the keys.`;
+  return `The enemy is ${airTicks} ticks into a jump and lands in ${landTicks ?? Math.max(0, JUMP_AIR_TICKS - airTicks)}; `
+    + `${keysIn(wait)} and this leap hits ${move.hitTicks ?? move.startupTicks} ticks after them.`;
 }
 
 /** How far from the enemy a teleport lands, along its line (px.js Y3W6: x 120 behind the way the fighter faces, z + 1). */
@@ -1102,7 +1067,7 @@ const UTILITY_TEXT = {
   // moves", it was offered 28 times and weighted 0.05 (2026-10-30T22-17-41),
   // so the form it turns into is described from that form's own data.
   transform: (move, { profile, lastForm } = {}) => (move.becomes === 'armour_off'
-    ? `Throw off your armour and fight on without it for the rest of the fight.${move.hpBelow ? ` It only works below ${move.hpBelow} HP.` : ''}`
+    ? 'Throw off your armour and fight on without it for the rest of the fight.'
       + formText(profileById(ARMOUR_OFF_INTO), profile)
     : move.becomes === 'last_caught' && lastForm
     ? `Turn into ${lastForm.name} again, the fighter you last turned into, and fight with its moves until you turn back.`
@@ -1271,16 +1236,12 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   // (2026-11-05).
   const into = holdTransform(frames);
   if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame))) {
-    const more = Math.max(0, HOLD_PUNCHES_BEFORE_TURN - punches);
-    const first = more && grip.aaction ? `Punch the enemy you hold ${more === 1 ? 'once more' : `${more} ${punches ? 'more ' : ''}times`}${punch ? ` (${punch} a punch)` : ''}, then throw it`
-      : 'Throw the enemy you hold';
-    const text = (turnAtOnce() ? `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`
-      : `${first} and turn into ${held.name} at once: you fight with its moves until you turn back, and later you can turn into ${held.name} again at no MP.`)
+    const text = `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
-    // v7 says first that the turn repeats at no MP (the user, 2026-11-08: "agreed").
+    // It says first that the turn repeats at no MP (the user, 2026-11-08: "agreed").
     const again = `After this, turning into ${held.name} again costs no MP.`;
     const cost = mpLine({ mp: into.mp }, { mp });
-    options.turn_into_held = turnAtOnce() ? `${again} ${cost} ${text}` : `${cost} ${text}`;
+    options.turn_into_held = `${again} ${cost} ${text}`;
   }
   return options;
 }

@@ -29,7 +29,7 @@ import { arg, has, takeDriveLock } from '../src/cli.mjs';
 import { promptVersion, setPromptVersion } from '../src/state/prompt.mjs';
 import { execSync } from 'node:child_process';
 
-setPromptVersion(arg('prompt', 'v6'));
+setPromptVersion(arg('prompt', 'v7'));
 const name = arg('name');
 if (!name) throw new Error('--name <fighter> is required');
 const kind = arg('policy', 'drex');

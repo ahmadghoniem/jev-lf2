@@ -22,34 +22,12 @@
  * `about_to_land` for our own shot in flight (`semanticState` in arena.mjs). Run E plays v6, the default until run F
  * is trained; `--prompt v7` (play.mjs) plays run F's asks.
  */
-const VERSIONS = ['v6', 'v7'];
-let version = 'v6';
+// v7 is the only version since 2026-11-11: F0 was trained from the original model on v7 asks alone, so v6's wording
+// (run E's) left the branch, with the switches that chose between the two. Main's prompt.mjs keeps every version.
+const VERSIONS = ['v7'];
+let version = 'v7';
 export function setPromptVersion(v) {
   if (!VERSIONS.includes(v)) throw new Error(`unknown --prompt ${v}; ${VERSIONS.join(' or ')}`);
   version = v;
 }
 export const promptVersion = () => version;
-
-/** The enemy's open ticks and bottle, and our own shot about to land, in the state (v7). */
-export const stateLines = () => version === 'v7';
-
-/** Tick counts from the game data with no "about", and the answer's own wait as a number of its own (v7). */
-export const exactTicks = () => version === 'v7';
-
-/** Rudolf's turn in a hold goes in at once, at whichever punch it is picked, instead of after the 4th (v7). */
-export const turnAtOnce = () => version === 'v7';
-
-/** Two walks where the walk stopped by itself just outside the enemy's reach: stop there, or close in to punch (v7). */
-export const twoWalks = () => version === 'v7';
-
-/** No filter for a drinking enemy, and no "to heal", since beer gives only MP (v7; taught by quiz and asks). */
-export const drinkTaught = () => version === 'v7';
-
-/** A ball coming at us is not called unstoppable (v7; the teacher's asks also say what the automatic block does). */
-export const blockNotes = () => version === 'v7';
-
-/** The jump back and the roll give facts only: when each leaves the enemy's reach, in ticks after the keys (v7). */
-export const evadeFacts = () => version === 'v7';
-
-/** A special's price line gives the cost only: the MP and HP it is weighed against are read from the state (v7). */
-export const numbersInState = () => version === 'v7';
