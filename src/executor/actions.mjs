@@ -16,7 +16,7 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip, HOLD_PUNCHES_BEFORE_TURN } from '../state/options.mjs';
 import { turnAtOnce } from '../state/prompt.mjs';
@@ -278,7 +278,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // after a ball had spent 100, and Freeze's 150-MP ice column came out
         // as a jump at 137 and 144 MP (2026-10-04T19-30-31, ticks 518, 1125;
         // note at 1206: "he jumps for no reason twice").
-        if (step === 0 && a.me.mp < mp) return { hold: [] };
+        // Short of MP with the enemy inside the plain punch's reach, it punches
+        // while the bar fills (the user, 2026-11-11: "if he is in reach to damage
+        // the enemy to begin with!"); out of reach it waits as before. 43 picks of
+        // a special F0 could not pay for stood still (taught-ledger.md).
+        if (step === 0 && a.me.mp < mp) {
+          const punch = profile?.basicAttack?.kind === 'melee' && t.infront && !unhittable(t)
+            && t.zGap <= BOT.AIM_MAX_Z && t.gap <= attackReach(profile, t) + REACH_SLACK && !itemUnderHand(a, dirTo(a.me, t));
+          return punch ? { hold: [], tap: [keys.attack] } : { hold: [] };
+        }
         // The last press of a special waits while a star would land inside the
         // move's wind-up: Defend's block pose covers the earlier presses, but
         // after Attack the fighter is open, and in one run every blastpush
@@ -931,7 +939,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
                                         && target?.doing === 'in_the_air',
                                       startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: melee || !!move.range,
-                                      reach: melee ? (move.reach ?? 0) : (move.range ?? 0) - REACH_SLACK }));
+                                      // The walk in stops where the option text says "inside its reach".
+                                      reach: melee ? reachGap(move) - REACH_SLACK : (move.range ?? 0) - REACH_SLACK }));
   }
 
   // punish a helpless enemy: close the distance, then hit once in range

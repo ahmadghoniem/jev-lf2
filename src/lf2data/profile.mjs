@@ -12,7 +12,11 @@
  * covers all 30-odd characters without a table of special cases.
  */
 
+import { readFileSync } from 'node:fs';
 import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF, OBJECT_HP } from './frames.mjs';
+
+/** Measured hit gaps per fighter and move (`reachGap` in frames.mjs; measured with scripts/hit-gaps.sh; only moves the rig repeats go in). */
+const HIT_GAPS = JSON.parse(readFileSync(new URL('./hit-gaps.json', import.meta.url), 'utf8'));
 
 /** Distance buckets, in game units. Tuned to LF2's own numbers: a character is
  *  about 60 wide, a walk step ~5/tick, a dash covers ~150 before it lands. */
@@ -201,7 +205,9 @@ function playStrike(chain, blocked) {
   const each = [];
   for (const f of chain) {
     if (f.dvx > 500) vx = f.dvx - 550;
-    else if (f.dvx > vx) vx = f.dvx;
+    else if (f.dvx > vx && f.dvx > 0) vx = f.dvx;
+    // px.js takes a negative dvx too when it is below the speed: Woody's super punch steps back 4 before its hit.
+    else if (f.dvx < 0 && f.dvx < vx) vx = f.dvx;
     if (f.dvy) { vy = f.dvy; if (f.dvy < 0) leaps = true; }
     const it = damagingItr(f).reduce((a, b) => (!a || b.injury > a.injury ? b : a), null);
     for (let w = 0; w <= f.wait; w++, tick++) {
@@ -548,6 +554,7 @@ export function buildProfile(name, frames, objects, id = null) {
   const named = new Map();
   for (const mv of moves) named.set(mv.name, (named.get(mv.name) ?? 0) + 1);
   for (const mv of moves) if (mv.category === 'special' && named.get(mv.name) > 1) mv.name = `${mv.name ?? 'move'}_${mv.input}`;
+  for (const mv of moves) if (mv.kind === 'melee' && HIT_GAPS[name]?.[mv.name] != null) mv.hitGap = HIT_GAPS[name][mv.name];
   const ranged = moves.filter((m) => m.kind === 'ranged');
   const melee = moves.filter((m) => m.kind === 'melee');
   const bare = melee.filter((m) => !m.needsWeapon);

@@ -226,6 +226,18 @@ const SHORT_REASON = {
 /** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */
 const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();
 
+/** The key codes px.js counts as held right now (XELe.Z0), or null when it cannot be read. */
+async function gameHeldKeys(cdp) {
+  try {
+    const { vars } = await cdp.scopeVars();
+    const id = vars.find((p) => p.name === 'XELe')?.value?.objectId;
+    if (!id) return null;
+    const r = await cdp.send('Runtime.callFunctionOn', { objectId: id, returnByValue: true,
+      functionDeclaration: 'function () { return Object.keys(this.Z0 || {}).filter((k) => this.Z0[k]); }' });
+    return r.result?.result?.value ?? null;
+  } catch { return null; }
+}
+
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = DECIDE_EVERY_MS, seconds = 120, onTick, keys,
                                staleMs = STALE_MS, inFlightMax = MAX_IN_FLIGHT, verifyInput = true } = {}) {
@@ -382,7 +394,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // let go of. 1 to 3 ticks is a walk ending; since 11-06, 5 or more came 10
     // times, 7 of them 20 ticks or longer. Send the key-ups again.
     if (framesFor(arena.me.id)?.[arena.me.frame]?.state === 1 && !kb.holdsDirection()) {
-      if (++loneWalk === 5) { await kb.unstick(); counts.unstuck++; }
+      // Which keys the game itself counts as held (px.js XELe.Z0, set on
+      // keydown, cleared on keyup) is logged first, to tell a lost key-up from
+      // the game moving the fighter on its own (counts.stuckKeys).
+      if (++loneWalk === 5) {
+        (counts.stuckKeys ??= []).push({ tick, held: await gameHeldKeys(cdp) });
+        await kb.unstick(); counts.unstuck++;
+      }
     } else loneWalk = 0;
     // A transform changes the fighter's data file (Louis to LouisEX), and with
     // it the moves; the move list follows the fighter on screen.
