@@ -78,6 +78,9 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 - Same rules for every fighter: key a rule on data from the move lists and frame tables, never on
   a character's name.
+- Leave decisions to the model: put the fact in the ask rather than code that picks a move,
+  presses keys or hides options. Code decides only when the current frame can't start a move or
+  an answer can't arrive in time; propose any new case first.
 - Propose first; build only after the user agrees. When asked to observe, don't fix.
 - Judge a change on several games per arm (at least two, via `series.mjs`), alternating arms, never
   on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
