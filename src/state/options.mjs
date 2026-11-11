@@ -1224,10 +1224,10 @@ function teleportUse(move, { profile, nearest, mp, enemyDoing }) {
   const where = drinking
     ? ` The enemy is drinking and cannot hit back until it stops (drinks last about 30 to 80 ticks)${why ? `, and ${why}` : ''}.`
     : `${why ? ` ${why[0].toUpperCase()}${why.slice(1)}, so it cannot hit the enemy from here.` : ''} This takes you across the ${away} between you in ${gone} ticks${walk ? `; walking there takes about ${Math.round(away / walk)}` : ''}.`;
-  // What reaches from where it lands: the melee specials whose measured reach is past TELEPORT_GAP.
-  const after = profile.moves.filter((m) => m.category === 'special' && m.kind === 'melee' && reachGap(m) >= TELEPORT_GAP)
-    .sort((a, b) => (a.mp ?? 0) - (b.mp ?? 0))[0];
-  const plan = ` You land ${TELEPORT_GAP} from it: ${after ? `inside the ${reachGap(after)} reach of special_${after.name}${after.mp ? ` (${after.mp} MP; the two cost ${(after.mp ?? 0) + (move.mp ?? 0)} together)` : ''}, or ` : ''}a few steps from punching it.`;
+  // What reaches from where it lands, in words: no option key and no MP sum, which no other option text carries
+  // (the user, 2026-11-11). A melee special whose measured reach is past TELEPORT_GAP (Woody's rushing kick, 214).
+  const rush = profile.moves.some((m) => m.category === 'special' && m.kind === 'melee' && reachGap(m) >= TELEPORT_GAP);
+  const plan = ` You land ${TELEPORT_GAP} from it: ${rush ? 'close enough to rush in and hit it, or ' : ''}a few steps from punching it.`;
   return `${where.trim()}${plan}`;
 }
 
