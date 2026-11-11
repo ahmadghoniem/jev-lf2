@@ -72,7 +72,7 @@ const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_d
  * locked (arena.mjs HELPLESS) apart from a weapon throw, which the runs
  * score as a trade (above, at `runWindow`).
  */
-const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'burning', 'casting']);
+const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'casting']);
 /**
  * Where jump_back is offered: the window scratch/melee-hits-taken.mjs counts
  * close swings in, where 68% of the HP Henry lost over 62 games went.

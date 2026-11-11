@@ -511,7 +511,10 @@ function otherState(frames, n, from) {
  * damage arriving from the weapon while the fighter reads as recovering. Walking
  * in on that is a trade, not a punish, which is the distinction this set draws.
  */
-const HELPLESS = new Set([...Object.values(LOCKED_STATES), 'throwing', 'casting']);
+// Not burning: a fighter on fire is in the air falling and lands lying down. Of 105 punches, run attacks and rushes
+// started at a burning enemy in 112 games since 2026-11-05, 8 landed (8%), against 36 of 44 at a staggered or dizzy
+// one (the user's note, 2026-11-10T23-47-58 tick 573: "his opponent fell yet he rushed to attack").
+const HELPLESS = new Set([...Object.values(LOCKED_STATES).filter((s) => s !== 'burning'), 'throwing', 'casting']);
 
 /** Doing values that mean the next moment is a free hit, or close to it. */
 const VULNERABLE = new Set([...HELPLESS, 'recovering']);
