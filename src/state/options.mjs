@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
@@ -375,7 +375,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
 
   for (const move of shortlist) {
-    const inReach = aligned && nearest <= move.reach + REACH_SLACK;
+    const inReach = aligned && nearest <= reachGap(move);
     // Inside the plain attack's reach a run or dash attack is keyed as the
     // plain Attack from where the fighter stands (actions.mjs), so it is
     // told that way; an archer's plain Attack is the shot and costs its MP.
@@ -690,6 +690,14 @@ export function mpLine(move, { mp, hp = null, enemyHp = null }) {
 /** How a ball ranks when two meet (`clashOf` in profile.mjs): the higher wipes out the lower, equals cancel; 0 is no ball. */
 const clashRank = (move) => (move.clash === 'all' ? 3 : move.clash === 'shots' ? 2 : !move.form && firesBall(move) ? 1 : 0);
 const flyingRank = (item) => ({ 3005: 3, 3006: 2, 3000: 1 })[framesFor(item?.id)?.[item.frame]?.state] ?? 0;
+/**
+ * The balls Freeze's ice ball (209) takes over instead of cancelling (px.js: a
+ * 209 meeting one of these sets its owner and data to its own and sends it back
+ * from frame 40, rebounding): John's (200), Deep's (203), Dennis's (205) and
+ * his chase ball (215), Woody's (206), Davis's (207), Jack's (216). Firen's
+ * ball (210) is not among them and cancels as any two balls do.
+ */
+const ICE_TAKES = new Set([200, 203, 205, 206, 207, 215, 216]);
 
 /**
  * The facts about what is already on the stage, written into the options they
@@ -731,6 +739,7 @@ export function inlineDanger(options, { profile, arena }) {
       add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
         + (eta != null && eta <= out
           ? ` reaches you in ${eta} ticks; ${keysIn(wait)} and this comes out ${out - wait} ticks after them, so it hits you before this is out.`
+          : m.spawns?.includes(209) && ICE_TAKES.has(ball.id) ? ' is turned to ice by this one and flies back at the enemy as your ball.'
           : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
           : rank === theirs ? ' and this one wipe each other out.'
           : ' goes through this one and keeps coming at you.'));
@@ -768,7 +777,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   // F0 threw Davis's leap at walking enemies (8 picks in one game, 1 landed; the teacher picks it in 1.9% of asks with
   // the enemy on the ground and 25% with it in the air). The user, 2026-11-11: "an obvious bug that needs fixing".
   const leap = move.leaps && move.category === 'special'
-    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump.`
+    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy that is in the air, as in a jump.`
     : '';
   return [
     leap,
@@ -891,7 +900,7 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const speed = runs ? header?.running_speed : header?.walking_speed;
   const speedZ = runs ? header?.running_speedz : header?.walking_speedz;
   if (!speed || !Number.isFinite(nearest)) return null;
-  const gap = Math.max(0, nearest - (move.reach ?? 0) - REACH_SLACK);
+  const gap = Math.max(0, nearest - reachGap(move));
   const closing = speed - Math.max(0, -xComing);
   if (gap > 0 && closing <= 0) return Infinity;
   const gapZ = speedZ ? Math.max(0, depth - BOT.AIM_MAX_Z) : 0;

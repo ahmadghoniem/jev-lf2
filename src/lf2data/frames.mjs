@@ -28,6 +28,15 @@ const HURTS = new Set([0, 6]);
 export const REACH_SLACK = 25;
 
 /**
+ * The furthest x gap a melee move lands from, as the keys go in: measured in
+ * the game where it was (`hitGap`, scripts/hit-gap.mjs against Henry held
+ * standing, the narrowest body of the ten), else the reach plus the slack.
+ * The slack alone said "already inside its reach" for Woody's super punch to
+ * 92, and it lands to 75 (2026-11-11).
+ */
+export const reachGap = (move) => move?.hitGap ?? (move?.reach ?? 0) + REACH_SLACK;
+
+/**
  * Ticks from a dash's Jump to its Attack press that the dash band is measured
  * at. The charge stance presses when the hit would land, which from inside the
  * band is on or before this tick.
