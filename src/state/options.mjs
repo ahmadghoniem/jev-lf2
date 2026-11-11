@@ -235,7 +235,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   };
   // In the dance of pain it says what the hit becomes (the super punch), and
   // whether it knocks the enemy down, as the melee moves do (`painText`).
-  if (hasTarget && filterOn('targetDown') && targetDown) {
+  if (hasTarget && targetDown) {
     skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
   } else if (runWindow && inTime(walkIn) && pain) {
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
@@ -246,8 +246,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
       : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
       timing(walkIn, 'Walking')].filter(Boolean).join(' ');
-  } else if (hasTarget && walkIn) {
-    options.rush_attack = ['Walk in and hit it.', timing(walkIn, 'Walking')].filter(Boolean).join(' ');
+  } else if (hasTarget) {
+    // Worded as the teacher's labels have it with the window filters off
+    // (1,216 training moments say "The enemy is walking, not reeling, ...").
+    options.rush_attack = runWindow
+      ? `Walk in and hit it. The walk in takes ${arrival(walkIn)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
+      : `Walk in and hit it. The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`;
   }
 
   // --- what it can do with its hands, and whether anything is in reach
@@ -394,6 +398,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
+      // Outside a window the run attack says so, as the rush does.
+      move.name === 'run_attack' && !plainHere && hasTarget && !targetDown && !(runWindow && inTime(move))
+        ? (runWindow ? `The run takes ${arrival(move)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
+          : `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`) : '',
       hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
 
       shotHere ? '' : cost(move),
