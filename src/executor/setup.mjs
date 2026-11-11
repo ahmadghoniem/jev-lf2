@@ -41,7 +41,9 @@ const READ = `function () {
 
 /** `join` values per box. */
 const JOIN = { open: 0, fighter: 1, team: 2, locked: 3, cpuFighter: 11, cpuTeam: 12, cpuLocked: 13 };
-const PANEL = { fight: 0 };
+const PANEL = { fight: 0, resetAll: 1 };
+/** `afterMatch` once the summary is up (match.mjs `SUMMARY_AT`). */
+const SUMMARY_AT = 144;
 export const DIFFICULTY = { easy: 2, normal: 1, difficult: 0, crazy: -1 };
 
 export async function menuState(cdp) {
@@ -93,7 +95,7 @@ const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
  * @param me    our fighter's name, e.g. 'Henry'
  * @param foes  computer opponents' names, e.g. ['Rudolf']
  */
-export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', log = () => {} }) {
+export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', reload = false, log = () => {} }) {
   // Our fighter needs a special in its move list: the ones without (Bandit,
   // Hunter, Template) are the plain stage-mode crowd, left out of our roster
   // at the user's request (2026-10-13).
@@ -119,19 +121,49 @@ export async function setupMatch(cdp, { keys, me, foes, difficulty = 'normal', l
     throw new Error(`menu setup stuck at: ${what} (state ${JSON.stringify(state)})`);
   }
 
-  log('reload');
-  await cdp.send('Page.reload', {});
-  await sleep(1500);
-  await until('page load', (s) => s.screen === 10, null, { tries: 60, gapMs: 500 });
+  // A new line-up after a match goes through the pre-fight panel's "Reset All", which opens character select again
+  // without reloading the page: no title screen, no mode menu, and the difficulty stays as set (the user,
+  // 2026-11-11: "go back to previous menu and click restart all instead of resetting the whole thing"). Anything
+  // unexpected on the way falls back to the reload.
+  const resetAll = async () => {
+    try {
+      const end = Date.now() + 12000;
+      while (Date.now() < end) {
+        await read();
+        if (!state) return false;
+        if (state.screen !== 0 && state.phase === 3) break;
+        if (state.screen === 0 && (state.paused || state.afterMatch >= SUMMARY_AT)) { await press('Escape'); await sleep(600); continue; }
+        // Decided but the summary not yet up: wait for it. A match still being fought goes to the reload.
+        if (state.screen === 0 && state.afterMatch > 0) { await sleep(250); continue; }
+        return false;
+      }
+      if (!(state.screen !== 0 && state.phase === 3)) return false;
+      await until('Reset All highlighted', (s) => s.panel === PANEL.resetAll, state.panel > PANEL.resetAll ? keys.up : keys.down, { tries: 8, gapMs: 200 });
+      await until('character select', (s) => s.screen === 1 && s.phase === 0 && s.boxes.every((b) => b.join === JOIN.open),
+        keys.attack, { tries: 6, gapMs: 600 });
+      return true;
+    } catch (e) {
+      log(`Reset All did not work (${e.message})`);
+      return false;
+    }
+  };
+  if (!reload && await resetAll()) {
+    log('Reset All -> character select');
+  } else {
+    log('reload');
+    await cdp.send('Page.reload', {});
+    await sleep(1500);
+    await until('page load', (s) => s.screen === 10, null, { tries: 60, gapMs: 500 });
 
-  log('title -> mode menu -> VS Mode');
-  await until('mode menu', (s) => s.ready, keys.attack, { gapMs: 800 });
-  await until('VS Mode highlighted', (s) => s.mode === 0, keys.up);
-  // Attack alone once left the menu on VS Mode for all 40 tries (2026-09-25,
-  // Dennis v Freeze to Henry v Rudolf); Enter is tried after five. Not sooner:
-  // Enter is a player's Attack on character select and joins a second fighter.
-  await until('character select', (s) => s.screen === 1 && s.phase === 0,
-    [...Array(5).fill(keys.attack), 'Enter'], { gapMs: 800 });
+    log('title -> mode menu -> VS Mode');
+    await until('mode menu', (s) => s.ready, keys.attack, { gapMs: 800 });
+    await until('VS Mode highlighted', (s) => s.mode === 0, keys.up);
+    // Attack alone once left the menu on VS Mode for all 40 tries (2026-09-25,
+    // Dennis v Freeze to Henry v Rudolf); Enter is tried after five. Not sooner:
+    // Enter is a player's Attack on character select and joins a second fighter.
+    await until('character select', (s) => s.screen === 1 && s.phase === 0,
+      [...Array(5).fill(keys.attack), 'Enter'], { gapMs: 800 });
+  }
 
   log(`join and pick ${me}`);
   const before = state.boxes.map((b) => b.join);

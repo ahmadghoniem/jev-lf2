@@ -96,7 +96,7 @@ if (has('setup')) {
     }
   }
   await setupMatch(cdp, {
-    keys: await readBindings(cdp), me, foes, difficulty,
+    keys: await readBindings(cdp), me, foes, difficulty, reload: has('reload'),
     log: (m) => console.log(`setup: ${m}`),
   });
   // The reload made a new page context, so the pool is opened only now.
