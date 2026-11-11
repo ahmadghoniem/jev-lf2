@@ -757,7 +757,14 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const ranged = move.kind === 'ranged';
   // What a melee move does and how far it reaches is learned (quiz 98% and 90%, run E), and left out; the ticks to its
   // first hit stay. So is a charge's (Firen's burning run), which run E read without it too.
+  // A leap keeps its sentence, as the teacher reads it: without it the option was only a price and a tick count, and
+  // F0 threw Davis's leap at walking enemies (8 picks in one game, 1 landed; the teacher picks it in 1.9% of asks with
+  // the enemy on the ground and 25% with it in the air). The user, 2026-11-11: "an obvious bug that needs fixing".
+  const leap = move.leaps && move.category === 'special'
+    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy on the ground or in a jump.`
+    : '';
   return [
+    leap,
     ranged && move.form !== 'charge' ? reachText(move, distance) : '',
     fireText(move),
     ranged && distance != null ? lineText(move, depth) : '',
