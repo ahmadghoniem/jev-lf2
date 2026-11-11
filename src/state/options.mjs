@@ -474,6 +474,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
+      move.effect === 'teleport_to_enemy' ? teleportUse(move, { profile, nearest, mp, enemyDoing }) : '',
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
       cost(move),
     ].filter(Boolean).join(' ');
@@ -743,7 +744,7 @@ export function mpLine(move, { mp, hp = null, enemyHp = null }) {
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
     else if (move.mp > mp) {
       const ticks = Math.ceil(((move.mp - mp) * 30) / mpRegenPerSecond(hp ?? 500));
-      parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, you stand still and nothing comes out until your MP reaches ${move.mp}, in ${exactTicks() ? '' : 'about '}${ticks} ticks.`);
+      parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, nothing comes out until your MP reaches ${move.mp}, in ${exactTicks() ? '' : 'about '}${ticks} ticks.`);
     }
   }
   // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
@@ -909,6 +910,17 @@ function reachText(move, distance) {
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
   if (move.homes) return 'Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.';
+  // Woody's two blasts drift apart, one up and one down, and miss an enemy on his line past about 360.
+  if (move.drifts && move.range) {
+    const d = move.drifts;
+    const what = d.shots === 2 && d.spread ? 'two shots that spread apart, one drifting up and one down'
+      : d.shots > 1 ? `${d.shots} shots that drift off your line` : 'a shot that drifts off your line';
+    const they = d.shots > 1 ? 'they hit' : 'it hits';
+    return [
+      `Attack from where you stand. It sends ${what}, ${d.perTick} a tick, so on your line ${they} only within about ${move.range}.`,
+      distance === null ? '' : distance <= move.range ? 'The enemy is inside that now.' : 'The enemy is beyond that now, so you walk in first.',
+    ].filter(Boolean).join(' ');
+  }
   if (!move.falloff) return 'Attack from where you stand. It flies until it hits and does the same damage at any distance.';
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
@@ -1072,7 +1084,7 @@ function volleyDamage(move) {
 /** Where a shot with distance bands does the most: " up close", or the band. */
 function peakAt(move) {
   const f = move.falloff;
-  if (!f?.length) return '';
+  if (!f?.length || move.drifts) return '';
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
   return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
@@ -1083,13 +1095,22 @@ function volleyText(move) {
   if (!v) return '';
   const hits = [...new Set(v.shots.map((s) => s.damage))].sort((a, b) => a - b);
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
+  // Davis's and Dennis's later shots drift off the line, one up and one down (frames 50 and 60 of their balls).
+  const drifting = v.shots.filter((s) => s.drift);
+  const near = Math.min(...drifting.map((s) => s.range ?? Infinity));
+  const within = Number.isFinite(near) ? `within about ${near}` : 'up close';
   if (v.loopShots) {
-    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`;
+    const loopDrift = v.shots.slice(-v.loopShots).filter((s) => s.drift).length;
+    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`
+      + (loopDrift && !move.drifts ? ` ${loopDrift === v.loopShots ? 'They' : `${loopDrift} of each round`} drift off your line, one up and one down, so on your line ${loopDrift === 1 ? 'it hits' : 'they hit'} only ${within}.` : '');
   }
   const first = v.shots.filter((s) => s.mp === move.mp).length;
   const span = v.shots.at(-1).tick - v.shots[0].tick;
   const total = v.shots.reduce((s, x) => s + x.damage, 0);
-  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).`;
+  const drift = drifting.length && !move.drifts
+    ? ` The ${drifting.length === v.shots.length - 1 ? 'shots after the first' : `${drifting.length} later shots`} drift off your line, one up and one down, so on your line they hit only ${within}.`
+    : '';
+  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).${drift}`;
 }
 
 /**
@@ -1177,6 +1198,39 @@ function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
 const TELEPORT_GAP = 120;
 
 /** What a special that deals no measured damage does, from `effectOf` in profile.mjs. */
+/**
+ * When the teleport is worth its MP, said only where it is: the user (2026-11-11), "he needs to pick the teleport
+ * when his ability won't reach him", the drinking enemy a good case, and a plan for after it. So: his ball special
+ * cannot hit from here (short of its MP, or the enemy past its reach on his line), and the enemy is over
+ * TELEPORT_FAR away, or drinking over DRINK_NEAR away. Tested with Drex Max on 96 asks (data/teleport-ab2): the
+ * teleport's share rose from 15-21% to 37-38% far away and from 4-16% to 14-32% at a drinker; within 150 of the
+ * drinker the teacher stayed on its punch and rush either way, so that case is left out.
+ */
+const TELEPORT_FAR = 340;
+const DRINK_NEAR = 150;
+function teleportUse(move, { profile, nearest, mp, enemyDoing }) {
+  if (!Number.isFinite(nearest)) return '';
+  const drinking = enemyDoing === 'drinking';
+  if (!(nearest > TELEPORT_FAR || (drinking && nearest > DRINK_NEAR))) return '';
+  const balls = profile.moves.filter((m) => m.category === 'special' && m.kind === 'ranged' && !m.form && !m.homes);
+  if (balls.some((m) => mp >= (m.mp ?? 0) && (m.range == null || nearest <= m.range))) return '';
+  const ball = balls[0];
+  const why = !ball ? '' : mp < (ball.mp ?? 0) ? `you have less than the ${ball.mp} MP your ball special needs`
+    : ball.drifts ? `your ball special's shots drift off your line before they get ${Math.round(nearest)} away`
+    : `the enemy is past your ball special's reach`;
+  const gone = move.goneTicks ?? move.startupTicks;
+  const walk = headerFor(profile.name)?.walking_speed;
+  const away = Math.round(nearest);
+  const where = drinking
+    ? ` The enemy is drinking and cannot hit back until it stops (drinks last about 30 to 80 ticks)${why ? `, and ${why}` : ''}.`
+    : `${why ? ` ${why[0].toUpperCase()}${why.slice(1)}, so it cannot hit the enemy from here.` : ''} This takes you across the ${away} between you in ${gone} ticks${walk ? `; walking there takes about ${Math.round(away / walk)}` : ''}.`;
+  // What reaches from where it lands: the melee specials whose measured reach is past TELEPORT_GAP.
+  const after = profile.moves.filter((m) => m.category === 'special' && m.kind === 'melee' && reachGap(m) >= TELEPORT_GAP)
+    .sort((a, b) => (a.mp ?? 0) - (b.mp ?? 0))[0];
+  const plan = ` You land ${TELEPORT_GAP} from it: ${after ? `inside the ${reachGap(after)} reach of special_${after.name}${after.mp ? ` (${after.mp} MP; the two cost ${(after.mp ?? 0) + (move.mp ?? 0)} together)` : ''}, or ` : ''}a few steps from punching it.`;
+  return `${where.trim()}${plan}`;
+}
+
 const UTILITY_TEXT = {
   heal_self: () => 'Heal yourself: you stand still while it plays and get health back.',
   heal_ally: () => 'Heal an ally: it sends healing to a fighter on your side.',
