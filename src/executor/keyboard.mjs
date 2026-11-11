@@ -175,6 +175,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
   let defused = 0;
   let heldBack = 0;
   let facing = null;
+  let edge = null; // 'top' or 'bottom' when the fighter stands by a depth edge
   let pressedAt = -Infinity; // when the last key went down
   // The game's own press history, read each tick, and every press sent since:
   // a key let go for one game frame (33 ms) is a new press to the game, but
@@ -190,10 +191,15 @@ export function keyboard(cdp, bindings = P4_KEYS) {
    * A depth key first, then the way the fighter faces: a tap the other way
    * turns it. Pressing left against a reader armed on Down turned Henry away
    * from Rudolf, and the arrow that followed flew the wrong way.
+   *
+   * Not toward a depth edge the fighter stands by: each depth tap steps it
+   * about 7, and the Down taps of the defuse added to Firen's walk into the
+   * bottom edge (2026-11-10T23-47-58).
    */
   async function defuse(gameVia = null) {
     const ahead = facing === 'left' ? ['left', 'right'] : ['right', 'left'];
-    const slot = ['up', 'down', ...ahead]
+    const depth = edge === 'top' ? ['down'] : edge === 'bottom' ? ['up'] : ['up', 'down'];
+    const slot = [...depth, ...ahead]
       .find((s) => s !== combo.via() && s !== gameVia && bindings[s] && !down.has(bindings[s]) && !runs(bindings[s]));
     if (!slot) return;
     defused++;
@@ -316,6 +322,9 @@ export function keyboard(cdp, bindings = P4_KEYS) {
 
     /** Which way the fighter faces, read each tick, so a defuse does not turn it. */
     set facing(dir) { facing = dir; },
+
+    /** The depth edge the fighter stands by ('top', 'bottom' or null), read each tick. */
+    set edge(side) { edge = side; },
 
     /** The game's press history (px.js `P3`), read each tick. */
     set gameKeys(codes) {
