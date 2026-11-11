@@ -223,6 +223,17 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     if (!allowed.has(code) || down.has(code)) return;
     if (!again && runs(code)) { heldBack++; return; }
     const slot = slotOf.get(code);
+    // A Jump or Attack read in the same game frame as a direction completes a
+    // reader armed before that direction: px.js (`ng` and its siblings) checks
+    // the last key before it resets on a newer press. Both readers here count
+    // the direction as a reset, so the Jump goes a frame later, where it is one.
+    // Measured in game (2026-11-11): Defend, a step, 1.2 s, then the jump back's
+    // direction and Jump together fired Firen's fire run in 4 of 4 and through
+    // this keyboard in 2 of 2; with the Jump 70 ms later, a jump every time.
+    if (!intended && (slot === 'jump' || slot === 'attack')) {
+      const wait = FRAME_MS - (Date.now() - pressedAt);
+      if (wait > 0) await sleep(wait);
+    }
     const read = game ? replayReader([...game.map((c) => SLOT_OF_CODE[c]), ...since]) : null;
     const gameFires = !!read && read.stage === 2 && (slot === 'attack' || (slot === 'jump' && read.via !== 'jump'));
     if (!intended && (combo.completes(slot) || gameFires)) {
