@@ -302,6 +302,7 @@ export function buildProfile(name, frames, objects, id = null) {
     const info = { ...s, ...(o ?? {}), ...(o?.at?.(s.action) ?? {}) };
     if (o?.chasesAt?.(s.action)) info.homes = true;
     info.clash = o?.clashAt?.(s.action) ?? null;
+    info.onFrozen = o?.frozenAt?.(s.action) ?? null;
     info.speed = Math.max(info.speed ?? 0, Math.abs(s.dvx)) || null;
     if (info.homes && MEASURED_FLIGHT[o?.name]) info.flightTicks = MEASURED_FLIGHT[o.name];
     if (!(info.damage > 0) && o?.hiddenAt) {
@@ -559,6 +560,8 @@ export function buildProfile(name, frames, objects, id = null) {
         form,
         ...(best?.area && form !== 'charge' ? { area: best.area } : {}),
         element,
+        // What it does to an enemy already frozen: 'plain' or 'misses' (`frozenHitOf`).
+        ...(best?.onFrozen && form !== 'charge' ? { onFrozen: best.onFrozen } : {}),
         ...(shield ? { shield } : {}),
       });
     }
@@ -878,6 +881,24 @@ function laidHit(frames, action, self) {
   return best;
 }
 
+/**
+ * What an ice spawn does to an enemy already frozen (state 13), from px.js: an effect-3 hit (Freeze's ice ball) lands
+ * but does not freeze it again, 'plain'; an effect-30 hit of kind 0 (his icicles, freeze_column) skips a target in the
+ * frozen frames 200-202, 'misses' (the note.com guide: "the attack itself will not hit enemies that are already
+ * frozen"). The whirlwind's kind 16 sends the target to frame 200 with no such check, freezing it afresh: null, as is
+ * anything not ice. The copies a spawn lays count (`laidHit`).
+ */
+function frozenHitOf(frames, action, self) {
+  const chain = chainFrom(frames, action);
+  const laid = chain.flatMap((f) => (f.opoint ?? []).filter((o) => o.oid === self && o.action !== action && frames.has(o.action)))
+    .flatMap((o) => chainFrom(frames, o.action));
+  const itrs = [...chain, ...laid].flatMap((f) => f.itr ?? []);
+  if (itrs.some((it) => it.kind === 16)) return null;
+  if (itrs.some((it) => (it.kind ?? 0) === 0 && it.effect === 30 && it.injury > 0)) return 'misses';
+  if (itrs.some((it) => it.effect === 3 && it.injury > 0)) return 'plain';
+  return null;
+}
+
 /** Ticks a move keeps a body from its first frame: Woody's teleport has one on 275-277 (6 ticks), none from 278. */
 function bodyTicksOf(chain) {
   const at = chain.findIndex((f) => !(f.bdy?.length));
@@ -1073,6 +1094,8 @@ export function buildObjectIndex(parsedById) {
       chasesAt: (action) => chases(frames, action),
       /** Not serialized: how a spawn from this frame fares against other balls (`clashOf`). */
       clashAt: (action) => clashOf(chainFrom(frames, action)),
+      /** Not serialized: what a spawn from this frame does to an enemy already frozen (`frozenHitOf`). */
+      frozenAt: (action) => frozenHitOf(frames, action, id),
       /** Not serialized: the ground a spawn from this frame covers (`placedOf`). */
       placedAt: (action, flipped) => placedOf(frames, action, flipped, id),
       /** Not serialized: the force field a spawn from this frame leaves, or null. */

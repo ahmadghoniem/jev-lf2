@@ -364,7 +364,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
       ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList }),
-
+      frozenNote(move.onFrozen, enemyDoing),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
       window && shotInTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
@@ -388,6 +388,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
         + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile })),
+      swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
@@ -830,17 +831,6 @@ function reachText(move, distance) {
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
   if (move.homes) return 'Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.';
-  // Woody's two blasts drift apart, one up and one down, and miss an enemy on his line past about 360.
-  if (move.drifts && move.range) {
-    const d = move.drifts;
-    const what = d.shots === 2 && d.spread ? 'two shots that spread apart, one drifting up and one down'
-      : d.shots > 1 ? `${d.shots} shots that drift off your line` : 'a shot that drifts off your line';
-    const they = d.shots > 1 ? 'they hit' : 'it hits';
-    return [
-      `Attack from where you stand. It sends ${what}, ${d.perTick} a tick, so on your line ${they} only within about ${move.range}.`,
-      distance === null ? '' : distance <= move.range ? 'The enemy is inside that now.' : 'The enemy is beyond that now, so you walk in first.',
-    ].filter(Boolean).join(' ');
-  }
   if (!move.falloff) return 'Attack from where you stand. It flies until it hits and does the same damage at any distance.';
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
@@ -988,7 +978,7 @@ function guardText(move) {
 /** Where a shot with distance bands does the most: " up close", or the band. */
 function peakAt(move) {
   const f = move.falloff;
-  if (!f?.length || move.drifts) return '';
+  if (!f?.length) return '';
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
   return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
@@ -999,20 +989,21 @@ function volleyText(move) {
   if (!v) return '';
   const hits = [...new Set(v.shots.map((s) => s.damage))].sort((a, b) => a - b);
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
-  // Davis's and Dennis's later shots drift off the line, one up and one down (frames 50 and 60 of their balls).
+  // Davis's and Dennis's later shots drift off the line, one up and one down (frames 50 and 60 of their balls); told
+  // as a reach only, as other shots' ranges are (the user, 2026-11-11: no more detail than similar attacks get).
   const drifting = v.shots.filter((s) => s.drift);
   const near = Math.min(...drifting.map((s) => s.range ?? Infinity));
   const within = Number.isFinite(near) ? `within about ${near}` : 'up close';
   if (v.loopShots) {
     const loopDrift = v.shots.slice(-v.loopShots).filter((s) => s.drift).length;
     return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`
-      + (loopDrift && !move.drifts ? ` ${loopDrift === v.loopShots ? 'They' : `${loopDrift} of each round`} drift off your line, one up and one down, so on your line ${loopDrift === 1 ? 'it hits' : 'they hit'} only ${within}.` : '');
+      + (loopDrift && !move.drifts ? ` ${loopDrift === v.loopShots ? 'They' : `${loopDrift} of each round`} ${loopDrift === 1 ? 'hits' : 'hit'} only ${within}.` : '');
   }
   const first = v.shots.filter((s) => s.mp === move.mp).length;
   const span = v.shots.at(-1).tick - v.shots[0].tick;
   const total = v.shots.reduce((s, x) => s + x.damage, 0);
   const drift = drifting.length && !move.drifts
-    ? ` The ${drifting.length === v.shots.length - 1 ? 'shots after the first' : `${drifting.length} later shots`} drift off your line, one up and one down, so on your line they hit only ${within}.`
+    ? ` The ${drifting.length === v.shots.length - 1 ? 'shots after the first' : `${drifting.length} later shots`} hit only ${within}.`
     : '';
   return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).${drift}`;
 }
@@ -1147,6 +1138,17 @@ const UTILITY_TEXT = {
   },
   unknown: (move) => `The game calls this move "${move.name}"; the game data does not show what it does.`,
 };
+
+/**
+ * An ice hit on an enemy already frozen (px.js; `frozenHitOf` in profile.mjs): the ice ball and the ice sword land but
+ * do not freeze it again, the icicles do not hit it at all.
+ */
+function frozenNote(onFrozen, enemyDoing) {
+  if (enemyDoing !== 'frozen') return '';
+  return onFrozen === 'plain' ? 'The enemy is frozen already: a hit from this lands but does not freeze it again.'
+    : onFrozen === 'misses' ? 'The enemy is frozen already, and this does not hit a frozen enemy.'
+    : '';
+}
 
 /** A weapon's swing from its own table: damage, and the run swing's where it differs. */
 function swing(weaponId) {
