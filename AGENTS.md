@@ -81,7 +81,16 @@ header comment is its documentation. Before writing a script over `runs/`, read
 - Propose first; build only after the user agrees. When asked to observe, don't fix.
 - Judge a change on several games per arm (at least two, via `series.mjs`), alternating arms, never
   on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
-- Read every `runs/<id>/notes.jsonl` after a batch; investigate, fix, or report each note.
+- After every batch, read every `runs/<id>/notes.jsonl` before reporting any result, and
+  investigate, fix, or report each note. Never skip this step.
+- Check a mechanic, a cause or a claim (the user's included) against the game data, code or logs
+  before stating it or acting on it, and say what is still unchecked.
+- Reproduce a bug with a scripted run that uses no model. "Not reproduced" or "not traced" does
+  not close an investigation.
+- Prefer fixing the cause of a regression, the change that introduced it, over a guard on top
+  of the symptom.
+- Before answering "why" or "is this a limitation", look back at the transcripts and real runs
+  from when it was introduced.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
   One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4|v5` (play.mjs, after `--` in
   series.mjs, replay-asks.mjs) picks how the asks are written, recorded as `prompt` in the
@@ -111,6 +120,10 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 ## Running games
 
+- Confirm a batch is really playing: check the game is open and the first asks are answered
+  before saying games are running.
+- Rotate fighters and matchups across a batch unless told otherwise.
+- Prefer Colab over the user's laptop for training and heavy evals.
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
@@ -123,6 +136,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 ## Explaining results to the user
 
+- Use plain words: the user has no ML background. Define a term or flag the first time it
+  appears, or give an example with real numbers.
 - Give every tick count with its time in seconds as a number: "34 ticks (about 1.1 s)",
   "14 ticks (about 0.5 s)", "7 ticks (about 0.2 s)" (30 ticks a second). Not "half a second"
   or "just over 1 s".
