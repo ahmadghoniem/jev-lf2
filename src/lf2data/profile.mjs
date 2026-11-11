@@ -329,6 +329,15 @@ export function buildProfile(name, frames, objects, id = null) {
       info.range = Math.round((s.ahead ?? 0) + info.life.travel + info.life.front + BODY_HALF);
       info.falloff = [{ to: info.range, injury: info.damage }];
     }
+    // One that drifts off the line it was thrown on hits an enemy on that line only while it is within ZWIDTH of it
+    // in depth: Woody's blasts, 1 a tick at 17 a tick, from 48 ahead with a box 37 in front, about 360.
+    // (The volley walk passes no dvx, which leaves the speed NaN; its own flight speed is the object's.)
+    const flies = Number.isFinite(info.speed) && info.speed ? info.speed : o?.at?.(s.action)?.speed;
+    if (info.drift && !info.homes && info.range == null && info.damage > 0 && flies) {
+      const ticks = Math.floor((ZWIDTH - 1) / Math.abs(info.drift));
+      info.range = Math.round((s.ahead ?? 0) + flies * ticks + (info.hitFront ?? 0) + BODY_HALF);
+      info.falloff = [{ to: info.range, injury: info.damage }];
+    }
     // One set down rather than thrown, that dies out where it stands or after
     // a short drift, hits only the ground it covers (`placedOf`): Firen's
     // explosion about 90 round him, his inferno's flame about 170 ahead. Read
@@ -474,7 +483,7 @@ export function buildProfile(name, frames, objects, id = null) {
         ...(effect === 'clone' ? { clones: { count: Math.max(1, ...chain.flatMap((f) => (f.opoint ?? []).filter((o) => o.oid === id).map((o) => (o.facing >= 10 ? Math.floor(o.facing / 10) : 1)))), hp: 10 } } : {}),
         // px.js moves the fighter on the frame of state 400/401 (Y3W6); it is
         // gone from the first frame through that one, the rest is reappearing.
-        ...(effect?.startsWith('teleport') ? { goneTicks: goneTicksOf(chain) } : {}),
+        ...(effect?.startsWith('teleport') ? { goneTicks: goneTicksOf(chain), bodyTicks: bodyTicksOf(chain) } : {}),
         // Combos the move's last frame accepts: Woody's teleport ends on a
         // frame that goes straight into his super punch (Ua) or fly crash (Fj).
         ...(effect ? { endsInto: Object.keys(chain.at(-1).transitions ?? {}) } : {}),
@@ -513,6 +522,13 @@ export function buildProfile(name, frames, objects, id = null) {
         // until they hit. Null for a melee move and for a projectile that keeps
         // its hit at any distance.
         ...projectileRange(projectiles),
+        // Shots that all drift off the line (Woody's two blasts): how many from one press, and how fast they go off.
+        // Counted from the opoints of its frames: the spawn list holds Woody's blast once.
+        ...(() => {
+          if (!projectiles.length || !projectiles.every((p) => p.drift)) return {};
+          const shots = chain.flatMap((f) => f.opoint ?? []).map((o) => spawnInfo({ oid: o.oid, action: o.action ?? 0 })).filter((p) => p.drift);
+          return { drifts: { shots: shots.length, perTick: Math.abs(shots[0].drift), spread: new Set(shots.map((p) => Math.sign(p.drift))).size > 1 } };
+        })(),
         // A chasing ball steers to its target, so it needs no lining up: Dennis
         // chose his three times against a Freeze walking off his line and each
         // was replaced while he was still walking to it (2026-09-25T10-33-30).
@@ -647,7 +663,12 @@ function fromAction(frames, action, maxDepth = 40) {
   const drains = !finite && speed ? order.map((o) => lifeTicks(frames, o.id)).find((t) => t != null) : null;
   const front = Math.max(0, ...order.map((o) => reachOfFrame(frames.get(o.id))));
   const life = drains != null && damage > 0 ? { ticks: drains, travel: drains * speed, front: Math.round(front) } : null;
-  return { damage, fall, bdefend, speed, travels: moving && damage > 0,
+  // How far it moves off its line a tick: px.js moves a flying object (type 3) by its frame's hit_j less 50 in z
+  // each tick. Woody's two blasts fly at 51 and 49, one down and one up; Davis's and Dennis's repeat shots too.
+  const js = (loopAt >= 0 ? order.slice(loopAt) : order).map((o) => (frames.get(o.id)?.transitions?.j ?? 50) - 50);
+  const drift = js.length && js.every((d) => d === js[0]) ? js[0] : 0;
+  return { damage, fall, bdefend, speed, travels: moving && damage > 0, hitFront: Math.round(front),
+           ...(drift ? { drift } : {}),
            range: finite ? Math.round(range) : null,
            falloff: finite ? falloff.filter((b) => b.injury > 0).map((b) => ({ to: Math.round(b.to), injury: b.injury })) : null,
            ...(life ? { life } : {}) };
@@ -857,6 +878,15 @@ function laidHit(frames, action, self) {
   return best;
 }
 
+/** Ticks a move keeps a body from its first frame: Woody's teleport has one on 275-277 (6 ticks), none from 278. */
+function bodyTicksOf(chain) {
+  const at = chain.findIndex((f) => !(f.bdy?.length));
+  return at < 0 ? null : chain.slice(0, at).reduce((s, f) => s + (typeof f.wait === 'number' ? f.wait : 0) + 1, 0);
+}
+
+/** px.js lets an attack hit only within this far in depth when its itr gives no zwidth. */
+const ZWIDTH = 16;
+
 /** Ticks a teleport is gone: its frames through the one that moves it (state 400 or 401). */
 function goneTicksOf(chain) {
   const at = chain.findIndex((f) => f.state === 400 || f.state === 401);
@@ -959,7 +989,7 @@ function volleyOf(frames, entry, spawnInfo, isProjectile, maxFrames = 80) {
     for (const o of f.opoint ?? []) {
       const s = spawnInfo({ oid: o.oid, action: o.action, count: o.facing >= 10 ? Math.floor(o.facing / 10) : 1 });
       if (!isProjectile(s)) continue;
-      for (let c = 0; c < (s.count ?? 1); c++) shots.push({ tick, damage: s.damage, mp });
+      for (let c = 0; c < (s.count ?? 1); c++) shots.push({ tick, damage: s.damage, mp, ...(s.drift ? { drift: s.drift, range: s.range ?? null } : {}) });
     }
     const to = f.transitions?.a;
     if (to != null && frames.get(to)?.mp) {

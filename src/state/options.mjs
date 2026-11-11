@@ -830,6 +830,17 @@ function reachText(move, distance) {
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
   if (move.homes) return 'Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.';
+  // Woody's two blasts drift apart, one up and one down, and miss an enemy on his line past about 360.
+  if (move.drifts && move.range) {
+    const d = move.drifts;
+    const what = d.shots === 2 && d.spread ? 'two shots that spread apart, one drifting up and one down'
+      : d.shots > 1 ? `${d.shots} shots that drift off your line` : 'a shot that drifts off your line';
+    const they = d.shots > 1 ? 'they hit' : 'it hits';
+    return [
+      `Attack from where you stand. It sends ${what}, ${d.perTick} a tick, so on your line ${they} only within about ${move.range}.`,
+      distance === null ? '' : distance <= move.range ? 'The enemy is inside that now.' : 'The enemy is beyond that now, so you walk in first.',
+    ].filter(Boolean).join(' ');
+  }
   if (!move.falloff) return 'Attack from where you stand. It flies until it hits and does the same damage at any distance.';
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
@@ -977,7 +988,7 @@ function guardText(move) {
 /** Where a shot with distance bands does the most: " up close", or the band. */
 function peakAt(move) {
   const f = move.falloff;
-  if (!f?.length) return '';
+  if (!f?.length || move.drifts) return '';
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
   return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
@@ -988,13 +999,22 @@ function volleyText(move) {
   if (!v) return '';
   const hits = [...new Set(v.shots.map((s) => s.damage))].sort((a, b) => a - b);
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
+  // Davis's and Dennis's later shots drift off the line, one up and one down (frames 50 and 60 of their balls).
+  const drifting = v.shots.filter((s) => s.drift);
+  const near = Math.min(...drifting.map((s) => s.range ?? Infinity));
+  const within = Number.isFinite(near) ? `within about ${near}` : 'up close';
   if (v.loopShots) {
-    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`;
+    const loopDrift = v.shots.slice(-v.loopShots).filter((s) => s.drift).length;
+    return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`
+      + (loopDrift && !move.drifts ? ` ${loopDrift === v.loopShots ? 'They' : `${loopDrift} of each round`} drift off your line, one up and one down, so on your line ${loopDrift === 1 ? 'it hits' : 'they hit'} only ${within}.` : '');
   }
   const first = v.shots.filter((s) => s.mp === move.mp).length;
   const span = v.shots.at(-1).tick - v.shots[0].tick;
   const total = v.shots.reduce((s, x) => s + x.damage, 0);
-  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).`;
+  const drift = drifting.length && !move.drifts
+    ? ` The ${drifting.length === v.shots.length - 1 ? 'shots after the first' : `${drifting.length} later shots`} drift off your line, one up and one down, so on your line they hit only ${within}.`
+    : '';
+  return `Pressing Attack again while it fires keeps it going: ${v.shots.length} shots of ${each} in all (${total}), over ${span} ticks, for ${v.shots.at(-1).mp} MP (${first === 1 ? 'the first shot' : `the first ${first}`} alone ${move.mp}).${drift}`;
 }
 
 /**

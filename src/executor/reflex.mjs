@@ -116,6 +116,25 @@ export function stopsBall(move, ball, mp = 0) {
   return out != null && keys + out < ball.eta;
 }
 
+/**
+ * Whether a teleport to the enemy, picked with a ball or thrown weapon coming, loses its body before that arrives:
+ * its keys, then its frames with a body (`bodyTicks`, 6 for Woody), inside the arrival time. Then nothing hits it
+ * until it reappears by the enemy, so it goes ahead of the block. Not against a ball that steers: that follows it.
+ *
+ * The teleport is the only special that needs this. Every other special of the ten fighters is in their defend
+ * frame's combos (frame 110: hit_Fa, hit_Ua, ...), so it comes straight out of the guard once the block has taken
+ * the ball: 298 of the 436 specials that followed a block since 10-20 did. Woody's defend frame has no hit_Uj, so his
+ * teleport waited out the guard: 44 picks overruled, 9 came out after, a median 24 ticks late (2026-11-11,
+ * scratch/block-overrules.mjs).
+ */
+export function dodgesBall(move, ball, mp = 0) {
+  if (!move || move.category !== 'special' || move.effect !== 'teleport_to_enemy' || move.bodyTicks == null) return false;
+  if (!ball || !Number.isFinite(ball.eta)) return false;
+  if (!move.allowedWhenShort && (move.mp ?? 0) > mp) return false;
+  if (ball.energy && steers(ball.id, framesFor(ball.id), ball.frame)) return false;
+  return PRESS_EVERY * String(move.input ?? '').length + move.bodyTicks < ball.eta;
+}
+
 const contactCache = new Map();
 /**
  * How far from our centre a flying object touches us: its hitbox's front edge
