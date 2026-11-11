@@ -326,6 +326,22 @@ export function keyboard(cdp, bindings = P4_KEYS) {
 
     get stats() { return { dispatched, defused, heldBack, down: [...down] }; },
 
+    /** Whether a direction key is down by our hand now. */
+    holdsDirection() { return ['up', 'down', 'left', 'right'].some((s) => bindings[s] && down.has(bindings[s])); },
+
+    /**
+     * A key-up for every direction we do not hold. The game holds a key until
+     * it reads a key-up for it (px.js `keyup` listener). Firen walked with none
+     * of ours down for 241 ticks into the bottom edge, and his Up presses did
+     * not move him (2026-11-10T23-47-58 from tick 627; the user's note at 865).
+     */
+    async unstick() {
+      for (const s of ['up', 'down', 'left', 'right']) {
+        const c = bindings[s];
+        if (c && !down.has(c) && !releasing.has(c)) await cdp.keyEvent('keyUp', c);
+      }
+    },
+
     /**
      * For the overlay, as slots: the keys held now, the presses of the last
      * RECENT_MS (a tap between two redraws is otherwise never seen), and the
