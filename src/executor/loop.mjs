@@ -387,6 +387,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!arena) { await kb.releaseAll(); if (!sync) await pace(t0, period); continue; }
     kb.facing = arena.me.facing;
     kb.gameKeys = arena.me.keyHistory;
+    kb.edge = !stageDepth ? null : arena.me.z > stageDepth.bottom - 30 ? 'bottom'
+      : arena.me.z < stageDepth.top + 30 ? 'top' : null;
     // Walking with none of our direction keys down is the game holding a key we
     // let go of. 1 to 3 ticks is a walk ending; since 11-06, 5 or more came 10
     // times, 7 of them 20 ticks or longer. Send the key-ups again.
