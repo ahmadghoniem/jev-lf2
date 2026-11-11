@@ -778,7 +778,9 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   // F0 threw Davis's leap at walking enemies (8 picks in one game, 1 landed; the teacher picks it in 1.9% of asks with
   // the enemy on the ground and 25% with it in the air). The user, 2026-11-11: "an obvious bug that needs fixing".
   const leap = move.leaps && move.category === 'special'
-    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy that is in the air, as in a jump.`
+    // "In the air" only for a leap that strikes on the way down; the dragon punch, the fly crash and Rudolf's jump sword
+    // land on the ground more (main's options.mjs, `how`).
+    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it hits an enemy that is in the air, as in a jump' : ''}.`
     : '';
   return [
     leap,
