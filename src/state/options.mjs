@@ -27,7 +27,7 @@ import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/
  * learn rather than a limit of the game or the executor (the user, 2026-11-07: the next round's labels are made with
  * all of them off).
  */
-const JUDGEMENT = ['targetDown', 'outOfRange', 'inBand', 'runWindow', 'inTime', 'keepOut', 'far', 'noThreat',
+const JUDGEMENT = ['targetDown', 'outOfRange', 'inBand', 'keepOut', 'far', 'noThreat',
   'fightBack', 'drinking', 'downJump', 'hpBelow'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
@@ -82,9 +82,9 @@ const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack
 /** Our own states in which no evasion can start. */
 const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_down']);
 /**
- * What the enemy is doing when a run in at it pays: reeling from a hit or
- * locked (arena.mjs HELPLESS) apart from a weapon throw, which the runs
- * score as a trade (above, at `runWindow`).
+ * What the enemy is doing when a run in at it cannot be answered: reeling
+ * from a hit or locked (arena.mjs HELPLESS) apart from a weapon throw. It
+ * picks the rush's text; it no longer keeps the rush or the run attack off.
  */
 const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'casting']);
 /**
@@ -217,15 +217,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // to that is the trade the loss runs are full of. Committing on top of an
   // incoming swing or a weapon in the air is never a punish.
   const window = vulnerable ? (enemyDoing ?? 'stuck') : null;
-  // The rush and the run attack are offered only into a run-in window (the
-  // user, 2026-10-02: "rush attack on its own instead of being inside the pain
-  // hint or daze hint is doing more harm than good"). Difficult runs since
-  // 09-29 by what the enemy was doing as the run began (scratch/rush-in-by-state.mjs):
+  // The rush and the run attack were offered only into a run-in window from
+  // 2026-10-02 to 2026-11-11. Removed (the user, 2026-11-11: "i think it's
+  // redundant ... the enemy could be trying to avoid being attacked ... and go
+  // all the way to the end of the stage and since rush attack and run attack
+  // are off we need to walk to get to him and he could've drunk the bottle by
+  // then"). The window and its end are still told in the rush's text, so the
+  // model sees what the filter used to decide: difficult runs since 09-29 by
+  // what the enemy was doing as the run began (scratch/rush-in-by-state.mjs):
   // staggered, we hit first in 55% and were hit first in 7%; recovering 19%
   // and 44%; throwing 32% and 42%; walking 33% and 35%; winding up 5% and 82%.
-  // And only where the run gets there before the window shuts, answer time
-  // included: a rush was offered with Davis staggered 497 away, and Henry
-  // walked across while it lay down (2026-10-02T21-03-15, tick 1170).
+  // Kept off only where nothing can hit the enemy (`targetDown`), as every
+  // other melee move.
   // The arrival counts the enemy sliding away from the hit, as the pain rush
   // in reflex.mjs did (removed 2026-11-04): Henry was offered a run at a Davis sliding off 260
   // away that could only arrive as it got up (note 2026-10-04T21-30-14, tick 1544).
@@ -240,7 +243,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const knownEnd = !REELING.has(enemyDoing) || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
   const walkIn = basic ? { ...basic, name: 'rush', reach: plainReach ?? meleeReach(profile) } : null;
-  const runMove = profile.moves.find((m) => m.name === 'run_attack');
   // The window and the time to hit, in numbers, for the rush and the run attack.
   const timing = (move, verb) => {
     const at = arrival(move);
@@ -251,7 +253,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   };
   // In the dance of pain it says what the hit becomes (the super punch), and
   // whether it knocks the enemy down, as the melee moves do (`painText`).
-  if (runWindow && inTime(walkIn) && pain) {
+  if (hasTarget && targetDown) {
+    skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
+  } else if (runWindow && inTime(walkIn) && pain) {
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, exactTicks() ? arrival(walkIn) : lateBy(walkIn), pain, profile, answerTicks)}`;
   } else if (runWindow && inTime(walkIn)) {
     options.rush_attack = [enemyDoing === 'drinking' && drinkTaught()
@@ -262,15 +266,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
       : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
       timing(walkIn, 'Walking')].filter(Boolean).join(' ');
-  } else if (hasTarget && !targetDown && !filterOn(runWindow ? 'inTime' : 'runWindow')) {
-    // With the filter off, the rush stays on the menu and says why the window does not hold.
+  } else if (hasTarget) {
+    // What the labels said with the window filters off, now the only wording.
     options.rush_attack = runWindow
       ? `Walk in and hit it. The walk in takes ${arrival(walkIn)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
       : `Walk in and hit it. The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`;
-  } else if (hasTarget) {
-    skip('rush_attack', runWindow ? 'inTime' : 'runWindow', runWindow
-      ? `the walk in takes ${arrival(walkIn)} ticks, the enemy is open for ${windowLeft}`
-      : `the enemy is ${enemyDoing}${RUN_IN_WINDOW.has(enemyDoing) ? ' with no known end' : ', not reeling'}`);
   }
 
   // --- what it can do with its hands, and whether anything is in reach
@@ -304,9 +304,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (!affordable(m) ? ['mp', `costs ${m.mp} MP, ${mp} left`]
     : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
-    // The run attack only into a run-in window, as the rush above.
-    : m.name === 'run_attack' && !(runWindow && inTime(runMove)) && filterOn(runWindow ? 'inTime' : 'runWindow')
-      ? (runWindow ? ['inTime', 'the run arrives after the enemy recovers'] : ['runWindow', `the enemy is ${enemyDoing}, not reeling`])
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon
     // The dash attack is not offered. From inside the gaps it hits from, 1 of
@@ -425,8 +422,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
       move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
-      // With the window filters off (runWindow, inTime) the run attack is offered outside a window, and says so as
-      // the rush does.
+      // Outside a window the run attack says so, as the rush does.
       move.name === 'run_attack' && !plainHere && hasTarget && !targetDown && !(runWindow && inTime(move))
         ? (runWindow ? `The run takes ${arrival(move)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
           : `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`) : '',

@@ -219,7 +219,7 @@ function offPanel(withheld = [], options) {
 const SHORT_REASON = {
   mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, far: () => 'too far', close: () => 'too close',
   outOfRange: () => 'out of range', inBand: () => 'too far', offScreen: () => 'off screen',
-  executor: () => 'can\'t from here', noThreat: () => 'nothing coming', runWindow: () => 'not reeling',
+  executor: () => 'can\'t from here', noThreat: () => 'nothing coming',
   fightBack: () => 'out of its reach', targetDown: () => 'enemy down', keepOut: () => 'shoot instead',
   needs: () => 'nothing to act on', cannotEvade: () => 'busy',
 };

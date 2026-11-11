@@ -75,20 +75,25 @@ broken.threats[0].waiting = 0;
 broken.threats[0].yGap = 0;
 console.log('reflex on a broken guard:', createReflex()(broken));
 
-// The rush and the run attack (Henry): never at a falling enemy (no end in
-// its frames), and not when the enemy's slide makes the hit arrive late.
+// The rush and the run attack (Henry): offered whatever the enemy is doing
+// (the run-in window filter is gone, 2026-11-11), kept off only where nothing
+// can hit it; told the window when the hit arrives inside it.
 const henry = profileFor('henry');
 const window = (o) => {
   const opts = buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
     aligned: true, depth: 0, answerTicks: 10, enemyDoing: 'staggered', ...o });
   return ['rush_attack', 'run_attack'].filter((k) => k in opts).join(',') || '(none)';
 };
-console.log('falling at 150:', window({ nearest: 150, windowLeft: Infinity }), '(expect none)');
-console.log('dance at 150, 28 left:', window({ nearest: 150, windowLeft: 28 }), '(expect run_attack)');
-console.log('dance at 260, 28 left, still:', window({ nearest: 260, windowLeft: 28 }), '(expect run_attack)');
-console.log('dance at 260, 28 left, sliding 5 away:', window({ nearest: 260, windowLeft: 28, xComing: -5 }), '(expect none)');
-console.log('dance at 260, 20 left, sliding 5 away:', window({ nearest: 260, windowLeft: 20, xComing: -5 }), '(expect none)');
-console.log('caught at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), '(expect rush_attack,run_attack)');
+const all = '(expect rush_attack,run_attack)';
+console.log('falling at 150:', window({ nearest: 150, windowLeft: Infinity }), all);
+console.log('walking at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'walking' }), all);
+console.log('dance at 260, 20 left, sliding 5 away:', window({ nearest: 260, windowLeft: 20, xComing: -5 }), all);
+console.log('caught at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), all);
+console.log('lying at 150:', window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'knocked_down', targetDown: true }), '(expect none)');
+const rushText = (o) => buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
+  aligned: true, depth: 0, answerTicks: 10, enemyDoing: 'staggered', ...o }).rush_attack;
+console.log('rush text, walking at 150:', rushText({ nearest: 150, enemyDoing: 'walking' }));
+console.log('rush text, staggered at 150, 28 left:', rushText({ nearest: 150, windowLeft: 28 }));
 
 // After a hit (Henry v Davis in a dance of pain, frame 226): no follow-up
 // question; the grab up close, and beyond it the model's pick from the menu.
