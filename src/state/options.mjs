@@ -1208,7 +1208,7 @@ function teleportUse(move, { profile, nearest, mp, enemyDoing }) {
   if (balls.some((m) => mp >= (m.mp ?? 0) && (m.range == null || nearest <= m.range))) return '';
   const ball = balls[0];
   const why = !ball ? '' : mp < (ball.mp ?? 0) ? `you have less than the ${ball.mp} MP your ball special needs`
-    : ball.drifts ? `your ball special's shots drift off your line before they get ${Math.round(nearest)} away`
+    // Not "its shots drift off your line": that reads as the special being poor (the user, 2026-11-11).
     : `the enemy is past your ball special's reach`;
   const gone = move.goneTicks ?? move.startupTicks;
   const walk = headerFor(profile.name)?.walking_speed;
