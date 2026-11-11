@@ -1342,7 +1342,11 @@ function describeMelee(move) {
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered at any gap, so the reach is told.
-  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}; it hits an enemy that is in the air, as in a jump`
+  // "In the air" only for a leap that strikes on the way down (Davis's jump hit, Deep's D^J sword): in games since 10-01
+  // the enemy lost HP after 68% and 60% of them at an enemy in the air, 12% and 33% at one on the ground. The dragon
+  // punch, the fly crash and Rudolf's jump sword strike on the way up or across and land on the ground more (65%, 74%,
+  // 46% against 29%, 40%, 12% in the air), so they say nothing about it.
+  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it hits an enemy that is in the air, as in a jump' : ''}`
     : move.held && far > 60 ? `Rush forward while striking${reach}`
     : far > 60 ? `Rush forward about ${far} while striking${reach}`
     : `Strike from where you stand${reach}`;
