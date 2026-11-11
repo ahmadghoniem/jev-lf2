@@ -272,11 +272,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
   let deadStreak = 0;                    // consecutive not-alive reads (debounce)
+  let loneWalk = 0;                      // ticks walking with no direction key of ours down
   let confirmedDead = false;             // once true, every later tick logs as dead
   let noEnemyStreak = 0;
   let idleTicks = 0;      // consecutive ticks a chosen action has pressed nothing
   const counts = { ticks: 0, decisions: 0, misses: 0, reflexes: 0, stale: 0, bursts: 0, dead: 0,
-                   defused: 0, outcome: 'time',
+                   defused: 0, unstuck: 0, outcome: 'time',
                    // Alive ticks and new key presses by who held the keys (controlOf), and
                    // ticks each enemy was in the threat list, for `vs`. Logging only.
                    control: { ticks: {}, presses: {} }, foes: {} };
@@ -386,6 +387,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!arena) { await kb.releaseAll(); if (!sync) await pace(t0, period); continue; }
     kb.facing = arena.me.facing;
     kb.gameKeys = arena.me.keyHistory;
+    // Walking with none of our direction keys down is the game holding a key we
+    // let go of. 1 to 3 ticks is a walk ending; since 11-06, 5 or more came 10
+    // times, 7 of them 20 ticks or longer. Send the key-ups again.
+    if (framesFor(arena.me.id)?.[arena.me.frame]?.state === 1 && !kb.holdsDirection()) {
+      if (++loneWalk === 5) { await kb.unstick(); counts.unstuck++; }
+    } else loneWalk = 0;
     // A transform changes the fighter's data file (Louis to LouisEX), and with
     // it the moves; the move list follows the fighter on screen.
     if (arena.me.name !== profile.name) profile = profileFor(arena.me.name) ?? profile;
