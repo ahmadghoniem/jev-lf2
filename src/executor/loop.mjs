@@ -704,25 +704,28 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
-    const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
+    const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
+    const canAsk = !burst && downFor <= lead && ownFor <= lead;
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change is not dropped for another.
-    const dropped = changeNow && inFlight.length >= inFlightMax && !burst
-      && downFor <= lead && ownFor <= lead && budgetOk
+    const wantDrop = changeNow && inFlight.length >= inFlightMax && canAsk
       ? inFlight.find((r) => !r.settled && !r.onChange) : null;
+    const wantAsk = wantDrop != null || (inFlight.length < inFlightMax && !burst
+      && (changeNow || Date.now() - lastAsk >= gapMs));
+    const budgetOk = wantAsk && canAsk ? (policy.readyInMs?.() ?? 0) <= 0 : false;
+    const dropped = wantDrop && budgetOk ? wantDrop : null;
     if (dropped) {
       dropped.superseded = true;
       inFlight = inFlight.filter((r) => r !== dropped);
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
-    const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
     const due = inFlight.length < inFlightMax && !burst
       && (changeNow || Date.now() - lastAsk >= gapMs);
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
-    if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
-    if (due && downFor <= lead && ownFor <= lead && budgetOk) {
+    if (due && canAsk && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
+    if (due && canAsk && budgetOk) {
       lastAsk = Date.now();
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       // Ticks until the answer takes effect, for options judged on arrival.

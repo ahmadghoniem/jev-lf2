@@ -24,7 +24,7 @@
  * `DREX_PROVIDER=fastino` sends them to Fastino's Glide, with `FASTINO_API_KEY`.
  */
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -180,10 +180,19 @@ function parseRetryAfter(headers, now = Date.now()) {
  * one and no 429 asked us to wait; `readyInMs()` says how long until it will.
  */
 function createBudget({ perMinute, burst, file }, now = Date.now) {
+  let cached = null, cachedMtime = -1;
   const load = () => {
     try {
-      const s = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-      if (s && Number.isFinite(s.tokens) && Number.isFinite(s.at)) return s;
+      const st = statSync(file, { throwIfNoEntry: false });
+      if (!st) { cached = null; cachedMtime = -1; }
+      else if (cached && st.mtimeMs === cachedMtime) return cached;
+      else {
+        const s = JSON.parse(readFileSync(file, 'utf8'));
+        if (s && Number.isFinite(s.tokens) && Number.isFinite(s.at)) {
+          cached = s; cachedMtime = st.mtimeMs;
+          return s;
+        }
+      }
     } catch { /* torn or foreign file: start full */ }
     return { tokens: burst, at: now(), blockedUntil: 0 };
   };
@@ -192,7 +201,13 @@ function createBudget({ perMinute, burst, file }, now = Date.now) {
     return { tokens: Math.min(burst, s.tokens + (Math.max(0, t - s.at) * perMinute) / 60000), at: t,
       blockedUntil: s.blockedUntil ?? 0 };
   };
-  const save = (s) => { try { writeFileSync(file, JSON.stringify(s)); } catch { /* the count in memory still holds */ } };
+  const save = (s) => {
+    try {
+      writeFileSync(file, JSON.stringify(s));
+      cached = s;
+      cachedMtime = statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? -1;
+    } catch { /* the count in memory still holds */ }
+  };
   let state = load();
 
   return {
