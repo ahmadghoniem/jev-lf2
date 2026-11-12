@@ -228,7 +228,8 @@ export function createClient({
   model = process.env.DREX_MODEL ?? providerOf(provider).model,
   deadlineMs = DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
-  budget = createBudget({ ...providerOf(provider).budget, file: join(tmpdir(), providerOf(provider).budget.file) }),
+  // DREX_BUDGET_FILE: a second account's key keeps its own count (the user's second Drex key, 2026-11-12).
+  budget = createBudget({ ...providerOf(provider).budget, file: process.env.DREX_BUDGET_FILE ?? join(tmpdir(), providerOf(provider).budget.file) }),
 } = {}) {
   if (!apiKey && providerOf(provider).keyVar) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
 
