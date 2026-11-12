@@ -97,7 +97,7 @@ export const LONG_LEAP_TICKS = 10;
  * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
  * were hit (scratch/enemy-jumps.mjs).
  */
-export const JUMP_AIR_TICKS = 24;
+const JUMP_AIR_TICKS = 24;
 /** LF2's fall speed added each tick in the air. */
 const GRAVITY = 1.7;
 /**
@@ -1226,24 +1226,12 @@ export const GRIP_ACTIONS = new Set(['punch_held', 'throw_forward', 'throw_backw
 export const NECK_HOLD = new Set([120, 121, 122, 123]);
 export const HOLD_PUNCH_FRAME = 122;
 /**
- * Punches before Rudolf's D J A in a hold. The hold's timer (px.js `i3`, 300
- * at the catch) loses 61 a punch and 7 a tick on frame 121, where D J A is
- * read; it lets go below 0. After 3 punches frame 121 lasts about 13 ticks,
- * enough for the 5 ticks of D J A; after 4, about 5. In two Drex games
- * (2026-11-05T00-42-40, 00-43-39) the model picked the transform 3 times, each
- * after the 4th punch, and each answer came after the hold had ended. With
- * the answer in before the 4th punch, D J A after it turned 22 of 22 catches
- * (scratch/rudolf-transform-live.mjs --picks, 2026-11-05), so the plan takes
- * the 4th punch too (the user, 2026-11-05).
- */
-export const HOLD_PUNCHES_BEFORE_TURN = 4;
-/**
  * The punch that ends a hold: after it frame 121 lets go at once, so from its
  * start the throws and the transform can no longer happen and the menu leaves
  * them out (the user, 2026-11-05: a fixed rule of the menu, like the plain
  * arrow from the block). 5 punches in 116 of 119 holds since 2026-10-29.
  */
-export const HOLD_LAST_PUNCH = 5;
+const HOLD_LAST_PUNCH = 5;
 
 /**
  * Holding an enemy by the neck (a catching frame): the hold's own moves, read
@@ -1311,12 +1299,10 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   }
   // Rudolf's D J A in the hold (`holdTransform`): the enemy is thrown and he
   // plays it at once. Only on the neck-hold frames, and not while already
-  // turned into another fighter, when D J A only turns him back. The plan
-  // punches first, up to `HOLD_PUNCHES_BEFORE_TURN`, so it can be picked at
-  // the start of the hold without giving up the punches; from v7 it goes at once, whichever punch it is picked at. Offered short of its
-  // MP as well, like every special since v2, with the MP line saying so; it
-  // was held back below 150 MP until the user asked for no special treatment
-  // (2026-11-05).
+  // turned into another fighter, when D J A only turns him back. It goes at
+  // once, whichever punch it is picked at. Offered short of its MP as well,
+  // like every special since v2, with the MP line saying so; it was held back
+  // below 150 MP until the user asked for no special treatment (2026-11-05).
   const into = holdTransform(frames);
   if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame))) {
     const text = `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`

@@ -765,7 +765,7 @@ const told = (d) => (d === 'neutral' ? 'standing' : d);
  * frozen, caught and burning have no end in their frames and get no line.
  */
 const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting']);
-export function openTicks(t) {
+function openTicks(t) {
   if (!t || !OPEN_STATES.has(t.doing)) return null;
   const pain = painWindow(t);
   if (pain) return pain.left;
@@ -843,7 +843,7 @@ function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
  * heart (recall 99%), so the state leaves their move list out, as in the half of its training asks that had none
  * (the user, 2026-11-06: "i want without it"). Every other fighter keeps its list.
  */
-export const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
+const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 /**
  * The ask as the local students of 2026-11-05 were trained to read it (train_vela.py, `student_state`): the fighters'
  * names first in `me` and in each threat, and no move list for a taught fighter. Written here at the source since

@@ -10,9 +10,9 @@ import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { arg, has } from '../src/cli.mjs';
 
-export const GAME_EXE = 'C:/LF2-Remastered/LF2-Remastered(The Game)/lf2.exe';
+const GAME_EXE = 'C:/LF2-Remastered/LF2-Remastered(The Game)/lf2.exe';
 
-export async function isUp(port) {
+async function isUp(port) {
   try {
     const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     return list.some((t) => t.type === 'page');
@@ -21,7 +21,7 @@ export async function isUp(port) {
   }
 }
 
-export async function launch({ port = 9222, exe = GAME_EXE, waitMs = 45000 } = {}) {
+async function launch({ port = 9222, exe = GAME_EXE, waitMs = 45000 } = {}) {
   if (await isUp(port)) return { started: false, port };
   if (!existsSync(exe)) throw new Error(`game not found at ${exe}`);
 

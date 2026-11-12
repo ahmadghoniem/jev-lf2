@@ -819,11 +819,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // frames take no run, so the re-press is safe.
   if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'), { runs: true });
   // Rudolf's D J A in a hold by the neck, on the frame that takes it (121),
-  // and never once turned: then the same keys would turn him back. Punches
-  // first, up to `HOLD_PUNCHES_BEFORE_TURN` in this hold, then the keys; from v7 the keys at once, on the next frame
-  // that takes them (the user, 2026-11-07: offered at every punch, "less deterministic but more fun").
-  // Short of its MP (it is offered anyway, like every special) the frame
-  // would not start, so it goes on punching until the hold ends.
+  // and never once turned: then the same keys would turn him back. Keys go in
+  // at once on the next frame that takes them (the user, 2026-11-07: offered at
+  // every punch, "less deterministic but more fun"). Short of its MP (it is
+  // offered anyway, like every special) the frame would not start, so it goes
+  // on punching until the hold ends.
   if (name === 'turn_into_held') {
     const short = (a) => (a.me.mp ?? 0) < (holdTransform(framesFor(a.me.id))?.mp ?? 0);
     const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'

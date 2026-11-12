@@ -120,14 +120,4 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
   };
 }
 
-/**
- * The questions a judgement row was sent: its run's schema file with the row's
- * own parts laid over it. Rows before 2026-10-30 carry none; their schema file
- * is per ask, with the action options on the row as `criteria.action`.
- */
-export function askedQuestions(schema, row) {
-  if (!row.questions) return schema;
-  return Object.fromEntries(Object.entries(row.questions).map(([qid, own]) => [qid, { ...schema[qid], ...own }]));
-}
-
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
