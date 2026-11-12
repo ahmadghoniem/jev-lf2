@@ -274,6 +274,9 @@
 
   const q = (name) => el.querySelector('[data-' + name + ']');
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const humanize = (k) => String(k || '').replace(/^special_/, '').replace(/_(Fa|Fj|Ua|Uj|Da|Dj|ja)$/, '')
+    .split(/[\s_-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+  const labelOf = (d, k) => (d.names && d.names[k]) || humanize(k);
   let lastAction = null;
   let latchedFired = null;
 
@@ -298,20 +301,19 @@
    * the combo strip stays latched to that move for COMBO_SHOWN_MS even if a
    * later Defend press re-arms the reader or the live action moves on.
    */
-  function drawInput(input, action) {
+  function drawInput(input, moveLabel) {
     kq('pad').innerHTML = PAD.map((s) => (s ? lit(input, s) : '<span></span>')).join('');
     kq('keys').innerHTML = BUTTONS.map((s) => lit(input, s)).join('');
     const c = input.combo;
     if (!c.fired) {
       latchedFired = null;
     } else if (!latchedFired || (c.fired.at != null && c.fired.at !== latchedFired.at)) {
-      const fallback = (action || '').replace(/^special_/, '').replace(/_/g, ' ').trim();
       latchedFired = {
         at: c.fired.at ?? 0,
         via: c.fired.via,
         last: c.fired.last,
         facing: c.fired.facing || input.facing,
-        move: c.fired.move || fallback,
+        move: c.fired.move || moveLabel || '',
       };
     }
     kq('combo').innerHTML = latchedFired
@@ -324,7 +326,7 @@
   }
 
   window.__jev = (d) => {
-    q('now').textContent = d.action || '—';
+    q('now').textContent = d.action ? labelOf(d, d.action) : '—';
 
     const badge = q('badge');
     const kind = d.badge || (d.source === 'drex' ? 'ai' : d.source) || 'idle';
@@ -345,7 +347,7 @@
     const row = (name, p, i) =>
       '<div class="jv-row' + (i === 0 ? ' top' : '') + (p < 0.05 ? ' cold' : '') + '">'
       + '<span class="jv-name"><span class="jv-fill" style="width:' + Math.round(p * 100) + '%"></span>'
-      + esc(name.replace(/_/g, ' ')) + '</span>'
+      + esc(labelOf(d, name)) + '</span>'
       + '<span class="jv-pct">' + Math.round(p * 100) + '%</span></div>';
     if (top.length) {
       q('options').innerHTML = top.map(([name, p], i) => row(name, p, i)).join('');
@@ -354,7 +356,7 @@
     } else {
       const preview = (d.options || []).slice(0, 3);
       q('options').innerHTML = preview.map((name) =>
-        '<div class="jv-row cold"><span class="jv-name">' + esc(name.replace(/_/g, ' '))
+        '<div class="jv-row cold"><span class="jv-name">' + esc(labelOf(d, name))
         + '</span><span class="jv-pct">&middot;</span></div>').join('');
       const extra = ((d.options && d.options.length) || 0) - preview.length;
       q('other').textContent = extra > 0 ? '+' + extra + ' other' : '';
@@ -367,7 +369,7 @@
       // The thrown weapon is the damage that arrives with no swing to see.
       + (d.threat ? ' · ' + d.threat.name + ' ' + d.threat.distance : '');
 
-    if (d.input) drawInput(d.input, d.action);
+    if (d.input) drawInput(d.input, d.action ? labelOf(d, d.action) : '');
 
     el.classList.toggle('dead', !!d.dead);
     keys.classList.toggle('dead', !!d.dead);

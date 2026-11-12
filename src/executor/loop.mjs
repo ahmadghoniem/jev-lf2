@@ -24,6 +24,8 @@ import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
+import { ballSpent } from '../state/enemykit.mjs';
+import { friendlyMoveName, moveNamesFor, friendlyThreatName } from './overlay.mjs';
 
 /**
  * An answer about a fight this old is about a different fight. Measured in
@@ -433,7 +435,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.dead++;
         if (counts.dead >= DECIDED_TICKS) { counts.outcome = 'lost'; break; }
         run?.tick({ tick, dead: true });
-        fromPage(await overlay?.update({ ...shown, dead: true, action, source, badge: badgeOf(source) }));
+        fromPage(await overlay?.update({ ...shown, dead: true, action, source, badge: badgeOf(source),
+          names: moveNamesFor(profile, [action, ...(shown.options ?? []), ...Object.keys(shown.probabilities ?? {})]) }));
       }
       if (!sync) await pace(t0, period);
       continue;
@@ -898,19 +901,25 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!firedNow) {
       latchedCombo = null;
     } else if (!latchedCombo || firedNow.at !== latchedCombo.at) {
-      const clean = (action || '').replace(/^special_/, '').replace(/_(Fa|Fj|Ua|Uj|Da|Dj|ja)$/, '')
-        .split('_').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
-      latchedCombo = { ...firedNow, action, move: clean };
+      latchedCombo = { ...firedNow, action, move: friendlyMoveName(action, profile) };
       forceDraw = true;
     }
     const input = firedNow ? { ...rawInput, combo: { ...rawInput.combo, fired: latchedCombo } } : rawInput;
+    const flyingThreat = arena.flying.find((i) => !ballSpent(i)) ?? null;
+    const names = moveNamesFor(profile, [action, ...(shown.options ?? []), ...Object.keys(shown.probabilities ?? {})]);
     fromPage(await overlay?.update({
-      ...shown, action, source, badge: badgeOf(source),
-      nearest: near ? { name: near.name, distance: bucketRange(near.gap), doing: near.doing, vulnerable: near.vulnerable, helpless: near.helpless } : null,
+      ...shown, action, source, badge: badgeOf(source), names,
+      nearest: near ? {
+        name: near.name ? near.name[0].toUpperCase() + near.name.slice(1) : 'Enemy',
+        distance: bucketRange(near.gap),
+        doing: (near.doing ?? '').replace(/_/g, ' '),
+        vulnerable: near.vulnerable,
+        helpless: near.helpless,
+      } : null,
       // Shown because a thrown weapon is invisible in every other reading: the
       // enemy looks idle and the weapon looks like something to walk over.
-      threat: arena.flying[0]
-        ? { name: arena.flying[0].name, distance: bucketRange(arena.flying[0].range) } : null,
+      threat: flyingThreat
+        ? { name: friendlyThreatName(flyingThreat), distance: bucketRange(flyingThreat.range) } : null,
       input,
     }, { force: forceDraw }));
     forceDraw = false;
