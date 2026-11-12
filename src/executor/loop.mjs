@@ -235,31 +235,6 @@ const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
  */
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
-/**
- * The options not offered this ask, one per name with its reason, for the
- * panel to draw dimmed under the offered ones: hidden, the list read as all
- * the fighter could do (the user, 2026-10-18). Each reason is cut to a few
- * words from its rule ("cut the desc of the attacks that are withheld even
- * more", note 2026-10-20T22-42-13); the full text stays in the judgements.
- */
-function offPanel(withheld = [], options) {
-  const seen = new Map();
-  for (const w of withheld) {
-    if (w.option in options || seen.has(w.option)) continue;
-    seen.set(w.option, shortReason(w));
-  }
-  return [...seen].map(([option, because]) => ({ option, because }));
-}
-const SHORT_REASON = {
-  mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, far: () => 'too far', close: () => 'too close',
-  outOfRange: () => 'out of range', inBand: () => 'too far', offScreen: () => 'off screen',
-  executor: () => 'can\'t from here', noThreat: () => 'nothing coming',
-  fightBack: () => 'out of its reach', targetDown: () => 'enemy down', keepOut: () => 'shoot instead',
-  needs: () => 'nothing to act on', cannotEvade: () => 'busy',
-};
-/** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */
-const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();
-
 /** The key codes px.js counts as held right now (XELe.Z0), or null when it cannot be read. */
 async function gameHeldKeys(cdp) {
   try {
@@ -458,8 +433,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.dead++;
         if (counts.dead >= DECIDED_TICKS) { counts.outcome = 'lost'; break; }
         run?.tick({ tick, dead: true });
-        fromPage(await overlay?.update({ ...shown, dead: true, action, source, badge: badgeOf(source), counts,
-          hp: arena.me.hp, hpMax: arena.me.hpMax, mp: arena.me.mp, darkHp: arena.me.darkHp }));
+        fromPage(await overlay?.update({ ...shown, dead: true, action, source, badge: badgeOf(source) }));
       }
       if (!sync) await pace(t0, period);
       continue;
@@ -629,11 +603,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         model: policy.displayModel ?? result?.model ?? shown.model,
         confidence: result?.answers?.action?.confidence ?? null,
         probabilities: result?.answers?.action?.probabilities ?? null,
-        // The follow-up per grouped kind ("which special"), keyed by the kind
-        // as it appears among the probabilities above.
-        followUps: Object.fromEntries(Object.entries(result?.answers ?? {})
-          .filter(([k]) => k.startsWith('which_'))
-          .map(([k, a]) => [k.slice('which_'.length), { probabilities: a.probabilities ?? {}, choice: a.choice }])),
       };
       forceDraw = true;
     }
@@ -749,7 +718,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const options = offer(arena, profile, explain);
       // The panel names the options as they are chosen, so the list on screen is
       // the list Jev was handed — not a redraw of the last answer's keys.
-      shown = { ...shown, options: Object.keys(options), withheld: offPanel(explain.withheld, options) };
+      shown = { ...shown, options: Object.keys(options) };
       forceDraw = true;
       // The question set is built once and both hashed and sent, so the schema
       // on record is the one the policy actually asked.
@@ -936,8 +905,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     const input = firedNow ? { ...rawInput, combo: { ...rawInput.combo, fired: latchedCombo } } : rawInput;
     fromPage(await overlay?.update({
-      ...shown, action, source, badge: badgeOf(source), counts, reflex: reflex?.reason ?? null,
-      hp: arena.me.hp, darkHp: arena.me.darkHp, hpMax: arena.me.hpMax, mp: arena.me.mp,
+      ...shown, action, source, badge: badgeOf(source),
       nearest: near ? { name: near.name, distance: bucketRange(near.gap), doing: near.doing, vulnerable: near.vulnerable, helpless: near.helpless } : null,
       // Shown because a thrown weapon is invisible in every other reading: the
       // enemy looks idle and the weapon looks like something to walk over.
@@ -963,7 +931,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // always the last 1-2 of a game. An ask ends at its deadline (300 ms).
   await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);
   // A note typed in the last moments is still waiting in the page.
-  fromPage(await overlay?.update({ ...shown, counts }, { force: true }));
+  fromPage(await overlay?.update({ ...shown }, { force: true }));
   counts.defused = kb.stats.defused ?? 0;
   counts.heldBack = kb.stats.heldBack ?? 0;
   return counts;

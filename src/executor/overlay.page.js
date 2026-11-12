@@ -24,7 +24,6 @@
   const ID = 'jev-overlay';
   document.getElementById(ID)?.remove();
   document.getElementById(ID + '-style')?.remove();
-  document.getElementById('jev-subpick')?.remove();
   document.getElementById('jev-keys')?.remove();
   window.__jevNoteCleanup?.();
 
@@ -33,9 +32,7 @@
   style.textContent = `
     #jev-overlay {
       position: fixed; left: .6vmin; bottom: .6vmin; z-index: 99999;
-      width: 46.7vmin; min-width: 380px; pointer-events: none;
-      /* At 75% of its size (note 2026-10-20T22-42-13: "the left overlay, make it smaller"). */
-      transform: scale(.75); transform-origin: bottom left;
+      width: 34.5vmin; min-width: 260px; pointer-events: none;
       font-family: Consolas, "Courier New", monospace;
       color: #fff;
       background: rgba(16, 32, 108, 0.93);
@@ -48,81 +45,62 @@
     #jev-overlay.dead { opacity: .4; }
     #jev-overlay .jv-head {
       display: flex; justify-content: space-between; align-items: baseline;
-      padding: .75vmin 1.05vmin .45vmin;
+      padding: .65vmin 1vmin .5vmin;
       border-bottom: .14vmin solid rgba(90, 119, 216, .5);
     }
     #jev-overlay .jv-title {
-      color: #f0a830; font-weight: bold; font-size: 1.7vmin; letter-spacing: .04vmin;
+      color: #f0a830; font-weight: bold; font-size: 1.6vmin; letter-spacing: .04vmin;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    #jev-overlay .jv-body { padding: .75vmin 1.05vmin .9vmin; }
+    #jev-overlay .jv-body { padding: .7vmin 1vmin .8vmin; }
     #jev-overlay .jv-action {
       display: flex; align-items: center; gap: .7vmin;
-      margin-bottom: .45vmin; border-radius: .4vmin;
+      margin-bottom: .55vmin; border-radius: .4vmin;
     }
     #jev-overlay .jv-now {
-      font-size: 2.4vmin; font-weight: bold; color: #fff; padding-left: .3vmin;
-      text-shadow: 0 0 .9vmin rgba(240, 168, 48, .5);
+      font-size: 2.25vmin; font-weight: bold; color: #fff; padding-left: .2vmin;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 .8vmin rgba(240, 168, 48, .45);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #jev-overlay .jv-badge {
-      margin-left: auto; padding: .18vmin .6vmin; border-radius: .4vmin;
-      font-size: 1.35vmin; font-weight: bold; letter-spacing: .15vmin;
-      background: #f0a830; color: rgb(16, 32, 108);
+      margin-left: auto; padding: .18vmin .58vmin; border-radius: .4vmin;
+      font-size: 1.35vmin; font-weight: bold; letter-spacing: .12vmin;
+      background: #f0a830; color: rgb(16, 32, 108); flex-shrink: 0;
     }
     #jev-overlay .jv-badge.reflex { background: #e2604a; color: #fff; }
     #jev-overlay .jv-badge.counter { background: #5ce1e6; color: rgb(16, 32, 108); }
     #jev-overlay .jv-badge.other { background: rgb(90, 119, 216); color: #fff; }
     #jev-overlay .jv-row {
-      display: grid; grid-template-columns: 1fr auto; gap: .5vmin;
-      align-items: center; margin: .15vmin 0;
-      font-size: 1.5vmin; color: rgb(190, 208, 255);
+      display: grid; grid-template-columns: 1fr auto; gap: .6vmin;
+      align-items: center; margin: .25vmin 0;
+      font-size: 1.65vmin; font-weight: bold; color: rgb(210, 224, 255);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
     }
     #jev-overlay .jv-row.top { color: #fff; }
-    /* Everything Jev could have done is on the panel; the ones it all but ruled
-       out are dimmed rather than hidden, so the list reads as a shortlist
-       without pretending the rejected options were never offered. */
-    #jev-overlay .jv-row.cold { opacity: .45; }
-    /* Options not offered this ask, fainter than a cold one, at the options'
-       size, the reason cut to the panel's width. */
-    #jev-overlay .jv-off {
-      display: grid; grid-template-columns: auto 1fr; gap: .9vmin; margin: .15vmin 0;
-      font-size: 1.5vmin; padding-left: .45vmin;
-      color: rgb(150, 165, 210); opacity: .5; white-space: nowrap;
-    }
-    #jev-overlay .jv-off > span:first-child { text-decoration: line-through; }
-    #jev-overlay .jv-off > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-    #jev-overlay .jv-count {
-      font-size: 1.2vmin;
-      color: rgb(126, 150, 230); margin: .45vmin 0 .3vmin;
-      display: flex; justify-content: space-between;
-    }
+    #jev-overlay .jv-row.cold { opacity: .55; }
     #jev-overlay .jv-name {
-      position: relative; padding: .12vmin .45vmin; border-radius: .3vmin;
+      position: relative; padding: .22vmin .5vmin; border-radius: .35vmin;
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis; isolation: isolate;
+    }
+    #jev-overlay .jv-pct {
+      font-variant-numeric: tabular-nums; min-width: 3.6ch; text-align: right;
     }
     #jev-overlay .jv-fill {
       position: absolute; left: 0; top: 0; bottom: 0; width: 0; z-index: -1;
-      background: rgba(90, 119, 216, .5); transition: width .18s;
+      background: rgba(90, 119, 216, .55); transition: width .16s ease-out;
     }
-    #jev-overlay .jv-row.top .jv-fill { background: rgba(240, 168, 48, .42); }
-    #jev-overlay .jv-bars {
-      display: grid; grid-template-columns: auto 1fr auto; gap: .45vmin .75vmin;
-      align-items: center; margin-top: .75vmin;
-      font-size: 1.35vmin; color: rgb(190, 208, 255);
+    #jev-overlay .jv-row.top .jv-fill { background: rgba(240, 168, 48, .48); }
+    #jev-overlay .jv-other {
+      font-size: 1.35vmin; color: rgb(160, 180, 240);
+      margin-top: .35vmin; padding-left: .2vmin;
     }
-    #jev-overlay .jv-track {
-      position: relative; height: 1.05vmin; border-radius: .45vmin;
-      background: rgba(0, 0, 0, .5); overflow: hidden;
-    }
-    #jev-overlay .jv-track > div { position: absolute; left: 0; top: 0; bottom: 0; width: 0; }
-    #jev-overlay .jv-dark { background: rgba(217, 79, 79, .34); }
-    #jev-overlay .jv-hp { background: #d94f4f; }
-    #jev-overlay .jv-mp { background: rgb(90, 119, 216); }
+    #jev-overlay .jv-other:empty { display: none; }
     #jev-overlay .jv-meta {
-      display: flex; gap: 1vmin; margin-top: .75vmin; padding-top: .45vmin;
+      display: flex; gap: 1vmin; margin-top: .55vmin; padding-top: .45vmin;
       border-top: .14vmin solid rgba(90, 119, 216, .35);
-      font-size: 1.2vmin; color: rgb(126, 150, 230);
+      font-size: 1.3vmin; color: rgb(175, 194, 248);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, .85);
       white-space: nowrap;
     }
     #jev-overlay .jv-meta > span { overflow: hidden; text-overflow: ellipsis; }
@@ -130,7 +108,7 @@
        bottom middle. A held key is amber, lifted and outlined in white; one
        pressed a moment ago keeps an amber edge; a finished combo turns green. */
     #jev-keys {
-      position: fixed; left: 56%; bottom: .36vmin; transform: translateX(-50%); z-index: 99999;
+      position: fixed; left: 58%; bottom: .6vmin; transform: translateX(-50%); z-index: 99999;
       display: flex; align-items: flex-end; gap: 1.8vmin; padding: .54vmin 1.44vmin .72vmin;
       pointer-events: none; transition: opacity .25s;
       font-family: Consolas, "Courier New", monospace; color: rgb(126, 150, 230);
@@ -190,40 +168,6 @@
       margin-top: .6vmin; font-family: Consolas, "Courier New", monospace;
       font-size: 1.35vmin; color: rgb(190, 208, 255);
     }
-    /* A kind of option (every special, every melee attack) is one row in the
-       list; the follow-up that picked within it opens beside that row. */
-    #jev-overlay .jv-row .jv-more { color: #f0a830; margin-left: .4vmin; }
-    #jev-subpick {
-      position: fixed; z-index: 99999; pointer-events: none; display: none;
-      width: 30vmin; min-width: 260px;
-      transform: scale(.75); transform-origin: top left;
-      font-family: Consolas, "Courier New", monospace; font-size: 1.45vmin;
-      color: rgb(190, 208, 255);
-      background: rgba(16, 32, 108, 0.96);
-      border: 0.28vmin solid rgb(90, 119, 216);
-      border-radius: 1.1vmin; box-shadow: 0 0 2.4vmin rgba(0, 0, 0, 0.7);
-      padding: .6vmin .9vmin .8vmin;
-    }
-    #jev-subpick.open { display: block; }
-    #jev-subpick .js-head {
-      color: #f0a830; font-family: Arial, Helvetica, sans-serif; font-weight: bold;
-      font-size: 1.35vmin; letter-spacing: .14vmin; margin-bottom: .45vmin;
-    }
-    #jev-subpick .jv-row {
-      display: grid; grid-template-columns: 1fr auto; gap: .5vmin;
-      align-items: center; margin: .14vmin 0;
-    }
-    #jev-subpick .jv-row.top { color: #fff; }
-    #jev-subpick .jv-row.cold { opacity: .45; }
-    #jev-subpick .jv-name {
-      position: relative; padding: .12vmin .45vmin; border-radius: .3vmin;
-      overflow: hidden; white-space: nowrap; text-overflow: ellipsis; isolation: isolate;
-    }
-    #jev-subpick .jv-fill {
-      position: absolute; left: 0; top: 0; bottom: 0; z-index: -1;
-      background: rgba(90, 119, 216, .5);
-    }
-    #jev-subpick .jv-row.top .jv-fill { background: rgba(240, 168, 48, .42); }
     #jev-overlay .jv-flash { animation: jv-flash .5s ease-out; }
     @keyframes jv-flash {
       from { background: rgba(240, 168, 48, .38); }
@@ -243,28 +187,14 @@
         <span class="jv-now" data-now>&mdash;</span>
         <span class="jv-badge" data-badge>IDLE</span>
       </div>
-      <div class="jv-count" data-count></div>
       <div data-options></div>
-      <div data-withheld></div>
-      <div class="jv-bars">
-        <span>HP</span>
-        <div class="jv-track"><div class="jv-dark" data-dark></div><div class="jv-hp" data-hp></div></div>
-        <span data-hpn>&mdash;</span>
-        <span>MP</span>
-        <div class="jv-track"><div class="jv-mp" data-mp></div></div>
-        <span data-mpn>&mdash;</span>
-      </div>
+      <div class="jv-other" data-other></div>
       <div class="jv-meta">
         <span data-near>&mdash;</span>
-        <span style="margin-left:auto" data-counts></span>
       </div>
     </div>
   `;
   document.body.appendChild(el);
-
-  const subpick = document.createElement('div');
-  subpick.id = 'jev-subpick';
-  document.body.appendChild(subpick);
 
   const keys = document.createElement('div');
   keys.id = 'jev-keys';
@@ -344,7 +274,6 @@
 
   const q = (name) => el.querySelector('[data-' + name + ']');
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const pct = (n, d) => (d ? Math.max(0, Math.min(1, n / d)) * 100 : 0) + '%';
   let lastAction = null;
   let latchedFired = null;
 
@@ -408,53 +337,28 @@
       : 'LOCAL AI · ' + (d.model && d.model !== 'vela3-student' ? d.model : 'vela3-fast');
     q('title').textContent = d.latencyMs != null ? headBase + ' · ' + Math.round(d.latencyMs) + ' ms' : headBase;
 
-    // The probabilities are the point of the panel: what else was considered,
-    // and by how much it lost. All of them are drawn — a truncated list looks
-    // like a short menu, and then you cannot tell a move Jev rejected from one
-    // it was never offered.
+    // Top-3 contenders at full scale for phone-sized video, with the remaining
+    // offered choices summarised on one line underneath.
     const probs = Object.entries(d.probabilities || {}).sort((a, b) => b[1] - a[1]);
-    const offered = (d.options && d.options.length) || probs.length;
-    q('count').innerHTML = '<span>' + offered + ' options offered</span><span></span>';
-    const followUps = d.followUps || {};
-    const row = (name, p, i, attrs = '') =>
-      '<div class="jv-row' + (i === 0 ? ' top' : '') + (p < 0.05 ? ' cold' : '') + '"' + attrs + '>'
+    const top = probs.slice(0, 3);
+    const total = Math.max((d.options && d.options.length) || 0, probs.length);
+    const row = (name, p, i) =>
+      '<div class="jv-row' + (i === 0 ? ' top' : '') + (p < 0.05 ? ' cold' : '') + '">'
       + '<span class="jv-name"><span class="jv-fill" style="width:' + Math.round(p * 100) + '%"></span>'
-      + name.replace(/_/g, ' ') + (followUps[name] ? '<span class="jv-more">&#9656;</span>' : '') + '</span>'
-      + '<span>' + Math.round(p * 100) + '%</span></div>';
-    q('options').innerHTML = probs.map(([name, p], i) => row(name, p, i, ' data-kind="' + name + '"')).join('')
-      // Before the first answer there are no probabilities, but the options are
-      // already chosen; listing them shows what Jev is about to pick between.
-      || (d.options || []).map((name) =>
-        '<div class="jv-row cold"><span class="jv-name">' + name.replace(/_/g, ' ')
-        + '</span><span>&middot;</span></div>').join('');
-
-    q('withheld').innerHTML = (d.withheld || []).map((w) =>
-      '<div class="jv-off"><span>' + esc(w.option.replace(/_/g, ' ')) + '</span><span>' + esc(w.because) + '</span></div>').join('');
-
-    // The sub-menu: when the chosen row is a kind, the follow-up that picked
-    // within it, beside that row, with the member actually played on top.
-    const chosen = probs.length ? probs[0][0] : null;
-    const sub = chosen && followUps[chosen];
-    if (sub) {
-      const members = Object.entries(sub.probabilities).sort((a, b) => b[1] - a[1]);
-      subpick.innerHTML = '<div class="js-head">WHICH ' + chosen.replace(/_/g, ' ').toUpperCase() + '</div>'
-        + members.map(([name, p], i) => row(name, p, i)).join('');
-      const anchor = el.querySelector('[data-kind="' + chosen + '"]') || el;
-      const box = el.getBoundingClientRect();
-      const at = anchor.getBoundingClientRect();
-      subpick.style.left = (box.right + 8) + 'px';
-      subpick.classList.add('open');
-      // Level with the row, kept on screen.
-      subpick.style.top = Math.max(8, Math.min(at.top - 6, window.innerHeight - subpick.offsetHeight - 8)) + 'px';
+      + esc(name.replace(/_/g, ' ')) + '</span>'
+      + '<span class="jv-pct">' + Math.round(p * 100) + '%</span></div>';
+    if (top.length) {
+      q('options').innerHTML = top.map(([name, p], i) => row(name, p, i)).join('');
+      const extra = total - top.length;
+      q('other').textContent = extra > 0 ? '+' + extra + ' other' : '';
     } else {
-      subpick.classList.remove('open');
+      const preview = (d.options || []).slice(0, 3);
+      q('options').innerHTML = preview.map((name) =>
+        '<div class="jv-row cold"><span class="jv-name">' + esc(name.replace(/_/g, ' '))
+        + '</span><span class="jv-pct">&middot;</span></div>').join('');
+      const extra = ((d.options && d.options.length) || 0) - preview.length;
+      q('other').textContent = extra > 0 ? '+' + extra + ' other' : '';
     }
-
-    q('hp').style.width = pct(d.hp, d.hpMax);
-    q('dark').style.width = pct(d.darkHp != null ? d.darkHp : d.hp, d.hpMax);
-    q('hpn').textContent = Math.round(d.hp || 0);
-    q('mp').style.width = pct(d.mp, d.mpMax || 500);
-    q('mpn').textContent = Math.round(d.mp || 0);
 
     q('near').textContent = (d.nearest
       ? d.nearest.distance + ' · ' + d.nearest.name + ' · ' + d.nearest.doing
@@ -462,15 +366,11 @@
       : 'no enemy')
       // The thrown weapon is the damage that arrives with no swing to see.
       + (d.threat ? ' · ' + d.threat.name + ' ' + d.threat.distance : '');
-    q('counts').textContent = d.counts
-      ? d.counts.decisions + ' dec · ' + d.counts.misses + ' miss · ' + d.counts.stale + ' stale'
-      : '';
 
     if (d.input) drawInput(d.input, d.action);
 
     el.classList.toggle('dead', !!d.dead);
     keys.classList.toggle('dead', !!d.dead);
-    subpick.style.opacity = d.dead ? '.4' : '';
 
     if (d.action !== lastAction) {
       lastAction = d.action;
