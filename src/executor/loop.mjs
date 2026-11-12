@@ -559,11 +559,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat
-        // meant it rarely completed. Committed covers the repeat window after
-        // the last key, where a restart dropped the chain (88% one shot when
-        // the same energy answer arrived during frames 235-241, 40% otherwise).
+        // meant it rarely completed. Once its keys are in, it finishes while the
+        // fighter is still in the special's own frames (by the frame's name in
+        // the data): a restart there dropped an energy chain (88% one shot when
+        // the same answer arrived during frames 235-241, 40% otherwise), and the
+        // restart's Defend ended Firen's fire run 3-4 ticks in. This replaces the
+        // 4 ticks after the last press that committed() held (the user,
+        // 2026-11-12: no artificial delay).
+        const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
         const finishing = result.action === action && source === policy.name
-          && (planned?.busy?.() || planned?.committed?.());
+          && (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));
         action = result.action; source = policy.name; stance = null;
         if (!finishing) plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
