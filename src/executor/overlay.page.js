@@ -280,6 +280,77 @@
   let lastAction = null;
   let latchedFired = null;
 
+  // Display-only rank smoothing so runner-up rows (#2-#3) do not bounce at 18 Hz
+  // while row #1 always reflects the live winning choice.
+  const EMA_ALPHA = 0.35;
+  const SWAP_HYST = 0.04;
+  const SURGE_BYPASS = 0.12;
+  const RANK_HOLD_MS = 280;
+  const ema = Object.create(null);
+  let lastProbSig = '';
+  let runnerOrder = [];
+  let lastRunnerSwapAt = 0;
+  let renderedRowKeys = '';
+
+  function smoothTop3(probabilities) {
+    const entries = Object.entries(probabilities || {});
+    if (!entries.length) return [];
+    const sig = entries.map(([k, v]) => k + ':' + v.toFixed(4)).join('|');
+    if (sig !== lastProbSig) {
+      lastProbSig = sig;
+      const seen = new Set();
+      for (const [k, p] of entries) {
+        seen.add(k);
+        ema[k] = k in ema ? EMA_ALPHA * p + (1 - EMA_ALPHA) * ema[k] : p;
+      }
+      for (const k of Object.keys(ema)) if (!seen.has(k)) delete ema[k];
+    }
+
+    entries.sort((a, b) => b[1] - a[1]);
+    const [top1Key, top1Prob] = entries[0];
+    const pool = entries.slice(1).map(([k]) => k);
+    const want = Math.min(2, pool.length);
+    if (!want) {
+      runnerOrder = [];
+      return [[top1Key, top1Prob]];
+    }
+
+    const kept = runnerOrder.filter((k) => pool.includes(k));
+    const sortedByEma = [...pool].sort((a, b) => (ema[b] ?? 0) - (ema[a] ?? 0));
+    const now = Date.now();
+    const minKept = kept.length ? Math.min(...kept.map((k) => ema[k] ?? 0)) : -1;
+    const bestOutside = sortedByEma.find((k) => !kept.includes(k));
+    const surged = bestOutside != null && (ema[bestOutside] ?? 0) - minKept >= SURGE_BYPASS;
+
+    let nextRunners;
+    if (kept.length < want || surged) {
+      nextRunners = sortedByEma.slice(0, want);
+      lastRunnerSwapAt = now;
+    } else if (now - lastRunnerSwapAt < RANK_HOLD_MS) {
+      nextRunners = kept;
+    } else {
+      // Retain incumbents unless an outside option beats the weakest incumbent
+      // by SWAP_HYST, and swap #2/#3 only when #3 beats #2 by SWAP_HYST.
+      nextRunners = [...kept];
+      if (bestOutside != null) {
+        const weakestIdx = nextRunners.length > 1 && (ema[nextRunners[1]] ?? 0) <= (ema[nextRunners[0]] ?? 0) ? 1 : 0;
+        if ((ema[bestOutside] ?? 0) > (ema[nextRunners[weakestIdx]] ?? 0) + SWAP_HYST) {
+          nextRunners[weakestIdx] = bestOutside;
+        }
+      }
+      if (nextRunners.length === 2 && (ema[nextRunners[1]] ?? 0) > (ema[nextRunners[0]] ?? 0) + SWAP_HYST) {
+        nextRunners = [nextRunners[1], nextRunners[0]];
+      }
+      if (nextRunners.some((k, i) => k !== kept[i])) lastRunnerSwapAt = now;
+    }
+
+    runnerOrder = nextRunners;
+    return [
+      [top1Key, top1Prob],
+      ...nextRunners.map((k) => [k, Math.min(top1Prob, ema[k] ?? probabilities[k] ?? 0)]),
+    ];
+  }
+
   // Keys in the game's own terms: D(efend), J(ump), A(ttack) and the arrows.
   const KEY_OF = { left: '←', right: '→', up: '↑', down: '↓', defend: 'D', jump: 'J', attack: 'A' };
   // The arrows as a cross, row by row; null is an empty cell.
@@ -341,21 +412,35 @@
 
     // Top-3 contenders at full scale for phone-sized video, with the remaining
     // offered choices summarised on one line underneath.
-    const probs = Object.entries(d.probabilities || {}).sort((a, b) => b[1] - a[1]);
-    const top = probs.slice(0, 3);
-    const total = Math.max((d.options && d.options.length) || 0, probs.length);
-    const row = (name, p, i) =>
-      '<div class="jv-row' + (i === 0 ? ' top' : '') + (p < 0.05 ? ' cold' : '') + '">'
-      + '<span class="jv-name"><span class="jv-fill" style="width:' + Math.round(p * 100) + '%"></span>'
-      + esc(labelOf(d, name)) + '</span>'
-      + '<span class="jv-pct">' + Math.round(p * 100) + '%</span></div>';
+    const rawKeys = Object.keys(d.probabilities || {});
+    const top = smoothTop3(d.probabilities);
+    const total = Math.max((d.options && d.options.length) || 0, rawKeys.length);
+    const optsBox = q('options');
     if (top.length) {
-      q('options').innerHTML = top.map(([name, p], i) => row(name, p, i)).join('');
+      const keySig = 'p:' + top.map(([name]) => name).join('|');
+      if (keySig !== renderedRowKeys) {
+        renderedRowKeys = keySig;
+        optsBox.innerHTML = top.map(([name], i) =>
+          '<div class="jv-row' + (i === 0 ? ' top' : '') + '">'
+          + '<span class="jv-name"><span class="jv-fill"></span><span data-rname></span></span>'
+          + '<span class="jv-pct" data-rpct></span></div>').join('');
+      }
+      const rows = optsBox.children;
+      for (let i = 0; i < top.length; i++) {
+        const [name, p] = top[i];
+        const rowEl = rows[i];
+        const w = Math.round(p * 100) + '%';
+        rowEl.className = 'jv-row' + (i === 0 ? ' top' : '') + (p < 0.05 ? ' cold' : '');
+        rowEl.querySelector('.jv-fill').style.width = w;
+        rowEl.querySelector('[data-rname]').textContent = labelOf(d, name);
+        rowEl.querySelector('[data-rpct]').textContent = w;
+      }
       const extra = total - top.length;
       q('other').textContent = extra > 0 ? '+' + extra + ' other' : '';
     } else {
       const preview = (d.options || []).slice(0, 3);
-      q('options').innerHTML = preview.map((name) =>
+      renderedRowKeys = 'o:' + preview.join('|');
+      optsBox.innerHTML = preview.map((name) =>
         '<div class="jv-row cold"><span class="jv-name">' + esc(labelOf(d, name))
         + '</span><span class="jv-pct">&middot;</span></div>').join('');
       const extra = ((d.options && d.options.length) || 0) - preview.length;
