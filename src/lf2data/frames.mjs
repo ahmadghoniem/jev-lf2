@@ -7,7 +7,7 @@
  * while the Drex call is still in flight.
  */
 
-import { framesFor, headerFor, weapons } from './tables.mjs';
+import { framesFor, weapons } from './tables.mjs';
 
 /**
  * itr kinds that actually hurt someone. `kind 0` is an ordinary attack and
@@ -35,33 +35,6 @@ export const REACH_SLACK = 25;
  * 92, and it lands to 75 (2026-11-11).
  */
 export const reachGap = (move) => move?.hitGap ?? (move?.reach ?? 0) + REACH_SLACK;
-
-/**
- * Ticks from a dash's Jump to its Attack press that the dash band is measured
- * at. The charge stance presses when the hit would land, which from inside the
- * band is on or before this tick.
- */
-const DASH_PRESS_TICKS = 5;
-/** Ticks of the crouch before a dash leaves the ground, covered at running speed. */
-const DASH_CROUCH_TICKS = 2;
-
-/**
- * The gaps a dash attack hits from, per fighter, from its data file: the
- * crouch at running_speed, then dash_distance a tick until the Attack's hit
- * frame, and the swing's reach past that. Nearer, the dash flies past the
- * enemy; further, it comes down short. Across the recorded dash jumps, 46 of
- * 146 inside this band hit (32%), 4 of 73 below it (5%) and 29 of 158 above
- * it (18%) (scratch/dash-band-check.mjs, 2026-09-29). Dennis: 147-231.
- * Null for a fighter without a dash attack or a data file.
- */
-export function dashBand(profile) {
-  const header = headerFor(profile?.name);
-  const move = profile?.moves?.find((m) => m.name === 'dash_attack');
-  if (!header || !move) return null;
-  const near = DASH_CROUCH_TICKS * header.running_speed
-    + header.dash_distance * (DASH_PRESS_TICKS + (move.startupTicks ?? 0));
-  return { near, far: near + (move.reach ?? 0) + REACH_SLACK };
-}
 
 /**
  * The hitboxes that hurt a fighter. A kind-0 box with effect 4 never does:

@@ -405,10 +405,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   for (const move of shortlist) {
     const inReach = aligned && nearest <= reachGap(move);
-    // Inside the plain attack's reach a run or dash attack is keyed as the
+    // Inside the plain attack's reach a run attack is keyed as the
     // plain Attack from where the fighter stands (actions.mjs), so it is
     // told that way; an archer's plain Attack is the shot and costs its MP.
-    const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
+    const plainHere = move.name === 'run_attack'
       && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
     const shotHere = plainHere && basic?.kind === 'ranged';
     // With a weapon in hand the plain Attack swings it; told as a punch, the
@@ -999,11 +999,8 @@ const FORM_TEXT = {
  */
 function fireTicks(move) {
   const presses = move.category === 'special' ? 1 + (move.followUp?.length ?? 0) : 1;
-  // A jump attack first rises for JUMP_RISE_TICKS (the executor's 220 ms).
-  const rise = move.input === 'j+a' ? JUMP_RISE_TICKS : 0;
-  return rise + (presses - 1) * PRESS_EVERY + (move.hitTicks ?? move.startupTicks ?? 0);
+  return (presses - 1) * PRESS_EVERY + (move.hitTicks ?? move.startupTicks ?? 0);
 }
-const JUMP_RISE_TICKS = 7;
 
 /**
  * Ticks from asking to the answer being carried out, when the loop has not
@@ -1027,7 +1024,7 @@ const RUN_START_TICKS = 1;
  */
 function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const header = headerFor(profile.name);
-  const runs = move.name === 'run_attack' || move.name === 'dash_attack';
+  const runs = move.name === 'run_attack';
   const speed = runs ? header?.running_speed : header?.walking_speed;
   const speedZ = runs ? header?.running_speedz : header?.walking_speedz;
   if (!speed || !Number.isFinite(nearest)) return null;
@@ -1377,9 +1374,7 @@ export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).repl
 // 78% of 40 asks once that sentence was taken out (scenario bench, 2026-11-01).
 function describeMelee(move) {
   const reach = move.reach ? `, reaching about ${move.reach}` : '';
-  if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${reach}`;
   if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${reach}`;
-  if (move.name === 'jump_attack') return `Jump and attack on the way down${reach}`;
   if (move.name === 'super_punch') return `Throw the heavy punch${reach}`;
   if (move.name === 'punch') return `Punch from where you stand${reach}`;
   if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${reach}`;

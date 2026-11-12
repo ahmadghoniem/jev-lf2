@@ -16,12 +16,12 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, reachGap, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, BODY_HALF, animTicks, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip, HOLD_PUNCHES_BEFORE_TURN } from '../state/options.mjs';
 import { turnAtOnce } from '../state/prompt.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
+import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
  * The `hit_*` field names in the data files are the key sequence written down.
@@ -418,39 +418,6 @@ function faced(keys, run) {
 }
 
 /**
- * A jump attack: face the enemy, Jump, and Attack on the way down. As a timed
- * burst it turned toward where the enemy stood when the answer was chosen and
- * pressed on whether or not the fighter could act; the turn was lost inside a
- * run attack's swing and the Attack came out as a punch with Dennis's back to
- * Freeze (2026-09-25T13-35-04, ticks 830-844). So it waits until the fighter
- * can act, re-reads the enemy every tick, and attacks only while facing it.
- */
-function jumpAttackStance(keys, { reach = 0 } = {}) {
-  let phase = 'ready';
-  let ticks = 0;
-  const run = (a) => {
-    const t = enemy(a);
-    ticks++;
-    if (phase === 'ready') {
-      if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
-      if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      phase = 'air'; ticks = 0;
-      return { hold: [], tap: [keys.jump] };
-    }
-    if (phase === 'air' && ticks >= JUMP_TO_ATTACK) {
-      phase = 'done';
-      // The target picked at jump start is not who is still there 220 ms
-      // later: it can be knocked down mid-air by something else, or simply
-      // walk out of reach while the timer runs. Re-read both right before the
-      // press instead of firing blind, the way the timed jump used to.
-      if (t?.infront && !unhittable(t) && t.gap <= reach + REACH_SLACK) return { hold: [], tap: [keys.attack] };
-    }
-    return { hold: [] };
-  };
-  run.busy = () => phase === 'air';
-  return faced(keys, run);
-}
-/**
  * Throwing a held enemy: Attack with any arrow on the catching frame that has
  * a `taction` (px.js), which turns the catcher round when the action is
  * negative (Woody's -232); the throw's first frame has `dircontrol`, so the
@@ -471,8 +438,6 @@ function throwHeld(keys, forward) {
   run.busy = () => thrown;
   return run;
 }
-/** The old burst's 220 ms from Jump to Attack. */
-const JUMP_TO_ATTACK = 7;
 /**
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
@@ -870,33 +835,21 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
                                        reach: melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
   }
 
-  if (name === 'jump_attack') {
-    // Straight up, so only at an enemy level with us and inside the jump
-    // attack's reach (options.mjs offers it only then; this covers an answer
-    // that arrives after the enemy has moved).
-    const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
-    if (jump?.kind === 'melee' && (!target || target.zGap > BOT.HIT_Z
-        || target.gap > (jump.reach ?? 0) + REACH_SLACK)) return null;
-    return stance(jumpAttackStance(keys, { reach: jump?.reach ?? 0 }));
-  }
-
   // A CHARGE INSIDE REACH IS THE PLAIN ATTACK, never a run: this stays. Run
-  // and dash attacks started within 50 of the enemy landed 17-18% of the time
+  // attacks started within 50 of the enemy landed 17-18% of the time
   // (1686 answers), where a plain Attack pressed from there landed 58-74%, and
   // at a gap of a few units the run's direction flipped back and forth as the
   // enemy's x crossed ours (2026-09-28T20-48-22, tick 1209). The option text
   // tells Jev the same, from the same meleeReach (options.mjs).
-  if (name === 'run_attack' || name === 'dash_attack') {
+  if (name === 'run_attack') {
     if (!target) return null;
     if (target.gap <= meleeReach(profile) + REACH_SLACK && target.zGap <= BOT.AIM_MAX_Z && !itemUnderHand(arena)) {
       // Logged as `as: 'punch'`, so the runs tell these apart from real charges.
       return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: (t) => attackReach(profile, t) })), as: 'punch' };
     }
-    return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
+    return stance(chargeStance(keys, { reach: meleeReach(profile),
                                        skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
-                                       swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
-                                       band: name === 'dash_attack' ? dashBand(profile) : null,
-                                       dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
+                                       swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0 }), { runs: true });
   }
 
   // specials, and the ranged basic attack of an archer, both come from hit_*
@@ -1135,24 +1088,17 @@ function runStance(keys, { toward, stopGap }) {
   };
 }
 /**
- * A run attack, or a dash attack (a jump from the run, then Attack), one tick
- * at a time.
+ * A run attack, one tick at a time.
  *
  * As a timed burst it pressed from wherever the fighter was. Started while
- * Henry was down or crouching, the double-tap was lost, the Jump became a
- * plain jump and the Attack his 20-MP arrow from the air, fired at a Rudolf
- * lying on the floor. So it starts only from a stance that can run, at an
- * enemy that can be hit, and gives up without jumping if the run never shows.
+ * Henry was down or crouching, the double-tap was lost and Attack came out
+ * blind. So it starts only from a stance that can run, at an enemy that can be
+ * hit, and gives up if the run never shows.
  */
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID }) {
-  const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
-  const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
-  const startup = dashMove?.startupTicks ?? 0;
+function chargeStance(keys, { reach, swing = 0, skid = RUN_SKID }) {
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
-  // How far ahead of us the enemy was on the last tick, for the dash's closing speed.
-  let lastAhead = null;
   // The smallest gap seen in the run, and the tick it was seen.
   let closest = Infinity;
   let closestAt = 0;
@@ -1168,8 +1114,7 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
     // Deep's energy ball from 242 away and died in the air (2026-09-28T20-52-43,
     // ticks 1073-1081). So no charge starts while something is coming down our
     // line, and one under way is stopped, as the other attacks already wait.
-    // Once in the dash's jump there is nothing left to stop.
-    if (phase !== 'dash' && phase !== 'done' && phase !== 'stop' && laneDanger(a)) {
+    if (phase !== 'done' && phase !== 'stop' && laneDanger(a)) {
       if (phase === 'run' && now === 'running') { phase = 'stop'; ticks = 0; }
       else { phase = 'ready'; return { hold: [] }; }
     }
@@ -1222,26 +1167,10 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
         if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
         return { hold: [keys[dir]] };
       }
-      // Closer than a dash carries, the dash goes past the enemy (Henry ended
-      // 166 behind Rudolf that way), so the run's own attack is used instead.
       // Depth is steered during the run, and the swing waits until it is level.
       const steer = t ? depthTo(a, keys, t.z) : [];
       const level = t && Math.abs(t.z - a.me.z) < BOT.HIT_Z;
       if (!level && ticks >= CHARGE_GIVE_UP) { phase = 'done'; return { hold: [] }; }
-      // The dash jumps only from inside the gaps it hits from (`dashBand`),
-      // and runs on until then. It jumped as soon as it was running and level,
-      // from 242 into Deep's ball (2026-09-28T20-52-43, tick 1081), and 18% of
-      // the recorded jumps from beyond the band hit.
-      if (dash && t && t.gap > far) return { hold: [keys[dir], ...steer] };
-      if (dash && t && t.gap >= near) {
-        if (!level) return { hold: [keys[dir], ...steer] };
-        phase = 'dash'; ticks = 0; lastAhead = aheadOf(a, t);
-        return { hold: [keys[dir]], tap: [keys.jump] };
-      }
-      if (dash) {
-        if (!level) return { hold: [keys[dir], ...steer] };
-        phase = 'done'; return { hold: [keys[dir]], tap: [keys.attack] };
-      }
       // Swung once in reach, with the ground the run slides on during the swing,
       // less what an enemy moving away covers meanwhile: swung from over 40
       // past reach, 13 of 27 run attacks landed (48%), against 138 of 190
@@ -1257,30 +1186,6 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // Pressed on every other read, since held on it would walk back.
       if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
       phase = 'done';
-    }
-    if (phase === 'dash') {
-      // Attack is pressed during the forward dash frame (state 5, facing the
-      // way it dashes; the backward one takes no Attack) on the first tick the
-      // hit would land in reach: the gap 1 + startup ticks on, at the speed it
-      // is closing now. Pressed 5 ticks in only if the gap was within 99 then,
-      // 8 of 14 dash jumps from inside the band never pressed, the gap still
-      // 102-152 and closing about 20 a tick, and flew past the enemy
-      // (2026-09-28T22-28 to 23-08, 1 hit). Across all runs, dash attacks
-      // whose predicted gap was 30-90 hit 37 of 46 times (80%), under 0 hit 0 of 54,
-      // over 90 hit 15 of 89 (17%) (scratch/dash-press-check.mjs).
-      const frame = framesFor(a.me.id)?.[a.me.frame];
-      if (frame?.state !== 5 || a.me.facing !== dir) {
-        if (ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
-        phase = 'done'; return { hold: [] };
-      }
-      const ahead = t ? aheadOf(a, t) : null;
-      const closing = ahead !== null && lastAhead !== null ? lastAhead - ahead : 0;
-      lastAhead = ahead;
-      const atHit = ahead === null ? -1 : ahead - closing * (1 + startup);
-      // Down, in the air, or passed: the swing would be wasted.
-      if (!t || unhittable(t) || atHit < 0) { phase = 'done'; return { hold: [] }; }
-      if (Math.abs(t.z - a.me.z) < BOT.HIT_Z && atHit <= dashReach) { phase = 'done'; return { hold: [], tap: [keys.attack] }; }
-      return { hold: [keys[dir]] };
     }
     return { hold: [] };
   };
@@ -1300,10 +1205,6 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
 const helpless = (t) => !!framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
 /** Ticks into a run after which a charge that never got level gives up. */
 const CHARGE_GIVE_UP = 16;
-/** Ticks after the dash's Jump that the crouch may take before the dash shows. */
-const DASH_START_TICKS = 4;
-/** How far ahead of the fighter the enemy is, along the way it runs. */
-const aheadOf = (a, t) => (a.me.facing === 'left' ? -t.dx : t.dx);
 /** A run that has not closed the gap by CLOSING_MIN in NOT_CLOSING_TICKS is stopped. */
 const CLOSING_MIN = 8;
 const NOT_CLOSING_TICKS = 6;
@@ -1515,8 +1416,7 @@ const weaponOnLane = (arena) =>
 
 /** Options that press attack and cannot be cancelled once started. */
 export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
-  || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'
-  || name.startsWith('special_') || name === 'rush_attack';
+  || name === 'run_attack' || name.startsWith('special_') || name === 'rush_attack';
 
 /**
  * The keys of the landing move the model chose (`landingOptions`), for the

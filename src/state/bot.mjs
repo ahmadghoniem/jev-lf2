@@ -132,8 +132,5 @@ export function standoffOf(profile) {
   return reach ? Math.max(STANDOFF_X, Math.round(reach * SHOT_REACH_SHARE)) : STANDOFF_X;
 }
 
-/** Nearer than this a dash overshoots: it carries about 150 before the swing lands. */
-export const DASH_MIN_GAP = 120;
-
 /** A jump back with the enemy further than this is dropped by the executor. */
 export const RUN_OUT_MAX_X = BOT.MID_X;

@@ -16,7 +16,7 @@ export const GROUPS = [
     text: 'Fire one of your special moves; which one is chosen separately.',
     which: 'If you fire a special move now, which one?' },
   { name: 'melee_attack',
-    match: (o) => ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(o),
+    match: (o) => ['run_attack', 'rush_attack', 'punch'].includes(o),
     text: 'Hit the enemy with a close-range attack; which one is chosen separately.',
     which: 'If you attack up close now, which attack?' },
   // Walking and running toward the enemy, and the defences, overlap: Jev users

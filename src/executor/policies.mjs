@@ -272,7 +272,7 @@ function situationNotes(options, arena, profile) {
     [near && near.gap <= 80,
       'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.',
       'The enemy is inside punching range.'],
-    [near && near.gap <= 100 && Object.keys(options).some((o) => o === 'dash_attack' || o === 'run_attack'),
+    [near && near.gap <= 100 && 'run_attack' in options,
       'The enemy is close enough for your free melee attacks, which cost no MP; an arrow or a special spends MP even at this range.'],
     [near && roomBehind(arena) < 60,
       'Your back is to the edge of the stage, so there is no ground behind you to back away into; moving away only pins you in the corner. The way out is along the depth or past the enemy.',
