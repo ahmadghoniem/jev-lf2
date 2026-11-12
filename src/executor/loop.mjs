@@ -303,7 +303,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let flipped = false;     // flipped upright and not yet past the landing crouch
   let landing = null;      // the latest landing answer (`landingOptions`)
   let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
-  let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
+  let shown = {
+    policy: policy.name,
+    policyLabel: policy.displayLabel ?? policy.name,
+    model: policy.displayModel ?? policy.model ?? null,
+  };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
   let deadStreak = 0;                    // consecutive not-alive reads (debounce)
@@ -318,6 +322,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                    control: { ticks: {}, presses: {} }, foes: {} };
   const controlOf = (src, reflexNow, struck) => (src === 'reflex' ? `reflex:${reflexNow?.kind ?? 'other'}`
     : src === policy.name ? (struck ? 'block_strike' : 'model') : src);
+  const badgeOf = (src) => (src === policy.name ? (strikeLeft > 0 ? 'counter' : (policy.displayLabel ?? 'ai')) : src);
 
   // One tracker for the whole run, so fighters left over from an earlier match
   // drop out of the threat list about a second in.
@@ -452,7 +457,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.dead++;
         if (counts.dead >= DECIDED_TICKS) { counts.outcome = 'lost'; break; }
         run?.tick({ tick, dead: true });
-        fromPage(await overlay?.update({ ...shown, dead: true, action, source, counts,
+        fromPage(await overlay?.update({ ...shown, dead: true, action, source, badge: badgeOf(source), counts,
           hp: arena.me.hp, hpMax: arena.me.hpMax, mp: arena.me.mp, darkHp: arena.me.darkHp }));
       }
       if (!sync) await pace(t0, period);
@@ -619,9 +624,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       } else counts.misses++;
       shown = {
         ...shown,
-        latencyMs: result?.latencyMs ?? null,
-        // Which model answered, so a game with Drex in the seat says so.
-        model: result?.model ?? shown.model,
+        latencyMs: result?.latencyMs ?? shown.latencyMs ?? null,
+        model: policy.displayModel ?? result?.model ?? shown.model,
         confidence: result?.answers?.action?.confidence ?? null,
         probabilities: result?.answers?.action?.probabilities ?? null,
         // The follow-up per grouped kind ("which special"), keyed by the kind
@@ -920,7 +924,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     const near = arena.threats[0];
     fromPage(await overlay?.update({
-      ...shown, action, source, counts, reflex: reflex?.reason ?? null,
+      ...shown, action, source, badge: badgeOf(source), counts, reflex: reflex?.reason ?? null,
       hp: arena.me.hp, darkHp: arena.me.darkHp, hpMax: arena.me.hpMax, mp: arena.me.mp,
       nearest: near ? { name: near.name, distance: bucketRange(near.gap), doing: near.doing, vulnerable: near.vulnerable, helpless: near.helpless } : null,
       // Shown because a thrown weapon is invisible in every other reading: the

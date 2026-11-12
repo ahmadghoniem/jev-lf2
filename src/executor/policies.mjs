@@ -132,6 +132,7 @@ function quickestSwing(profile) {
 export function forcePolicy(move, { ifBlocked = null } = {}) {
   return {
     name: 'force',
+    displayLabel: 'force',
     questions: (options) => ({ action: { type: 'choice', instructions: 'force', criteria: options } }),
     async decide({ options }) {
       return { action: move in options ? move : 'wait',
@@ -152,6 +153,8 @@ export function drexPolicy(client, startProfile) {
   const now = (arena) => profileFor(arena?.me?.name) ?? startProfile;
   return {
     name: 'drex',
+    displayLabel: 'ai',
+    displayModel: 'vela3-fast',
     model: client.model,
     questions: (options, arena) => questionSet(options, arena, now(arena)),
     async decide({ arena, options, questions = questionSet(options, arena, now(arena)) }) {

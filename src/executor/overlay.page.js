@@ -52,11 +52,8 @@
       border-bottom: .14vmin solid rgba(90, 119, 216, .5);
     }
     #jev-overlay .jv-title {
-      color: #f0a830; font-weight: bold; font-size: 1.8vmin; letter-spacing: .15vmin;
-    }
-    #jev-overlay .jv-sub {
-      color: rgb(126, 150, 230); font-size: 1.35vmin;
-      max-width: 25.6vmin; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+      color: #f0a830; font-weight: bold; font-size: 1.7vmin; letter-spacing: .04vmin;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     #jev-overlay .jv-body { padding: .75vmin 1.05vmin .9vmin; }
     #jev-overlay .jv-action {
@@ -74,6 +71,7 @@
       background: #f0a830; color: rgb(16, 32, 108);
     }
     #jev-overlay .jv-badge.reflex { background: #e2604a; color: #fff; }
+    #jev-overlay .jv-badge.counter { background: #5ce1e6; color: rgb(16, 32, 108); }
     #jev-overlay .jv-badge.other { background: rgb(90, 119, 216); color: #fff; }
     #jev-overlay .jv-row {
       display: grid; grid-template-columns: 1fr auto; gap: .5vmin;
@@ -238,8 +236,7 @@
   el.id = ID;
   el.innerHTML = `
     <div class="jv-head">
-      <span class="jv-title" data-title>DREX</span>
-      <span class="jv-sub" data-sub>waiting</span>
+      <span class="jv-title" data-title>LOCAL AI &middot; vela3-fast</span>
     </div>
     <div class="jv-body">
       <div class="jv-action">
@@ -387,17 +384,15 @@
     q('now').textContent = d.action || '—';
 
     const badge = q('badge');
-    badge.textContent = (d.source || 'idle').toUpperCase();
+    const kind = d.badge || (d.source === 'drex' ? 'ai' : d.source) || 'idle';
+    badge.textContent = kind.toUpperCase();
     badge.className = 'jv-badge'
-      + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' other');
+      + (kind === 'reflex' ? ' reflex' : kind === 'counter' ? ' counter' : kind === 'ai' ? '' : ' other');
 
-    // The title names the model answering (drex-v1.5),
-    // so a game with another model in the seat says so.
-    if (d.model) q('title').textContent = d.model.toUpperCase();
-    q('sub').textContent = d.reflex ? d.reflex
-      : d.latencyMs != null
-        ? d.latencyMs + ' ms · ' + (d.confidence != null ? 'conf ' + d.confidence.toFixed(2) : 'no answer')
-        : (d.policy || '');
+    const headBase = d.policyLabel === 'force' || d.policy === 'force'
+      ? 'FORCE'
+      : 'LOCAL AI · ' + (d.model && d.model !== 'vela3-student' ? d.model : 'vela3-fast');
+    q('title').textContent = d.latencyMs != null ? headBase + ' · ' + Math.round(d.latencyMs) + ' ms' : headBase;
 
     // The probabilities are the point of the panel: what else was considered,
     // and by how much it lost. All of them are drawn — a truncated list looks
@@ -450,11 +445,10 @@
 
     q('near').textContent = (d.nearest
       ? d.nearest.distance + ' · ' + d.nearest.name + ' · ' + d.nearest.doing
-        // ⚡ is a window that cannot answer, ✳ one that only looks like it.
-        + (d.nearest.vulnerable ? (d.nearest.helpless ? ' ⚡' : ' ✳') : '')
+        + (d.nearest.vulnerable ? (d.nearest.helpless ? ' · helpless' : ' · open') : '')
       : 'no enemy')
       // The thrown weapon is the damage that arrives with no swing to see.
-      + (d.threat ? '   ✈ ' + d.threat.name + ' ' + d.threat.distance : '');
+      + (d.threat ? ' · ' + d.threat.name + ' ' + d.threat.distance : '');
     q('counts').textContent = d.counts
       ? d.counts.decisions + ' dec · ' + d.counts.misses + ' miss · ' + d.counts.stale + ' stale'
       : '';
