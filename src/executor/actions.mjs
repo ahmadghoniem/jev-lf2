@@ -828,7 +828,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const short = (a) => (a.me.mp ?? 0) < (holdTransform(framesFor(a.me.id))?.mp ?? 0);
     const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
       && a.me.turnedFrom == null && !short(a) && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) });
-    const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && !punched(a)
+    const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && short(a)
       ? { hold: [], tap: [keys.attack] } : turn(a, opts));
     step.busy = turn.busy;
     step.committed = turn.committed;
