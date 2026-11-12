@@ -310,6 +310,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
   let forceDraw = false;                 // set when an answer lands, cleared once drawn
+  let latchedCombo = null;               // the special that last fired on kb.input, latched across follow-up ticks
   let deadStreak = 0;                    // consecutive not-alive reads (debounce)
   let loneWalk = 0;                      // ticks walking with no direction key of ours down
   let confirmedDead = false;             // once true, every later tick logs as dead
@@ -923,6 +924,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
     }
     const near = arena.threats[0];
+    const rawInput = kb.input;
+    const firedNow = rawInput.combo.fired;
+    if (!firedNow) {
+      latchedCombo = null;
+    } else if (!latchedCombo || firedNow.at !== latchedCombo.at) {
+      const clean = (action || '').replace(/^special_/, '').replace(/_(Fa|Fj|Ua|Uj|Da|Dj|ja)$/, '')
+        .split('_').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+      latchedCombo = { ...firedNow, action, move: clean };
+      forceDraw = true;
+    }
+    const input = firedNow ? { ...rawInput, combo: { ...rawInput.combo, fired: latchedCombo } } : rawInput;
     fromPage(await overlay?.update({
       ...shown, action, source, badge: badgeOf(source), counts, reflex: reflex?.reason ?? null,
       hp: arena.me.hp, darkHp: arena.me.darkHp, hpMax: arena.me.hpMax, mp: arena.me.mp,
@@ -931,7 +943,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // enemy looks idle and the weapon looks like something to walk over.
       threat: arena.flying[0]
         ? { name: arena.flying[0].name, distance: bucketRange(arena.flying[0].range) } : null,
-      input: kb.input,
+      input,
     }, { force: forceDraw }));
     forceDraw = false;
 

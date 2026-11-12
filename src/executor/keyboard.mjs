@@ -115,7 +115,7 @@ function comboReader() {
     via: () => via,
     stage: () => stage,
     fired: () => fired,
-    press(slot, at = Date.now()) {
+    press(slot, at = Date.now(), dir = null) {
       const sameFrame = last && at - last.at < FRAME_MS;
       const before = last;
       last = { slot, at };
@@ -131,7 +131,7 @@ function comboReader() {
       // reset it: the game advances and then only resets on a press newer
       // than that frame. Walking diagonally after a block fired one this way.
       if (stage === 2 && sameFrame && slot !== 'attack' && slot !== 'jump') return;
-      if (completes(slot)) fired = { via, last: slot, at };
+      if (completes(slot)) fired = { via, last: slot, facing: dir, at };
       stage = 0; via = null;
     },
   };
@@ -252,8 +252,9 @@ export function keyboard(cdp, bindings = P4_KEYS) {
     // left the stance holding Forward, and the next arrow fired a 150-MP
     // blastpush.
     if (!(Date.now() - (releasedAt.get(code) ?? -Infinity) < FRAME_MS)) {
-      combo.press(slot);
-      presses.push({ slot, at: Date.now() });
+      const now = Date.now();
+      combo.press(slot, now, facing);
+      presses.push({ slot, at: now });
       if (presses.length > 8) presses.shift();
     }
     down.add(code); dispatched++;
@@ -364,7 +365,8 @@ export function keyboard(cdp, bindings = P4_KEYS) {
         recent: presses.filter((p) => now - p.at < RECENT_MS).map((p) => p.slot),
         facing,
         combo: { stage: combo.stage(), via: combo.via(),
-                 fired: done && now - done.at < COMBO_SHOWN_MS ? { via: done.via, last: done.last } : null },
+                 fired: done && now - done.at < COMBO_SHOWN_MS
+                   ? { via: done.via, last: done.last, facing: done.facing, at: done.at } : null },
       };
     },
   };

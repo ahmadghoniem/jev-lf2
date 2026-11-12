@@ -343,8 +343,10 @@
   };
 
   const q = (name) => el.querySelector('[data-' + name + ']');
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const pct = (n, d) => (d ? Math.max(0, Math.min(1, n / d)) * 100 : 0) + '%';
   let lastAction = null;
+  let latchedFired = null;
 
   // Keys in the game's own terms: D(efend), J(ump), A(ttack) and the arrows.
   const KEY_OF = { left: '←', right: '→', up: '↑', down: '↓', defend: 'D', jump: 'J', attack: 'A' };
@@ -363,21 +365,33 @@
 
   /**
    * Every key, lit while held and edged for a moment after a press; then
-   * the special reader (`comboReader` in keyboard.mjs): D lights when it is
-   * armed, the middle press when it advances, and the whole combo turns
-   * green for a second once a special fires from it, with the move named.
+   * the special reader (`comboReader` in keyboard.mjs): once a special fires,
+   * the combo strip stays latched to that move for COMBO_SHOWN_MS even if a
+   * later Defend press re-arms the reader or the live action moves on.
    */
   function drawInput(input, action) {
     kq('pad').innerHTML = PAD.map((s) => (s ? lit(input, s) : '<span></span>')).join('');
     kq('keys').innerHTML = BUTTONS.map((s) => lit(input, s)).join('');
     const c = input.combo;
-    kq('combo').innerHTML = c.stage > 0 || !c.fired
-      ? cell('D', c.stage >= 1 ? 'on' : '') + sep
+    if (!c.fired) {
+      latchedFired = null;
+    } else if (!latchedFired || (c.fired.at != null && c.fired.at !== latchedFired.at)) {
+      const fallback = (action || '').replace(/^special_/, '').replace(/_/g, ' ').trim();
+      latchedFired = {
+        at: c.fired.at ?? 0,
+        via: c.fired.via,
+        last: c.fired.last,
+        facing: c.fired.facing || input.facing,
+        move: c.fired.move || fallback,
+      };
+    }
+    kq('combo').innerHTML = latchedFired
+      ? cell('D', 'done') + sep + cell(step(latchedFired.via, latchedFired.facing), 'done') + sep
+        + cell(KEY_OF[latchedFired.last], 'done')
+        + (latchedFired.move ? '<span class="jk-move">' + esc(latchedFired.move) + '</span>' : '')
+      : cell('D', c.stage >= 1 ? 'on' : '') + sep
         + cell(c.stage === 2 ? step(c.via, input.facing) : '·', c.stage === 2 ? 'on' : '') + sep
-        + cell(c.stage === 2 ? (c.via === 'jump' ? 'A' : 'A/J') : '·')
-      : cell('D', 'done') + sep + cell(step(c.fired.via, input.facing), 'done') + sep
-        + cell(KEY_OF[c.fired.last], 'done')
-        + (action ? '<span class="jk-move">' + action.replace(/_/g, ' ') + '</span>' : '');
+        + cell(c.stage === 2 ? (c.via === 'jump' ? 'A' : 'A/J') : '·');
   }
 
   window.__jev = (d) => {
@@ -414,7 +428,6 @@
         '<div class="jv-row cold"><span class="jv-name">' + name.replace(/_/g, ' ')
         + '</span><span>&middot;</span></div>').join('');
 
-    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     q('withheld').innerHTML = (d.withheld || []).map((w) =>
       '<div class="jv-off"><span>' + esc(w.option.replace(/_/g, ' ')) + '</span><span>' + esc(w.because) + '</span></div>').join('');
 
