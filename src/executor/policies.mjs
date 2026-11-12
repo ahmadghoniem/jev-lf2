@@ -68,9 +68,14 @@ export function offer(arena, profile, explain = null) {
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
   const upper = upperHand(near);
+  const checked = new Map();
+  const canDo = (name) => {
+    if (!checked.has(name)) checked.set(name, planAction(name, { arena, profile }) !== null);
+    return checked.get(name);
+  };
   const options = buildOptions({
     profile,
-    canDo: (name) => planAction(name, { arena, profile }) !== null,
+    canDo,
     held: arena.held,
     nearest: arena.nearest,
     mp: arena.me.mp,
@@ -116,7 +121,7 @@ export function offer(arena, profile, explain = null) {
   });
   if (inlinesFacts()) inlineDanger(options, { profile, arena });
   if (blockNotes()) stopNotes(options, arena, profile);
-  const out = executableOptions(options, { arena, profile });
+  const out = Object.fromEntries(Object.entries(options).filter(([k]) => canDo(k)));
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
     explain.gates = { mp: arena.me.mp, cheapestRangedMp: profile?.cheapestRangedMp ?? null, canShoot: shoots,
