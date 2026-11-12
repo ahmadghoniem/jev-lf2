@@ -773,7 +773,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // fire poured on at a Freeze lying down after the model had picked "wait" (2026-11-07T00-41-30, ticks 1508-1543,
     // MP 59 to 14). The user: "agreed let's try it out for a while" (2026-11-07).
     const heldFrame = framesFor(arena.me.id)?.[arena.me.frame];
-    const heldEnd = !burst && heldFrame?.mp < 0 && heldFrame.transitions?.d != null && action !== `special_${heldFrame.name}`;
+    // Not the burning run: it carries Firen at the enemy, and with an answer every tick the next one (run attack, close
+    // distance) came within a few ticks and its Defend cut every run since 2026-11-07 to 5-6 ticks with MP left (5 of 5,
+    // 11-07 to 11-11), against 3-86 ticks and up to 770 across the stage in the 63 runs of 10-30 to 11-07 (the user,
+    // 2026-11-12: "firen decided to run but ended it early"). It still ends by itself when the MP runs out.
+    const heldEnd = !burst && heldFrame?.mp < 0 && heldFrame.transitions?.d != null && heldFrame.name !== 'burn_run'
+      && action !== `special_${heldFrame.name}`;
     const landingNow = flipped && !burst && landingKeys(framesFor(arena.me.id), arena.me)
       ? (landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
