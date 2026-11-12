@@ -190,6 +190,29 @@ const ROLL_OWNS_MS = 1000;
  * a stale one.
  */
 // A special, or one of the close-range attacks (once grouped as kinds in nest.mjs, gone 2026-11-07).
+/**
+ * Whether this frame is inside a move's MP loop (Firen's fire run 257-261 and breath 270-275, Dennis's whirlwind kick
+ * 284-287): the frames reached from one that takes MP and ends on Defend, by `next`, until they come round again. The
+ * loop's frames that cost nothing (the whirlwind's 284-285, the breath's 270-271) count too: a direction held against
+ * the whirlwind on 285 ended it with 117 MP left (2026-11-12T10-01-58, tick 36).
+ */
+const loopSets = new Map();
+function inMpLoop(frames, id, frame) {
+  if (!frames) return false;
+  let set = loopSets.get(id);
+  if (!set) {
+    set = new Set();
+    for (const [i, f] of Object.entries(frames)) {
+      if (!(f?.mp < 0 && f.transitions?.d != null)) continue;
+      const seen = [];
+      for (let n = Number(i); frames[n] && !seen.includes(n) && seen.length < 30; n = Math.abs(frames[n].next ?? 0)) seen.push(n);
+      seen.forEach((n) => set.add(n));
+    }
+    loopSets.set(id, set);
+  }
+  return set.has(frame);
+}
+
 const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(a);
 /**
  * No question goes out while the fighter cannot act for longer than an answer
@@ -461,6 +484,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // at a helpless enemy (`helpless` in actions.mjs).
     if (PUNISHES.has(reflex?.action) && source === policy.name
         && (planned?.busy?.() || planned?.committed?.())) reflex = null;
+    // No block from a frame that loops on MP (Firen's fire run and breath, Dennis's whirlwind kick): Defend there only
+    // ends the move, into its end frames, and blocks nothing. Forced fire runs v Freeze, 2026-11-12T09-56-34: 4 of 10
+    // ended by the block reflex's Defend (ticks 51, 210, 426, 452; the user, 2026-11-12: the run goes until MP runs out).
+    if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
     // A roll owns the keys until it is done, since the block would cut it
     // short — except against a weapon about to land during the run-up, where
     // Defend is what starts the tumble anyway (running + Defend is the roll).
@@ -797,6 +824,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.heldEnds = (counts.heldEnds ?? 0) + 1;
       await kb.hold([]);
       await kb.tap((keys ?? P4_KEYS).defend);
+    } else if (!burst && action === `special_${heldFrame?.name}` && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
+      // The same answer during the move's own MP loop presses nothing: the plan kept facing the enemy, and the turn's
+      // direction key (held against the run) stopped Firen's fire run with MP left, 2 of 9 forced runs v Freeze
+      // (2026-11-12T09-58-05, ticks 13-16 and 38-42). The move goes on until its MP runs out.
+      counts.loopHolds = (counts.loopHolds ?? 0) + 1;
+      await kb.hold([]);
     } else if (!burst && heldFrame?.name === 'teleport') {
       // No key goes in during a teleport: its last frames accept an Attack or a Jump, and the super punch came straight
       // out of them 120 from the enemy. The answer that lands as it ends picks from the real position (the user, 2026-11-08).
