@@ -316,7 +316,7 @@ function questionSet(options, arena, profile) {
   if (strikes.length > 1 && blockNear(arena)) {
     const criteria = {};
     for (const m of strikes) {
-      const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes });
+      const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes, mp: arena.me.mp, hp: arena.me.hp });
       criteria[label(m)] = (m.mp || m.hpCost
         ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp, enemyHp: near?.hp ?? null }), ...facts] : [...facts, mpCost(m)]).join(' ');
     }

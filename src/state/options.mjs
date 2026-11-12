@@ -16,7 +16,7 @@ import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform }
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
-import { framesFor, headerFor, profileById, weapons, REELING } from '../lf2data/tables.mjs';
+import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
 /**
  * Menu filters switched off for a test or for labelling, by rule name (MENU_FILTERS_OFF=targetDown,...): the user
@@ -363,7 +363,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
-      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList }),
+      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp }),
       frozenNote(move.onFrozen, enemyDoing),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
@@ -387,7 +387,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const swung = move.name === 'punch' && held ? swing(held.id) : null;
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
-        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile })),
+        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp })),
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
@@ -768,7 +768,7 @@ export function inlineDanger(options, { profile, arena }) {
  * told only when it differs between them. The cost is the caller's, which
  * the main menu says before the situation.
  */
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [] }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null }) {
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
@@ -786,6 +786,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     leap,
     ranged && move.form !== 'charge' ? reachText(move, distance) : '',
     fireText(move),
+    runText(move, profile, mp, hp),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
     // No "Damage is N": the damage is learned (quiz 74%). Without the sentence the student kept 97% of its picks on
@@ -849,9 +850,40 @@ function reachText(move, distance) {
   ].filter(Boolean).join(' ');
 }
 
-/** "until your MP runs out", with the rate, for a move held on a loop (`heldLoop` in profile.mjs). */
-const heldText = (move) => (move.held
-  ? `it keeps going until your MP runs out (about ${move.held.mpPerSecond} MP every 30 ticks after the first cost)` : '');
+/**
+ * "until your MP runs out", for a move held on a loop (`heldLoop` in profile.mjs). The fixed rate it gave ("about 100
+ * MP every 30 ticks") left the length to be worked out, and the refill by HP was not in it; `runText` gives the length.
+ */
+const heldText = (move) => (move.held ? 'it keeps going until your MP runs out' : '');
+
+/**
+ * How long a move held on an MP loop runs with the MP and HP now, and how far it carries the fighter (the user,
+ * 2026-11-12), as main's options.mjs says it: the frames from the entry, a frame that takes MP ending the move when
+ * the MP cannot pay it, the MP refilling each tick by HP (`mpRegenPerSecond`, px.js).
+ */
+function runText(move, profile, mp, hp) {
+  if (!move.held || mp == null || mp < (move.mp ?? 0)) return '';
+  const id = index.find((r) => r.type === 0 && r.character?.toLowerCase() === profile?.name?.toLowerCase())?.id;
+  const frames = id == null ? null : framesFor(id);
+  if (!frames?.[move.entry]) return '';
+  const refill = mpRegenPerSecond(hp ?? 500) / 30;
+  let left = mp - (move.mp ?? 0), ticks = 0, across = 0;
+  for (let n = move.entry; frames[n] && ticks < 900;) {
+    const f = frames[n];
+    if (n !== move.entry && f.mp < 0) {
+      if (left < -f.mp) break;
+      left += f.mp;
+    }
+    ticks += f.wait + 1;
+    across += Math.abs(f.dvx ?? 0) * (f.wait + 1);
+    left = Math.min(500, left + refill * (f.wait + 1));
+    const next = Math.abs(f.next ?? 0);
+    if (!next || next >= 999) break;
+    n = next;
+  }
+  const far = Math.round(across / 10) * 10;
+  return `With your MP now it runs about ${ticks} ticks${far >= 30 ? ` and takes you about ${far} across` : ''}.`;
+}
 
 /**
  * A ranged special that is not a shot flying at the enemy, by its `form`
