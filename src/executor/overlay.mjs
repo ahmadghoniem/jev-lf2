@@ -130,6 +130,25 @@ export function moveNamesFor(profile, actions = []) {
   return out;
 }
 
+const TOP_SPECIAL_EFFECTS = new Set(['transform', 'clone', 'invisible', 'lift', 'heal_self', 'heal_ally']);
+
+/**
+ * Signature top-tier specials for the subtle final-key glow, derived strictly
+ * from `build/_profiles.json` move fields (never fighter names).
+ */
+export function isTopTierSpecial(action, profile = null) {
+  if (action === 'turn_into_held') return true;
+  const move = profile && action?.startsWith('special_') ? findSpecial(profile, action) : null;
+  if (!move || move.category !== 'special') return false;
+  const effDmg = Math.max(move.damage ?? 0, move.totalDamage ?? 0);
+  return (move.mp ?? 0) >= 200
+    || (move.hpCost ?? 0) > 0
+    || effDmg >= 115
+    || move.form === 'burst'
+    || move.form === 'whirlwind'
+    || TOP_SPECIAL_EFFECTS.has(move.effect);
+}
+
 /** Human-readable LF2 name for an incoming flying weapon or cast projectile. */
 export function friendlyThreatName(item) {
   if (!item) return null;

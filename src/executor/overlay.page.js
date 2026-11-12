@@ -137,9 +137,34 @@
       box-shadow: 0 0 1.26vmin #f0a830, inset 0 0 0 .18vmin #fff;
     }
     #jev-keys .jv-k.recent { color: #f0a830; border: .18vmin solid #f0a830; }
-    #jev-keys .jv-k.done { background: #5fcf7a; color: rgb(16, 32, 108); }
+    #jev-keys .jv-k.cascade {
+      animation: jk-cascade 140ms ease-out calc(var(--step, 0) * 45ms) both;
+    }
+    #jev-keys .jv-k.cascade.top-tier {
+      animation: jk-cascade-top 420ms ease-out calc(var(--step, 0) * 45ms) both;
+    }
+    @keyframes jk-cascade {
+      0% { background: rgba(0, 0, 0, .45); color: rgba(126, 150, 230, .35); }
+      45% { background: #f0a830; color: rgb(16, 32, 108); }
+      100% { background: #5fcf7a; color: rgb(16, 32, 108); }
+    }
+    @keyframes jk-cascade-top {
+      0% { background: rgba(0, 0, 0, .45); color: rgba(126, 150, 230, .35); box-shadow: none; }
+      28% {
+        background: #72df8d; color: rgb(16, 32, 108);
+        box-shadow: 0 0 1.25vmin rgba(240, 196, 80, .85), inset 0 0 0 .16vmin rgba(255, 248, 214, .9);
+      }
+      100% { background: #5fcf7a; color: rgb(16, 32, 108); box-shadow: none; }
+    }
     #jev-keys .jv-sep { font-size: 1.8vmin; opacity: .6; }
-    #jev-keys .jk-move { font-size: 1.53vmin; color: #fff; margin-left: .54vmin; white-space: nowrap; }
+    #jev-keys .jk-move {
+      font-size: 1.58vmin; font-weight: bold; color: #fff; margin-left: .54vmin; white-space: nowrap;
+      animation: jk-move-in 120ms ease-out 90ms both;
+    }
+    @keyframes jk-move-in {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
     #jev-note {
       position: fixed; left: 50%; top: 6vmin; transform: translateX(-50%);
       z-index: 100000; width: 60vmin; min-width: 420px; display: none;
@@ -356,7 +381,8 @@
   // The arrows as a cross, row by row; null is an empty cell.
   const PAD = [null, 'up', null, 'left', null, 'right', null, 'down', null];
   const BUTTONS = ['defend', 'jump', 'attack'];
-  const cell = (text, cls = '') => '<span class="jv-k ' + cls + '">' + text + '</span>';
+  const cell = (text, cls = '', styleAttr = '') =>
+    '<span class="jv-k' + (cls ? ' ' + cls : '') + '"' + (styleAttr ? ' style="' + styleAttr + '"' : '') + '>' + text + '</span>';
   const sep = '<span class="jv-sep">→</span>';
   // A combo's middle press as the move lists write it: F(orward) or B(ack)
   // by the way the fighter faces, the depth arrows, or J.
@@ -365,12 +391,14 @@
 
   const kq = (name) => keys.querySelector('[data-' + name + ']');
   const lit = (input, s) => cell(KEY_OF[s], input.held.includes(s) ? 'on' : input.recent.includes(s) ? 'recent' : '');
+  let lastComboSig = '';
 
   /**
    * Every key, lit while held and edged for a moment after a press; then
    * the special reader (`comboReader` in keyboard.mjs): once a special fires,
-   * the combo strip stays latched to that move for COMBO_SHOWN_MS even if a
-   * later Defend press re-arms the reader or the live action moves on.
+   * the three combo keys light in a 0/45/90 ms staggered visual cascade (with a
+   * brief soft glow on the final key for top-tier specials only) and stay
+   * latched to that move for COMBO_SHOWN_MS without delaying real key presses.
    */
   function drawInput(input, moveLabel) {
     kq('pad').innerHTML = PAD.map((s) => (s ? lit(input, s) : '<span></span>')).join('');
@@ -385,11 +413,18 @@
         last: c.fired.last,
         facing: c.fired.facing || input.facing,
         move: c.fired.move || moveLabel || '',
+        topTier: !!c.fired.topTier,
       };
     }
+    const comboSig = latchedFired
+      ? 'f:' + latchedFired.at + ':' + latchedFired.via + ':' + latchedFired.last + ':' + latchedFired.move + ':' + (latchedFired.topTier ? 1 : 0)
+      : 's:' + c.stage + ':' + (c.via || '') + ':' + (input.facing || '');
+    if (comboSig === lastComboSig) return;
+    lastComboSig = comboSig;
     kq('combo').innerHTML = latchedFired
-      ? cell('D', 'done') + sep + cell(step(latchedFired.via, latchedFired.facing), 'done') + sep
-        + cell(KEY_OF[latchedFired.last], 'done')
+      ? cell('D', 'cascade', '--step:0') + sep
+        + cell(step(latchedFired.via, latchedFired.facing), 'cascade', '--step:1') + sep
+        + cell(KEY_OF[latchedFired.last], latchedFired.topTier ? 'cascade top-tier' : 'cascade', '--step:2')
         + (latchedFired.move ? '<span class="jk-move">' + esc(latchedFired.move) + '</span>' : '')
       : cell('D', c.stage >= 1 ? 'on' : '') + sep
         + cell(c.stage === 2 ? step(c.via, input.facing) : '·', c.stage === 2 ? 'on' : '') + sep

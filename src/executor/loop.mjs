@@ -25,7 +25,7 @@ import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKe
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 import { ballSpent } from '../state/enemykit.mjs';
-import { friendlyMoveName, moveNamesFor, friendlyThreatName } from './overlay.mjs';
+import { friendlyMoveName, moveNamesFor, friendlyThreatName, isTopTierSpecial } from './overlay.mjs';
 
 /**
  * An answer about a fight this old is about a different fight. Measured in
@@ -901,7 +901,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!firedNow) {
       latchedCombo = null;
     } else if (!latchedCombo || firedNow.at !== latchedCombo.at) {
-      latchedCombo = { ...firedNow, action, move: friendlyMoveName(action, profile) };
+      latchedCombo = {
+        ...firedNow,
+        action,
+        move: friendlyMoveName(action, profile),
+        topTier: isTopTierSpecial(action, profile),
+      };
       forceDraw = true;
     }
     const input = firedNow ? { ...rawInput, combo: { ...rawInput.combo, fired: latchedCombo } } : rawInput;
