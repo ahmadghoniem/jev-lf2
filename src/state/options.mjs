@@ -86,6 +86,8 @@ const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_d
  * from a hit or locked (arena.mjs HELPLESS) apart from a weapon throw. It
  * picks the rush's text; it no longer keeps the rush or the run attack off.
  */
+/** What a free enemy is doing: it can move, block or hit at once, so it has no "can't act" window. */
+const FREE_DOING = new Set(['standing', 'neutral', 'walking', 'running', 'blocking', 'in_the_air', 'landing', 'dashing']);
 const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'casting']);
 /**
  * Where jump_back is offered: the window scratch/melee-hits-taken.mjs counts
@@ -247,9 +249,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const timing = (move, verb) => {
     const at = arrival(move);
     if (at == null) return '';
-    // Only for an enemy in a window (`runWindow`): `windowLeft` is any frame's time to its end, so a walking or
-    // standing enemy read "can't act for 26 more ticks" (2026-11-12, the user's note in 2026-11-12T12-24-49).
-    return (runWindow && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
+    // Not for a free enemy: `windowLeft` is any frame's time to its end, so a walking or standing enemy read "can't
+    // act for 26 more ticks" (2026-11-12, the user's note in 2026-11-12T12-24-49). A lying, reeling or committed one keeps it.
+    return (!FREE_DOING.has(enemyDoing) && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + (exactTicks() ? `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`
         : `${verb} in and hitting takes ${at} ticks, your answer included.`);
   };
