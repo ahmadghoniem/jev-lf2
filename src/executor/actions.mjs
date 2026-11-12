@@ -137,7 +137,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   const gapThen = (a, t, ticks) => Math.abs(t.z + (t.zSpeed ?? 0) * ticks - a.me.z);
   let step = 0;
   let calls = 0;      // ticks this stance has run
-  let pressedAt = -Infinity;   // the tick of its last press, sequence or repeat
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
   // too, the same doing() a hit produces. Only the hit should abort the
   // sequence, so a jump we pressed ourselves is not read as one: Louis's
@@ -304,7 +303,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
-        if (turnFirst) { step++; pressedAt = calls; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
+        if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
         // A key still down is let go for a tick first: released and pressed
         // again inside one tick it never looks up to the game, and a tap of a
         // key whose tap is in flight is dropped. Either way the step is lost.
@@ -316,7 +315,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
         if (presses.includes('jump')) jumped = true;
         step++;
-        pressedAt = calls;
         return { hold: [], tap: codes, special: seq.length > 1 };
       }
       step++;
@@ -330,7 +328,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     const landing = laneDanger(a);
     if (seq.length > 1 && repeats(a.me) && (anyDepth || Math.abs(dz) <= BOT.AIM_MAX_Z) && t.infront
       && !(landing && landing.eta <= startup + 2)) {
-      pressedAt = calls;
       return { hold: [], tap: [keys.attack], special: true };
     }
     return { hold: [] };
@@ -341,10 +338,12 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // The next answer used to replace it on arrival: of 47 answers for Dennis's
   // energy ball in 4 games, 22 fired nothing and 6 went past one shot, the
   // chain mostly cut by a close_distance or a rush picked 10 ticks later
-  // (2026-09-27T09-28-59 to 09-36-07). The gap covers the ticks between the
-  // last press and the move's first frame, where no repeat is pressed yet.
-  run.committed = () => seq.length > 1 && (started()
-    || (step >= groups.length * PRESS_EVERY && calls - pressedAt <= COMMIT_GAP));
+  // (2026-09-27T09-28-59 to 09-36-07). Only while the keys go in: the 4 ticks
+  // after the last press it also held were for a wait before the move's first
+  // frame that the games never showed (it comes the next tick in 47 of 47 starts
+  // of those games, 500 of 508 since 11-08, scratch/special-start-gap.mjs), and
+  // the user wants no artificial delay (2026-11-12).
+  run.committed = () => seq.length > 1 && started();
   return faced(keys, run);
 }
 
@@ -416,8 +415,6 @@ function faced(keys, run) {
   step.committed = run.committed;
   return step;
 }
-/** Ticks after a special's last press that it still holds the keys. */
-const COMMIT_GAP = 4;
 
 /**
  * A jump attack: face the enemy, Jump, and Attack on the way down. As a timed
