@@ -1,8 +1,8 @@
 /**
  * The executor.
  *
- * Reads the arena at 30 Hz, asks about every third of a reply with three asks
- * in flight, and never lets the asking hold up the reading: a decision is asked
+ * Reads the arena at 30 Hz, asks every 33 ms with one ask in flight by
+ * default, and never lets the asking hold up the reading: a decision is asked
  * for without awaiting it, tagged with the tick it was asked at, and thrown
  * away if it comes back describing a fight that has already moved on, or
  * after a newer answer. In between, the character keeps playing on
@@ -800,7 +800,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       && blockAwaits(arena, findSpecial(profile, `special_${ifBlockedNow}`));
     // The move on landing from a flip, answered during this fall; with no
     // answer, nothing is pressed (`landingOptions`).
-    // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
+    // A special that loops on its own until the MP runs out (Firen's fire breath, Dennis's whirlwind kick: frames costing MP,
     // left only by pressing Defend or Jump) is ended with one Defend once the answer is something else. Without it the
     // fire poured on at a Freeze lying down after the model had picked "wait" (2026-11-07T00-41-30, ticks 1508-1543,
     // MP 59 to 14). The user: "agreed let's try it out for a while" (2026-11-07).

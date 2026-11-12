@@ -218,10 +218,10 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 }
 
 // --- 11. a combo is pressed only on a frame that takes it (`takesCombo` in
-// actions.mjs): Woody's teleport waits out a walk (frame 6) and standing
-// frames 1-4 and goes on frame 0; a blocked hit (111) plays into 110, which
-// takes Fa, so his ball goes from there. Mid-teleport (283, state 400) reads
-// as part of the move, not neutral.
+// actions.mjs): Woody's teleport waits out a walk (frame 6), taps a depth step
+// on standing frame 2 (`comboReady`) to reach frame 0, and goes on frame 0; a
+// blocked hit (111) plays into 110, which takes Fa, so his ball goes from
+// there. Mid-teleport (283, state 400) reads as part of the move, not neutral.
 {
   const { doing } = await import('../src/state/arena.mjs');
   const woody = profileFor('woody');
@@ -232,7 +232,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const ball = pressed('special_ball1', 111);
   const mid = [282, 283].map((frame) => doing({ id: 10, frame, waiting: 0, slot: 'mid' }));
   console.log(`11) teleport walking, standing frame 2, frame 0: ${tele.join(' ')}; ball from frame 111: ${ball}; frames 282, 283: ${mid.join(' ')}`
-    + ' (expect wait wait press; press; no neutral)');
+    + ' (expect wait press press; press; no neutral)');
 }
 
 // --- 12. holding an enemy: the hold's own moves are the only options, the

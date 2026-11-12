@@ -1,14 +1,10 @@
 /**
  * Turns the live arena into the labelled options Jev chooses between.
  *
- * The rule is not "code decides, Jev obeys". Code does the arithmetic — which
- * attacks can reach and what each one costs — and
- * then hands Jev every option that is actually available, each described in
- * words, including how hard it hits and what it risks. Choosing among them is
- * the judgement, and that is Jev's.
- *
- * So Jev is the one that decides a shot beats closing to punch. It never has to
- * subtract two numbers to get there, because the numbers arrive as tiers.
+ * The rule is not "code decides, the model obeys". Code does the arithmetic —
+ * which attacks can reach, when they arrive, and what each one costs — and
+ * then hands the model every option that is available, with its reach, timing
+ * and risks stated plainly. Choosing among them is the model's job.
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
@@ -52,14 +48,6 @@ const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking', 'rol
 const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack']);
 
 /**
- * Once trial flags, now always on. Since 2026-09-30: no ranged special while a
- * plain melee move on the list already reaches the enemy, for the note "jev needs to not do any
- * specials when in melee range he needs to do melee attacks"
- * (2026-09-29T22-36-37, tick 1457); melee specials and the ordinary attack
- * stay. Judged where the enemy will be when the answer takes effect: in the
- * first 3 trial games all 7 ranged specials begun inside that reach were
- * picked with the enemy 104-204 away or 52-55 off the line, and it came in
- * during the 17-21 ticks the answer took (scratch/close-special-asks.mjs).
  * Since 2026-10-02 (the user: "bake it in"): `jump_back` is offered with the
  * enemy close, for the note "can we try evading close range melee attacks
  * not projectiles by jumping backwards" (2026-10-01T23-39-33, tick 1).
@@ -138,7 +126,6 @@ const RUN_OUT_ROOM = 150;
 /**
  * Every action worth offering this tick.
  *
- *                   52 runs and never chosen)
  * @param held       the item in the fighter's hands, or null
  * @param nearest    distance to the closest threat, in game units
  * @param targetDown nothing started now can hit the nearest enemy: it is on
@@ -668,8 +655,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 }
 
 /**
- * The price line, at the start of the option: the cost and the bar side by
- * side. Short of MP it says no more: the student learned from the MP pairs to
+ * The price line, at the start of the option: the cost alone. Short of MP it
+ * says no more: the student learned from the MP pairs to
  * tell a special it can pay for from one it cannot, and was trained without the
  * "You are N short" sentence (the user, 2026-11-05; written so here since
  * 2026-11-07). The executor does not press a special the bar cannot pay for (actions.mjs:
@@ -685,9 +672,6 @@ export function mpLine(move, { mp, hp = null, enemyHp = null }) {
     parts.push(`MP cost ${move.mp}.`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
   }
-  // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
-  // of the ten that costs HP, only while it has more HP than its target (the
-  // user wants the model told, 2026-11-04).
   if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
 }
@@ -1147,7 +1131,7 @@ const UTILITY_TEXT = {
     : move.becomes === 'last_caught'
     ? 'Turn into the last fighter you turned into with a catch, and fight with its moves until you turn back. It does nothing before such a catch.'
     : 'Transform into another fighter for a while.'),
-  // px.js keeps a fighter hidden for `next` - 1000 ticks (Rudolf's 1280).
+  // px.js keeps a fighter hidden for `next` - 1100 ticks (Rudolf's 1280 -> 180).
   invisible: (move) => `Turn invisible for ${move.hiddenTicks ?? 0} ticks; your MP does not refill meanwhile.`,
   // px.js: each flute hit (itr kind 10, or 11 on one already lifted) throws
   // the fighter up into a fall and sets 20 to lose when it lands from one.

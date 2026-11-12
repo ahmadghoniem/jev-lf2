@@ -265,12 +265,9 @@ function situationNotes(options, arena, profile) {
 /**
  * Independent questions, evaluated in parallel by the server.
  *
- * Built around what TypeSafe documents for Jev 1.13. It is unreliable at math,
- * counting and numeric comparison, so the code does the counting, and distance
- * and HP go as named buckets. A large irrelevant state distracts it, so only
- * the nearest three threats go. It reads literally, so criteria spell out
- * boundary cases. Question ids are not sent to the model, so every instruction
- * and criterion has to stand on its own.
+ * Only the nearest three threats go into the state, criteria spell out boundary
+ * cases plainly, and question ids are not sent to the model so every
+ * instruction and criterion stands on its own.
  */
 // One flat menu, as the students were trained: the grouped kinds and their which_* follow-ups were for the hosted
 // models (nest.mjs, gone 2026-11-07).

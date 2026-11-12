@@ -2,25 +2,24 @@
  * Run logging.
  *
  * The experiment is only as good as what gets written down, and the expensive
- * thing to lose is a judgement: a state that Jev saw, the answer it gave, and
+ * thing to lose is a judgement: a state the model saw, the answer it gave, and
  * what happened next. Those replay offline against a revised question schema.
  *
  * Two streams, because they run at different rates and get read for
  * different reasons:
  *
  *   ticks.jsonl        30 Hz   what the arena looked like — the raw record
- *   judgements.jsonl   ~2 Hz   what Jev was asked and answered
+ *   judgements.jsonl   ~18 Hz  what the model was asked and answered
  *   notes.jsonl        rare    what the observer typed while the game was paused
  *
  * Outcomes — damage, deaths, what followed a decision — are derived from the
- * tick stream afterwards (scripts/breakdown.mjs, scripts/report-run.mjs).
+ * tick stream afterwards (scripts/report-run.mjs, scripts/review-clips.mjs).
  *
  * The question set is written once per run, as `schema-<id>.json`: the set of
  * the first ask. Each judgement row carries `questions`, the parts of its own
  * set that differ from that file (the situation note in the action
- * instructions, and the options of the action, follow-up and block-counter
- * questions change from ask to ask); `askedQuestions` lays them back over the
- * file. Hashing the whole set instead wrote a schema file for nearly every ask:
+ * instructions, and the options of the action, landing and block-counter
+ * questions change from ask to ask). Hashing the whole set instead wrote a schema file for nearly every ask:
  * a benchmark over 2000 realistic ticks measured 1999 files and 6.94 MB that
  * way, against 1 file and 4.56 MB with the varying parts on the row.
  */

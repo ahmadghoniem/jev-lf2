@@ -2,9 +2,10 @@
  * Offline check of the range and block options: the stand-off distance, when
  * run_in and run_out are offered, depth-only closing at the stand-off, and the
  * finite block — a run of blocks, then a rest, and nothing on a broken guard;
- * and the rush and run attack only into a window with a known end that the
- * hit reaches in time, counting the enemy sliding away; no follow-up question
- * after a hit, and no run in from the bot at an enemy in the dance of pain.
+ * and the rush and run attack offered whenever the enemy can be hit, telling
+ * the window when the hit arrives in time (counting the enemy sliding away);
+ * no follow-up question after a hit, and no run in from the bot at an enemy in
+ * the dance of pain.
  *
  *   node scripts/check-options.mjs
  */
@@ -17,13 +18,13 @@ import { profileFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
 
 const profile = profileFor('davis');
-const me = { x: 0, z: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
-const foe = (x, z) => ({ slot: 1, name: 'John', x, z, facing: 'left', hp: 500, frame: 0,
-  dx: x, dz: z, gap: Math.abs(x), zGap: Math.abs(z), range: Math.hypot(x, z),
+const me = { id: 11, frame: 0, waiting: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
+const foe = (x, z) => ({ slot: 1, name: 'John', x, z, y: 0, facing: 'left', hp: 500, frame: 0,
+  dx: x, dz: z, dy: 0, gap: Math.abs(x), zGap: Math.abs(z), yGap: 0, range: Math.hypot(x, z),
   side: x >= 0 ? 'right' : 'left', infront: true, aligned: Math.abs(z) <= 13,
   doing: 'none' });
 
-const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying: [] });
+const at = (x, z) => ({ me: { ...me }, threats: [foe(x, z)], items: [], held: null, flying: [] });
 const build = (arena, over = {}) => buildOptions({
   profile, nearest: Math.abs(arena.threats[0].dx),
   mp: 500, hp: 400, hpMax: 500, hasTarget: true,
@@ -55,9 +56,8 @@ console.log('close_distance at x=120,z=40 holds:', held.join('|') || '(none)', '
 const reflex = createReflex();
 const swing = at(60, 0);
 swing.threats[0].id = 2;
-swing.threats[0].frame = 91;
+swing.threats[0].frame = 61;
 swing.threats[0].waiting = 0;
-swing.threats[0].yGap = 0;
 let blocks = 0;
 const seq = [];
 for (let i = 0; i < 30; i++) { const r = reflex(swing); seq.push(r?.action === 'defend' ? 'B' : '.'); if (r?.action === 'defend') blocks++; }
@@ -70,9 +70,8 @@ broken.me.id = 2;
 broken.me.frame = 112;
 broken.me.waiting = 0;
 broken.threats[0].id = 2;
-broken.threats[0].frame = 91;
+broken.threats[0].frame = 61;
 broken.threats[0].waiting = 0;
-broken.threats[0].yGap = 0;
 console.log('reflex on a broken guard:', createReflex()(broken));
 
 // The rush and the run attack (Henry): offered whatever the enemy is doing
@@ -106,8 +105,8 @@ for (const x of [60, 250]) {
     x === 60 ? '(expect false, grab)' : '(expect false, -)');
 }
 
-// Louis's transform is offered only on a frame its combo (ja) starts from,
-// and below 150 HP; the jump back only with the jump's carry behind.
+// Louis's transform is offered only on a frame its combo (ja) starts from;
+// the jump back only with the jump's carry behind.
 {
   const louis = profileFor('louis');
   const t = (frame) => 'special_transform' in buildOptions({ profile: louis, nearest: 200, mp: 300, hp: 100, hpMax: 500,
@@ -127,7 +126,7 @@ for (const x of [60, 250]) {
   const me = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const field = (dz) => ({ name: 'john_ball', range: 159, dx: 159, dz, dy: -38, infront: true, aligned: false,
     zHalf: 16, field: true, damage: 40, knocksDown: true });
-  const ball = { name: 'john_ball', energy: true, range: 120, dx: 120, dz: 0, dy: -40, aligned: false, hostile: true };
+  const ball = { id: 200, frame: 0, name: 'john_ball', energy: true, range: 120, dx: 120, dz: 0, dy: -40, aligned: false, hostile: true };
   const { danger } = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [ball], walls: [field(2)] }, profile: null });
   const off = semanticState({ arena: { me, threats: [], allies: [], held: null, flying: [], walls: [field(20)] }, profile: null }).danger[0].line;
   console.log('danger:', JSON.stringify(danger), `; field 20 off: ${off}`,

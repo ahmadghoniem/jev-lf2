@@ -7,11 +7,9 @@
  * `planAction` returns `null` for anything unsupported and the loop drops those
  * options before the question is built.
  *
- * Two kinds of action come back. A **stance** is continuous and re-evaluated
- * every tick, because walking toward a target that is itself moving is not a
- * fixed key sequence. A **burst** is a timed sequence that owns the keyboard
- * until it finishes, because a special move is four presses with gaps between
- * them and re-deciding halfway would just cancel it.
+ * Each planned action is a continuous **stance** re-evaluated every tick:
+ * walking toward or lining up with a moving target, and stepping through a
+ * special's presses while checking that the lane and MP still hold.
  */
 
 import { P4_KEYS } from './keyboard.mjs';
@@ -918,10 +916,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // fell for Woody to take (2026-10-20T13-27-03, ticks 944-1074).
       return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null }));
     }
-    // A projectile that weakens with distance fires only inside its full-damage
-    // band. The answer is chosen against where the enemy was half a second ago;
-    // in one run Rudolf had backed off to 280 by the time Henry pressed, and two
-    // 150-MP blastpushes did 13 and 7.
     // A melee special walks in to its own reach first, as the punch does.
     // A short-lived projectile is offered for as long as it still does damage
     // (its option states how much at the enemy's distance), so it fires from

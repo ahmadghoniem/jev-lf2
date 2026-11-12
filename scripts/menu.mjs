@@ -13,8 +13,10 @@
  * panel — every setting persists across matches, so fighter, computer count,
  * background and difficulty all carry over.
  *
- * `--setup` is the deterministic start: it reloads the page and walks every
- * menu, reading the menu state back after each press (src/executor/setup.mjs).
+ * `--setup` is the deterministic start: it restarts in place when the fighters
+ * and difficulty already match, else uses `Reset All` from the pre-fight panel
+ * or reloads the page and walks every menu, reading the menu state back after
+ * each press (src/executor/setup.mjs).
  * `--vs` takes a comma-separated list for more than one computer. Use it after
  * a launch, or to change fighters; plain restarts keep the settings.
  *

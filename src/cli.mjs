@@ -1,5 +1,5 @@
 /**
- * What every script under scripts/ needs: flags, the API key, and run data.
+ * What every script under scripts/ needs: CLI flags, the drive lock, and run data.
  */
 
 import { existsSync, readFileSync, readdirSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';

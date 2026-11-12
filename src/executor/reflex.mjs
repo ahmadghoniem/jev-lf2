@@ -1,11 +1,11 @@
 /**
  * The sub-100 ms layer.
  *
- * A Jev round trip is about 330 ms and a Little Fighter attack can start and
- * land inside 150. Nothing that has to answer faster than a network call can
- * wait for one, so blocking and whiff suppression are decided locally from the
- * frame tables and reported separately in the log — otherwise a good result
- * could be the reflexes' doing and get credited to Jev.
+ * A Little Fighter attack can start and land inside 150 ms. Nothing that has to
+ * answer inside a few ticks can wait for a model call, so blocking, lane dodges
+ * and dizzy grabs are decided locally from the frame tables and reported
+ * separately in the log — otherwise a good result could be the reflexes' doing
+ * and get credited to the model.
  */
 
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
@@ -742,7 +742,7 @@ export const canShoot = (profile, mp) => profile?.basicAttack?.kind === 'ranged'
   || (profile?.cheapestRangedMp != null && (mp ?? 0) >= profile.cheapestRangedMp);
 /**
  * Reeling, dizzy, falling or helpless (broken guard, caught, frozen, drinking,
- * burning, throwing, casting): the states in which going in close is ours. A
+ * throwing, casting): the states in which going in close is ours. A
  * knocked-down enemy is not, since it cannot be hit and gets up with a moment
  * of no hurt box.
  */

@@ -46,7 +46,7 @@ Drex Max, the teacher, is asked from the main checkout (labels, checks); never p
   8-10 minutes each and hit the 600 s limit. Grok is not used for clip review: it sees no
   video, only the digest and still crops (removed 2026-10-22). Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
-- Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
+- Offline checks, no game needed: `node scripts/check-{options,dodge,motion,reach}.mjs`.
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
   pick share, picks that moved, options added or gone. Run it after an option, note or rule
@@ -56,7 +56,7 @@ Drex Max, the teacher, is asked from the main checkout (labels, checks); never p
 ## How it works
 
 Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
-the options, `policies.mjs` asks the model (up to three asks out, the newest answer wins; an
+the options, `policies.mjs` asks the model (one ask out at once by default, the newest answer wins; an
 answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and
 `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
