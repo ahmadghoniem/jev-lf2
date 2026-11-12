@@ -247,7 +247,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const timing = (move, verb) => {
     const at = arrival(move);
     if (at == null) return '';
-    return (Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
+    // Only for an enemy in a window (`runWindow`): `windowLeft` is any frame's time to its end, so a walking or
+    // standing enemy read "can't act for 26 more ticks" (2026-11-12, the user's note in 2026-11-12T12-24-49).
+    return (runWindow && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + (exactTicks() ? `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`
         : `${verb} in and hitting takes ${at} ticks, your answer included.`);
   };
