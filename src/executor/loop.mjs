@@ -186,6 +186,10 @@ const ROLL_OWNS_MS = 1000;
  * the whirlwind on 285 ended it with 117 MP left (2026-11-12T10-01-58, tick 36).
  */
 const loopSets = new Map();
+/** A falling enemy this far off lands out of a loop move's reach (arena.mjs FALL_CLEAR_GAP). */
+const LOOP_FALL_CLEAR = 100;
+/** Past a loop move's reach by this much, and moving away, it is out of it. */
+const LOOP_REACH_SLACK = 25;
 function inMpLoop(frames, id, frame) {
   if (!frames) return false;
   let set = loopSets.get(id);
@@ -798,8 +802,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // distance) came within a few ticks and its Defend cut every run since 2026-11-07 to 5-6 ticks with MP left (5 of 5,
     // 11-07 to 11-11), against 3-86 ticks and up to 770 across the stage in the 63 runs of 10-30 to 11-07 (the user,
     // 2026-11-12: "firen decided to run but ended it early"). It still ends by itself when the MP runs out.
-    const heldEnd = !burst && heldFrame?.mp < 0 && heldFrame.transitions?.d != null && heldFrame.name !== 'burn_run'
-      && action !== `special_${heldFrame.name}`;
+    // Since 2026-11-16 it ends when the move can no longer hit, not when the answer changes: the enemy knocked down or
+    // falling clear, or (a move with a reach) past it and moving away. The answer flipping cut nearly every run to a
+    // few ticks with the enemy still standing (breath and whirlwind kick a median 5 ticks since 11-07, against 46 and 19
+    // before, 277 and 322 ticks of them run on an enemy already down), and the burning run's exemption is no longer
+    // needed. The user, 2026-11-16: "the harness rule could stay ... small and not ground breaking yet useful".
+    const loopTarget = arena.threats?.[0];
+    const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null ? findSpecial(profile, `special_${heldFrame.name}`) : null;
+    const loopReach = loopMove?.range ?? loopMove?.reach ?? null;
+    const heldEnd = !burst && !!loopMove && !!loopTarget
+      && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
+        || (loopReach != null && loopTarget.gap > loopReach + LOOP_REACH_SLACK && (loopTarget.xComing ?? 0) < 0));
     const landingNow = flipped && !burst && landingKeys(framesFor(arena.me.id), arena.me)
       ? (landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
@@ -813,10 +826,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.heldEnds = (counts.heldEnds ?? 0) + 1;
       await kb.hold([]);
       await kb.tap((keys ?? P4_KEYS).defend);
-    } else if (!burst && action === `special_${heldFrame?.name}` && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
-      // The same answer during the move's own MP loop presses nothing: the plan kept facing the enemy, and the turn's
-      // direction key (held against the run) stopped Firen's fire run with MP left, 2 of 9 forced runs v Freeze
-      // (2026-11-12T09-58-05, ticks 13-16 and 38-42). The move goes on until its MP runs out.
+    } else if (!burst && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
+      // Any answer during the move's own MP loop presses nothing until `heldEnd` ends it: the plan kept facing the enemy,
+      // and the turn's direction key (held against the run) stopped Firen's fire run with MP left, 2 of 9 forced runs v
+      // Freeze (2026-11-12T09-58-05, ticks 13-16 and 38-42). Since 2026-11-16 a different answer waits too, so it no
+      // longer cuts the move.
       counts.loopHolds = (counts.loopHolds ?? 0) + 1;
       await kb.hold([]);
     } else if (!burst && heldFrame?.name === 'teleport') {
