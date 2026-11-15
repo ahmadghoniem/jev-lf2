@@ -313,7 +313,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // tap, Forward was lost (2026-09-28T22-32-08, tick 1063). Across the
         // recorded runs, specials begun with Defend already down fired 155 of
         // 442 times (35%), against 1074 of 1836 (58%) with it up.
-        if (seq.length > 1 && codes.some((c) => down.includes(c))) return defendFirst(presses, codes, down, keys);
+        if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
         if (presses.includes('jump')) jumped = true;
         step++;
         return { hold: [], tap: codes, special: seq.length > 1 };
@@ -346,17 +346,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // the user wants no artificial delay (2026-11-12).
   run.committed = () => seq.length > 1 && started();
   return faced(keys, run);
-}
-
-/**
- * A special's combo whose direction or button is still down (held, or let go under a frame ago, `kb.unseen`): the game
- * would not read it as a new press. Defend goes in alone now, the rest is let go, and the direction and button follow
- * on the next tick from the armed reader (`resumeAt`): Defend, then the direction, then the button, in order, with no
- * tick spent idle. With Defend itself still down, nothing is pressed this tick.
- */
-function defendFirst(presses, codes, down, keys) {
-  if (presses[0] !== 'defend' || presses.length < 2 || down.includes(keys.defend)) return { hold: [] };
-  return { hold: [], tap: [codes[0]], special: true };
 }
 
 /**
@@ -488,7 +477,7 @@ const JUMP_TO_ATTACK = 7;
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
  */
-function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null, startWhen = null } = {}) {
+function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null, startWhen = null, mp = 0 } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
   let primed = false;
@@ -506,6 +495,10 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     }
     if (mine !== 'in_the_air') jumped = false;
     if (step === 0 && blocked?.(a)) return { hold: [] };
+    // Not begun on a bar that cannot pay for it, as in `aimedAttack`: the game then reads the combo's last key as a
+    // plain move, and Woody's 50-MP teleport came out as a jump at 14, 32 and 45 MP (2026-11-15T22-35-44, ticks 267,
+    // 319, 356, forced; an answer can also arrive after the MP went on something else).
+    if (step === 0 && a.me.mp < mp) return { hold: [] };
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
     // `startWhen`: a combo the game reads outside the frames' transitions (Rudolf turning back).
@@ -930,7 +923,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // A weapon is not made into hands already holding one: an answer asked
       // before the first one was out made a second ice sword, and the first
       // fell for Woody to take (2026-10-20T13-27-03, ticks 944-1074).
-      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null }));
+      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
+                                                    mp: move.allowedWhenShort ? 0 : move.mp }));
     }
     // A projectile that weakens with distance fires only inside its full-damage
     // band. The answer is chosen against where the enemy was half a second ago;
