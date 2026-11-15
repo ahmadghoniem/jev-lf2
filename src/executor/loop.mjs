@@ -859,7 +859,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         burst = kb.hold([]).then(() => plan.run(kb)).finally(() => { burst = null; });
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
-        const step = stance(arena, { down: kb.stats.down, before: doingBefore });
+        const step = stance(arena, { down: kb.unseen, before: doingBefore });
         // A run started inside one tick (`tapStep`).
         if (step.run) await kb.quickDouble(step.run);
         // Only a stance that runs on purpose, or a special's own presses, may

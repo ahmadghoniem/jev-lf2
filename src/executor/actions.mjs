@@ -312,7 +312,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // tap, Forward was lost (2026-09-28T22-32-08, tick 1063). Across the
         // recorded runs, specials begun with Defend already down fired 155 of
         // 442 times (35%), against 1074 of 1836 (58%) with it up.
-        if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
+        if (seq.length > 1 && codes.some((c) => down.includes(c))) return defendFirst(presses, codes, down, keys);
         if (presses.includes('jump')) jumped = true;
         step++;
         return { hold: [], tap: codes, special: seq.length > 1 };
@@ -345,6 +345,17 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   // the user wants no artificial delay (2026-11-12).
   run.committed = () => seq.length > 1 && started();
   return faced(keys, run);
+}
+
+/**
+ * A special's combo whose direction or button is still down (held, or let go under a frame ago, `kb.unseen`): the game
+ * would not read it as a new press. Defend goes in alone now, the rest is let go, and the direction and button follow
+ * on the next tick from the armed reader (`resumeAt`): Defend, then the direction, then the button, in order, with no
+ * tick spent idle. With Defend itself still down, nothing is pressed this tick.
+ */
+function defendFirst(presses, codes, down, keys) {
+  if (presses[0] !== 'defend' || presses.length < 2 || down.includes(keys.defend)) return { hold: [] };
+  return { hold: [], tap: [codes[0]], special: true };
 }
 
 /**
