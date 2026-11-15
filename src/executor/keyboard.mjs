@@ -335,6 +335,17 @@ export function keyboard(cdp, bindings = P4_KEYS) {
 
     get stats() { return { dispatched, defused, heldBack, down: [...down] }; },
 
+    /**
+     * The keys held, and the keys let go under a frame ago: the game has not seen those up yet, so a press of one now
+     * is no new press. Louis's 1000-foot kick came out as a plain jump this way: the turn's Left tap let go just before
+     * Defend, Left and Jump went in, and the game's press history got only Defend and Jump (2026-11-15T22-01-08, tick 183;
+     * 2026-11-12T23-17-13, tick 603). 8 of 38 specials begun with their direction just down missed, against 9 of 607.
+     */
+    get unseen() {
+      const now = Date.now();
+      return [...new Set([...down, ...[...releasedAt].filter(([, at]) => now - at < FRAME_MS).map(([c]) => c)])];
+    },
+
     /** Whether a direction key is down by our hand now. */
     holdsDirection() { return ['up', 'down', 'left', 'right'].some((s) => bindings[s] && down.has(bindings[s])); },
 
