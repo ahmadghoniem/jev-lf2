@@ -784,7 +784,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const leap = move.leaps && move.category === 'special'
     // "In the air" only for a leap that strikes on the way down; the dragon punch, the fly crash and Rudolf's jump sword
     // land on the ground more (main's options.mjs, `how`).
-    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it hits an enemy that is in the air, as in a jump' : ''}.`
+    ? `Leap forward about ${Math.round((move.travel ?? 0) / 10) * 10} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}.`
     : '';
   return [
     leap,
