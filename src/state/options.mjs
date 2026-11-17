@@ -1395,7 +1395,10 @@ function describeMelee(move) {
   // the enemy lost HP after 68% and 60% of them at an enemy in the air, 12% and 33% at one on the ground. The dragon
   // punch, the fly crash and Rudolf's jump sword strike on the way up or across and land on the ground more (65%, 74%,
   // 46% against 29%, 40%, 12% in the air), so they say nothing about it.
-  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it hits an enemy that is in the air, as in a jump' : ''}`
+  // It catches a jumper as he lands, not in the air: in 56 picks at an enemy in a jump since 10-01 the enemy had landed
+  // before the strike in 55, and those hit 65% (36 of 55) against 30% at an enemy on the ground (40 of 134); "it hits
+  // an enemy that is in the air" was said of almost none of them (the user, 2026-11-16: agreed).
+  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
     : move.held && far > 60 ? `Rush forward while striking${reach}`
     : far > 60 ? `Rush forward about ${far} while striking${reach}`
     : `Strike from where you stand${reach}`;
