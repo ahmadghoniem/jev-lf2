@@ -892,9 +892,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       // Logged as `as: 'punch'`, so the runs tell these apart from real charges.
       return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: (t) => attackReach(profile, t) })), as: 'punch' };
     }
-    const header = headerFor(profile?.name);
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
-                                       speeds: { x: header?.running_speed, z: header?.running_speedz },
+                                       header: headerFor(profile?.name),
                                        skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
                                        swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
                                        band: name === 'dash_attack' ? dashBand(profile) : null,
@@ -1146,7 +1145,7 @@ function runStance(keys, { toward, stopGap }) {
  * lying on the floor. So it starts only from a stance that can run, at an
  * enemy that can be hit, and gives up without jumping if the run never shows.
  */
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, speeds = null }) {
+function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, header = null }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
   const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
   const startup = dashMove?.startupTicks ?? 0;
@@ -1155,6 +1154,8 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
   let ticks = 0;
   // How far ahead of us the enemy was on the last tick, for the dash's closing speed.
   let lastAhead = null;
+  // Our depth on the last tick, for the dash's speed in depth.
+  let lastZ = null;
   // The smallest gap seen in the run, and the tick it was seen.
   let closest = Infinity;
   let closestAt = 0;
@@ -1194,7 +1195,17 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // enemy's depth: Freeze held Up for 42 ticks under his own columns with
       // Woody behind them (note 2026-10-20T22-42-13, tick 1148).
       if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
-      if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !runLevels(a, t, speeds, reach + skid)) {
+      // A dash attack runs whenever a dash jumped on the run's way in meets
+      // the enemy's depth as it hits (`dashPlan`); too deep for that, or
+      // deeper than the longest dash from the band carries, it walks in depth
+      // first, toward the enemy as well while it is past the band.
+      // Inside the band no dash is left, and the run's own attack is used.
+      if (dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !(t.gap < near && runLevels(a, t, header, reach + skid))) {
+        const along = t.gap > far ? [keys[dirTo(a.me, t)]] : [];
+        const plan = dashPlan(a, t, header, near, far, dashReach);
+        if (!plan.ahead || Math.abs(t.z - a.me.z) > plan.deepest) return { hold: [...depthTo(a, keys, t.z), ...along] };
+      }
+      if (!dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !runLevels(a, t, header, reach + skid)) {
         const along = t.gap > reach + skid ? [keys[dirTo(a.me, t)]] : [];
         return { hold: [...depthTo(a, keys, t.z), ...along] };
       }
@@ -1238,16 +1249,29 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // Depth is steered during the run, and the swing waits until it is level.
       const steer = t ? depthTo(a, keys, t.z) : [];
       const level = t && Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      if (!level && ticks >= CHARGE_GIVE_UP && !runLevels(a, t, speeds, reach + skid)) { phase = 'done'; return { hold: [] }; }
+      if (!level && ticks >= CHARGE_GIVE_UP && !runLevels(a, t, header, reach + skid)
+          && !(dash && dashPlan(a, t, header, near, far, dashReach).ahead)) { phase = 'done'; return { hold: [] }; }
       // The dash jumps only from inside the gaps it hits from (`dashBand`),
       // and runs on until then. It jumped as soon as it was running and level,
       // from 242 into Deep's ball (2026-09-28T20-52-43, tick 1081), and 18% of
       // the recorded jumps from beyond the band hit.
-      if (dash && t && t.gap > far) return { hold: [keys[dir], ...steer] };
+      // Off the line, the dash goes diagonally: the depth key held as it jumps
+      // gives it dash_distancez a tick in depth for the whole flight (px.js
+      // sets the dash's speed in depth once, at the jump), against
+      // running_speedz 1.6 for the run, and the CPU sees little off its own
+      // line (lf2.fandom.com/wiki/Bot_behavior; diagonal dash attacks are the
+      // guides' answer to a CPU hero, lfcg.forumotion.net/t180). It jumps on
+      // the tick the depth it carries meets the enemy's as it hits. Until
+      // then the run goes straight, so the gap along closes on the depth.
+      const plan = dash && t ? dashPlan(a, t, header, near, far, dashReach) : null;
+      const angled = !!plan && !level && plan.now;
+      // Steered only while no dash from the band would meet it, or to stay level.
+      const keepZ = level || !plan?.ahead ? steer : [];
+      if (dash && t && t.gap > far) return { hold: [keys[dir], ...keepZ] };
       if (dash && t && t.gap >= near) {
-        if (!level) return { hold: [keys[dir], ...steer] };
-        phase = 'dash'; ticks = 0; lastAhead = aheadOf(a, t);
-        return { hold: [keys[dir]], tap: [keys.jump] };
+        if (!level && !angled) return { hold: [keys[dir], ...keepZ] };
+        phase = 'dash'; ticks = 0; lastAhead = aheadOf(a, t); lastZ = a.me.z;
+        return { hold: [keys[dir], ...(angled ? steer : [])], tap: [keys.jump] };
       }
       if (dash) {
         if (!level) return { hold: [keys[dir], ...steer] };
@@ -1288,9 +1312,14 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       const closing = ahead !== null && lastAhead !== null ? lastAhead - ahead : 0;
       lastAhead = ahead;
       const atHit = ahead === null ? -1 : ahead - closing * (1 + startup);
+      // Where the dash will be in depth when the hit lands: a diagonal dash
+      // is still moving in depth when Attack is pressed.
+      const zSpeed = lastZ === null ? 0 : a.me.z - lastZ;
+      lastZ = a.me.z;
+      const zAtHit = t ? Math.abs(t.z - (a.me.z + zSpeed * (1 + startup))) : Infinity;
       // Down, in the air, or passed: the swing would be wasted.
       if (!t || unhittable(t) || atHit < 0) { phase = 'done'; return { hold: [] }; }
-      if (Math.abs(t.z - a.me.z) < BOT.HIT_Z && atHit <= dashReach) { phase = 'done'; return { hold: [], tap: [keys.attack] }; }
+      if (zAtHit < BOT.HIT_Z && atHit <= dashReach) { phase = 'done'; return { hold: [], tap: [keys.attack] }; }
       return { hold: [keys[dir]] };
     }
     return { hold: [] };
@@ -1315,16 +1344,46 @@ const CHARGE_GIVE_UP = 16;
  * Whether a run started (or going on) now gets in line with the enemy
  * (AIM_MAX_Z, as every melee aim) before it is in reach to swing: the depth it
  * steers in the ticks the run takes along, running_speedz a tick, with the
- * run at 6/7 of its speed while a depth key is held
- * (lf2.fandom.com/wiki/Character_combat_stats). False without the header's
- * speeds, which keeps the old line-up-first.
+ * run at 1/1.2 of its speed while a depth key is held (px.js divides the
+ * run's speed along by 1.2 that tick). False without the header's speeds,
+ * which keeps the old line-up-first.
  */
-function runLevels(a, t, speeds, swingAt) {
-  if (!speeds?.x || !speeds?.z) return false;
-  const closing = speeds.x * 6 / 7 - Math.max(0, -(t.xComing ?? 0));
+function runLevels(a, t, header, swingAt) {
+  if (!header?.running_speed || !header?.running_speedz) return false;
+  const closing = header.running_speed / 1.2 - Math.max(0, -(t.xComing ?? 0));
   if (closing <= 0) return false;
   const ticks = Math.max(0, t.gap - swingAt) / closing;
-  return Math.abs(t.z - a.me.z) - BOT.AIM_MAX_Z <= speeds.z * ticks;
+  return Math.abs(t.z - a.me.z) - BOT.AIM_MAX_Z <= header.running_speedz * ticks;
+}
+/**
+ * A diagonal dash, jumped from inside the band (`near` to `far` along): the
+ * depth key held at the jump moves it dash_distancez a tick in depth for the
+ * whole flight, as dash_distance along (px.js sets both once, at the jump).
+ * Attack goes in on the first tick its hit lands within `reach` (the dash
+ * stance's press), so the hit comes ceil((gap - reach) / closing) ticks after
+ * the jump, and the depth left then is what it covered less the gap in depth.
+ * A jump fits when that is within AIM_MAX_Z, as every melee aim. The run to
+ * the jump goes straight, running_speed a tick, so the depth stays as it is.
+ * `ahead`: a jump fits on some tick of the run from here. `now`: it fits
+ * from here, and no later tick's would come out nearer the line.
+ * Neither without the header's speeds.
+ */
+function dashPlan(a, t, header, near, far, reach) {
+  const none = { now: false, ahead: false, deepest: 0 };
+  if (!header?.dash_distance || !header?.dash_distancez || !header?.running_speed) return none;
+  const away = Math.max(0, -(t.xComing ?? 0));
+  const dashClosing = header.dash_distance - away;
+  const runClosing = header.running_speed - away;
+  if (dashClosing <= 0 || runClosing <= 0) return none;
+  const dz = Math.abs(t.z - a.me.z);
+  const miss = (g) => Math.abs(dz - header.dash_distancez * Math.max(0, Math.ceil((g - reach) / dashClosing)));
+  const fits = (g) => g >= near && g <= far && miss(g) <= BOT.AIM_MAX_Z;
+  let best = Infinity;
+  for (let g = t.gap - runClosing; g >= near; g -= runClosing) if (fits(g)) best = Math.min(best, miss(g));
+  const now = fits(t.gap) && miss(t.gap) <= best;
+  // The depth the longest dash from the band carries.
+  const deepest = header.dash_distancez * Math.ceil((far - reach) / dashClosing);
+  return { now, ahead: now || best < Infinity, deepest };
 }
 /** Ticks after the dash's Jump that the crouch may take before the dash shows. */
 const DASH_START_TICKS = 4;

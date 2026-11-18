@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform, dashBand } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { inlinesFacts, fallPlain, exactTicks, turnAtOnce, twoWalks, drinkTaught, evadeFacts } from './prompt.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
@@ -310,10 +310,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon
-    // The dash attack is not offered. From inside the gaps it hits from, 1 of
-    // 14 dash jumps hit (2026-09-28T22-28 to 23-08): 8 never pressed Attack
-    // and flew past, 3 were hit out of the air by the enemy's jump attack.
-    && m.name !== 'dash_attack'
+    // The dash attack is offered again (the user, 2026-11-18), diagonal from
+    // off the line (actions.mjs `dashMeets`). It was taken off on 2026-09-29:
+    // 1 of 14 dash jumps from inside its gaps hit (2026-09-28T22-28 to 23-08),
+    // 8 never pressing Attack; the press has waited for the hit's gap since
+    // 9caa33a, and dash attacks whose predicted gap was 30-90 hit 37 of 46
+    // (scratch/dash-press-check.mjs).
     // The jump attack is not offered. Its Attack is pressed 7 ticks into the
     // jump and the hitting frames play out near the top of it: across the
     // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
@@ -420,6 +422,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
+        : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
         : 'The enemy is out of its reach, so this means closing in first.',
       // Only when the hit lands before the window ends, as rush_attack: told
@@ -841,6 +844,23 @@ export function inlineDanger(options, { profile, arena }) {
  * told only when it differs between them. The cost is the caller's, which
  * the main menu says before the situation.
  */
+/**
+ * What the dash attack does about the depth between the lines, as the executor
+ * runs it (actions.mjs `dashPlan`): from off the line the dash jumps
+ * diagonally, dash_distancez a tick in depth, and the longest dash from its
+ * band crosses `deepest`; deeper, the fighter walks part of it first.
+ */
+function dashDepthText(profile, move, depth) {
+  const header = headerFor(profile.name);
+  const band = dashBand(profile);
+  if (!header?.dash_distancez || !band) return 'You are not level with the enemy, so this needs you to line up first.';
+  const deepest = header.dash_distancez * Math.ceil((band.far - (move.reach ?? 0) - REACH_SLACK) / header.dash_distance);
+  const off = Math.round(depth);
+  return depth <= deepest
+    ? `The enemy is ${off} off your line: the dash goes diagonally and crosses it on the way in.`
+    : `The enemy is ${off} off your line, more than a dash crosses (about ${deepest}): you walk part of it first, then the dash goes diagonally.`;
+}
+
 export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null }) {
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
