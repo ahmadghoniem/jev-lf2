@@ -1178,9 +1178,11 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
     if (phase === 'ready') {
       if (!t || unhittable(t) || !ACTIONABLE.has(now)) return { hold: [] };
       closest = Infinity;
-      // The run starts off the enemy's line when the depth it steers on the
-      // way (`runLevels`) brings it level before the swing, and the swing still
-      // waits until it is level. Lined up first by walking straight up, Davis
+      // The run starts off the enemy's line and runs diagonally, steering in
+      // depth on the way, whenever that steering gets it in line by the swing
+      // (`runLevels`). A run moves only 1.6 a tick in depth (running_speedz),
+      // so from farther off it walks in depth and toward the enemy at once
+      // until the run can take the rest. Lined up first by walking straight up, Davis
       // stood 30 ticks with x unchanged while Firen drank 385 away and 82 off
       // his line, and the drink was over before the run reached him
       // (2026-11-17T18-03-21, ticks 1036-1075; the user, 2026-11-18). Run
@@ -1193,10 +1195,7 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // Woody behind them (note 2026-10-20T22-42-13, tick 1148).
       if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
       if (Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !runLevels(a, t, speeds, reach + skid)) {
-        // Too far off for the run alone: walked in depth and along at once
-        // (along at 5/7 of the walk, depth at full), until the run can take
-        // the rest. Along only while the run keeps its room to start.
-        const along = t.gap > reach + skid + WALK_ALONG_MIN ? [keys[dirTo(a.me, t)]] : [];
+        const along = t.gap > reach + skid ? [keys[dirTo(a.me, t)]] : [];
         return { hold: [...depthTo(a, keys, t.z), ...along] };
       }
       dir = dirTo(a.me, t);
@@ -1239,7 +1238,6 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // Depth is steered during the run, and the swing waits until it is level.
       const steer = t ? depthTo(a, keys, t.z) : [];
       const level = t && Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      // An angled run is given up only once its depth can no longer be made before the swing.
       if (!level && ticks >= CHARGE_GIVE_UP && !runLevels(a, t, speeds, reach + skid)) { phase = 'done'; return { hold: [] }; }
       // The dash jumps only from inside the gaps it hits from (`dashBand`),
       // and runs on until then. It jumped as soon as it was running and level,
@@ -1311,31 +1309,22 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
  * (scratch/rush-cut-outcome.mjs).
  */
 const helpless = (t) => !!framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
-/** Ticks into a run after which a charge that never got level gives up. */
+/** Ticks into a run after which a charge that never got level gives up, unless its steering still gets it there. */
 const CHARGE_GIVE_UP = 16;
-/** A depth key held while running keeps 6/7 of the run's speed along (lf2.fandom.com/wiki/Character_combat_stats). */
-const DIAGONAL_RUN_X = 6 / 7;
-/** Ground past the swing point that a walk lining up for a run also walks along: a run's worth of room is kept. */
-const WALK_ALONG_MIN = 100;
 /**
- * Depth from the enemy's line that an angled run plans to arrive within. Run
- * attacks swung since 09-28 hit 374 of 606 times from 0-4 off the line (62%),
- * 24 of 48 from 5-8 and 16 of 41 from 9-12 (39%) (scratch/run-swing-depth.mjs).
- */
-const RUN_LEVEL_Z = 4;
-/**
- * Whether a run started (or going on) now gets within RUN_LEVEL_Z of the
- * enemy's depth before it is in reach to swing: the depth it steers in the
- * ticks the run takes along (running_speedz a tick, from the header), against
- * the depth left. An enemy moving away takes its speed off the run's. False
- * without the header's speeds, which keeps the old line-up-first.
+ * Whether a run started (or going on) now gets in line with the enemy
+ * (AIM_MAX_Z, as every melee aim) before it is in reach to swing: the depth it
+ * steers in the ticks the run takes along, running_speedz a tick, with the
+ * run at 6/7 of its speed while a depth key is held
+ * (lf2.fandom.com/wiki/Character_combat_stats). False without the header's
+ * speeds, which keeps the old line-up-first.
  */
 function runLevels(a, t, speeds, swingAt) {
   if (!speeds?.x || !speeds?.z) return false;
-  const closing = speeds.x * DIAGONAL_RUN_X - Math.max(0, -(t.xComing ?? 0));
+  const closing = speeds.x * 6 / 7 - Math.max(0, -(t.xComing ?? 0));
   if (closing <= 0) return false;
   const ticks = Math.max(0, t.gap - swingAt) / closing;
-  return Math.abs(t.z - a.me.z) - RUN_LEVEL_Z <= speeds.z * ticks;
+  return Math.abs(t.z - a.me.z) - BOT.AIM_MAX_Z <= speeds.z * ticks;
 }
 /** Ticks after the dash's Jump that the crouch may take before the dash shows. */
 const DASH_START_TICKS = 4;
