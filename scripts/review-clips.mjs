@@ -509,6 +509,13 @@ if (clips.length > MAX) {
   const rank = (c) => Math.min(...c.moments.map((m) => RANK[m.kind]));
   clips = clips.sort((a, b) => rank(a) - rank(b) || b.moments.length - a.moments.length).slice(0, MAX).sort((a, b) => a.lo - b.lo);
 }
+// `--whole`: one clip of the whole game with every moment in it, for a reviewer that takes the full video (the
+// reviewer test of 2026-11-19: Neon and Hydrogen against the clips 3.8 Flash and Argon reviewed). A 1,900-tick game is
+// a 32-minute video, about 100-135k tokens at agy's 1 frame a second.
+if (has('whole') && moments.length) {
+  const live = all.filter((t) => t.me);
+  clips = [{ lo: live[0].tick, hi: live.at(-1).tick, moments: moments.sort((a, b) => a.lo - b.lo) }];
+}
 clips = clips.map((c, i) => ({ n: i + 1, tick: c.moments[0].tick, kind: [...new Set(c.moments.map((m) => m.kind))].join('+'),
   text: c.moments.map((m) => m.text).join('; '), ...c }));
 
@@ -793,7 +800,7 @@ async function askAgy(clip, mp4) {
   ].join('\n');
   writeFileSync(join(out, `clip-${clip.n}.agy-prompt.md`), text);
   const args = ['--output-format', 'stream-json', '--input-format', 'stream-json', '--disable-slash-commands',
-    '--add-dir', resolve(out), '--print-timeout', '600s', '--model', MODEL, '--agent', 'agy-video',
+    '--add-dir', resolve(out), '--print-timeout', `${arg('timeout', '600')}s`, '--model', MODEL, '--agent', 'agy-video',
     '--dangerously-skip-permissions'];
   return new Promise((done) => {
     const child = spawn('agy', args, { cwd: resolve(out), stdio: ['pipe', 'pipe', 'pipe'] });
