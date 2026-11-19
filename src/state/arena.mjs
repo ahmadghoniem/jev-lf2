@@ -15,7 +15,6 @@ import { ticksToHit, nextSpawn, ticksToEnd } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
-import { stateLines } from './prompt.mjs';
 
 /** Data-file types that can be picked up. 6 is milk and beer. */
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
@@ -756,8 +755,7 @@ const mana = (f) => {
 const told = (d) => (d === 'neutral' ? 'standing' : d);
 
 /*
- * Run F's three state lines (v7, `stateLines` in prompt.mjs; each agreed by the user on 2026-11-08). Off before v7,
- * so run E keeps playing the asks it was trained on.
+ * Run F's three state lines (v7; each agreed by the user on 2026-11-08).
  */
 /**
  * `open_ticks`, beside the enemy's state: the ticks until it can act again, in a state whose frames give an end
@@ -863,13 +861,13 @@ export function semanticState({ arena, profile }) {
       line_gap: lineGap(t),
       doing: enemyMoveNow(t) ?? told(t.doing),
       vulnerable: t.vulnerable,
-      ...(stateLines() && openTicks(t) != null && { open_ticks: openTicks(t) }),
-      ...(stateLines() && bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
+      ...(openTicks(t) != null && { open_ticks: openTicks(t) }),
+      ...(bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
       hp: health(t),
       mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
       ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
     })),
-    ...(stateLines() && aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
+    ...(aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
     // Weapons lying on the ground are not listed: picking them up is ruled
     // out (the user, 2026-10-20).
     // The things already travelling at us, which no amount of walking toward

@@ -4,9 +4,7 @@
  */
 
 import { buildOptions, label, moveFacts, mpCost, mpLine, inlineDanger, gripOptions, fallOptions, fallFacts, landingOptions, landsIn } from '../state/options.mjs';
-import { inlinesFacts, notesAdvise, fallPlain, spendAhead, blockStrikeNear, exactTicks, drinkTaught, blockNotes } from '../state/prompt.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
-import { nestOptions, followUps, resolveChoice } from '../state/nest.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
@@ -23,22 +21,19 @@ function windowLeft(t) {
   return ticksToEnd(frames, t.frame, t.waiting ?? 0);
 }
 
-/** Below this much MP, spending it is flagged as a last resort. */
-const MP_LOW = 100;
-
 /**
- * Well ahead (v6, `spendAhead`): the enemy at this HP or less, and ours at least twice its and at least AHEAD_HP.
+ * Well ahead (the teacher's note since v6): the enemy at this HP or less, and ours at least twice its and at least AHEAD_HP.
  * Firen won a recent game without once firing his explosion, which costs HP, while far ahead (the user, 2026-11-06).
  */
 const AHEAD_ENEMY_HP = 150, AHEAD_HP = 200;
 
 /**
- * The block question is asked with the enemy this near or nearer (v6, `blockStrikeNear`). In run D's games every
+ * The block question is asked with the enemy this near or nearer (since v6). In run D's games every
  * strike from the block at 117 to 288 away (6) landed nothing: the enemy had 6 to 14 ticks to see it coming and
  * blocked 4, jumped 2; up close the strikes landed 75 to 108 (2026-11-06).
  */
 const BLOCK_STRIKE_NEAR = 110;
-const blockNear = (arena) => !blockStrikeNear() || (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
+const blockNear = (arena) => (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
 
 /** Whether the next blocked hit would break the guard. */
 function guardWorn(arena) {
@@ -62,7 +57,7 @@ export function offer(arena, profile, explain = null) {
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
-    if (inlinesFacts()) fallFacts(fall, { frames: framesFor(arena.me.id), arena });
+    fallFacts(fall, { frames: framesFor(arena.me.id), arena });
     return executableOptions(fall, { arena, profile });
   }
   const near = arena.threats[0];
@@ -114,8 +109,8 @@ export function offer(arena, profile, explain = null) {
     keepOut: !!near && shoots && !upper,
     explain,
   });
-  if (inlinesFacts()) inlineDanger(options, { profile, arena });
-  if (blockNotes()) stopNotes(options, arena, profile);
+  inlineDanger(options, { profile, arena });
+  stopNotes(options, arena, profile);
   const out = executableOptions(options, { arena, profile });
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
@@ -182,8 +177,7 @@ export function drexPolicy(client, startProfile) {
       const answers = strikes.length === 1 && !questions.if_blocked && blockNear(arena)
         ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
       return {
-        action: resolveChoice(answer.answers?.action?.choice ?? null, answer.answers,
-          nestOptions(options).groups),
+        action: answer.answers?.action?.choice ?? null,
         answers,
         usage: answer.usage,
         requestId: answer.requestId,
@@ -226,7 +220,7 @@ function dryOf(t, profile) {
 function situationNotes(options, arena, profile) {
   // Falling, the notes about the fight on foot do not apply (`fallOptions`).
   if ('flip_up' in options) {
-    return ` You were knocked into the air and are falling.${fallPlain() ? '' : ' The flip has to be pressed within the next few ticks.'}`
+    return ' You were knocked into the air and are falling.'
       + (inboundWeapon(arena) ? ' A weapon thrown at you is still in the air and closing.' : '');
   }
   const near = arena.threats[0];
@@ -239,72 +233,49 @@ function situationNotes(options, arena, profile) {
   // which one to use. The model should work it out from the fighter it plays
   // (the user, 2026-11-04). Each straight shot still says it walks onto the
   // enemy's line first, and a steering one that it needs no lining up.
-  // Each note as [when, v1 text, v2 text]. v2 (`prompt.mjs`) keeps the fact
-  // and drops the advice after it ("This is the time to press it", "beats
-  // trading"): told "close in and hit" with an enemy force field on the way,
-  // elephant 9b walked into the field half the time though the walk's own
-  // option said what the field does (John v John, 2026-10-31T18-56-48, tick
-  // 788). No v2 text means the same as v1; null leaves the note out, as the
-  // MP one, which every special now carries (`mpLine`). v3 keeps the v1 texts.
-  const v2 = !notesAdvise();
+  // Each note as [when, text]: the fact, without advice after it (since v6). Told "close in and hit" with an enemy
+  // force field on the way, elephant 9b walked into the field half the time though the walk's own option said what
+  // the field does (John v John, 2026-10-31T18-56-48, tick 788); cut to the fact, 36 of 150 of Drex Max's picks moved
+  // (scratch/advice-cut-test.mjs). The student's copy leaves out the teacher's notes (`studentCopy`, student.mjs).
   return [
     [dry,
-      `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks. This is the time to press it: close in and hit, since nothing big can come back.`,
       `The enemy has only ${dry?.mp} MP, less than its cheapest special move (${dry?.cheapest}), so for about ${dry?.ticks} ticks it has only its plain attacks.`],
     [near && near.gap < 100 && profileFor(near.name)?.basicAttack?.kind === 'ranged',
-      'This enemy fights from range: when you come within about 100, its computer runs away about half the time, so chasing it rarely lands unless its back is to the edge of the stage.',
       'This enemy fights from range: when you come within about 100, its computer runs away about half the time.'],
     [near && !inSight(near, profile),
       'The enemy is off the screen, too far for any shot to land, so there is nothing to fire at until it is back on screen.'],
     [near?.doing === 'drinking',
-      'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, so hit it now: a shot that reaches from here lands and stops the drink, and running in works if nothing you fire reaches.',
-      drinkTaught() ? 'The enemy is drinking and cannot move, block or attack until it finishes. It gains for as long as it drinks, and a hit stops the drink.'
-        : 'The enemy is drinking to heal and cannot move, block or attack until it finishes. Every moment it drinks is health it gets back, and a hit stops the drink.'],
+      'The enemy is drinking and cannot move, block or attack until it finishes. It gains for as long as it drinks, and a hit stops the drink.'],
     [near?.helpless && near.doing !== 'drinking',
-      'An enemy is helpless right now — it cannot move or block — so a free hit is on the table.',
       'An enemy is helpless right now: it cannot move or block.'],
     [near?.vulnerable && !near.helpless,
-      'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago, so check the air before walking in.',
       'The enemy is at the tail end of an attack. It has nothing live, but it may have released a weapon a moment ago.'],
     [near?.aligned && !unhittable(near) && canShoot && near.gap <= standoffOf(profile),
-      'You are level with the enemy and inside your firing range, so the shot reaches from where you stand — holding this distance beats walking in, where it can hit back.',
       'You are level with the enemy and inside your firing range, so the shot reaches from where you stand.'],
     [near && near.gap <= 80,
-      'The enemy is inside punching range. Unless a swing is already coming, a block here only waits for its next hit: hitting it first is the faster answer at this distance, and rolling away gets you out of its reach.',
       'The enemy is inside punching range.'],
     [near && near.gap <= 100 && Object.keys(options).some((o) => o === 'dash_attack' || o === 'run_attack'),
       'The enemy is close enough for your free melee attacks, which cost no MP; an arrow or a special spends MP even at this range.'],
     [near && roomBehind(arena) < 60,
-      'Your back is to the edge of the stage, so there is no ground behind you to back away into; moving away only pins you in the corner. The way out is along the depth or past the enemy.',
       'Your back is to the edge of the stage, so there is no ground behind you to back away into.'],
     [doing(arena.me) === 'blocking',
-      'You are holding a block. It absorbs a few hits and then breaks, so the moment the swing passes, answer with an attack rather than blocking again.',
       'You are holding a block. It absorbs a few hits and then breaks.'],
     [unhittable(near),
-      'The enemy is on the floor or in the air, so nothing you fire can connect — spend no MP until it is back on its feet.',
       'The enemy is on the floor or in the air, so nothing you fire can connect until it is back on its feet.'],
     [inboundWeapon(arena) && !guardWorn(arena),
-      'A weapon that was thrown at you is still in the air and closing, so nothing you throw will stop it — block it, or roll away if it is still far enough off for the roll to start.',
-      blockNotes() && inboundWeapon(arena)?.energy ? 'A ball thrown at you is closing on your line.'
+      inboundWeapon(arena)?.energy ? 'A ball thrown at you is closing on your line.'
         : 'A weapon that was thrown at you is still in the air and closing, and nothing you throw will stop it.'],
-    // The teacher's asks only (v7): the student's copy leaves this sentence out (`train_vela.py`). The user,
-    // 2026-11-08: "we need to account for the automatic block doing work for us".
-    [blockNotes() && inboundWeapon(arena),
+    // The teacher's note (v7). The user, 2026-11-08: "we need to account for the automatic block doing work for us".
+    [inboundWeapon(arena),
       'Your block goes up by itself against what is coming at you on your line: what you pick starts only once it has passed, unless its option says it stops the ball.'],
     [inboundWeapon(arena) && guardWorn(arena),
-      'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands. Rolling, or hitting the thrower while it is throwing, ends the volley; standing in its line does not.',
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
     [swing,
-      'An enemy swing is already coming at you, so blocking or rolling away beats trading.',
-      `An enemy swing is already coming at you and lands in ${exactTicks() ? '' : 'about '}${swing?.ticks} ticks.`],
-    [arena.me.mp < MP_LOW,
-      'Your MP is nearly spent, so spend what is left only on a shot that will land.',
-      null],
-    // The teacher's asks only (v6): the student's copy leaves this sentence out (`train_vela.py`).
-    [spendAhead() && aheadOf(options, arena, profile),
+      `An enemy swing is already coming at you and lands in ${swing?.ticks} ticks.`],
+    // The teacher's note (since v6).
+    [aheadOf(options, arena, profile),
       `You are well ahead, ${arena.me.hp} HP to the enemy's ${near?.hp}: this is the time to spend MP, or HP on a move that costs it, on a special that lands, since a hit or two more ends the fight.`],
-  ].filter(([when, , two]) => when && !(v2 && two === null))
-    .map(([, one, two]) => ` ${v2 && two !== undefined ? two : one}`).join('');
+  ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
 }
 
 /**
@@ -334,9 +305,10 @@ function aheadOf(options, arena, profile) {
 }
 
 /**
- * Independent questions, evaluated in parallel by the service. Options of one
- * kind are offered once in the action question, and a follow-up per kind
- * picks between them in the same request (see `src/state/nest.mjs`).
+ * Independent questions, evaluated in parallel by the service. One flat menu
+ * for every model, as the students were trained: the grouped kinds and their
+ * which_* follow-ups (nest.mjs) went on 2026-11-19 with the hosted models'
+ * prompt v5.
  *
  * Built around what TypeSafe documents for Jev 1.13. It is unreliable at math,
  * counting and numeric comparison, so the code does the counting, and distance
@@ -346,17 +318,13 @@ function aheadOf(options, arena, profile) {
  * and criterion has to stand on its own.
  */
 function questionSet(options, arena, profile) {
-  const { top, groups } = nestOptions(options);
   const questions = {
     action: {
       type: 'choice',
-      // v2 keeps the specials the bar cannot pay for, each saying so (`mpLine`).
-      instructions: (inlinesFacts() ? 'Choose what to do next in this fight.'
-        : 'Choose what to do next in this fight. Every option listed is available right now.')
-        + situationNotes(options, arena, profile),
-      criteria: top,
+      // The specials the bar cannot pay for stay on the menu, each with its MP line (`mpLine`).
+      instructions: 'Choose what to do next in this fight.' + situationNotes(options, arena, profile),
+      criteria: options,
     },
-    ...followUps(groups),
   };
   if (arena.threats.length > 1) {
     questions.target = {
@@ -392,7 +360,7 @@ function questionSet(options, arena, profile) {
     const criteria = {};
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes, mp: arena.me.mp, hp: arena.me.hp });
-      criteria[label(m)] = (inlinesFacts() && (m.mp || m.hpCost)
+      criteria[label(m)] = (m.mp || m.hpCost
         ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp, enemyHp: near?.hp ?? null }), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',

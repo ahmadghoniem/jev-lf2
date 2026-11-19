@@ -13,7 +13,6 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
 import { createClient } from '../src/drex/client.mjs';
-import { nestOptions, followUps, resolveChoice } from '../src/state/nest.mjs';
 import { askedQuestions } from '../src/telemetry/log.mjs';
 
 loadApiKey();
@@ -45,11 +44,11 @@ const models = {};
 await Promise.all(sample.map(async ({ j, f }, idx) => {
   await new Promise((res) => setTimeout(res, idx * 40));
   const asked = askedQuestions(JSON.parse(readFileSync(f, 'utf8')), j);
-  const { top, groups } = nestOptions(j.criteria.action);
-  const questions = { action: { ...asked.action, criteria: top }, ...followUps(groups) };
+  // One flat menu, as every model is asked since 2026-11-19 (the grouped kinds of nest.mjs are gone).
+  const questions = { action: { ...asked.action, criteria: j.criteria.action } };
   try {
     const a = await drex.replay({ state: j.state, questions });
-    const now = resolveChoice(a.answers?.action?.choice ?? null, a.answers, groups);
+    const now = a.answers?.action?.choice ?? null;
     done++;
     models[a.model ?? 'unknown'] = (models[a.model ?? 'unknown'] ?? 0) + 1;
     was[j.model ?? 'unrecorded'] = (was[j.model ?? 'unrecorded'] ?? 0) + 1;

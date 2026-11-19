@@ -8,7 +8,7 @@
  * change to an option, a note or a rule, before spending games on it: a change
  * whose picks do not move here will not move them in a game either.
  *
- *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200] [--prompt v2]
+ *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200] [--prompt v7]
  *
  * With the code unchanged, the rebuilt state and options are the logged ones;
  * the first line says how many differ. Baseten asked twice about the same
@@ -22,13 +22,12 @@ import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
 import { createClient } from '../src/drex/client.mjs';
 import { offer, drexPolicy } from '../src/executor/policies.mjs';
 import { semanticState } from '../src/state/arena.mjs';
-import { nestOptions, resolveChoice } from '../src/state/nest.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { setPromptVersion } from '../src/state/prompt.mjs';
 
 loadApiKey();
 const N = Number(arg('n', 200));
-setPromptVersion(arg('prompt', 'v5'));
+setPromptVersion(arg('prompt', 'v7'));
 const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n', '--prompt'].includes(all[i - 1]));
 
 const rows = [];
@@ -61,9 +60,9 @@ await Promise.all(sample.map(async ({ j, character }) => {
   const questions = drexPolicy(client, profile).questions(options, arena);
   try {
     const a = await client.replay({ state, questions });
-    const pick = resolveChoice(a.answers?.action?.choice ?? null, a.answers, nestOptions(options).groups);
+    const pick = a.answers?.action?.choice ?? null;
     done++;
-    // Probabilities over the labels of the action question as sent (groups, not their members).
+    // Probabilities over the labels of the action question as sent .
     const then = j.answers?.action?.probabilities, now = a.answers?.action?.probabilities;
     if (then && now) {
       const labels = new Set([...Object.keys(then), ...Object.keys(now)]);
