@@ -7,7 +7,10 @@ same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, mod
 `DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
 `src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
 SSH port forward (docs/colab.md). `DREX_PROVIDER=fastino` asks Fastino's Glide (`FASTINO_API_KEY`
-in `.env`). A 13-character `BASETEN_API_KEY` in the Windows user environment is
+in `.env`). `DREX_PROVIDER=local` asks the distilled student served by local-model-bench's
+vela server at `STUDENT_URL` (default 127.0.0.1:8090); the asks go out in the student's copy
+(`src/state/student.mjs`, the text it was trained on) with the student's timing (loop.mjs, `LOCAL`).
+One harness serves both: there is no student branch any more. A 13-character `BASETEN_API_KEY` in the Windows user environment is
 refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
 
 ## Commands
@@ -95,9 +98,9 @@ header comment is its documentation. Before writing a script over `runs/`, read
 - Before answering "why" or "is this a limitation", look back at the transcripts and real runs
   from when it was introduced.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
-  One exception, asked for by the user (2026-11-01): `--prompt v1|v2|v3|v4|v5` (play.mjs, after `--` in
-  series.mjs, replay-asks.mjs) picks how the asks are written, recorded as `prompt` in the
-  manifest; v5 is the default. What each version does is in `src/state/prompt.mjs`.
+  The asks are written one way, prompt v7, for every model (the user, 2026-11-19: "Keep v7");
+  `--prompt` remains and is recorded in the manifest, and v1-v6 are in git history (a9fca37), with
+  what each did in `src/state/prompt.mjs`.
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
