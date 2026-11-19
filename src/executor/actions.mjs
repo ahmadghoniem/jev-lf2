@@ -1327,7 +1327,10 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
     return { hold: [] };
   };
   run.busy = () => phase !== 'ready' && phase !== 'done';
-  run.committed = () => run.busy() && atHelpless;
+  // In the air on a dash the swing is still to be pressed, and nothing else can be done until the landing, so a new
+  // answer waits for it. Without this a late answer replaced the dash before Attack (elephant, 2026-11-18T23-08-58
+  // tick 1157: Davis flew past a guard-broken Firen; student Fx, 2026-11-18T22-51-01 tick 199).
+  run.committed = () => run.busy() && (atHelpless || phase === 'dash');
   return faced(keys, run);
 }
 /**

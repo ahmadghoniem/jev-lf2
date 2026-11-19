@@ -9,7 +9,8 @@ import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
-  blockStrikeMoves, stopsBall } from './reflex.mjs';
+  blockStrikeMoves, stopsBall, fireUnder } from './reflex.mjs';
+import { studentCopy } from '../state/student.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -155,16 +156,24 @@ export function forcePolicy(move, { ifBlocked = null } = {}) {
  */
 // The fighter's profile is looked up per ask, so a transform (Louis to LouisEX)
 // is asked about with the new form's moves; `profile` is the one it started as.
+// The local student is asked its own copy of each ask (`studentCopy`, student.mjs): the same ask with the cuts its
+// training copy had, so one harness serves it and the hosted models (client.mjs `audience`).
 export function drexPolicy(client, startProfile) {
   const now = (arena) => profileFor(arena?.me?.name) ?? startProfile;
+  const student = client.audience === 'student';
+  const asked = (options, arena) => {
+    const q = questionSet(options, arena, now(arena));
+    return student ? studentCopy({ state: null, questions: q, arena }).questions : q;
+  };
   return {
     name: 'drex',
     model: client.model,
-    readyInMs: () => client.readyInMs(),
-    questions: (options, arena) => questionSet(options, arena, now(arena)),
-    async decide({ arena, options, questions = questionSet(options, arena, now(arena)) }) {
+    readyInMs: () => client.readyInMs?.() ?? 0,
+    questions: asked,
+    async decide({ arena, options, questions = asked(options, arena) }) {
       const profile = now(arena);
-      const state = semanticState({ arena, profile });
+      const teacherState = semanticState({ arena, profile });
+      const state = student ? studentCopy({ state: teacherState, questions: {}, arena }).state : teacherState;
       const t0 = Date.now();
       let miss = null;
       const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
@@ -271,6 +280,9 @@ function situationNotes(options, arena, profile) {
       'A weapon is closing on you and your guard is too worn to hold it: blocking breaks the guard and the next throw lands.'],
     [swing,
       `An enemy swing is already coming at you and lands in ${swing?.ticks} ticks.`],
+    // The teacher's note (2026-11-19; the student's copy leaves it out): the step out is the reflex's (reflex.mjs).
+    [fireUnder(arena),
+      "You are standing in the enemy's ground fire: a block does not keep it off, and unless you pick a move that takes you out of it you step out along the depth."],
     // The teacher's note (since v6).
     [aheadOf(options, arena, profile),
       `You are well ahead, ${arena.me.hp} HP to the enemy's ${near?.hp}: this is the time to spend MP, or HP on a move that costs it, on a special that lands, since a hit or two more ends the fight.`],

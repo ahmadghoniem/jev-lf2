@@ -412,6 +412,20 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true, kind: 'grip',
                reason: 'holding the enemy — punch it while the grip lasts' };
     }
+    // Out of the enemy's ground fire (Firen's fire run lays it along his line). Blocking or standing in it, the
+    // fighter burned and went down again: in 40 games against Firen to 2026-11-18, 10 burns began on a ground fire
+    // under the fighter, 8 of them while it held the block it had taken against the run (the user, 2026-11-19: "we
+    // don't step out of it and ends up staying in fire"). A block does not keep it off. The step is along the depth,
+    // off the run's line, to the side we already stand on, or the side with room.
+    const fire = fireUnder(arena);
+    if (fire && ['neutral', 'walking', 'running', 'blocking'].includes(doing(arena.me))) {
+      const z = arena.me.z;
+      const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
+      const lean = z < fire.z ? 'up' : z > fire.z ? 'down' : (roomOf('up') >= roomOf('down') ? 'up' : 'down');
+      const dir = roomOf(lean) >= FIRE_STEP ? lean : (lean === 'up' ? 'down' : 'up');
+      return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', kind: 'fire_step',
+               reason: `standing in the enemy's ground fire, ${Math.round(Math.abs(fire.x - arena.me.x))} off — step ${dir} out of it` };
+    }
     // No roll on landing, no stepping out of a swing seen early, no Defend to
     // end a special looping on MP, and no keep-away jump: removed 2026-10-10
     // for the user, so the model drives more of the fight. In the 31 Drex
@@ -533,6 +547,23 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // rush was removed on 2026-11-04). The grab up close stays for now.
     return grabDizzy(arena);
   };
+}
+
+/**
+ * The enemy's ground fire under us, or null: an enemy object on a `ground_fire` frame (Firen's flame, 211, frames
+ * 50-59), whose hit box (36 wide, live every 8 ticks on frame 52) meets our body. Its depth reach is the game's usual
+ * tolerance.
+ */
+const FIRE_HALF = 18;
+/** How far along the depth the step needs room for: past the fire's depth reach from its line. */
+const FIRE_STEP = Z_TOLERANCE + 4;
+export function fireUnder(arena) {
+  const me = arena.me;
+  for (const e of arena.energy ?? []) {
+    if (framesFor(e.id)?.[e.frame]?.name !== 'ground_fire' || e.x == null || e.z == null) continue;
+    if (Math.abs(e.x - me.x) <= FIRE_HALF + BODY_HALF && Math.abs(e.z - me.z) <= Z_TOLERANCE) return e;
+  }
+  return null;
 }
 
 /** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */

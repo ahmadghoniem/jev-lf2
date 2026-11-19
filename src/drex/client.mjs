@@ -66,6 +66,12 @@ const PROVIDERS = {
     budget: { perMinute: 590, burst: 10, file: 'fastino-budget.json' } },
   colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
     budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
+  // The local student (../local-model-bench/scripts/vela_server.py), on this machine with no key and no account limit;
+  // STUDENT_URL points elsewhere. It is asked its own copy of each ask (`audience`, studentCopy in student.mjs). Its
+  // slowest of 5,971 answers took 427 ms and 9 took over 300 (run E, 2026-11-07), so its deadline is 300 against the
+  // hosted 1400. Merged from the student's branch, exp/student-1105, 2026-11-19.
+  local: { baseURL: process.env.STUDENT_URL ?? 'http://127.0.0.1:8090', model: 'vela3-student', keyVar: null,
+    audience: 'student', deadlineMs: 300, budget: { perMinute: 60000, burst: 1000, file: 'local-budget.json' } },
 };
 const providerOf = (name) => {
   if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
@@ -226,7 +232,7 @@ export function createClient({
   apiKey = process.env[providerOf(provider).keyVar],
   baseURL = process.env.DREX_BASE_URL ?? providerOf(provider).baseURL,
   model = process.env.DREX_MODEL ?? providerOf(provider).model,
-  deadlineMs = DEFAULTS.deadlineMs,
+  deadlineMs = providerOf(provider).deadlineMs ?? DEFAULTS.deadlineMs,
   fetchImpl = globalThis.fetch,
   // DREX_BUDGET_FILE: a second account's key keeps its own count (the user's second Drex key, 2026-11-12).
   budget = createBudget({ ...providerOf(provider).budget, file: process.env.DREX_BUDGET_FILE ?? join(tmpdir(), providerOf(provider).budget.file) }),
@@ -286,6 +292,9 @@ export function createClient({
     usage,
     /** Which model answers. Shown on the overlay. */
     model,
+    provider,
+    /** Whose copy of the ask it reads: the teacher's, or the local student's (`studentCopy`). */
+    audience: providerOf(provider).audience ?? 'teacher',
 
     /** Milliseconds until the budget lets the next request go; the loop asks only at 0. */
     readyInMs: () => budget.readyInMs(),

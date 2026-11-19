@@ -39,9 +39,13 @@ import { bucketRange } from '../lf2data/profile.mjs';
  * 2026-10-22 ran a median 705 ms, still under it; with this at 500 and the
  * deadline at 700, half the asks of that game went unanswered.
  */
-export const STALE_MS = 900;
-/** The longest the end of a game waits for the asks still out (`runLoop`). */
-const LAST_ASKS_MS = 2000;
+// The local student (DREX_PROVIDER=local) answers in a median 54 ms, p99 157, max 427 (run E, 5,971 answers on
+// 2026-11-07); 14 took over 250. So 250 for it, about 8 ticks, where 900 was 27 ticks of a different fight (the user:
+// "let's apply those new values"). Each value below has its local one beside it, from the student's branch.
+const LOCAL = (process.env.DREX_PROVIDER ?? 'drex') === 'local';
+export const STALE_MS = LOCAL ? 250 : 900;
+/** The longest the end of a game waits for the asks still out (`runLoop`): over the call's deadline (client.mjs). */
+const LAST_ASKS_MS = LOCAL ? 350 : 2000;
 /**
  * The least time between asks. Up to MAX_IN_FLIGHT asks are out at once, one
  * every max(this, reply time / MAX_IN_FLIGHT), and the newest answer to land
@@ -53,16 +57,20 @@ const LAST_ASKS_MS = 2000;
  * (client.mjs), dealt 246 a 1000 ticks against 216 and took 369 against 360
  * (Woody v Rudolf on crazy, 10 games each, 2026-10-28).
  */
-export const DECIDE_EVERY_MS = 90;
+// The local student: at 90 the harness sat about 40 ms idle after each answer; one tick (33) asks again as soon as
+// the answer is in, about every 55 ms.
+export const DECIDE_EVERY_MS = LOCAL ? 33 : 90;
 /**
  * Asks out at once. At elephant-1's 257 ms replies, two out every 140 ms is
  * already at its floor (257 / 2 = 128); three lower it to 86, so 90 is kept.
  * The answer in force on ticks the fighter can act was 10 ticks old against
  * 11, and a new one landed every 3 ticks against 5 (2026-10-28).
  */
-export const MAX_IN_FLIGHT = 3;
-/** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22. */
-const REPLY_GUESS_MS = 260;
+// The local student answers one ask at a time on the GPU: 3 at once took about 327 ms against 78 for one (run D,
+// 2026-11-04), so one.
+export const MAX_IN_FLIGHT = LOCAL ? 1 : 3;
+/** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22; run E's for the student. */
+const REPLY_GUESS_MS = LOCAL ? 55 : 260;
 /**
  * How many ticks a chosen, non-reflex action is left pressing nothing before
  * it is asked about again, instead of waiting out the rest of decideEveryMs.
@@ -472,6 +480,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
     const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
     if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
+    // Out of a ground fire, an answer that moves the fighter (a run, a roll, a jump, a dash, a special) is left to
+    // carry it out; standing, blocking or punching where it stands is not.
+    if (reflex?.kind === 'fire_step' && answered && Date.now() - answered.askedAtMs <= staleMs
+        && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
     // The grab does not cut into a special being keyed in, or into a run in
     // at a helpless enemy (`helpless` in actions.mjs).
     if (PUNISHES.has(reflex?.action) && source === policy.name
@@ -946,7 +958,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   await kb.releaseAll();
   // The asks still out at the end are logged before the run closes: their
   // answers came after it, and 115 of 30,775 asks (2026-10-22) had no row,
-  // always the last 1-2 of a game. An ask ends at its deadline (1.4 s).
+  // always the last 1-2 of a game. An ask ends at its deadline (1.4 s hosted, 300 ms local).
   await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);
   // A note typed in the last moments is still waiting in the page.
   fromPage(await overlay?.update({ ...shown, counts }, { force: true }));
