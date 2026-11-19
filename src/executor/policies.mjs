@@ -9,7 +9,7 @@ import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { mpRegenPerSecond } from '../state/fields.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
-  blockStrikeMoves, stopsBall, fireUnder } from './reflex.mjs';
+  blockStrikeMoves, stopsBall, fireUnder, blockOutcome } from './reflex.mjs';
 import { studentCopy } from '../state/student.mjs';
 import { standoffOf, meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -105,6 +105,7 @@ export function offer(arena, profile, explain = null) {
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
     guardWorn: guardWorn(arena),
+    blockBreaks: blockOutcome(arena),
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
     explain,

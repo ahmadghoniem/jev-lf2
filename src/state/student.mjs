@@ -36,6 +36,8 @@ const ALWAYS = [
   / ?You land \d+ from it: [^.]*\./g,
   // The teacher's note on the enemy's ground fire (policies.mjs, 2026-11-19): the student was never trained on it.
   / ?You are standing in the enemy's ground fire: [^.]*\./g,
+  // The defend option's heavy and unblockable hits (options.mjs, 2026-11-19): not in any training copy yet.
+  / ?What is coming at you now (?:goes through a block: blocking it stops nothing|is a heavy hit: blocked, it breaks even a fresh guard, and the hit after it lands in full while you stagger)\./g,
 ];
 
 /** Learned, out as the student plays (train_vela.py `LEARNED`, out of half its training asks). */

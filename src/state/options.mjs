@@ -172,7 +172,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
-                               helpless = false, weaponInbound = false, guardWorn = false,
+                               helpless = false, weaponInbound = false, guardWorn = false, blockBreaks = null,
                                roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
@@ -572,7 +572,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ? 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops'
     : 'Block. Nothing is coming at you right now. A block goes up at once and stops')
     + ' thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
-    + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '');
+    + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '')
+    // What the block does against the hit coming now (reflex.mjs `blockOutcome`): a heavy hit breaks even a fresh
+    // guard, which nothing told (the user, 2026-11-19). Added after the worn-guard sentence, so the student's copy,
+    // which leaves it out, reads as before.
+    + (blockBreaks === 'through' ? ' What is coming at you now goes through a block: blocking it stops nothing.'
+      : blockBreaks === 'heavy' ? ' What is coming at you now is a heavy hit: blocked, it breaks even a fresh guard, and the hit after it lands in full while you stagger.' : '');
   // A roll has no hurt box for its whole length, so it is the one answer that
   // takes no damage at all. It is reached from a run, which is why it cannot
   // answer a weapon that is about to land.
