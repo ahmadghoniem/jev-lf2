@@ -368,7 +368,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const allies = others.filter((f) => f.team === me.team).map(geo);
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
-    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z,
+    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
                       group: e.group, holder: holderOf(e),
                       // Its frame hits (an itr kind 0): thrown, falling or bouncing. A
                       // stone blocked at 39 rolled back in at 1-5 a read, too slow for

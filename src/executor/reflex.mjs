@@ -229,7 +229,7 @@ function laneLines(arena, band = LANE_CLEAR) {
     const eta = arrivalTicks(item);
     const at = arrivalDz(item, eta);
     if (Math.abs(at) >= band) continue;
-    lines.push({ laneDz: at, eta, what: item.energy ? 'ball' : 'star', id: item.id,
+    lines.push({ laneDz: at, eta, what: item.energy ? 'ball' : 'star', id: item.id, frame: item.frame,
                  homes: item.energy && steers(item.id, framesFor(item.id), item.frame) });
   }
   for (const t of arena.threats) {
@@ -239,7 +239,7 @@ function laneLines(arena, band = LANE_CLEAR) {
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
-    lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid });
+    lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action });
   }
   return lines;
 }
@@ -294,17 +294,30 @@ const bdefendCache = new Map();
  * line.
  */
 const UNBLOCKABLE = 60;
-const unblockable = (id) => bdefendOf(id) > UNBLOCKABLE;
-/** The most a weapon adds to the guard meter when blocked (Rudolf's star: 12-16). */
-function bdefendOf(id) {
-  if (!bdefendCache.has(id)) {
+const unblockable = (weapon) => bdefendOf(weapon?.id, weapon?.frame) > UNBLOCKABLE;
+/**
+ * The most a weapon adds to the guard meter when blocked (Rudolf's star: 12-16), read from the frame it flies in, or
+ * is thrown into, and the frames after it; over the whole object only when the frame is not known. Read over the
+ * whole object, Henry's plain arrow (201, flying in frames 40-55 at 16) took the 60 of his super arrow's frames
+ * (80-85, the same object), so every arrow read as breaking the guard: it was never blocked, and the depth step was
+ * taken with 1-2 ticks left. In the night games of 2026-11-19, 24 of 49 steps from his arrows were hit, and a block
+ * would have held in 41 of the 49 (scratch/unify/lane-distance.mjs; the user: "make sure to fix that").
+ */
+function bdefendOf(id, frame = null) {
+  const frames = framesFor(id) ?? {};
+  const from = frame != null && frames[frame] ? frame : null;
+  const key = `${id}:${from}`;
+  if (!bdefendCache.has(key)) {
+    const hits = (f) => Math.max(0, ...(f?.itr ?? []).filter((i) => i.kind === 0).map((i) => i.bdefend ?? 0));
     let most = 0;
-    for (const f of Object.values(framesFor(id) ?? {})) {
-      for (const i of f.itr ?? []) if (i.kind === 0) most = Math.max(most, i.bdefend);
+    if (from == null) for (const f of Object.values(frames)) most = Math.max(most, hits(f));
+    else for (let k = from, seen = new Set(); frames[k] && !seen.has(k); k = Math.abs(frames[k].next)) {
+      seen.add(k);
+      most = Math.max(most, hits(frames[k]));
     }
-    bdefendCache.set(id, most || 16);
+    bdefendCache.set(key, most || 16);
   }
-  return bdefendCache.get(id);
+  return bdefendCache.get(key);
 }
 
 /**
@@ -315,7 +328,7 @@ function bdefendOf(id) {
  */
 export function guardHolds(me, weapon) {
   const eta = Number.isFinite(weapon?.eta) ? Math.floor(weapon.eta) : 0;
-  return Math.max(0, (me.guard ?? 0) - eta) + bdefendOf(weapon?.id) <= GUARD_BREAK;
+  return Math.max(0, (me.guard ?? 0) - eta) + bdefendOf(weapon?.id, weapon?.frame) <= GUARD_BREAK;
 }
 
 /** Where Defend starts a block, and where it starts a roll, which nothing hits. */
@@ -459,7 +472,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // worn guard blocking while there was no time to step.
       // What the block would add is read from the object itself: an ice ball's
       // 16, a chaser's 60, or past what any guard stops.
-      const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id) > GUARD_BREAK + Math.floor(lane.eta);
+      const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id, lane.frame) > GUARD_BREAK + Math.floor(lane.eta);
       // A wall beside us limits the side like the stage edge, so the step
       // takes the other side or the block (25 of 3356 dodge ticks since 10-15
       // stepped toward one, scratch/wall-blocks.mjs).
@@ -502,7 +515,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // was the answer, and short of that the policy's own, a special that meets
     // it or a roll, are the rest.
     const thrown = inboundWeapon(arena);
-    if (thrown && !laneWait && !unblockable(thrown.id)) {
+    if (thrown && !laneWait && !unblockable(thrown)) {
       // Held where Defend does nothing, the key only kept the Attack repeats
       // of an energy-ball chain from being pressed (`defendWorks`).
       if (!defendWorks(arena.me)) return null;

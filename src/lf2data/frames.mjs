@@ -252,7 +252,7 @@ export function nextSpawn(frames, frameId, waiting = 0, horizon = 10) {
     for (const o of frame.opoint ?? []) {
       if (o.kind !== 1) continue;
       const speed = Math.abs(o.dvx) || launchSpeed(o.oid, o.action);
-      if (speed > 0) return { ticks: Math.max(0, elapsed), speed, ahead: o.x, oid: o.oid };
+      if (speed > 0) return { ticks: Math.max(0, elapsed), speed, ahead: o.x, oid: o.oid, action: o.action };
     }
     elapsed += frame.wait + 1;
     if (elapsed > horizon) return null;
