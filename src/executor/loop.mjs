@@ -244,10 +244,9 @@ function offPanel(withheld = [], options) {
   return [...seen].map(([option, because]) => ({ option, because }));
 }
 const SHORT_REASON = {
-  mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, far: () => 'too far', close: () => 'too close',
-  outOfRange: () => 'out of range', inBand: () => 'too far', offScreen: () => 'off screen',
-  executor: () => 'can\'t from here', noThreat: () => 'nothing coming',
-  fightBack: () => 'out of its reach', targetDown: () => 'enemy down', keepOut: () => 'shoot instead',
+  mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, close: () => 'too close',
+  inBand: () => 'too far', offScreen: () => 'off screen',
+  executor: () => 'can\'t from here', targetDown: () => 'enemy down',
   needs: () => 'nothing to act on', cannotEvade: () => 'busy',
 };
 /** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */

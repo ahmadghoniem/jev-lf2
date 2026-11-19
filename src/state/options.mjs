@@ -19,15 +19,19 @@ import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bo
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
 /**
- * Menu filters switched off by rule name (MENU_FILTERS_OFF=targetDown,outOfRange), all on by default: the teacher's
- * labels for the local student's next round are made here with the student's menu (branch exp/student-1105, which
- * offers shots past their reach and is to learn the can't-be-hit call rather than have it applied). Copied from the
- * branch, 2026-11-07 (the user: "agreed"). `judgement` switches off every filter that is a judgement the model is to
- * learn rather than a limit of the game or the executor (the user, 2026-11-07: the next round's labels are made with
- * all of them off).
+ * Menu filters switched off by rule name (MENU_FILTERS_OFF=targetDown,inBand), all on by default. `judgement`
+ * switches off every filter that is a judgement the model is to learn rather than a limit of the game or the executor;
+ * the teacher's labels are made with all of them off (the user, 2026-11-07).
+ *
+ * Two are left. The rest went on 2026-11-19, each hiding about one option where it fired (2,709 asks of the students'
+ * games of 2026-11-18, 8.9 options shown on average): no threat (the block, in 73% of asks), keep out (the run in,
+ * 67%), fight back (the roll and jump back, 38%, 1.2 options), too far (the jump back, 30%), and before them out of
+ * range, the drinking cut, the down jump and Louis's armour by HP. The user, 2026-11-19: "agreed remove those and see
+ * how we could replace them now and later on the next run on a cloud": now by the facts in each option's own text,
+ * later by the next round's labels. The enemy-down rule hides about 11.7 options where it fires (20% of asks), and the
+ * shots' band is the user's long-shot ruling; both stay.
  */
-const JUDGEMENT = ['targetDown', 'outOfRange', 'inBand', 'keepOut', 'far', 'noThreat',
-  'fightBack', 'drinking', 'downJump', 'hpBelow'];
+const JUDGEMENT = ['targetDown', 'inBand'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 /** Sets the filters that are off, as MENU_FILTERS_OFF names them; the labeller builds each ask with them on and off. */
@@ -170,7 +174,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false, guardWorn = false,
                                roomBehind = Infinity, allies = 0, pain = null,
-                               depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null, keepOut = false,
+                               depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
@@ -351,11 +355,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const bandOf = (m) => Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)));
   const inBand = (m) => !m.falloff || upClose(m) || nearest <= bandOf(m);
   // Why a shot is kept off the list, as [rule, because], or null.
-  // MENU_FILTERS_OFF=outOfRange offers a shot past its range, told "The enemy is out of its reach now, so you walk in
-  // first" (`reachText`), as the student's branch always does (the user, 2026-11-06: "i'd like it removed").
+  // A shot past its range is offered, told "The enemy is out of its reach now, so you walk in first" (`reachText`;
+  // the user, 2026-11-06: "i'd like it removed").
   const rangedBar = (m) => (filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
-    : filterOn('outOfRange') && hasTarget && !(damageAt(m, nearest) > 0) ? ['outOfRange', `the enemy is ${away} away, past its range`]
     : filterOn('inBand') && hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
@@ -451,10 +454,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       grab: hasTarget && !targetDown,
       // px.js refuses Louis's armour coming off at 150 HP or more, and
       // Rudolf's standing D J A does nothing before a transforming catch.
-      // With the filter off (hpBelow) the armour stays on the menu at any HP and its text says the limit, for the
-      // HP pairs of run F's labels (taught-ledger.md, "Louis's armour from HP").
-      transform: move.becomes === 'last_caught' ? !!lastForm
-        : !move.hpBelow || (hp != null && hp < move.hpBelow) || !filterOn('hpBelow'),
+      // The armour stays on the menu at any HP and its text says the limit, for the HP pairs of run F's labels
+      // (taught-ledger.md, "Louis's armour from HP").
+      transform: move.becomes === 'last_caught' ? !!lastForm : true,
       // A weapon conjured into hands already holding one is wasted MP
       // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
       weapon: !held,
@@ -492,16 +494,11 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // fast, but commits to the direction, where walking can be revised every tick.
   // Offered once the distance is long enough that walking would be slow, and
   // out to a run when there is ground to cover to break off.
-  // `keepOut`: a fighter that can shoot, against an enemy that is not reeling,
-  // dizzy, falling or helpless, is not offered the run in (the user's note,
-  // 2026-10-02T18-01-00 tick 1534: "closing up into the enemy should be when
-  // dazed or dance of pain"; Dennis ran in at a standing Deep from 177 and lost
-  // 87 hp without attacking). The rush and the melee moves out of reach stay
-  // while that is judged ("cut off run-ins, the rest stays for assessment").
-  if (hasTarget && !(keepOut && filterOn('keepOut'))) {
+  // Offered to a fighter that can shoot too: it was kept off against an enemy that was not reeling (the user's note,
+  // 2026-10-02T18-01-00 tick 1534: "closing up into the enemy should be when dazed or dance of pain") until the user
+  // lifted the judgement filters, 2026-11-19.
+  if (hasTarget) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
-  } else if (hasTarget) {
-    skip('run_in', 'keepOut', `a shot is affordable (${mp} MP) and the enemy is not reeling`);
   }
   // Against an enemy knocked down the way out is a jump back, not a run: the
   // user found it the better-looking and more efficient move (2026-10-02), and
@@ -518,11 +515,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  if (hasTarget && roomBehind >= RUN_OUT_ROOM && !(downJump && filterOn('downJump'))) {
+  if (hasTarget && roomBehind >= RUN_OUT_ROOM) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
   } else if (hasTarget) {
-    skip('run_out', ...(roomBehind < RUN_OUT_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`]
-      : ['downJump', 'the enemy is down close by: the jump back is offered instead']));
+    skip('run_out', 'room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`);
   }
 
   // Inside the gap where it stops (stand-off or past the enemy's reach), it
@@ -571,16 +567,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // where the other is wrong: the block is instant but finite and leaves you
   // where you stand, the roll takes a moment to start but nothing gets through
   // it and it ends out of reach.
-  // With the filter off (noThreat), it is offered with nothing coming and says so.
-  if (threatened || weaponInbound || !filterOn('noThreat')) {
-    options.defend = (threatened || weaponInbound
-      ? 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops'
-      : 'Block. Nothing is coming at you right now. A block goes up at once and stops')
-      + ' thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
-      + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '');
-  } else {
-    skip('defend', 'noThreat', 'no swing is live and no weapon is coming (`threatened` looks 12 ticks ahead)');
-  }
+  // Offered with nothing coming too, and then it says so.
+  options.defend = (threatened || weaponInbound
+    ? 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops'
+    : 'Block. Nothing is coming at you right now. A block goes up at once and stops')
+    + ' thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
+    + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '');
   // A roll has no hurt box for its whole length, so it is the one answer that
   // takes no damage at all. It is reached from a run, which is why it cannot
   // answer a weapon that is about to land.
@@ -629,37 +621,19 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
     ].join(' ');
   } else if (hasTarget && !(targetDown && filterOn('targetDown'))
-      && !CANNOT_EVADE.has(myDoing) && (nearest <= JUMP_BACK_X || !filterOn('far'))
-      && roomBehind >= carry) {
+      && !CANNOT_EVADE.has(myDoing) && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
-    // Past JUMP_BACK_X only with the filter off (far): the enemy is already out of punching range.
+    // Past JUMP_BACK_X too, saying the enemy is already out of punching range.
     options.jump_back = jumpBackFacts();
   } else if (hasTarget) {
     skip('jump_back', ...(targetDown && filterOn('targetDown') ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
       : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
-      : nearest > JUMP_BACK_X && filterOn('far') ? ['far', `the enemy is ${away} away, past ${JUMP_BACK_X}`]
       : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
   }
   options.wait = 'Hold position and do nothing this instant.';
-
-  // With an attack on the list and the enemy outside its own reach, the ways
-  // out are not offered: what it can do from there is fight back (notes
-  // 2026-10-04T19-28-03, ticks 918 and 1421: "he still evades more than he
-  // attacks", "evading a projectile so that when he gets up he is faced with
-  // the enemy's second one"; Firen's away share 37% that game). The jump back
-  // from an enemy on the floor is a move into firing range, so it stays.
-  const attacking = Object.keys(options).some((k) => k === 'shoot' || k === 'rush_attack'
-    || (k.startsWith('special_') && !profile.moves.some((m) => m.kind === 'utility' && `special_${label(m)}` === k))
-    || shortlist.some((m) => meleeName(m) === k));
-  if (filterOn('fightBack') && hasTarget && attacking && enemyReach != null && nearest > enemyReach + REACH_SLACK) {
-    for (const out of ['roll_away', ...(downJump ? [] : ['jump_back'])]) {
-      if (out in options) skip(out, 'fightBack', `an attack is listed and the enemy is ${away} away, outside its own reach ${enemyReach}`);
-      delete options[out];
-    }
-  }
 
   // An enemy drinking is the one window that pays twice: it cannot answer, and
   // every tick left alone is health back (Rudolf drank from 386 to 500 in one

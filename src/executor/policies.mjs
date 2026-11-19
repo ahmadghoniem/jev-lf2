@@ -106,7 +106,6 @@ export function offer(arena, profile, explain = null) {
     guardWorn: guardWorn(arena),
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,
-    keepOut: !!near && shoots && !upper,
     explain,
   });
   inlineDanger(options, { profile, arena });
@@ -115,7 +114,7 @@ export function offer(arena, profile, explain = null) {
   if (explain) {
     for (const name of Object.keys(options)) if (!(name in out)) (explain.withheld ??= []).push({ option: name, rule: 'executor', because: 'no plan for it from here' });
     explain.gates = { mp: arena.me.mp, cheapestRangedMp: profile?.cheapestRangedMp ?? null, canShoot: shoots,
-      upperHand: upper, keepOut: !!near && shoots && !upper, enemyDoing: near?.doing ?? null,
+      upperHand: upper, enemyDoing: near?.doing ?? null,
       nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
       weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
   }
