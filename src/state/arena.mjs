@@ -212,13 +212,14 @@ export function createItemMotion({ slack = FLIGHT_SLACK, stickyTicks = FLIGHT_ST
     const lastMove = recent.slice(0, -1).reverse().find((v) => v !== 0) ?? 0;
     const still = jump === 0 ? (stillFor.get(item.slot) ?? 0) + 1 : 0;
     stillFor.set(item.slot, still);
+    const was2Range = from(was2);
     return { inFlight: (fresh || sticky.get(item.slot) > 0) && !carried,
              // Closing across two reads, and inclusive: a weapon pausing
              // mid-flight (its range read the same twice in a row) is still
-             // coming, and a strict `<` dropped the flag on exactly those
-             // reads — which is what released the dodge a tick early.
+             // coming only if it was already closing before the pause.
              closing: still < STILL_READS && (ownRange < wasRange
-               || (ownRange === wasRange && lastMove >= 0) || ownRange <= (from(was2) ?? ownRange)),
+               || (ownRange === wasRange && lastMove > 0)
+               || (was2Range != null && ownRange <= was2Range && lastMove > 0)),
              // Units closed per read, which is what turns distance into time.
              speed: was.range - now.range,
              pace: Math.max(...recent),
@@ -760,7 +761,7 @@ const told = (d) => (d === 'neutral' ? 'standing' : d);
  * frozen, caught and burning have no end in their frames and get no line.
  */
 const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting']);
-export function openTicks(t) {
+function openTicks(t) {
   if (!t || !OPEN_STATES.has(t.doing)) return null;
   const pain = painWindow(t);
   if (pain) return pain.left;
@@ -836,6 +837,10 @@ function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
 const FIELD_DOES = (damage = 40, knocksDown = true) => `Walking into it costs you ${damage}${knocksDown ? ' and knocks you down' : ''}, and ends the field.`
   + ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.';
 
+const GUARD_CAP = 30;
+const FALL_CAP = 70;
+const guardMeter = (f) => `${Math.max(0, Math.round(f.guard ?? 0))} of ${GUARD_CAP}`;
+const fallMeterStr = (f) => `${Math.max(0, Math.round(fallMeter(f)))} of ${FALL_CAP}`;
 /** Guard state as its own field, never overwritten by a move or cast name. */
 const guardStateOf = (d) => (d === 'blocking' ? 'blocking' : d === 'broken_guard' ? 'broken' : 'none');
 
@@ -848,16 +853,87 @@ function hittableInTicks(t) {
   return Number.isFinite(left) ? left : null;
 }
 
-/** Enemy lift move (itr kind 10/11, e.g. Henry's flute) currently lifting us while we fall. */
+/** Whether a spawned object (oid, action) has any live hitbox or body (excludes cosmetic sparks/puffs). */
+const spawnLiveCache = new Map();
+function isLiveSpawn(oid, action = 0) {
+  const key = `${oid}:${action}`;
+  if (spawnLiveCache.has(key)) return spawnLiveCache.get(key);
+  const frames = framesFor(oid);
+  let live = false;
+  if (frames) {
+    let f = action;
+    const seen = new Set();
+    for (let i = 0; i < 20 && frames[f] && !seen.has(f); i++) {
+      seen.add(f);
+      if ((frames[f].itr ?? []).length || (frames[f].bdy ?? []).length) { live = true; break; }
+      const next = frames[f].next;
+      if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+      f = next;
+    }
+  }
+  spawnLiveCache.set(key, live);
+  return live;
+}
+
+const EFFECT_ITR = new Set([0, 1, 10, 11, 15, 16]);
+const EFFECT_STATES = new Set([400, 1700, 9995, 9996]);
+
+/**
+ * Universal, data-driven ticks until an enemy's current move takes effect:
+ * ticks until its hitbox goes live, its utility state triggers, or its spawned
+ * projectile/object/field appears. Works identically for every move.
+ */
+function takesEffectIn(t) {
+  const frames = t && framesFor(t.id);
+  if (!frames?.[t.frame]) return null;
+  let id = t.frame;
+  let elapsed = -(t.waiting ?? 0);
+  const seen = new Set();
+  let firstHit = null;
+  let firstSpawn = null;
+  for (let hop = 0; hop < 20 && frames[id] && !seen.has(id) && elapsed <= 60; hop++) {
+    seen.add(id);
+    const fr = frames[id];
+    const ticks = Math.max(0, elapsed);
+    if (!firstHit) {
+      const hits = (fr.itr ?? []).filter((it) => EFFECT_ITR.has(it.kind));
+      const weapon = (fr.wpoint ?? []).some((w) => w.kind === 1 && (w.attacking ?? 0) > 0);
+      if (hits.length || weapon || EFFECT_STATES.has(fr.state)) {
+        const reach = hits.length
+          ? Math.max(0, ...hits.map((it) => (it.x + it.w) - (fr.centerx ?? 0)))
+          : null;
+        firstHit = { ticks, reach };
+      }
+    }
+    if (!firstSpawn && (fr.opoint ?? []).some((op) => isLiveSpawn(op.oid, op.action ?? 0))) {
+      firstSpawn = { ticks };
+    }
+    if (firstHit && firstSpawn) break;
+    elapsed += (fr.wait ?? 0) + 1;
+    const next = fr.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  if (firstSpawn && (!firstHit
+      || (firstHit.reach != null && (t.gap ?? Infinity) > firstHit.reach + 20)
+      || (firstHit.ticks === 0 && firstSpawn.ticks > 0))) {
+    return firstSpawn.ticks;
+  }
+  return firstHit ? firstHit.ticks : null;
+}
+
+/** Enemy lift move (itr kind 10/11, e.g. Henry's flute) lifting us, or post-flute fall (px.js A3 < 0). */
 function liftedBy(arena) {
   const { me, threats = [] } = arena;
-  if (doing(me) !== 'falling' && me.frame !== 182) return null;
   for (const t of threats) {
     const f = framesFor(t.id)?.[t.frame];
     if (!f?.itr?.some((i) => i.kind === 10 || i.kind === 11)) continue;
-    const moveName = (f.name ?? 'lift').replace(/_/g, ' ');
-    return `${t.name}'s ${moveName}`;
+    if (me?.lifted || doing(me) === 'falling' || me.frame === 182) {
+      const moveName = (f.name ?? 'lift').replace(/_/g, ' ');
+      return `${t.name}'s ${moveName}`;
+    }
   }
+  if (me?.lifted) return "Henry's flute";
   return null;
 }
 
@@ -871,54 +947,13 @@ function groundFireUnder(arena) {
   return null;
 }
 
-/**
- * Force fields currently being cast by an enemy before their entity spawns (e.g. John frames 270-277
- * before frame 278 spawns john_ball action 60 with itr kind 9). Data-driven from frame opoints.
- */
-function formingFields(arena) {
-  const { me, threats = [] } = arena;
-  const out = [];
-  for (const t of threats.slice(0, 3)) {
-    const frames = framesFor(t.id);
-    if (!frames?.[t.frame]) continue;
-    let id = t.frame;
-    let ticks = 0;
-    const seen = new Set();
-    for (let hop = 0; hop < 15 && frames[id] && !seen.has(id); hop++) {
-      seen.add(id);
-      const fr = frames[id];
-      if (hop > 0) {
-        for (const op of fr.opoint ?? []) {
-          const spawned = framesFor(op.oid)?.[op.action ?? 0];
-          const box = spawned?.itr?.find((i) => i.kind === 9);
-          if (!box) continue;
-          const dir = t.facing === 'left' ? -1 : 1;
-          const spawnX = (t.x ?? (me.x + (t.dx ?? 0))) + dir * (op.x - (fr.centerx ?? 0));
-          const dx = spawnX - me.x;
-          const dz = (t.z ?? (me.z + (t.dz ?? 0))) - me.z;
-          const zHalf = box.zwidth ?? BOT.HIT_Z;
-          out.push({
-            what: 'force field',
-            status: 'forming',
-            appears_in_ticks: ticks,
-            distance: Math.round(Math.hypot(dx, dz)),
-            side: (dx >= 0) === (me.facing === 'right') ? 'front' : 'behind',
-            side_of_enemy: `in front of enemy (facing ${t.facing ?? 'unknown'})`,
-            line: lineOf({ dz }, zHalf),
-            line_gap: Math.round(Math.abs(dz)),
-            does: FIELD_DOES(box.injury ?? 40, (box.fall ?? 0) > 60),
-          });
-        }
-      }
-      const step = hop === 0 ? Math.max(1, (fr.wait ?? 0) + 1 - (t.waiting ?? 0)) : (fr.wait ?? 0) + 1;
-      ticks += step;
-      if (ticks > 25) break;
-      const next = fr.next;
-      if (typeof next !== 'number' || next <= 0 || next >= 999) break;
-      id = next;
-    }
+function projectileEta(i, me) {
+  const paced = i.pace > 0 ? Math.max(1, Math.round(i.range / i.pace))
+    : i.speed > 0 ? Math.max(1, Math.round(i.range / i.speed)) : null;
+  if (i.energy && me?.x != null && i.x != null) {
+    return ticksToMeet(i, me, Math.sign(me.x - i.x) || 1) ?? paced;
   }
-  return out;
+  return paced;
 }
 
 export function semanticState({ arena, profile }) {
@@ -931,7 +966,7 @@ export function semanticState({ arena, profile }) {
       archetype: profile?.archetype ?? 'unknown',
       hp: health(me),
       mp: mana(me),
-      guard_meter: Math.round(me.guard ?? 0),
+      guard_meter: guardMeter(me),
       guard_state: guardStateOf(myDoing),
       holding: held ? plainName(held.name) : 'none',
       stance: told(myDoing),
@@ -939,9 +974,10 @@ export function semanticState({ arena, profile }) {
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
     },
-    // Separate fields so guard state, pose, and current special move never overwrite each other.
+    // Separate fields so guard state, pose, current move, and timing never overwrite each other.
     threats: threats.slice(0, 3).map((t, i, near) => {
       const move = enemyMoveNow(t);
+      const effectIn = takesEffectIn(t);
       const hitIn = hittableInTicks(t);
       return {
         ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
@@ -952,9 +988,10 @@ export function semanticState({ arena, profile }) {
         line_gap: lineGap(t),
         doing: told(t.doing),
         ...(move && { move }),
-        guard_meter: Math.round(t.guard ?? 0),
+        ...(effectIn != null && { takes_effect_in: effectIn }),
+        guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
-        fall_meter: Math.round(fallMeter(t)),
+        fall_meter: fallMeterStr(t),
         vulnerable: t.vulnerable,
         ...(openTicks(t) != null && { open_ticks: openTicks(t) }),
         ...(hitIn != null && { hittable_in_ticks: hitIn }),
@@ -967,20 +1004,17 @@ export function semanticState({ arena, profile }) {
     ...(aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
     danger: [
       ...flying.filter((i) => !ballSpent(i)).slice(0, 2).map((i) => {
-        const eta = ticksToMeet(i, me, Math.sign(me.x - i.x) || 1)
-          ?? (i.pace > 0 ? Math.max(1, Math.round(i.range / i.pace)) : null);
+        const eta = projectileEta(i, me);
         return {
           what: (i.energy && ballNow(i)) || plainName(i.name),
           distance: Math.round(i.range),
-          ...(eta != null && { eta_ticks: eta }),
+          ...(eta != null && { arrives_in_ticks: eta }),
           line: lineOf(i),
           line_gap: lineGap(i),
         };
       }),
-      ...formingFields(arena),
       ...walls.filter((w) => w.field).map((w) => ({
         what: 'force field',
-        status: 'active',
         distance: Math.round(w.range),
         side: w.infront ? 'front' : 'behind',
         line: lineOf(w, w.zHalf),

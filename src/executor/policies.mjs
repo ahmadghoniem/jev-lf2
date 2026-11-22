@@ -7,8 +7,7 @@ import { buildOptions, label, moveFacts, mpCost, mpLine, gripOptions, fallOption
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
-import { incoming, inboundWeapon, guardHolds, GUARD_BREAK, canShoot, upperHand,
-  blockStrikeMoves, blockOutcome } from './reflex.mjs';
+import { incoming, inboundWeapon, canShoot, upperHand, blockStrikeMoves } from './reflex.mjs';
 import { studentCopy } from '../state/student.mjs';
 import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -30,11 +29,6 @@ function windowLeft(t) {
 const BLOCK_STRIKE_NEAR = 110;
 const blockNear = (arena) => (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
 
-/** Whether the next blocked hit would break the guard. */
-function guardWorn(arena) {
-  const weapon = inboundWeapon(arena);
-  return weapon ? !guardHolds(arena.me, weapon) : (arena.me.guard ?? 0) > GUARD_BREAK - 16;
-}
 
 /**
  * Options the executor can actually carry out, described for a reader. `explain`,
@@ -98,9 +92,9 @@ export function offer(arena, profile, explain = null) {
     lastForm: arena.me.lastForm != null ? profileById(arena.me.lastForm) : null,
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
-    guardWorn: guardWorn(arena),
-    blockBreaks: blockOutcome(arena),
     roomBehind: roomBehind(arena),
+    roomUp: arena.stageDepth ? arena.me.z - arena.stageDepth.top : Infinity,
+    roomDown: arena.stageDepth ? arena.stageDepth.bottom - arena.me.z : Infinity,
     allies: arena.allies?.length ?? 0,
     explain,
   });
@@ -221,8 +215,6 @@ function situationNotes(options, arena, profile) {
       'Your back is near the edge of the stage.'],
     [unhittable(near),
       'The enemy is on the floor or in the air.'],
-    [inboundWeapon(arena) && guardWorn(arena),
-      'An incoming hit would push your guard meter past 30 and break your guard.'],
     [swing,
       `An enemy swing is coming and lands in ${swing?.ticks} ticks.`],
   ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
@@ -285,7 +277,7 @@ function questionSet(options, arena, profile) {
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes, mp: arena.me.mp, hp: arena.me.hp });
       criteria[label(m)] = (m.mp || m.hpCost
-        ? [mpLine(m, { mp: arena.me.mp, hp: arena.me.hp, enemyHp: near?.hp ?? null }), ...facts] : [...facts, mpCost(m)]).join(' ');
+        ? [mpLine(m), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',
       instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',

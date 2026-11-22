@@ -326,28 +326,7 @@ function bdefendOf(id, frame = null) {
  * bdefend. Right after a clean hit the meter is 45, so the first star blocked
  * in the next half second breaks the guard.
  */
-/**
- * What a block does against the next hit coming: the weapon closing on our line or the enemy's swing due within 12
- * ticks in reach, whichever lands first. 'through': it goes through a block (bdefend over UNBLOCKABLE); 'heavy': it
- * breaks even a fresh guard (over GUARD_BREAK); 'worn': it breaks the guard as it is worn now; null when a block holds
- * or nothing is coming. For the defend option's text: in the night games of 2026-11-19 defend was picked on 74-93% of
- * the offers with a heavy hit coming, which no option told (scratch/unify/defend-vs-breakers.mjs; the user: "they
- * should be").
- */
-export function blockOutcome(arena) {
-  const weapon = inboundWeapon(arena);
-  const swing = incoming(arena, { within: 12 });
-  const next = [
-    weapon && { bdefend: bdefendOf(weapon.id, weapon.frame), ticks: Number.isFinite(weapon.eta) ? Math.floor(weapon.eta) : 0 },
-    swing && { bdefend: swing.bdefend ?? 0, ticks: swing.ticks },
-  ].filter(Boolean).sort((a, b) => a.ticks - b.ticks)[0];
-  if (!next) return null;
-  if (next.bdefend > UNBLOCKABLE) return 'through';
-  if (next.bdefend > GUARD_BREAK) return 'heavy';
-  return Math.max(0, (arena.me.guard ?? 0) - next.ticks) + next.bdefend > GUARD_BREAK ? 'worn' : null;
-}
-
-export function guardHolds(me, weapon) {
+function guardHolds(me, weapon) {
   const eta = Number.isFinite(weapon?.eta) ? Math.floor(weapon.eta) : 0;
   return Math.max(0, (me.guard ?? 0) - eta) + bdefendOf(weapon?.id, weapon?.frame) <= GUARD_BREAK;
 }
@@ -591,7 +570,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
 const FIRE_HALF = 18;
 /** How far along the depth the step needs room for: past the fire's depth reach from its line. */
 const FIRE_STEP = Z_TOLERANCE + 4;
-export function fireUnder(arena) {
+function fireUnder(arena) {
   const me = arena.me;
   for (const e of arena.energy ?? []) {
     if (framesFor(e.id)?.[e.frame]?.name !== 'ground_fire' || e.x == null || e.z == null) continue;

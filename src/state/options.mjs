@@ -37,13 +37,19 @@ let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 /** Sets the filters that are off, as MENU_FILTERS_OFF names them; the labeller builds each ask with them on and off. */
 export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
 const filterOn = (rule) => !FILTERS_OFF.has(rule);
-/** Plain state fact when targetDown is off and an attack is offered on a downed/airborne enemy. */
-const DOWN_TEXT = {
-  knocked_down: 'The enemy is lying on the ground.',
-  in_the_air: 'The enemy is in the air.',
-  falling: 'The enemy is falling.',
-  other: 'The enemy cannot be hit right now.',
-};
+/** Plain facts when the enemy cannot be hit right now (`unhittable` in arena.mjs), without pre-solving a verdict. */
+function downFact(enemyDoing, windowLeft, enemyLandTicks) {
+  if (enemyDoing === 'knocked_down') {
+    return `The enemy is lying on the ground and can be hit again in ${Number.isFinite(windowLeft) ? `${windowLeft} ticks` : 'a moment'}.`;
+  }
+  if (enemyDoing === 'in_the_air') {
+    return `The enemy is in the air${enemyLandTicks != null ? ` and lands in ${enemyLandTicks} ticks` : ' close by'}.`;
+  }
+  if (enemyDoing === 'falling') {
+    return 'The enemy is falling to the ground and cannot be hit while lying down.';
+  }
+  return 'The enemy cannot be hit right now.';
+}
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -114,7 +120,7 @@ export const LONG_LEAP_TICKS = 10;
  * 2026-10-05; the shorter spells turned into a jump attack or a dash, or
  * were hit (scratch/enemy-jumps.mjs).
  */
-export const JUMP_AIR_TICKS = 24;
+const JUMP_AIR_TICKS = 24;
 /** LF2's fall speed added each tick in the air. */
 const GRAVITY = 1.7;
 /**
@@ -172,8 +178,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
-                               helpless = false, weaponInbound = false, guardWorn = false, blockBreaks = null,
-                               roomBehind = Infinity, allies = 0, pain = null,
+                               helpless = false, weaponInbound = false,
+                               roomBehind = Infinity, roomUp = Infinity, roomDown = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
@@ -254,6 +260,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     return (!FREE_DOING.has(enemyDoing) && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`;
   };
+  const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, enemyLandTicks) : '');
   // Plain factual rush_attack text (one sentence), respecting filterOn('targetDown').
   if (hasTarget && targetDown && filterOn('targetDown')) {
     skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
@@ -261,7 +268,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
   } else if (hasTarget) {
     const waitInfo = timing(walkIn, 'Walking');
-    const stateNote = targetDown ? (DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other)
+    const stateNote = targetDown ? downFact(enemyDoing, windowLeft, enemyLandTicks)
       : runWindow && !inTime(walkIn) ? `Walking in takes ${arrival(walkIn)} ticks; enemy is open for ${windowLeft}.`
       : waitInfo || `The enemy is ${enemyDoing ?? 'free'}.`;
     options.rush_attack = `Walk in and hit it. ${stateNote}`.trim();
@@ -293,8 +300,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // A jump close by reads as `targetDown` (shots arrive after the landing); a
   // leap meets the jump in the air.
   const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
-  // With the filter off (MENU_FILTERS_OFF=targetDown), a hit that cannot land now stays on the menu and says so.
-  const downNote = (miss) => (miss && !filterOn('targetDown') ? DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other : '');
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
@@ -505,17 +510,20 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // the menu has two, each saying where it ends: there, or in to your own punch's reach. Walks to that stop lost 22.3
   // HP in the next 30 ticks against 7.1-10.0 at the other stops (2026-11-05, closing-distance-redesign.md). A walk
   // whose stop you are already at or inside is left off.
-  if (hasTarget && targetOnScreen && reachStop != null && plainReach != null && xGap != null && xGap > plainReach) {
-    const ours = Math.round(plainReach), stop = Math.round(reachStop), walk = behind ? 'Turn around and walk' : 'Walk';
-    if (xGap > reachStop) {
-      options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `
-        + `Your own punch reaches ${ours}, so from there ${ours >= stop ? 'yours reaches it and its does not' : 'neither of you can hit with a punch'}.`;
-    } else {
-      delete options.close_distance;
-      skip('close_distance', 'atStop', `already at its stop, ${stop} from the enemy`);
+  if (hasTarget && targetOnScreen && plainReach != null && xGap != null && xGap > plainReach) {
+    const ours = Math.round(plainReach), walk = behind ? 'Turn around and walk' : 'Walk';
+    if (reachStop != null) {
+      const stop = Math.round(reachStop);
+      if (xGap > reachStop) {
+        options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `
+          + `Your own punch reaches ${ours}, so from there ${ours >= stop ? 'yours reaches it and its does not' : 'neither of you can hit with a punch'}.`;
+      } else {
+        delete options.close_distance;
+        skip('close_distance', 'atStop', `already at its stop, ${stop} from the enemy`);
+      }
     }
-    options.close_in = `${walk} toward the enemy until your punch reaches it, ${ours} away. `
-      + `Its punch reaches ${enemyReach}, so there ${enemyReach >= ours ? 'it can hit you too' : 'it falls short of you'}.`;
+    options.close_in = `${walk} toward the enemy until your punch reaches it, ${ours} away.`
+      + (enemyReach != null ? ` Its punch reaches ${enemyReach}, so there ${enemyReach >= ours ? 'it can hit you too' : 'it falls short of you'}.` : '');
   }
   // Blocking is only offered while a swing is live or a weapon is inbound. A
   // guard held against an idle enemy wears down for nothing (73 defend ticks
@@ -527,18 +535,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // where the other is wrong: the block is instant but finite and leaves you
   // where you stand, the roll takes a moment to start but nothing gets through
   // it and it ends out of reach.
-  // Legal-move check: a broken guard cannot block at all.
-  if (myDoing === 'broken_guard') {
-    skip('defend', 'cannotStart', 'guard is broken');
-  } else {
-    options.defend = (threatened || weaponInbound
-      ? 'Block from the front. Stops'
-      : 'Block from the front. Nothing is coming at you right now. Stops')
-      + ' thrown weapons and swings with guard cost up to 30 while your guard meter stays at or under 30; hits over 60 go through it.'
-      + (guardWorn ? ' Your guard meter is too high for the next hit: blocking it breaks your guard.' : '')
-      + (blockBreaks === 'through' ? ' The incoming hit goes through a block (guard cost over 60).'
-        : blockBreaks === 'heavy' ? ' The incoming hit is a heavy hit (guard cost over 30): blocking it breaks even a fresh guard.' : '');
-  }
+  // Fixed factual rule of blocking (no per-ask heavy/worn verdict; broken guard stays on menu and is taught as a fact).
+  options.defend = (threatened || weaponInbound
+    ? 'Block from the front. Stops'
+    : 'Block from the front. Nothing is coming at you right now. Stops')
+    + ' thrown weapons and swings while your guard meter stays at or under 30; heavy hits (guard cost over 30) break a guard, hits over 60 go through it, and blocking does nothing while your guard is broken.';
+  // Step up or down across depth (off the current line), gated only by physical stage room.
+  const DODGE_ROOM = 25;
+  if (roomUp >= DODGE_ROOM) options.dodge_up = 'Step up across the depth, off your current line.';
+  else skip('dodge_up', 'room', `${Math.round(roomUp)} of ground above, needs ${DODGE_ROOM}`);
+  if (roomDown >= DODGE_ROOM) options.dodge_down = 'Step down across the depth, off your current line.';
+  else skip('dodge_down', 'room', `${Math.round(roomDown)} of ground below, needs ${DODGE_ROOM}`);
   // A roll has no hurt box for its whole length, so it is the one answer that
   // takes no damage at all. It is reached from a run, which is why it cannot
   // answer a weapon that is about to land.
@@ -633,7 +640,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
     if (done.has(name) || !(name in options)) continue;
     done.add(name);
-    const line = mpLine(m, { mp, hp, enemyHp });
+    const line = mpLine(m);
     if (line) options[name] = `${line} ${options[name]}`;
   }
 
@@ -641,28 +648,16 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 }
 
 /**
- * v2's price line, at the start of the option (`prompt.mjs`): the cost and
- * the bar side by side, and when the bar is short, what picking it now does.
- * The executor does not press a special the bar cannot pay for (actions.mjs:
- * the game reads its last key as a plain move), so the fighter stands until
- * the MP is there or the next answer replaces it. No count of uses: told "you
- * can afford it 4 times", Woody teleported up to 5 times in a row
- * (2026-10-28T19-35-56).
+ * Price line at the start of a paid option: MP and HP cost only.
+ * Current MP/HP live in state; no "MP arrives in T ticks" hint (removed 2026-11-22).
  */
-export function mpLine(move, { mp, hp = null, enemyHp = null }) {
+export function mpLine(move) {
   const parts = [];
   if (move.mp) {
-    parts.push(`MP cost ${move.mp}. MP you have ${mp}.`);
+    parts.push(`MP cost ${move.mp}.`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
-    else if (move.mp > mp) {
-      const ticks = Math.ceil(((move.mp - mp) * 30) / mpRegenPerSecond(hp ?? 500));
-      parts.push(`You are ${move.mp - mp} short, and a special does not start without its MP: picked now, nothing comes out until your MP reaches ${move.mp}, in ${ticks} ticks.`);
-    }
   }
-  // The enemy's HP beside ours: the CPU fires Firen's explosion, the one move
-  // of the ten that costs HP, only while it has more HP than its target (the
-  // user wants the model told, 2026-11-04).
-  if (move.hpCost) parts.push(`HP cost ${move.hpCost}. HP you have ${hp}${enemyHp != null ? `; the enemy has ${enemyHp}` : ''}.`);
+  if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
 }
 
@@ -819,8 +814,8 @@ function reachText(move, distance) {
   return [
     `Attack from where you stand. Its damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
     now === null ? ''
+      : now > 0 && now !== most ? `At the enemy's distance now it hits for ${now}.`
       : now === 0 ? 'The enemy is beyond its reach now.'
-      : now < most ? `At the enemy's distance now it hits for ${now}.`
       : '',
   ].filter(Boolean).join(' ');
 }
@@ -1277,14 +1272,13 @@ export const HOLD_PUNCH_FRAME = 122;
  * (scratch/rudolf-transform-live.mjs --picks, 2026-11-05), so the plan takes
  * the 4th punch too (the user, 2026-11-05).
  */
-export const HOLD_PUNCHES_BEFORE_TURN = 4;
 /**
  * The punch that ends a hold: after it frame 121 lets go at once, so from its
  * start the throws and the transform can no longer happen and the menu leaves
  * them out (the user, 2026-11-05: a fixed rule of the menu, like the plain
  * arrow from the block). 5 punches in 116 of 119 holds since 2026-10-29.
  */
-export const HOLD_LAST_PUNCH = 5;
+const HOLD_LAST_PUNCH = 5;
 
 /**
  * Holding an enemy by the neck (a catching frame): the hold's own moves, read
@@ -1364,8 +1358,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const again = `After this, turning into ${held.name} again costs no MP.`;
     // The generic short line says you stand and wait for the MP; in a hold the
     // frame never starts and the punches go on until the hold ends.
-    const cost = mp >= into.mp ? mpLine({ mp: into.mp }, { mp })
-      : `MP cost ${into.mp}. MP you have ${mp}. You are ${into.mp - mp} short, and a special does not start without its MP: picked now, you punch until the hold ends and nothing else happens.`;
+    const cost = mpLine({ mp: into.mp });
     options.turn_into_held = `${again} ${cost} ${text}`;
   }
   return options;

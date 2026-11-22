@@ -6,6 +6,7 @@
  *   node scripts/check-dodge.mjs
  */
 
+import assert from 'node:assert/strict';
 import { createItemMotion } from '../src/state/arena.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { inboundWeapon, createReflex } from '../src/executor/reflex.mjs';
@@ -19,7 +20,8 @@ const mk = (range) => ({ x: range, y: 0, z: 0, range });
 const seq = [188, 174, 160, 150, 46, 57, 46, 54, 58, 2, 10, 54];
 const flags = seq.map((r) => { const m = motion(mk(r)); return `${m.inFlight ? 'F' : '-'}${m.closing ? 'c' : '.'}`; });
 console.log('sticky flight over an oscillating weapon:', flags.join(' '));
-console.log('  (expect F from the first movement, c from the read after it, no F gaps)');
+assert.ok(flags.slice(1).every((f) => f.startsWith('F')), `no F gaps after first move: ${flags.join(' ')}`);
+assert.strictEqual(flags[2], 'Fc', 'closing from the read after first movement');
 
 // --- 1b. a recycled slot: an arrow that vanished far away reappears at our
 // feet. It must not read as a weapon that closed 300 in one read.
@@ -27,18 +29,22 @@ console.log('  (expect F from the first movement, c from the read after it, no F
   const m2 = createItemMotion();
   const at = (x) => ({ slot: 52, x, y: 0, z: 0, range: Math.abs(x) });
   const rows = [at(400), at(400), at(56), at(78), at(100)].map((i) => m2(i));
-  console.log('recycled slot, our arrow leaving:', rows.map((m) =>
-    `${m.inFlight ? 'F' : '-'}${m.closing ? 'c' : '.'}`).join(' '));
-  console.log('  (expect F from the reappearance and never c after it)');
+  const out = rows.map((m) => `${m.inFlight ? 'F' : '-'}${m.closing ? 'c' : '.'}`);
+  console.log('recycled slot, our arrow leaving:', out.join(' '));
+  assert.deepStrictEqual(out, ['-.', '-.', 'F.', 'F.', 'F.'], 'recycled slot must never read as closing');
 }
 
 // --- 2. trigger range: inbound at 150, silent at 160
 const itemAt = (range, dz) => ({ name: 'weapon4', slot: 50, range, dz, zGap: Math.abs(dz),
   gap: range, dx: range, inFlight: true, closing: true, hostile: true, speed: 8 });
 const withItems = (a) => ({ ...a, items: a.flying });
-console.log('inboundWeapon at r150 z5 :', !!inboundWeapon(withItems({ flying: [itemAt(150, 5)] })));
-console.log('inboundWeapon at r160 z5 :', inboundWeapon(withItems({ flying: [itemAt(160, 5)] })));
-console.log('inboundWeapon at r150 z30:', inboundWeapon(withItems({ flying: [itemAt(150, 30)] })));
+const r150 = !!inboundWeapon(withItems({ flying: [itemAt(150, 5)] }));
+const r160 = inboundWeapon(withItems({ flying: [itemAt(160, 5)] }));
+const r150z30 = inboundWeapon(withItems({ flying: [itemAt(150, 30)] }));
+console.log('inboundWeapon at r150 z5 :', r150, '| r160 z5:', r160, '| r150 z30:', r150z30);
+assert.strictEqual(r150, true);
+assert.strictEqual(r160, null);
+assert.strictEqual(r150z30, null);
 
 // --- 3. close_distance suppresses depth while a weapon is on the lane
 const me = { slot: 0, x: 0, z: 0, y: 0, facing: 'right', hp: 400, hpMax: 500, mp: 500, frame: 0, waiting: 0, alive: true, name: 'Firen', human: true };
@@ -56,6 +62,8 @@ const wHold = [];
 for (let i = 0; i < 20; i++) { const h = closing.step(arenaAt(120, 5)); if (h.hold.length) { wHold.push(...h.hold); break; } }
 console.log('close_distance holds with a clean lane:', cleanHold.join(',') || '(none)', '(expect x + depth)');
 console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(none)', '(expect x only, no depth)');
+assert.strictEqual(cleanHold.length, 2, 'clean lane holds x + depth');
+assert.strictEqual(wHold.length, 1, 'weapon inbound holds x only, no depth');
 
 // --- 4. a volley of three Davis balls on lines 26, 21 and 13 above Henry,
 // the last drifting down (2026-10-10T14-57-22, tick 947). Stepping away from
@@ -85,8 +93,8 @@ console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(
   }
   console.log('Davis volley, per tick (u/d step, B block, . policy):', steps.join(''));
   console.log('  balls reaching us within 20:', hits.join(', ') || 'none');
-  console.log('  (expect one direction, no turn back, no ball within 20; B at the end:'
-    + ' the last ball drifts after us to 21 off, inside the block\'s 25)');
+  assert.ok(!steps.includes('u') && steps.includes('d'), 'volley dodge must stay one direction (down)');
+  assert.strictEqual(hits.length, 0, `expected no ball within 20, got ${hits.join(', ')}`);
 }
 
 // --- 4b. the same volley with a stone lying just below Henry (dz 25): the
@@ -102,7 +110,9 @@ console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(
     const r = createReflex()({ me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls });
     seen.push(r?.action ?? 'none');
   }
-  console.log(`4b) volley above us, no wall: ${seen[0]}; stone 25 below us: ${seen[1]} (expect dodge_down, then not dodge_down)`);
+  console.log(`4b) volley above us, no wall: ${seen[0]}; stone 25 below us: ${seen[1]}`);
+  assert.strictEqual(seen[0], 'dodge_down');
+  assert.notStrictEqual(seen[1], 'dodge_down');
 }
 
 // --- 5. an attack that travels: Woody starting his rushing kick 150 away
@@ -112,6 +122,7 @@ console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(
   const woody = (facing) => ({ me: { id: 11, x: 0, z: 0, y: 0, facing: 'left' }, threats: [{ slot: 1, id: 10, name: 'woody',
     frame: 260, waiting: 0, x: 150, dx: 150, z: 0, dz: 0, gap: 150, zGap: 0, yGap: 0, facing }] });
   const seen = ['left', 'right'].map((f) => incoming(woody(f), { within: 6 }));
-  console.log(`5) rushing kick from 150: facing us ${seen[0] ? `reach ${seen[0].reach}` : 'none'}; facing away ${seen[1] ? 'seen' : 'none'}`
-    + ' (expect a reach past 150; none)');
+  console.log(`5) rushing kick from 150: facing us ${seen[0] ? `reach ${seen[0].reach}` : 'none'}; facing away ${seen[1] ? 'seen' : 'none'}`);
+  assert.ok(seen[0] && seen[0].reach > 150, 'rushing kick facing us must reach past 150');
+  assert.strictEqual(seen[1], null, 'rushing kick facing away must not count as incoming');
 }

@@ -222,7 +222,8 @@ function utilityText(m, look, frames) {
 function describe(m, chain, b, frames = null) {
   const look = lookOf(m, chain, b);
   if (m.kind === 'utility') return utilityText(m, look, frames);
-  const guard = m.breaksGuard || ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
+  const guard = ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
+    : m.breaksGuard ? ' A block does not stop it.'
     : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.'
     : m.breaksBlockAt ? ` A block holds against the hit${m.breaksBlockAt > 2 ? 's' : ''} before its ${m.breaksBlockAt === m.hits ? 'last' : nth(m.breaksBlockAt)}, which breaks it.`
     : ' A block stops it.';
@@ -254,6 +255,7 @@ function kitOf(id, name) {
     // teleport to a teammate) are left out while games are 1 v 1 (the user,
     // 2026-11-04: "we can remove for now").
     const allyOnly = (x) => x.effect === 'heal_ally' || x.effect === 'teleport_to_ally';
+    const followKey = { attack: 'a', jump: 'j', defend: 'd' };
     for (const m of profile.moves.filter((x) => x.category === 'special' && !x.needsWeapon && !allyOnly(x))) {
       const chain = chainOf(frames, m.entry);
       // A move with a form of its own is told by the form, keeping only its
@@ -263,9 +265,41 @@ function kitOf(id, name) {
       lines.push(describe(m, chain, b, frames));
       const look = lookOf(m, chain, b);
       for (const { id: f } of chain) if (!byFrame.has(f)) byFrame.set(f, look);
+      for (const k of (m.followUp ?? []).map((x) => followKey[x]).filter(Boolean)) {
+        for (const { frame } of chain) {
+          const target = frame.transitions?.[k];
+          if (target) for (const { id: f } of chainOf(frames, target)) if (!byFrame.has(f)) byFrame.set(f, look);
+        }
+      }
     }
+    // Map basic attacks too so `move` is neutral and universal across all enemy attacks,
+    // and list basic attacks whose bdefend breaks or goes through a block (read from frame data).
+    const SHARED_NON_ATTACK = new Set(['standing', 'walking', 'running', 'jumping', 'crouch', 'dash', 'dash_defend']);
+    const breaks = new Set(), through = new Set();
+    for (const m of profile.moves.filter((x) => x.category !== 'special' && !x.needsWeapon)) {
+      const chain = chainOf(frames, m.entry);
+      const plain = m.kind === 'ranged' ? 'plain shot' : m.name.replace(/_/g, ' ');
+      let maxBd = 0;
+      for (const { id: f, frame } of chain) {
+        if (!SHARED_NON_ATTACK.has(frame.name) && !byFrame.has(f)) byFrame.set(f, plain);
+        for (const it of frame.itr ?? []) if (it.kind === 0) maxBd = Math.max(maxBd, it.bdefend ?? 0);
+      }
+      if (maxBd > 60) through.add(plain);
+      else if (maxBd > 30) breaks.add(plain);
+    }
+    const basicGuard = [
+      breaks.size ? `Its ${[...breaks].join(', ')} break${breaks.size === 1 ? 's' : ''} a block` : '',
+      through.size ? `its ${[...through].join(', ')} go${through.size === 1 ? 'es' : ''} through a block` : '',
+    ].filter(Boolean).join('; ');
     if (lines.length) {
-      kit = { lines: [...lines, 'Any punch or kick of its sends a normal ball of yours back at you.'], byFrame };
+      kit = {
+        lines: [
+          ...lines,
+          ...(basicGuard ? [`${basicGuard[0].toUpperCase()}${basicGuard.slice(1)}.`] : []),
+          'Any punch or kick of its sends a normal ball of yours back at you.',
+        ],
+        byFrame,
+      };
     }
   }
   kits.set(id, kit);

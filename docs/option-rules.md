@@ -32,12 +32,12 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | cap | plain melee, plain shots | keeps one plain move per damage and MP tier, at most 4 plain melee and 3 plain shots |
 | offScreen | shots | the foe is off the screen |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, already holding a weapon, no prior catch for Rudolf's re-transform) |
-| cannotStart | transforms, defend while guard is broken, Defend combos while blocking or guard broken | physically cannot start on the current frame |
+| cannotStart | transforms, Defend combos while blocking or guard broken | physically cannot start on the current frame |
 | turnedInto | the copied form's D J A specials | Rudolf is playing a caught fighter, and LF2 maps D J A only to `turn_back` |
-| room | run_out, roll_away, jump_back | not enough ground behind before the stage edge |
+| room | run_out, roll_away, jump_back, dodge_up, dodge_down | not enough ground behind or above/below before the stage edge |
 | cannotEvade | jump_back | physically cannot jump while reeling, blocking, guard-broken, or knocked down |
 | atStop | close_distance | already inside the stop distance while `close_in` is offered |
 
 `jump_attack` is not offered. Removed judgement rules: `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`.
 
-MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground.`, etc.).
+MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground and can be hit again in N ticks.`, etc.). `close_in` is offered whenever the enemy is past punching range (including when MP is available for a shot). `dodge_up` and `dodge_down` are offered whenever there is at least 25 px of depth room above/below.

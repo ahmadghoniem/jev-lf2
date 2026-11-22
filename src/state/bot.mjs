@@ -119,7 +119,7 @@ export const PRESS_EVERY = 2;
  * on 2026-11-04, the user keeping it for now so a fighter cannot hold the
  * enemy at the tip of a long shot's range all game, which is dull to watch.
  */
-export const SHOT_REACH_SHARE = 0.6;
+const SHOT_REACH_SHARE = 0.6;
 
 /**
  * The stand-off for a fighter whose ordinary attack is a shot with a measured

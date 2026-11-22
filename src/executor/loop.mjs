@@ -122,6 +122,8 @@ function observed(arena) {
     me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
           darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
           facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
+          fall: arena.me.fall, vy: arena.me.vy, lifted: !!arena.me.lifted,
+          ...(arena.me.holdPunches != null ? { holdPunches: arena.me.holdPunches } : {}),
           // The game's last presses (px.js P3), to trace the key entry.
           keyHistory: arena.me.keyHistory,
           // The special readers past stage 0, to check the key entry after the fact.
@@ -133,6 +135,7 @@ function observed(arena) {
     // instead (the user, 2026-10-18).
     threats: arena.threats.map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
       doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, mp: t.mp, guard: t.guard,
+      fall: t.fall, vy: t.vy, ...(t.airTicks != null ? { airTicks: t.airTicks } : {}),
       dx: Math.round(t.dx), dz: Math.round(t.dz), dy: Math.round(t.dy),
       onScreen: !!t.onScreen, facing: t.facing, waiting: t.waiting })),
     // Logged only, to check the lane dodge after the fact: whether a throw
@@ -153,6 +156,8 @@ function observed(arena) {
       name: i.name, side: i.group === arena.me.team ? 'ours' : 'foe', state: 'flying',
       range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), dy: Math.round(i.dy), closing: !!i.closing,
       hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
+    walls: (arena.walls ?? []).map((w) => ({ slot: w.slot, name: w.name, field: !!w.field,
+      range: Math.round(w.range), dx: Math.round(w.dx), dz: Math.round(w.dz), dy: Math.round(w.dy) })),
   };
 }
 /**
@@ -253,7 +258,7 @@ function offPanel(withheld = [], options) {
 }
 const SHORT_REASON = {
   mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, close: () => 'too close',
-  inBand: () => 'too far', offScreen: () => 'off screen',
+  offScreen: () => 'off screen',
   executor: () => 'can\'t from here', targetDown: () => 'enemy down',
   needs: () => 'nothing to act on', cannotEvade: () => 'busy',
 };
