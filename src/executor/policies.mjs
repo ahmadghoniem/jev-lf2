@@ -93,8 +93,6 @@ export function offer(arena, profile, explain = null) {
     answerTicks: arena.answerTicks,
     weaponInbound: !!inboundWeapon(arena),
     roomBehind: roomBehind(arena),
-    roomUp: arena.stageDepth ? arena.me.z - arena.stageDepth.top : Infinity,
-    roomDown: arena.stageDepth ? arena.stageDepth.bottom - arena.me.z : Infinity,
     allies: arena.allies?.length ?? 0,
     explain,
   });

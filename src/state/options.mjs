@@ -179,7 +179,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false,
-                               roomBehind = Infinity, roomUp = Infinity, roomDown = Infinity, allies = 0, pain = null,
+                               roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
@@ -540,12 +540,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ? 'Block from the front. Stops'
     : 'Block from the front. Nothing is coming at you right now. Stops')
     + ' thrown weapons and swings while your guard meter stays at or under 30; heavy hits (guard cost over 30) break a guard, hits over 60 go through it, and blocking does nothing while your guard is broken.';
-  // Step up or down across depth (off the current line), gated only by physical stage room.
-  const DODGE_ROOM = 25;
-  if (roomUp >= DODGE_ROOM) options.dodge_up = 'Step up across the depth, off your current line.';
-  else skip('dodge_up', 'room', `${Math.round(roomUp)} of ground above, needs ${DODGE_ROOM}`);
-  if (roomDown >= DODGE_ROOM) options.dodge_down = 'Step down across the depth, off your current line.';
-  else skip('dodge_down', 'room', `${Math.round(roomDown)} of ground below, needs ${DODGE_ROOM}`);
   // A roll has no hurt box for its whole length, so it is the one answer that
   // takes no damage at all. It is reached from a run, which is why it cannot
   // answer a weapon that is about to land.

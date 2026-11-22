@@ -131,7 +131,7 @@ for (const x of [60, 250]) {
 }
 
 // An enemy's force field standing 159 in front, 2 off our line, is in the
-// state's danger list with what it does, alongside a live flying ball (id 200, frame 0).
+// state's danger list (what it does is in John's move list, not the entry), alongside a live flying ball (id 200, frame 0).
 {
   const me2 = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const field = (dz) => ({ name: 'john_ball', range: 159, dx: 159, dz, dy: -38, infront: true, aligned: false,
@@ -146,6 +146,7 @@ for (const x of [60, 250]) {
   assert.strictEqual(danger[1].what, 'force field');
   assert.strictEqual(danger[1].distance, 159);
   assert.strictEqual(danger[1].line, 'on your line');
+  assert.ok(!('does' in danger[1]), 'danger entries carry no per-entry "does" text');
   assert.strictEqual(off, 'below you');
 }
 
@@ -166,13 +167,12 @@ for (const x of [60, 250]) {
 }
 
 // Round 3 invariants: defend kept while guard broken, no "MP arrives in T ticks",
-// dodge_up/dodge_down on menu with room checks, close_in under Stop A, universal move + takes_effect_in.
+// dodge_up/dodge_down off the menu (reflex keys only, the user 2026-11-22), close_in under Stop A, universal move + takes_effect_in.
 {
   const oBroken = buildOptions({ profile, nearest: 80, mp: 10, hp: 400, hpMax: 500, hasTarget: true,
-    myDoing: 'broken_guard', roomUp: 50, roomDown: 10, plainReach: 60, xGap: 150, reachStop: null });
+    myDoing: 'broken_guard', plainReach: 60, xGap: 150, reachStop: null });
   assert.ok('defend' in oBroken, 'defend must stay on menu while guard is broken');
-  assert.ok('dodge_up' in oBroken, 'dodge_up offered with room above');
-  assert.ok(!('dodge_down' in oBroken), 'dodge_down withheld with < 25 room below');
+  assert.ok(!('dodge_up' in oBroken) && !('dodge_down' in oBroken), 'dodge_up/dodge_down are not menu options');
   assert.ok('close_in' in oBroken, 'close_in offered under Stop A (reachStop == null)');
   for (const [k, v] of Object.entries(oBroken)) {
     assert.ok(!/reaches \d+, in \d+ ticks/.test(v), `no MP arrival hint allowed on ${k}: ${v}`);

@@ -121,7 +121,7 @@ function lookOf(m, chain, b) {
   if (m.form === 'burst') return 'sets off a blast around it';
   if (m.form === 'charge') {
     const speed = Math.max(0, ...chain.map(({ frame }) => frame.dvx ?? 0).filter((v) => v < 500));
-    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind${m.held ? ', running on until its MP runs out or it stops' : ''}`;
+    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind that a block does not stop${m.held ? ', running on until its MP runs out or it stops' : ''}`;
   }
   if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
   if (b?.cls === 'thrown' && m.volley) {

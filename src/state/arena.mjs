@@ -834,9 +834,6 @@ function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
   const name = `your ${String(what).replace(/^(an?|the) /, '').replace(/^[A-Z][a-z]*'s /, '')}`;
   return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} tick${best.ticks === 1 ? '' : 's'}, ${best.does}`;
 }
-const FIELD_DOES = (damage = 40, knocksDown = true) => `Walking into it costs you ${damage}${knocksDown ? ' and knocks you down' : ''}, and ends the field.`
-  + ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.';
-
 const GUARD_CAP = 30;
 const FALL_CAP = 70;
 const guardMeter = (f) => `${Math.max(0, Math.round(f.guard ?? 0))} of ${GUARD_CAP}`;
@@ -1019,9 +1016,8 @@ export function semanticState({ arena, profile }) {
         side: w.infront ? 'front' : 'behind',
         line: lineOf(w, w.zHalf),
         line_gap: lineGap(w),
-        does: FIELD_DOES(w.damage, w.knocksDown),
       })),
-      ...(fire ? [{ what: "enemy's ground fire", under_you: true, does: 'A block does not stop ground fire.' }] : []),
+      ...(fire ? [{ what: "enemy's ground fire", under_you: true }] : []),
     ],
     phase: {
       enemies_left: threats.length,
