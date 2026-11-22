@@ -110,6 +110,24 @@ const UTILITY = {
   grab: 'grabs you from a distance',
 };
 
+/** The fire a move leaves on the ground (Firen's run: firen_flame frames named ground_fire), read from its hit: what
+ *  standing in it does. The owner, 2026-11-22: say that standing in it gets you hurt, not only that a block does not stop it. */
+function groundFireText(chain) {
+  for (const { frame } of chain) {
+    for (const o of frame.opoint ?? []) {
+      const of = framesFor(o.oid);
+      if (of?.[o.action]?.name !== 'ground_fire') continue;
+      for (let id = o.action, n = 0; of[id] && n < 12; id = of[id].next, n++) {
+        const hit = (of[id].itr ?? []).find((i) => i.kind === 0 && i.injury);
+        if (!hit) continue;
+        return ` The fire it leaves on the ground hurts whoever stands in it, ${hit.injury}${hit.vrest ? ` every ${hit.vrest} ticks` : ''}`
+          + `${(hit.fall ?? 0) > 60 ? ', knocking you down' : ''}${hit.effect === 20 ? ' and setting you on fire' : ''}; a block does not stop it.`;
+      }
+    }
+  }
+  return '';
+}
+
 /** What the move looks like as it comes: the words both the list and "doing" use. */
 function lookOf(m, chain, b) {
   if (m.becomes === 'armour_off') return 'throws off its armour';
@@ -121,7 +139,7 @@ function lookOf(m, chain, b) {
   if (m.form === 'burst') return 'sets off a blast around it';
   if (m.form === 'charge') {
     const speed = Math.max(0, ...chain.map(({ frame }) => frame.dvx ?? 0).filter((v) => v < 500));
-    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind that a block does not stop${m.held ? ', running on until its MP runs out or it stops' : ''}`;
+    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind${m.held ? ', running on until its MP runs out or it stops' : ''}`;
   }
   if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
   if (b?.cls === 'thrown' && m.volley) {
@@ -229,7 +247,8 @@ function describe(m, chain, b, frames = null) {
     : ' A block stops it.';
   // Davis's jump hit and Deep's leaping sword strike only on Attack in the air (`followUp`).
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
-  const fieldText = m.shield ? ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.' : '';
+  const fieldText = m.shield ? ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.'
+    : m.form === 'charge' ? groundFireText(chain) : '';
   // A hit's reach and how soon it lands after it starts: Woody's free up-kick
   // (reach 67, 4 ticks) did 2,027 of 4,507 HP in 9 games of 2026-10-20 while
   // its line said only "punches where it stands, 70".
