@@ -27,29 +27,17 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 
 | rule | options | withheld when |
 |---|---|---|
-| mp | any move | it costs more MP than we have (and is not allowed when short). v1 only: v2 and v3 keep it on the menu and its text says how short the bar is (`mpLine`, `src/state/prompt.mjs`) |
-| targetDown | melee, shots, roll_away, jump_back | the foe cannot be hit now (a leap is still offered at a foe in a jump) |
-| runWindow | rush_attack, run_attack | the foe is not in a run-in window (see the gate) |
-| inTime | rush_attack, run_attack | we would arrive after the window ends |
+| targetDown | melee, shots, rush_attack, lift, grab, roll_away, jump_back | speed filter (~11.3 options hidden in 25% of asks): the foe cannot be hit now (leaps stay offered at a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
-| cap | melee, plain shots | the menu keeps one move per damage and MP tier, at most 4 plain melee moves and 3 plain shots |
+| cap | plain melee, plain shots | keeps one plain move per damage and MP tier, at most 4 plain melee and 3 plain shots |
 | offScreen | shots | the foe is off the screen |
-| outOfRange | shots | the shot does no damage at this gap |
-| inBand | short-lived shots | the foe is past 0.6 of the shot's range (or past the stand-off); kept for now (2026-11-04) |
-| needs | utility specials | nothing for its effect to act on (full HP, no ally, ...) |
-| cannotStart | transforms; every Defend combo while blocking or with the guard broken | the combo does not start from our frame now (held in a hit, in the air, mid-move; Woody's block frame takes no D↑J, a broken guard takes none) |
-| turnedInto | the form's D J A specials | Rudolf is playing a fighter he caught, and D J A only turns him back (`turn_back` is offered instead) |
-| keepOut | run_in | the keepOut gate is true. With canShoot false (MP below the cheapest shot) run_in stays on the menu even for a shooter |
-| far | jump_back | the foe is past 120 |
-| room | run_out, roll_away, jump_back | not enough ground behind: 150, 180, and for jump_back the jump's carry (jump_distance over 2 x jump_height / gravity ticks) |
-| downJump | run_out | the foe is down close by; jump_back is offered instead |
-| noThreat | defend | nothing is coming within 12 ticks |
-| weaponInbound | jump_back | a weapon in the air hits a jumping body too |
-| cannotEvade | jump_back | we are reeling (staggered, falling, dizzy), blocking, broken guard or knocked down |
-| depth | jump_back | depth gap past 20 |
-| fightBack | roll_away, jump_back | an attack is on the menu and the foe is outside its own reach |
-| drinking | wait, defend, roll_away, jump_back | the foe is drinking and nothing is coming |
+| needs | utility specials | nothing for its effect to act on (full HP, no ally, already holding a weapon, no prior catch for Rudolf's re-transform) |
+| cannotStart | transforms, defend while guard is broken, Defend combos while blocking or guard broken | physically cannot start on the current frame |
+| turnedInto | the copied form's D J A specials | Rudolf is playing a caught fighter, and LF2 maps D J A only to `turn_back` |
+| room | run_out, roll_away, jump_back | not enough ground behind before the stage edge |
+| cannotEvade | jump_back | physically cannot jump while reeling, blocking, guard-broken, or knocked down |
+| atStop | close_distance | already inside the stop distance while `close_in` is offered |
 
-dash_attack and jump_attack are never offered and are not logged.
+`jump_attack` is not offered. Removed judgement rules: `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`.
 
-MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` stands for targetDown, outOfRange, inBand, runWindow, inTime, keepOut, close, far, noThreat, fightBack, drinking and downJump, the rules the model is to learn rather than have applied (2026-11-07). With targetDown off a hit that cannot land says "this would miss now"; with runWindow or inTime off the rush says why the window does not hold; with noThreat off the block says nothing is coming.
+MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground.`, etc.).

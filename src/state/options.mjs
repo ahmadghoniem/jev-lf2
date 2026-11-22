@@ -12,10 +12,10 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform, dashBand } from '../lf2data/frames.mjs';
-import { ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
+import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform, dashBand, BODY_HALF } from '../lf2data/frames.mjs';
+import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, PRESS_EVERY, BOT, SHOT_REACH_SHARE } from './bot.mjs';
+import { standoffOf, meleeReach, PRESS_EVERY, BOT } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
 /**
@@ -31,18 +31,18 @@ import { framesFor, headerFor, profileById, weapons, REELING, index } from '../l
  * later by the next round's labels. The enemy-down rule hides about 11.7 options where it fires (20% of asks), and the
  * shots' band is the user's long-shot ruling; both stay.
  */
-const JUDGEMENT = ['targetDown', 'inBand'];
+const JUDGEMENT = ['targetDown'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 /** Sets the filters that are off, as MENU_FILTERS_OFF names them; the labeller builds each ask with them on and off. */
 export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
 const filterOn = (rule) => !FILTERS_OFF.has(rule);
-/** What a hit started now meets, by what the enemy that cannot be hit is doing (`unhittable` in arena.mjs). */
+/** Plain state fact when targetDown is off and an attack is offered on a downed/airborne enemy. */
 const DOWN_TEXT = {
-  knocked_down: 'The enemy is lying on the ground and cannot be hit until it stands up, so this would miss now.',
-  in_the_air: 'The enemy is in the air close by and lands before this arrives, so this would miss now.',
-  falling: 'The enemy is falling and cannot be hit until it lands and stands up, so this would miss now.',
-  other: 'The enemy cannot be hit right now, so this would miss.',
+  knocked_down: 'The enemy is lying on the ground.',
+  in_the_air: 'The enemy is in the air.',
+  falling: 'The enemy is falling.',
+  other: 'The enemy cannot be hit right now.',
 };
 
 /**
@@ -90,7 +90,7 @@ const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_d
  * picks the rush's text; it no longer keeps the rush or the run attack off.
  */
 /** What a free enemy is doing: it can move, block or hit at once, so it has no "can't act" window. */
-const FREE_DOING = new Set(['standing', 'neutral', 'walking', 'running', 'blocking', 'in_the_air', 'landing', 'dashing']);
+const FREE_DOING = new Set(['standing', 'neutral', 'walking', 'running', 'blocking', 'in_the_air', 'landing', 'dashing', 'shooting']);
 const RUN_IN_WINDOW = new Set([...REELING, 'broken_guard', 'caught', 'frozen', 'drinking', 'casting']);
 /**
  * Where jump_back is offered: the window scratch/melee-hits-taken.mjs counts
@@ -254,24 +254,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     return (!FREE_DOING.has(enemyDoing) && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`;
   };
-  // In the dance of pain it says what the hit becomes (the super punch), and
-  // whether it knocks the enemy down, as the melee moves do (`painText`).
-  if (hasTarget && targetDown) {
+  // Plain factual rush_attack text (one sentence), respecting filterOn('targetDown').
+  if (hasTarget && targetDown && filterOn('targetDown')) {
     skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
-  } else if (runWindow && inTime(walkIn) && pain) {
+  } else if (hasTarget && runWindow && inTime(walkIn) && pain) {
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
-  } else if (runWindow && inTime(walkIn)) {
-    options.rush_attack = [enemyDoing === 'drinking'
-      ? 'The enemy is drinking: it cannot move, block or hit back until it finishes, and it gains for as long as it is left. Run in and hit it; the first hit also stops the drink.'
-      : enemyDoing === 'staggered'
-      ? 'The enemy is reeling from a hit and cannot move, block or hit back for the moment. Close in and hit it before it recovers.'
-      : `The enemy is ${enemyDoing} and cannot move or block for the moment. Close in and hit it before it recovers.`,
-      timing(walkIn, 'Walking')].filter(Boolean).join(' ');
   } else if (hasTarget) {
-    // What the labels said with the window filters off, now the only wording.
-    options.rush_attack = runWindow
-      ? `Walk in and hit it. The walk in takes ${arrival(walkIn)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
-      : `Walk in and hit it. The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`;
+    const waitInfo = timing(walkIn, 'Walking');
+    const stateNote = targetDown ? (DOWN_TEXT[enemyDoing] ?? DOWN_TEXT.other)
+      : runWindow && !inTime(walkIn) ? `Walking in takes ${arrival(walkIn)} ticks; enemy is open for ${windowLeft}.`
+      : waitInfo || `The enemy is ${enemyDoing ?? 'free'}.`;
+    options.rush_attack = `Walk in and hit it. ${stateNote}`.trim();
   }
 
   // --- what it can do with its hands, and whether anything is in reach
@@ -352,14 +345,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // was not offered at his 150. Removed and restored on 2026-11-04: the user
   // keeps it for now, so the model cannot fire from the tip of the range all
   // game while the enemy walks in, and means to remove it later.
-  const bandOf = (m) => Math.round(Math.max(m.range * SHOT_REACH_SHARE, Math.min(standoff ?? 0, m.range)));
-  const inBand = (m) => !m.falloff || upClose(m) || nearest <= bandOf(m);
-  // Why a shot is kept off the list, as [rule, because], or null.
-  // A shot past its range is offered, told "The enemy is out of its reach now, so you walk in first" (`reachText`;
-  // the user, 2026-11-06: "i'd like it removed").
+  // inBand removed (only saved 0.18 options/ask); only targetDown (speed) and physical/screen rules stay.
   const rangedBar = (m) => (filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
-    : filterOn('inBand') && hasTarget && !inBand(m) ? ['inBand', `the enemy is ${away} away, offered within ${bandOf(m)}`]
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
@@ -368,17 +356,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ...ranged.filter((m) => m.category === 'special')];
   for (const m of ranged) if (!rangedList.some((s) => rangedName(s) === rangedName(m))) skip(rangedName(m), 'cap', `another shot of the same damage and MP tier is listed, or more than ${MAX_RANGED} plain shots`);
   if (explain) explain.gates = { ...explain.gates, runWindow };
-  // A free enemy inside its own reach, once the answer takes effect, whose
-  // quickest hit lands before the shot does. Henry's shots since 10-01 at a
-  // free enemy within 80 were hit within 15 ticks 67% of the time (238) and
-  // hit it 6%; from 120-200, 8% and 32% (scratch/shot-close-outcome.mjs). The
-  // reflex that jumped him out of these was removed 2026-10-10, and his HP
-  // lost while shooting went from 104 to 173 per 1000 ticks.
-  const outswung = (move) => hasTarget && FREE_TO_SWING.has(enemyDoing) && levelThen && !upClose(move)
-    && enemyReach != null && enemySwingTicks != null && gapThen <= enemyReach + REACH_SLACK
-    && (move.hitTicks ?? move.startupTicks ?? 0) > enemySwingTicks;
-  // A shot reaches the enemy after the answer's wait, the time to leave the hand and the flight (a homing ball's measured
-  // time). 75% of the 12,469 shot options that said "helpless" arrived after the enemy was free (the user, 2026-11-08: agreed).
   const shotInTime = (move) => {
     const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
     return flight == null || !Number.isFinite(nearest) || answerTicks + fireTicks(move) + flight <= windowLeft;
@@ -386,15 +363,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
-      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp }),
+      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId }),
       downNote(targetDown),
       frozenNote(move.onFrozen, enemyDoing),
       cost(move),
-      isBasic ? "This is this fighter's ordinary attack, so it is always available." : '',
-      window && shotInTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
-      outswung(move)
-        ? `The enemy is free and inside its own punching reach: its quickest hit lands ${enemySwingTicks} ticks after it starts one, this shot ${move.hitTicks ?? move.startupTicks} ticks after your keys, so it hits you first. Shots fired this close at a free enemy were hit first about two times in three and almost never landed; get out of its reach or block first.`
-        : '',
+      isBasic ? "This is this fighter's ordinary attack." : '',
+      window && shotInTime(move) ? 'The enemy cannot move or block before this arrives.' : '',
     ].filter(Boolean).join(' ');
   }
 
@@ -431,13 +405,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
       downNote(down(move)),
       shotHere ? '' : cost(move),
-      // An archer's attack button fires an arrow that costs MP even point
-      // blank, so without saying so the free melee moves read as the weaker
-      // choice: offered about 110 times in one run, chosen never, while the
-      // observer watched Henry spend 150 MP on blastpush at 70 away.
-      !move.mp && basic?.kind === 'ranged' && !shotHere
-        ? `Your ordinary attack and your specials spend MP even point blank, so this is the hit to use up close${mp < 150 ? ', especially now that MP is short' : ''}, and it saves MP for the specials.`
-        : '',
     ].filter(Boolean).join(' ');
   }
 
@@ -449,24 +416,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       heal_self: hp < hpMax,
       heal_ally: allies > 0,
       teleport_to_ally: allies > 0,
-      teleport_to_enemy: hasTarget && !targetDown,
-      lift: hasTarget && !targetDown,
-      grab: hasTarget && !targetDown,
-      // px.js refuses Louis's armour coming off at 150 HP or more, and
-      // Rudolf's standing D J A does nothing before a transforming catch.
-      // The armour stays on the menu at any HP and its text says the limit, for the HP pairs of run F's labels
-      // (taught-ledger.md, "Louis's armour from HP").
+      teleport_to_enemy: hasTarget,
+      lift: hasTarget,
+      grab: hasTarget,
       transform: move.becomes === 'last_caught' ? !!lastForm : true,
-      // A weapon conjured into hands already holding one is wasted MP
-      // (note 2026-10-04T21-37-59, tick 1883: a second ice sword).
       weapon: !held,
     }[move.effect] ?? true;
     const name = `special_${label(move)}`;
     if (!needs) { skip(name, 'needs', `nothing for its ${move.effect} to act on`); continue; }
-    // A transform is offered only when its combo starts on this frame, as the
-    // executor requires before pressing. Picked while held in a hit, in the
-    // air or mid-punch, it was replaced by the next answer before the fighter
-    // could act, 3 times in 3 games (2026-10-30, Louis v Davis, John, Deep).
+    if ((move.effect === 'lift' || move.effect === 'grab') && filterOn('targetDown') && targetDown) {
+      skip(name, 'targetDown', 'the enemy cannot be hit now'); continue;
+    }
     if (move.effect === 'transform' && myFrame != null && !takesCombo(framesFor(myId), myFrame, move.input)) {
       skip(name, 'cannotStart', `its ${move.input} does not start from frame ${myFrame}`); continue;
     }
@@ -474,8 +434,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
-      move.effect === 'teleport_to_enemy' ? teleportUse(move, { profile, nearest, mp, enemyDoing }) : '',
       move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
+      (move.effect === 'lift' || move.effect === 'grab') ? downNote(targetDown) : '',
       cost(move),
     ].filter(Boolean).join(' ');
   }
@@ -528,18 +488,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // against John and never punched (run5, 2026-10-04T20-2x).
   const closeIdle = hasTarget && targetOnScreen && atCloseStop;
   options.close_distance = hasTarget && !targetOnScreen
-    ? 'The enemy is off the screen, out of reach of anything you can fire. Walk toward it until it is back on screen, then shoot from there.'
+    ? 'Walk toward the enemy until it is back on screen.'
     : closeIdle
     ? (behind
-      ? 'Turn to face the enemy. You are already as close as this goes, so it does not bring you closer.'
-      : 'You are already as close as this goes: it does not bring you closer, an attack does more.')
+      ? 'Turn to face the enemy. Already at its stop distance.'
+      : 'Already at its stop distance; does not walk closer.')
     : behind
     ? (standoff
-      ? 'Turn around, close on the enemy and stop at your firing range — near enough to shoot, too far to be punched.'
-      : 'Turn around and move toward the enemy to get into range.')
+      ? `Turn around and walk toward the enemy, stopping about ${standoff} away.`
+      : 'Turn around and walk toward the enemy.')
     : (standoff
-      ? 'Close on the enemy, but stop at your firing range. Once the shot reaches, hold and fire rather than walking in.'
-      : 'Move toward the enemy to get into range.');
+      ? `Walk toward the enemy, stopping about ${standoff} away.`
+      : 'Walk toward the enemy.');
   // Run F's two walks (v7; the user, 2026-11-07: "exactly i want this detailed as much as possible"; 2026-11-08:
   // "agreed"). Where the walk would stop by itself just outside the enemy's reach (no MP for a shot, the enemy free),
   // the menu has two, each saying where it ends: there, or in to your own punch's reach. Walks to that stop lost 22.3
@@ -567,17 +527,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // where the other is wrong: the block is instant but finite and leaves you
   // where you stand, the roll takes a moment to start but nothing gets through
   // it and it ends out of reach.
-  // Offered with nothing coming too, and then it says so.
-  options.defend = (threatened || weaponInbound
-    ? 'Block what is coming. It goes up at once, so it is the answer to something about to land, and it stops'
-    : 'Block. Nothing is coming at you right now. A block goes up at once and stops')
-    + ' thrown stars, arrows and most swings from the front; it drops by itself once nothing is coming. But you stay where you are, heavy hits that knock you down go through it, and it breaks after several blocked hits in a row.'
-    + (guardWorn ? ' Your guard is worn from the hits just taken: the next blocked hit breaks it, and the one after that lands in full while you stagger.' : '')
-    // What the block does against the hit coming now (reflex.mjs `blockOutcome`): a heavy hit breaks even a fresh
-    // guard, which nothing told (the user, 2026-11-19). Added after the worn-guard sentence, so the student's copy,
-    // which leaves it out, reads as before.
-    + (blockBreaks === 'through' ? ' What is coming at you now goes through a block: blocking it stops nothing.'
-      : blockBreaks === 'heavy' ? ' What is coming at you now is a heavy hit: blocked, it breaks even a fresh guard, and the hit after it lands in full while you stagger.' : '');
+  // Legal-move check: a broken guard cannot block at all.
+  if (myDoing === 'broken_guard') {
+    skip('defend', 'cannotStart', 'guard is broken');
+  } else {
+    options.defend = (threatened || weaponInbound
+      ? 'Block from the front. Stops'
+      : 'Block from the front. Nothing is coming at you right now. Stops')
+      + ' thrown weapons and swings with guard cost up to 30 while your guard meter stays at or under 30; hits over 60 go through it.'
+      + (guardWorn ? ' Your guard meter is too high for the next hit: blocking it breaks your guard.' : '')
+      + (blockBreaks === 'through' ? ' The incoming hit goes through a block (guard cost over 60).'
+        : blockBreaks === 'heavy' ? ' The incoming hit is a heavy hit (guard cost over 30): blocking it breaks even a fresh guard.' : '');
+  }
   // A roll has no hurt box for its whole length, so it is the one answer that
   // takes no damage at all. It is reached from a run, which is why it cannot
   // answer a weapon that is about to land.
@@ -623,7 +584,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (downJump) {
     options.jump_back = [
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
-      'It covers the ground quicker than walking and, unlike a run, you land turned toward it and ready.',
+      'Unlike a run, you land turned toward it and ready.',
     ].join(' ');
   } else if (hasTarget && !(targetDown && filterOn('targetDown'))
       && !CANNOT_EVADE.has(myDoing) && roomBehind >= carry) {
@@ -705,74 +666,33 @@ export function mpLine(move, { mp, hp = null, enemyHp = null }) {
   return parts.join(' ');
 }
 
-/** How a ball ranks when two meet (`clashOf` in profile.mjs): the higher wipes out the lower, equals cancel; 0 is no ball. */
-const clashRank = (move) => (move.clash === 'all' ? 3 : move.clash === 'shots' ? 2 : !move.form && firesBall(move) ? 1 : 0);
-const flyingRank = (item) => ({ 3005: 3, 3006: 2, 3000: 1 })[framesFor(item?.id)?.[item.frame]?.state] ?? 0;
 /**
- * The balls Freeze's ice ball (209) takes over instead of cancelling (px.js: a
- * 209 meeting one of these sets its owner and data to its own and sends it back
- * from frame 40, rebounding): John's (200), Deep's (203), Dennis's (205) and
- * his chase ball (215), Woody's (206), Davis's (207), Jack's (216). Firen's
- * ball (210) is not among them and cancels as any two balls do.
+ * Point-blank minimum range for projectiles whose first hitting frame spawns strictly
+ * ahead of an overlapping enemy's body (~BODY_HALF = 20). Returns rounded gap or null.
  */
-const ICE_TAKES = new Set([200, 203, 205, 206, 207, 215, 216]);
-
-/**
- * v2's facts about what is already on the stage, written into the options they
- * bear on (`prompt.mjs`), from the same arena the state is read from. A ball
- * option says what it does to the nearest enemy ball coming at you on your
- * line from the enemy's side, and when it would land first; a ball option and
- * the moves toward the enemy say what a force field standing on your line
- * between you and the enemy does to them. In v1 the model had these only as
- * `danger` rows at the top, and picked a walk or run into a standing field in
- * 34 of 100 recorded asks (scratch/v2/ab.mjs, elephant 9b, 2026-11-01).
- */
-export function inlineDanger(options, { profile, arena }) {
-  const near = arena.threats?.[0];
-  if (!near) return options;
-  const side = Math.sign(near.dx);
-  const ball = (arena.flying ?? []).find((i) => i.energy && flyingRank(i) && i.aligned && Math.sign(i.dx) === side);
-  const field = (arena.walls ?? []).find((w) => w.field && Math.abs(w.dz ?? 0) <= (w.zHalf ?? BOT.AIM_MAX_Z)
-    && Math.sign(w.dx) === side && w.gap < near.gap);
-  const basic = profile.basicAttack;
-  const nameOf = (m) => (m.kind === 'ranged' && basic && m.entry === basic.entry ? 'shoot'
-    : m.category === 'special' || m.kind !== 'melee' ? `special_${label(m)}` : label(m));
-  const add = (name, text) => { if (name in options && text) options[name] = `${options[name]} ${text}`; };
-  const fieldAt = field && `A force field stands on your line between you and the enemy, ${Math.round(field.gap)} away:`;
-  const ballWord = ball && ({ 3: 'ball-breaker', 2: 'piercing ball', 1: 'normal ball' })[flyingRank(ball)];
-  // v7: walked through the ball's own frames to the near side of our body; before, its distance over its measured pace.
-  const paced = ball && ball.pace > 0 ? Math.max(1, Math.round(ball.range / ball.pace)) : null;
-  const eta = ball ? (ticksToMeet(ball, arena.me, Math.sign(arena.me.x - ball.x) || 1) ?? paced) : paced;
-  const wait = arena.answerTicks ?? 0;
-  for (const m of profile.moves) {
-    const name = nameOf(m);
-    const rank = clashRank(m);
-    if (rank && ball) {
-      const theirs = flyingRank(ball);
-      // From now: the answer's own wait (`answerTicks`), the wait for the MP
-      // when the bar is short (`mpLine`), then the move's start-up.
-      const short = !m.allowedWhenShort && m.mp > (arena.me?.mp ?? 0)
-        ? Math.ceil(((m.mp - arena.me.mp) * 30) / mpRegenPerSecond(arena.me.hp ?? 500)) : 0;
-      const out = (arena.answerTicks ?? 0) + short + (m.startupTicks ?? 0);
-      add(name, `The enemy's ${ballWord} coming at you on your line, ${Math.round(ball.range)} away,`
-        + (eta != null && eta <= out ? ` reaches you in ${eta} ticks; ${keysIn(wait)} and this comes out ${out - wait} ticks after them, so it hits you before this is out.`
-          : m.spawns?.includes(209) && ICE_TAKES.has(ball.id) ? ' is turned to ice by this one and flies back at the enemy as your ball.'
-          : rank > theirs ? ' is wiped out by this one, which flies on at the enemy.'
-          : rank === theirs ? ' and this one wipe each other out.'
-          : ' goes through this one and keeps coming at you.'));
+function spawnDeadzone(move, myId) {
+  if (myId == null || move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
+  const fdata = framesFor(myId);
+  if (!fdata?.[move.entry]) return null;
+  let f = move.entry;
+  const seen = new Set();
+  for (let hop = 0; hop < 20 && fdata[f] && !seen.has(f); hop++) {
+    seen.add(f);
+    const fr = fdata[f];
+    for (const op of fr.opoint ?? []) {
+      if (!move.spawns.includes(op.oid)) continue;
+      const pf = framesFor(op.oid)?.[op.action ?? 0];
+      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
+      if (!pit) continue;
+      const pLeft = (op.x - (fr.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0));
+      const dead = Math.round(pLeft - BODY_HALF);
+      return dead >= 10 ? dead : null;
     }
-    if (rank && field) add(name, `${fieldAt} ${rank === 3 ? 'it stops this ball.' : 'it sends this ball back at you.'}`);
-    if (field && !rank && m.kind === 'melee' && (m.leaps || (m.travel ?? 0) > 60)) {
-      add(name, `${fieldAt} rushing through it costs you ${field.damage}${field.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`);
-    }
+    const next = fr.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    f = next;
   }
-  if (field) {
-    const walk = `costs you ${field.damage}${field.knocksDown ? ' and knocks you down' : ''}, and then it is gone.`;
-    add('close_distance', `${fieldAt} walking into it ${walk}`);
-    add('close_in', `${fieldAt} walking into it ${walk}`);
-    add('run_in', `${fieldAt} running into it ${walk}`);
-  }
-  return options;
+  return null;
 }
 
 /**
@@ -801,14 +721,14 @@ function dashDepthText(profile, move, depth) {
     : `The enemy is ${off} off your line, more than a dash crosses (about ${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null }) {
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
-    fireText(move),
+    fireText(move, myId),
     runText(move, profile, mp, hp),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
@@ -846,11 +766,13 @@ function firstTicks(move) {
  * reply time was tested; restored in ticks for the user's "i'd want it"
  * (2026-10-18).
  */
-function fireText(move) {
+function fireText(move, myId = null) {
   if (move.kind === 'utility') return '';
+  const dead = spawnDeadzone(move, myId);
+  const minNote = dead ? ` Misses if overlapping (under about ${dead} away).` : '';
   return move.kind === 'ranged' && move.speed
-    ? `It leaves ${fireTicks(move)} ticks after the keys and flies ${move.speed} a tick.`
-    : `It hits ${fireTicks(move)} ticks after the keys.`;
+    ? `It leaves ${fireTicks(move)} ticks after the keys and flies ${move.speed} a tick.${minNote}`
+    : `It hits ${fireTicks(move)} ticks after the keys.${minNote}`;
 }
 
 /**
@@ -860,14 +782,13 @@ function fireText(move) {
  * themselves facing back, and Deep's ball just vanishes.
  */
 const CLASH_TEXT = {
-  all: 'It is a ball-breaker: it wipes out any enemy ball it meets and carries on.',
-  shots: 'It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a ball-breaker stops it.',
+  all: 'Ball-breaker.',
+  shots: 'Piercing ball.',
 };
 function ballClassText(move) {
   if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
   if (move.form || !firesBall(move)) return '';
-  const returns = (move.spawns ?? []).some((id) => (framesFor(id)?.[31]?.opoint ?? []).some((o) => o.oid === id));
-  return `It is a normal ball: an enemy normal ball and it wipe each other out, and an enemy punch or kick ${returns ? 'sends it back at you' : 'makes it vanish'}.`;
+  return 'Normal ball.';
 }
 
 /**
@@ -898,9 +819,9 @@ function reachText(move, distance) {
   return [
     `Attack from where you stand. Its damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
     now === null ? ''
-      : now === most ? (drops ? `The enemy is close enough to take the full ${now}.` : `The enemy is where it does the most, ${now}.`)
-      : now > 0 ? `At the enemy's distance now it hits for ${now}.`
-      : 'The enemy is beyond its reach now.',
+      : now === 0 ? 'The enemy is beyond its reach now.'
+      : now < most ? `At the enemy's distance now it hits for ${now}.`
+      : '',
   ].filter(Boolean).join(' ');
 }
 
@@ -1204,30 +1125,6 @@ const TELEPORT_GAP = 120;
  * teleport's share rose from 15-21% to 37-38% far away and from 4-16% to 14-32% at a drinker; within 150 of the
  * drinker the teacher stayed on its punch and rush either way, so that case is left out.
  */
-const TELEPORT_FAR = 340;
-const DRINK_NEAR = 150;
-function teleportUse(move, { profile, nearest, mp, enemyDoing }) {
-  if (!Number.isFinite(nearest)) return '';
-  const drinking = enemyDoing === 'drinking';
-  if (!(nearest > TELEPORT_FAR || (drinking && nearest > DRINK_NEAR))) return '';
-  const balls = profile.moves.filter((m) => m.category === 'special' && m.kind === 'ranged' && !m.form && !m.homes);
-  if (balls.some((m) => mp >= (m.mp ?? 0) && (m.range == null || nearest <= m.range))) return '';
-  const ball = balls[0];
-  const why = !ball ? '' : mp < (ball.mp ?? 0) ? `you have less than the ${ball.mp} MP your ball special needs`
-    // Not "its shots drift off your line": that reads as the special being poor (the user, 2026-11-11).
-    : `the enemy is past your ball special's reach`;
-  const gone = move.goneTicks ?? move.startupTicks;
-  const walk = headerFor(profile.name)?.walking_speed;
-  const away = Math.round(nearest);
-  const where = drinking
-    ? ` The enemy is drinking and cannot hit back until it stops (drinks last about 30 to 80 ticks)${why ? `, and ${why}` : ''}.`
-    : `${why ? ` ${why[0].toUpperCase()}${why.slice(1)}, so it cannot hit the enemy from here.` : ''} This takes you across the ${away} between you in ${gone} ticks${walk ? `; walking there takes about ${Math.round(away / walk)}` : ''}.`;
-  // What reaches from where it lands, in words: no option key and no MP sum, which no other option text carries
-  // (the user, 2026-11-11). A melee special whose measured reach is past TELEPORT_GAP (Woody's rushing kick, 214).
-  const rush = profile.moves.some((m) => m.category === 'special' && m.kind === 'melee' && reachGap(m) >= TELEPORT_GAP);
-  const plan = ` You land ${TELEPORT_GAP} from it: ${rush ? 'close enough to rush in and hit it, or ' : ''}a few steps from punching it.`;
-  return `${where.trim()}${plan}`;
-}
 
 const UTILITY_TEXT = {
   heal_self: () => 'Heal yourself: you stand still while it plays and get health back.',
@@ -1344,7 +1241,7 @@ function describeMelee(move) {
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
     const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball that flies into it is sent back at them, and a ball-breaker is stopped`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball is sent back at them, a ball-breaker is cancelled, and a thrown weapon is disarmed`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered at any gap, so the reach is told.

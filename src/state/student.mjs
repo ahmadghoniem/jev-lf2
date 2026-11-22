@@ -15,29 +15,12 @@
 const SHORT = / ?You are \d+ short, and a special does not start without its MP: picked now, [^.]*\./g;
 
 /** Always out of the student's copy (train_vela.py `ALWAYS`, with its reasons there). */
+// Keep studentCopy lean and synced with the cleaned ask; compact ball-class tags stay on moves for both models.
 const ALWAYS = [
-  / ?It is a ball-breaker: it wipes out any enemy ball it meets and carries on\./g,
-  / ?It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a ball-breaker stops it\./g,
-  / ?It is a normal ball: an enemy normal ball and it wipe each other out, and an enemy punch or kick (?:sends it back at you|makes it vanish)\./g,
   / ?Damage is \d+[^.]*\./g,
-  / ?The enemy (?:is lying on the ground and cannot be hit until it stands up|is in the air close by and lands before this arrives|is falling and cannot be hit until it lands and stands up|cannot be hit right now), so this would miss(?: now)?\./g,
-  / ?You are well ahead, \d+ HP to the enemy's \d+: [^.]*\./g,
-  / ?Your block goes up by itself against what is coming at you on your line: [^.]*\./g,
-  / ?It stops the coming ball before it reaches you, ahead of your automatic block, so it beats blocking the ball\./g,
-  / ?Short of its MP it does not start: block the coming ball instead\./g,
   / ?It only works below \d+ HP\./g,
   / MP you have \d+\./g,
   / HP you have \d+(?:; the enemy has \d+)?\./g,
-  / ?Henry's flute has lifted you: [^.]*\./g,
-  / ?Combo for [A-Z][a-z]+: .*?That is the combo\./g,
-  / ?(?:The enemy is past your ball special's reach|You have less than the \d+ MP your ball special needs), so it cannot hit the enemy from here\./g,
-  / ?This takes you across the \d+ between you in \d+ ticks(?:; walking there takes about \d+)?\./g,
-  / ?The enemy is drinking and cannot hit back until it stops \(drinks last about 30 to 80 ticks\)(?:, and [^.]*)?\./g,
-  / ?You land \d+ from it: [^.]*\./g,
-  // The teacher's note on the enemy's ground fire (policies.mjs, 2026-11-19): the student was never trained on it.
-  / ?You are standing in the enemy's ground fire: [^.]*\./g,
-  // The defend option's heavy and unblockable hits (options.mjs, 2026-11-19): not in any training copy yet.
-  / ?What is coming at you now (?:goes through a block: blocking it stops nothing|is a heavy hit: blocked, it breaks even a fresh guard, and the hit after it lands in full while you stagger)\./g,
 ];
 
 /** Learned, out as the student plays (train_vela.py `LEARNED`, out of half its training asks). */

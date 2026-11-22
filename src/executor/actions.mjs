@@ -276,15 +276,8 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // after a ball had spent 100, and Freeze's 150-MP ice column came out
         // as a jump at 137 and 144 MP (2026-10-04T19-30-31, ticks 518, 1125;
         // note at 1206: "he jumps for no reason twice").
-        // Short of MP with the enemy inside the plain punch's reach, it punches
-        // while the bar fills (the user, 2026-11-11: "if he is in reach to damage
-        // the enemy to begin with!"); out of reach it waits as before. 43 picks of
-        // a special F0 could not pay for stood still (taught-ledger.md).
-        if (step === 0 && a.me.mp < mp) {
-          const punch = profile?.basicAttack?.kind === 'melee' && t.infront && !unhittable(t)
-            && t.zGap <= BOT.AIM_MAX_Z && t.gap <= attackReach(profile, t) + REACH_SLACK && !itemUnderHand(a, dirTo(a.me, t));
-          return punch ? { hold: [], tap: [keys.attack] } : { hold: [] };
-        }
+        // Short of MP: do not silently substitute a punch; wait until MP is enough or the next decision arrives.
+        if (step === 0 && a.me.mp < mp) return { hold: [] };
         // The last press of a special waits while a star would land inside the
         // move's wind-up: Defend's block pose covers the earlier presses, but
         // after Attack the fighter is open, and in one run every blastpush

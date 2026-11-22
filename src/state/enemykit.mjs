@@ -115,7 +115,7 @@ function lookOf(m, chain, b) {
   if (m.becomes === 'armour_off') return 'throws off its armour';
   if (m.becomes === 'last_caught') return 'turns into the last fighter it turned into';
   if (m.kind === 'utility') return UTILITY[m.effect] ?? 'uses a move of its own';
-  if (m.shield) return 'pushes out at you and leaves a force field where it stands';
+  if (m.shield) return 'casts a force field';
   if (m.form === 'whirlwind') return 'raises a whirlwind that drifts forward';
   if (m.form === 'stream') return 'pours fire out in front of it';
   if (m.form === 'burst') return 'sets off a blast around it';
@@ -193,7 +193,7 @@ function utilityText(m, look, frames) {
   // px.js: each one the flute lifts loses 20 HP when it lands (options.mjs `lift`).
   if (m.effect === 'lift' && m.lift?.boxes?.length) {
     const front = Math.max(...m.lift.boxes.map((x) => x.front));
-    return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands.`;
+    return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing.`;
   }
   if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for about ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
   // px.js puts the teleporter 120 from its target on the target's line; Woody
@@ -228,7 +228,7 @@ function describe(m, chain, b, frames = null) {
     : ' A block stops it.';
   // Davis's jump hit and Deep's leaping sword strike only on Attack in the air (`followUp`).
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
-  const fieldText = m.shield ? ' A normal or piercing ball that flies into the field is sent back at you, or vanishes if it cannot come back.' : '';
+  const fieldText = m.shield ? ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.' : '';
   // A hit's reach and how soon it lands after it starts: Woody's free up-kick
   // (reach 67, 4 ticks) did 2,027 of 4,507 HP in 9 games of 2026-10-20 while
   // its line said only "punches where it stands, 70".
