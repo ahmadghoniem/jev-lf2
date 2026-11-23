@@ -1106,7 +1106,9 @@ function runStance(keys, { toward, stopGap }) {
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
       dir = toward ? dirTo(a.me, t) : opposite(dirTo(a.me, t));
-      phase = roomTo(a, dir) < RUN_START_ROOM ? 'done' : 'tap';
+      // Already inside the stop gap: a run would start and brake on its first tick, a 5-tick skid (Neon's video
+      // trial, 2026-11-22T20-30-38 t600-606 and t610-615).
+      phase = roomTo(a, dir) < RUN_START_ROOM || (toward && t.gap <= stopGap(a)) ? 'done' : 'tap';
       ticks = 0;
     }
     if (phase === 'tap') {
@@ -1300,6 +1302,9 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
       // over 90 hit 15 of 89 (17%) (scratch/dash-press-check.mjs).
       const frame = framesFor(a.me.id)?.[a.me.frame];
       if (frame?.state !== 5 || a.me.facing !== dir) {
+        // Kept current while the dash has not left the ground, so its first airborne read measures one tick of
+        // closing, not two (a stale value aborted the dash before Attack: 2026-11-22T20-28-05 t945).
+        if (t) lastAhead = aheadOf(a, t);
         if (ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
         phase = 'done'; return { hold: [] };
       }

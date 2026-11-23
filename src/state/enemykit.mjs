@@ -240,7 +240,10 @@ function utilityText(m, look, frames) {
 function describe(m, chain, b, frames = null) {
   const look = lookOf(m, chain, b);
   if (m.kind === 'utility') return utilityText(m, look, frames);
-  const guard = ['strongest', 'piercing', 'whirl'].includes(b?.cls) ? ''
+  // A ball-breaker's or piercing ball's class line already says a block takes its hit without stopping it; a guard
+  // cost over 30 (Henry's blastpush and super arrow, Louis's blastpush: 60) still breaks the block, so it is said too.
+  const guard = b?.cls === 'whirl' ? ''
+    : ['strongest', 'piercing'].includes(b?.cls) ? ((m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.' : '')
     : m.breaksGuard ? ' A block does not stop it.'
     : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.'
     : m.breaksBlockAt ? ` A block holds against the hit${m.breaksBlockAt > 2 ? 's' : ''} before its ${m.breaksBlockAt === m.hits ? 'last' : nth(m.breaksBlockAt)}, which breaks it.`

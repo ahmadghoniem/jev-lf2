@@ -912,9 +912,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (pressedNow) counts.control.presses[control] = (counts.control.presses[control] ?? 0) + pressedNow;
     run?.tick({
       tick,
-      ...observed(arena),
-      ...(arena.walls?.length && { walls: arena.walls.slice(0, 3).map((w) => ({ name: w.name,
-        dx: Math.round(w.dx), dz: Math.round(w.dz), half: w.half })) }),
+      ...observed(arena), // its walls keep every wall with field/slot/range (a 3-wall copy here dropped standing fields)
       action, source: logged,
       // An answer that landed and waits: for a special to finish, or for the reflex to let go.
       ...(deferred && { deferred: deferred.action }),

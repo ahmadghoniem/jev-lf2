@@ -490,7 +490,9 @@ function otherState(frames, n, from) {
   // picking_light (115) with nothing picked, and read as picking_up 8 times in
   // run11 while the game counted 0 pickups (run 2026-10-05T21-18-18, t219). A
   // real pick starts from the fighter's own pose, never by a frame's `next`.
-  if (from != null && frames[from]?.next === n && !frames[from]?.name?.startsWith('picking')) return 'recovering';
+  // A cast's own later frames (state 15: Rudolf's vanish and double, John's heal and field) stay a cast, not
+  // 'recovering' from its first frame (Neon's sweep, 2026-11-23).
+  if (from != null && frames[from]?.next === n && !frames[from]?.name?.startsWith('picking') && frames[n]?.state !== 15) return 'recovering';
   const name = frames[n]?.name;
   if (!name) return 'casting';
   if (name === 'crouch' || name === 'crouch2') return 'landing';
@@ -872,7 +874,9 @@ function isLiveSpawn(oid, action = 0) {
   return live;
 }
 
-const EFFECT_ITR = new Set([0, 1, 10, 11, 15, 16]);
+// kind 1 (the catch box every fighter carries on its walking frames 5-8 to grab a dizzy enemy) is left out: with it,
+// takes_effect_in read 0 on every walking frame (Neon's sweep, 2026-11-23, run 2026-11-22T20-28-05 t10, t42).
+const EFFECT_ITR = new Set([0, 10, 11, 15, 16]);
 const EFFECT_STATES = new Set([400, 1700, 9995, 9996]);
 
 /**
