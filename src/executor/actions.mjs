@@ -1347,7 +1347,7 @@ const CHARGE_GIVE_UP = 16;
  * which keeps the old line-up-first.
  */
 function runLevels(a, t, header, swingAt) {
-  if (!header?.running_speed || !header?.running_speedz) return false;
+  if (!t || !header?.running_speed || !header?.running_speedz) return false;
   const closing = header.running_speed / 1.2 - Math.max(0, -(t.xComing ?? 0));
   if (closing <= 0) return false;
   const ticks = Math.max(0, t.gap - swingAt) / closing;
@@ -1368,7 +1368,7 @@ function runLevels(a, t, header, swingAt) {
  */
 function dashPlan(a, t, header, near, far, reach) {
   const none = { now: false, ahead: false, deepest: 0 };
-  if (!header?.dash_distance || !header?.dash_distancez || !header?.running_speed) return none;
+  if (!t || !header?.dash_distance || !header?.dash_distancez || !header?.running_speed) return none;
   const away = Math.max(0, -(t.xComing ?? 0));
   const dashClosing = header.dash_distance - away;
   const runClosing = header.running_speed - away;
