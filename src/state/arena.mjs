@@ -623,6 +623,9 @@ const CAST_STATES = new Set([500, 501, 1700, 9995, 9996]);
 
 // Each fighter's current frame and the one before it, by slot: see otherState.
 const curFrame = new Map(), prevFrame = new Map();
+/** Forgets the frames seen so far: offline tools that rebuild asks from unrelated logged moments call it before each one,
+ * so one moment's frame is not read as the previous frame of the next (Grok's audit, 2026-11-23). Live play never calls it. */
+export function resetFrameMemory() { curFrame.clear(); prevFrame.clear(); }
 
 /** What a fighter is doing, read off its current frame rather than inferred. */
 export function doing(f) {
