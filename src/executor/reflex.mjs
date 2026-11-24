@@ -14,6 +14,7 @@ import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
+import { punchReturnReason } from '../state/enemykit.mjs';
 
 /**
  * The most urgent incoming attack, if one is close enough to matter.
@@ -114,6 +115,106 @@ export function stopsBall(move, ball, mp = 0) {
   const keys = PRESS_EVERY * String(move.input ?? '').length;
   const out = move.kind === 'melee' ? (move.hitTicks ?? move.startupTicks) : move.startupTicks;
   return out != null && keys + out < ball.eta;
+}
+
+/** One tick past the punch's hit, so the ball is still in front when the box goes live. */
+export const PUNCH_MARGIN = 1;
+/** The ask's reply, in ticks, when the arena has not timed one (options.mjs `ANSWER_TICKS`). */
+const REPLY_TICKS = 10;
+
+/** The plain punch, the one Attack from standing. Null for a fighter that has none. */
+function plainPunch(profile) {
+  return (profile?.moves ?? []).find((m) => m.name === 'punch' && m.kind === 'melee' && m.category !== 'special') ?? null;
+}
+
+/**
+ * How long the plain punch's box can send a ball back, from its frames.
+ *
+ * `hit` is the tick the first such box goes up (a frame lasts wait + 1). `openTicks` is how long that run stays
+ * up: Davis's punch is up on ticks 2 and 3 only, two ticks (about 0.07 s). `reach` is how far the furthest of
+ * those boxes sticks out past the fighter's centre. A box with effect 2 or 20 destroys a ball instead of sending
+ * it back, so it does not count.
+ */
+function punchSpan(id, move) {
+  const frames = framesFor(id);
+  if (!frames || move?.entry == null) return null;
+  let tick = 0;
+  let start = null;
+  let end = null;
+  let reach = 0;
+  const seen = new Set();
+  for (let f = move.entry, n = 0; n < 24 && frames[f] && !seen.has(f); n++) {
+    seen.add(f);
+    const frame = frames[f];
+    const dur = (typeof frame.wait === 'number' ? frame.wait : 0) + 1;
+    const boxes = (frame.itr ?? []).filter((it) => (it.kind === 0 || it.kind === 6)
+      && it.effect !== 2 && it.effect !== 20 && (it.injury ?? 0) > 0);
+    if (boxes.length) {
+      if (start == null) start = tick;
+      end = tick + dur;
+      for (const it of boxes) reach = Math.max(reach, (it.x ?? 0) + (it.w ?? 0) - (frame.centerx ?? 0));
+    } else if (start != null) break;
+    tick += dur;
+    const next = frame.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    f = next;
+  }
+  return start == null ? null : { hit: start, openTicks: end - start, reach };
+}
+
+/** The least MP of a special that stops this ball before it lands, ignoring what we can pay; null when none does. */
+function cheapestStopMp(profile, ball) {
+  let best = null;
+  for (const m of profile?.moves ?? []) {
+    if (!stopsBall(m, ball, Infinity)) continue;
+    const cost = m.mp ?? 0;
+    if (best == null || cost < best) best = cost;
+  }
+  return best;
+}
+
+/**
+ * Whether a plain punch the model chose should take the keys from the block and send this ball back.
+ *
+ * Every part has to hold. The ball is a normal one a punch sends back (`punchReturnReason`: not piercing, not a
+ * ball-breaker, not one that steers, and its rebound frames spawn a copy), on our line and in front.
+ * It arrives at or after the ticks until the keys go in, plus the punch's hit, plus one tick, and before the box
+ * is gone. The box stays up for `openTicks` only, and it sticks out past the body, so a ball still that far out
+ * (`reach` minus half a body, over the ball's speed) is already in it. And blocking is the worse answer: this
+ * block would break the guard, the guard is already broken, or our MP is under the cheapest special that would
+ * stop the ball. Anything else leaves the block as it is.
+ *
+ * `delay` is those ticks until the keys. The option text passes the reply the ask is still waiting on. Once the
+ * answer is in, the punch starts on this tick, so the loop and the executor pass 0.
+ */
+export function punchBack(arena, profile, { action = 'punch', delay = 0 } = {}) {
+  const ball = inboundWeapon(arena);
+  const none = { yield: false, tell: false, ball: ball?.energy ? ball : null, reason: 'no_ball' };
+  if (action !== 'punch') return { yield: false, tell: false, ball: null, reason: 'not_punch' };
+  if (!ball?.energy) return none;
+  if (!ball.infront) return { ...none, reason: 'behind' };
+  const at = (ball.dz ?? 0) + (ball.vz ?? 0) * (Number.isFinite(ball.eta) ? ball.eta : 0);
+  if (Math.abs(at) > Z_TOLERANCE) return { ...none, reason: 'off_line' };
+  const why = punchReturnReason(ball.id, ball.frame);
+  if (why) return { ...none, reason: why };
+  if (!Number.isFinite(ball.eta)) return { ...none, reason: 'too_early' };
+  const move = plainPunch(profile);
+  const span = punchSpan(arena.me?.id, move);
+  if (!span) return { ...none, reason: 'no_punch' };
+  const hit = span.hit;
+  const wait = Number.isFinite(delay) ? delay : REPLY_TICKS;
+  // Past the body by this many ticks the ball is already inside the box, which reaches further than the body.
+  const lead = ball.speed > 0 ? Math.max(0, span.reach - BODY_HALF) / ball.speed : 0;
+  const earliest = wait + hit + PUNCH_MARGIN;
+  const latest = wait + hit + span.openTicks + lead;
+  const inTime = ball.eta >= earliest && ball.eta < latest;
+  const broken = doing(arena.me) === 'broken_guard';
+  const worn = !guardHolds(arena.me, ball);
+  const stopMp = cheapestStopMp(profile, ball);
+  const lowMp = stopMp == null || (arena.me.mp ?? 0) < stopMp;
+  const opens = broken || worn || lowMp;
+  const reason = ball.eta < earliest ? 'too_early' : !inTime ? 'too_late' : !opens ? 'guard_and_mp' : 'yield';
+  return { yield: inTime && opens, tell: true, ball, reason, hit, openTicks: span.openTicks, lead, inTime, worn, broken, lowMp, stopMp, eta: ball.eta };
 }
 
 /**

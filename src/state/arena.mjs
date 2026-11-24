@@ -960,9 +960,19 @@ function projectileEta(i, me) {
   return paced;
 }
 
+/**
+ * Ground left between a fighter and the stage edge on the side away from the other one (the owner, 2026-11-24:
+ * knowing the corner is useful). Null when the stage width was not read.
+ */
+function edgeBehind(f, other, stageWidth) {
+  if (!f || !other || !Number.isFinite(stageWidth) || f.x == null || other.x == null) return null;
+  return Math.round(Math.max(0, other.x >= f.x ? f.x : stageWidth - f.x));
+}
+
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me);
+  const myEdge = edgeBehind(me, threats[0], arena.stageWidth);
   const lifted = liftedBy(arena);
   const fire = groundFireUnder(arena);
   return {
@@ -977,6 +987,7 @@ export function semanticState({ arena, profile }) {
       ...(lifted && { lifted_by: lifted }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
+      ...(myEdge != null && { edge_behind: myEdge }),
     },
     // Separate fields so guard state, pose, current move, and timing never overwrite each other.
     threats: threats.slice(0, 3).map((t, i, near) => {
@@ -988,6 +999,7 @@ export function semanticState({ arena, profile }) {
         distance: Math.round(t.gap),
         side: t.infront ? 'front' : 'behind',
         facing: t.facing ?? 'unknown',
+        ...(edgeBehind(t, me, arena.stageWidth) != null && { edge_behind: edgeBehind(t, me, arena.stageWidth) }),
         line: lineOf(t),
         line_gap: lineGap(t),
         doing: told(t.doing),

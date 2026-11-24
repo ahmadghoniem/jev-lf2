@@ -7,7 +7,7 @@ import { buildOptions, label, moveFacts, mpCost, mpLine, gripOptions, fallOption
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
-import { incoming, inboundWeapon, canShoot, upperHand, blockStrikeMoves } from './reflex.mjs';
+import { incoming, inboundWeapon, canShoot, upperHand, blockStrikeMoves, punchBack } from './reflex.mjs';
 import { studentCopy } from '../state/student.mjs';
 import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -51,6 +51,7 @@ export function offer(arena, profile, explain = null) {
   }
   const near = arena.threats[0];
   const shoots = canShoot(profile, arena.me.mp);
+  const ballBack = punchBack(arena, profile, { delay: arena.answerTicks });
   const upper = upperHand(near);
   const options = buildOptions({
     profile,
@@ -91,6 +92,9 @@ export function offer(arena, profile, explain = null) {
     turnedFrom: arena.me.turnedFrom != null ? profileById(arena.me.turnedFrom) : null,
     lastForm: arena.me.lastForm != null ? profileById(arena.me.lastForm) : null,
     answerTicks: arena.answerTicks,
+    // The ball a punch would send back, so the punch's own text can say when. Null unless it is that ball.
+    // `reason` is the timing (`too_early`, `too_late`, or in time), which the text repeats and the yield does not.
+    ballBack: ballBack.tell ? { eta: ballBack.eta, reason: ballBack.reason, inTime: ballBack.inTime, hit: ballBack.hit } : null,
     weaponInbound: !!inboundWeapon(arena),
     roomBehind: roomBehind(arena),
     allies: arena.allies?.length ?? 0,

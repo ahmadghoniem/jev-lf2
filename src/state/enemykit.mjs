@@ -11,6 +11,7 @@
  */
 
 import { profileFor, framesFor, index, weapons } from '../lf2data/tables.mjs';
+import { steers } from '../lf2data/profile.mjs';
 import { plainName } from './options.mjs';
 import { holdTransform } from '../lf2data/frames.mjs';
 
@@ -44,6 +45,41 @@ function playedFrom(frames, id, action) {
 
 /** Freeze's ice ball, which turns the base balls it hits to ice (px.js 907809). */
 const ICE_BALL = 209;
+/**
+ * The balls Freeze, his ice ball and his ice sword rewrite into an ice ball (px.js 907809): John 200, Deep 203,
+ * Dennis 205, Woody 206, Davis 207, Dennis's chase 215, Jack 216. Firen's ball (210) is not among them, and neither
+ * are Henry's arrows or Rudolf's stars.
+ */
+const ICE_TURNS = [200, 203, 205, 206, 207, 215, 216];
+/** Whose balls those are, once each, in the sentence Freeze's ice ball gets. */
+function iceTurnWhose() {
+  const names = [];
+  for (const id of ICE_TURNS) {
+    const who = (index.find((r) => r.id === id)?.file ?? '').split('_')[0];
+    const name = who ? `${who[0].toUpperCase()}${who.slice(1)}'s` : '';
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : (names[0] ?? '');
+}
+
+/**
+ * Why a plain punch does not send this ball back, or null when it does.
+ *
+ * px.js sends a state-3000 ball to frame 30 when a fighter's attack box touches it, unless the hitter's box carries
+ * effect 2 or 20 (scratch/enemy-kit/ball-rules.md; checked at 907809: `2!=d.effect&&20!=d.effect` on the attacker's
+ * itr). Frame 31 of most balls then spawns a copy facing back (`returns` below). A piercing ball (3006) and a
+ * ball-breaker (3005) are not state 3000. One that steers is left out. Deep's ball has no copy on frame 31, so a
+ * punch makes it vanish. Firen's ball (210) is state 3000, does not steer, and its frame 31 spawns a copy facing back,
+ * so a plain punch (effect 0) sends it back; its own effect 2 only applies when it hits another ball.
+ */
+export function punchReturnReason(id, frame) {
+  const frames = framesFor(id);
+  const f = frames?.[frame];
+  if (f?.state !== 3000) return 'not_normal';
+  if (steers(id, frames, frame)) return 'homing';
+  if (!frames[30] || !(frames[31]?.opoint ?? []).some((o) => o.oid === id)) return 'no_return';
+  return null;
+}
 
 /**
  * How a spawned object fares against balls, blocks and hits, from the frames
@@ -92,7 +128,11 @@ function ballText(b) {
   if (b.cls === 'whirl') return 'A block does not stop it, and balls pass through it.';
   if (b.cls === 'flame') return 'Its fire burns away a normal ball that flies into it, and nothing can hit the fire.';
   if (b.cls === 'column') return 'A ball that meets the ice breaks it, and a normal ball is wiped out with it.';
-  if (b.cls === 'normal') return `A normal ball of yours and it wipe each other out${b.ice ? ', or yours turns to ice and flies back at you if it can be' : ''}; a punch or kick of yours ${b.returns ? 'sends it back' : 'makes it vanish'}.`;
+  if (b.cls === 'normal') {
+    const whose = iceTurnWhose();
+    const ice = b.ice && whose ? `, or yours turns to ice and flies back at you if it is ${whose}` : '';
+    return `A normal ball of yours and it wipe each other out${ice}; a punch or kick of yours ${b.returns ? 'sends it back' : 'makes it vanish'}.`;
+  }
   return '';
 }
 

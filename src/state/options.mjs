@@ -185,7 +185,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
-                               sameFacing = null }) {
+                               sameFacing = null, ballBack = null }) {
   const options = {};
   const withheld = explain ? (explain.withheld ??= []) : null;
   const skip = (option, rule, because) => withheld?.push({ option, rule, because });
@@ -391,6 +391,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
         + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp })),
+      // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
+      !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
@@ -755,6 +757,25 @@ function firstTicks(move) {
  * reply time was tested; restored in ticks for the user's "i'd want it"
  * (2026-10-18).
  */
+/**
+ * The punch against a normal ball that a punch sends back (`ballBack`, from `punchBack`). The hit counts the reply
+ * still to come, the same sum the yield uses, so the two numbers compare. Too early, the ball is here before the
+ * box; too late, the box is already gone. The verdict is `punchBack`'s, which also knows how long the box stays up.
+ */
+function punchBallText(move, ball, answerTicks) {
+  if (!ball || !Number.isFinite(ball.eta)) return '';
+  const hitTicks = ball.hit ?? move.hitTicks ?? move.startupTicks ?? 0;
+  const hits = answerTicks + hitTicks;
+  const eta = Math.round(ball.eta);
+  const when = `It hits in ${hits} ticks; the ball arrives in ${eta}`;
+  if (ball.reason === 'too_late') return `${when}, and the punch is over before the ball arrives.`;
+  if (ball.reason === 'too_early') return `${when}, and the ball arrives before your punch lands.`;
+  if (ball.inTime || ball.reason === 'yield' || ball.reason === 'guard_and_mp') return `${when}, so a punch now sends it back.`;
+  return ball.eta >= answerTicks + hitTicks + 1
+    ? `${when}, so a punch now sends it back.`
+    : `${when}, and the ball arrives before your punch lands.`;
+}
+
 function fireText(move, myId = null) {
   if (move.kind === 'utility') return '';
   const dead = spawnDeadzone(move, myId);

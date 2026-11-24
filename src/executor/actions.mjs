@@ -19,7 +19,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, reachGap, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -121,7 +121,7 @@ function keepApart(until = MIN_GAP) {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, meetBall = false }) {
   const groups = pressGroups(seq, entry);
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
@@ -175,7 +175,10 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // A plain attack counts its whole animation, not just its wind-up: after
     // the shot Henry lowers the bow for 4 more ticks and can neither block nor
     // step, and 12 of 34 star chains in four games began inside one.
-    if (step === 0) {
+    // A punch that sends the ball back swings where it stands: the ball is the target, and waiting out the
+    // ball's arrival, or walking in to the enemy, walks into it. The answer is already in (`delay` 0).
+    const sending = () => meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).yield;
+    if (step === 0 && !sending()) {
       const danger = laneDanger(a);
       const busy = seq.length === 1 ? Math.max(startup, animTicks(framesFor(a.me.id), ATTACK_FRAME)) : startup;
       if (danger && danger.eta < groups.length * PRESS_EVERY + busy) return { hold: [] };
@@ -242,14 +245,14 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // away, a median 7 ticks, and 68% of those never pressed Attack; 44% of a
     // punch's far ticks held only a depth key, against 0% for rush_attack
     // (Dennis v Deep, 2026-09-29).
-    if (!anyDepth && Math.abs(dz) > fireZ) {
+    if (!anyDepth && Math.abs(dz) > fireZ && !sending()) {
       if (started()) step = 0;
       if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
         return { hold: toward(a, keys, t) };
       }
       return { hold: depthTo(a, keys, t.z) };
     }
-    if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
+    if (needReach && !sending() && !started() && t.gap > reachTo(t) + REACH_SLACK) {
       return { hold: toward(a, keys, t) };
     }
     const castTicks = groups.length * PRESS_EVERY + startup;
@@ -859,7 +862,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // A shot with a measured reach walks in until it is inside it, like the
     // blastpush does with its full-damage band.
     const shotRange = !melee ? profile?.basicAttack?.range : null;
-    return stance(aimedAttack(keys, { profile,
+    return stance(aimedAttack(keys, { profile, meetBall: melee,
                                        needReach: melee || !!shotRange,
                                        reach: melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
   }

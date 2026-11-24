@@ -18,7 +18,7 @@ import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
-import { createReflex, laneDanger, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES, inboundWeapon, stopsBall, dodgesBall } from './reflex.mjs';
+import { createReflex, laneDanger, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES, inboundWeapon, stopsBall, dodgesBall, punchBack } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
@@ -531,11 +531,18 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // A block the guard meter cannot take only delays the hit by one star, so
     // an attack or roll Jev chose goes ahead of it.
     // A special that stops the ball coming (`stopsBall`) goes ahead of the block, as a roll with time to start does,
-    // and so does a teleport that is gone before it arrives (`dodgesBall`).
+    // and so does a teleport that is gone before it arrives (`dodgesBall`). A plain punch does too, only in the
+    // case `punchBack` names: a normal ball it can send back, on our line, arriving after the punch's hit and
+    // while that box is still up, when blocking would break the guard, the guard is broken, or no ball-stopping
+    // special can be paid for. The answer is already in, so the wait is the punch's own hit.
+    const ballNow = inboundWeapon(arena);
+    const stopsNow = (action) => stopsBall(findSpecial(profile, action), ballNow, arena.me.mp)
+      || dodgesBall(findSpecial(profile, action), ballNow, arena.me.mp);
+    const punchTakes = (action) => punchBack(arena, profile, { action, delay: 0 }).yield;
     if (reflex?.thrown && answered && Date.now() - answered.askedAtMs <= staleMs
-        && (stopsBall(findSpecial(profile, answered.action), inboundWeapon(arena), arena.me.mp)
-            || dodgesBall(findSpecial(profile, answered.action), inboundWeapon(arena), arena.me.mp))) {
-      counts.stopYields = (counts.stopYields ?? 0) + 1;
+        && (stopsNow(answered.action) || punchTakes(answered.action))) {
+      const which = stopsNow(answered.action) ? 'stopYields' : 'punchYields';
+      counts[which] = (counts[which] ?? 0) + 1;
       if (source === 'reflex') standing = answered;
       reflex = null;
     }
@@ -601,8 +608,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else if (result?.action && (!(reflex?.thrown || reflex?.owns)
                || (reflex.worn && !HOLDS.has(result.action))
                || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS)
-               || (reflex.thrown && stopsBall(findSpecial(profile, result.action), inboundWeapon(arena), arena.me.mp))
-               || (reflex.thrown && dodgesBall(findSpecial(profile, result.action), inboundWeapon(arena), arena.me.mp)))) {
+               || (reflex.thrown && stopsNow(result.action))
+               || (reflex.thrown && punchTakes(result.action)))) {
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat
