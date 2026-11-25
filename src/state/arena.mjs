@@ -969,6 +969,24 @@ function edgeBehind(f, other, stageWidth) {
   return Math.round(Math.max(0, other.x >= f.x ? f.x : stageWidth - f.x));
 }
 
+/**
+ * Louis's armour, on his threat row (the student reads that row; the move list of a taught fighter is cut). Pin test
+ * 2026-11-11 (scratch/armour-test.mjs, Davis's punch on a pinned Louis): standing 2 HP and no stagger, running 1-2,
+ * every attack or wind-up frame 20 and a stagger, standing with guard meter 10 also 20. px.js lets fire, ice and
+ * piercing hits through (council-families.md, 2026-11-23). Said only where the test settles it; null elsewhere
+ * (staggered, falling, dashing, ...). LouisEX has thrown it off.
+ */
+const ARMOUR_ON = new Set(['neutral', 'walking', 'running', 'in_the_air', 'blocking']);
+const ARMOUR_OFF = new Set(['attacking', 'winding_up_attack', 'casting', 'shooting']);
+function louisArmour(t) {
+  if (t?.name !== 'Louis') return null;
+  if (ARMOUR_OFF.has(t.doing)) return 'off while he attacks: a hit now deals full damage and staggers him';
+  if (!ARMOUR_ON.has(t.doing)) return null;
+  // A block with the meter up takes the hit as a block, which the armour line has nothing to add to.
+  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off while his guard meter is above 1: a hit now deals full damage and staggers him';
+  return 'on: a hit now deals a tenth of its damage and does not stagger him, unless it is a fire, ice or piercing hit';
+}
+
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me);
@@ -985,6 +1003,7 @@ export function semanticState({ arena, profile }) {
       holding: held ? plainName(held.name) : 'none',
       stance: told(myDoing),
       ...(lifted && { lifted_by: lifted }),
+      ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
       ...(myEdge != null && { edge_behind: myEdge }),
@@ -1012,6 +1031,7 @@ export function semanticState({ arena, profile }) {
         ...(openTicks(t) != null && { open_ticks: openTicks(t) }),
         ...(hitIn != null && { hittable_in_ticks: hitIn }),
         ...(bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
+        ...(louisArmour(t) && { armour: louisArmour(t) }),
         hp: health(t),
         mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
         ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
