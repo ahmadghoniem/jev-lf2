@@ -432,6 +432,17 @@ function guardHolds(me, weapon) {
   return Math.max(0, (me.guard ?? 0) - eta) + bdefendOf(weapon?.id, weapon?.frame) <= GUARD_BREAK;
 }
 
+/**
+ * Whether blocking this lane danger (`laneDanger`: a star, a ball, or a throw about to leave the enemy's hands) breaks
+ * the guard, as `block_thrown` marks a worn block. Waiting it out in the block then gains nothing: the guard breaks,
+ * the specials can no longer start, and the next one lands. Deep chose his blast 6 times against Henry's arrows with
+ * 98-122 MP, waited out each arrow in the block (no key pressed, MP never spent), the guard broke at tick 715 and he
+ * lost (2026-11-25T22-34-42, ticks 681-724; the owner's note at 838).
+ */
+export function blockWorn(arena, danger) {
+  return !!danger && !guardHolds(arena.me, { eta: danger.eta, id: danger.id, frame: danger.frame });
+}
+
 /** Where Defend starts a block, and where it starts a roll, which nothing hits. */
 const BLOCKS_FROM = new Set(['neutral', 'walking', 'blocking']);
 const ROLLS_FROM = new Set(['running', 'landing']);

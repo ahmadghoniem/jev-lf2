@@ -19,7 +19,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, reachGap, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack, blockWorn } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -181,7 +181,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     if (step === 0 && !sending()) {
       const danger = laneDanger(a);
       const busy = seq.length === 1 ? Math.max(startup, animTicks(framesFor(a.me.id), ATTACK_FRAME)) : startup;
-      if (danger && danger.eta < groups.length * PRESS_EVERY + busy) return { hold: [] };
+      // Not when the block cannot take it (`blockWorn`): the worn block reflex already hands the keys to the
+      // model's attack, and waiting here pressed nothing while the guard broke.
+      if (danger && danger.eta < groups.length * PRESS_EVERY + busy && !blockWorn(a, danger)) return { hold: [] };
     }
     // Out of sight nothing lands, so walk on until it is back in view.
     if (!inSight(t, profile)) {
@@ -290,7 +292,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // Rudolf's wind-up counts too: the star that knocked one blastpush out
         // was thrown a tick after Attack was pressed.
         const danger = last ? laneDanger(a) : null;
-        if (danger && danger.eta <= startup + 2) return { hold: [] };
+        if (danger && danger.eta <= startup + 2 && !blockWorn(a, danger)) return { hold: [] };
         // The same wait for an on-line special whose enemy would be off the
         // line when it fires; one that walks out past fireZ restarts it above.
         if (last && onLine && !homes && gapThen(a, t, startup) > BOT.ON_LINE_Z) return { hold: [] };
