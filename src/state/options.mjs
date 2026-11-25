@@ -262,8 +262,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   };
   const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, enemyLandTicks) : '');
   // Plain factual rush_attack text (one sentence), respecting filterOn('targetDown').
+  // An archer's rush inside its plain reach is the shot from where it stands (actions.mjs rush_attack taps Attack once
+  // the gap is within attackReach + REACH_SLACK, and attackReach is the melee reach for a ranged basic, bot.mjs): told
+  // as "walk in" it was false at point blank (council s1-lessons, 2026-11-25).
+  const shotRush = hasTarget && basic?.kind === 'ranged' && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
   if (hasTarget && targetDown && filterOn('targetDown')) {
     skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
+  } else if (shotRush) {
+    options.rush_attack = `In reach: no walk, your plain attack (your shot) from where you stand. ${fireText(basic, myId, nearest)}`.trim();
   } else if (hasTarget && runWindow && inTime(walkIn) && pain) {
     options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
   } else if (hasTarget) {
@@ -636,7 +642,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
     if (done.has(name) || !(name in options)) continue;
     done.add(name);
-    const line = mpLine(m);
+    const line = mpLine(m, mp);
     if (line) options[name] = `${line} ${options[name]}`;
   }
 
@@ -644,13 +650,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 }
 
 /**
- * Price line at the start of a paid option: MP and HP cost only.
- * Current MP/HP live in state; no "MP arrives in T ticks" hint (removed 2026-11-22).
+ * Price line at the start of a paid option: the MP and HP cost, and the MP you have beside the cost (2026-11-25, for
+ * the cloud teacher and the "said" student; the "calc" student's copy cuts it, student.mjs). No "MP arrives in T
+ * ticks" hint (removed 2026-11-22).
  */
-export function mpLine(move) {
+export function mpLine(move, mp = null) {
   const parts = [];
   if (move.mp) {
-    parts.push(`MP cost ${move.mp}.`);
+    parts.push(`MP cost ${move.mp}.${Number.isFinite(mp) ? ` MP you have ${Math.round(mp)}.` : ''}`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
   }
   if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
@@ -719,7 +726,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const total = move.totalDamage ?? move.damage;
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
-    fireText(move, myId),
+    fireText(move, myId, distance),
     runText(move, profile, mp, hp),
     ranged && distance != null ? lineText(move, depth) : '',
     ranged ? volleyText(move) : '',
@@ -776,10 +783,13 @@ function punchBallText(move, ball, answerTicks) {
     : `${when}, and the ball arrives before your punch lands.`;
 }
 
-function fireText(move, myId = null) {
+function fireText(move, myId = null, distance = null) {
   if (move.kind === 'utility') return '';
   const dead = spawnDeadzone(move, myId);
-  const minNote = dead ? ` Misses if overlapping (under about ${dead} away).` : '';
+  // The enemy's distance beside the dead zone, so the two numbers sit in one sentence (2026-11-25; cut from the "calc"
+  // student's copy, student.mjs).
+  const away = Number.isFinite(distance) ? `; the enemy is ${Math.round(distance)} away` : '';
+  const minNote = dead ? ` Misses if overlapping (under about ${dead} away${away}).` : '';
   return move.kind === 'ranged' && move.speed
     ? `It leaves ${fireTicks(move)} ticks after the keys and flies ${move.speed} a tick.${minNote}`
     : `It hits ${fireTicks(move)} ticks after the keys.${minNote}`;
@@ -1373,7 +1383,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const again = `After this, turning into ${held.name} again costs no MP.`;
     // The generic short line says you stand and wait for the MP; in a hold the
     // frame never starts and the punches go on until the hold ends.
-    const cost = mpLine({ mp: into.mp });
+    const cost = mpLine({ mp: into.mp }, mp);
     options.turn_into_held = `${again} ${cost} ${text}`;
   }
   return options;

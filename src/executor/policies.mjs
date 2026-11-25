@@ -8,7 +8,7 @@ import { semanticState, doing, unhittable, inSight, painWindow } from '../state/
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, canShoot, upperHand, blockStrikeMoves, punchBack } from './reflex.mjs';
-import { studentCopy } from '../state/student.mjs';
+import { studentCopy, calcFor, VARIANT } from '../state/student.mjs';
 import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
@@ -163,6 +163,14 @@ export function drexPolicy(client, startProfile) {
       const profile = now(arena);
       const teacherState = semanticState({ arena, profile });
       const state = student ? studentCopy({ state: teacherState, questions: {}, arena }).state : teacherState;
+      // The calc student reads each fight option's exact differences (student.mjs calcFor), from the teacher's uncut
+      // text and state, as training did (export-r4.mjs, the flip builders: studentCopy with the teacher's state).
+      if (student && VARIANT === 'calc') {
+        const teacherQs = questionSet(options, arena, profile);
+        for (const [id, q] of Object.entries(questions)) {
+          if (['action', 'if_blocked', 'on_landing'].includes(id) && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
+        }
+      }
       const t0 = Date.now();
       let miss = null;
       const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
@@ -279,7 +287,7 @@ function questionSet(options, arena, profile) {
     for (const m of strikes) {
       const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes, mp: arena.me.mp, hp: arena.me.hp });
       criteria[label(m)] = (m.mp || m.hpCost
-        ? [mpLine(m), ...facts] : [...facts, mpCost(m)]).join(' ');
+        ? [mpLine(m, arena.me.mp), ...facts] : [...facts, mpCost(m)]).join(' ');
     }
     questions.if_blocked = { type: 'choice',
       instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',

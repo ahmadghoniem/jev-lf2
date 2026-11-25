@@ -14,12 +14,34 @@
 /** The harness's MP-short sentence (options.mjs `mpLine` and the hold's transform line), up to its full stop. */
 const SHORT = / ?You are \d+ short, and a special does not start without its MP: picked now, [^.]*\./g;
 
+/**
+ * Round 6 (2026-11-25): two students, from one harness. The teacher's text now says the MP you have beside each cost,
+ * and the enemy's distance beside a shot's dead zone; Louis's "It only works below N HP." was always there.
+ *   calc (default): the student's text as in round 5 (those three cut), and each fight option gets a `calc` record of
+ *        exact differences (`calcFor`), which the model reads as numbers, not text (vela3_encoder.py calc head).
+ *   said: the three sentences stay in the student's text, and no `calc`.
+ * Chosen per process: STUDENT_VARIANT=calc|said (the model folder's vela3_config.json `decision.variant` says which
+ * one a model was trained as; vela_server.py reports it).
+ */
+export const VARIANT = (globalThis.process?.env?.STUDENT_VARIANT || 'calc').trim();
+if (!['calc', 'said'].includes(VARIANT)) throw new Error(`STUDENT_VARIANT must be calc or said, not ${VARIANT}`);
+
+/** The comparisons the "said" student reads as sentences, cut from the "calc" student's text. */
+const SAID = [
+  / ?It only works below \d+ HP\./g,
+  / MP you have \d+\./g,
+  /; the enemy is \d+ away(?=\)\.)/g,
+];
+
+/** A text without the "said" sentences: the flip builders compare both halves this way, so a pair's audit is the same
+ * for both students (in the said copy the MP you have and the enemy's distance are option text, as state in the other). */
+export const withoutSaid = (text) => (typeof text === 'string' ? SAID.reduce((t, r) => t.replace(r, ''), text) : text);
+
 /** Always out of the student's copy (train_vela.py `ALWAYS`, with its reasons there). */
 // Keep studentCopy lean and synced with the cleaned ask; compact ball-class tags stay on moves for both models.
 const ALWAYS = [
   / ?Damage is \d+[^.]*\./g,
-  / ?It only works below \d+ HP\./g,
-  / MP you have \d+\./g,
+  ...(VARIANT === 'calc' ? SAID : []),
   / HP you have \d+(?:; the enemy has \d+)?\./g,
 ];
 
@@ -74,13 +96,49 @@ function studentState(state, arena) {
   return out;
 }
 
-/** The student's copy of one ask: `{ state, questions }`, the teacher's as built by policies.mjs. */
+/** "165 of 500" or 165 -> 165; anything else -> null. */
+const num = (v) => {
+  const n = typeof v === 'number' ? v : Number(/^\s*(-?\d+(?:\.\d+)?)/.exec(String(v ?? ''))?.[1]);
+  return Number.isFinite(n) ? n : null;
+};
+
+/** The calc record's keys, in the order the model reads them (vela3_encoder.py CALC_KEYS). */
+export const CALC_KEYS = ['mp', 'hp', 'gap'];
+
+/**
+ * The exact differences behind three comparisons the round-5 student failed (council s1-lessons), per option of a fight
+ * question, from the TEACHER's text and state (the numbers are there; the calc student's copy cuts some of them):
+ *   mp:  the MP you have minus the option's MP cost (an option that "still works when MP runs out" has none);
+ *   hp:  the option's "only works below N HP" minus your HP (above 0: it works);
+ *   gap: the enemy's distance minus the option's "under about N away" dead zone (above 0: it does not overlap).
+ * Missing = the comparison does not apply to that option. Neutral numbers, no advice: what they mean is learned.
+ */
+export function calcFor(state, criteria) {
+  const mp = num(state?.me?.mp), hp = num(state?.me?.hp), dist = num(state?.threats?.[0]?.distance);
+  const out = {};
+  for (const [k, text] of Object.entries(criteria ?? {})) {
+    if (typeof text !== 'string') continue;
+    const rec = {};
+    const cost = /MP cost (\d+)\./.exec(text);
+    if (cost && mp != null && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
+    const below = /It only works below (\d+) HP\./.exec(text);
+    if (below && hp != null) rec.hp = Number(below[1]) - hp;
+    const dead = /under about (\d+) away/.exec(text);
+    if (dead && dist != null) rec.gap = dist - Number(dead[1]);
+    if (Object.keys(rec).length) out[k] = rec;
+  }
+  return out;
+}
+
+/** The student's copy of one ask: `{ state, questions }`, the teacher's as built by policies.mjs. With the teacher's
+ * state given and the calc variant, each fight question also carries `calc` (`calcFor`, from the uncut text). */
 export function studentCopy({ state, questions, arena }) {
   const qs = {};
   for (const [id, q] of Object.entries(questions ?? {})) {
     const cut = FIGHT.has(id) ? (v, k) => studentText(v, k) : stripShort;
     qs[id] = { ...q, ...(q.instructions != null && { instructions: FIGHT.has(id) ? studentText(q.instructions) : q.instructions }),
       ...(q.criteria && { criteria: Object.fromEntries(Object.entries(q.criteria).map(([k, v]) => [k, cut(v, k)])) }) };
+    if (VARIANT === 'calc' && FIGHT.has(id) && state && q.criteria) qs[id].calc = calcFor(state, q.criteria);
   }
   return { state: studentState(state, arena), questions: qs };
 }
