@@ -124,6 +124,13 @@ header comment is its documentation. Before writing a script over `runs/`, read
   getting up. Judge any dodge or guard change against star throwers by barrage cost
   (`star-episodes.mjs`) over several games.
 
+## Ledgers
+
+- `../neon-plan/clashes/open-issues.md`: every open cause behind the user's game notes, with runs, ticks, a rerunnable
+  check and fix status. Read it before analysing new notes, and update it after.
+- `../neon-plan/LEDGER.md`: settled facts about the student model, results by series label, the user's rules on the
+  ask, and where work runs. The user, 2026-11-26: no games or local GPU runs for now; heavy work goes to an instabox.
+
 ## Running games
 
 - Confirm a batch is really playing: check the game is open and the first asks are answered
