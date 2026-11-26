@@ -84,6 +84,14 @@ const REPLY_GUESS_MS = LOCAL ? 55 : 260;
  * within 8 ticks of the one before came from such ticks (2026-09-29).
  */
 const IDLE_REASK_TICKS = 4;
+// Variable ask period (the owner, 2026-11-26): an attack the model chose that the harness is still setting up (walking
+// to the line, waiting to press) is not asked about again on the timer for up to SETUP_HOLD_TICKS, until its Attack
+// is pressed. A change (CHANGE_DOINGS, a new thing flying, a fall) or a hit taken still asks at once, and an answer
+// that lands then replaces the attack only when the model clearly prefers it: the attack's own probability in that
+// answer below CLOSE_CALL of the new choice's. In the 20 r7Y games (2026-11-25T22-*) answers changed every 4 ticks
+// (median), and Deep v Henry pressed 3-5 of the 34-38 attacks it chose.
+const SETUP_HOLD_TICKS = 15;
+const CLOSE_CALL = 0.5;
 /**
  * What the nearest enemy starts doing that is asked about at once, without
  * waiting out decideEveryMs: an attack or a shot. So is a new thing flying at
@@ -375,6 +383,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const pressed = () => {
     if (attackOf && pressedOf !== attackTick) { pressedOf = attackTick; counts.attacksPressed = (counts.attacksPressed ?? 0) + 1; }
   };
+  let released = false;    // the hold let go: a hit taken since the attack was chosen
+  let lastMyHp = null;
+  // The model's attack, taken up and not yet pressed, inside its hold (`SETUP_HOLD_TICKS`).
+  const settingUp = (now) => !!attackOf && attackOf === action && source === policy.name && pressedOf !== attackTick
+    && now - attackTick < SETUP_HOLD_TICKS && !released;
   let inputProven = !verifyInput;
   let pressedTicks = 0;    // ticks with keys down before input was proven
   let latencyMs = null;    // ask to arrival, smoothed
@@ -592,6 +605,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else if (result?.action === 'roll_away' && rolling && action === 'roll_away') {
         counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
       }
+      // An attack still being set up stays when the new answer is a close call (`CLOSE_CALL`).
+      else if (result?.action && result.action !== action && settingUp(tick)
+               && (result.answers?.action?.probabilities?.[action] ?? 0)
+                 >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
+        counts.keptSetup = (counts.keptSetup ?? 0) + 1;
+        standing = { action, askedAtMs };
+      }
       // A special being keyed in or chained finishes first; see `committed`
       // in actions.mjs. The answer takes over as soon as it lets go.
       else if (result?.action && result.action !== action && source === policy.name
@@ -743,8 +763,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
+    if (lastMyHp != null && arena.me.hp < lastMyHp) released = true;
+    lastMyHp = arena.me.hp;
+    const setupHold = settingUp(tick);
     const due = inFlight.length < inFlightMax && !burst
-      && (changeNow || Date.now() - lastAsk >= gapMs);
+      && (changeNow || (!setupHold && Date.now() - lastAsk >= gapMs));
+    if (setupHold && !changeNow && inFlight.length < inFlightMax && Date.now() - lastAsk >= gapMs) {
+      counts.setupHolds = (counts.setupHolds ?? 0) + 1;
+    }
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
@@ -867,7 +893,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     } else if (!burst) {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
-        if (attackOf !== action) { attackTick = tick; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
+        if (attackOf !== action) { attackTick = tick; released = false; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
         attackOf = action;
       }
       if (plannedFor !== action) {
