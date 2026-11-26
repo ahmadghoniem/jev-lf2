@@ -32,7 +32,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | cap | plain melee, plain shots | keeps one plain move per damage and MP tier, at most 4 plain melee and 3 plain shots |
 | offScreen | shots | the foe is off the screen |
 | needs | utility specials | nothing for its effect to act on (full HP, no ally, already holding a weapon, no prior catch for Rudolf's re-transform) |
-| cannotStart | transforms, Defend combos while blocking or guard broken | physically cannot start on the current frame |
+| cannotStart | transforms, Defend combos while blocking or guard broken; plain attacks (punch, shot, run, dash and rush attack) while blocking or guard broken and the pose outlasts the answer's lead | physically cannot start on the current frame |
 | turnedInto | the copied form's D J A specials | Rudolf is playing a caught fighter, and LF2 maps D J A only to `turn_back` |
 | room | run_out, roll_away, jump_back | not enough ground behind before the stage edge |
 | cannotEvade | jump_back | physically cannot jump while reeling, blocking, guard-broken, or knocked down |
