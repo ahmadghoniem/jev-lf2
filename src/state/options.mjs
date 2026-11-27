@@ -182,7 +182,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
-                               atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null, myWaiting = 0,
+                               atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null, ballBack = null }) {
@@ -634,23 +634,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       if (!(name in options) || !/^([UDF][aj]|ja)$/.test(m.input ?? '') || takesCombo(framesFor(myId), myFrame, m.input)) continue;
       delete options[name];
       skip(name, 'cannotStart', `its ${m.input} does not start from frame ${myFrame}`);
-    }
-    // A plain attack (no Defend combo: a punch, a shot, a run, dash or rush attack) starts only standing or walking
-    // (actions.mjs `canStart`); the block pose and a broken guard take none, so one picked there waits for the pose to
-    // end, and a blocked hit (frame 111) starts the pose again. In the 36 r7Y games (2026-11-25T22-21 to 23-45) it was
-    // picked in 152 asks whose pose outlasted the answer's lead: its keys went in for 53 (35%), a median 11 ticks
-    // later, and the guard broke within 30 ticks after 73 (48%) (Firen v Dennis 2026-11-25T23-29-48, ticks 1044-1050;
-    // Firen v Freeze point blank, 23-45-45, 2386-2425; scratch/block-plain-asks.mjs). Kept when the pose ends before the
-    // answer lands, where it starts on time (33 asks: 19 pressed, a median 3 ticks later; 1 guard broken).
-    const left = ticksToEnd(framesFor(myId), myFrame, myWaiting);
-    if (left > answerTicks) {
-      const plainNames = profile.moves.filter((m) => m.kind !== 'utility' && !/^([UDF][aj]|ja)$/.test(m.input ?? ''))
-        .map((m) => (m.kind === 'ranged' ? rangedName(m) : meleeName(m)));
-      for (const name of new Set([...plainNames, 'rush_attack'])) {
-        if (!(name in options)) continue;
-        delete options[name];
-        skip(name, 'cannotStart', `a plain attack does not start ${myDoing === 'blocking' ? 'in the block pose' : 'with the guard broken'}, which lasts ${Number.isFinite(left) ? `${left} more ticks` : 'on'}`);
-      }
     }
   }
 

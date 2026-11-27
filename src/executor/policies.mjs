@@ -89,7 +89,6 @@ export function offer(arena, profile, explain = null) {
     myDoing: doing(arena.me),
     myId: arena.me.id,
     myFrame: arena.me.frame,
-    myWaiting: arena.me.waiting ?? 0,
     turnedFrom: arena.me.turnedFrom != null ? profileById(arena.me.turnedFrom) : null,
     lastForm: arena.me.lastForm != null ? profileById(arena.me.lastForm) : null,
     answerTicks: arena.answerTicks,
