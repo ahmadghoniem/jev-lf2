@@ -775,6 +775,19 @@ function openTicks(t) {
   const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
   return Number.isFinite(left) ? left : null;
 }
+/**
+ * `pose_ticks_left`, beside our own stance: the ticks until our block pose (frames 110-111) or broken guard (112) ends,
+ * from the frames left. Only a D-combo special starts from the block pose and nothing from a broken guard, so a punch,
+ * shot, run or step chosen there waits that long; a hit taken on the block starts the pose again (frame 111). Told
+ * instead of taking those moves off the menu (the user, 2026-11-27, reverting 70cbb7a).
+ */
+function poseTicksLeft(me, myDoing) {
+  if (myDoing !== 'blocking' && myDoing !== 'broken_guard') return null;
+  const frames = framesFor(me.id);
+  if (!frames?.[me.frame]) return null;
+  const left = ticksToEnd(frames, me.frame, me.waiting ?? 0);
+  return Number.isFinite(left) ? left : null;
+}
 /** `bottle`: the bottle an enemy holds, by name, for the milk and beer facts; the ask did not say which. */
 const BOTTLES = new Set(['weapon6', 'weapon8']);
 const bottleOf = (t, items = []) => {
@@ -1002,6 +1015,7 @@ export function semanticState({ arena, profile }) {
       guard_state: guardStateOf(myDoing),
       holding: held ? plainName(held.name) : 'none',
       stance: told(myDoing),
+      ...(poseTicksLeft(me, myDoing) != null && { pose_ticks_left: poseTicksLeft(me, myDoing) }),
       ...(lifted && { lifted_by: lifted }),
       ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
