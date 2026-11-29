@@ -429,18 +429,17 @@ function jumpAttackStance(keys, { reach = 0 } = {}) {
     const t = enemy(a);
     ticks++;
     if (phase === 'ready') {
-      if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
+      // An enemy in the air is the jump attack's own target (lf2-s3 N3).
+      if (!t || (unhittable(t) && t.doing !== 'in_the_air') || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
     if (phase === 'air' && ticks >= JUMP_TO_ATTACK) {
       phase = 'done';
-      // The target picked at jump start is not who is still there 220 ms
-      // later: it can be knocked down mid-air by something else, or simply
-      // walk out of reach while the timer runs. Re-read both right before the
-      // press instead of firing blind, the way the timed jump used to.
-      if (t?.infront && !unhittable(t) && t.gap <= reach + REACH_SLACK) return { hold: [], tap: [keys.attack] };
+      // Once in the air the answer is carried out: the reach, facing and hittable veto here (since 2026-09) left a
+      // shot with no reach (Henry's air arrow) never fired, and the model chose the jump (lf2-s3 N3, 2026-11-29).
+      return { hold: [], tap: [keys.attack] };
     }
     return { hold: [] };
   };

@@ -302,8 +302,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // offered at any gap again, told "closing in first" when out of reach: the
   // user wants the model to choose.
   // A jump close by reads as `targetDown` (shots arrive after the landing); a
-  // leap meets the jump in the air.
-  const down = (m) => targetDown && !(m.leaps && enemyDoing === 'in_the_air');
+  // leap meets the jump in the air, and so does our own jump attack (lf2-s3 N3, the user, 2026-11-27).
+  const meetsJump = (m) => (m.leaps || m.name === 'jump_attack') && enemyDoing === 'in_the_air';
+  const down = (m) => targetDown && !meetsJump(m);
   // Why a melee move is kept off the list, as [rule, because], or null.
   const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
@@ -314,12 +315,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // 8 never pressing Attack; the press has waited for the hit's gap since
     // 9caa33a, and dash attacks whose predicted gap was 30-90 hit 37 of 46
     // (scratch/dash-press-check.mjs).
-    // The jump attack is not offered. Its Attack is pressed 7 ticks into the
-    // jump and the hitting frames play out near the top of it: across the
-    // recorded runs 3 of 63 presses in the air landed (5%), 0 of 19 at a
-    // staggered enemy, and the fighter came down open (2026-09-28T21-03-09,
-    // ticks 837-862: hit on landing, 178 to 124).
-    && m.name !== 'jump_attack'
+    // The jump attack is offered again (the user, 2026-11-27: no move hidden for its hit rate). It was kept off
+    // from 2026-09-28: 3 of 63 presses in the air landed (5%), 0 of 19 at a staggered enemy, and the fighter came
+    // down open (2026-09-28T21-03-09, ticks 837-862: hit on landing, 178 to 124).
     && kept(meleeName(m), meleeBar(m)));
   // Specials were held back inside a plain attack's reach unless they hit as
   // soon (2026-09-30 to 2026-11-04): the user wants the model to choose.
@@ -329,14 +327,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Compared by entry frame, not by identity: the profile comes back from JSON,
   // so `basicAttack` and its twin in `moves` are separate objects.
   const plain = melee.filter((m) => m.category !== 'special');
-  const shortlist = [...dedupe(plain, MAX_MELEE),
+  const shortlist = [...dedupe(plain, basic?.entry),
     ...melee.filter((m) => m.category === 'special')];
-  const basicMove = basic ? melee.find((m) => m.entry === basic.entry) : null;
-  if (basicMove && !shortlist.some((m) => m.entry === basicMove.entry)) shortlist.push(basicMove);
-  for (const m of plain) if (!shortlist.some((s) => meleeName(s) === meleeName(m))) skip(meleeName(m), 'cap', `another move of the same damage and MP tier is listed, or more than ${MAX_MELEE} plain melee moves`);
+  for (const m of plain) if (!shortlist.includes(m)) skip(meleeName(m), 'cap', 'the same move (name and keys) is listed already');
 
   // --- what the character can throw from where it stands
-  const rangedName = (m) => (basic && m.entry === basic.entry ? 'shoot' : `special_${label(m)}`);
+  // A plain shot that is not the ordinary attack keeps its own frame name: Henry's air arrow is the game's
+  // `jump_attack` (henry-r.txt frame 80), the same name every fighter's jump attack has (lf2-s3 N3, D12).
+  const rangedName = (m) => (basic && m.entry === basic.entry ? 'shoot'
+    : m.category === 'special' ? `special_${label(m)}` : label(m));
   // Nothing is fired at an enemy off the screen: the observer saw every such
   // shot as wasted, and the log agrees (arrows fired from 700 on landed 1 in 7).
   // A short-lived shot stays on the list for as long as it still does damage
@@ -355,15 +354,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // keeps it for now, so the model cannot fire from the tip of the range all
   // game while the enemy walks in, and means to remove it later.
   // inBand removed (only saved 0.18 options/ask); only targetDown (speed) and physical/screen rules stay.
-  const rangedBar = (m) => (filterOn('targetDown') && targetDown ? ['targetDown', 'the enemy cannot be hit now']
+  const rangedBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
     : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
   // Specials are never collapsed: every one a fighter has should be on offer.
-  const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), MAX_RANGED),
+  const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), basic?.entry),
     ...ranged.filter((m) => m.category === 'special')];
-  for (const m of ranged) if (!rangedList.some((s) => rangedName(s) === rangedName(m))) skip(rangedName(m), 'cap', `another shot of the same damage and MP tier is listed, or more than ${MAX_RANGED} plain shots`);
+  for (const m of ranged) if (!rangedList.includes(m)) skip(rangedName(m), 'cap', 'the same shot (name and keys) is listed already');
   if (explain) explain.gates = { ...explain.gates, runWindow };
   const shotInTime = (move) => {
     const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
@@ -400,6 +399,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
+        : move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
         : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
         : 'The enemy is out of its reach, so this means closing in first.',
@@ -803,6 +803,8 @@ function ballClassText(move) {
  * his super arrow (50 at any distance) once they are side by side.
  */
 function reachText(move, distance) {
+  // A jump attack that fires (Henry's air arrow, `j+a`) is fired from the air, not from where you stand.
+  const from = move.input === 'j+a' ? 'Jump and fire from the air' : 'Attack from where you stand';
   const formText = FORM_TEXT[move.form]?.(move);
   if (formText) {
     const reach = move.form === 'charge' || distance === null ? ''
@@ -813,8 +815,8 @@ function reachText(move, distance) {
   // Adding "an enemy free and facing you blocks it" cut Dennis's chase ball
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
-  if (move.homes) return 'Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.';
-  if (!move.falloff) return 'Attack from where you stand. It flies until it hits and does the same damage at any distance.';
+  if (move.homes) return `${from}. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.`;
+  if (!move.falloff) return `${from}. It flies until it hits and does the same damage at any distance.`;
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
@@ -822,7 +824,7 @@ function reachText(move, distance) {
   const most = Math.max(...move.falloff.map((b) => b.injury));
   const drops = first.injury === most;
   return [
-    `Attack from where you stand. Its damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
+    `${from}. Its damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
     now === null ? ''
       : now > 0 && now !== most ? `At the enemy's distance now it hits for ${now}.`
       : now === 0 ? 'The enemy is beyond its reach now.'
@@ -1208,23 +1210,19 @@ function swing(weaponId) {
 }
 
 /**
- * Jev is documented as distracted by large irrelevant state, and most of a
- * character's move list is near-duplicates — four frames of the same ball, the
- * same punch from two stances. Options are collapsed to one per distinct
- * (damage tier, MP tier) pair, cheapest and fastest first, then capped.
+ * One option per move: a move listed twice under the same name and keys (the punch's two frames, 60 and 65) is
+ * listed once, the ordinary attack's frame first, else the cheapest and fastest. Until 2026-11-29 moves were collapsed
+ * to one per (damage tier, MP tier) and capped at 4 melee and 3 shots, which dropped different moves that shared a
+ * tier: LouisEX's dash attack in all 21 cases, Henry's air arrow under his shot (lf2-s3 D6).
  */
-const MAX_RANGED = 3;
-const MAX_MELEE = 4;
-
-function dedupe(moves, limit) {
-  const byShape = new Map();
-  for (const m of [...moves].sort((a, b) => a.mp - b.mp || a.startupTicks - b.startupTicks)) {
-    const key = `${m.damageTier}/${m.mpTier}`;
-    if (!byShape.has(key)) byShape.set(key, m);
+function dedupe(moves, basicEntry) {
+  const byMove = new Map();
+  const first = (m) => (m.entry === basicEntry ? 0 : 1);
+  for (const m of [...moves].sort((a, b) => first(a) - first(b) || a.mp - b.mp || a.startupTicks - b.startupTicks)) {
+    const key = `${m.name}/${m.input}`;
+    if (!byMove.has(key)) byMove.set(key, m);
   }
-  return [...byShape.values()]
-    .sort((a, b) => (b.damage ?? 0) - (a.damage ?? 0))
-    .slice(0, limit);
+  return [...byMove.values()].sort((a, b) => (b.damage ?? 0) - (a.damage ?? 0));
 }
 
 /** A readable option name: the frame's own name, else the input that reaches it. */
@@ -1238,7 +1236,7 @@ function describeMelee(move) {
   const reach = move.reach ? `, reaching about ${move.reach}` : '';
   if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${reach}`;
   if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${reach}`;
-  if (move.name === 'jump_attack') return `Jump and attack on the way down${reach}`;
+  if (move.name === 'jump_attack') return `Jump straight up and attack on the way down${reach}`;
   if (move.name === 'super_punch') return `Throw the heavy punch${reach}`;
   if (move.name === 'punch') return `Punch from where you stand${reach}`;
   if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${reach}`;
