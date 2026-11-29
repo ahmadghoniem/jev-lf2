@@ -268,7 +268,7 @@ const SHORT_REASON = {
   mp: (w) => `${w.because.match(/\d+/)?.[0] ?? ''} MP`, close: () => 'too close',
   offScreen: () => 'off screen',
   executor: () => 'can\'t from here', targetDown: () => 'enemy down',
-  needs: () => 'nothing to act on', cannotEvade: () => 'busy',
+  needs: () => 'nothing to act on',
 };
 /** A withheld option's reason in a few words: by its rule, else the text up to its first comma, colon or bracket. */
 const shortReason = (w) => SHORT_REASON[w.rule]?.(w) ?? w.because.split(/[,:(]/)[0].trim();

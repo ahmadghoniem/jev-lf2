@@ -88,8 +88,6 @@ const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack
  * not projectiles by jumping backwards" (2026-10-01T23-39-33, tick 1).
  */
 
-/** Our own states in which no evasion can start. */
-const CANNOT_EVADE = new Set([...REELING, 'blocking', 'broken_guard', 'knocked_down']);
 /**
  * What the enemy is doing when a run in at it cannot be answered: reeling
  * from a hit or locked (arena.mjs HELPLESS) apart from a weapon throw. It
@@ -440,9 +438,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     if ((move.effect === 'lift' || move.effect === 'grab') && filterOn('targetDown') && targetDown) {
       skip(name, 'targetDown', 'the enemy cannot be hit now'); continue;
     }
-    if (move.effect === 'transform' && myFrame != null && !takesCombo(framesFor(myId), myFrame, move.input)) {
-      skip(name, 'cannotStart', `its ${move.input} does not start from frame ${myFrame}`); continue;
-    }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
@@ -486,7 +481,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // (2026-10-30T22-20-00, tick 599).
   const header = headerFor(profile.name);
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
-  const downJump = hasTarget && enemyDoing === 'knocked_down' && !CANNOT_EVADE.has(myDoing)
+  // Offered while we are reeling, blocking, guard-broken or down too (cannotEvade removed, the user, 2026-11-28):
+  // the ask is timed so its answer arrives as we can move, and the executor presses on a frame that takes the jump.
+  const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
   if (hasTarget && roomBehind >= RUN_OUT_ROOM) {
     options.run_out = 'Run away from the enemy — double-tap away from it. It breaks off quickly to reset the distance, where walking away is slow.';
@@ -595,8 +592,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'Unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (hasTarget && !(targetDown && filterOn('targetDown'))
-      && !CANNOT_EVADE.has(myDoing) && roomBehind >= carry) {
+  } else if (hasTarget && !(targetDown && filterOn('targetDown')) && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
@@ -605,7 +601,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.jump_back = jumpBackFacts();
   } else if (hasTarget) {
     skip('jump_back', ...(targetDown && filterOn('targetDown') ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
-      : CANNOT_EVADE.has(myDoing) ? ['cannotEvade', `we are ${myDoing}`]
       : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
   }
   options.wait = 'Hold position and do nothing this instant.';
@@ -622,20 +617,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.close_distance = text;
   }
 
-  // A Defend combo is offered while blocking or with the guard broken only
-  // when this frame, or the one it plays into, takes it (as the transform
-  // above): Woody's teleport was picked while he blocked (frame 110) and with
-  // his guard broken (112-114), where it cannot start, and sat unplayed until
-  // the next answer (2026-11-07T12-41-42, ticks 1889 and 1906). Standing or
-  // walking, the executor lets go and presses on a frame that takes it.
-  if (myFrame != null && (myDoing === 'blocking' || myDoing === 'broken_guard')) {
-    for (const m of profile.moves) {
-      const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
-      if (!(name in options) || !/^([UDF][aj]|ja)$/.test(m.input ?? '') || takesCombo(framesFor(myId), myFrame, m.input)) continue;
-      delete options[name];
-      skip(name, 'cannotStart', `its ${m.input} does not start from frame ${myFrame}`);
-    }
-  }
+  // Every Defend combo stays on the menu while blocking or with the guard broken, and so does a transform on any
+  // frame (cannotStart removed, the user, 2026-11-28/29): the model is told how long its pose lasts
+  // (`pose_ticks_left`), and the executor presses on a frame that takes the combo (actions.mjs `comboReady`). The
+  // broken-guard case hid 1,033 options in 82 games, none of which could start before the stagger ended (lf2-s3 D4).
 
   const done = new Set();
   for (const m of profile.moves) {

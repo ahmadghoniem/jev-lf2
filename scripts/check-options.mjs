@@ -115,8 +115,8 @@ for (const x of [60, 250]) {
   assert.strictEqual(act, x === 60 ? 'grab' : '-');
 }
 
-// Louis's transform is offered only on a frame its combo (ja) starts from,
-// and below 150 HP; the jump back only with the jump's carry behind.
+// Louis's transform is offered on every frame (cannotStart removed 2026-11-29: the executor presses it on a frame
+// that takes it); the jump back only with the jump's carry behind.
 {
   const louis = profileFor('louis');
   const t = (frame) => 'special_transform' in buildOptions({ profile: louis, nearest: 200, mp: 300, hp: 100, hpMax: 500,
@@ -126,7 +126,7 @@ for (const x of [60, 250]) {
   const tRes = [0, 6, 60, 220, 215].map(t);
   const jbRes = [jb(101), jb(250)];
   console.log(`transform at standing 0, walking 6, punch 60, injured 220, crouch 215: ${tRes.join(' ')}; jump_back: ${jbRes.join(' ')}`);
-  assert.deepStrictEqual(tRes, [true, true, false, false, false]);
+  assert.deepStrictEqual(tRes, [true, true, true, true, true]);
   assert.deepStrictEqual(jbRes, [false, true]);
 }
 
