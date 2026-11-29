@@ -482,6 +482,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     noEnemyStreak = arena.threats.length ? 0 : noEnemyStreak + 1;
     for (const name of new Set(arena.threats.map((t) => t.name))) counts.foes[name] = (counts.foes[name] ?? 0) + 1;
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
+    // Every enemy at 0 HP (`foesDown`, arena.mjs): no keys, no reflex, no queued move or hold, until the game ends.
+    if (arena.foesDown) {
+      await kb.releaseAll();
+      counts.foesDownTicks = (counts.foesDownTicks ?? 0) + 1;
+      run?.tick({ tick, foesDown: true, ...observed(arena), action: 'none', source: 'foes_down', keys: [] });
+      if (!sync) await pace(t0, period);
+      continue;
+    }
 
     // --- the layer that cannot wait for a network call
     const airTicks = jumpClock(arena, tick);

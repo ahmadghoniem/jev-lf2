@@ -458,8 +458,17 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
     .sort((a, b) => a.range - b.range);
 
+  // Every enemy fighter is at 0 HP: the fight is over, so nothing should be pressed (the user, 2026-11-29: "i don't
+  // think we should be punching if the enemy is already dead ... make it global"). Read from HP, not from `threats`,
+  // which also leaves out a fighter that reads unchanged for a second. Rudolf's copies are fighters on his team
+  // with 10 HP each, so they keep this false while any stands: in 3 of 28 games with copies they outlived him by
+  // 77-380 ticks, and the game does not end until they are down. In the 82 games of 11-22 to 11-26, 15 pressed keys
+  // after the kill, 110 ticks: 58 punching or throwing a dead enemy still held, 33 the model's moves, 19 a block or
+  // step against a ball still in flight.
+  const foes = fighters.filter((f) => f !== me && f.team !== me.team);
+  const foesDown = !threats.length && foes.some((f) => !f.alive);
   return { me, threats, allies, held, items: ground, energy, ownEnergy, walls, flying, stageWidth, stageDepth,
-           nearest: threats[0]?.gap ?? Infinity };
+           nearest: threats[0]?.gap ?? Infinity, foesDown };
 }
 
 /**
