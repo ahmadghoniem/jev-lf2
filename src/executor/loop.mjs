@@ -934,7 +934,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (step.tap?.includes(attackCode) || step.hold?.includes(attackCode)) pressed();
         if (empty && source === policy.name && action !== 'wait' && !plan.busy?.()
             && !DOWN.has(myDoing) && !OWN_MOVE.has(myDoing)) {
-          if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; }
+          // It releases the setup hold too, which otherwise kept this re-ask out for its full 15 ticks (8 idle
+          // stretches of 5+ ticks in 14 runs, up to 18; lf2-s3 D8).
+          if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; released = true; }
         } else idleTicks = 0;
       } else {
         await kb.hold([]);

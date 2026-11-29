@@ -180,7 +180,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                roomBehind = Infinity, allies = 0, pain = null,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
-                               atCloseStop = false, plainReach = null, reachStop = null, xGap = null, myId = null, myFrame = null,
+                               atCloseStop = false, plainReach = null, reachStop = null, closeStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
                                sameFacing = null, ballBack = null }) {
@@ -510,19 +510,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // stopped outside the enemy's reach; Firen picked it in 30 of 59 asks
   // against John and never punched (run5, 2026-10-04T20-2x).
   const closeIdle = hasTarget && targetOnScreen && atCloseStop;
+  // Where the walk stops, as the executor stops it (`closeStopAt`: our stand-off for the MP we have, or past the
+  // enemy's reach unless it cannot act): the fixed stand-off said "about 150/270" on 467 asks where it walked to 20
+  // (lf2-s3 D8).
+  const stopAt = Math.round(closeStop ?? standoff);
+  const stopping = stopAt > BOT.X_DEADZONE ? `, stopping about ${stopAt} away` : ', up to it';
   options.close_distance = hasTarget && !targetOnScreen
     ? 'Walk toward the enemy until it is back on screen.'
     : closeIdle
     ? (behind
       ? 'Turn to face the enemy. Already at its stop distance.'
       : 'Already at its stop distance; does not walk closer.')
-    : behind
-    ? (standoff
-      ? `Turn around and walk toward the enemy, stopping about ${standoff} away.`
-      : 'Turn around and walk toward the enemy.')
-    : (standoff
-      ? `Walk toward the enemy, stopping about ${standoff} away.`
-      : 'Walk toward the enemy.');
+    : `${behind ? 'Turn around and walk' : 'Walk'} toward the enemy${stopping}.`;
   // Run F's two walks (v7; the user, 2026-11-07: "exactly i want this detailed as much as possible"; 2026-11-08:
   // "agreed"). Where the walk would stop by itself just outside the enemy's reach (no MP for a shot, the enemy free),
   // the menu has two, each saying where it ends: there, or in to your own punch's reach. Walks to that stop lost 22.3
