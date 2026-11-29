@@ -103,7 +103,9 @@ const CLOSE_CALL = 0.5;
  * volleys, and the answers that were used came up to 22 ticks (about 0.7 s)
  * apart at the 90th percentile, against 11-14 (about 0.4 s) without.
  */
-const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting']);
+// The enemy turning dizzy asks too (lf2-s3 N5/Q4, 2026-11-29): its 25-30 ticks are the time to choose a finisher or
+// the grab, and the local model answers in 2-3.
+const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
 
 // A single frame can read hp as 0/undefined while the entity is mid-transition
 // (spawn, certain hit states), which used to log a false death at t≈0. A fighter
@@ -491,7 +493,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // 1.8-2 s and a throw keys only on the frame between punches, so a throw
     // answered late or missing that frame once is tried again at the next.
     const holding = doing(arena.me) === 'holding_enemy';
-    if (holding && !wasHolding) { gripSince = Date.now(); holdPunches = 0; }
+    // A new hold asks at once (`changeNow`): without it the model took over 30 of 32 holds a median 9 ticks late
+    // (lf2-s3 D2, both seats).
+    const holdStarted = holding && !wasHolding;
+    if (holdStarted) { gripSince = Date.now(); holdPunches = 0; }
     wasHolding = holding;
     if (arena.me.frame === HOLD_PUNCH_FRAME && holdFrame !== HOLD_PUNCH_FRAME) holdPunches++;
     holdFrame = arena.me.frame;
@@ -746,7 +751,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const changeNow = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
       || [...flyingNow].some((s) => !lastFlying.has(s))
-      || (falling && !wasFalling);
+      || (falling && !wasFalling)
+      || holdStarted;
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;

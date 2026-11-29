@@ -447,6 +447,19 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       cost(move),
     ].filter(Boolean).join(' ');
   }
+  // The plain grab (lf2-s3 D8, the user 2026-11-28/29): only a dizzy enemy (state 16) can be caught, by walking into
+  // it, with the catch box every fighter's walking frame carries (frame 5, itr kind 1). Until now only the grab_dizzy
+  // reflex did it. The hold's moves (`gripOptions`) come after the catch.
+  const hold = holdHits(framesFor(myId));
+  if (hasTarget && enemyDoing === 'dizzy' && hold && framesFor(myId)?.[5]?.itr?.some((i) => i.kind === 1)) {
+    if (canDo('grab')) {
+      options.grab = [
+        `Walk into the dizzy enemy and grab it by the neck${Number.isFinite(windowLeft) ? `; it stays dizzy about ${windowLeft} more ticks` : ''}.`,
+        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about 11 ticks apart) or throw it (${hold.thrown} on landing): four punches and then a throw deal ${4 * hold.punch + hold.thrown} in all.` : '',
+        'Costs no MP.',
+      ].filter(Boolean).join(' ');
+    } else skip('grab', 'executor', 'no way to carry it out from here');
+  }
   // px.js turns a transformed Rudolf back on D J A, on the ground with HP
   // left (frame 245, `Mu` back to -1), at no MP.
   if (turnedFrom) {
@@ -1311,10 +1324,11 @@ const HOLD_LAST_PUNCH = 5;
  * threw in 0 and this one, with the punches so far in the state, in 13: all 12
  * asks at 4 punches and 1 of 12 at 3.
  */
-export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0 } = {}) {
+/** A hold's catch cpoint and its punch and throw damage, from the catcher's frames; null for a fighter with no hold. */
+function holdHits(frames) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
-  if (!grip) return {};
+  if (!grip) return null;
   // The first value of `key` on a held cpoint along the move a cpoint action starts.
   const along = (from, key) => {
     for (let n = Math.abs(from), hop = 0; frames[n] && hop < 6; n = frames[n].next, hop++) {
@@ -1323,6 +1337,14 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     }
     return null;
   };
+  return { grip, punch: grip.aaction ? along(grip.aaction, 'injury') : null,
+           thrown: grip.taction ? along(grip.taction, 'throwinjury') : null };
+}
+
+export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0 } = {}) {
+  const hits = holdHits(frames);
+  if (!hits) return {};
+  const { grip } = hits;
   const lands = (from) => {
     for (let n = Math.abs(from), hop = 0; frames[n] && hop < 6; n = frames[n].next, hop++) {
       const f = frames[n];
@@ -1336,13 +1358,13 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     return null;
   };
   const options = {};
-  const punch = grip.aaction ? along(grip.aaction, 'injury') : null;
+  const { punch } = hits;
   if (grip.aaction) {
     options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about 11 ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
   }
   const ending = punches >= HOLD_LAST_PUNCH;
   if (grip.taction && !ending) {
-    const thrown = along(grip.taction, 'throwinjury');
+    const { thrown } = hits;
     const far = lands(grip.taction);
     const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
       : far ? `It lands about ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
