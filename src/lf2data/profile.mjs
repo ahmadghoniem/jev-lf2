@@ -492,7 +492,10 @@ export function buildProfile(name, frames, objects, id = null) {
         mp: m.mp,
         hpCost: m.hpCost,
         mpTier: tierMp(m.mp),
-        allowedWhenShort: m.allowedWhenShort,
+        // A basic move is entered by px.js itself, not through the combo check that refuses a short special: Louis's
+        // run and dash attacks (frames 85 and 90, 50 and 75 MP) take what MP there is, stop at 0 and play (px.js
+        // ~868963, ~874639; lf2-s3 Q3, all three seats).
+        allowedWhenShort: m.allowedWhenShort || category !== 'special',
         startupTicks: m.startupTicks,
         hitTicks: m.hitTicks,
         // A special's reach counts the ground it covers while hitting (see
