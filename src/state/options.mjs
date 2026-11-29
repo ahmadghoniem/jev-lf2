@@ -585,8 +585,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       + `You leave the ground ${takeoff} ticks after your keys, which go in ${keysWait} from now; a punch or kick that starts after that misses${swingNote}.`
     : `Jump back: you land about ${carry} further away, facing it. The enemy is ${away} away, `
       + `${enemyReach != null ? `outside its punch reach (${enemyReach})` : 'already past punching range'}.`);
-  if (hasTarget && roomBehind >= ROLL_ROOM
-      && !(filterOn('targetDown') && targetDown && !threatened && !weaponInbound)) {
+  // Offered with the enemy down or in the air too: hiding it there was tactical, not for speed (lf2-s3 D5, the user
+  // 2026-11-28: "yes those i'd like removing them").
+  if (hasTarget && roomBehind >= ROLL_ROOM) {
     // ROLL_START_TICKS (9) in actions.mjs, which imports this file.
     options.roll_away = [
       'Roll away from the enemy: a run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
@@ -594,8 +595,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       'You cannot attack or block until it finishes.',
     ].join(' ');
   } else if (hasTarget) {
-    skip('roll_away', ...(roomBehind < ROLL_ROOM ? ['room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`]
-      : ['targetDown', 'the enemy is down or in the air with nothing coming: a window to hit it']));
+    skip('roll_away', 'room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`);
   }
   // A jump back against a swing up close. It is offered off the enemy's line and with a weapon in the air too, for the
   // model to judge; a regression in games would bring those limits back (the user, 2026-11-08).
@@ -604,7 +604,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'Unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (hasTarget && !(targetDown && filterOn('targetDown')) && roomBehind >= carry) {
+  } else if (hasTarget && roomBehind >= carry) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
@@ -612,8 +612,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // Past JUMP_BACK_X too, saying the enemy is already out of punching range.
     options.jump_back = jumpBackFacts();
   } else if (hasTarget) {
-    skip('jump_back', ...(targetDown && filterOn('targetDown') ? ['targetDown', 'the enemy cannot be hit now and is not knocked down close by']
-      : ['room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`]));
+    skip('jump_back', 'room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`);
   }
   options.wait = 'Hold position and do nothing this instant.';
 
