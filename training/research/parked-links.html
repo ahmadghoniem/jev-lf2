@@ -1,106 +1,79 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Parked key links (lf2-s7)</title>
+<html lang="en"><head><meta charset="utf-8"><title>Parked key links</title>
 <style>
-  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --link:#e8590c; --link-bg:#fff1e6; --plain:#f4f4f6; --paid:#1971c2; }
-  body { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 980px; margin: 32px auto; padding: 0 20px; }
-  h1 { font-size: 24px; margin-bottom: 4px; }
-  h2 { font-size: 19px; margin-top: 40px; border-top: 1px solid var(--line); padding-top: 24px; }
-  .sub { color: var(--muted); margin-top: 0; }
-  .strip { display: flex; gap: 3px; margin: 14px 0 6px; align-items: stretch; flex-wrap: wrap; }
-  .f { background: var(--plain); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; min-width: 54px; }
-  .f b { display: block; font-size: 13px; }
-  .f.link { background: var(--link-bg); border-color: var(--link); }
-  .f .k { color: var(--link); font-weight: 600; }
-  .f .mp { color: var(--paid); font-weight: 600; }
-  .arrow { align-self: center; color: var(--muted); font-size: 18px; }
-  .legend span { display: inline-block; margin-right: 16px; font-size: 13px; color: var(--muted); }
-  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
-  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14px; }
-  td, th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
-  th { font-weight: 600; color: var(--muted); font-size: 13px; }
-  .q { background: #f7f9ff; border-left: 3px solid var(--paid); padding: 10px 14px; border-radius: 4px; margin: 14px 0; }
-  code { background: var(--plain); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-</style>
-</head>
-<body>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --link:#e8590c; --press:#c92a2a; --mp:#1971c2; --bg:#fafafa; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 1100px; margin: 28px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 4px; }
+  .blurb { color: var(--muted); margin: 0 0 12px; max-width: 760px; }
+  .row { display: grid; grid-template-columns: 170px 1fr; gap: 16px; align-items: center; margin: 10px 0 18px; }
+  .stage { width: 170px; height: 170px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); position: relative; overflow: hidden; }
+  .stage .spr { position: absolute; inset: 0; background-repeat: no-repeat; }
+  .stage .cap { position: absolute; left: 8px; bottom: 6px; font-size: 12px; color: var(--muted); }
+  .stage .key { position: absolute; right: 8px; top: 6px; font-weight: 700; color: var(--press); font-size: 14px; }
+  .label { font-weight: 600; margin-bottom: 6px; }
+  .strip { display: flex; gap: 4px; flex-wrap: wrap; }
+  .t { width: 66px; border-radius: 8px; border: 1px solid var(--line); background: #fff; padding: 3px; font-size: 11px; text-align: center; cursor: pointer; }
+  .t .spr { width: 60px; height: 60px; background-repeat: no-repeat; margin: 0 auto; }
+  .t.on { outline: 2px solid var(--ink); }
+  .t.link { border-color: var(--link); background: #fff4eb; }
+  .t .press { color: var(--press); font-weight: 700; } .t .mp { color: var(--mp); font-weight: 600; }
+  .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 3px; }
+  .legend { font-size: 13px; color: var(--muted); margin: 6px 0 0; } .legend b { font-weight: 600; }
+</style></head><body>
 <h1>The three parked key links</h1>
-<p class="sub">Found by the follow-up rule's frame lookup in council lf2-s7 and set aside. All numbers come from the
-game's frame data (<code>jev-harness/build/*.json</code>). A frame lasts its wait plus 1 tick, and the game runs 30
-ticks a second.</p>
-<p class="legend"><span><i class="sw" style="background:var(--link-bg);border:1px solid var(--link)"></i>frame with a key link</span>
-<span><i class="sw" style="background:var(--plain);border:1px solid var(--line)"></i>plain frame</span>
-<span><b style="color:var(--paid)">MP</b> paid on that frame</span></p>
-
-<h2>1. Rudolf's jump sword from the middle of a flip</h2>
-<p>When you're knocked into the air and flip upright, the fighter "rows" through the air for a few frames before landing.
-Every fighter rows on frames 100–101 or 108–109. For Rudolf alone, frames 108 and 109 carry a link:
-<b>Defend, forward, Jump</b> starts his jump sword (frame 274) <b>while he is still in the air</b>. Frames 100–101,
-used by the other flip, carry nothing.</p>
-<div class="strip">
-  <div class="f"><b>180–182</b>falling<br>flip pressed</div><div class="arrow">→</div>
-  <div class="f link"><b>108</b>rowing, 4 ticks<br><span class="k">D → J ⇒ 274</span></div><div class="arrow">→</div>
-  <div class="f link"><b>109</b>rowing, 7 ticks<br><span class="k">D → J ⇒ 274</span></div><div class="arrow">→</div>
-  <div class="f"><b>215</b>landing crouch<br>3 ticks</div>
-</div>
-<div class="strip">
-  <div class="f link"><b>108 / 109</b><span class="k">D → J</span></div><div class="arrow">⇒</div>
-  <div class="f"><b>274</b>jump sword<br>2 ticks</div><div class="arrow">→</div>
-  <div class="f"><b>275</b>3 ticks</div><div class="arrow">→</div>
-  <div class="f"><b>276</b>2 ticks</div><div class="arrow">→ …</div>
-</div>
-<div class="q"><b>Why it's parked:</b> the follow-up rule leaves out the rowing state, because the same state is also
-the ground roll (item 2). It only matters for Rudolf, and it's the one case where something <i>does</i> fire mid-flip.
-Including it would add "jump sword from the flip" to his mid-air menu.</div>
-
-<h2>2. Specials out of a roll ("roll cancels")</h2>
-<p>The roll along the ground (frames 102–107, the same "rowing" state as the flip) carries links on some fighters. Pressing
-the special's keys during the roll turns it straight into that special, without finishing the roll.</p>
-<div class="strip">
-  <div class="f link"><b>102</b>2 ticks</div><div class="f link"><b>103</b>2 ticks</div><div class="f link"><b>104</b>2 ticks</div>
-  <div class="f link"><b>105</b>2 ticks</div><div class="f link"><b>106</b>2 ticks</div><div class="f link"><b>107</b>2 ticks</div>
-  <div class="arrow">→</div><div class="f"><b>219</b>crouch</div>
-</div>
-<table>
-  <tr><th>Fighter</th><th>Frames</th><th>Keys</th><th>Goes into</th><th>MP</th></tr>
-  <tr><td>Davis</td><td>102–107</td><td>D ↑ A</td><td>singlong (300)</td><td>225</td></tr>
-  <tr><td>Davis</td><td>102–107</td><td>D ↑ J</td><td>jump hit (290)</td><td>25</td></tr>
-  <tr><td>Woody</td><td>102–107</td><td>D ↓ A</td><td>cleg (260)</td><td>50</td></tr>
-  <tr><td>Deep</td><td>102–107</td><td>D ↑ J</td><td>jump sword (266)</td><td>75</td></tr>
-  <tr><td>Deep</td><td>102–105</td><td>D → J</td><td>dash sword (290)</td><td>150</td></tr>
-  <tr><td>Rudolf</td><td>102–109</td><td>D → J</td><td>jump sword (274)</td><td>0</td></tr>
-</table>
-<div class="q"><b>Why it's parked:</b> the roll is already its own option (and the crouch roll after a flip), and these would
-add a follow-up window inside it. Nothing can hit you during most of the roll, so a special out of it is a strong move.
-It needs a decision on whether a roll's answer should ask again mid-roll.</div>
-
-<h2>3. Dennis's free ball round (262 → 235)</h2>
-<p>Dennis's energy ball chains through three rounds by Attack: ball1, ball2, then "ball34". The last round's frame 262
-doesn't end the move: its <code>next</code> goes back to <b>frame 235, the first round's start</b>.</p>
-<div class="strip">
-  <div class="f"><b>235</b>ball1<br><span class="mp">MP 40</span></div><div class="arrow">→ …</div>
-  <div class="f link"><b>241</b>3 ticks<br><span class="k">A ⇒ 242</span></div><div class="arrow">⇒</div>
-  <div class="f"><b>242</b>ball2<br><span class="mp">MP 40</span></div><div class="arrow">→ …</div>
-  <div class="f link"><b>246</b>2 ticks<br><span class="k">A ⇒ 251</span></div><div class="arrow">⇒</div>
-  <div class="f"><b>251</b>ball34<br><span class="mp">MP 70</span></div><div class="arrow">→ …</div>
-  <div class="f link"><b>261</b>3 ticks<br><span class="k">A ⇒ 262</span></div><div class="arrow">⇒</div>
-  <div class="f"><b>262</b>2 ticks<br>next = 235</div><div class="arrow">↺ 235</div>
-</div>
-<p>The game charges a frame's positive MP when a key takes you there. When you arrive by plain <code>next</code>, it charges
-only negative MP (px.js around byte 859354). So arriving at 235 from 262 looks like it <b>skips ball1's 40 MP</b>: a
-free extra round. This is read from px.js, not yet seen in a game.</p>
-<div class="q"><b>Why it's parked:</b> it changes what the menu should say a further round costs. Today's volley cost
-count (<code>volleyOf</code> in profile.mjs) charges 40 there. Settling it needs one forced Dennis game, or a closer
-read of px.js.</div>
-
-<h2>What each would take</h2>
-<table>
-  <tr><th>Item</th><th>Change</th><th>Check</th></tr>
-  <tr><td>1. Rudolf mid-flip</td><td>Let the follow-up rule read the flip's rowing frames (100, 101, 108, 109)</td><td>Offline: Rudolf's mid-air menu shows it, the others' don't</td></tr>
-  <tr><td>2. Roll cancels</td><td>Let it read the roll's frames too, and ask during a roll</td><td>Offline: Davis, Woody, Deep and Rudolf get their links mid-roll</td></tr>
-  <tr><td>3. Dennis's loop</td><td>Fix the cost count if the game confirms the free round</td><td>One forced Dennis game watching MP across the loop</td></tr>
-</table>
-</body>
-</html>
+<p class="legend">The game's own sprites and frame timings, played at a third of game speed. <b style="color:var(--link)">Orange</b> frames take a key;
+<b style="color:var(--press)">red</b> is the key pressed; <b style="color:var(--mp)">blue</b> is MP paid. Click a frame to stop on it.</p>
+<div id="app"></div>
+<script>
+const DATA = [{"title":"Davis: a special out of the roll","blurb":"The ground roll (frames 102–107) takes D ↑ A on every frame. Pressed during the roll, Davis goes straight into his singlong instead of finishing it. Most of the roll can't be hit.","rows":[{"label":"The roll on its own","frames":[{"id":102,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2160,"y":1350,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":null,"note":null},{"id":103,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2430,"y":1350,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":null,"note":null},{"id":104,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2430,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":null,"note":null},{"id":105,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2160,"y":1350,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":null,"note":null},{"id":219,"name":"crouch2","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":[],"press":null,"note":null}]},{"label":"D ↑ A during the roll","frames":[{"id":102,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2160,"y":1350,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":null,"note":null},{"id":103,"name":"rowing","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":2430,"y":1350,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Ua→300","Uj→290"],"press":"D ↑ A","note":null},{"id":300,"name":"singlong","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":0,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":225,"links":[],"press":null,"note":null},{"id":301,"name":"singlong","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":270,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":302,"name":"singlong","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":540,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":303,"name":"singlong","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":810,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":304,"name":"singlong","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":1080,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":305,"name":"singlong","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":1350,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":306,"name":"singlong","ticks":4,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":1620,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null},{"id":307,"name":"singlong","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_2.png","x":1890,"y":810,"w":269,"h":269,"sw":2700,"sh":1080},"mp":0,"links":[],"press":null,"note":null}]}]},{"title":"Rudolf: the jump sword from the middle of a flip","blurb":"Every fighter rows through the air after a flip. Only Rudolf's flip frames 108–109 take a key: D → J starts his jump sword in the air, before he lands.","rows":[{"label":"Flip and land","frames":[{"id":108,"name":"rowing","ticks":4,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_1.png","x":1890,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Fj→274"],"press":null,"note":null},{"id":109,"name":"rowing","ticks":7,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_1.png","x":2160,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Fj→274"],"press":null,"note":null},{"id":215,"name":"crouch","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":[],"press":null,"note":null}]},{"label":"D → J mid-flip","frames":[{"id":108,"name":"rowing","ticks":4,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_1.png","x":1890,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890},"mp":0,"links":["Fj→274"],"press":"D → J","note":null},{"id":274,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":0,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":275,"name":"jump_sword","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":0,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":276,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":318,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":277,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":636,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":278,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":954,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":279,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":1272,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":280,"name":"jump_sword","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":1590,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null},{"id":281,"name":"jump_sword","ticks":8,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":0,"y":0,"w":317,"h":218,"sw":1908,"sh":219},"mp":0,"links":[],"press":null,"note":null}]}]},{"title":"Dennis: the ball chain that loops back","blurb":"Attack in each window fires the next round. The last round's frame 262 goes on to 235, the first round's start. The game charges a frame's MP when a key brings you there, not when its \"next\" does, so the loop looks like a free round (px.js reading, not yet seen in a game).","rows":[{"label":"Three rounds, then the loop","frames":[{"id":235,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":40,"links":[],"press":null,"note":"pays 40"},{"id":236,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":270,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":237,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":540,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":238,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":810,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":239,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1080,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":240,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1350,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":241,"name":"ball1","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1350,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":["a→242"],"press":"A","note":null},{"id":242,"name":"ball2","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1620,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":40,"links":[],"press":null,"note":"pays 40"},{"id":243,"name":"ball2","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1890,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":244,"name":"ball2","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":2160,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":245,"name":"ball2","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":2430,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":246,"name":"ball2","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":0,"y":270,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":["a→251"],"press":"A","note":null},{"id":251,"name":"ball34","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":270,"y":270,"w":269,"h":269,"sw":2700,"sh":1350},"mp":70,"links":[],"press":null,"note":"pays 70"},{"id":254,"name":"ball34","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1080,"y":270,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":257,"name":"ball34","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":1890,"y":270,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":261,"name":"ball34","ticks":3,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":270,"y":540,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":["a→262"],"press":"A","note":null},{"id":262,"name":"ball34","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":270,"y":540,"w":269,"h":269,"sw":2700,"sh":1350},"mp":0,"links":[],"press":null,"note":null},{"id":235,"name":"ball1","ticks":2,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_2.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1350},"mp":40,"links":[],"press":null,"note":"free?"}]}]}];
+const SCALE = { big: 160, small: 60 };
+function spr(el, s, size) {
+  if (!s) return;
+  const k = size / Math.max(s.w, s.h);
+  el.style.backgroundImage = 'url("' + s.url + '")';
+  el.style.backgroundSize = (s.sw * k) + 'px ' + (s.sh * k) + 'px';
+  el.style.backgroundPosition = (-s.x * k + (size - s.w * k) / 2) + 'px ' + (-s.y * k + (size - s.h * k) / 2) + 'px';
+}
+const app = document.getElementById('app');
+for (const sec of DATA) {
+  const h = document.createElement('h2'); h.textContent = sec.title; app.appendChild(h);
+  const p = document.createElement('p'); p.className = 'blurb'; p.textContent = sec.blurb; app.appendChild(p);
+  for (const r of sec.rows) {
+    const row = document.createElement('div'); row.className = 'row';
+    const stage = document.createElement('div'); stage.className = 'stage';
+    stage.innerHTML = '<div class="spr"></div><div class="cap"></div><div class="key"></div>';
+    const right = document.createElement('div');
+    right.innerHTML = '<div class="label"></div><div class="strip"></div>';
+    right.querySelector('.label').textContent = r.label;
+    const strip = right.querySelector('.strip');
+    const cells = r.frames.map((f, i) => {
+      const c = document.createElement('div');
+      c.className = 't' + (f.links.length ? ' link' : '');
+      c.innerHTML = '<div class="spr"></div><div>' + f.id + ' · ' + f.ticks + 't</div>'
+        + (f.press ? '<div class="press">' + f.press + '</div>' : '')
+        + (f.mp > 0 ? '<div class="mp">MP ' + (f.mp % 1000) + '</div>' : f.mp < 0 ? '<div class="mp">MP ' + (-f.mp % 1000) + ' as it plays</div>' : '')
+        + (f.note ? '<div class="mp">' + f.note + '</div>' : '')
+        + '<div class="bar" style="width:' + Math.min(100, f.ticks * 12) + '%"></div>';
+      spr(c.querySelector('.spr'), f.sprite, SCALE.small);
+      c.onclick = () => { paused = !paused || at !== i; at = i; show(); };
+      strip.appendChild(c);
+      return c;
+    });
+    row.appendChild(stage); row.appendChild(right); app.appendChild(row);
+    let at = 0, left = r.frames[0].ticks, paused = false;
+    const show = () => {
+      const f = r.frames[at];
+      spr(stage.querySelector('.spr'), f.sprite, SCALE.big);
+      stage.querySelector('.cap').textContent = f.name + ' · frame ' + f.id;
+      stage.querySelector('.key').textContent = f.press ?? '';
+      cells.forEach((c, j) => c.classList.toggle('on', j === at));
+    };
+    show();
+    setInterval(() => {
+      if (paused) return;
+      if (--left > 0) return;
+      at = (at + 1) % r.frames.length; left = r.frames[at].ticks + (at === 0 ? 6 : 0); show();
+    }, 100);
+  }
+}
+</script></body></html>
