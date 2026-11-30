@@ -514,8 +514,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Where the walk stops, as the executor stops it (`closeStopAt`: our stand-off for the MP we have, or past the
   // enemy's reach unless it cannot act): the fixed stand-off said "about 150/270" on 467 asks where it walked to 20
   // (lf2-s3 D8).
-  const stopAt = Math.round(closeStop ?? standoff);
-  const stopping = stopAt > BOT.X_DEADZONE ? `, stopping about ${stopAt} away` : ', up to it';
+  // Never nearer than a body apart: the executor steps back to BODY_HALF (`keepApart`), so a zero stop said "up to it"
+  // while the plan pressed away (lf2-s4 bug 7).
+  const stopAt = Math.max(Math.round(closeStop ?? standoff), BODY_HALF);
+  const stopping = `, stopping about ${stopAt} away`;
   options.close_distance = hasTarget && !targetOnScreen
     ? 'Walk toward the enemy until it is back on screen.'
     : closeIdle
