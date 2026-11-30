@@ -1020,7 +1020,10 @@ function volleyOf(frames, entry, spawnInfo, isProjectile, maxFrames = 80) {
   const seen = new Set();
   for (let n = 0; n < maxFrames && frames.has(id); n++) {
     const f = frames.get(id);
+    // px.js takes a frame's MP on the key that enters it (the entry, a link), and a negative MP on any frame reached
+    // by `next` too: Rudolf's star frame 61 takes 15, so the volley costs 15/30/45, not 0/15/30 (lf2-s5/s6).
     if (typeof f.mp === 'number' && (id === entry || linkAt.has(id))) mp += Math.abs(f.mp) % 1000;
+    else if (typeof f.mp === 'number' && f.mp < 0) mp += -f.mp % 1000;
     for (const o of f.opoint ?? []) {
       const s = spawnInfo({ oid: o.oid, action: o.action, count: o.facing >= 10 ? Math.floor(o.facing / 10) : 1 });
       if (!isProjectile(s)) continue;

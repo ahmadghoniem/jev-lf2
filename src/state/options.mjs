@@ -1036,7 +1036,10 @@ function peakAt(move) {
 
 function volleyText(move) {
   const v = move.volley;
-  if (!v) return '';
+  // Only for a special, which the executor repeats (`repeats` in actions.mjs). A plain attack's chain (Rudolf's 2nd
+  // and 3rd stars) is never pressed: its text promised 3 stars that never came (lf2-s5). The model's own choice of
+  // how many waits for the repeat design (lf2-s6 D1/D5).
+  if (!v || move.category !== 'special') return '';
   const hits = [...new Set(v.shots.map((s) => s.damage))].sort((a, b) => a - b);
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
   // Davis's and Dennis's later shots drift off the line, one up and one down (frames 50 and 60 of their balls); told
