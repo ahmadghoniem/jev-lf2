@@ -695,10 +695,9 @@ function spawnDeadzone(move, myId) {
 }
 
 /**
- * What a move is, the same sentences wherever it is offered: the main menu and
- * the strike from the block (`if_blocked` in policies.mjs) both read its reach
- * and damage by distance, what a hit does and what sets it apart from here;
- * the block question had its own one-liners (the user, 2026-10-17). `peers`
+ * What a move is, the same sentences wherever it is offered: its reach and
+ * damage by distance, what a hit does and what sets it apart from here (the
+ * block question, removed 2026-11-30, had its own one-liners before 2026-10-17). `peers`
  * are the moves offered beside it: what a blocked one does to the guard is
  * told only when it differs between them. The cost is the caller's, which
  * the main menu says before the situation.

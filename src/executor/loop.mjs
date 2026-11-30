@@ -17,8 +17,8 @@ import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { P4_KEYS } from './keyboard.mjs';
-import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
-import { createReflex, laneDanger, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
+import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
+import { createReflex, laneDanger } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
@@ -106,6 +106,8 @@ const CLOSE_CALL = 0.5;
 // The enemy turning dizzy asks too (lf2-s3 N5/Q4, 2026-11-29): its 25-30 ticks are the time to choose a finisher or
 // the grab, and the local model answers in 2-3.
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
+/** The landing's moves (`landingOptions`), the menu while a flip rows. */
+const LANDINGS = new Set(['roll', 'dash_away', 'dash_toward', 'stand']);
 /** The reflexes left once every enemy is down: they answer what is still in the air or on fire. */
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 /** An enemy's swing, from its wind-up: what block_swing answers. */
@@ -321,7 +323,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let wasFalling = false;  // whether the flip could still be pressed the tick before (`fallOptions`)
   let fallSince = 0;       // when the fall in which the flip could be pressed began
   let flipped = false;     // flipped upright and not yet past the landing crouch
-  let landing = null;      // the latest landing answer (`landingOptions`)
+  let landing = null;      // the latest landing answer (`landingOptions`, the menu while the flip rows)
+  let wasFlipped = false;  // flipped the tick before, for the ask as the flip starts
+  let lastGuard = 0;       // our guard meter the tick before: it rises when the block takes a hit
   let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
   let fatal = null;                      // an error that ends the game: no credit, a bad key or request
@@ -379,9 +383,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let answered = null;     // Jev's latest answer, kept even once applied
   let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
   let holdPunches = 0, holdFrame = null;   // punches started in that hold, for the state
-  let ifBlocked = null;    // the latest block answer (which special to strike back with), until stale
-  let blockHit = false;    // whether the block under way has taken a hit
-  let strikeLeft = 0;      // ticks a strike from the block keeps the reflex off
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
   let pressedOf = -1;      // the attackTick of the last attack counted as pressed
@@ -518,8 +519,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // (lf2-s4 bug 6).
       idleTicks = 0;
     }
-    if (newest?.result?.answers?.if_blocked?.choice) ifBlocked = { choice: newest.result.answers.if_blocked.choice, askedAtMs: newest.askedAtMs };
-    if (newest?.result?.answers?.on_landing?.choice) landing = { choice: newest.result.answers.on_landing.choice, askedAtMs: newest.askedAtMs };
+    if (LANDINGS.has(newest?.result?.action)) landing = { choice: newest.result.action, askedAtMs: newest.askedAtMs };
 
     // --- the layer that cannot wait for a network call
     const nowMs = Date.now();
@@ -589,8 +589,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (flipping(myFrames, arena.me)) flipped = true;
     else if (arena.me.frame !== FLIP_LANDING) flipped = false;
     if (flipped) reflex = null;
-    // A strike from the block is keyed and started before the block may come back.
-    if (strikeLeft > 0) { strikeLeft--; reflex = null; }
+    const flipStarted = flipped && !wasFlipped;
+    wasFlipped = flipped;
+    // The block took a hit: the guard meter rises while blocking (or the blocked-hit frame shows). The strike from the
+    // block is asked now, in the 13-18 ticks the guard frame stays open with the specials on it (lf2-s6).
+    const blockTook = doing(arena.me) === 'blocking' && (arena.me.guard ?? 0) > lastGuard;
+    lastGuard = arena.me.guard ?? 0;
     // The one rule for the blocks (lf2-s5, lf2-s6; the user 2026-11-29/30): a block keeps the keys only until the
     // model has answered an ask that already showed the danger; from then on that answer stands, whatever it is, worn
     // guard or not. It replaces the special cases where an answer beat the block: a ball-stopping special
@@ -709,23 +713,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       idleWhy = 'the hold ended';
     }
 
-    // --- the strike from the block the model chose ahead, keyed the tick it is due.
-    const f = arena.me.frame;
-    if (f < 110 || f > 114) blockHit = false;
-    else if (f === 111) blockHit = true;
-    const ifBlockedNow = ifBlocked && Date.now() - ifBlocked.askedAtMs <= staleMs ? ifBlocked.choice : null;
-    let strike = null;
-    if (ifBlockedNow && strikeLeft === 0) {
-      const move = findSpecial(profile, `special_${ifBlockedNow}`);
-      strike = blockStrike(arena, move, { hit: blockHit });
-      const plan = strike && planBlockStrike(strike.action, { profile, keys });
-      if (plan) {
-        action = strike.action; source = policy.name; stance = null;
-        planned = plan; plannedFor = action;
-        deferred = null;
-        strikeLeft = BLOCK_FREEZE_TICKS + PRESS_EVERY * (1 + (move.followUp?.length ?? 0)) + move.startupTicks + 2;
-        counts.blockStrikes = (counts.blockStrikes ?? 0) + 1;
-      } else strike = null;
+    // A landing answer is for the landing only: once the flip is over, it ends and the next answer is asked at once.
+    if (!flipped && LANDINGS.has(action) && source === policy.name) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'landed'; lastAsk = 0;
     }
 
     // --- once the reflex lets go, Jev's latest answer takes the keys back.
@@ -785,7 +775,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
       || (falling && !wasFalling)
-      || holdStarted;
+      || holdStarted || flipStarted || blockTook;
     // A change is kept until an ask goes out: with every seat taken by another change ask, the edge was lost and the
     // dizzy or new-hold ask never went (26 of 108 dizzy starts within 3 ticks of an earlier change, lf2-s4 bug 3).
     const changeNow = changeSeen || changePending;
@@ -863,13 +853,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // press, so the special was tapped into nothing and the fighter stood
     // there. The stance still re-reads the arena every tick; only its
     // construction is cached.
-    // While a strike from the block is chosen and not yet due, and a hit is
-    // on its way to the block (`blockAwaits`), the fighter presses nothing:
-    // the block itself stays up, the press that started it
-    // stays the Defend of the special's input, and only the direction and
-    // Attack remain. A held Defend would have to be let go first, and an
-    // answer that walked during the blocked-hit pause put another move's input
-    // ahead and fired it instead (2026-10-17T16-43-27 tick 154).
     // Up or Down held while our shot leaves steers it in depth: the model's
     // walk toward the enemy sent Henry's arrow 45 off the enemy's line
     // (2026-10-17T17-20-23, ticks 101-123). Only the key toward an enemy off
@@ -881,8 +864,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
     };
-    const blockWait = !!ifBlockedNow && !strike && strikeLeft === 0 && BLOCK_STRIKE_FRAMES.has(arena.me.frame)
-      && blockAwaits(arena, findSpecial(profile, `special_${ifBlockedNow}`));
     // The move on landing from a flip, answered during this fall; with no
     // answer, nothing is pressed (`landingOptions`).
     // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
@@ -929,9 +910,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // No key goes in during a teleport: its last frames accept an Attack or a Jump, and the super punch came straight
       // out of them 120 from the enemy. The answer that lands as it ends picks from the real position (the user, 2026-11-08).
       counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
-      await kb.hold([]);
-    } else if (blockWait) {
-      counts.blockWaits = (counts.blockWaits ?? 0) + 1;
       await kb.hold([]);
     } else if (!burst) {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
@@ -1004,9 +982,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(deferred && { deferred: deferred.action }),
       ...(source === 'reflex' && standing && { waiting: standing.action }),
       ...(logged === 'idle' && { idle: idleWhy, asksOut: inFlight.length }),
-      ...(ifBlockedNow && { ifBlocked: ifBlockedNow }),
-      ...(strike && { blockStrike: strike.reason }),
-      ...(blockWait && { blockWait: true }),
       ...(landingNow && { landing: landingNow }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),

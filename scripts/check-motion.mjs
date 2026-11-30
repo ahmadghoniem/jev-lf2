@@ -291,8 +291,8 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   };
   const opts = (a) => { const o = offer(a, woody); return o?.options ?? o ?? {}; };
   const names = (frame) => Object.keys(opts(at(frame))).join(' ') || '-';
-  const seat = drexPolicy({ model: 'test', readyInMs: () => 0 }, woody);
-  const landingQ = (a) => seat.questions(opts(a), a).on_landing;
+  // The landing's moves are the menu while the flip rows (frame 100), asked as it starts (no on_landing ahead).
+  const landingQ = (a) => ({ criteria: opts({ ...a, me: { ...a.me, frame: 100 } }) });
   const asked = (a) => Object.keys(landingQ(a)?.criteria ?? {}).join(' ') || '-';
   const punch = (dx) => ({ id: 11, name: 'Davis', frame: 60, waiting: 0, facing: dx > 0 ? 'left' : 'right', doing: 'winding_up_attack' });
   const plan = planAction('flip_up', { arena: at(180), profile: woody, keys });
@@ -306,9 +306,9 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`13) options at 181: ${names(181)}; at 186: ${names(186)}; at 183 first: ${names(183).split(' ')[0]}; flip_up taps at 180, 182, 188, 183, 100: ${taps.join(' ')};`
     + ` planned after the window: ${late !== null}, with no HP: ${dead !== null};`
     + ` landing question with nothing: ${asked(at(181))}, star: ${asked(at(181, 300, 80, {}, [star]))}, star off our line: ${asked(at(181, 300, 80, {}, [{ ...star, aligned: false }]))},`
-    + ` punch at 40: ${asked(at(181, 300, 40, punch(40)))}, at 100: ${asked(at(181, 300, 100, punch(100)))}, vulnerable: ${asked(at(181, 300, 80, { vulnerable: true }))}, at 183: ${!!landingQ(at(183, 300, 80, {}, [star]))};`
+    + ` punch at 40: ${asked(at(181, 300, 40, punch(40)))}, at 100: ${asked(at(181, 300, 100, punch(100)))}, vulnerable: ${asked(at(181, 300, 80, { vulnerable: true }))};`
     + ` landing keys roll, dash away, dash toward, stand: ${lk.join(' ')}; roll facing it / behind: ${way(80)} ${way(-80)}`
-    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; -, roll stand, -, dash_away stand, -, dash_toward stand, false;'
+    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; stand, roll stand, stand, dash_away stand, stand, dash_toward stand;'
     + ' tap Period KeyJ+tap Space KeyL+tap Space -; toward away)');
   console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}\n    ${JSON.stringify(landingQ(at(181, 300, 40, { ...punch(40), vulnerable: true }, [star]))?.criteria)}`);
 }

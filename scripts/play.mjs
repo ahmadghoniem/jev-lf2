@@ -66,7 +66,7 @@ if (kind === 'drex') {
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
   policy = drexPolicy(client, profile);
 } else {
-  policy = forcePolicy(arg('move', 'shoot'), { ifBlocked: arg('if-blocked', null) });
+  policy = forcePolicy(arg('move', 'shoot'));
 }
 
 const cdp = await connect();

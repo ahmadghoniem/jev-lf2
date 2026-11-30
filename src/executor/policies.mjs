@@ -3,11 +3,11 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, moveFacts, mpCost, mpLine, gripOptions, fallOptions, fallFacts, landingOptions, landsIn } from '../state/options.mjs';
+import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
-import { incoming, inboundWeapon, canShoot, upperHand, blockStrikeMoves, punchBack } from './reflex.mjs';
+import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
 import { studentCopy, calcFor, VARIANT } from '../state/student.mjs';
 import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
@@ -20,14 +20,6 @@ function windowLeft(t) {
   return ticksToEnd(frames, t.frame, t.waiting ?? 0);
 }
 
-
-/**
- * The block question is asked with the enemy this near or nearer (since v6). In run D's games every
- * strike from the block at 117 to 288 away (6) landed nothing: the enemy had 6 to 14 ticks to see it coming and
- * blocked 4, jumped 2; up close the strikes landed 75 to 108 (2026-11-06).
- */
-const BLOCK_STRIKE_NEAR = 110;
-const blockNear = (arena) => (arena.threats[0]?.gap ?? Infinity) <= BLOCK_STRIKE_NEAR;
 
 
 /**
@@ -43,6 +35,11 @@ export function offer(arena, profile, explain = null) {
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
+  // Flipped upright and still rowing, the landing's moves are the only ones (`landingOptions`), asked as the flip
+  // starts: the 2-3 tick local reply fits the rowing and the landing crouch (median 7-8 ticks, a 2-tick reply fits
+  // 98.9-100% of 267 flips, lf2-s6 D4). Picked in advance with the fall, a dash_toward landed into an enemy already up
+  // 89 of 103 times, 55% of the HP lost after flips.
+  if (flipping(framesFor(arena.me.id), arena.me)) return landingOptions(framesFor(arena.me.id), arena);
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
@@ -123,17 +120,14 @@ function quickestSwing(profile) {
 }
 /**
  * A test seat: answers `move` whenever it is offered and waits otherwise, so
- * one move's keys can be watched firing in a real fight. `ifBlocked` gives
- * the same answer to the block question every time, to watch the strike
- * from the block.
+ * one move's keys can be watched firing in a real fight.
  */
-export function forcePolicy(move, { ifBlocked = null } = {}) {
+export function forcePolicy(move) {
   return {
     name: 'force',
     questions: (options) => ({ action: { type: 'choice', instructions: 'force', criteria: options } }),
     async decide({ options }) {
-      return { action: move in options ? move : 'wait',
-               ...(ifBlocked && { answers: { if_blocked: { choice: ifBlocked } } }) };
+      return { action: move in options ? move : 'wait' };
     },
   };
 }
@@ -169,7 +163,7 @@ export function drexPolicy(client, startProfile) {
       if (student && VARIANT === 'calc') {
         const teacherQs = questionSet(options, arena, profile);
         for (const [id, q] of Object.entries(questions)) {
-          if (['action', 'if_blocked', 'on_landing'].includes(id) && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
+          if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
         }
       }
       const t0 = Date.now();
@@ -177,11 +171,7 @@ export function drexPolicy(client, startProfile) {
       const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
       if (!answer) return { action: null, latencyMs, state, questions, miss };
-      // With one special to strike back with, the block question is not asked
-      // (`questionSet`), and that special is the answer.
-      const strikes = blockStrikeMoves(profile, arena.me);
-      const answers = strikes.length === 1 && !questions.if_blocked && blockNear(arena)
-        ? { ...answer.answers, if_blocked: { choice: label(strikes[0]) } } : answer.answers;
+      const answers = answer.answers;
       return {
         action: answer.answers?.action?.choice ?? null,
         answers,
@@ -264,35 +254,8 @@ function questionSet(options, arena, profile) {
   // No follow-up after a hit: an enemy in the dance of pain or a broken guard
   // is described on the action menu like any other state, and the model picks
   // from all of it (the user, 2026-11-04: "it's no longer a follow-up question").
-  // The move on landing from a flip, asked with the fall (`landingOptions`):
-  // there is no time to ask once in the air.
-  const landing = 'flip_up' in options ? landingOptions(framesFor(arena.me.id), arena) : {};
-  if (Object.keys(landing).length > 1) {
-    questions.on_landing = { type: 'choice',
-      instructions: 'If you flip upright, what do you do the moment you land?',
-      criteria: landing };
-  }
-  const near = arena.threats[0];
-  // Answered ahead: the open block frame lasts a few ticks between hits,
-  // far shorter than a reply. Whether to strike is the bot's (`blockStrike`
-  // in reflex.mjs: only when nothing lands in the move's start-up); which
-  // special is the model's. Asked with "keep blocking" as a choice, Drex
-  // took it 142 of 145 times (2026-10-17T14-48-08, 14-49-05), so the
-  // question is only which move (the user, 2026-10-17).
-  // Told with the main menu's sentences (`moveFacts` in options.mjs).
-  // With one special there is nothing to choose, so it is not asked
-  // (`drexPolicy` fills it in).
-  const strikes = blockStrikeMoves(profile, arena.me);
-  if (strikes.length > 1 && blockNear(arena)) {
-    const criteria = {};
-    for (const m of strikes) {
-      const facts = moveFacts(m, { distance: near?.gap ?? null, depth: near?.zGap ?? 0, profile, peers: strikes, mp: arena.me.mp, hp: arena.me.hp });
-      criteria[label(m)] = (m.mp || m.hpCost
-        ? [mpLine(m, arena.me.mp), ...facts] : [...facts, mpCost(m)]).join(' ');
-    }
-    questions.if_blocked = { type: 'choice',
-      instructions: 'When your block takes a hit and the next hit is still far enough off for a special to get out, the bot strikes back from the block. Which special should it use?',
-      criteria };
-  }
+  // No questions answered ahead either (the user, 2026-11-30; lf2-s6): the landing after a flip is asked as the flip
+  // starts (`offer`), and a strike from the block is asked when the block takes a hit (loop.mjs `changeNow`), with the
+  // 13-18 ticks the guard frame stays open. Asked ahead, if_blocked went out on 6,076 of 22,038 asks for 32 strikes.
   return questions;
 }

@@ -19,7 +19,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -466,10 +466,12 @@ const DIZZY_STATE = 16;
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
  */
-function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocked = null, startWhen = null, mp = 0 } = {}) {
+function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
   let primed = false;
+  // Keyed from the block only if still in it at the first press; a block that ended first keys it as from the ground.
+  let fromBlock = false;
   const prep = { stepped: false, armed: 0 };   // `comboReady`, once per answer
   // A special whose own combo presses Jump (Uj, ja) puts us in 'in_the_air'
   // too, the same doing() a hit produces. Only the hit should abort the
@@ -489,10 +491,9 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     // 319, 356, forced; an answer can also arrive after the MP went on something else). Dropped and asked again (D11).
     if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
-    // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
+    if (step === 0) fromBlock = blockAsked && BLOCK_FRAMES.has(a.me.frame);
     // `startWhen`: a combo the game reads outside the frames' transitions (Rudolf turning back).
-    if (step === 0 && (fromBlock || startWhen)
-      && !(fromBlock ? BLOCK_STRIKE_FRAMES.has(a.me.frame) : startWhen(a, mine))) return { hold: [] };
+    if (step === 0 && startWhen && !startWhen(a, mine)) return { hold: [] };
     if (step === 0 && !fromBlock && !startWhen) {
       const t = enemy(a);
       const wait = comboReady(a.me, mine, seq, keys, prep, t ? dirTo(a.me, t) : a.me.facing, down);
@@ -505,7 +506,7 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
       // From the block, the move must start before a follow-up is pressed: one
       // pressed while still blocking is out of order and clears the armed
       // input (Davis's jumphit never left the block, 2026-10-17T16-33-32 tick 1137).
-      if (fromBlock && step > 0 && BLOCK_STRIKE_FRAMES.has(a.me.frame)) return { hold: [] };
+      if (fromBlock && step > 0 && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
       // From the block, another move's reader can sit a stage ahead (a walk
       // key pressed since the block's Defend), and our Attack then fires that
       // move: Davis's singlong and many punch came out as ball1, Dennis's
@@ -632,13 +633,8 @@ function comboOf(seq) {
   return `${COMBO_LETTER[seq[1]]}${COMBO_LETTER[seq[2]]}`;
 }
 
-/** The strike from the block (`blockStrike` in reflex.mjs): the special's keys, from the block's armed input. */
-export function planBlockStrike(name, { profile, keys = P4_KEYS } = {}) {
-  const move = findSpecial(profile, name);
-  if (!move || !SPECIAL_SEQUENCE[move.input]) return null;
-  const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
-  return stance(keyedSpecial(keys, seq, SPECIAL_SEQUENCE[move.input].length, { fromBlock: true }));
-}
+/** Our open block frame and the frame a blocked hit holds us in: the open one's transitions start specials. */
+const BLOCK_FRAMES = new Set([110, 111]);
 
 export function planAction(name, ctx = {}) {
   const plan = planFor(name, ctx);
@@ -901,6 +897,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // Deep's jump into a hit).
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
+    // Chosen while our block is up (asked as the block takes a hit, loop.mjs): keyed from the block's armed input, as
+    // the strike from the block was (if_blocked, removed 2026-11-30): Defend alone first when another move's reader is
+    // a stage ahead, a held key let go first, follow-ups only once the move has left the block.
+    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fromBlock: true, mp: move.mp ?? 0 }));
     if (move.kind === 'utility') {
       // A grab and a lift walk in to their reach, like an attack; a heal,
       // teleport, clone or the like is simply keyed.

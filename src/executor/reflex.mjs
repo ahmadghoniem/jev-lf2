@@ -13,7 +13,6 @@ import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF } f
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
-import { label, LONG_LEAP_TICKS } from '../state/options.mjs';
 import { punchReturnReason } from '../state/enemykit.mjs';
 
 /**
@@ -659,105 +658,6 @@ function fireUnder(arena) {
     if (Math.abs(e.x - me.x) <= FIRE_HALF + BODY_HALF && Math.abs(e.z - me.z) <= Z_TOLERANCE) return e;
   }
   return null;
-}
-
-/** Our open block frame, the one whose transitions start specials, and the frame a blocked hit holds us in. */
-const BLOCK_OPEN = 110;
-const BLOCK_HIT = 111;
-export const BLOCK_STRIKE_FRAMES = new Set([BLOCK_OPEN, BLOCK_HIT]);
-
-/**
- * The specials this fighter can start from its open block frame with the MP
- * it has: the answers to "if your block takes a hit". In the 46 guard breaks
- * from 10-12 to 10-17, 27 had both the MP for one and an open-block spell
- * before the breaking hit long enough to key it, and none was fired
- * (scratch/guard-breaks.mjs). Plain attacks and utility moves are left out,
- * except a lift: Henry's flute lifts the enemy and the drop costs it 20 HP
- * ("it's a move and when the enemy hits the ground he is damaged", the user,
- * 2026-11-04).
- */
-export function blockStrikeMoves(profile, me) {
-  const from = new Set(Object.values(framesFor(me.id)?.[BLOCK_OPEN]?.transitions ?? {}));
-  // A long leap is left out: from the block the enemy is close, and Davis's
-  // jumphit flew over it 8 times of 8 (2026-10-17T16-38-45).
-  return (profile?.moves ?? []).filter((m) => m.category === 'special' && (m.kind !== 'utility' || m.effect === 'lift')
-    && from.has(m.entry) && (m.mp ?? 0) <= me.mp && !(m.leaps && (m.startupTicks ?? 0) >= LONG_LEAP_TICKS));
-}
-
-/**
- * Whether a strike from the block reaches the enemy, by the kind of move: a
- * chasing ball finds it anywhere on screen; a melee move needs it within its
- * reach on our lane; any other projectile flies along our lane, as far as its
- * range when it has one.
- */
-function strikeReaches(arena, move) {
-  const t = arena.threats[0];
-  if (!t) return false;
-  if (move.homes) return !!t.onScreen;
-  // A lift takes whoever is inside one of its boxes in front of us.
-  if (move.effect === 'lift') return (move.lift?.boxes ?? []).some((b) => t.gap <= b.front && t.zGap <= b.depth);
-  if (move.kind === 'melee') return t.gap <= (move.reach ?? 0) + REACH_SLACK && t.zGap <= Z_TOLERANCE;
-  return !!t.onScreen && t.zGap <= BOT.AIM_MAX_Z && (!move.range || t.gap <= move.range);
-}
-
-/** The longest a blocked hit holds us in its freeze (px.js sets s3 to -5 on a blocked hit). */
-export const BLOCK_FREEZE_TICKS = 5;
-
-/**
- * Whether a strike from the block would start and get through its start-up
- * before anything lands on us: no swing goes live and no ball or thrown
- * weapon on our lane arrives inside that window. Keyed in the blocked-hit
- * frame, the move waits out the rest of the freeze first, so the window
- * counts the whole freeze. In the first test games (2026-10-17T14-50-42 to
- * 14-54-48), 6 of 13 strikes were cut off in their start-up: twice by the
- * next ball of a 3-ball volley, the rest by a swing at gaps under 60.
- */
-function strikeClear(arena, move) {
-  // The Defend held by the block is let go for a tick before the fresh one,
-  // and the move begins the tick after the keys: 2 ticks, plus 1 to spare.
-  const window = (arena.me.frame === BLOCK_HIT ? BLOCK_FREEZE_TICKS : 0) + (move.startupTicks ?? 0) + 3;
-  if (incoming(arena, { within: window })) return false;
-  // A ball or other shot is not fired inside the enemy's punch reach: the
-  // next punch is not under way yet when we decide, and lands before the
-  // shot is out. Every ranged strike cut off by a punch in the test games
-  // was at gaps 29-57, inside Dennis's or Freeze's punch reach plus slack (84-89).
-  const t = arena.threats[0];
-  if (move.kind !== 'melee' && move.effect !== 'lift' && t && t.gap <= meleeReach(profileFor(t.name)) + REACH_SLACK) return false;
-  // A ball in the air, or one the enemy is about to fire: a Dennis ball
-  // spawned 1 tick after a strike was keyed and hit us in its start-up
-  // (2026-10-17T16-40-23 tick 1291).
-  return !laneLines(arena).some((l) => l.eta <= window);
-}
-
-/**
- * Whether the block should wait for a hit before the strike from it: a swing
- * goes live, or a ball, thrown weapon or throw on our lane arrives, inside
- * the time the strike would need (a blocked hit's freeze, the start-up and
- * the keys, as in `strikeClear`). With nothing coming, the block waited out
- * its pose with a special ordered and pressed nothing: 96 ticks (about 3.2 s)
- * in 19 stretches over five CRAZY games (2026-10-19T19-53-31 to 20-05-11).
- * The open block frame takes the specials' keys, so the order goes from it.
- */
-export function blockAwaits(arena, move) {
-  const window = BLOCK_FREEZE_TICKS + (move?.startupTicks ?? 0) + 3;
-  return !!incoming(arena, { within: window }) || laneLines(arena).some((l) => l.eta <= window);
-}
-
-/**
- * The strike from the block, with the move Drex chose ahead (`if_blocked`),
- * due now. Which special is Drex's; this only times it, after a blocked hit
- * and only when `strikeClear`. Due in the open block frame or the
- * blocked-hit frame: px.js keeps a special's input armed until another key
- * is pressed, so one completed during the blocked hit fires the first tick
- * the block reopens (13 of 13 in the test games). The block's own Defend
- * press is the input's first key (`resumeAt` in actions.mjs).
- */
-export function blockStrike(arena, move, { hit = false } = {}) {
-  if (!move || !BLOCK_STRIKE_FRAMES.has(arena.me.frame) || (move.mp ?? 0) > arena.me.mp) return null;
-  if (!(hit || arena.me.frame === BLOCK_HIT)) return null;
-  if (!strikeReaches(arena, move) || !strikeClear(arena, move)) return null;
-  return { action: `special_${label(move)}`,
-           reason: `the block took a hit and nothing lands in the start-up — ${label(move).replace(/_/g, ' ')} from the block (answered ahead)` };
 }
 
 /**

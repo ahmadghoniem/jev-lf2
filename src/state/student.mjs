@@ -59,7 +59,7 @@ const LEARNED = [
 ];
 
 /** The questions about the fight, whose texts get every cut; the rest lose only the MP-short sentence. */
-const FIGHT = new Set(['action', 'if_blocked', 'on_landing']);
+const FIGHT = new Set(['action']);
 
 /** The fighters the fact school taught (train_vela.py --taught): their move list is left out of the state. */
 export const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
