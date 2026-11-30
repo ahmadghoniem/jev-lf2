@@ -41,11 +41,12 @@ import { bucketRange } from '../lf2data/profile.mjs';
  */
 // The local student (DREX_PROVIDER=local) answers in a median 54 ms, p99 157, max 427 (run E, 5,971 answers on
 // 2026-11-07); 14 took over 250. So 250 for it, about 8 ticks, where 900 was 27 ticks of a different fight (the user:
-// "let's apply those new values"). Each value below has its local one beside it, from the student's branch.
-const LOCAL = (process.env.DREX_PROVIDER ?? 'drex') === 'local';
-export const STALE_MS = LOCAL ? 250 : 900;
+// "let's apply those new values").
+// Live play is the local student only since 2026-12-01 (council lf2-s8 D5): the values below are its own; the hosted
+// models' were in git at the tag pre-local-only.
+export const STALE_MS = 250;
 /** The longest the end of a game waits for the asks still out (`runLoop`): over the call's deadline (client.mjs). */
-const LAST_ASKS_MS = LOCAL ? 350 : 2000;
+const LAST_ASKS_MS = 350;
 /**
  * The least time between asks. Up to MAX_IN_FLIGHT asks are out at once, one
  * every max(this, reply time / MAX_IN_FLIGHT), and the newest answer to land
@@ -59,7 +60,7 @@ const LAST_ASKS_MS = LOCAL ? 350 : 2000;
  */
 // The local student: at 90 the harness sat about 40 ms idle after each answer; one tick (33) asks again as soon as
 // the answer is in, about every 55 ms.
-export const DECIDE_EVERY_MS = LOCAL ? 33 : 90;
+export const DECIDE_EVERY_MS = 33;
 /**
  * Asks out at once. At elephant-1's 257 ms replies, two out every 140 ms is
  * already at its floor (257 / 2 = 128); three lower it to 86, so 90 is kept.
@@ -68,9 +69,9 @@ export const DECIDE_EVERY_MS = LOCAL ? 33 : 90;
  */
 // The local student answers one ask at a time on the GPU: 3 at once took about 327 ms against 78 for one (run D,
 // 2026-11-04), so one.
-export const MAX_IN_FLIGHT = LOCAL ? 1 : 3;
+export const MAX_IN_FLIGHT = 1;
 /** The reply time assumed before the first is timed: elephant-9b's median, 2026-10-22; run E's for the student. */
-const REPLY_GUESS_MS = LOCAL ? 55 : 260;
+const REPLY_GUESS_MS = 55;
 /**
  * How many ticks a chosen, non-reflex action is left pressing nothing before
  * it is asked about again, instead of waiting out the rest of decideEveryMs.

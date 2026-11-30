@@ -64,6 +64,8 @@ let client = null;
 if (kind === 'drex') {
   loadApiKey();
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
+  // Games are played by the local student only; a hosted model is for offline relabelling (council lf2-s8 D5).
+  if (client.audience !== 'student') throw new Error(`live play is the local student only (DREX_PROVIDER=local, the default), not ${client.provider}`);
   policy = drexPolicy(client, profile);
 } else {
   policy = forcePolicy(arg('move', 'shoot'));
@@ -164,7 +166,7 @@ if (models) {
   const names = (m) => Object.keys(m).sort().join(', ');
   console.log(`drex: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
   if (before && Object.keys(models).length && names(before) !== names(models)) {
-    console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-drex.mjs --n 200`);
+    console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-asks.mjs runs/<id> --n 200`);
   }
 }
 // Anything that could hurt, moved in play, and was never read.

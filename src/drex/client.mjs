@@ -16,12 +16,10 @@
  * Every call, live or offline and from any script, goes through one request
  * budget per provider, shared on disk; see PROVIDERS.
  *
- * `DREX_API_KEY` is required; `DREX_MODEL` (default drex-max, pinned so a new
- * `drex-latest` cannot change a batch halfway) and `DREX_BASE_URL` are optional.
- * `DREX_PROVIDER=baseten` sends the same requests to Baseten's decision models
- * instead (see PROVIDERS), with `BASETEN_API_KEY`. `DREX_PROVIDER=colab` sends
- * them to elephant-1 served on a Colab GPU (docs/colab.md), with no key.
- * `DREX_PROVIDER=fastino` sends them to Fastino's Glide, with `FASTINO_API_KEY`.
+ * Live play asks the local student only (`local`, the default). `drex` stays for offline relabelling through the same
+ * ask (`buildAsk` in policies.mjs), with `DREX_API_KEY`; `DREX_MODEL` (default drex-max) and `DREX_BASE_URL` are
+ * optional. Baseten, Fastino and the Colab-served elephant were removed on 2026-12-01 (council lf2-s8 D5; the user:
+ * "agreed"); they are in git at the tag pre-local-only.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,10 +32,7 @@ const DEFAULTS = {
 };
 
 /**
- * Where the decisions are asked. Baseten's decision models take Drex's request
- * format, `{ model, state, questions }` to `/v1/systemone`, and answer in the
- * same shape (checked 2026-10-22, mammoth-27b and elephant-9b). Each has its
- * own key and its own request budget, since the limits are per account.
+ * Where the decisions are asked, each with its own request budget.
  *
  * A budget is a bucket refilled at `perMinute` and holding at most `burst`, so
  * no 60 s holds more than perMinute + burst, while a few asks can still go
@@ -48,24 +43,10 @@ const DEFAULTS = {
  *   and refuses the rest with a 429. Games asking every 350 ms sent 120-149 a
  *   minute: 0 of 444 asks missed with 115 or fewer sent in the previous 60 s,
  *   42 of 179 above that (the 5 Drex games of 2026-10-07). 110 + 6 = 116.
- * - Baseten's decision models take 600 a minute (the account page,
- *   2026-10-28; 500 on 2026-10-22). 540 + 10 = 550.
- * - Fastino's Glide answered 186 of 186 asks sent at 600 a minute for 20 s,
- *   no 429, median 407 ms, slowest tenth 693 ms (scratch/bench/burst.mjs,
- *   2026-11-02). 590 + 10 = 600, its limit.
- * - Colab is OneJev's own `qev serve` on one GPU, reached through an SSH port
- *   forward to localhost, so it has no key and no account limit; it answers
- *   one request at a time and the rest wait in turn.
  */
 const PROVIDERS = {
   drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY',
     budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
-  baseten: { baseURL: 'https://inference.baseten.co', model: 'decision-models/baseten-elephant-9b-latest',
-    keyVar: 'BASETEN_API_KEY', budget: { perMinute: 540, burst: 10, file: 'baseten-budget.json' } },
-  fastino: { baseURL: 'https://api.fastino.ai', model: 'fastino/glide', keyVar: 'FASTINO_API_KEY',
-    budget: { perMinute: 590, burst: 10, file: 'fastino-budget.json' } },
-  colab: { baseURL: 'http://localhost:8000', model: 'elephant-1', keyVar: null,
-    budget: { perMinute: 6000, burst: 100, file: 'colab-budget.json' } },
   // The local student (../local-model-bench/scripts/vela_server.py), on this machine with no key and no account limit;
   // STUDENT_URL points elsewhere. It is asked its own copy of each ask (`audience`, studentCopy in student.mjs). Its
   // slowest of 5,971 answers took 427 ms and 9 took over 300 (run E, 2026-11-07), so its deadline is 300 against the
@@ -228,7 +209,7 @@ function createBudget({ perMinute, burst, file }, now = Date.now) {
 // ---------------------------------------------------------------- client
 
 export function createClient({
-  provider = process.env.DREX_PROVIDER ?? 'drex',
+  provider = process.env.DREX_PROVIDER ?? 'local',
   apiKey = process.env[providerOf(provider).keyVar],
   baseURL = process.env.DREX_BASE_URL ?? providerOf(provider).baseURL,
   model = process.env.DREX_MODEL ?? providerOf(provider).model,
@@ -379,15 +360,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const safeJson = (text) => { try { return JSON.parse(text); } catch { return text; } };
 
 // ------------------------------------------------------------- questions
-
-/** 0–1 probability. `criteria` describes what true and false mean. */
-export const noul = (instructions, criteria) => ({ type: 'noul', instructions, criteria });
-
-/** Named alternatives. `criteria` maps each label to what it means. */
-export const choice = (instructions, criteria) => {
-  if (Array.isArray(criteria)) throw new DrexError('choice criteria must be a map of labels to descriptions');
-  return { type: 'choice', instructions, criteria };
-};
 
 function validateQuestions(questions) {
   if (!questions || Object.keys(questions).length === 0) throw new DrexError('at least one question is required');

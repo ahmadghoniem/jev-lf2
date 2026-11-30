@@ -8,7 +8,11 @@
  * change to an option, a note or a rule, before spending games on it: a change
  * whose picks do not move here will not move them in a game either.
  *
- *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200] [--prompt v7]
+ *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200]
+ *
+ * The ask is built as a game builds it (`buildAsk` in policies.mjs, council lf2-s8 D5): the local student (the
+ * default provider) reads its own copy, with the calc numbers for the calc variant (STUDENT_VARIANT); a hosted
+ * relabeller (DREX_PROVIDER=drex) reads the full ask. Before 2026-12-01 a student was sent the uncut state and no calc.
  *
  * With the code unchanged, the rebuilt state and options are the logged ones;
  * the first line says how many differ. Baseten asked twice about the same
@@ -20,15 +24,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
 import { createClient } from '../src/drex/client.mjs';
-import { offer, drexPolicy } from '../src/executor/policies.mjs';
-import { semanticState } from '../src/state/arena.mjs';
+import { offer, buildAsk } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
-import { setPromptVersion } from '../src/state/prompt.mjs';
 
 loadApiKey();
 const N = Number(arg('n', 200));
-setPromptVersion(arg('prompt', 'v7'));
-const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n', '--prompt'].includes(all[i - 1]));
+const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n'].includes(all[i - 1]));
 
 const rows = [];
 for (const dir of dirs) {
@@ -51,13 +52,12 @@ await Promise.all(sample.map(async ({ j, character }) => {
   const arena = { ...j.arena, nearest: j.arena.threats[0]?.gap ?? Infinity };
   const profile = profileFor(character);
   const options = offer(arena, profile);
-  const state = semanticState({ arena, profile });
+  const { state, questions } = buildAsk({ arena, options, profile, audience: client.audience === 'student' ? 'student' : 'teacher' });
   if (JSON.stringify(state) !== JSON.stringify(j.state)) stateDiffers++;
   const was = Object.keys(j.criteria?.action ?? {}), now = Object.keys(options);
   if (was.join() !== now.join()) optionsDiffer++;
   for (const k of now) if (!was.includes(k)) count(came, k);
   for (const k of was) if (!now.includes(k)) count(went, k);
-  const questions = drexPolicy(client, profile).questions(options, arena);
   try {
     const a = await client.replay({ state, questions });
     const pick = a.answers?.action?.choice ?? null;

@@ -155,30 +155,44 @@ export function forcePolicy(move) {
 // is asked about with the new form's moves; `profile` is the one it started as.
 // The local student is asked its own copy of each ask (`studentCopy`, student.mjs): the same ask with the cuts its
 // training copy had, so one harness serves it and the hosted models (client.mjs `audience`).
+/**
+ * The ask a model reads, built one way for every caller (council lf2-s8 D5): live play, `replay-asks.mjs`, the data
+ * builders through `drexPolicy().questions`, and a relabeller. `audience` 'student' is the student's copy (studentCopy:
+ * the cuts its training had) with, for the calc variant, each fight option's exact differences (`calcFor`) from the
+ * teacher's uncut text and state, as training did; anything else is the full (teacher's) ask.
+ */
+export function buildAsk({ arena, options, profile, audience = 'student', questions = null, questionsOnly = false }) {
+  const student = audience === 'student';
+  const qs = questions ?? (student ? studentCopy({ state: null, questions: questionSet(options, arena, profile), arena }).questions
+    : questionSet(options, arena, profile));
+  // The questions alone (the policy's `questions`, which the loop asks ahead): the state and the calc numbers are
+  // added when the ask goes out (`decide`).
+  if (questionsOnly) return { questions: qs };
+  if (!student) return { state: semanticState({ arena, profile }), questions: qs };
+  const teacherState = semanticState({ arena, profile });
+  const state = studentCopy({ state: teacherState, questions: {}, arena }).state;
+  if (VARIANT === 'calc') {
+    const teacherQs = questionSet(options, arena, profile);
+    for (const [id, q] of Object.entries(qs)) {
+      if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
+    }
+  }
+  return { state, questions: qs };
+}
+
 export function drexPolicy(client, startProfile) {
   const now = (arena) => profileFor(arena?.me?.name) ?? startProfile;
-  const student = client.audience === 'student';
-  const asked = (options, arena) => {
-    const q = questionSet(options, arena, now(arena));
-    return student ? studentCopy({ state: null, questions: q, arena }).questions : q;
-  };
+  const audience = client.audience === 'student' ? 'student' : 'teacher';
+  const asked = (options, arena) => buildAsk({ arena, options, profile: now(arena), audience, questionsOnly: true }).questions;
   return {
     name: 'drex',
     model: client.model,
     readyInMs: () => client.readyInMs?.() ?? 0,
     questions: asked,
-    async decide({ arena, options, questions = asked(options, arena) }) {
-      const profile = now(arena);
-      const teacherState = semanticState({ arena, profile });
-      const state = student ? studentCopy({ state: teacherState, questions: {}, arena }).state : teacherState;
-      // The calc student reads each fight option's exact differences (student.mjs calcFor), from the teacher's uncut
-      // text and state, as training did (export-r4.mjs, the flip builders: studentCopy with the teacher's state).
-      if (student && VARIANT === 'calc') {
-        const teacherQs = questionSet(options, arena, profile);
-        for (const [id, q] of Object.entries(questions)) {
-          if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
-        }
-      }
+    async decide({ arena, options, questions = null }) {
+      const built = buildAsk({ arena, options, profile: now(arena), audience, questions });
+      const { state } = built;
+      questions = built.questions;
       const t0 = Date.now();
       let miss = null;
       const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });

@@ -53,7 +53,7 @@ function downFact(enemyDoing, windowLeft, enemyLandTicks) {
  * and its doing is not 'falling'. Juggles follow from it: Firen's three balls, Woody's balls, Deep's dash sword
  * (council lf2-s8 B). Said as a fact on every attack while the enemy falls, instead of hiding them.
  */
-export function fallingFact(fall, enemyDoing, enemyLandTicks) {
+function fallingFact(fall, enemyDoing, enemyLandTicks) {
   if (enemyDoing !== 'falling' || fall == null) return '';
   const lands = enemyLandTicks != null ? `, until it lands in ${enemyLandTicks} ticks` : '';
   return fall > 40 ? `The enemy is falling, and this hit is strong enough to touch a falling body (fall ${fall}, over 40)${lands}.`
