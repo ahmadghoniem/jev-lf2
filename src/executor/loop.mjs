@@ -106,6 +106,8 @@ const CLOSE_CALL = 0.5;
 // The enemy turning dizzy asks too (lf2-s3 N5/Q4, 2026-11-29): its 25-30 ticks are the time to choose a finisher or
 // the grab, and the local model answers in 2-3.
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
+/** The reflexes left once every enemy is down: they answer what is still in the air or on fire. */
+const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 /** An enemy's swing, from its wind-up: what block_swing answers. */
 const SWINGS = new Set(['winding_up_attack', 'attacking']);
 
@@ -488,14 +490,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     noEnemyStreak = arena.threats.length ? 0 : noEnemyStreak + 1;
     for (const name of new Set(arena.threats.map((t) => t.name))) counts.foes[name] = (counts.foes[name] ?? 0) + 1;
     if (noEnemyStreak >= DECIDED_TICKS) { counts.outcome = 'won'; break; }
-    // Every enemy at 0 HP (`foesDown`, arena.mjs): no keys, no reflex, no queued move or hold, until the game ends.
-    if (arena.foesDown) {
-      await kb.releaseAll();
-      counts.foesDownTicks = (counts.foesDownTicks ?? 0) + 1;
-      run?.tick({ tick, foesDown: true, ...observed(arena), action: 'none', source: 'foes_down', keys: [] });
-      if (!sync) await pace(t0, period);
-      continue;
-    }
+    // Every enemy at 0 HP (`foesDown`, arena.mjs): defence only until the game ends. No asks and no attack, but the
+    // last-moment block, the lane dodge and the fire step still answer anything still flying or burning: px.js names
+    // the winner 80 ticks after one team is left, by who is alive then, and a ball or a thrown bat in the air can
+    // still hit (2 of 44 killed runs; one 35 HP hit, 2026-11-25T23-42-18 t1714-1715; lf2-s6, the user 2026-11-30).
+    const over = !!arena.foesDown;
+    if (over) counts.foesDownTicks = (counts.foesDownTicks ?? 0) + 1;
 
     // --- a decision that arrived since the last tick, read before the reflex is checked: read after it, the reflex
     // kept the keys a tick past an answer that had already landed (grip kept tick 2 on a 48 ms reply,
@@ -532,6 +532,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const airTicks = jumpClock(arena, tick);
     for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
     let reflex = reflexFor(arena, { profile });
+    if (over && reflex && !DEFENCE.has(reflex.kind)) reflex = null;
     // A hold of the enemy by the neck is the model's from its start (no grip reflex since 2026-11-30, the user: the
     // hold's timer, 300 at the catch and 7 a tick on the held frame, leaves about 40 ticks before it lets go, and the
     // answer lands in 2-3). A new hold asks at once (`changeNow`) and lets go of whatever was held: the walk's arrow
@@ -598,7 +599,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // seen yet, or one thrown in the last ticks before the reply, still gets the last-moment block.
     const since = reflex?.kind === 'block_thrown' ? airSince.get(reflex.slot)
       : reflex?.kind === 'block_swing' ? swingSince.get(reflex.threat?.slot) : undefined;
-    if (since != null && answered && answered.askedAtMs >= since && Date.now() - answered.askedAtMs <= staleMs) {
+    if (!over && since != null && answered && answered.askedAtMs >= since && Date.now() - answered.askedAtMs <= staleMs) {
       counts.answerOwns = (counts.answerOwns ?? 0) + 1;
       if (source === 'reflex') standing = answered;
       reflex = null;
@@ -746,6 +747,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       plannedFor = null;
       idleWhy = standing ? 'answer too old' : 'no answer since the reflex';
     }
+    if (over && !reflex) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
+      idleWhy = 'every enemy is down';
+    }
 
     // --- ask for the next one, without waiting for it
     // Not while down or in its own move for longer than an answer takes to
@@ -802,7 +807,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (lastMyHp != null && arena.me.hp < lastMyHp) released = true;
     lastMyHp = arena.me.hp;
     const setupHold = settingUp(tick);
-    const due = inFlight.length < inFlightMax && !burst
+    const due = inFlight.length < inFlightMax && !burst && !over
       && (changeNow || (!setupHold && Date.now() - lastAsk >= gapMs));
     if (setupHold && !changeNow && inFlight.length < inFlightMax && Date.now() - lastAsk >= gapMs) {
       counts.setupHolds = (counts.setupHolds ?? 0) + 1;
