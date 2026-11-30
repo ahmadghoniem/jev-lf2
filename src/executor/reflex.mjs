@@ -418,17 +418,6 @@ function guardHolds(me, weapon) {
   return Math.max(0, (me.guard ?? 0) - eta) + bdefendOf(weapon?.id, weapon?.frame) <= GUARD_BREAK;
 }
 
-/**
- * Whether blocking this lane danger (`laneDanger`: a star, a ball, or a throw about to leave the enemy's hands) breaks
- * the guard, as `block_thrown` marks a worn block. Waiting it out in the block then gains nothing: the guard breaks,
- * the specials can no longer start, and the next one lands. Deep chose his blast 6 times against Henry's arrows with
- * 98-122 MP, waited out each arrow in the block (no key pressed, MP never spent), the guard broke at tick 715 and he
- * lost (2026-11-25T22-34-42, ticks 681-724; the owner's note at 838).
- */
-export function blockWorn(arena, danger) {
-  return !!danger && !guardHolds(arena.me, { eta: danger.eta, id: danger.id, frame: danger.frame });
-}
-
 /** Where Defend starts a block, and where it starts a roll, which nothing hits. */
 const BLOCKS_FROM = new Set(['neutral', 'walking', 'blocking']);
 const ROLLS_FROM = new Set(['running', 'landing']);
@@ -636,10 +625,10 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       // A block the meter cannot take still stops this star, but the guard
       // breaks and the next one lands: in the 2026-09-23 runs Rudolf threw
       // steadily from 150-220 and this block-break-stagger cycle cost most of
-      // the HP. So a worn block is marked, and an attack or roll Jev chose
-      // takes the keys instead.
+      // the HP. A worn block is marked in the log; whatever the guard, an answer
+      // that saw the throw takes the keys (the one rule, loop.mjs).
       const worn = !guardHolds(arena.me, thrown);
-      return { action: 'defend', thrown: true, worn, threat: null, eta: thrown.eta, kind: 'block_thrown',
+      return { action: 'defend', thrown: true, worn, threat: null, slot: thrown.slot, eta: thrown.eta, kind: 'block_thrown',
                reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it${worn ? ' (guard worn)' : ''}` };
     }
 

@@ -18,7 +18,7 @@ import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd } from '../lf2data/frames.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, planBlockStrike, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
-import { createReflex, laneDanger, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES, inboundWeapon, stopsBall, punchBack } from './reflex.mjs';
+import { createReflex, laneDanger, blockStrike, blockAwaits, BLOCK_FREEZE_TICKS, BLOCK_STRIKE_FRAMES } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
@@ -106,6 +106,8 @@ const CLOSE_CALL = 0.5;
 // The enemy turning dizzy asks too (lf2-s3 N5/Q4, 2026-11-29): its 25-30 ticks are the time to choose a finisher or
 // the grab, and the local model answers in 2-3.
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
+/** An enemy's swing, from its wind-up: what block_swing answers. */
+const SWINGS = new Set(['winding_up_attack', 'attacking']);
 
 // A single frame can read hp as 0/undefined while the entity is mid-transition
 // (spawn, certain hit states), which used to log a false death at t≈0. A fighter
@@ -395,7 +397,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let pressedTicks = 0;    // ticks with keys down before input was proven
   let latencyMs = null;    // ask to arrival, smoothed
   const attackCode = (keys ?? P4_KEYS).attack;
-  const HOLDS = new Set(['defend', 'wait']);
+  // Since when each danger has been in view (ms): a weapon or ball in the air by its slot, an enemy's attack by the
+  // enemy's slot from its wind-up. The one rule below hands a block to an answer asked after that.
+  const airSince = new Map();
+  const swingSince = new Map();
   const PUNISHES = new Set(['grab']);
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
@@ -517,6 +522,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (newest?.result?.answers?.on_landing?.choice) landing = { choice: newest.result.answers.on_landing.choice, askedAtMs: newest.askedAtMs };
 
     // --- the layer that cannot wait for a network call
+    const nowMs = Date.now();
+    const inAir = new Set([...(arena.items ?? []).filter((i) => i.inFlight), ...(arena.energy ?? [])].map((i) => i.slot));
+    for (const s of inAir) if (!airSince.has(s)) airSince.set(s, nowMs);
+    for (const s of airSince.keys()) if (!inAir.has(s)) airSince.delete(s);
+    const swinging = new Set(arena.threats.filter((t) => SWINGS.has(doing(t))).map((t) => t.slot));
+    for (const s of swinging) if (!swingSince.has(s)) swingSince.set(s, nowMs);
+    for (const s of swingSince.keys()) if (!swinging.has(s)) swingSince.delete(s);
     const airTicks = jumpClock(arena, tick);
     for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
     let reflex = reflexFor(arena, { profile });
@@ -579,26 +591,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (flipped) reflex = null;
     // A strike from the block is keyed and started before the block may come back.
     if (strikeLeft > 0) { strikeLeft--; reflex = null; }
-    // A block the guard meter cannot take only delays the hit by one star, so
-    // an attack or roll Jev chose goes ahead of it.
-    // A special that stops the ball coming (`stopsBall`) goes ahead of the block, as a roll with time to start does.
-    // (`dodgesBall`, the teleport-only case, was removed on 2026-11-29: 0 uses in 82 games, lf2-s3 N2.) A plain punch does too, only in the
-    // case `punchBack` names: a normal ball it can send back, on our line, arriving after the punch's hit and
-    // while that box is still up, when blocking would break the guard, the guard is broken, or no ball-stopping
-    // special can be paid for. The answer is already in, so the wait is the punch's own hit.
-    const ballNow = inboundWeapon(arena);
-    const stopsNow = (action) => stopsBall(findSpecial(profile, action), ballNow, arena.me.mp);
-    const punchTakes = (action) => punchBack(arena, profile, { action, delay: 0 }).yield;
-    if (reflex?.thrown && answered && Date.now() - answered.askedAtMs <= staleMs
-        && (stopsNow(answered.action) || punchTakes(answered.action))) {
-      const which = stopsNow(answered.action) ? 'stopYields' : 'punchYields';
-      counts[which] = (counts[which] ?? 0) + 1;
-      if (source === 'reflex') standing = answered;
-      reflex = null;
-    }
-    if (reflex?.worn && answered && !HOLDS.has(answered.action)
-        && Date.now() - answered.askedAtMs <= staleMs) {
-      counts.wornYields = (counts.wornYields ?? 0) + 1;
+    // The one rule for the blocks (lf2-s5, lf2-s6; the user 2026-11-29/30): a block keeps the keys only until the
+    // model has answered an ask that already showed the danger; from then on that answer stands, whatever it is, worn
+    // guard or not. It replaces the special cases where an answer beat the block: a ball-stopping special
+    // (`stopsBall`), a punch that sends the ball back (`punchBack`), the worn block, and before them `dodgesBall`.
+    // The model chooses Defend itself against a ball it is shown (119 of 169 replies, lf2-s5). A danger no answer has
+    // seen yet, or one thrown in the last ticks before the reply, still gets the last-moment block.
+    const since = reflex?.kind === 'block_thrown' ? airSince.get(reflex.slot)
+      : reflex?.kind === 'block_swing' ? swingSince.get(reflex.threat?.slot) : undefined;
+    if (since != null && answered && answered.askedAtMs >= since && Date.now() - answered.askedAtMs <= staleMs) {
+      counts.answerOwns = (counts.answerOwns ?? 0) + 1;
       if (source === 'reflex') standing = answered;
       reflex = null;
     }
@@ -648,10 +650,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // Without this, a roll chosen against Rudolf's stars — most of the times
       // it is offered — was always overruled by the block.
       else if (result?.action && (!(reflex?.thrown || reflex?.owns)
-               || (reflex.worn && !HOLDS.has(result.action))
-               || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS)
-               || (reflex.thrown && stopsNow(result.action))
-               || (reflex.thrown && punchTakes(result.action)))) {
+               || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))) {
         // Each answer owns one execution, except that the same answer arriving
         // while a special is half played lets it finish. A special takes 15
         // ticks, about one decision interval, so restarting it on every repeat
