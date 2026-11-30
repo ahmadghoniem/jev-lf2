@@ -51,7 +51,9 @@ const LEARNED = [
   [/ ?Its hits stagger a fresh enemy but do not add up to knock it down\./g, ''],
   [/ ?Only staggers a fresh enemy; it goes down after a second quick hit\./g, ''],
   [/, reaching about \d+/g, ''],
-  [/^((?:MP cost \d+\. (?:MP you have \d+\. )?)?(?:HP cost [^.]*\. )?)[^.]+\. (?=It hits \d+ ticks after the keys)/g, '$1'],
+  // What a melee move does, before "It hits N ticks": past Louis's "It still works when MP runs out." too, which it
+  // missed, and never the jump attack's, which no student was trained on (lf2-s4 bug 8; train_vela.py the same).
+  [/^((?:MP cost \d+\. (?:MP you have \d+\. )?)?(?:It still works when MP runs out\. )?(?:HP cost [^.]*\. )?)(?!Jump straight up)[^.]+\. (?=It hits \d+ ticks after the keys)/g, '$1'],
   [/, about 11 ticks each\. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later\./g, '.'],
   [/ Four punches and then a throw deal \d+ in all; five punches deal \d+\./g, ''],
 ];
