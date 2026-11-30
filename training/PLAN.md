@@ -147,6 +147,13 @@ Decision rule: pick the strongest native decision model that stays comfortably u
   couldn't be paid for, before anything goes to Colab. Same chapter: one epoch on the better teacher's data beat three
   on the worse (45.0 against 33.6), and a falling validation loss went with a flat score, so the effort goes into row
   quality, calc and plain Vela train on identical data and step counts, and checkpoints are picked by score.
+- **Damage and MP: learned against shown (the user, 2026-11-30: "it's better however ... testing both theories").**
+  Two variants on identical rows and steps, judged on the same matched games:
+  - *Learned:* the MP cost leaves the fight questions as damage already has (run F took it out of half; r4-r7 kept it
+    in all 9,266 rows that offered a paid move), and both are taught only by Fact School (198 damage, 252 MP-cost and
+    160 price rows in r6/r7).
+  - *Shown:* each option's damage and MP cost stay in the question (or in the state), as numbers the model reads
+    rather than recalls.
 - **No live checks or games until the part 2 students are trained (the user, 2026-11-30):** every student, with its
   add-ons and variants (`research/vela-addons.md`), then the games judge them and the part 1 harness changes together.
 - **Checks before any checkpoint replaces the live bot:**
