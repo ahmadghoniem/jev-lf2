@@ -532,22 +532,21 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const airTicks = jumpClock(arena, tick);
     for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
     let reflex = reflexFor(arena, { profile });
-    // A hold is the model's once it has answered with one of the hold's moves
-    // (`gripOptions` in options.mjs); the reflex punches until then. The answer
-    // stays in force for the whole hold, not for staleMs: a hold lasts about
-    // 1.8-2 s and a throw keys only on the frame between punches, so a throw
-    // answered late or missing that frame once is tried again at the next.
+    // A hold of the enemy by the neck is the model's from its start (no grip reflex since 2026-11-30, the user: the
+    // hold's timer, 300 at the catch and 7 a tick on the held frame, leaves about 40 ticks before it lets go, and the
+    // answer lands in 2-3). A new hold asks at once (`changeNow`) and lets go of whatever was held: the walk's arrow
+    // key with the coming Attack would throw instead of punching. Until the answer, nothing is pressed.
     const holding = doing(arena.me) === 'holding_enemy';
-    // A new hold asks at once (`changeNow`): without it the model took over 30 of 32 holds a median 9 ticks late
-    // (lf2-s3 D2, both seats).
     const holdStarted = holding && !wasHolding;
     if (holdStarted) { gripSince = Date.now(); holdPunches = 0; }
     wasHolding = holding;
     if (arena.me.frame === HOLD_PUNCH_FRAME && holdFrame !== HOLD_PUNCH_FRAME) holdPunches++;
     holdFrame = arena.me.frame;
     if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
-    const gripAnswer = (a) => holding && GRIP_ACTIONS.has(a?.action) && a.askedAtMs >= gripSince;
-    if (reflex?.kind === 'grip' && gripAnswer(answered)) reflex = null;
+    if (holdStarted && !GRIP_ACTIONS.has(action)) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
+      idleWhy = 'the hold began';
+    }
     // Out of a ground fire, an answer that moves the fighter (a run, a roll, a jump, a dash, a special) is left to
     // carry it out; standing, blocking or punching where it stands is not.
     if (reflex?.kind === 'fire_step' && answered && Date.now() - answered.askedAtMs <= staleMs
@@ -700,6 +699,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;
     }
 
+    // A hold answer stays in force for the whole hold, not for staleMs (a throw keys only on the frame between
+    // punches, so one that misses it is tried at the next), and only while we hold: out of a hold, the hold's moves
+    // end, an answer landing after it included. Kept on, the last punch_held keyed a plain punch or shot after 10 of
+    // 32 holds (82 games, 11-22..26).
+    if (!holding && GRIP_ACTIONS.has(action)) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null;
+      idleWhy = 'the hold ended';
+    }
+
     // --- the strike from the block the model chose ahead, keyed the tick it is due.
     const f = arena.me.frame;
     if (f < 110 || f > 114) blockHit = false;
@@ -724,7 +732,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // away, and the fighter stood in a dropped guard until the next decision:
     // the observer's "blocks the volley but never hits back while Rudolf
     // reloads".
-    if (!reflex && standing && (Date.now() - standing.askedAtMs <= staleMs || gripAnswer(standing)) && source === 'reflex') {
+    if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
       action = standing.action; source = policy.name; stance = null;
       plannedFor = null;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;

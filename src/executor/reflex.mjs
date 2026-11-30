@@ -502,16 +502,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // fighter is out of reach: in six runs with the flip Henry took 34-112 hp
     // per 100 ticks against 27-30 in the three before it, and nothing ever
     // hit him while he lay on the floor.
-    // Holding an enemy by the neck (walking into a dizzy one grabs it). The
-    // held frame takes Attack as a punch (its cpoint `aaction`), for the
-    // catcher's own data, and nothing can hit the pair meanwhile. Left to
-    // the policy, the hold ran out untouched: 22 ticks of a run_attack
-    // stance holding the arrow key at tick 784 of 2026-09-24T02-44-46.
-    const grip = framesFor(arena.me.id)?.[arena.me.frame]?.cpoint?.find((c) => c.kind === 1);
-    if (grip) {
-      return { action: grip.aaction ? 'punch_held' : 'hold_grip', owns: true, kind: 'grip',
-               reason: 'holding the enemy — punch it while the grip lasts' };
-    }
+    // (No reflex for a hold of the enemy by the neck since 2026-11-30: the hold asks at once and the answer lands in
+    // 2-3 ticks of a hold the timer keeps about 40 ticks without a press; lf2-s5/s6, the user.)
     // Out of the enemy's ground fire (Firen's fire run lays it along his line). Blocking or standing in it, the
     // fighter burned and went down again: in 40 games against Firen to 2026-11-18, 10 burns began on a ground fire
     // under the fighter, 8 of them while it held the block it had taken against the run (the user, 2026-11-19: "we
