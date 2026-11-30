@@ -60,6 +60,27 @@ function replay(run, from, to, captions, keys = {}) {
   });
 }
 
+// The flip and the plain jump land on the same crouch (215); only the flip's landing is the model's (lf2-s7).
+const compare = [
+  { label: 'After a flip: the model is asked mid-air, and picks a crouch move or anything on the normal menu', frames: [
+    cell(davis, sd, 182, { ticks: 4, note: 'knocked down' }), cell(davis, sd, 100, { press: 'J (flip)' }), cell(davis, sd, 101, { ticks: 6, note: 'asked here' }),
+    cell(davis, sd, 215, { link: 'model', note: 'model\'s answer' }), cell(davis, sd, 102, { note: 'e.g. land_roll' }), cell(davis, sd, 103), cell(davis, sd, 104), cell(davis, sd, 219), cell(davis, sd, 0, { ticks: 6 }),
+  ] },
+  { label: 'After a plain jump (jump back, jump attack): no question; if a hit is coming, the block presses Defend and rolls', frames: [
+    cell(davis, sd, 210, { ticks: 2, note: 'jump_back' }), cell(davis, sd, 211, { ticks: 2 }), cell(davis, sd, 212, { ticks: 10, note: 'not asked' }),
+    cell(davis, sd, 215, { link: 'reflex', press: 'D (block)' }), cell(davis, sd, 102, { note: 'rolls the way he faces' }), cell(davis, sd, 103), cell(davis, sd, 104), cell(davis, sd, 219), cell(davis, sd, 0, { ticks: 6 }),
+  ] },
+];
+// Where the plain jumps came from (scratch/plain-jump-sources.mjs): 4,153 plain jumps, 1,686 runs.
+const sources = { total: 4153, rows: [
+  { what: 'jump_back', n: 2574 },
+  { what: 'specials that leave the ground (Henry\'s teleport 192, …)', n: 452 },
+  { what: 'reflexes, mostly the keep-away jump (removed 11-27)', n: 378 },
+  { what: 'jump_attack', n: 275 },
+  { what: 'dash, run and rush attacks', n: 187 },
+  { what: 'other answers under way (close_distance, punch, …)', n: 287 },
+] };
+
 const strips = [
   { label: 'A plain jump: up, down, the landing crouch, standing', frames: [
     cell(davis, sd, 210, { ticks: 2 }), cell(davis, sd, 211, { ticks: 2 }), cell(davis, sd, 212, { ticks: 10, note: 'till he lands' }),
@@ -153,6 +174,12 @@ The block that fires when a swing or a thrown weapon is about to hit presses Def
 After a flip this is already off (the landing is the model's choice); after a plain jump it isn't.</p>
 <p class="legend"><b style="color:var(--link)">Orange</b> frames take a key; <b style="color:var(--press)">red</b> is the key pressed. Click a frame to stop on it.</p>
 
+<h2>The flip and the plain jump land on the same crouch</h2>
+<p class="blurb">Frame 215 is the crouch after any jump. Since 11-30 the model chooses what happens there after a flip: it is asked
+mid-air, with the normal menu plus the crouch's own moves. A plain jump never got that: nobody asks, and the block reflex can still press Defend there.</p>
+<div id="compare"></div>
+<div id="sources"></div>
+
 <h2>The frames</h2>
 <div id="strips"></div>
 
@@ -167,6 +194,8 @@ After a flip this is already off (the landing is the model's choice); after a pl
 
 <script>
 const STRIPS = ${JSON.stringify(strips)};
+const COMPARE = ${JSON.stringify(compare)};
+const SOURCES = ${JSON.stringify(sources)};
 const REPLAYS = ${JSON.stringify(replays)};
 const STATS = ${JSON.stringify(stats)};
 function spr(el, s, size) {
@@ -177,8 +206,8 @@ function spr(el, s, size) {
   el.style.backgroundPosition = (-s.x * k + (size - s.w * k) / 2) + 'px ' + (-s.y * k + (size - s.h * k) / 2) + 'px';
 }
 // Frame strips, as on parked-links.html.
-const sroot = document.getElementById('strips');
-for (const r of STRIPS) {
+function renderStrips(list, sroot) {
+for (const r of list) {
   const row = document.createElement('div'); row.className = 'row';
   const stage = document.createElement('div'); stage.className = 'stage';
   stage.innerHTML = '<div class="spr"></div><div class="cap"></div><div class="key"></div>';
@@ -213,6 +242,9 @@ for (const r of STRIPS) {
     at = (at + 1) % r.frames.length; left = r.frames[at].ticks + (at === 0 ? 6 : 0); show();
   }, 100);
 }
+}
+renderStrips(COMPARE, document.getElementById('compare'));
+renderStrips(STRIPS, document.getElementById('strips'));
 // Replays: both fighters placed by their logged x and z.
 const rroot = document.getElementById('replays');
 const W = 760, H = 230, GROUND = 200;
@@ -274,7 +306,7 @@ for (const rp of REPLAYS) {
   }, 110);
 }
 // Numbers as bars.
-const st = document.getElementById('stats');
+let st = document.getElementById('sources');
 const bar = (label, part, of, color, num) => {
   const d = document.createElement('div'); d.className = 'stat';
   d.innerHTML = '<div></div><div class="track"><div class="fill"></div></div><div class="num"></div>';
@@ -286,6 +318,9 @@ const bar = (label, part, of, color, num) => {
 };
 const head = (t) => { const h = document.createElement('h3'); h.textContent = t; st.appendChild(h); };
 const pct = (a, b) => Math.round(100 * a / b) + '%';
+head('Where the ' + SOURCES.total.toLocaleString('en') + ' plain jumps came from');
+for (const s of SOURCES.rows) bar(s.what, s.n, SOURCES.total, 'var(--mp)', s.n.toLocaleString('en') + ' (' + pct(s.n, SOURCES.total) + ')');
+st = document.getElementById('stats');
 const rolls = STATS.swing + STATS.thrown;
 head('A block rolled on the landing');
 bar('Swing block', STATS.swing, STATS.landings, 'var(--link)', STATS.swing + ' of ' + STATS.landings.toLocaleString('en') + ' landings');
