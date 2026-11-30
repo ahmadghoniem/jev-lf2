@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Out of the flip: dash toward, dash away, and the links</title>
+<style>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --link:#e8590c; --press:#c92a2a; --mp:#1971c2; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 1100px; margin: 28px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 30px 0 4px; }
+  .blurb { color: var(--muted); margin: 0 0 12px; max-width: 800px; }
+  .picker button { font: inherit; margin: 0 4px 6px 0; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  .picker button.on { border-color: var(--ink); font-weight: 600; }
+  .arena { position: relative; width: 1000px; height: 250px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line);
+           background: linear-gradient(#f4f6fb 0 70%, #e9e4d8 70% 100%); margin-bottom: 6px; }
+  .f { position: absolute; background-repeat: no-repeat; }
+  .tag { position: absolute; font-size: 12px; font-weight: 600; transform: translateX(-50%); white-space: nowrap; }
+  .trail { position: absolute; inset: 0; }
+  .cap { font-size: 15px; min-height: 24px; } .fine { font-size: 13px; color: var(--muted); }
+  table { border-collapse: collapse; margin-top: 8px; } td, th { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: middle; font-size: 14px; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  .thumb { width: 44px; height: 44px; display: inline-block; background-repeat: no-repeat; vertical-align: middle; }
+  .lk { display: inline-flex; align-items: center; gap: 4px; margin: 2px 10px 2px 0; padding: 2px 8px 2px 2px; border: 1px solid var(--link); background: #fff4eb; border-radius: 8px; font-size: 13px; }
+  .lk b { color: var(--press); }
+</style></head><body>
+<h1>Out of the flip: dash toward, dash away, and what links from them</h1>
+<p class="blurb">After a flip every fighter lands on the same crouch (frame 215). There, Jump with a direction is a dash: a low, long jump.
+Toward the way you face is the dash toward (frame 213); away is the dash away (214), which keeps you facing the enemy.
+Each fighter's own dash height and length, from the data, at a third of game speed. Pick a fighter.</p>
+<div class="picker" id="picker"></div>
+<div class="arena" id="arena"><svg class="trail" id="trail" width="1000" height="260"></svg></div>
+<div class="arena" id="arena2"><svg class="trail" id="trail2" width="1000" height="260"></svg></div>
+<div class="cap" id="cap"></div>
+<p class="fine">The enemy stands 90 in front. Fighters don't block each other in LF2, so a dash toward from closer than its length lands behind the enemy.
+The dasher keeps its body box in the air, so it can be hit on the way. The height and length are worked out from <code>dash_height</code>, <code>dash_distance</code> and gravity 1.7; no game has measured them.</p>
+
+<h2>All ten: the dash, and every key that links out of the flip, the crouch or a dash</h2>
+<p class="blurb">For every fighter, Defend on the crouch rolls and Attack in the dash toward is the dash attack: those are the game's own rules, not in any fighter's file.
+The orange links below are the extras a fighter's own file adds.</p>
+<div id="table"></div>
+
+<script>
+const FIGHTERS = [{"name":"Davis","file":"davis","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_1.png","x":540,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/davis-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"Woody","file":"woody","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_1.png","x":2160,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[{"where":"on the crouch","key":"D → J","to":252,"name":"fly_crash","mp":200,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/woody-r_2.png","x":1080,"y":270,"w":269,"h":269,"sw":2700,"sh":1350,"cell":90}}]},{"name":"Dennis","file":"dennis","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_1.png","x":1890,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/dennis-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"Freeze","file":"freeze","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_1.png","x":1890,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/freeze-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"Firen","file":"firen","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_1.png","x":1620,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/firen-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"Louis","file":"louis","up":13.8,"dist":17.5,"air":16,"peak":56,"reach":280,"cx":{"0":47,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_1.png","x":540,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/louis-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"Rudolf","file":"rudolf","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":46,"102":44,"213":44,"214":44,"215":47,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_2.png","x":0,"y":297,"w":503,"h":296,"sw":2520,"sh":594,"cell":168},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[{"where":"mid-flip","key":"D → J","to":274,"name":"jump_sword","mp":0,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/rudolf-r_3.png","x":0,"y":0,"w":317,"h":218,"sw":1908,"sh":219,"cell":106}}]},{"name":"Henry","file":"henry","up":11,"dist":18,"air":13,"peak":36,"reach":234,"cx":{"0":39,"102":44,"213":44,"214":44,"215":37,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_1.png","x":1620,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[{"where":"in the dash away","key":"A","to":81,"name":"jump_attack","mp":20,"sprite":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/henry-r_0.png","x":2430,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}}]},{"name":"Deep","file":"deep","up":10,"dist":16,"air":12,"peak":29,"reach":192,"cx":{"0":39,"102":44,"213":51,"214":44,"215":37,"216":55,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_1.png","x":1620,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/deep-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]},{"name":"John","file":"john","up":10,"dist":18,"air":12,"peak":29,"reach":216,"cx":{"0":44,"102":44,"213":44,"214":44,"215":44,"216":44,"217":44},"sprites":{"0":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_0.png","x":0,"y":0,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"90":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_1.png","x":1620,"y":810,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"213":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_0.png","x":810,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"214":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_0.png","x":1080,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"215":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_0.png","x":0,"y":1620,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"216":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_1.png","x":540,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90},"217":{"url":"../../LF2-Remastered(The Game)/resources/app/_res_pngs/sys/john-r_1.png","x":810,"y":1080,"w":269,"h":269,"sw":2700,"sh":1890,"cell":90}},"links":[]}];
+const W = 1000, GROUND = 220, K = 1.6; // screen px per game px
+function spr(el, s, size) {
+  if (!s) { el.style.backgroundImage = ''; return; }
+  const k = size / Math.max(s.w, s.h);
+  el.style.backgroundImage = 'url("' + s.url + '")';
+  el.style.backgroundSize = (s.sw * k) + 'px ' + (s.sh * k) + 'px';
+  el.style.backgroundPosition = (-s.x * k + (size - s.w * k) / 2) + 'px ' + (-s.y * k + (size - s.h * k) / 2) + 'px';
+}
+const arena = document.getElementById('arena'), arena2 = document.getElementById('arena2'), cap = document.getElementById('cap');
+const trail = document.getElementById('trail'), trail2 = document.getElementById('trail2');
+const mk = (cls, a = arena) => { const d = document.createElement('div'); d.className = cls; a.appendChild(d); return d; };
+const enemyEl = mk('f'), eTag = mk('tag'), towardEl = mk('f'), tTag = mk('tag');
+const enemy2El = mk('f', arena2), e2Tag = mk('tag', arena2), awayEl = mk('f', arena2), aTag = mk('tag', arena2);
+tTag.style.color = '#1864ab'; aTag.style.color = '#2b8a3e'; eTag.style.color = e2Tag.style.color = '#c2255c';
+let f = FIGHTERS[0], tick = 0;
+const enemy = () => FIGHTERS.find((x) => x.file === (f.file === 'firen' ? 'davis' : 'firen'));
+function place(el, tag, s, cx, gx, gy, left, label) {
+  const size = 90 * K;
+  spr(el, s, size);
+  el.style.width = el.style.height = size + 'px';
+  el.style.left = (left ? gx - (90 - cx) * K : gx - cx * K) + 'px';
+  el.style.top = (GROUND - gy * K - size * 0.88) + 'px';
+  el.style.transform = left ? 'scaleX(-1)' : '';
+  tag.style.left = gx + 'px'; tag.style.top = (GROUND - gy * K - size * 0.88 - 14) + 'px'; tag.textContent = label;
+}
+// One run: 3 ticks of crouch, the dash in the air, 3 ticks of landing, then standing.
+function at(t, dir) {
+  const air = f.air;
+  if (t < 3) return { x: 0, y: 0, frame: 215 };
+  const a = t - 3;
+  if (a <= air) return { x: dir * f.dist * a, y: Math.max(0, f.up * a - 0.85 * a * a), frame: dir > 0 ? 213 : 214 };
+  if (a <= air + 3) return { x: dir * f.dist * air, y: 0, frame: dir > 0 ? 216 : 217 };
+  return { x: dir * f.dist * air, y: 0, frame: 0 };
+}
+function drawTrail(x0, dir, color) {
+  let d = '';
+  for (let a = 0; a <= f.air; a++) d += (a ? 'L' : 'M') + (x0 + dir * f.dist * a * K) + ' ' + (GROUND - Math.max(0, f.up * a - 0.85 * a * a) * K - 40);
+  return '<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-dasharray="5 4"/>';
+}
+function frame() {
+  const T = 3 + f.air + 3 + 10;
+  const t = tick % T;
+  const xT = 200, xA = 700;
+  const tw = at(t, 1), aw = at(t, -1), e = enemy();
+  place(enemyEl, eTag, e.sprites[0], e.cx[0], xT + 90 * K, 0, true, e.name + ' (enemy)');
+  place(enemy2El, e2Tag, e.sprites[0], e.cx[0], xA + 90 * K, 0, true, e.name + ' (enemy)');
+  place(towardEl, tTag, f.sprites[tw.frame], f.cx[tw.frame], xT + tw.x * K, tw.y, false, f.name + ' · dash toward · frame ' + tw.frame);
+  // The dash away keeps facing the enemy (right) while it moves left.
+  place(awayEl, aTag, f.sprites[aw.frame], f.cx[aw.frame], xA + aw.x * K, aw.y, false, f.name + ' · dash away · frame ' + aw.frame);
+  trail.innerHTML = drawTrail(xT, 1, '#1864ab');
+  trail2.innerHTML = drawTrail(xA, -1, '#2b8a3e');
+  cap.textContent = f.name + ': up to about ' + f.peak + ' high, about ' + f.reach + ' long, ' + f.air + ' ticks in the air (dash_height ' + (-f.up) + ', dash_distance ' + f.dist + ').';
+  tick++;
+}
+const picker = document.getElementById('picker');
+for (const x of FIGHTERS) {
+  const b = document.createElement('button'); b.textContent = x.name;
+  b.onclick = () => { f = x; tick = 0; picker.querySelectorAll('button').forEach((y) => y.classList.toggle('on', y === b)); };
+  if (x === f) b.classList.add('on');
+  picker.appendChild(b);
+}
+setInterval(frame, 100); frame();
+// The table.
+const rows = FIGHTERS.map((x) => {
+  const links = x.links.length ? x.links.map((l) => '<span class="lk"><span class="thumb" data-s=\'' + JSON.stringify(l.sprite) + '\'></span><span>' + l.where + ': <b>' + l.key + '</b> → ' + l.name.replace(/_/g, ' ') + ' (' + l.to + ')' + (l.mp ? ', MP ' + l.mp : '') + '</span></span>').join('') : '<span class="fine">none beyond the roll and the dash attack</span>';
+  return '<tr><td><span class="thumb" data-s=\'' + JSON.stringify(x.sprites[213]) + '\'></span> ' + x.name + '</td><td>' + x.peak + '</td><td>' + x.reach + '</td><td>' + x.air + '</td><td>' + links + '</td></tr>';
+});
+document.getElementById('table').innerHTML = '<table><tr><th>Fighter</th><th>Dash height</th><th>Dash length</th><th>Ticks in the air</th><th>Extra links (from the fighter\'s file)</th></tr>' + rows.join('') + '</table>';
+document.querySelectorAll('.thumb').forEach((el) => spr(el, JSON.parse(el.dataset.s), 44));
+</script></body></html>
