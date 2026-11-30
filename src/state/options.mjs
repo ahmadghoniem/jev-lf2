@@ -1634,3 +1634,35 @@ export const plainName = (...names) => {
   for (const n of names) if (n) return n;
   return 'item';
 };
+
+/** A move's family by its frames' name: Davis's ball1 to ball4 and Deep's blast to blast3 are rounds of one move. */
+const family = (name) => String(name ?? '').replace(/\d+$/, '');
+/**
+ * The follow-ups of the window ahead (`nextWindow` in frames.mjs), one option each, `then_<frame name>`: another round
+ * of a ball chain, many_punch into singlong, a hold's specials (lf2-s7; the user, 2026-11-30: "an attack in that
+ * window is a follow up rather than a regular attack"). Each says when its window opens and how long it stays, what
+ * it goes into and what it costs; the executor presses its keys only inside the window, on this answer
+ * (actions.mjs). `skip` drops links another option already covers (Rudolf's turn in a hold).
+ */
+export function followUpOptions(frames, win, { profile = null, skip = new Set() } = {}) {
+  const options = {};
+  if (!win) return options;
+  const here = frames[win.frame];
+  const hold = here?.state === 9;
+  for (const { key, to } of win.links) {
+    const target = frames[to];
+    if (!target || skip.has(key)) continue;
+    const name = `then_${target.name}`;
+    if (name in options) continue;
+    const again = family(target.name) === family(here.name);
+    const move = profile?.moves?.find((m) => m.entry === to);
+    const what = again ? `Another round of ${plainMove(family(here.name))}` : `Go on into ${plainMove(target.name)}`;
+    const when = hold ? 'while you hold the enemy'
+      : win.startsIn > 0 ? `as its follow-up frames come up, in ${win.startsIn} ticks for ${win.lasts}`
+        : `while its follow-up frames are up, ${win.lasts} more tick${win.lasts === 1 ? '' : 's'}`;
+    const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : 'Costs no MP.';
+    options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost].filter(Boolean).join(' ');
+  }
+  return options;
+}
+const plainMove = (name) => String(name).replace(/_/g, ' ');

@@ -15,7 +15,7 @@
 import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -325,6 +325,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let flipped = false;     // flipped upright and not yet past the landing crouch
   let landing = null;      // the latest landing answer (`landingOptions`, the menu while the flip rows)
   let flipAsked = false;   // the flip's mid-air ask has been due (once a flip)
+  let windowAsked = null;  // the follow-up window last asked for, until it closes (`nextWindow`)
   let lastGuard = 0;       // our guard meter the tick before: it rises when the block takes a hit
   let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
@@ -772,6 +773,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // the grouped test saw no change, 40 of 108 dizzy starts (lf2-s4 bug 3).
     // The flip's ask goes out mid-air, timed so its answer lands before the crouch: a reply's time and 2 ticks before
     // the landing (lf2-s7; `landsIn` from our height and fall speed). The flip is a median 6 ticks in the air (3-13).
+    // A follow-up window ahead (a ball chain's next round, many_punch into singlong, a hold's specials): asked once
+    // each, a reply's time and 2 ticks before it opens, under its own gate, not held off by the move under way
+    // (lf2-s7 D2). At a round's first frame an earlier ask was still out about 200 times in 330, against 3-4 at the
+    // window's start less 4; asked at the move's start, the state was 16-24 ticks old on long moves.
+    // Each pass through a window is its own (Davis's fourth round leads back into the first one's frames; a hold
+    // comes back to its frame between punches).
+    const win = over ? null : nextWindow(myFrames, arena.me.frame, arena.me.waiting ?? 0);
+    const windowAsk = !!win && win.startsIn <= lead + 2
+      && !(windowAsked?.frame === win.frame && tick <= windowAsked.until);
+    if (windowAsk) windowAsked = { frame: win.frame, until: tick + win.startsIn + win.lasts };
     const landTicks = flipping(myFrames, arena.me) ? landsIn(arena.me) : null;
     const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
     if (flipAsk) flipAsked = true;
@@ -780,7 +791,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
       || (falling && !wasFalling)
-      || holdStarted || flipAsk || blockTook;
+      || holdStarted || flipAsk || blockTook || windowAsk;
     // A change is kept until an ask goes out: with every seat taken by another change ask, the edge was lost and the
     // dizzy or new-hold ask never went (26 of 108 dizzy starts within 3 ticks of an earlier change, lf2-s4 bug 3).
     const changeNow = changeSeen || changePending;
@@ -790,8 +801,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change is not dropped for another.
+    // The move under way holds asks off until it nearly ends, except for its follow-up window.
+    const ownOk = ownFor <= lead || (!!win && win.startsIn <= lead + 2);
     const dropped = changeNow && inFlight.length >= inFlightMax && !burst
-      && downFor <= lead && ownFor <= lead && budgetOk
+      && downFor <= lead && ownOk && budgetOk
       ? inFlight.find((r) => !r.settled && !r.onChange) : null;
     if (dropped) {
       dropped.superseded = true;
@@ -808,11 +821,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.setupHolds = (counts.setupHolds ?? 0) + 1;
     }
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
-    if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
+    if (due && !ownOk) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
-    if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
+    if (due && downFor <= lead && ownOk && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
     changePending = changeNow;
-    if (due && downFor <= lead && ownFor <= lead && budgetOk) {
+    if (due && downFor <= lead && ownOk && budgetOk) {
       lastAsk = Date.now();
       changePending = false;
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;

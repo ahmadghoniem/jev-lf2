@@ -338,3 +338,60 @@ export function holdTransform(frames) {
 /** Ticks until this fighter's next damaging hitbox goes live, or `null`. */
 export const ticksToHit = (frames, frameId, waiting = 0, horizon = 12) =>
   nextHit(frames, frameId, waiting, horizon)?.ticks ?? null;
+
+/**
+ * The frames of a move that loops on its own while it costs MP (Firen's breath and burning run, Dennis's whirlwind
+ * kick): every frame reachable from one with a negative MP and a Defend link. Their Defend and Jump links only end
+ * the loop (the loop's `heldEnd` presses them), so they are no follow-up.
+ */
+const mpLoops = new WeakMap();
+export function mpLoopFrames(frames) {
+  if (!frames) return new Set();
+  let set = mpLoops.get(frames);
+  if (!set) {
+    set = new Set();
+    for (const [i, f] of Object.entries(frames)) {
+      if (!(f?.mp < 0 && f.transitions?.d != null)) continue;
+      const seen = [];
+      for (let n = Number(i); frames[n] && !seen.includes(n) && seen.length < 30; n = Math.abs(frames[n].next ?? 0)) seen.push(n);
+      seen.forEach((n) => set.add(n));
+    }
+    mpLoops.set(frames, set);
+  }
+  return set;
+}
+
+/**
+ * Frame states whose key links are not follow-ups: standing, walking and running (the normal menu's specials), the
+ * block (the specials keyed from it), and the roll (its cancels are parked, lf2-s7).
+ */
+const NOT_FOLLOW = new Set([0, 1, 2, 6, 7]);
+/**
+ * The next follow-up window of the move under way (lf2-s7, the user 2026-11-30: "a key link"): the first frame, from
+ * this one on along `next`, that takes a key starting something else (a ball chain's next round, many_punch into
+ * singlong, a hold's specials). Only while that frame is up does the key do it. `startsIn` is the ticks until it is
+ * up (0 if it is), `lasts` how long it stays; `links` the keys and the frames they lead to. Not past `horizon` ticks,
+ * nor past the move's end. One rule from the frames for every fighter, so a new fighter's links need no code.
+ */
+export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
+  const first = frames?.[frameId];
+  if (!first || NOT_FOLLOW.has(first.state)) return null;
+  const loop = mpLoopFrames(frames);
+  let id = frameId;
+  let t = 0;
+  const seen = new Set();
+  for (let hop = 0; hop < 30 && t <= horizon; hop++) {
+    const f = frames[id];
+    if (!f || seen.has(id) || NOT_FOLLOW.has(f.state)) return null;
+    seen.add(id);
+    const links = Object.entries(f.transitions ?? {})
+      .filter(([key, to]) => to !== 999 && to !== 0 && frames[Math.abs(to)] && !(loop.has(id) && (key === 'd' || key === 'j')))
+      .map(([key, to]) => ({ key, to: Math.abs(to) }));
+    const left = id === frameId ? Math.max(1, f.wait + 1 - waiting) : f.wait + 1;
+    if (links.length) return { frame: id, startsIn: t, lasts: left, links };
+    t += left;
+    if (f.next === 999 || f.next <= 0 || Math.abs(f.next) === id) return null;
+    id = Math.abs(f.next);
+  }
+  return null;
+}

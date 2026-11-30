@@ -3,7 +3,7 @@
  * Both answer the same questions and are logged the same way.
  */
 
-import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping } from '../state/options.mjs';
+import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping, followUpOptions } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow, fallMeter } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
@@ -11,7 +11,7 @@ import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './refle
 import { studentCopy, calcFor, VARIANT } from '../state/student.mjs';
 import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
-import { ticksToEnd } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 
 /** Ticks until the enemy's current state plays out; unknown frames give no limit. */
 function windowLeft(t) {
@@ -28,12 +28,18 @@ function windowLeft(t) {
  * (see buildOptions); the loop writes both on the judgement row.
  */
 export function offer(arena, profile, explain = null) {
-  // Holding an enemy, the hold's moves are the only ones (`gripOptions`).
+  // The follow-up window of the move under way, when its answer can still land in it (lf2-s7): asked a reply and 2
+  // ticks before it opens (loop.mjs), so offered from a few ticks further out.
+  const frames = framesFor(arena.me.id);
+  const win = nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0);
+  const soon = win && win.startsIn <= (arena.answerTicks ?? 3) + 8 ? win : null;
+  // Holding an enemy, the hold's moves are the only ones (`gripOptions`), with the specials its frame takes.
   if (doing(arena.me) === 'holding_enemy') {
-    const grip = gripOptions(framesFor(arena.me.id), headerFor(arena.me.name), arena.threats.length, {
+    const grip = gripOptions(frames, headerFor(arena.me.name), arena.threats.length, {
       mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
-    if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
+    const more = followUpOptions(frames, soon, { profile, skip: new Set('turn_into_held' in grip ? ['ja'] : []) });
+    if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }
   // Flipped upright and still rowing: the normal menu, for once the crouch is over, and the crouch's own moves
   // (`landingOptions`), asked mid-air so the answer lands before the crouch (lf2-s7). Asked as the flip started
@@ -107,7 +113,8 @@ export function offer(arena, profile, explain = null) {
       nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
       weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
   }
-  return landing ? { ...landing, ...out } : out;
+  const more = executableOptions(followUpOptions(frames, soon, { profile }), { arena, profile });
+  return { ...(landing ?? {}), ...more, ...out };
 }
 
 /**

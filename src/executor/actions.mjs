@@ -16,7 +16,7 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
@@ -298,16 +298,8 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       step++;
       return { hold: [] };
     }
-    // A special that repeats on Attack (Davis's ball, Henry's multiple shot,
-    // Rudolf's stars) is pressed again while it plays, as long as the target
-    // is still on the line and the MP holds: the next one then leaves at once,
-    // where a fresh answer starts over from Defend, about a second later.
-    // Not into something about to land: each repeat is another wind-up.
-    const landing = laneDanger(a);
-    if (seq.length > 1 && repeats(a.me) && (anyDepth || Math.abs(dz) <= BOT.AIM_MAX_Z) && t.infront
-      && !(landing && landing.eta <= startup + 2)) {
-      return { hold: [], tap: [keys.attack], special: true };
-    }
+    // Another round of a special that repeats on Attack is the model's, asked in its window (`then_*`, lf2-s7; the
+    // user rejected both the bot pressing it on its own and a count picked ahead, 2026-11-30).
     return { hold: [] };
   };
   // A half-played sequence, which a repeat of the same answer should not restart.
@@ -540,21 +532,33 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
 }
 
 /**
- * Whether Attack pressed now carries the move on into another paid copy of
- * itself: some frame still ahead in this animation takes Attack to a frame
- * that costs MP (Davis's 246 -> 247), and the bar can pay for it.
+ * A follow-up (`then_<frame name>`, `followUpOptions`): its keys go in only for the window ahead that leads there,
+ * one press every PRESS_EVERY ticks, the last on the tick before the window opens (px.js takes a fresh Attack up to 4
+ * ticks early, `ig(e)`; a Defend combo waits at its last stage till the next key, lf2-s7), or at once in a window
+ * already open. Nothing goes in without that window ahead, and nothing after the keys; short of the frame's MP it is
+ * dropped and asked again (D11). Forward is the way the fighter faces: a move under way can't turn.
  */
-function repeats(me) {
-  const frames = framesFor(me.id);
-  let n = me.frame;
-  for (let i = 0; i < 8 && frames?.[n]; i++) {
-    const to = frames[n].transitions?.a;
-    if (to != null && frames[to]?.mp > 0) return me.mp >= frames[to].mp;
-    const next = frames[n].next;
-    if (!next || next === 999 || next === n || next <= 0) return false;
-    n = next;
-  }
-  return false;
+function followUp(want, keys) {
+  let step = 0;
+  const run = (a) => {
+    const frames = framesFor(a.me.id);
+    const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
+    const link = win?.links.find((l) => frames[l.to]?.name === want);
+    const seq = link && SPECIAL_SEQUENCE[link.key];
+    if (!seq || step >= seq.length * PRESS_EVERY) return { hold: [] };
+    const target = frames[link.to];
+    if (step === 0 && target.mp > 0 && (a.me.mp ?? 0) < target.mp % 1000) return { hold: [], short: true };
+    if (step === 0 && win.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
+    if (step % PRESS_EVERY === 0) {
+      const key = seq[step / PRESS_EVERY];
+      step++;
+      return { hold: [], tap: [key === 'forward' ? keys[a.me.facing] : keys[key]], special: seq.length > 1 };
+    }
+    step++;
+    return { hold: [] };
+  };
+  run.busy = () => step > 0 && step < PRESS_EVERY * 3;
+  return run;
 }
 /** States a hit leaves a fighter in, where key presses do nothing. */
 const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
@@ -643,6 +647,7 @@ export function planAction(name, ctx = {}) {
 function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   const { threats } = arena;
   const target = threats[0];
+  if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys));
 
   // Waiting faces the enemy. A block and a special cover only the side faced,
   // and after a roll away Henry waited with his back to Rudolf until a star

@@ -265,3 +265,36 @@ for (const x of [60, 250]) {
   assert.ok(/its 4 hits knock it down with the last/.test(t));
   assert.ok(!/does not knock it down|add up to knock/.test(t));
 }
+{
+  // Follow-up windows (lf2-s7): offered when the window is near, pressed only in it, one rule from the frames.
+  const { offer } = await import('../src/executor/policies.mjs');
+  const keys = { up: 'KeyI', down: 'Comma', left: 'KeyJ', right: 'KeyL', attack: 'KeyK', jump: 'Space', defend: 'Period' };
+  const me = (id, name, frame, mp = 300, waiting = 0) => ({ id, name, frame, waiting, x: 0, z: 0, y: 0, facing: 'right', mp, hp: 400, hpMax: 500 });
+  const arenaAt = (m) => ({ me: m, threats: [foe(120, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3 });
+  const menu = (m) => Object.keys(offer(arenaAt(m), profileFor(m.name)));
+  const ball = menu(me(11, 'Davis', 240));
+  const early = menu(me(11, 'Davis', 270));
+  const hold = menu(me(11, 'Davis', 121));
+  const rudolfHold = menu(me(15, 'Rudolf', 121));
+  // Davis's ball: keyed from frame 240, its window (246) opens 10 ticks on; Attack goes in the tick before.
+  const plan = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240)), profile: profileFor('Davis'), keys });
+  const davis = profileFor('Davis');
+  const frames = (await import('../src/lf2data/tables.mjs')).framesFor(11);
+  const taps = [];
+  let f = 240, w = 0;
+  for (let t = 0; t < 14; t++) {
+    const s = plan.step(arenaAt(me(11, 'Davis', f, 300, w)), { down: [] });
+    if (s.tap?.length) taps.push(`${t}:${s.tap.join('+')}`);
+    w++; if (w > frames[f].wait) { f = frames[f].next; w = 0; }
+  }
+  const short = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240, 10)), profile: davis, keys }).step(arenaAt(me(11, 'Davis', 244, 10)), { down: [] });
+  console.log(`follow-ups: Davis's ball at 240 ${ball.filter((k) => k.startsWith('then_')).join(' ')}, at many_punch's start ${early.filter((k) => k.startsWith('then_')).join(' ') || '-'};`
+    + ` hold ${hold.filter((k) => k.startsWith('then_')).join(' ')}; Rudolf's hold ${rudolfHold.filter((k) => k.startsWith('then_')).join(' ') || '-'};`
+    + ` ball2 keys ${taps.join(' ')}; short of MP ${!!short.short}`);
+  assert.ok(ball.includes('then_ball2'));
+  assert.ok(!early.some((k) => k.startsWith('then_')), 'not offered while the window is far');
+  assert.ok(hold.includes('then_singlong') && hold.includes('then_many_punch'));
+  assert.ok(!rudolfHold.some((k) => k.startsWith('then_')), "Rudolf's turn covers his hold's D J A");
+  assert.deepStrictEqual(taps, ['9:KeyK'], 'Attack once, the tick before the window');
+  assert.ok(short.short);
+}
