@@ -397,9 +397,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
-      plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
+      // The jump attack first: behind the reach sentences it showed on 1.3% of its offers (lf2-s4 bug 2).
+      move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
+        : plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
-        : move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
         : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
         : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
         : 'The enemy is out of its reach, so this means closing in first.',

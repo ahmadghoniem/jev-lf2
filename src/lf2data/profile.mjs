@@ -277,6 +277,8 @@ const isEntryFrame = (frame) => ENTRY_STATES.has(frame.state);
  * 43% from 450 to 499, so its reach is taken as 450.
  */
 const MEASURED_RANGE = { henry_arrow1: 450 };
+/** px.js's pull on anything in the air, per tick (the same 1.7 the knock-back walk uses). */
+const GRAVITY = 1.7;
 /**
  * Ticks a steering ball takes from its spawn to the hit, measured in play: the
  * engine steers it, so no frame says how fast it goes. Dennis's chasing ball
@@ -292,7 +294,7 @@ const MEASURED_FLIGHT = { dennis_chase: 15 };
  */
 const HP_BELOW = { 6: { 300: 150 } };
 
-export function buildProfile(name, frames, objects, id = null) {
+export function buildProfile(name, frames, objects, id = null, header = null) {
   // What a spawn does depends on the frame it starts on: John's heal and his
   // energy ball are one object entered at different actions, and Rudolf's
   // transform smoke is Henry's wind entered at a harmless frame. A spawned
@@ -316,6 +318,15 @@ export function buildProfile(name, frames, objects, id = null) {
         Object.assign(info, { damage: laid.damage, fall: laid.fall, bdefend: laid.bdefend,
                               range, falloff: [{ to: range, injury: laid.damage }] });
       }
+    }
+    // One thrown downward from a jump (Henry's air arrow: dvx 12, dvy 9) lands where its fall from the jump's top
+    // meets the floor, not at the flat shot's measured reach: about 150 against 450 (lf2-s4, Seat A). From the top,
+    // so it is the farthest it goes; fired on the way up or down it lands nearer.
+    const peak = header?.jump_height ? header.jump_height ** 2 / (2 * GRAVITY) : null;
+    if (s.dvy > 0 && peak && !info.falloff && info.damage > 0) {
+      const t = (-s.dvy + Math.sqrt(s.dvy ** 2 + 2 * GRAVITY * peak)) / GRAVITY;
+      info.range = Math.round((s.ahead ?? 0) + Math.abs(s.dvx ?? 0) * t + BODY_HALF);
+      info.falloff = [{ to: info.range, injury: info.damage }];
     }
     const measured = MEASURED_RANGE[o?.name];
     if (measured && !info.falloff && info.damage > 0) {

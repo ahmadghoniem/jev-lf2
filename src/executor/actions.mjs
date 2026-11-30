@@ -422,7 +422,7 @@ function faced(keys, run) {
  * Freeze (2026-09-25T13-35-04, ticks 830-844). So it waits until the fighter
  * can act, re-reads the enemy every tick, and attacks only while facing it.
  */
-function jumpAttackStance(keys, { reach = 0 } = {}) {
+function jumpAttackStance(keys, { reach = 0, ranged = false } = {}) {
   let phase = 'ready';
   let ticks = 0;
   const run = (a) => {
@@ -432,6 +432,9 @@ function jumpAttackStance(keys, { reach = 0 } = {}) {
       // An enemy in the air is the jump attack's own target (lf2-s3 N3).
       if (!t || (unhittable(t) && t.doing !== 'in_the_air') || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+      // A shot from the air flies along the line it is fired on, so it lines up in depth first, as the menu says
+      // (`lineText`) and as the ground shot does; it fired off the line on 259 of 3,181 asks (lf2-s4 bug 2).
+      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [t.dz > 0 ? keys.down : keys.up] };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
@@ -883,7 +886,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
     if (jump?.kind === 'melee' && (!target || target.zGap > BOT.HIT_Z
         || target.gap > (jump.reach ?? 0) + REACH_SLACK)) return null;
-    return stance(jumpAttackStance(keys, { reach: jump?.reach ?? 0 }));
+    return stance(jumpAttackStance(keys, { reach: jump?.reach ?? 0, ranged: jump?.kind === 'ranged' }));
   }
 
   // A CHARGE INSIDE REACH IS THE PLAIN ATTACK, never a run: this stays. Run

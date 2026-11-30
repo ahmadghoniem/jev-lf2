@@ -203,3 +203,19 @@ for (const x of [60, 250]) {
   assert.strictEqual(grounded, 0, 'no Attack while the jump has not taken off');
   assert.strictEqual(airTaps.filter((k) => k === attackKey).length, 1, 'one Attack once airborne');
 }
+{
+  // Henry's air arrow: its reach is the fall from the jump's top (about 150), not the flat arrow's 450, and the jump
+  // lines up in depth first (lf2-s4 bug 2).
+  const henryProfile = profileFor('henry');
+  const air = henryProfile.moves.find((m) => m.name === 'jump_attack');
+  console.log('henry air arrow range', air.range, '(expect about 150)');
+  assert.ok(air.kind === 'ranged' && air.range > 100 && air.range < 200, 'air arrow reach from the fall');
+  const henry = { id: 4, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
+  const off = { ...foe(120, 40), zGap: 40, dz: 40, aligned: false };
+  const arena = { me: henry, threats: [off], items: [], held: null, flying: [] };
+  const plan = planAction('jump_attack', { arena, profile: henryProfile });
+  const first = plan.step(arena);
+  console.log('henry air arrow 40 off the line: holds', first.hold.join('|'), 'taps', (first.tap ?? []).join('|'));
+  assert.deepStrictEqual(first.hold, ['Comma'], 'steps down into line before the jump');
+  assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line');
+}
