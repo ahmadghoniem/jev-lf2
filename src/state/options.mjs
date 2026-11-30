@@ -450,10 +450,19 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // it, with the catch box every fighter's walking frame carries (frame 5, itr kind 1). Until now only the grab_dizzy
   // reflex did it. The hold's moves (`gripOptions`) come after the catch.
   const hold = holdHits(framesFor(myId));
-  if (hasTarget && enemyDoing === 'dizzy' && hold && framesFor(myId)?.[5]?.itr?.some((i) => i.kind === 1)) {
+  // The walk in is timed like a melee move's (`meleeArrival`): along and across the stage at the walking speeds, to
+  // the catch box's front. Of 107 dizzy starts in the 82 games of 11-22..26, 76 began past 80 away, and a walk got
+  // there before the dizzy ended for 53 of the 107 (the user, 2026-11-30: not a fixed 80).
+  const catchBox = framesFor(myId)?.[5]?.itr?.find((i) => i.kind === 1);
+  if (hasTarget && enemyDoing === 'dizzy' && hold && catchBox) {
     if (canDo('grab')) {
+      const at = arrival({ name: 'grab', reach: catchBox.x + catchBox.w - (framesFor(myId)[5].centerx ?? 0) });
+      const walk = at == null ? '' : at > windowLeft
+        ? `It recovers before you get there: walking in takes ${at - answerTicks} ticks after your keys, and it stays dizzy ${windowLeft} more.`
+        : `${keysIn(answerTicks, true)}; walking in and catching it takes ${at - answerTicks} ticks after them, and it stays dizzy ${windowLeft} more.`;
       options.grab = [
-        `Walk into the dizzy enemy and grab it by the neck${Number.isFinite(windowLeft) ? `; it stays dizzy about ${windowLeft} more ticks` : ''}.`,
+        'Walk into the dizzy enemy and grab it by the neck.',
+        Number.isFinite(windowLeft) ? walk : '',
         hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about ${hold.every} ticks apart) or throw it (${hold.thrown} on landing): four punches and then a throw deal ${4 * hold.punch + hold.thrown} in all.` : '',
         'Costs no MP.',
       ].filter(Boolean).join(' ');
