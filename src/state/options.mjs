@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform, dashBand, BODY_HALF } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
@@ -329,7 +329,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const plain = melee.filter((m) => m.category !== 'special');
   const shortlist = [...dedupe(plain, basic?.entry),
     ...melee.filter((m) => m.category === 'special')];
-  for (const m of plain) if (!shortlist.includes(m)) skip(meleeName(m), 'cap', 'the same move (name and keys) is listed already');
 
   // --- what the character can throw from where it stands
   // A plain shot that is not the ordinary attack keeps its own frame name: Henry's air arrow is the game's
@@ -362,7 +361,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   // Specials are never collapsed: every one a fighter has should be on offer.
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), basic?.entry),
     ...ranged.filter((m) => m.category === 'special')];
-  for (const m of ranged) if (!rangedList.includes(m)) skip(rangedName(m), 'cap', 'the same shot (name and keys) is listed already');
   if (explain) explain.gates = { ...explain.gates, runWindow };
   const shotInTime = (move) => {
     const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
@@ -456,7 +454,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     if (canDo('grab')) {
       options.grab = [
         `Walk into the dizzy enemy and grab it by the neck${Number.isFinite(windowLeft) ? `; it stays dizzy about ${windowLeft} more ticks` : ''}.`,
-        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about 11 ticks apart) or throw it (${hold.thrown} on landing): four punches and then a throw deal ${4 * hold.punch + hold.thrown} in all.` : '',
+        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about ${hold.every} ticks apart) or throw it (${hold.thrown} on landing): four punches and then a throw deal ${4 * hold.punch + hold.thrown} in all.` : '',
         'Costs no MP.',
       ].filter(Boolean).join(' ');
     } else skip('grab', 'executor', 'no way to carry it out from here');
@@ -1342,8 +1340,16 @@ function holdHits(frames) {
     }
     return null;
   };
+  // Ticks a punch takes, from its first frame back to the frame that takes the next one (Davis 11, Henry 10): the
+  // menu said "about 11" for everyone (lf2-s4 bug 9).
+  let every = 0;
+  for (let n = Math.abs(grip.aaction ?? 0), hop = 0; grip.aaction && frames[n] && hop < 6; hop++) {
+    every += (frames[n].wait ?? 0) + 1;
+    n = frames[n].next;
+    if (frames[n]?.cpoint?.some((c) => c.kind === 1 && c.aaction)) break;
+  }
   return { grip, punch: grip.aaction ? along(grip.aaction, 'injury') : null,
-           thrown: grip.taction ? along(grip.taction, 'throwinjury') : null };
+           thrown: grip.taction ? along(grip.taction, 'throwinjury') : null, every: every || null };
 }
 
 export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0 } = {}) {
@@ -1363,9 +1369,9 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     return null;
   };
   const options = {};
-  const { punch } = hits;
+  const { punch, every } = hits;
   if (grip.aaction) {
-    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about 11 ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
+    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about ${every} ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
   }
   const ending = punches >= HOLD_LAST_PUNCH;
   if (grip.taction && !ending) {

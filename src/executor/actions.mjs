@@ -422,7 +422,7 @@ function faced(keys, run) {
  * Freeze (2026-09-25T13-35-04, ticks 830-844). So it waits until the fighter
  * can act, re-reads the enemy every tick, and attacks only while facing it.
  */
-function jumpAttackStance(keys, { reach = 0, ranged = false } = {}) {
+function jumpAttackStance(keys, { ranged = false } = {}) {
   let phase = 'ready';
   let ticks = 0;
   const run = (a) => {
@@ -892,7 +892,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
     if (jump?.kind === 'melee' && (!target || target.zGap > BOT.HIT_Z
         || target.gap > (jump.reach ?? 0) + REACH_SLACK)) return null;
-    return stance(jumpAttackStance(keys, { reach: jump?.reach ?? 0, ranged: jump?.kind === 'ranged' }));
+    return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
   }
 
   // A CHARGE INSIDE REACH IS THE PLAIN ATTACK, never a run: this stays. Run
