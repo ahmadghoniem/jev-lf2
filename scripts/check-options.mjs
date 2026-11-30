@@ -186,3 +186,20 @@ for (const x of [60, 250]) {
   assert.strictEqual(stCast.danger.length, 0, 'no special forming force-field row in danger');
   console.log('round 3 invariants: ok');
 }
+{
+  // The jump attack presses Attack only from a jump frame: a Jump that never took off (the fighter still on frame 0)
+  // gets no Attack, and the jump is tried again (lf2-s4 bug 1).
+  const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
+  const arena = { me: davis, threats: [foe(30, 0)], items: [], held: null, flying: [] };
+  const plan = planAction('jump_attack', { arena, profile });
+  const taps = [];
+  for (let i = 0; i < 12; i++) taps.push(...(plan.step(arena).tap ?? []));
+  const attackKey = 'KeyK';
+  const grounded = taps.filter((k) => k === attackKey).length;
+  arena.me = { ...davis, frame: 212 };
+  const airTaps = [];
+  for (let i = 0; i < 10; i++) airTaps.push(...(plan.step(arena).tap ?? []));
+  console.log('jump attack: Attack taps on the ground', grounded, '(expect 0), in the air', airTaps.filter((k) => k === attackKey).length, '(expect 1)');
+  assert.strictEqual(grounded, 0, 'no Attack while the jump has not taken off');
+  assert.strictEqual(airTaps.filter((k) => k === attackKey).length, 1, 'one Attack once airborne');
+}

@@ -436,6 +436,12 @@ function jumpAttackStance(keys, { reach = 0 } = {}) {
       return { hold: [], tap: [keys.jump] };
     }
     if (phase === 'air' && ticks >= JUMP_TO_ATTACK) {
+      // Attack only from a jump frame (state 4): pressed after a Jump that never took off it came out as a standing
+      // punch or shot (Henry and Davis, lf2-s4). A jump that didn't start is tried again from the ground.
+      if (framesFor(a.me.id)?.[a.me.frame]?.state !== JUMP_STATE) {
+        phase = CAN_START.has(doing(a.me)) ? 'ready' : 'done';
+        return { hold: [] };
+      }
       phase = 'done';
       // Once in the air the answer is carried out: the reach, facing and hittable veto here (since 2026-09) left a
       // shot with no reach (Henry's air arrow) never fired, and the model chose the jump (lf2-s3 N3, 2026-11-29).
@@ -469,6 +475,8 @@ function throwHeld(keys, forward) {
 }
 /** The old burst's 220 ms from Jump to Attack. */
 const JUMP_TO_ATTACK = 7;
+/** The jump's frame state (210-212 in every fighter's data), where Attack is the jump attack. */
+const JUMP_STATE = 4;
 /**
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
