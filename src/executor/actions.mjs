@@ -419,10 +419,10 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
       return { hold: [], tap: [keys.jump] };
     }
     if (phase === 'air' && ticks >= JUMP_TO_ATTACK) {
-      // Attack only from a jump frame (state 4): pressed after a Jump that never took off it came out as a standing
-      // punch or shot (Henry and Davis, lf2-s4). A jump that didn't start is tried again from the ground.
+      // Attack only from a jump frame (state 4): out of one (a hit cut the take-off short) it comes out as a standing
+      // punch or shot (lf2-s4). The answer then ends there, and the idle re-ask asks again.
       if (framesFor(a.me.id)?.[a.me.frame]?.state !== JUMP_STATE) {
-        phase = CAN_START.has(doing(a.me)) ? 'ready' : 'done';
+        phase = 'done';
         return { hold: [] };
       }
       phase = 'done';
