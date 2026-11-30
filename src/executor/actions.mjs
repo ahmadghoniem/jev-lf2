@@ -268,8 +268,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // after a ball had spent 100, and Freeze's 150-MP ice column came out
         // as a jump at 137 and 144 MP (2026-10-04T19-30-31, ticks 518, 1125;
         // note at 1206: "he jumps for no reason twice").
-        // Short of MP: do not silently substitute a punch; wait until MP is enough or the next decision arrives.
-        if (step === 0 && a.me.mp < mp) return { hold: [] };
+        // Short of MP: no key goes in and the answer is dropped (`short`), and the loop asks again at once. Not a
+        // wait for the MP (D11, the user 2026-11-29/30: no waiting taught), and no silent substitute punch.
+        if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
         // (The last press no longer waits while a star would land inside the wind-up: lf2-s6 step b.)
         const last = seq.length > 1 && step / PRESS_EVERY === groups.length - 1;
         // A wait for an on-line special whose enemy would be off the
@@ -485,8 +486,8 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock = false, blocke
     if (step === 0 && blocked?.(a)) return { hold: [] };
     // Not begun on a bar that cannot pay for it, as in `aimedAttack`: the game then reads the combo's last key as a
     // plain move, and Woody's 50-MP teleport came out as a jump at 14, 32 and 45 MP (2026-11-15T22-35-44, ticks 267,
-    // 319, 356, forced; an answer can also arrive after the MP went on something else).
-    if (step === 0 && a.me.mp < mp) return { hold: [] };
+    // 319, 356, forced; an answer can also arrive after the MP went on something else). Dropped and asked again (D11).
+    if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     // A strike from the block is keyed in the blocked-hit frame too; see `blockStrike`.
     // `startWhen`: a combo the game reads outside the frames' transitions (Rudolf turning back).

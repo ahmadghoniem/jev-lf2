@@ -951,6 +951,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
         const step = stance(arena, { down: kb.unseen, before: doingBefore });
+        // A special the MP can't pay for now (`short`, actions.mjs): dropped and asked again at once, with the MP the
+        // fighter has by then (D11: no wait for the MP, lf2-s6; 1 such start in 36 r7Y games).
+        if (step.short && source === policy.name) {
+          counts.shortDrops = (counts.shortDrops ?? 0) + 1;
+          action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'short of MP for it';
+          lastAsk = 0; released = true;
+        }
         // A run started inside one tick (`tapStep`).
         if (step.run) await kb.quickDouble(step.run);
         // Only a stance that runs on purpose, or a special's own presses, may
