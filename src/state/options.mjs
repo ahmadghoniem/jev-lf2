@@ -187,7 +187,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                enemyDoing = null, aligned = true, targetDown = false,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false,
-                               roomBehind = Infinity, allies = 0, pain = null, enemyFall = null,
+                               roomBehind = Infinity, allies = 0, pain = null, enemyFall = null, enemyLaysFire = false,
                                depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, closeStop = null, xGap = null, myId = null, myFrame = null,
@@ -655,6 +655,23 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     skip('jump_back', 'executor', `already ${Math.round(nearest)} away, past the ${RUN_OUT_MAX_X} a jump back starts from`);
   } else if (hasTarget) {
     skip('jump_back', 'room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`);
+  }
+  // A plain jump in place and one toward the enemy (council lf2-s8 D7; the user, 2026-11-30, at Firen's fire run against
+  // the stage edge: "we should have jumped over fire"). Only jump_back and jump_attack jumped before. Height and time in
+  // the air from the fighter's own jump (jump_height, jump_distance, gravity 1.7). A straight-up jump clears the run's
+  // body but comes down where the run's ground fire lies (firen_flame frames 50-59 loop for over 100 ticks, Seat C).
+  if (hasTarget) {
+    const air = Math.round((2 * Math.abs(header.jump_height)) / GRAVITY);
+    const peak = Math.round((header.jump_height * header.jump_height) / (2 * GRAVITY));
+    const leave = `You leave the ground ${takeoff} ticks after your keys, which go in ${keysWait} from now.`;
+    const fire = enemyLaysFire ? ' The burning run leaves fire on the ground along its path, which burns you if you land in it.' : '';
+    if (canDo('jump_up')) {
+      options.jump_up = `Jump straight up where you stand: you rise about ${peak} and come down on the same spot ${air} ticks later. ${leave}${fire}`;
+    }
+    if (canDo('jump_over')) {
+      options.jump_over = `Jump toward the enemy: you rise about ${peak} and land about ${carry} further on, ${air} ticks later. `
+        + `Fighters do not block each other, so from closer than that you land behind it. ${leave}${fire}`;
+    }
   }
   options.wait = 'Hold position and do nothing this instant.';
 
@@ -1519,7 +1536,7 @@ export const flipping = (frames, me) => (me?.hp ?? 1) > 0 && rowingOf(frames).in
  * (scratch/flip-test.mjs, 2026-10-30).
  */
 export const landingKeys = (frames, me) => (me?.hp ?? 1) > 0
-  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame));
+  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame) || me?.frame === 212);
 /** The roll's frames from the landing crouch, and how much of it has no body. */
 function rollOf(frames) {
   const chain = [];

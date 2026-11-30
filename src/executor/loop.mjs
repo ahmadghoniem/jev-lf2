@@ -108,6 +108,11 @@ const CLOSE_CALL = 0.5;
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
 /** The landing crouch's own moves (`landingOptions`), on the menu while a flip rows. */
 const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
+/**
+ * A plain jump once off the ground (every fighter's 212), before the landing crouch (215). Not its take-off frames
+ * 210-211: the jump's plan holds its direction there, and the jump's carry is set as it leaves the ground.
+ */
+const PLAIN_JUMP = new Set([212]);
 /** The reflexes left once every enemy is down: they answer what is still in the air or on fire. */
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 /** An enemy's swing, from its wind-up: what block_swing answers. */
@@ -587,7 +592,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // crouch Defend rolls, so the block against a weapon would roll where the
     // model chose otherwise, or where it had not answered.
     const myFrames = framesFor(arena.me.id);
-    if (flipping(myFrames, arena.me)) flipped = true;
+    // A plain jump lands on the same crouch, so it gets the flip's rule too (council lf2-s8 E; the user, 2026-12-01:
+    // "this needs to match our new analogy for the flip"): asked mid-air, the crouch's moves beside the normal menu, no
+    // block reflex rolling on the crouch (a block rolled on 155 of 3,376 plain-jump landings, research/landing-roll.html).
+    // Not a jump attack or a special in the air: their own plan presses there.
+    const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
+      && !String(action).startsWith('then_');
+    if (plainJump && !flipped) fallSince = Date.now();
+    if (flipping(myFrames, arena.me) || plainJump) flipped = true;
     else if (arena.me.frame !== FLIP_LANDING) flipped = false;
     if (flipped) reflex = null;
     if (!flipped) flipAsked = false;
@@ -783,7 +795,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const windowAsk = !!win && win.startsIn <= lead + 2
       && !(windowAsked?.frame === win.frame && tick <= windowAsked.until);
     if (windowAsk) windowAsked = { frame: win.frame, until: tick + win.startsIn + win.lasts };
-    const landTicks = flipping(myFrames, arena.me) ? landsIn(arena.me) : null;
+    const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
     const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
     if (flipAsk) flipAsked = true;
     const changeSeen = (!!foe && CHANGE_DOINGS.has(foeDoing)

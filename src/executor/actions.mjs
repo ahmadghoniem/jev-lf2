@@ -772,6 +772,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
   if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
+  if (name === 'jump_up' || name === 'jump_over') return target ? stance(jumpWith(keys, name === 'jump_over'), { runs: true, stop: true }) : null;
 
   // The game only reads a run from a double-tap, and a run goes on after the
   // key is let go, so it is a stance that also stops it (see `runStance`).
@@ -1053,6 +1054,40 @@ function rollAway(keys) {
  * the away key held back and the turn tap still down, Henry jumped into Davis
  * and lost 56 hp (2026-10-02T17-58-16, tick 1205).
  */
+/**
+ * A plain jump: straight up (no direction held) or toward the enemy (council lf2-s8 D7). Pressed from a standing or
+ * walking frame like the jump back; turned to face the enemy once in the air if it ended up behind.
+ */
+function jumpWith(keys, toward) {
+  let phase = 'ready';
+  let dir = null;
+  let ticks = 0;
+  const run = (a, { down = [] } = {}) => {
+    const t = enemy(a);
+    ticks++;
+    if (phase === 'ready') {
+      if (!t || !CAN_START.has(doing(a.me))
+          || !STANDING.has(framesFor(a.me.id)?.[a.me.frame]?.state ?? 0)) return { hold: [] };
+      dir = toward ? dirTo(a.me, t) : null;
+      if (dir && down.includes(keys[opposite(dir)])) return { hold: [] };
+      phase = 'takeoff'; ticks = 0;
+      return { hold: dir ? [keys[dir]] : [], tap: [keys.jump] };
+    }
+    if (phase === 'takeoff') {
+      if (ticks < JUMP_TAKEOFF) return { hold: dir ? [keys[dir]] : [] };
+      phase = 'air'; ticks = 0;
+    }
+    if (phase === 'air') {
+      if (doing(a.me) !== 'in_the_air' && ticks > 2) { phase = 'done'; return { hold: [] }; }
+      if (t && !t.infront && ticks > 2) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+    }
+    return { hold: [] };
+  };
+  run.busy = () => phase === 'takeoff' || phase === 'air';
+  run.committed = run.busy;
+  return run;
+}
+
 function jumpBack(keys) {
   let phase = 'ready';
   let dir = null;

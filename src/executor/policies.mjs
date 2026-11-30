@@ -45,7 +45,9 @@ export function offer(arena, profile, explain = null) {
   // Flipped upright and still rowing: the normal menu, for once the crouch is over, and the crouch's own moves
   // (`landingOptions`), asked mid-air so the answer lands before the crouch (lf2-s7). Asked as the flip started
   // with the crouch's moves alone, the enemy's state had changed by the landing in 181 of 267 flips.
-  const landing = flipping(framesFor(arena.me.id), arena.me) ? landingOptions(framesFor(arena.me.id), arena) : null;
+  // A plain jump in the air (212) lands on the same crouch and gets the same moves (council lf2-s8 E).
+  const landing = flipping(framesFor(arena.me.id), arena.me) || arena.me.frame === 212
+    ? landingOptions(framesFor(arena.me.id), arena) : null;
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
@@ -73,6 +75,8 @@ export function offer(arena, profile, explain = null) {
     enemyLandTicks: near ? landsIn(near) : null,
     aligned: near?.aligned ?? true,
     targetDown: unhittable(near),
+    // Firen's burning run (state 19) lays ground fire along its path (`jump_up`, `jump_over`).
+    enemyLaysFire: !!near && framesFor(near.id)?.[near.frame]?.state === 19,
     hasTarget: !!near,
     targetOnScreen: near ? inSight(near, profile) : true,
     threatened: !!incoming(arena, { within: 12 }),

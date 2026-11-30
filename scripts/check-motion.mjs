@@ -314,6 +314,19 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}`);
 }
 
+// --- 13b. a plain jump lands on the same crouch as a flip, so it gets the flip's landing moves once off the ground
+// (frame 212), not on its take-off frames (council lf2-s8 E, the user 2026-12-01); the menu has a jump straight up
+// and a jump toward the enemy.
+{
+  const { offer } = await import('../src/executor/policies.mjs');
+  const woody = profileFor('woody');
+  const at = (frame) => ({ ...arena(120), me: { ...me, id: 10, name: 'Woody', frame } });
+  const land = (frame) => Object.keys(offer(at(frame), woody)).filter((k) => k.startsWith('land_')).join(' ') || '-';
+  const standing = Object.keys(offer(at(0), woody)).filter((k) => /^jump_(up|over)$/.test(k)).join(' ') || '-';
+  console.log(`13b) plain jump landing moves at 210: ${land(210)}; at 212: ${land(212)}; standing jumps: ${standing}`
+    + ' (expect -; land_roll land_dash_away land_dash_toward; jump_up jump_over)');
+}
+
 // --- 14. a star flying through us at 19 a read, 4 off our line: passed from
 // the first read past our x, and not before (we stand at x 0).
 {
