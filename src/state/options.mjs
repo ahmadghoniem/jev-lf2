@@ -15,7 +15,7 @@ import { damageAt } from '../lf2data/profile.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, takesCombo, holdTransform, dashBand, BODY_HALF } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, PRESS_EVERY, BOT } from './bot.mjs';
+import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
 /**
@@ -605,13 +605,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'Unlike a run, you land turned toward it and ready.',
     ].join(' ');
-  } else if (hasTarget && roomBehind >= carry) {
+  } else if (hasTarget && roomBehind >= carry && nearest <= RUN_OUT_MAX_X) {
     // Benefit first, one caveat. Replayed on 40 recorded asks with the enemy
     // in punching range, the older text (direction, timing, three caveats)
     // was picked at 2, this one at 11 (scratch/jump-back-text-replay.mjs,
     // 2026-10-02); in two games the older one was picked at 0 of 18 asks.
     // Past JUMP_BACK_X too, saying the enemy is already out of punching range.
     options.jump_back = jumpBackFacts();
+  } else if (hasTarget && roomBehind >= carry) {
+    // The plan jumps only from within RUN_OUT_MAX_X (`jumpBack` in actions.mjs): beyond it the option pressed nothing,
+    // 3,618 offers at a downed or airborne enemy once the targetDown hide went (lf2-s4 bug 5).
+    skip('jump_back', 'executor', `already ${Math.round(nearest)} away, past the ${RUN_OUT_MAX_X} a jump back starts from`);
   } else if (hasTarget) {
     skip('jump_back', 'room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`);
   }
