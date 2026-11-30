@@ -214,7 +214,7 @@ const ROLL_OWNS_MS = 1000;
  * the whirlwind on 285 ended it with 117 MP left (2026-11-12T10-01-58, tick 36).
  */
 const loopSets = new Map();
-/** A falling enemy this far off lands out of a loop move's reach (arena.mjs FALL_CLEAR_GAP). */
+/** A falling enemy this far off lands out of a held loop's reach (Firen's fire run and breath, Dennis's whirlwind), so the loop ends to keep its MP. Not a menu filter: the menu no longer hides attacks on a falling enemy (council lf2-s8 D6). */
 const LOOP_FALL_CLEAR = 100;
 /** Past a loop move's reach by this much, and moving away, it is out of it. */
 const LOOP_REACH_SLACK = 25;

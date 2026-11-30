@@ -314,3 +314,21 @@ for (const x of [60, 250]) {
   assert.deepStrictEqual(davis.sort(), ['then_jumphit', 'then_singlong']);
   assert.ok(/first round again, at no MP/.test(dennis.then_ball34 ?? ''));
 }
+{
+  // A falling enemy is no longer hidden from attacks (council lf2-s8 D6, the user 2026-12-01: "remove it"): each attack
+  // says whether its hit can touch a falling body (fall over 40, px.js @895685). Deep's D>A rounds after the first say
+  // when the enemy is above the round's strike.
+  const { offer } = await import('../src/executor/policies.mjs');
+  const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500 });
+  const falling = { ...foe(200, 0), frame: 182, doing: 'falling', dy: -40 };
+  const at = (m, t) => ({ me: m, threats: [t], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3, nearest: t.gap });
+  const firen = offer(at(me(7, 'Firen', 0), falling), profileFor('Firen'));
+  const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
+  const firenBall = Object.entries(firen).find(([k]) => /ball/.test(k))?.[1] ?? '';
+  const davisBall = Object.entries(davis).find(([k]) => /ball/.test(k))?.[1] ?? '';
+  const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
+  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_jump_sword2 ?? '-'}`);
+  assert.ok(/strong enough to touch a falling body/.test(firenBall), 'a fall-70 ball can hit a falling body');
+  assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through');
+  assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_jump_sword2 ?? ''), "Deep's round 2 under an enemy 80 up");
+}

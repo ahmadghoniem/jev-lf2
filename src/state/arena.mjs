@@ -541,13 +541,6 @@ const VULNERABLE = new Set([...HELPLESS, 'recovering']);
 const JUMP_CLEAR_GAP = 200;
 
 /**
- * A fighter falling after a hit lands and lies out of reach, so from further
- * off than this a shot arrives on a body on the floor: a 200-MP super arrow
- * was fired from 424 at a falling Rudolf.
- */
-const FALL_CLEAR_GAP = 100;
-const falling = (t) => t.frame >= 180 && t.frame <= 191;
-/**
  * A fighter's dance of pain (state 16, frames 226-229 in every fighter's file,
  * 28 ticks): the ticks `left` in it and the ticks `gone` since it began, or
  * null when it is not in one. The game puts a fighter there once its fall
@@ -599,9 +592,12 @@ export function createDepthTrend(reads = 3) {
   };
 }
 
+// A falling body is not on this list (council lf2-s8 D6, the user 2026-12-01: "remove it"). It can be hit while it
+// falls by a hit whose fall is over 40 (px.js @895685; `fallingFact` in options.mjs says which), and a falling enemy
+// 100 or more away was hidden from every attack: John's ball hit one for 55 from 201 while this said it couldn't
+// (2026-11-02T11-22-43, ticks 1402-1403), and 8 of 9 such projectiles catch a falling enemy past 100.
 export const unhittable = (t) => !!t && (t.doing === 'knocked_down'
-  || (t.doing === 'in_the_air' && t.gap < JUMP_CLEAR_GAP)
-  || (falling(t) && t.gap >= FALL_CLEAR_GAP));
+  || (t.doing === 'in_the_air' && t.gap < JUMP_CLEAR_GAP));
 
 /**
  * Whether a shot can reach the enemy: on the screen, or inside the fighter's

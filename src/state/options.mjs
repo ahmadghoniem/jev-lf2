@@ -45,11 +45,21 @@ function downFact(enemyDoing, windowLeft, enemyLandTicks) {
   if (enemyDoing === 'in_the_air') {
     return `The enemy is in the air${enemyLandTicks != null ? ` and lands in ${enemyLandTicks} ticks` : ' close by'}.`;
   }
-  if (enemyDoing === 'falling') {
-    return 'The enemy is falling to the ground and cannot be hit while lying down.';
-  }
   return 'The enemy cannot be hit right now.';
 }
+/**
+ * Whether this move's hit can land on an enemy falling after a hit (state 12). The game skips a hit whose fall is 40
+ * or less on a falling body, except kinds 10 and 11 (px.js @895685, ZLbB); a burning body (state 18) has no such gate,
+ * and its doing is not 'falling'. Juggles follow from it: Firen's three balls, Woody's balls, Deep's dash sword
+ * (council lf2-s8 B). Said as a fact on every attack while the enemy falls, instead of hiding them.
+ */
+export function fallingFact(fall, enemyDoing, enemyLandTicks) {
+  if (enemyDoing !== 'falling' || fall == null) return '';
+  const lands = enemyLandTicks != null ? `, until it lands in ${enemyLandTicks} ticks` : '';
+  return fall > 40 ? `The enemy is falling, and this hit is strong enough to touch a falling body (fall ${fall}, over 40)${lands}.`
+    : `The enemy is falling, and this hit (fall ${fall}) is too weak to touch a falling body: it passes through until the enemy is up.`;
+}
+const fallOf = (move) => (move?.hitFalls?.length ? Math.max(...move.hitFalls) : move?.fall ?? null);
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -387,6 +397,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options[rangedName(move)] = [
       ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, meterAt: shotMeter(move) }),
       downNote(targetDown),
+      fallingFact(fallOf(move), enemyDoing, enemyLandTicks),
       frozenNote(move.onFrozen, enemyDoing),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack." : '',
@@ -430,6 +441,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
           : `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`) : '',
       hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
       downNote(down(move)),
+      swung ? '' : fallingFact(fallOf(onIt(move)), enemyDoing, enemyLandTicks),
       shotHere ? '' : cost(move),
     ].filter(Boolean).join(' ');
   }
@@ -1644,7 +1656,28 @@ const family = (name) => String(name ?? '').replace(/\d+$/, '');
  * it goes into and what it costs; the executor presses its keys only inside the window, on this answer
  * (actions.mjs). `skip` drops links another option already covers (Rudolf's turn in a hold).
  */
-export function followUpOptions(frames, win, { profile = null, skip = new Set() } = {}) {
+/**
+ * What a follow-up round's strike can reach, from its frames: the most fall among its hits and how high its hit boxes
+ * go above the ground (default_centery less the box's top). Null for a round with no hit of its own (a ball round's
+ * hit is its ball's).
+ */
+function roundStrike(frames, to, centery) {
+  let fall = null, top = null;
+  for (let id = to, n = 0; frames[id] && n < 12; n++) {
+    const f = frames[id];
+    for (const it of f.itr ?? []) {
+      if (it.kind !== 0) continue;
+      fall = Math.max(fall ?? 0, it.fall ?? 20);
+      top = Math.max(top ?? 0, centery - (it.y ?? 0));
+    }
+    if (f.opoint?.length) return null;
+    if (f.next === 999 || f.next <= 0) break;
+    id = Math.abs(f.next);
+  }
+  return fall == null ? null : { fall, top };
+}
+
+export function followUpOptions(frames, win, { profile = null, skip = new Set(), enemy = null, centery = 79 } = {}) {
   const options = {};
   if (!win) return options;
   const here = frames[win.frame];
@@ -1664,8 +1697,15 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set() 
     // A round that runs on by itself into a paid frame (Dennis's last ball, 262, goes back to 235): px.js charges a
     // frame's MP when a key leads there and only a negative MP when `next` does, so that round comes at no MP.
     const loops = runsIntoPaid(frames, to);
+    // A strike round against an enemy in the air from the last hit: whether its hit can touch a falling body, and
+    // how high it reaches against how high the enemy is (Deep's D>A rounds after the first swing under a body the
+    // first launched with dvy -17: 4 hits in 84 later rounds, scratch/deep-sword-repeats.mjs; council lf2-s8 B).
+    const strike = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? roundStrike(frames, to, centery) : null;
+    const above = strike && enemy.height != null && enemy.height > strike.top
+      ? `The enemy is about ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
-      loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : ''].filter(Boolean).join(' ');
+      loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',
+      strike ? fallingFact(strike.fall, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
   }
   return options;
 }

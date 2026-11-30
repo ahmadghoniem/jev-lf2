@@ -38,7 +38,8 @@ export function offer(arena, profile, explain = null) {
     const grip = gripOptions(frames, headerFor(arena.me.name), arena.threats.length, {
       mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
-    const more = followUpOptions(frames, soon, { profile, skip: new Set('turn_into_held' in grip ? ['ja'] : []) });
+    const more = followUpOptions(frames, soon, { profile, skip: new Set('turn_into_held' in grip ? ['ja'] : []),
+      ...followUpEnemy(arena) });
     if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }
   // Flipped upright and still rowing: the normal menu, for once the crouch is over, and the crouch's own moves
@@ -113,7 +114,7 @@ export function offer(arena, profile, explain = null) {
       nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
       weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
   }
-  const more = executableOptions(followUpOptions(frames, soon, { profile }), { arena, profile });
+  const more = executableOptions(followUpOptions(frames, soon, { profile, ...followUpEnemy(arena) }), { arena, profile });
   return { ...(landing ?? {}), ...more, ...out };
 }
 
@@ -190,6 +191,15 @@ export function drexPolicy(client, startProfile) {
         latencyMs, state, questions,
       };
     },
+  };
+}
+
+/** The nearest enemy as a follow-up round's text needs it: what it is doing, how high it is, when it lands. */
+function followUpEnemy(arena) {
+  const near = arena.threats[0];
+  return {
+    enemy: near ? { doing: near.doing, height: near.dy != null ? Math.max(0, -near.dy) : null, landsIn: landsIn(near) } : null,
+    centery: headerFor(arena.me.name)?.default_centery ?? 79,
   };
 }
 
