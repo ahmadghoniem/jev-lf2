@@ -35,11 +35,10 @@ export function offer(arena, profile, explain = null) {
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
     if (Object.keys(grip).length) return executableOptions(grip, { arena, profile });
   }
-  // Flipped upright and still rowing, the landing's moves are the only ones (`landingOptions`), asked as the flip
-  // starts: the 2-3 tick local reply fits the rowing and the landing crouch (median 7-8 ticks, a 2-tick reply fits
-  // 98.9-100% of 267 flips, lf2-s6 D4). Picked in advance with the fall, a dash_toward landed into an enemy already up
-  // 89 of 103 times, 55% of the HP lost after flips.
-  if (flipping(framesFor(arena.me.id), arena.me)) return landingOptions(framesFor(arena.me.id), arena);
+  // Flipped upright and still rowing: the normal menu, for once the crouch is over, and the crouch's own moves
+  // (`landingOptions`), asked mid-air so the answer lands before the crouch (lf2-s7). Asked as the flip started
+  // with the crouch's moves alone, the enemy's state had changed by the landing in 181 of 267 flips.
+  const landing = flipping(framesFor(arena.me.id), arena.me) ? landingOptions(framesFor(arena.me.id), arena) : null;
   // Knocked into the air with the flip still to press, the fall's two ways are the only ones.
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
@@ -108,7 +107,7 @@ export function offer(arena, profile, explain = null) {
       nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
       weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
   }
-  return out;
+  return landing ? { ...landing, ...out } : out;
 }
 
 /**

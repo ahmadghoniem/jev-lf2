@@ -1577,58 +1577,48 @@ export function fallFacts(options, { frames, arena }) {
 }
 
 /**
- * The move on landing from a flip, asked beside the fall's question and kept
- * for the landing: the crouch takes it for 1-2 ticks, the flip is 5-10 ticks
- * in the air and an answer takes about 7. Asked again once in the air, the
- * answer came in time for 1 landing of 12; offered inside the fall's own
- * options, the flip with standing won 65 asks of 66 (2026-10-30, 5 CRAZY
- * games, scratch/landing-report.mjs). The model decides, the harness only
- * times the press, and with no answer nothing is pressed (the user,
- * 2026-10-30). The roll goes the way the fighter faces: toward the enemy
- * after a hit from the front, away from it after one from behind
- * (scratch/flip-test.mjs --behind, 8 of 8). Whether it ends past the enemy
- * is left out: it turns on the gap at the landing, and from a gap of 80 Davis
- * rolled past Rudolf 5 times in 8.
+ * The landing crouch's own moves after a flip (frame 215): Defend there rolls and an arrow with Jump dashes (px.js
+ * reads both on the crouch), the only moves that start before the crouch ends. Offered beside the normal menu while
+ * the flip rows, asked mid-air so the answer lands before the crouch (lf2-s7; the user, 2026-11-30: the crouch is a
+ * follow-up window like a ball chain's). A normal answer starts once the crouch is over.
  *
- * Each move is offered only when the state at the ask gives it a reason, and
- * its text says the reason. Offered every fall, with the move alone, stand
- * won all 141 asks of 10 CRAZY games (2026-10-30, no other above 0.31). The
- * roll with something flying at us on our line, for a fighter whose roll
- * frames have no body (Julian's and Knight's do); the dash away from an
- * enemy attack that reaches us now and not past the dash; the dash toward
- * an enemy that is vulnerable. Stand is always there, so with nothing else
- * there is no question.
+ * Every one is offered on every flip, with its facts; until 11-30 each needed a reason in the state (a shot on our
+ * line, an attack in reach, a vulnerable enemy), from an older model that stood on all 141 asks offered all three
+ * alone (2026-10-30), when the landing menu was the whole question. Menu filters hide only what cannot be done (the
+ * user, 2026-11-29). 20 of 267 flips in the 82 games of 11-22..26 were hit in the crouch by a ball or weapon, which
+ * only these moves could have avoided.
+ *
+ * The roll goes the way the fighter faces: toward the enemy after a hit from the front, away from it after one from
+ * behind (scratch/flip-test.mjs --behind, 8 of 8). Julian's and Knight's roll frames have a body, so theirs can be hit.
  */
 export function landingOptions(frames, arena) {
   const options = {};
   const near = arena?.threats?.[0] ?? null;
   const roll = rollOf(frames);
   const shot = arena?.flying?.find((i) => i.aligned && !ballSpent(i));
-  if (roll.ok && roll.unhit === roll.all && shot) {
+  if (roll.ok) {
     const way = !near ? 'the way you face' : near.infront ? 'toward the enemy, the way you face' : 'away from the enemy, the way you face';
-    const what = ((shot.energy && ballNow(shot)) || plainName(shot.name)).replace(/^an? /, 'the ').replace(/^(?!the |[A-Za-z]+'s )/, 'the ');
-    options.roll = `Roll ${way}. Nothing can hit you while you roll, ${what} flying at you included.`;
+    const what = shot && ((shot.energy && ballNow(shot)) || plainName(shot.name)).replace(/^an? /, 'the ').replace(/^(?!the |[A-Za-z]+'s )/, 'the ');
+    options.land_roll = roll.unhit === roll.all
+      ? `Roll ${way} as you land. Nothing can hit you while you roll${what ? `, ${what} flying at you included` : ''}.`
+      : `Roll ${way} as you land. You can be hit while you roll.`;
   }
-  if (near && ['attacking', 'winding_up_attack'].includes(near.doing)) {
-    const hit = nextHit(framesFor(near.id), near.frame, near.waiting ?? 0);
-    const header = headerFor(arena.me?.name);
-    if (hit && header) {
-      // Facing us, the move's forward push counts, as in `incoming`.
-      const facesUs = (near.facing === 'right') === (near.dx < 0);
-      const reach = (facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach) + REACH_SLACK;
-      // In the air for 2 x dash_height / gravity ticks at dash_distance a tick.
-      const dash = (header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY;
-      if (near.gap <= reach && near.gap + dash > reach) options.dash_away = 'Dash away from the enemy, out of reach of the attack it is making.';
+  const header = headerFor(arena.me?.name);
+  const dash = header && Math.round((header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY / 10) * 10;
+  if (dash) {
+    let outOfReach = '';
+    if (near && ['attacking', 'winding_up_attack'].includes(near.doing)) {
+      const hit = nextHit(framesFor(near.id), near.frame, near.waiting ?? 0);
+      if (hit) {
+        // Facing us, the move's forward push counts, as in `incoming`.
+        const facesUs = (near.facing === 'right') === (near.dx < 0);
+        const reach = (facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach) + REACH_SLACK;
+        if (near.gap <= reach && near.gap + dash > reach) outOfReach = ', out of reach of the attack it is making';
+      }
     }
+    options.land_dash_away = `Dash away from the enemy as you land${outOfReach}. The dash carries you about ${dash}.`;
+    options.land_dash_toward = `Dash toward the enemy as you land. The dash carries you about ${dash}.`;
   }
-  // How far the dash carries is said, not judged: the model sets it against
-  // the enemy's distance in the state (the user, 2026-10-30).
-  if (near?.vulnerable) {
-    const header = headerFor(arena.me?.name);
-    const dash = header && Math.round((header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY / 10) * 10;
-    options.dash_toward = `Dash toward the enemy while it is vulnerable.${dash ? ` The dash carries you about ${dash}.` : ''}`;
-  }
-  options.stand = 'Stand and act at once.';
   return options;
 }
 

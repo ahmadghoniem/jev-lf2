@@ -1601,14 +1601,14 @@ export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
 /**
  * The keys of the landing move the model chose (`landingOptions`), for the
  * flip's last rowing frame and the crouch (`landingKeys`): Defend rolls, an
- * arrow with Jump dashes that way, standing presses nothing.
+ * arrow with Jump dashes that way; anything else presses nothing.
  */
 export function landingStep(choice, arena, keys) {
-  if (choice === 'roll') return { hold: [], tap: [keys.defend] };
+  if (choice === 'land_roll') return { hold: [], tap: [keys.defend] };
   const t = enemy(arena);
-  if (!t || (choice !== 'dash_away' && choice !== 'dash_toward')) return { hold: [] };
+  if (!t || (choice !== 'land_dash_away' && choice !== 'land_dash_toward')) return { hold: [] };
   const to = dirTo(arena.me, t);
-  return { hold: [keys[choice === 'dash_toward' ? to : to === 'right' ? 'left' : 'right']], tap: [keys.jump] };
+  return { hold: [keys[choice === 'land_dash_toward' ? to : to === 'right' ? 'left' : 'right']], tap: [keys.jump] };
 }
 
 /** `runs`: the stance double-taps on purpose, or a re-press cannot start a run, so the keyboard lets it re-press a direction at once. */

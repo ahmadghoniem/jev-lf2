@@ -21,7 +21,7 @@ import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './action
 import { createReflex, laneDanger } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
-import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, FLIP_LANDING } from '../state/options.mjs';
+import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, landsIn, FLIP_LANDING } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -106,8 +106,8 @@ const CLOSE_CALL = 0.5;
 // The enemy turning dizzy asks too (lf2-s3 N5/Q4, 2026-11-29): its 25-30 ticks are the time to choose a finisher or
 // the grab, and the local model answers in 2-3.
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
-/** The landing's moves (`landingOptions`), the menu while a flip rows. */
-const LANDINGS = new Set(['roll', 'dash_away', 'dash_toward', 'stand']);
+/** The landing crouch's own moves (`landingOptions`), on the menu while a flip rows. */
+const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
 /** The reflexes left once every enemy is down: they answer what is still in the air or on fire. */
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 /** An enemy's swing, from its wind-up: what block_swing answers. */
@@ -324,7 +324,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let fallSince = 0;       // when the fall in which the flip could be pressed began
   let flipped = false;     // flipped upright and not yet past the landing crouch
   let landing = null;      // the latest landing answer (`landingOptions`, the menu while the flip rows)
-  let wasFlipped = false;  // flipped the tick before, for the ask as the flip starts
+  let flipAsked = false;   // the flip's mid-air ask has been due (once a flip)
   let lastGuard = 0;       // our guard meter the tick before: it rises when the block takes a hit
   let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
@@ -589,8 +589,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (flipping(myFrames, arena.me)) flipped = true;
     else if (arena.me.frame !== FLIP_LANDING) flipped = false;
     if (flipped) reflex = null;
-    const flipStarted = flipped && !wasFlipped;
-    wasFlipped = flipped;
+    if (!flipped) flipAsked = false;
     // The block took a hit: the guard meter rises while blocking (or the blocked-hit frame shows). The strike from the
     // block is asked now, in the 13-18 ticks the guard frame stays open with the specials on it (lf2-s6).
     const blockTook = doing(arena.me) === 'blocking' && (arena.me.guard ?? 0) > lastGuard;
@@ -714,6 +713,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     // A landing answer is for the landing only: once the flip is over, it ends and the next answer is asked at once.
+    // A normal answer given during the flip waits for the crouch to end (`landingNow` presses nothing till then).
     if (!flipped && LANDINGS.has(action) && source === policy.name) {
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'landed'; lastAsk = 0;
     }
@@ -770,12 +770,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // The start of a fall too: its answer has about 12 ticks to land.
     // Turning dizzy is its own edge: from attacking or shooting straight to dizzy (the log skips the short hurt frame)
     // the grouped test saw no change, 40 of 108 dizzy starts (lf2-s4 bug 3).
+    // The flip's ask goes out mid-air, timed so its answer lands before the crouch: a reply's time and 2 ticks before
+    // the landing (lf2-s7; `landsIn` from our height and fall speed). The flip is a median 6 ticks in the air (3-13).
+    const landTicks = flipping(myFrames, arena.me) ? landsIn(arena.me) : null;
+    const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
+    if (flipAsk) flipAsked = true;
     const changeSeen = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
       || (falling && !wasFalling)
-      || holdStarted || flipStarted || blockTook;
+      || holdStarted || flipAsk || blockTook;
     // A change is kept until an ask goes out: with every seat taken by another change ask, the edge was lost and the
     // dizzy or new-hold ask never went (26 of 108 dizzy starts within 3 ticks of an earlier change, lf2-s4 bug 3).
     const changeNow = changeSeen || changePending;
@@ -864,8 +869,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
     };
-    // The move on landing from a flip, answered during this fall; with no
-    // answer, nothing is pressed (`landingOptions`).
+    // Through the flip and its crouch only a landing move's keys go in, on the frames that take them
+    // (`landingKeys`); any other answer waits for the crouch to end, since Defend on the crouch rolls.
     // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
     // left only by pressing Defend or Jump) is ended with one Defend once the answer is something else. Without it the
     // fire poured on at a Freeze lying down after the model had picked "wait" (2026-11-07T00-41-30, ticks 1508-1543,
@@ -886,8 +891,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const heldEnd = !burst && !!loopMove && !!loopTarget
       && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
         || (loopReach != null && loopTarget.gap > loopReach + LOOP_REACH_SLACK && (loopTarget.xComing ?? 0) < 0));
-    const landingNow = flipped && !burst && landingKeys(framesFor(arena.me.id), arena.me)
-      ? (landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
+    const landingNow = flipped && !burst
+      ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;

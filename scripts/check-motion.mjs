@@ -291,26 +291,27 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   };
   const opts = (a) => { const o = offer(a, woody); return o?.options ?? o ?? {}; };
   const names = (frame) => Object.keys(opts(at(frame))).join(' ') || '-';
-  // The landing's moves are the menu while the flip rows (frame 100), asked as it starts (no on_landing ahead).
+  // While the flip rows (frame 100): the normal menu and the crouch's own moves, every one on every flip (lf2-s7).
   const landingQ = (a) => ({ criteria: opts({ ...a, me: { ...a.me, frame: 100 } }) });
-  const asked = (a) => Object.keys(landingQ(a)?.criteria ?? {}).join(' ') || '-';
+  const asked = (a) => Object.keys(landingQ(a)?.criteria ?? {}).filter((k) => k.startsWith('land_')).join(' ') || '-';
+  const normal = (a) => Object.keys(landingQ(a)?.criteria ?? {}).some((k) => !k.startsWith('land_'));
   const punch = (dx) => ({ id: 11, name: 'Davis', frame: 60, waiting: 0, facing: dx > 0 ? 'left' : 'right', doing: 'winding_up_attack' });
   const plan = planAction('flip_up', { arena: at(180), profile: woody, keys });
   const taps = [180, 182, 188, 183, 100].map((f) => (plan.step(at(f), { down: [] }).tap ?? []).join('+') || '-');
   const late = planAction('flip_up', { arena: at(183), profile: woody, keys });
   const dead = planAction('stay_down', { arena: at(181, 0), profile: woody, keys });
   const show = (s) => [...s.hold, ...(s.tap ?? []).map((k) => `tap ${k}`)].join('+') || '-';
-  const lk = ['roll', 'dash_away', 'dash_toward', 'stand'].map((c) => show(landingStep(c, at(215), keys)));
-  const rollText = (dx) => landingQ(at(181, 300, dx, {}, [star]))?.criteria.roll ?? '';
+  const lk = ['land_roll', 'land_dash_away', 'land_dash_toward', 'wait'].map((c) => show(landingStep(c, at(215), keys)));
+  const rollText = (dx) => landingQ(at(181, 300, dx, {}, [star]))?.criteria.land_roll ?? '';
   const way = (dx) => (/toward the enemy/.test(rollText(dx)) ? 'toward' : /away from the enemy/.test(rollText(dx)) ? 'away' : '?');
   console.log(`13) options at 181: ${names(181)}; at 186: ${names(186)}; at 183 first: ${names(183).split(' ')[0]}; flip_up taps at 180, 182, 188, 183, 100: ${taps.join(' ')};`
     + ` planned after the window: ${late !== null}, with no HP: ${dead !== null};`
-    + ` landing question with nothing: ${asked(at(181))}, star: ${asked(at(181, 300, 80, {}, [star]))}, star off our line: ${asked(at(181, 300, 80, {}, [{ ...star, aligned: false }]))},`
-    + ` punch at 40: ${asked(at(181, 300, 40, punch(40)))}, at 100: ${asked(at(181, 300, 100, punch(100)))}, vulnerable: ${asked(at(181, 300, 80, { vulnerable: true }))};`
-    + ` landing keys roll, dash away, dash toward, stand: ${lk.join(' ')}; roll facing it / behind: ${way(80)} ${way(-80)}`
-    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; stand, roll stand, stand, dash_away stand, stand, dash_toward stand;'
-    + ' tap Period KeyJ+tap Space KeyL+tap Space -; toward away)');
-  console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}\n    ${JSON.stringify(landingQ(at(181, 300, 40, { ...punch(40), vulnerable: true }, [star]))?.criteria)}`);
+    + ` landing moves with nothing: ${asked(at(181))}, with a star: ${asked(at(181, 300, 80, {}, [star]))}; normal menu too: ${normal(at(181))};`
+    + ` dash away says out of reach at 40: ${/out of reach/.test(landingQ(at(181, 300, 40, punch(40)))?.criteria.land_dash_away ?? '')};`
+    + ` landing keys roll, dash away, dash toward, other: ${lk.join(' ')}; roll facing it / behind: ${way(80)} ${way(-80)}; star named: ${/throwing star/.test(rollText(80))}`
+    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; land_roll land_dash_away land_dash_toward twice; true; true;'
+    + ' tap Period KeyJ+tap Space KeyL+tap Space -; toward away; true)');
+  console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}`);
 }
 
 // --- 14. a star flying through us at 19 a read, 4 off our line: passed from
