@@ -262,6 +262,6 @@ for (const x of [60, 250]) {
     plainReach: 60, xGap: 40, enemyFall: 52, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
   const t = o.special_many_punch ?? '';
   console.log('many_punch on a dizzy enemy:', (t.match(/On the enemy as it is now[^.]*\./) ?? ['-'])[0]);
-  assert.ok(/knock it down on the 4th of 4/.test(t));
+  assert.ok(/its 4 hits knock it down with the last/.test(t));
   assert.ok(!/does not knock it down|add up to knock/.test(t));
 }

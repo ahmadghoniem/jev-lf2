@@ -1119,7 +1119,9 @@ function hitOutcome(move, meterAt) {
   const fall = move.fall || 20;
   if (meterAt != null && move.hits > 1 && move.hitFalls?.length) {
     const r = hitsOnMeter(move, meterAt);
-    return `On the enemy as it is now, its hits ${r.down ? `knock it down on the ${ORDINAL[r.down - 1] ?? `${r.down}th`} of ${move.hitFalls.length}, ${KNOCKS}`
+    // "Its 4 hits knock it down with the last": the frames don't say whether a hit is a punch or a kick, so hits.
+    const n = move.hitFalls.length;
+    return `On the enemy as it is now, its ${n} hits ${r.down ? `knock it down with the ${r.down === n ? 'last' : ORDINAL[r.down - 1] ?? `${r.down}th`}, ${KNOCKS}`
       : r.dizzy ? 'leave it dizzy' : 'only stagger it'}.`;
   }
   if (meterAt != null && !(move.hits > 1)) {
