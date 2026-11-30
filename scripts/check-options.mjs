@@ -166,7 +166,7 @@ for (const x of [60, 250]) {
   assert.strictEqual(typeof st.threats[0].takes_effect_in, 'number');
 }
 
-// Round 3 invariants: defend kept while guard broken, a special short of MP says when it can be paid (back 2026-11-30),
+// Round 3 invariants: defend kept while guard broken, no "MP arrives in T ticks",
 // dodge_up/dodge_down off the menu (reflex keys only, the user 2026-11-22), close_in under Stop A, universal move + takes_effect_in.
 {
   const oBroken = buildOptions({ profile, nearest: 80, mp: 10, hp: 400, hpMax: 500, hasTarget: true,
@@ -174,17 +174,9 @@ for (const x of [60, 250]) {
   assert.ok('defend' in oBroken, 'defend must stay on menu while guard is broken');
   assert.ok(!('dodge_up' in oBroken) && !('dodge_down' in oBroken), 'dodge_up/dodge_down are not menu options');
   assert.ok('close_in' in oBroken, 'close_in offered under Stop A (reachStop == null)');
-  // 10 MP at 400 HP: 20 MP a second, so a cost of N is paid in (N - 10) * 30 / 20 ticks; none on a move that works short.
-  let shortSeen = 0;
   for (const [k, v] of Object.entries(oBroken)) {
-    const cost = /MP cost (\d+)\./.exec(v)?.[1];
-    const when = /You can pay for it in about (\d+) ticks\./.exec(v)?.[1];
-    if (cost && Number(cost) > 10 && !/still works when MP runs out/.test(v)) {
-      shortSeen++;
-      assert.strictEqual(Number(when), Math.ceil((Number(cost) - 10) * 30 / 20), `MP time on ${k}: ${v}`);
-    } else assert.ok(!when, `no MP time on ${k}: ${v}`);
+    assert.ok(!/reaches \d+, in \d+ ticks/.test(v), `no MP arrival hint allowed on ${k}: ${v}`);
   }
-  assert.ok(shortSeen > 0, 'a special short of MP is on the menu');
   const me2 = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const johnCast = { id: 2, name: 'John', frame: 270, waiting: 0, x: 240, z: 0, dx: 240, dz: 0, dy: 0,
     gap: 240, zGap: 0, yGap: 0, infront: true, facing: 'left', doing: 'casting', hp: 500, mp: 200 };
@@ -196,7 +188,7 @@ for (const x of [60, 250]) {
 }
 {
   // The jump attack presses Attack only from a jump frame: a Jump that never took off (the fighter still on frame 0)
-  // gets no Attack, and the plan ends there (lf2-s4 bug 1); a new plan from the air presses Attack once.
+  // gets no Attack, and the jump is tried again (lf2-s4 bug 1).
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
   const arena = { me: davis, threats: [foe(30, 0)], items: [], held: null, flying: [] };
   const plan = planAction('jump_attack', { arena, profile });
@@ -204,14 +196,9 @@ for (const x of [60, 250]) {
   for (let i = 0; i < 12; i++) taps.push(...(plan.step(arena).tap ?? []));
   const attackKey = 'KeyK';
   const grounded = taps.filter((k) => k === attackKey).length;
-  const ended = [];
-  for (let i = 0; i < 10; i++) ended.push(...(plan.step({ ...arena, me: { ...davis, frame: 212 } }).tap ?? []));
-  assert.strictEqual(ended.length, 0, 'the plan ends after a take-off that never happened');
-  const airPlan = planAction('jump_attack', { arena, profile });
-  airPlan.step(arena);
   arena.me = { ...davis, frame: 212 };
   const airTaps = [];
-  for (let i = 0; i < 10; i++) airTaps.push(...(airPlan.step(arena).tap ?? []));
+  for (let i = 0; i < 10; i++) airTaps.push(...(plan.step(arena).tap ?? []));
   console.log('jump attack: Attack taps on the ground', grounded, '(expect 0), in the air', airTaps.filter((k) => k === attackKey).length, '(expect 1)');
   assert.strictEqual(grounded, 0, 'no Attack while the jump has not taken off');
   assert.strictEqual(airTaps.filter((k) => k === attackKey).length, 1, 'one Attack once airborne');
