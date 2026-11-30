@@ -362,10 +362,12 @@ export function mpLoopFrames(frames) {
 }
 
 /**
- * Frame states whose key links are not follow-ups: standing, walking and running (the normal menu's specials), the
- * block (the specials keyed from it), and the roll (its cancels are parked, lf2-s7).
+ * Frame states whose key links are not follow-ups: standing, walking and running (the normal menu's specials) and
+ * the block (the specials keyed from it). The rowing state is in since 2026-11-30 (the user, after the parked-links
+ * page: "i want it in"): the roll's specials (Davis's singlong and jump hit, Woody's cleg, Deep's jump and dash
+ * swords) and Rudolf's jump sword in the middle of a flip.
  */
-const NOT_FOLLOW = new Set([0, 1, 2, 6, 7]);
+const NOT_FOLLOW = new Set([0, 1, 2, 7]);
 /**
  * The next follow-up window of the move under way (lf2-s7, the user 2026-11-30: "a key link"): the first frame, from
  * this one on along `next`, that takes a key starting something else (a ball chain's next round, many_punch into

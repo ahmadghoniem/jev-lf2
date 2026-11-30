@@ -1661,8 +1661,21 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set() 
       : win.startsIn > 0 ? `as its follow-up frames come up, in ${win.startsIn} ticks for ${win.lasts}`
         : `while its follow-up frames are up, ${win.lasts} more tick${win.lasts === 1 ? '' : 's'}`;
     const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : 'Costs no MP.';
-    options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost].filter(Boolean).join(' ');
+    // A round that runs on by itself into a paid frame (Dennis's last ball, 262, goes back to 235): px.js charges a
+    // frame's MP when a key leads there and only a negative MP when `next` does, so that round comes at no MP.
+    const loops = runsIntoPaid(frames, to);
+    options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
+      loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : ''].filter(Boolean).join(' ');
   }
   return options;
 }
 const plainMove = (name) => String(name).replace(/_/g, ' ');
+/** The first frame past `from`, along `next` alone, that costs MP: reached that way the game doesn't charge it. */
+function runsIntoPaid(frames, from) {
+  for (let id = frames[from]?.next, hop = 0; frames[Math.abs(id)] && id !== 999 && id > 0 && hop < 30; hop++) {
+    const f = frames[id];
+    if (f.mp > 0) return f;
+    id = f.next;
+  }
+  return null;
+}

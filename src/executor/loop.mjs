@@ -904,7 +904,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const heldEnd = !burst && !!loopMove && !!loopTarget
       && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
         || (loopReach != null && loopTarget.gap > loopReach + LOOP_REACH_SLACK && (loopTarget.xComing ?? 0) < 0));
-    const landingNow = flipped && !burst
+    // A follow-up chosen mid-flip (Rudolf's jump sword from frames 108-109) is pressed by its own plan.
+    const landingNow = flipped && !burst && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
       counts.landings = counts.landings ?? {};

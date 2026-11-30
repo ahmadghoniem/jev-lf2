@@ -298,3 +298,19 @@ for (const x of [60, 250]) {
   assert.deepStrictEqual(taps, ['9:KeyK'], 'Attack once, the tick before the window');
   assert.ok(short.short);
 }
+{
+  // The rowing frames' links (the user, 2026-11-30): Rudolf's jump sword mid-flip, Davis's specials out of the roll; and
+  // Dennis's last round running back into the first at no MP.
+  const { offer } = await import('../src/executor/policies.mjs');
+  const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: -60, vy: 2, facing: 'right', mp: 300, hp: 400, hpMax: 500 });
+  const at = (m) => ({ me: m, threats: [foe(120, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3 });
+  const then = (id, name, frame) => Object.entries(offer(at(me(id, name, frame)), profileFor(name))).filter(([k]) => k.startsWith('then_'));
+  const rudolf = then(5, 'Rudolf', 108).map(([k]) => k), rudolfBack = then(5, 'Rudolf', 100).map(([k]) => k);
+  const davis = then(11, 'Davis', 102).map(([k]) => k);
+  const dennis = Object.fromEntries(then(9, 'Dennis', 261));
+  console.log(`rowing links: Rudolf mid-flip ${rudolf.join(' ')}, his other flip ${rudolfBack.join(' ') || '-'}; Davis's roll ${davis.join(' ')}; Dennis's loop: ${dennis.then_ball34 ?? '-'}`);
+  assert.deepStrictEqual(rudolf, ['then_jump_sword']);
+  assert.deepStrictEqual(rudolfBack, []);
+  assert.deepStrictEqual(davis.sort(), ['then_jumphit', 'then_singlong']);
+  assert.ok(/first round again, at no MP/.test(dennis.then_ball34 ?? ''));
+}
