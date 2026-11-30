@@ -255,3 +255,13 @@ for (const x of [60, 250]) {
   assert.strictEqual(davis30, 'dizzies it');
   assert.ok(/third quick hit dizzies it/.test(fresh));
 }
+{
+  // A move of several hits on a dizzy enemy says once whether it knocks it down, from the meter hit by hit (lf2-s7 D4):
+  // Davis's many_punch read "Its hits add up to knock the enemy down" and "but does not knock it down" side by side.
+  const o = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 40, mp: 300, hp: 450, hpMax: 500, hasTarget: true,
+    plainReach: 60, xGap: 40, enemyFall: 52, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
+  const t = o.special_many_punch ?? '';
+  console.log('many_punch on a dizzy enemy:', (t.match(/On the enemy as it is now[^.]*\./) ?? ['-'])[0]);
+  assert.ok(/knock it down on the 4th of 4/.test(t));
+  assert.ok(!/does not knock it down|add up to knock/.test(t));
+}

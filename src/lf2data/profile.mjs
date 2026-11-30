@@ -190,6 +190,10 @@ function strikeOf(chain) {
   const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
   return { ...rest,
            hitDamages: each.map((h) => h.injury),
+           // Each landed hit's fall (20 when the data has none) and its tick, for what the hits do to an enemy's fall
+           // meter as it stands (`hitOutcome` in options.mjs).
+           hitFalls: each.map((h) => h.fall),
+           hitAt: each.map((h) => h.at),
            // The landed hit, counted from 1, that breaks a block the first one does not.
            ...(each[0]?.bdefend <= 30 && late > 0 ? { breaksBlockAt: late + 1 } : {}),
            // Into a block, when that lands a different number of hits.
@@ -216,7 +220,7 @@ function playStrike(chain, blocked) {
       if (it && !knocksDown && real >= ready && armed <= 0) {
         hits++;
         damage += it.injury;
-        each.push({ injury: it.injury, bdefend: it.bdefend ?? 0 });
+        each.push({ injury: it.injury, bdefend: it.bdefend ?? 0, fall: it.fall || 20, at: real });
         if (!broke) {
           guard += it.bdefend ?? 0;
           if (guard > GUARD_BREAK || (it.bdefend ?? 0) > BREAKS_AT_ONCE) broke = true;
@@ -560,6 +564,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
         // A melee move's whole chain (`strikeOf`): how many hits land on a
         // target in the way, their sum, and how far the fighter goes.
         ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps, hitDamages: strike.hitDamages,
+                       hitFalls: strike.hitFalls, hitAt: strike.hitAt,
                        ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}),
                        // Not for a held move: its loop is played twice, so a blocked count says only how long it was held.
                        ...(strike.blockedHits != null && !held ? { blockedHits: strike.blockedHits } : {}) } : {}),

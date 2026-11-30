@@ -367,9 +367,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     return flight == null || !Number.isFinite(nearest) || answerTicks + fireTicks(move) + flight <= windowLeft;
   };
   // The enemy's fall meter as the hit lands (its meter now, less 1 a tick until then), for what the hit does to it
-  // (`effects`). Not on a body down or in the air, and not in the dance of pain, whose own sentence says whether the
-  // hit knocks it down (`painText`).
-  const meterFor = hasTarget && !targetDown && !pain && enemyFall != null;
+  // (`effects`). Not on a body down or in the air. In the dance of pain too, where `painText` said it before and, for a
+  // move of several hits, contradicted `effects` (lf2-s7 D4).
+  const meterFor = hasTarget && !targetDown && enemyFall != null;
+  // On a dizzy enemy a plain Attack comes out as the fighter's super punch (px.js), so that is the hit told.
+  const superPunch = profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
+  const onIt = (move) => (pain && superPunch && move.input === 'a' && move.name !== 'super_punch' ? superPunch : move);
   const shotMeter = (move) => {
     const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
     return meterFor && flight != null && Number.isFinite(nearest)
@@ -404,7 +407,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const swung = move.name === 'punch' && held ? swing(held.id) : null;
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
-        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move) })),
+        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
       // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
@@ -741,7 +744,7 @@ function dashDepthText(profile, move, depth) {
     : `The enemy is ${off} off your line, more than a dash crosses (about ${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, meterAt = null }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, meterAt = null, asHit = move }) {
   // A utility move (Henry's flute, from the block) says what it does, as on the main menu.
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
@@ -760,7 +763,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       // A special of several hits has its sum in `describeMelee`.
       : move.category === 'special' ? (move.hits > 1 ? '' : `Damage is ${total}.`)
       : move.damage ? `Damage is ${move.damage}.` : '',
-    move.shield ? '' : effects(move, meterAt),
+    move.shield ? '' : effects(move, meterAt, asHit),
     ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -969,18 +972,18 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
  * in arena.mjs), the one opening long enough to walk into: 28 ticks, against 7
  * for an ordinary stagger. A plain Attack on it becomes the fighter's super
  * punch where its data has one (70 for Dennis, 10 for Firen and Rudolf, none
- * for Julian and Knight). "Knocks it down" is said only when the hit's fall is
- * more than the ticks the dance will have run when it lands: Dennis's
- * many_foot (fall 1) and Firen's super punch (fall 1) never do.
+ * for Julian and Knight). Whether it knocks the enemy down is said once, by
+ * `effects` from the fall meter as the hit lands; said here as well from the
+ * first hit's fall, it contradicted a move of several hits: Davis's many_punch,
+ * Dennis's many_foot and Louis's 1000foot read "Its hits add up to knock the
+ * enemy down" and "but does not knock it down" side by side (lf2-s7 D4).
  */
 function painText(move, arrive, pain, profile, wait = 0) {
   if (arrive == null || !pain) return '';
   const superPunch = move.input === 'a' && move.name !== 'super_punch'
     && profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
-  const hit = superPunch || move;
   const lands = arrive > pain.left ? 'It recovers before this lands.'
-    : `${keysIn(wait, true)} and this lands ${Math.round(arrive) - wait} ticks after them, before it recovers, `
-      + `${hit.fall > pain.gone + arrive ? 'and knocks it down' : 'but does not knock it down'}.`;
+    : `${keysIn(wait, true)} and this lands ${Math.round(arrive) - wait} ticks after them, before it recovers.`;
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
 }
@@ -1096,9 +1099,30 @@ function volleyText(move) {
 // about); without it, about a fresh enemy. "Only staggers a fresh enemy; it goes down after a second quick hit" was
 // on every single-hit move under fall 61: Henry's arrows (fall 60) dizzy a fresh enemy, a punch (20) takes three.
 const KNOCKS = 'which stops its attack and buys time';
+/**
+ * Several hits in turn on the meter (px.js): each adds its fall; over 60 knocks down and the rest miss; otherwise the
+ * meter is set to the band it reached (60 dizzy, 40 or 20 staggered) and drops 1 a tick to the next hit.
+ */
+function hitsOnMeter(move, meter) {
+  const falls = move.hitFalls ?? [];
+  let m = meter;
+  for (let i = 0; i < falls.length; i++) {
+    if (i > 0) m = Math.max(0, m - ((move.hitAt?.[i] ?? 0) - (move.hitAt?.[i - 1] ?? 0)));
+    m += falls[i];
+    if (m > 60) return { down: i + 1 };
+    m = m > 40 ? 60 : m > 20 ? 40 : 20;
+  }
+  return { down: 0, dizzy: m === 60 };
+}
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 function hitOutcome(move, meterAt) {
   const fall = move.fall || 20;
-  if (meterAt != null) {
+  if (meterAt != null && move.hits > 1 && move.hitFalls?.length) {
+    const r = hitsOnMeter(move, meterAt);
+    return `On the enemy as it is now, its hits ${r.down ? `knock it down on the ${ORDINAL[r.down - 1] ?? `${r.down}th`} of ${move.hitFalls.length}, ${KNOCKS}`
+      : r.dizzy ? 'leave it dizzy' : 'only stagger it'}.`;
+  }
+  if (meterAt != null && !(move.hits > 1)) {
     const m = meterAt + fall;
     return `On the enemy as it is now, its hit ${m > 60 ? `knocks it down, ${KNOCKS}` : m > 40 ? 'dizzies it' : 'only staggers it'}.`;
   }
@@ -1108,8 +1132,10 @@ function hitOutcome(move, meterAt) {
   if (fall >= 14) return 'Staggers a fresh enemy; a third quick hit dizzies it.';
   return 'Staggers, and adds little toward a dizzy or a knock-down.';
 }
-const effects = (move, meterAt = null) => [
-  move.hits > 1
+const effects = (move, meterAt = null, asHit = move) => [
+  meterAt != null && (asHit.hits > 1 ? asHit.hitFalls?.length : true) && !(asHit.element === 'ice' && !asHit.knocksDown)
+    ? hitOutcome(asHit, meterAt)
+    : move.hits > 1
     ? (move.knocksDown ? 'Its hits add up to knock the enemy down, which stops its attack and buys time.'
       : 'Its hits stagger a fresh enemy but do not add up to knock it down.')
     : move.element === 'ice' && !move.knocksDown ? ''
