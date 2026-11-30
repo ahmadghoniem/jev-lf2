@@ -188,7 +188,7 @@ for (const x of [60, 250]) {
 }
 {
   // The jump attack presses Attack only from a jump frame: a Jump that never took off (the fighter still on frame 0)
-  // gets no Attack, and the jump is tried again (lf2-s4 bug 1).
+  // gets no Attack, and the plan ends there (lf2-s4 bug 1); a new plan from the air presses Attack once.
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
   const arena = { me: davis, threats: [foe(30, 0)], items: [], held: null, flying: [] };
   const plan = planAction('jump_attack', { arena, profile });
@@ -196,9 +196,14 @@ for (const x of [60, 250]) {
   for (let i = 0; i < 12; i++) taps.push(...(plan.step(arena).tap ?? []));
   const attackKey = 'KeyK';
   const grounded = taps.filter((k) => k === attackKey).length;
+  const ended = [];
+  for (let i = 0; i < 10; i++) ended.push(...(plan.step({ ...arena, me: { ...davis, frame: 212 } }).tap ?? []));
+  assert.strictEqual(ended.length, 0, 'the plan ends after a take-off that never happened');
+  const airPlan = planAction('jump_attack', { arena, profile });
+  airPlan.step(arena);
   arena.me = { ...davis, frame: 212 };
   const airTaps = [];
-  for (let i = 0; i < 10; i++) airTaps.push(...(plan.step(arena).tap ?? []));
+  for (let i = 0; i < 10; i++) airTaps.push(...(airPlan.step(arena).tap ?? []));
   console.log('jump attack: Attack taps on the ground', grounded, '(expect 0), in the air', airTaps.filter((k) => k === attackKey).length, '(expect 1)');
   assert.strictEqual(grounded, 0, 'no Attack while the jump has not taken off');
   assert.strictEqual(airTaps.filter((k) => k === attackKey).length, 1, 'one Attack once airborne');
