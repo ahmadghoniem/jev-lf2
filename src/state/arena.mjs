@@ -10,7 +10,7 @@
  */
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES, headerFor } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
@@ -1005,6 +1005,22 @@ function louisArmour(t) {
   return 'on: a hit now deals a tenth of its damage and does not stagger him, unless it is a fire, ice or piercing hit';
 }
 
+/**
+ * How fast an enemy's move follows us up or down the lanes, against our own walk there, when its frame steers:
+ * Firen's burning run (state 19) and Deep's dash sword (state 301) at the fighter's running_speedz (px.js @867045,
+ * the LF Empire states page), Dennis's whirlwind kick and Woody's fly crash by their frames' dvz. Null otherwise.
+ * Stepping off its line works only as fast as our walk beats it: Davis 2.5 against Firen's 1.58 (council lf2-s8 E).
+ */
+function laneSteer(t, me) {
+  const f = framesFor(t.id)?.[t.frame];
+  if (!f) return null;
+  const speed = f.state === 19 || f.state === 301 ? headerFor(t.name)?.running_speedz
+    : f.dvz && f.dvz !== 550 ? Math.abs(f.dvz) : null;
+  if (!speed) return null;
+  const mine = headerFor(me.name)?.walking_speedz;
+  return `follows you up or down the lanes at ${Math.round(speed * 100) / 100} a tick${mine ? `; you walk up or down at ${mine}` : ''}`;
+}
+
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me);
@@ -1042,6 +1058,7 @@ export function semanticState({ arena, profile }) {
         line_gap: lineGap(t),
         doing: told(t.doing),
         ...(move && { move }),
+        ...(laneSteer(t, me) && { steers: laneSteer(t, me) }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),

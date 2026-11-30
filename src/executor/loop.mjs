@@ -882,6 +882,21 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
     };
+    // A move that steers along the lanes while Up or Down is held follows the enemy there: Firen's burning run (state
+    // 19) and Deep's dash sword (state 301) at the fighter's running_speedz, px.js @867045; Dennis's whirlwind kick
+    // and Woody's fly crash by their frames' dvz. Nothing held it before, so an enemy that stepped off the line left the
+    // run going straight past (council lf2-s8 E; the user, 2026-12-01: "we need to account for this ... steering when
+    // the enemy tries to evade the lanes and also see if this could apply to other specials").
+    const steerLane = (hold, a) => {
+      const f = framesFor(a.me.id)?.[a.me.frame];
+      const steers = f && (f.state === 19 || f.state === 301 || (f.dvz && f.dvz !== 550));
+      const t = a.threats?.[0];
+      if (!steers || !t) return hold;
+      const { up, down } = keys ?? P4_KEYS;
+      if (hold.includes(up) || hold.includes(down)) return hold;
+      const dz = t.dz ?? 0;
+      return dz > BOT.HIT_Z ? [...hold, down] : dz < -BOT.HIT_Z ? [...hold, up] : hold;
+    };
     // Through the flip and its crouch only a landing move's keys go in, on the frames that take them
     // (`landingKeys`); any other answer waits for the crouch to end, since Defend on the crouch rolls.
     // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
@@ -964,7 +979,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (step.run) await kb.quickDouble(step.run);
         // Only a stance that runs on purpose, or a special's own presses, may
         // press a direction again inside the double-tap window (keyboard.mjs).
-        await kb.hold(steadyShot(step.hold ?? [], arena, myDoing), { again: !!plan.runs });
+        await kb.hold(steerLane(steadyShot(step.hold ?? [], arena, myDoing), arena), { again: !!plan.runs });
         for (const code of step.tap ?? []) {
           const sent = await kb.tap(code, undefined, { intended: !!step.special, again: !!plan.runs || !!step.special });
           // A turn held back as a double-tap would leave the Attack after it

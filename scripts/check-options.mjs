@@ -332,3 +332,14 @@ for (const x of [60, 250]) {
   assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through');
   assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_jump_sword2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
+{
+  // An enemy move that steers along the lanes says so in the state (council lf2-s8 E; the user, 2026-12-01).
+  const { semanticState } = await import('../src/state/arena.mjs');
+  const me = { id: 11, name: 'Davis', frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 200, hp: 400, hpMax: 500 };
+  const run = { ...foe(200, 20), id: 7, name: 'Firen', frame: 258, doing: 'attacking', mp: 200 };
+  const s = semanticState({ arena: { me, threats: [run], allies: [], held: null, flying: [], items: [], walls: [] }, profile: profileFor('Davis') });
+  const still = semanticState({ arena: { me, threats: [{ ...run, frame: 0, doing: 'neutral' }], allies: [], held: null, flying: [], items: [], walls: [] }, profile: profileFor('Davis') });
+  console.log(`lane steer: Firen's burning run "${s.threats[0].steers}"; standing ${still.threats[0].steers ?? '-'}`);
+  assert.ok(/1\.58 a tick; you walk up or down at 2\.5/.test(s.threats[0].steers ?? ''));
+  assert.strictEqual(still.threats[0].steers, undefined);
+}
