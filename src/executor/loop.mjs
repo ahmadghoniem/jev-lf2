@@ -312,6 +312,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastAsk = 0;
   let lastDoing = null;    // what our fighter was doing the tick before
   let lastFoe = null;      // the nearest enemy's slot and what it was doing the tick before (CHANGE_DOINGS)
+  let changePending = false; // a change seen while no ask could go out, asked at the first tick one can
   let lastFlying = new Set();   // the slots flying at us the tick before
   let wasFalling = false;  // whether the flip could still be pressed the tick before (`fallOptions`)
   let fallSince = 0;       // when the fall in which the flip could be pressed began
@@ -756,11 +757,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const foeDoing = foe ? doing(foe) : null;
     const flyingNow = new Set(arena.flying.map((i) => i.slot));
     // The start of a fall too: its answer has about 12 ticks to land.
-    const changeNow = (!!foe && CHANGE_DOINGS.has(foeDoing)
+    // Turning dizzy is its own edge: from attacking or shooting straight to dizzy (the log skips the short hurt frame)
+    // the grouped test saw no change, 40 of 108 dizzy starts (lf2-s4 bug 3).
+    const changeSeen = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
+      || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
       || (falling && !wasFalling)
       || holdStarted;
+    // A change is kept until an ask goes out: with every seat taken by another change ask, the edge was lost and the
+    // dizzy or new-hold ask never went (26 of 108 dizzy starts within 3 ticks of an earlier change, lf2-s4 bug 3).
+    const changeNow = changeSeen || changePending;
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
@@ -788,8 +795,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (due && ownFor > lead) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     // Ticks an ask was due but the request budget had none to spare (client.mjs, PROVIDERS).
     if (due && downFor <= lead && ownFor <= lead && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
+    changePending = changeNow;
     if (due && downFor <= lead && ownFor <= lead && budgetOk) {
       lastAsk = Date.now();
+      changePending = false;
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;
