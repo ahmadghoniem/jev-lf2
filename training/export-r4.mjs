@@ -1,0 +1,220 @@
+/**
+ * Round 4 training export (2026-11-23): picks moments from data-r4/scored.jsonl, rebuilds each ask with TODAY's harness
+ * code (neon/clean-vision: raw facts, no advice), and writes rows in train_vela.py's format with an outcome target.
+ *
+ *   cd C:/LF2-Remastered/jev-harness && node ../neon-plan/export-r4.mjs [--n 14000] [--out ../neon-plan/data-r4]
+ *
+ * Row kinds (`rk`, read by r4/train_r4.py), after Muse Wonder's round-2 review (reviews/muse-wonder-r2.md):
+ *   z = adv / sd(adv) (adv from score-r4.mjs: 45-tick outcome minus the cross-fitted, shrunk stratum mean)
+ *   pos    z >  POS: imitate the executed move, weight min(WMAX, exp(z / BETA))
+ *   prior  POS >= z >= -NEG, natural sample only: imitate at PRIOR weight (keeps common moments sane)
+ *   unlike z < -NEG: push the executed move down only, -log(1 - p), weight min(1, -z / 2) * NEGW; not for `defend`
+ *          (its loss is mostly late starts under the cloud model's ~8-tick reply: "already blocking" defend is -2.9,
+ *          "not blocking yet" -11 to -19), which the local model's ~2-tick reply may not share
+ *   pair   from coarse strata where two moves were both executed (>= MINN segment starts each) and their shrunk mean
+ *          advantages differ by more than GAP HP: the better move should score above the worse one, on real moments of
+ *          that stratum whose rebuilt menu offers both. The only rows that say anything about a move not taken.
+ * Selection: only the first decision of a run of the same move (`seg`), at most CAP_GAME rows per game;
+ *   NATURAL share drawn at random (keeps the natural mix of moments), the rest from rare tags and uncertain moments.
+ * Dropped: moves not on today's menu for that moment; specials picked short of MP before 2026-11-22 (the old harness
+ *   pressed a punch instead, so the outcome belongs to the punch).
+ * Split: games of 2026-11-22 and later are the validation set (clean asks only); everything earlier trains.
+ *   Round 5 (--split data-r5/split.json, make-split.mjs): the val games of that file instead of the date, and no
+ *   moment within its testWindow ticks of a test moment. Rows marking as good a move that cannot work then (a special
+ *   short of MP, Louis's transform at 150 HP or more) are dropped on every day (the owner, 2026-11-25); diagonal
+ *   dashes (11-18 on) that went well are all taken and weighted DIAG_W; and --transform-rows adds, for Louis below 150
+ *   HP with the transform offered and paid for, a row with the transform as target (the owner: "i'd want to
+ *   transform below 150 hp").
+ */
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { markThrown } from './history.mjs';
+
+const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const { offer, drexPolicy } = await import(`${H}/executor/policies.mjs`);
+const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
+const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
+const { studentCopy } = await import(`${H}/state/student.mjs`);
+
+const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
+const OUTDIR = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4');
+// Round 4b (council-r4.md, converged plan): natural play >= 50% of the gradient mass, rare-fact moments 15-20%, every
+// executed decision in a rare-fact context kept with weight 1/run length (near-duplicates count once together), push-down
+// weight about 1.0, a per-game cap high enough not to starve post-rewrite dash_attack.
+const N = Number(arg('n', 9000)), NATURAL = 1.0, UNCERTAIN = 0, CAP_GAME = 120, RARE_MASS = 0.18;
+const BETA = 1.0, WMAX = 4, POS = 0.25, NEG = 0.75, NEGW = 1.0, PRIOR = 0.3, VAL_FROM = '2026-11-22';
+const MINN = 4, GAP = 15, SHRINK = 10, PAIR_PER = 8, PAIR_STRATUM = 40, PAIRS_MAX = Number(arg('pairs', 6000));
+const SPLIT = arg('split', null) && JSON.parse(readFileSync(arg('split'), 'utf8'));
+const DIAG_W = Number(arg('diag-weight', SPLIT ? 2 : 1)), DIAG_FROM = '2026-11-18';
+const TRANSFORM_HP = 150, RULE_W = Number(arg('rule-weight', 1)), TRANSFORM_ROWS = process.argv.includes('--transform-rows');
+const valRun = (r) => (SPLIT ? SPLIT.val.includes(r.run) : r.day >= VAL_FROM);
+const nearTest = (r) => {
+  const ts = SPLIT?.test?.[r.run]; if (!ts) return false;
+  const t = Number(r.id.split('/')[1]); return ts.some((x) => Math.abs(x - t) <= SPLIT.testWindow);
+};
+const RARE = ['field_cast', 'field_standing', 'incoming', 'enemy_open', 'ground_fire', 'enemy_guard_worn', 'our_guard_worn', 'enemy_down', 'low_mp'];
+
+let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const sd = Math.sqrt(rows.reduce((s, r) => s + r.adv * r.adv, 0) / rows.length);
+// run length: consecutive decisions of the same move (rows are in game order; a new run starts at each `seg`)
+{ let start = 0; for (let i = 0; i <= rows.length; i++) { if (i === rows.length || (rows[i].seg && i > start)) { for (let k = start; k < i; k++) rows[k].runLen = i - start; start = i; } } }
+// Grok's audit: the rare quota is for the facts being taught (our guard broken, John casting, a standing field, ground
+// fire), not for common situations such as an incoming shot (5,515 rows had taken most of it)
+const RARE_TAGS = ['field_cast', 'field_standing', 'ground_fire'];
+const isRare = (r) => r.guardBroken || r.tags.some((t) => RARE_TAGS.includes(t));
+for (const r of rows) r.rare = isRare(r);
+const segs = rows.filter((r) => r.seg && !nearTest(r));
+const val = segs.filter((r) => valRun(r)), pool = segs.filter((r) => !valRun(r));
+const rarePool = rows.filter((r) => r.rare && !valRun(r) && !nearTest(r));
+
+// selection
+const picked = new Map(), perGame = {};
+const take = (r) => { if (picked.has(r.id) || (perGame[r.run] || 0) >= CAP_GAME) return false; picked.set(r.id, r); perGame[r.run] = (perGame[r.run] || 0) + 1; return true; };
+const want = { natural: Math.round(N * NATURAL), uncertain: Math.round(N * UNCERTAIN) };
+want.rare = N - want.natural - want.uncertain;
+const got = { natural: 0, uncertain: 0, rare: 0 };
+for (const r of shuffle([...pool])) { if (got.natural >= want.natural) break; if (take(r)) got.natural++; }
+// round 5: every diagonal dash that went well, not a sample of them (11-18/19 had 491 picks and 15 pos rows in r4)
+got.diagonal = 0;
+if (DIAG_W > 1) for (const r of pool) if (r.action === 'dash_attack' && r.day >= DIAG_FROM && r.adv / sd > POS && take(r)) got.diagonal++;
+// rare-fact contexts: every executed decision (not only first-of-run), weighted 1/run length below; no per-game cap
+const rareGot = {};
+for (const r of rarePool) { if (picked.has(r.id)) continue; picked.set(r.id, r); r.rareRow = true; got.rare++; for (const t of [...r.tags.filter((t) => RARE_TAGS.includes(t)), ...(r.guardBroken ? ['our_guard_broken'] : [])]) rareGot[t] = (rareGot[t] || 0) + 1; }
+
+// rebuild asks
+const stub = { model: 'export-r4', readyInMs: () => 0 };
+const judgements = new Map();
+const loadRun = (run) => {
+  if (judgements.has(run)) return judgements.get(run);
+  const m = new Map(); const f = `C:/LF2-Remastered/jev-harness/runs/${run}/judgements.jsonl`;
+  if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = JSON.parse(l); if (j.tick != null) m.set(j.tick, j); } catch {} }
+  judgements.set(run, m); return m;
+};
+const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0 };
+const out = { train: [], val: [] };
+const natural = new Set([...picked.values()].slice(0, got.natural).map((r) => r.id));
+const build = (r, split, pair = null) => {
+  const j = loadRun(r.run).get(Number(r.id.split('/')[1]));
+  const a0 = markThrown(r.run, j?.arena, j?.tick); if (!a0?.me || !a0.threats?.[0]) { drop.noArena++; return; }
+  const name = a0.me.name || r.fighter; const profile = profileFor(name); if (!profile) { drop.noArena++; return; }
+  try {
+    resetFrameMemory(); // this moment's frames must not read as following the previous row's (Grok's audit)
+    const a = { ...a0, nearest: a0.threats[0].gap ?? Infinity };
+    const options = offer(a, profile);
+    const qs = drexPolicy(stub, profile).questions(options, a);
+    // the student's own copy, exactly as play sends it (student.mjs studentCopy: names in front, no move list for the
+    // taught fighters, the learned text cut); train_r4.py then runs with its own text rewriting off
+    const copy = studentCopy({ state: semanticState({ arena: a, profile }), questions: { action: qs.action }, arena: a });
+    const state = copy.state, qa = copy.questions.action;
+    const opts = qa.criteria || qs.action.criteria || options;
+    const names = Object.keys(opts);
+    const costOf = (n) => Number(/MP cost (\d+)/.exec(String((qs.action.criteria || options)[n]))?.[1] ?? 0);
+    let target, weight, rk;
+    const hp = a0.me.hp ?? 0;
+    if (pair?.rule) {
+      // the owner's rule row: Louis below 150 HP, the transform on the menu and paid for
+      if (!(pair.rule in opts) || hp >= TRANSFORM_HP || costOf(pair.rule) > a0.me.mp) { drop.ruleNotOpen = (drop.ruleNotOpen || 0) + 1; return; }
+      target = { [pair.rule]: 1 }; weight = RULE_W; rk = 'pos';
+    } else if (pair) {
+      if (!(pair.better in opts) || !(pair.worse in opts)) { drop.pairMenu++; return; }
+      if (pair.better === 'special_transform' && hp >= TRANSFORM_HP) { drop.cannotWork = (drop.cannotWork || 0) + 1; return; }
+      // Neon's review: never push up a move this moment cannot pay for
+      if (costOf(pair.better) > a0.me.mp) { drop.pairUnaffordable = (drop.pairUnaffordable || 0) + 1; return; }
+      target = { [pair.better]: 1 }; weight = pair.weight; rk = 'pair';
+    } else {
+      if (!(r.action in opts)) { drop.notOnMenu[r.action] = (drop.notOnMenu[r.action] || 0) + 1; return; }
+      const cost = costOf(r.action);
+      if (cost && a0.me.mp < cost && r.day < VAL_FROM) { drop.shortOld++; return; }
+      const z = r.adv / sd;
+      target = { [r.action]: 1 };
+      // round 5 (the owner): never imitate a move that cannot work in this moment, on any day; pushing it down stays.
+      // Louis's transform below 150 HP is not pushed down either: the owner wants it there (--transform-rows).
+      if (SPLIT && !(z < -NEG) && ((cost && a0.me.mp < cost) || (r.action === 'special_transform' && hp >= TRANSFORM_HP))) { drop.cannotWork = (drop.cannotWork || 0) + 1; return; }
+      if (TRANSFORM_ROWS && z < -NEG && r.action === 'special_transform' && hp < TRANSFORM_HP) { drop.transformUnlike = (drop.transformUnlike || 0) + 1; return; }
+      // Grok's audit: a real row may never imitate a move a taught rule rules out in that moment (defend with our guard
+      // broken, a ball into John's forming field, staying put in ground fire); such rows can only push the move down
+      const st = copy.state || {};
+      const ruledOut = (st.me?.guard_state === 'broken' && r.action === 'defend')
+        || (r.tags.includes('field_cast') && /Normal ball\.|Piercing ball\.|Ball-breaker\./.test(String(opts[r.action])))
+        || ((st.danger || []).some((x) => x.under_you) && ['wait', 'defend'].includes(r.action));
+      if (ruledOut && !(z < -NEG)) { drop.ruledOutNotNegative = (drop.ruledOutNotNegative || 0) + 1; return; }
+      if (z > POS) { weight = Math.min(WMAX, Math.exp(z / BETA)); rk = 'pos'; }
+      else if (z < -NEG && names.length > 1) { weight = Math.min(1, -z / 2) * NEGW; rk = 'unlike'; }
+      else if (split === 'val' || natural.has(r.id) || r.rareRow) { weight = PRIOR; rk = 'prior'; } // neutral rare rows kept (1/run length below)
+      else { drop.neutralNotNatural++; return; }
+    }
+    if (!pair && rk === 'pos' && DIAG_W > 1 && r.action === 'dash_attack' && /diagonal/i.test(String(opts.dash_attack))) {
+      weight = Math.min(WMAX * DIAG_W, weight * DIAG_W); drop.diagonalUpweighted = (drop.diagonalUpweighted || 0) + 1;
+    }
+    const blocked = names.filter((n) => costOf(n) > a0.me.mp);
+    out[split].push({
+      id: r.id, run: r.run, character: name, version: 'r4', names: { me: name, threats: [r.vs] }, state,
+      questions: { action: { instructions: qa.instructions ?? qs.action.instructions, options: opts, target, blocked, ...(qa.calc && { calc: qa.calc }) } },
+      weight: +(weight * (!pair && r.rareRow && split === 'train' ? 1 / (r.runLen || 1) : 1)).toFixed(4), rk,
+      cat: pair?.rule ? 'rule' : pair ? 'pair' : r.rareRow ? 'rare' : 'natural', ...(pair && !pair.rule ? { pair: [pair.better, pair.worse] } : {}),
+      outcome: { r: r.r, adv: r.adv, z: +(r.adv / sd).toFixed(2), action: r.action, tags: r.tags, day: r.day, model: r.model, ...(pair ? { gap: pair.gap, stratum: r.mid } : {}) },
+    });
+  } catch (e) { drop.error++; if (drop.error < 4) console.error(r.id, e.message); }
+};
+for (const r of picked.values()) build(r, 'train');
+for (const r of val) build(r, 'val');
+// round 5 rule rows: every Louis moment of the training games (the transform is rare: 15 of 142 offers were under 150 HP)
+if (TRANSFORM_ROWS) for (const r of pool) if (r.fighter === 'Louis') build(r, 'train', { rule: 'special_transform' });
+
+// pairs: shrunk mean advantage per FINE stratum x move (Neon's review: the coarse key mixed opponents, danger types,
+// guards and HP), from TRAINING games' segment starts only
+const st = new Map();
+// mid key: fine key without our activity, HP difference and enemy guard (too sparse to contrast moves); keeps the
+// opponent, distance, MP, enemy activity, our guard band, threat and danger type (Neon: at least vs + danger type + guard)
+// our own activity (p[5]) kept so a broken guard and a healthy one never share a stratum (Grok's audit)
+const midOf = (r) => { const p = r.key.split("|"); return [p[0], p[1], p[2], p[3], p[4], p[5], p[7], p[9], p[10]].join("|"); };
+for (const r of [...pool, ...val]) r.mid = midOf(r);
+for (const r of pool) { const m = st.get(r.mid) || new Map(); const a = m.get(r.action) || { n: 0, s: 0, rows: [] }; a.n++; a.s += r.adv; a.rows.push(r); m.set(r.action, a); st.set(r.mid, m); }
+const pairSpecs = [];
+for (const [key, m] of st) {
+  const tot = [...m.values()].reduce((s, a) => s + a.s, 0) / [...m.values()].reduce((s, a) => s + a.n, 0);
+  const mv = [...m.entries()].filter(([, a]) => a.n >= MINN).map(([act, a]) => ({ act, n: a.n, mean: (a.s + SHRINK * tot) / (a.n + SHRINK), rows: a.rows }));
+  const specs = [];
+  for (let i = 0; i < mv.length; i++) for (let k = 0; k < mv.length; k++) {
+    const A = mv[i], B = mv[k]; const gap = A.mean - B.mean; if (gap <= GAP) continue;
+    specs.push({ key, better: A.act, worse: B.act, gap: +gap.toFixed(1), weight: +Math.min(2, gap / 30).toFixed(2), rows: [...A.rows, ...B.rows], valKey: key });
+  }
+  let left = PAIR_STRATUM;
+  for (const s of shuffle(specs)) { if (left <= 0) break; const k = Math.min(PAIR_PER, left); pairSpecs.push({ ...s, take: k }); left -= k; }
+}
+const pairStats = { strata: new Set(pairSpecs.map((s) => s.key)).size, specs: pairSpecs.length, train: 0, val: 0 };
+const valByKey = new Map(); for (const r of val) { const a = valByKey.get(r.mid) || []; a.push(r); valByKey.set(r.mid, a); }
+for (const s of shuffle(pairSpecs)) {
+  if (pairStats.train >= PAIRS_MAX) break;
+  let n = 0; for (const r of shuffle([...s.rows])) { if (n >= s.take) break; const before = out.train.length; build(r, 'train', s); if (out.train.length > before) { n++; pairStats.train++; } }
+  // validation pairs: moments from Nov 22+ games in the same stratum, labelled by the training games' means
+  let v = 0; for (const r of shuffle([...(valByKey.get(s.key) || [])])) { if (v >= 2) break; const before = out.val.length; build(r, 'val', s); if (out.val.length > before) { v++; pairStats.val++; } }
+}
+
+// rare-fact mass to RARE_MASS of the outcome rows' total weight (flipped-fact rows and Fact School are added in training
+// and reported there); natural play keeps the rest minus the pairs
+const mass = (c) => out.train.filter((x) => x.cat === c).reduce((s, x) => s + x.weight, 0);
+const m0 = { natural: mass('natural'), rare: mass('rare'), pair: mass('pair') };
+const scale = (RARE_MASS * (m0.natural + m0.pair)) / ((1 - RARE_MASS) * Math.max(1e-9, m0.rare));
+for (const x of out.train) if (x.cat === 'rare') x.weight = +(x.weight * scale).toFixed(4);
+const m1 = { natural: mass('natural'), rare: mass('rare'), pair: mass('pair') };
+const tot = m1.natural + m1.rare + m1.pair;
+const massShare = Object.fromEntries(Object.entries(m1).map(([k, v]) => [k, +(100 * v / tot).toFixed(1) + '%']));
+mkdirSync(OUTDIR, { recursive: true });
+writeFileSync(`${OUTDIR}/train.jsonl`, out.train.map((x) => JSON.stringify(x)).join('\n') + '\n');
+writeFileSync(`${OUTDIR}/val.jsonl`, out.val.map((x) => JSON.stringify(x)).join('\n') + '\n');
+const count = (xs, f) => { const m = {}; for (const x of xs) { const k = f(x); m[k] = (m[k] || 0) + 1; } return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1])); };
+const summary = {
+  sd: +sd.toFixed(1), pool: pool.length, valPool: val.length, picked: picked.size, got, rareGot,
+  train: out.train.length, val: out.val.length, drop,
+  massShare, rareScale: +scale.toFixed(3), rareRows: count(out.train.filter((x) => x.cat === 'rare'), (x) => x.rk),
+  brokenGuardDefend: count(out.train.filter((x) => x.outcome.action === 'defend' && x.state?.me?.guard_state === 'broken'), (x) => x.rk),
+  pairStats, trainKinds: count(out.train, (x) => x.rk), valKinds: count(out.val, (x) => x.rk), trainFighters: count(out.train, (x) => x.character),
+  trainPairsTop: Object.fromEntries(Object.entries(count(out.train.filter((x) => x.rk === 'pair'), (x) => `${x.pair[0]} > ${x.pair[1]}`)).slice(0, 15)),
+  trainTopActions: Object.fromEntries(Object.entries(count(out.train, (x) => x.outcome.action)).slice(0, 20)),
+  meanWeightPos: +(out.train.filter((x) => x.rk === 'pos').reduce((s, x) => s + x.weight, 0) / Math.max(1, out.train.filter((x) => x.rk === 'pos').length)).toFixed(2),
+};
+writeFileSync(`${OUTDIR}/export-summary.json`, JSON.stringify(summary, null, 1));
+console.log(JSON.stringify(summary, null, 1));

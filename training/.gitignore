@@ -1,0 +1,21 @@
+# Secrets
+.env*
+# Generated data, models and bundles (rebuilt by the scripts here; too big for git)
+data-*/
+r4/models/
+r4/base-data/
+r4/smoke-data/
+r4/smoke-model/
+r4/*.jsonl
+lat/
+*.tgz
+*.tar
+*.safetensors
+*.bin
+*.pt
+# Generated outputs at the top level (the scripts rebuild them); factschool-additions.jsonl is hand-written and stays
+/counterfactuals*.jsonl
+/factschool-r4.jsonl
+# Logs and caches
+*.log
+__pycache__/

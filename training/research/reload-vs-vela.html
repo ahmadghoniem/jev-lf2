@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Von (RELOAD's looped 395M encoder) vs Vela 3 fast</title>
+<style>
+  :root {
+    --bg: #12141a; --panel: #1b1e27; --line: #2c3040; --text: #e6e8ef; --dim: #9aa1b5;
+    --local: #3b6ea8; --global: #d08a2e; --loop: #3fbf8f; --von: #b48ef0; --vela: #5cc8e8; --bad: #e0645a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, Segoe UI, sans-serif; }
+  header { padding: 22px 28px 8px; }
+  h1 { margin: 0 0 4px; font-size: 21px; }
+  header p { margin: 0; color: var(--dim); max-width: 900px; }
+  nav { display: flex; gap: 6px; padding: 12px 28px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  nav button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 13px; cursor: pointer; font: inherit; }
+  nav button.on { border-color: var(--loop); color: var(--loop); }
+  main { padding: 18px 28px 40px; max-width: 1100px; }
+  section { display: none; } section.on { display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin-bottom: 14px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 600; }
+  td.von { color: var(--von); } td.vela { color: var(--vela); }
+  .same { color: var(--dim); }
+  .layers { display: flex; gap: 3px; margin: 6px 0 2px; flex-wrap: wrap; }
+  .L { width: 30px; height: 38px; border-radius: 4px; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; color: #fff; position: relative; cursor: default; }
+  .L.local { background: var(--local); } .L.global { background: var(--global); }
+  .L.inblock { outline: 3px solid var(--loop); outline-offset: 1px; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; margin-right: 16px; color: var(--dim); font-size: 13px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .row { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  label { color: var(--dim); }
+  input[type=range] { width: 180px; }
+  .big { font-size: 22px; font-weight: 700; }
+  .muted { color: var(--dim); font-size: 13px; }
+  .flow { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+  .seg { padding: 6px 8px; border-radius: 4px; font-size: 12px; border: 1px solid var(--line); }
+  .strip { position: relative; height: 34px; background: #0d0f14; border: 1px solid var(--line); border-radius: 4px; margin: 6px 0 2px; }
+  .strip .reach { position: absolute; top: 0; bottom: 0; opacity: .45; }
+  .strip .tok { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; }
+  .strip .mark { position: absolute; top: 2px; font-size: 11px; color: var(--dim); }
+  .bars .b { display: grid; grid-template-columns: 230px 1fr 60px; gap: 10px; align-items: center; margin: 5px 0; }
+  .bar { height: 16px; border-radius: 3px; }
+  .bt { font-size: 13px; }
+  ul { margin: 6px 0; padding-left: 20px; } li { margin: 3px 0; }
+  code { background: #0d0f14; padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px; border: 1px solid var(--line); color: var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Von, RELOAD's looped 395M encoder, against Vela 3 fast (380M)</h1>
+  <p>Both pick one answer from a fixed list in a single pass. RELOAD (arXiv 2611.07736, Nov 2026) trains Von to run a
+  middle block of its layers several times; Vela runs each layer once. Sources: the paper, Vela's
+  <code>config.json</code> and <code>modeling_ultrabert.py</code>, and <code>neon-plan/research/vela-addons.md</code>.</p>
+</header>
+<nav id="tabs">
+  <button data-t="words" class="on">The words, plainly</button>
+  <button data-t="bases">The two bases</button>
+  <button data-t="pick">Which base for us</button>
+  <button data-t="glance">Von against Vela</button>
+  <button data-t="layers">Layers and the loop</button>
+  <button data-t="reach">How far a token sees</button>
+  <button data-t="input">Input layout</button>
+  <button data-t="results">What the loop bought Von</button>
+  <button data-t="vela">What it would mean for Vela</button>
+</nav>
+<main>
+
+<section id="words" class="on">
+  <div class="card">
+    <h2>Picture the model as a stack of reading passes</h2>
+    <p>An encoder reads the whole ask (the instructions, every option and the game state) as a row of tokens, pieces of
+    words about 3-4 letters long. A Vela ask is about 1,000-1,700 tokens. The model then runs the row through a stack of
+    <b>layers</b>. In each layer every token looks at other tokens and updates what it "knows". After the last layer each
+    option's marker token holds the model's view of that option, and the option scored highest is the answer.</p>
+    <p>Click a word to see what it means for us.</p>
+    <div class="row" id="glossBtns"></div>
+    <div class="card" id="glossText" style="margin:8px 0 0"></div>
+  </div>
+</section>
+
+<section id="bases">
+  <div class="card">
+    <h2>The bases: what each decision model was built from</h2>
+    <p>A base is a general encoder trained to fill in hidden words on about 2 trillion tokens of text. It knows English,
+    code and maths but can't pick options yet. Von is ModernBERT-large plus decision training; Vela 3 fast is
+    UltraBERT-380M plus decision training (distilled from the d3 models), then our LF2 training on top.</p>
+    <table>
+      <tr><th></th><th>ModernBERT-large (Von's base)</th><th>UltraBERT-380M (Vela's base)</th></tr>
+      <tr><td>Released</td><td class="von">Dec 2024, Answer.AI and LightOn</td><td class="vela">Oct 2026, DMIS lab (Korea University)</td></tr>
+      <tr><td>Parameters</td><td class="von">395M</td><td class="vela">380M</td></tr>
+      <tr><td>Layers (depth)</td><td class="von">28</td><td class="vela">24</td></tr>
+      <tr><td>Width (hidden size)</td><td class="same" colspan="2">1,024 in both</td></tr>
+      <tr><td>Attention heads</td><td class="von">16 of 64 numbers each</td><td class="vela">8 of 128 numbers each</td></tr>
+      <tr><td>Feed-forward size</td><td class="von">2,624 (GeGLU)</td><td class="vela">3,072 (SwiGLU)</td></tr>
+      <tr><td>Global layers</td><td class="von">every third (10 of 28)</td><td class="vela">every third (8 of 24)</td></tr>
+      <tr><td>Local window</td><td class="von">64 tokens each side</td><td class="vela">128 tokens each side</td></tr>
+      <tr><td>Longest input</td><td class="von">8,192 tokens</td><td class="vela">32,768 tokens</td></tr>
+      <tr><td>Vocabulary</td><td class="von">50,368</td><td class="vela">49,152</td></tr>
+      <tr><td>Training text</td><td class="von">2T tokens (web, code, science)</td><td class="vela">2T tokens (web 67%, code 14%, maths 6%, academic, reference, instructions), distilled from a 1.3B teacher</td></tr>
+      <tr><td>Licence</td><td class="same" colspan="2">Apache-2.0 in both</td></tr>
+    </table>
+    <h2 style="margin-top:16px">Scores when each is fine-tuned per task (UltraBERT authors' table)</h2>
+    <div class="row"><label>Benchmark:
+      <select id="bench"></select></label></div>
+    <div class="bars" id="benchBars"></div>
+    <p class="muted">From the UltraBERT model card (huggingface.co/dmis-lab/UltraBERT-380M), every model tuned with the
+    same grid. It is the UltraBERT authors' own table, so read it as their claim. ModernBERT figures from its
+    <code>config.json</code> (huggingface.co/answerdotai/ModernBERT-large).</p>
+  </div>
+</section>
+
+<section id="pick">
+  <div class="card">
+    <h2>Which base is better for us: UltraBERT-380M, the one Vela already uses</h2>
+    <ul>
+      <li><b>It reads further at once.</b> Each local layer sees 128 tokens each side against ModernBERT's 64. Our asks
+      put an option's cost hundreds of tokens away from the state's MP, so the wider window helps; RELOAD's Von had the
+      narrower one and still gained from the loop.</li>
+      <li><b>It scores higher on every row of its authors' table</b>, most on reasoning-style tasks: RARb maths 61.7
+      against 46.1, code 47.0 against 34.0, Reward-Bench 78.8 against 72.8. GLUE is close (91.0 against 90.4).</li>
+      <li><b>It is a decision model already.</b> vela3-fast was distilled from the d3 decision models and had the
+      highest public Decision Index up to 500M. Our training, Fact School, the server and the compiled path are all
+      built around it; a switch means a new tokenizer, new option markers, a new head and every training round again.</li>
+      <li><b>The loop doesn't need ModernBERT.</b> RELOAD gained on ModernBERT-large and on Ettin-400M, a different
+      encoder of the same shape; the recipe needs a pre-norm stack with local and global layers, which UltraBERT is.</li>
+      <li><b>Speed: the size gap isn't the point, the depth is.</b> 15M parameters is under 4% and costs nothing you'd
+      notice. What costs time is the number of layers each ask runs through: ModernBERT has 28 to Vela's 24, about 4
+      more layer calls, roughly 8 ms by our 2 ms-a-layer estimate (not measured). Not a big cost, but there is nothing
+      to buy with it.</li>
+    </ul>
+    <p class="muted">Where ModernBERT would win: nowhere in our numbers. The one thing it has is the longer track record
+    (more fine-tunes and papers built on it). Verdict: keep UltraBERT, test the loop on Vela itself (Experiment 1).</p>
+  </div>
+</section>
+
+<section id="glance">
+  <div class="card">
+    <h2>Side by side</h2>
+    <table>
+      <tr><th></th><th>Von (RELOAD)</th><th>Vela 3 fast (r7Y)</th></tr>
+      <tr><td>Base</td><td class="von">ModernBERT-large</td><td class="vela">UltraBERT-380M</td></tr>
+      <tr><td>Parameters</td><td class="von">395M</td><td class="vela">about 380M</td></tr>
+      <tr><td>Layers</td><td class="von">28</td><td class="vela">24</td></tr>
+      <tr><td>Local / global layers</td><td class="von">18 / 10 (global every third: 0, 3, ..., 27)</td><td class="vela">16 / 8 (global every third: 2, 5, ..., 23)</td></tr>
+      <tr><td>Local window</td><td class="von">128 in all: 64 each side</td><td class="vela">128 each side (257 wide)</td></tr>
+      <tr><td>Hidden size</td><td class="same" colspan="2">1024 in both</td></tr>
+      <tr><td>Passes per answer</td><td class="von">1 to 4 through layers 9-17 (a controller picks per input)</td><td class="vela">1</td></tr>
+      <tr><td>Layer applications</td><td class="von">28 at K=1, 55 at K=4</td><td class="vela">24</td></tr>
+      <tr><td>Options see each other?</td><td class="von">No: each option sees the shared prefix and itself</td><td class="vela">Yes, inside the window (and all of it in global layers)</td></tr>
+      <tr><td>Where options sit</td><td class="von">After the question and context</td><td class="vela">Before the state</td></tr>
+      <tr><td>Score</td><td class="von">A head on each option's [MASK] state</td><td class="vela">Cosine of each [O] with the mean of the state, plus an MLP on [O]</td></tr>
+      <tr><td>Training of the loop</td><td class="von">All of K = 1..4 every step (about 6x the compute of one-pass training)</td><td class="vela">None yet (Experiment 1 would add it)</td></tr>
+    </table>
+    <p class="muted">Von's local/global split and window come from the published ModernBERT config, not checked on
+    Von's own files. Vela's are from <code>config.json</code> and the mask at <code>modeling_ultrabert.py:444</code>.</p>
+  </div>
+  <div class="card">
+    <h2>The one idea in a sentence</h2>
+    <p>The loop gives the model more steps of thought for the same weights: the middle block reads its own output again,
+    and each pass moves the hidden state a fraction (1/K) of the way toward what the block would make of it. It helps
+    most where an answer needs several facts chained together, and only if the model is trained with the loop.</p>
+  </div>
+</section>
+
+<section id="layers">
+  <div class="card">
+    <h2>Layer maps</h2>
+    <div class="legend"><span><i class="sw" style="background:var(--local)"></i>local</span>
+      <span><i class="sw" style="background:var(--global)"></i>global</span>
+      <span><i class="sw" style="outline:3px solid var(--loop)"></i>looped block</span></div>
+    <p><b style="color:var(--von)">Von</b>, 28 layers, block 9-17 (three whole groups of global, local, local)</p>
+    <div class="layers" id="vonLayers"></div>
+    <p style="margin-top:14px"><b style="color:var(--vela)">Vela</b>, 24 layers. Pick a block to loop:</p>
+    <div class="row">
+      <label><input type="radio" name="blk" value="none"> none (today)</label>
+      <label><input type="radio" name="blk" value="12-14"> 12-14 (one group)</label>
+      <label><input type="radio" name="blk" value="9-14"> 9-14 (two groups)</label>
+      <label><input type="radio" name="blk" value="9-17" checked> 9-17 (three, RELOAD's rule)</label>
+    </div>
+    <div class="layers" id="velaLayers"></div>
+  </div>
+  <div class="card">
+    <h2>Passes and cost on Vela</h2>
+    <div class="row">
+      <label>Passes K: <input type="range" id="k" min="1" max="4" value="2"> <b id="kv">2</b></label>
+    </div>
+    <div class="row">
+      <div><div class="muted">Layer applications</div><div class="big" id="apps"></div></div>
+      <div><div class="muted">Estimated latency per ask</div><div class="big" id="lat"></div></div>
+      <div><div class="muted">Budget</div><div class="big" id="bud"></div></div>
+    </div>
+    <p class="muted">Latency = today's measured 47 ms median (compiled, r7Y) plus about 2 ms for each extra layer call
+    (an estimate, not measured). Budget: comfortably under 80-100 ms (<code>PLAN.md:111</code>). The update each
+    pass: <code>h = h + (1/K)(G(h) - h)</code>; at K=1 it is today's model exactly.</p>
+  </div>
+</section>
+
+<section id="reach">
+  <div class="card">
+    <h2>How far one token sees in a local layer</h2>
+    <p>The strip is an ask of <span id="lenv">900</span> tokens. Drag the token; the shaded part is what it can read
+    in one local layer. Global layers read the whole strip in both models.</p>
+    <div class="row"><label>Token position: <input type="range" id="pos" min="0" max="899" value="300"></label>
+      <label>Ask length: <input type="range" id="len" min="300" max="1600" step="50" value="900"></label></div>
+    <p style="color:var(--von)">Von: 64 each side</p>
+    <div class="strip" id="sVon"></div>
+    <p style="color:var(--vela)">Vela: 128 each side</p>
+    <div class="strip" id="sVela"></div>
+    <p class="muted">Why it matters: Vela puts the options first and the state last, so an option's "MP cost 200" and
+    the state's "mp: 165" can be hundreds of tokens apart. Only the 8 global layers connect them directly; a loop
+    that contains global layers gives that comparison more steps.</p>
+  </div>
+</section>
+
+<section id="input">
+  <div class="card">
+    <h2>What goes in, in order</h2>
+    <p style="color:var(--von)">Von</p>
+    <div class="flow">
+      <span class="seg">question</span><span class="seg">context</span><span class="seg">[SEP]</span>
+      <span class="seg" style="border-color:var(--von)">[MASK] option 1</span><span class="seg" style="border-color:var(--von)">[MASK] option 2</span><span class="seg" style="border-color:var(--von)">...</span>
+    </div>
+    <p class="muted">Each option sees the prefix and itself only; option positions restart after the prefix, so the
+    order of options can't change a score.</p>
+    <p style="color:var(--vela)">Vela</p>
+    <div class="flow">
+      <span class="seg">[BOS]</span><span class="seg">[Q] instructions</span>
+      <span class="seg" style="border-color:var(--vela)">[O] option 1</span><span class="seg" style="border-color:var(--vela)">[O] option 2</span><span class="seg" style="border-color:var(--vela)">...</span>
+      <span class="seg">[SEP_SCHEMA]</span><span class="seg">[SEG_user] state</span><span class="seg">[EOS]</span>
+    </div>
+    <p class="muted">Every token reads every other inside the window. The score compares each [O] with the average
+    of the state.</p>
+    <p>RELOAD found the loop's gain needs the passes to update both the shared text and the options; updating only the
+    options got none of it. In Vela the state plays the part of Von's context.</p>
+  </div>
+</section>
+
+<section id="results">
+  <div class="card">
+    <h2>Von, accuracy % (mean of three seeds)</h2>
+    <div class="row">
+      <label><input type="radio" name="grp" value="longer" checked> Longer reasoning (StepGame 6-10 statements, longer than training)</label>
+      <label><input type="radio" name="grp" value="indist"> In distribution</label>
+      <label><input type="radio" name="grp" value="ood"> Out of distribution</label>
+    </div>
+    <div class="bars" id="bars"></div>
+  </div>
+  <div class="card">
+    <h2>The controls that matter for us</h2>
+    <ul>
+      <li><b>Loop only at inference, no loop training:</b> no gain (70.7 against 70.6 on longer reasoning; in distribution it fell). Matches the negative replication in the research file.</li>
+      <li><b>Same training compute, one pass (12 epochs):</b> 74.9, still over 10 points behind.</li>
+      <li><b>Separate weights for each pass instead of a loop:</b> 84.3, close, but with 726M parameters.</li>
+      <li><b>Looping each layer in place</b> instead of a block: most of the gain is gone (+1.5 against +8.7).</li>
+      <li><b>Calibration:</b> the Brier score on longer reasoning roughly halves (0.404 to 0.198).</li>
+      <li><b>Reasoning horizon:</b> the chain length Von can follow grows from 6.4 to 9.6 statements; two or three passes give most of it.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="vela">
+  <div class="card">
+    <h2>What it would mean for Vela <span class="tag">deferred until pre-training is final</span></h2>
+    <ul>
+      <li><b>Where it could help:</b> asks that chain several facts (the enemy is doing X, the field lands in front, our ball is of class Y, a reflector rule). Little on one-glance picks. In distribution RELOAD gained about 1 point, below Vela's noise floor (about 1.6 points on <code>val_pos</code>).</li>
+      <li><b>Step 0:</b> about 30 lines in <code>vela3_encoder.py</code>; check that K=1 gives today's logits exactly; an untrained loop should show no gain.</li>
+      <li><b>Experiment 1:</b> the RELOAD recipe on block 9-14 or 9-17, K drawn from 1-3, as an r7-style continuation of r6C; r7Y is the matched control. About 40-45 min on Colab.</li>
+      <li><b>Experiment 2:</b> a per-ask choice of passes, only if 1 shows a gain.</li>
+      <li><b>Judged by:</b> the paired held-out bar set before the run, the speed check, then 20 matched CRAZY games.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const gloss = {
+    'Parameters': 'The numbers the model learned in training: 395M is 395 million. More parameters can store more, but speed depends more on how many layers each ask runs through. Von 395M, Vela about 380M: a 4% gap that changes nothing you would notice.',
+    'Layer': 'One reading pass over the whole ask. Every token looks at others (attention), then each token is reworked on its own (the feed-forward part). Each layer costs time on every ask, about 2 ms each on our laptop GPU by estimate. Vela has 24, ModernBERT and Von 28.',
+    'Attention': 'How a token gathers information: it asks the other tokens what they say and mixes in the ones that matter. This is how "MP cost 200" in an option can meet "mp: 165" in the state.',
+    'Local and global layers': 'Looking at every other token in every layer is slow on long inputs, so two of every three layers look only at nearby tokens (local) and every third layer looks at the whole ask (global). Vela: 16 local, 8 global. ModernBERT/Von: 18 local, 10 global. Facts far apart in the ask meet in the global layers.',
+    'Local window': 'How far a local layer can see: Vela 128 tokens each side, ModernBERT 64 each side. An option and the state facts it depends on are often several hundred tokens apart, so in local layers they cannot see each other at all. See the tab "How far a token sees".',
+    'Hidden size': 'How many numbers describe each token inside the model: 1,024 in both. Think of it as the size of each token\'s notebook.',
+    'Heads': 'Attention is split into several heads that each look for something different at the same time. ModernBERT: 16 small heads; UltraBERT: 8 bigger ones. Same total width.',
+    'Feed-forward': 'The part of each layer where every token is reworked on its own, after attention. Most of the parameters live here.',
+    'Context length': 'The longest input the model was trained to handle: ModernBERT 8,192 tokens, UltraBERT 32,768. Our asks are about 1,700, so both are enough.',
+    'Base model': 'The general encoder before any decision training: it learned English, code and maths by filling in hidden words. Von and Vela are each a base plus decision training.',
+    'Pass / loop': 'Normally each layer runs once. A loop runs a middle block of layers again on its own output, K times, so the model gets more steps to combine facts without new parameters. RELOAD trains the model with the loop; untrained loops did not help.',
+    'Distillation': 'Training a smaller model to copy a bigger one\'s answers. UltraBERT-380M copied a 1.3B encoder; vela3-fast was distilled from the d3 decision models; our student learns from the cloud teacher\'s labels the same way.',
+  };
+  $('#glossBtns').innerHTML = Object.keys(gloss).map((k) => `<button class="gb" style="background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer">${k}</button>`).join('');
+  const showGloss = (k) => { $('#glossText').innerHTML = `<b>${k}</b><p style="margin:6px 0 0">${gloss[k]}</p>`;
+    document.querySelectorAll('.gb').forEach((b) => b.style.borderColor = b.textContent === k ? 'var(--loop)' : 'var(--line)'); };
+  document.querySelectorAll('.gb').forEach((b) => b.onclick = () => showGloss(b.textContent));
+  showGloss('Layer');
+  const bench = { 'GLUE (general understanding)': [90.4, 91.0], 'SQuAD 2.0 (reading questions)': [89.8, 90.9],
+    'Reward-Bench (judging answers)': [72.8, 78.8], 'RARb Math (reasoning retrieval)': [46.1, 61.7],
+    'RARb Code': [34.0, 47.0], 'BEIR (search)': [45.2, 47.7], 'LongEmbed (long inputs)': [63.5, 74.9] };
+  $('#bench').innerHTML = Object.keys(bench).map((k) => `<option>${k}</option>`).join('');
+  const drawBench = () => { const [m, u] = bench[$('#bench').value]; const max = Math.max(m, u) * 1.05;
+    $('#benchBars').innerHTML = [['ModernBERT-large', m, 'var(--von)'], ['UltraBERT-380M', u, 'var(--vela)']].map(([n, v, c]) =>
+      `<div class="b"><span class="bt">${n}</span><div class="bar" style="width:${v / max * 100}%;background:${c}"></div><b>${v}</b></div>`).join(''); };
+  $('#bench').onchange = drawBench; drawBench();
+  document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('section').forEach((s) => s.classList.toggle('on', s.id === b.dataset.t));
+  });
+  function drawLayers(el, n, isGlobal, block) {
+    el.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('div');
+      d.className = 'L ' + (isGlobal(i) ? 'global' : 'local') + (block && i >= block[0] && i <= block[1] ? ' inblock' : '');
+      d.textContent = i; d.title = `layer ${i}: ${isGlobal(i) ? 'global, sees the whole ask' : 'local window'}`;
+      el.appendChild(d);
+    }
+  }
+  drawLayers($('#vonLayers'), 28, (i) => i % 3 === 0, [9, 17]);
+  function vela() {
+    const v = document.querySelector('input[name=blk]:checked').value;
+    const block = v === 'none' ? null : v.split('-').map(Number);
+    drawLayers($('#velaLayers'), 24, (i) => i % 3 === 2, block);
+    const K = block ? +$('#k').value : 1;
+    $('#kv').textContent = block ? K : '1 (no block)';
+    const B = block ? block[1] - block[0] + 1 : 0;
+    const apps = 24 + (K - 1) * B;
+    const ms = 47 + (apps - 24) * 2;
+    $('#apps').textContent = apps;
+    $('#lat').textContent = `about ${ms} ms`;
+    $('#bud').textContent = ms <= 80 ? 'inside' : ms <= 100 ? 'at the edge' : 'over';
+    $('#bud').style.color = ms <= 80 ? 'var(--loop)' : ms <= 100 ? 'var(--global)' : 'var(--bad)';
+  }
+  document.querySelectorAll('input[name=blk]').forEach((r) => r.onchange = vela);
+  $('#k').oninput = vela; vela();
+  function strip(el, pos, len, side, color) {
+    const lo = Math.max(0, pos - side), hi = Math.min(len - 1, pos + side);
+    el.innerHTML = `<div class="reach" style="left:${lo / len * 100}%;width:${(hi - lo) / len * 100}%;background:${color}"></div>`
+      + `<div class="tok" style="left:${pos / len * 100}%"></div><span class="mark" style="left:4px">option 1</span>`
+      + `<span class="mark" style="right:4px">end of state</span>`;
+  }
+  function reach() {
+    const len = +$('#len').value; const p = $('#pos'); p.max = len - 1; const pos = Math.min(+p.value, len - 1);
+    $('#lenv').textContent = len;
+    strip($('#sVon'), pos, len, 64, 'var(--von)');
+    strip($('#sVela'), pos, len, 128, 'var(--vela)');
+  }
+  $('#pos').oninput = reach; $('#len').oninput = reach; reach();
+  const data = {
+    longer: [['Single pass', 70.6], ['Looped only at inference', 70.7], ['Single pass, 12 epochs', 74.9], ['RELOAD + controller (53 layers)', 85.4], ['RELOAD K=4 (55 layers)', 85.7], ['RELOAD K=4, midpoint integrator', 87.4]],
+    indist: [['Single pass', 92.8], ['Looped only at inference', 91.7], ['RELOAD + controller', 93.6], ['RELOAD K=4', 93.9]],
+    ood: [['Single pass', 50.9], ['RELOAD + controller', 53.8], ['RELOAD K=4', 54.1]],
+  };
+  function bars() {
+    const g = document.querySelector('input[name=grp]:checked').value;
+    const lo = g === 'indist' ? 85 : g === 'ood' ? 40 : 60, hi = g === 'indist' ? 96 : g === 'ood' ? 60 : 90;
+    $('#bars').innerHTML = data[g].map(([n, v]) => `<div class="b"><span class="bt">${n}</span>`
+      + `<div class="bar" style="width:${(v - lo) / (hi - lo) * 100}%;background:${n.startsWith('RELOAD') ? 'var(--loop)' : 'var(--local)'}"></div>`
+      + `<b>${v}</b></div>`).join('') + `<p class="muted">Bars start at ${lo}%, so differences look larger than on a full scale.</p>`;
+  }
+  document.querySelectorAll('input[name=grp]').forEach((r) => r.onchange = bars); bars();
+</script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+/**
+ * Round 4 outcome scorer and data census (2026-11-23).
+ *
+ * Changes from score-outcomes.mjs, after the literature check and the Muse Wonder review (reviews/muse-wonder-r1.md):
+ * - Games from 2026-10-22 on (raw state logged), both fighters from the ten taught ones only.
+ * - Window: fixed 45 ticks (1.5 s). A first try ended each window at the next executed decision, as the Muse
+ *   review proposed, but decisions come every ~3 ticks, so windows shrank to the 10-tick floor, specials were
+ *   scored before their hit landed, and the sign agreed with the 45-tick score only 49% of the time. Overlap is
+ *   handled by the stratum baseline and by `seg` (first decision of a run of the same move), used for weighting.
+ *   r30 is kept as the sensitivity check.
+ * - No match win/loss term (it credits every move of a won game).
+ * - Knockdowns, guard breaks and dizzies count as HP-equivalents (KD constant), both ways.
+ * - MP spent with nothing to show (no enemy HP lost, no enemy break/knockdown) costs MP/WASTE_DIV.
+ * - Advantage = score minus a cross-fitted stratum mean (2 game-level folds, pre-decision facts only).
+ * - Census: counts per fighter, matchup, week, difficulty, policy/model, action; rare tags; and how many
+ *   fine strata hold two or more different executed moves (the only places the logs say anything about
+ *   an alternative move).
+ *
+ * Usage: node C:/LF2-Remastered/neon-plan/score-r4.mjs [--out C:/LF2-Remastered/neon-plan/data-r4/scored.jsonl] [--since 2026-10-22]
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
+const OUT = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4/scored.jsonl');
+const SINCE = arg('since', '2026-10-22');
+const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5;
+const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
+const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
+
+const isReflex = (tk) => !!tk.reflex || String(tk.source || '').startsWith('reflex');
+const broken = (s) => s?.doing === 'broken_guard' || s?.doing === 'dizzy';
+const down = (s) => /lying|fall|down/.test(String(s?.doing || ''));
+const band = (v, edges) => { let i = 0; while (i < edges.length && v >= edges[i]) i++; return i; };
+
+function tagsOf(j, t0) {
+  const tags = [], st = j.state || {}, th = t0?.threats?.[0];
+  if (th?.name === 'John' && JOHN_CAST.has(th.frame)) tags.push('field_cast');
+  if ((st.danger || []).some((d) => /force field/.test(d.what || ''))) tags.push('field_standing');
+  if ((st.danger || []).some((d) => d.what && !/force field/.test(d.what) && !d.under_you)) tags.push('incoming');
+  if ((st.danger || []).some((d) => d.under_you)) tags.push('ground_fire');
+  if (broken(th)) tags.push('enemy_open');
+  if (down(th)) tags.push('enemy_down');
+  if ((t0?.me?.guard ?? 0) >= 15) tags.push('our_guard_worn');
+  if ((th?.guard ?? 0) >= 15) tags.push('enemy_guard_worn');
+  if ((t0?.me?.mp ?? 500) < 150) tags.push('low_mp');
+  return tags;
+}
+
+const dirs = readdirSync(RUNS).filter((d) => /^2026-/.test(d) && d.slice(0, 10) >= SINCE).sort();
+const rows = [];
+const skip = { noFiles: 0, notTen: 0, noArena: 0, reflex: 0, notRun: 0 };
+const changed = {};
+let games = 0;
+
+for (const d of dirs) {
+  const p = (f) => `${RUNS}/${d}/${f}`;
+  if (!existsSync(p('manifest.json')) || !existsSync(p('ticks.jsonl')) || !existsSync(p('judgements.jsonl'))) { skip.noFiles++; continue; }
+  let mf; try { mf = JSON.parse(readFileSync(p('manifest.json'), 'utf8')); } catch { skip.noFiles++; continue; }
+  if (!TEN.has(mf.character) || !TEN.has(mf.vs)) { skip.notTen++; continue; }
+  // Neon's review: single-move stress tests and non-CRAZY games are not the play we train for
+  if (mf.policy === 'force') { skip.force = (skip.force || 0) + 1; continue; }
+  if (mf.difficulty !== 'crazy') { skip.notCrazy = (skip.notCrazy || 0) + 1; continue; }
+  const ticks = new Map(); let maxTick = 0;
+  for (const l of readFileSync(p('ticks.jsonl'), 'utf8').split('\n')) {
+    if (!l) continue; try { const t = JSON.parse(l); if (t.tick != null) { ticks.set(t.tick, t); maxTick = Math.max(maxTick, t.tick); } } catch {}
+  }
+  const js = [];
+  for (const l of readFileSync(p('judgements.jsonl'), 'utf8').split('\n')) {
+    if (!l) continue; try { const j = JSON.parse(l); if (j.action && j.tick != null) js.push(j); } catch {}
+  }
+  if (!js.some((j) => j.arena?.me)) { skip.noArena++; continue; }
+  games++;
+  // Executed decisions (Neon's review): the answer is applied on the first tick at or after the time it settled (j.t;
+  // the cloud model takes ~8 ticks), and counts as run when that tick carries it and no reflex has the controls. Keys
+  // are not required, so a special picked without the MP (nothing pressed) is scored too: it costs the time it idles.
+  const ex = [];
+  const tickTimes = [...ticks.values()].filter((t) => t.t != null).sort((a, b) => a.tick - b.tick);
+  for (const j of js) {
+    if (!j.arena?.me) continue;
+    let applied = null;
+    if (j.t != null) { for (const tk of tickTimes) if (tk.tick >= j.tick && tk.t >= j.t) { applied = tk.tick; break; } } else applied = j.tick;
+    if (applied == null || applied - j.tick > 20) { skip.notRun++; continue; }
+    let ran = false, rf = false;
+    for (let k = applied; k <= applied + 2; k++) {
+      const tk = ticks.get(k); if (!tk) continue;
+      if (isReflex(tk)) { rf = true; break; }
+      if (tk.action === j.action) { ran = true; break; }
+    }
+    if (ran) { j.applied = applied; ex.push(j); } else if (rf) skip.reflex++; else skip.notRun++;
+  }
+  ex.sort((a, b) => a.tick - b.tick);
+  for (let i = 0; i < ex.length; i++) {
+    const j = ex[i], t0 = ticks.get(j.applied); if (!t0?.me || !t0.threats?.[0]) continue;
+    // moves whose execution was rewritten since: their older outcomes describe the old executor
+    const day = d.slice(0, 10);
+    if ((j.action === 'dash_attack' && day < '2026-11-18') || (j.action === 'special_teleport_Uj' && day < '2026-11-16')
+      || (['special_burn_run', 'special_flame', 'special_c_foot'].includes(j.action) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }
+    const end = Math.min(maxTick, j.applied + CAP);
+    const seg = i === 0 || ex[i - 1].action !== j.action || j.tick - ex[i - 1].tick > 15;
+    const score = (endTick) => {
+      const t1 = ticks.get(endTick) || ticks.get(maxTick); if (!t1?.me || !t1.threats?.[0]) return null;
+      // signed: a heal (ours) or the enemy's drink counts (Neon's review: John's heal scored as pure waste)
+      const my = t0.me.hp - t1.me.hp, foe = t0.threats[0].hp - t1.threats[0].hp;
+      let foeKd = 0, myKd = 0, mpSpent = 0, prevMp = t0.me.mp;
+      for (let k = j.applied + 1; k <= endTick; k++) {
+        const tk = ticks.get(k); if (!tk?.me) continue;
+        const th = tk.threats?.[0], pth = ticks.get(k - 1)?.threats?.[0], pme = ticks.get(k - 1)?.me;
+        if (th && pth && ((broken(th) && !broken(pth)) || (down(th) && !down(pth)))) foeKd = 1;
+        if (pme && ((broken(tk.me) && !broken(pme)) || (down(tk.me) && !down(pme)))) myKd = 1;
+        if (tk.me.mp < prevMp) mpSpent += prevMp - tk.me.mp; prevMp = tk.me.mp;
+      }
+      const wasted = mpSpent > 0 && foe <= 0 && !foeKd && my >= 0 ? mpSpent / WASTE_DIV : 0;
+      return { r: +(foe - my + KD * (foeKd - myKd) - wasted).toFixed(1), foe, my, foeKd, myKd, mpSpent, wasted: +wasted.toFixed(1) };
+    };
+    const s = score(end), s30 = score(Math.min(maxTick, j.applied + 30)); if (!s) continue;
+    // Council round 4b (Neon): every fact, tag and stratum is read at the tick the model was ASKED (what its ask showed),
+    // not at the tick the answer was applied; the outcome window still starts at the applied tick. A row whose discrete
+    // fact changed in between (our guard broken, John casting, the enemy down) is dropped: its outcome describes another
+    // situation (71% of asked-broken-guard defends had recovered by the applied tick).
+    const ta = ticks.get(j.tick); if (!ta?.me || !ta.threats?.[0]) continue;
+    const cast = (t) => t.threats[0].name === 'John' && JOHN_CAST.has(t.threats[0].frame);
+    if (broken(ta.me) !== broken(t0.me) || cast(ta) !== cast(t0) || down(ta.threats[0]) !== down(t0.threats[0])) {
+      skip.factChanged = (skip.factChanged || 0) + 1; changed[j.action] = (changed[j.action] || 0) + 1; continue;
+    }
+    const tApplied = t0;
+    { const t0 = ta; // eslint-disable-line no-shadow
+    const th = t0.threats[0];
+    const dist = Math.hypot(th.dx ?? 0, th.dz ?? 0);
+    const probs = Object.values(j.answers?.action?.probabilities || {}).sort((a, b) => b - a);
+    rows.push({
+      id: `${d}/${j.tick}`, run: d, day: d.slice(0, 10), label: mf.label, commit: mf.commit, prompt: mf.prompt,
+      difficulty: mf.difficulty, policy: mf.policy, model: j.model || j.source, fighter: mf.character, vs: mf.vs,
+      action: j.action, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s, r30: s30?.r ?? null,
+      p: j.answers?.action?.probabilities?.[j.action] ?? null, margin: probs.length > 1 ? +(probs[0] - probs[1]).toFixed(3) : null,
+      // pre-decision facts only; `threatened` (a hit or shot on its way) keeps defend from being judged against calm moments
+      // Muse round 2: enemy fighter, our own state and both guards added
+      key: [mf.character, mf.vs, band(dist, [80, 200, 400]), band(t0.me.mp, [50, 150, 300]), th.doing, t0.me.doing,
+        band(t0.me.hp - th.hp, [-150, 0, 150]), band(t0.me.guard ?? 0, [15, 30]), band(th.guard ?? 0, [15, 30]),
+        j.gates?.threatened ? 'T' : '-', [...new Set((j.state?.danger || []).map((x) => (/force field/.test(x.what || '') ? 'field' : x.under_you ? 'fire' : 'shot')))].sort().join('+') || '-'].join('|'),
+      coarse: [mf.character, band(dist, [80, 200, 400]), band(t0.me.mp, [50, 150, 300]), th.doing,
+        j.gates?.threatened ? 'T' : '-', (j.state?.danger || []).length ? 'D' : '-'].join('|'),
+      guardBroken: broken(t0.me), blocking: /defend|block/.test(String(t0.me.doing || '')),
+      tags: tagsOf(j, t0), fold: games % 2, appliedAfter: j.applied - j.tick, appliedDoing: tApplied.me.doing,
+    });
+    }
+  }
+}
+
+// cross-fitted stratum baseline: mean r of the other fold in the same key, else fighter mean, else global
+const agg = (f, field = 'key') => { const m = new Map(); for (const r of rows) if (r.fold !== f) { const a = m.get(r[field]) || [0, 0]; a[0] += r.r; a[1]++; m.set(r[field], a); } return m; };
+const aggF = (f) => { const m = new Map(); for (const r of rows) if (r.fold !== f) { const a = m.get(r.fighter) || [0, 0]; a[0] += r.r; a[1]++; m.set(r.fighter, a); } return m; };
+const K = [agg(0), agg(1)], C = [agg(0, 'coarse'), agg(1, 'coarse')], F = [aggF(0), aggF(1)], g = rows.reduce((s, r) => s + r.r, 0) / Math.max(1, rows.length);
+for (const r of rows) {
+  // fine key, shrunk toward the coarse key (10 pseudo-rows), which falls back to the fighter mean
+  const k = K[r.fold].get(r.key), c = C[r.fold].get(r.coarse), f = F[r.fold].get(r.fighter);
+  const prior = c && c[1] >= 8 ? c[0] / c[1] : f ? f[0] / f[1] : g;
+  r.base = +(k ? (k[0] + 10 * prior) / (k[1] + 10) : prior).toFixed(2);
+  r.adv = +(r.r - r.base).toFixed(2);
+}
+
+mkdirSync(dirname(OUT), { recursive: true });
+writeFileSync(OUT, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+
+const count = (fn) => { const m = {}; for (const r of rows) { const k = fn(r); m[k] = (m[k] || 0) + 1; } return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1])); };
+const games_ = (fn) => { const m = {}; const seen = new Set(); for (const r of rows) { const k = fn(r) + '#' + r.run; if (seen.has(k)) continue; seen.add(k); m[fn(r)] = (m[fn(r)] || 0) + 1; } return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1])); };
+const byAction = {};
+for (const r of rows) { const a = (byAction[r.action] ||= { n: 0, segs: 0, adv: 0, r: 0, wasted: 0 }); a.n++; a.segs += r.seg ? 1 : 0; a.adv += r.adv; a.r += r.r; a.wasted += r.wasted > 0 ? 1 : 0; }
+for (const a of Object.values(byAction)) { a.adv = +(a.adv / a.n).toFixed(1); a.r = +(a.r / a.n).toFixed(1); a.wasted = +(100 * a.wasted / a.n).toFixed(0) + '%'; }
+// alternative-move coverage: strata with >=2 actions holding >=5 executed examples each
+const strata = new Map();
+for (const r of rows) { if (!r.seg) continue; const m = strata.get(r.coarse) || new Map(); m.set(r.action, (m.get(r.action) || 0) + 1); strata.set(r.coarse, m); }
+let multi = 0, multiRows = 0;
+for (const m of strata.values()) { const ok = [...m.entries()].filter(([, n]) => n >= 5); if (ok.length >= 2) { multi++; multiRows += ok.reduce((s, [, n]) => s + n, 0); } }
+const tagCount = {}; for (const r of rows) for (const t of r.tags) tagCount[t] = (tagCount[t] || 0) + 1;
+const sens = rows.filter((r) => r.r30 != null && r.r !== 0); const agree = sens.filter((r) => Math.sign(r.r) === Math.sign(r.r30)).length;
+
+const summary = {
+  games, decisions: rows.length, skipped: skip,
+  gamesPerFighter: games_((r) => r.fighter), gamesPerDay: games_((r) => r.day), gamesPerDifficulty: games_((r) => r.difficulty),
+  gamesPerModel: games_((r) => String(r.model).replace('decision-models/', '')), topMatchups: Object.fromEntries(Object.entries(games_((r) => `${r.fighter} v ${r.vs}`)).slice(0, 25)),
+  matchupsCovered: Object.keys(games_((r) => `${r.fighter} v ${r.vs}`)).length,
+  rareTags: tagCount, byAction,
+  strata: strata.size, strataWithTwoMovesOrMore: multi, rowsInThem: multiRows,
+  segments: rows.filter((r) => r.seg).length,
+  factChangedByAction: Object.fromEntries(Object.entries(changed).sort((a, b) => b[1] - a[1]).slice(0, 12)),
+  defendBy: (() => { const m = {}; for (const r of rows) if (r.action === 'defend' && r.seg) { const k = `guard ${r.guardBroken ? 'broken' : 'ok'}, ${r.blocking ? 'already blocking' : 'not blocking'}, ${r.tags.includes('incoming') ? 'shot coming' : 'no shot'}`; const a = (m[k] ||= { n: 0, adv: 0, my: 0 }); a.n++; a.adv += r.adv; a.my += r.my; } for (const a of Object.values(m)) { a.adv = +(a.adv / a.n).toFixed(1); a.my = +(a.my / a.n).toFixed(1); } return m; })(),
+  window45vs30SignAgreement: +(100 * agree / Math.max(1, sens.length)).toFixed(1) + '%',
+  advSpread: (() => { const a = rows.map((r) => r.adv).sort((x, y) => x - y); const q = (p) => a[Math.floor(p * (a.length - 1))]; return { p10: q(0.1), p50: q(0.5), p90: q(0.9), zeroRewardPct: +(100 * rows.filter((r) => r.r === 0).length / rows.length).toFixed(1) }; })(),
+};
+writeFileSync(OUT.replace(/\.jsonl$/, '-summary.json'), JSON.stringify(summary, null, 1));
+console.log(JSON.stringify(summary, null, 1));
