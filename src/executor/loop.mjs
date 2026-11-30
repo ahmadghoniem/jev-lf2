@@ -492,6 +492,30 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       continue;
     }
 
+    // --- a decision that arrived since the last tick, read before the reflex is checked: read after it, the reflex
+    // kept the keys a tick past an answer that had already landed (grip kept tick 2 on a 48 ms reply,
+    // 2026-11-25T22-26-42 t800; lf2-s5). The newest answer wins: one asked before an answer already carried out, or
+    // landing on the same tick as a newer one, describes an older fight.
+    const landed = inFlight.filter((r) => r.settled);
+    if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
+    let newest = landed.findLast((r) => r.result?.action) ?? landed.at(-1);
+    for (const r of landed) {
+      if (r === newest && r.askedAtMs > appliedMs) continue;
+      if (r.result?.action) counts.overtaken = (counts.overtaken ?? 0) + 1;
+      else counts.misses++;
+      if (r === newest) newest = null;
+    }
+    if (newest?.result?.action) {
+      const { result, askedAtMs } = newest;
+      appliedMs = askedAtMs;
+      answered = { action: result.action, askedAtMs };
+      // Each answer gets its own idle count: carried over, a fresh answer was re-asked after 1-3 idle ticks of its own
+      // (lf2-s4 bug 6).
+      idleTicks = 0;
+    }
+    if (newest?.result?.answers?.if_blocked?.choice) ifBlocked = { choice: newest.result.answers.if_blocked.choice, askedAtMs: newest.askedAtMs };
+    if (newest?.result?.answers?.on_landing?.choice) landing = { choice: newest.result.answers.on_landing.choice, askedAtMs: newest.askedAtMs };
+
     // --- the layer that cannot wait for a network call
     const airTicks = jumpClock(arena, tick);
     for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
@@ -586,27 +610,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action = reflex.action; source = 'reflex'; stance = null;
     }
 
-    // --- a decision that arrived since the last tick
-    // The newest answer wins: one asked before an answer already carried out,
-    // or landing on the same tick as a newer one, describes an older fight.
-    const landed = inFlight.filter((r) => r.settled);
-    if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
-    let newest = landed.findLast((r) => r.result?.action) ?? landed.at(-1);
-    for (const r of landed) {
-      if (r === newest && r.askedAtMs > appliedMs) continue;
-      if (r.result?.action) counts.overtaken = (counts.overtaken ?? 0) + 1;
-      else counts.misses++;
-      if (r === newest) newest = null;
-    }
+    // --- the decision that arrived since the last tick, applied below (read above, before the reflex)
     if (newest) {
       const { result, askedAtMs, rolling } = newest;
-      if (result?.action) appliedMs = askedAtMs;
-      if (result?.action) answered = { action: result.action, askedAtMs };
-      // Each answer gets its own idle count: carried over, a fresh answer was re-asked after 1-3 idle ticks of its own
-      // (lf2-s4 bug 6).
-      if (result?.action) idleTicks = 0;
-      if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
-      if (result?.answers?.on_landing?.choice) landing = { choice: result.answers.on_landing.choice, askedAtMs };
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
       if (Date.now() - askedAtMs > staleMs) counts.stale++;
