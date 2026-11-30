@@ -808,7 +808,7 @@ const bottleOf = (t, items = []) => {
  * last hit left: a dizzy starts at 60, hurt 2 at 40, hurt 1 at 20, each less 1 a tick since.
  */
 const HURT_METER = { 220: 20, 221: 20, 222: 40, 223: 40, 224: 40, 225: 40 };
-function fallMeter(t) {
+export function fallMeter(t) {
   if (Number.isFinite(t.fall)) return t.fall;
   const pain = painWindow(t);
   if (pain) return Math.max(0, 60 - pain.gone);

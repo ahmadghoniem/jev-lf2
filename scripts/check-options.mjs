@@ -239,3 +239,19 @@ for (const x of [60, 250]) {
   assert.strictEqual(plan.step(recovered).hold.length, 0, 'stops once it recovers');
   assert.strictEqual(plan.step(other).hold.length, 0, 'never walks to another enemy');
 }
+{
+  // What a hit does, by the game's fall rule: Henry's arrow (fall 60) dizzies a fresh enemy and knocks down one whose
+  // meter is still up; Davis's punch (fall 20) takes three quick hits. With the enemy's meter, about this hit now.
+  const opts = (name, id, enemyFall) => buildOptions({ profile: profileFor(name), myId: id, nearest: 70, mp: 200, hp: 450,
+    hpMax: 500, hasTarget: true, plainReach: 60, xGap: 70, enemyFall, answerTicks: 3 });
+  const said = (text) => (/its hit (knocks it down|dizzies it|only staggers it)/.exec(text) ?? [])[1] ?? '-';
+  const henry0 = said(opts('Henry', 4, 0).shoot);
+  const henry35 = said(opts('Henry', 4, 35).shoot);
+  const davis30 = said(opts('Davis', 11, 30).punch);
+  const fresh = opts('Davis', 11, null).punch;
+  console.log(`hit outcome: Henry's arrow at meter 0 ${henry0}, at 35 ${henry35}; Davis's punch at 30 ${davis30}; no meter: ${/third quick hit dizzies it/.test(fresh)}`);
+  assert.strictEqual(henry0, 'dizzies it');
+  assert.strictEqual(henry35, 'knocks it down');
+  assert.strictEqual(davis30, 'dizzies it');
+  assert.ok(/third quick hit dizzies it/.test(fresh));
+}

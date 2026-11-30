@@ -49,7 +49,8 @@ const ALWAYS = [
 const LEARNED = [
   [/ ?(?:Its hits add up to knock the enemy down|Knocks the enemy down in one hit), which stops its attack and buys time\./g, ''],
   [/ ?Its hits stagger a fresh enemy but do not add up to knock it down\./g, ''],
-  [/ ?Only staggers a fresh enemy; it goes down after a second quick hit\./g, ''],
+  // The fixed sentence about a fresh enemy (learned); the one about this hit now ("On the enemy as it is now") stays.
+  [/ ?(?:Dizzies a fresh enemy in one hit; another quick hit knocks it down|Staggers a fresh enemy; a (?:second|third) quick hit dizzies it|Staggers, and adds little toward a dizzy or a knock-down|Only staggers a fresh enemy; it goes down after a second quick hit)\./g, ''],
   [/, reaching about \d+/g, ''],
   // What a melee move does, before "It hits N ticks": past Louis's "It still works when MP runs out." too, which it
   // missed, and never the jump attack's, which no student was trained on (lf2-s4 bug 8; train_vela.py the same).
