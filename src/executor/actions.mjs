@@ -819,8 +819,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const short = (a) => (a.me.mp ?? 0) < (holdTransform(framesFor(a.me.id))?.mp ?? 0);
     const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
       && a.me.turnedFrom == null && !short(a) && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) });
+    // Short of its MP it is dropped and asked again, as every special is (D11), where a punch went in instead: the
+    // code's pick, not the model's (lf2-s3 D8, part 3; the user, 2026-11-30).
     const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && short(a)
-      ? { hold: [], tap: [keys.attack] } : turn(a, opts));
+      ? { hold: [], short: true } : turn(a, opts));
     step.busy = turn.busy;
     step.committed = turn.committed;
     return stance(step);
