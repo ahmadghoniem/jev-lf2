@@ -219,3 +219,18 @@ for (const x of [60, 250]) {
   assert.deepStrictEqual(first.hold, ['Comma'], 'steps down into line before the jump');
   assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line');
 }
+{
+  // The grab walks only into the enemy it was asked about, and only while that enemy is dizzy (lf2-s4 bug 4).
+  const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
+  const dizzy = { ...foe(60, 0), id: 11, frame: 226 };
+  const arena = { me: davis, threats: [dizzy], items: [], held: null, flying: [] };
+  const plan = planAction('grab', { arena, profile });
+  const walking = plan.step(arena).hold;
+  const recovered = { ...arena, threats: [{ ...dizzy, frame: 0 }] };
+  const other = { ...arena, threats: [{ ...dizzy, slot: 2 }] };
+  console.log('grab: dizzy holds', walking.join('|'), '; recovered', plan.step(recovered).hold.join('|') || '(none)',
+    '; another enemy', plan.step(other).hold.join('|') || '(none)');
+  assert.ok(walking.length > 0, 'walks into the dizzy enemy');
+  assert.strictEqual(plan.step(recovered).hold.length, 0, 'stops once it recovers');
+  assert.strictEqual(plan.step(other).hold.length, 0, 'never walks to another enemy');
+}

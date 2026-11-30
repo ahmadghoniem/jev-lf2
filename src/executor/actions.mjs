@@ -480,6 +480,8 @@ function throwHeld(keys, forward) {
 const JUMP_TO_ATTACK = 7;
 /** The jump's frame state (210-212 in every fighter's data), where Attack is the jump attack. */
 const JUMP_STATE = 4;
+/** A dizzy fighter's frame state, the one a walk catches. */
+const DIZZY_STATE = 16;
 /**
  * A special that needs no target lined up — a heal, a teleport, a clone —
  * keyed as soon as the fighter can act, one press every PRESS_EVERY ticks.
@@ -807,9 +809,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   // Walk into a dizzy enemy, level with its line; the catch box
   // in the walking frames grabs it (`grabDizzy` in reflex.mjs).
   if (name === 'grab') {
+    // The enemy it was asked about, and only while it is dizzy (state 16, where walking into it catches it): it
+    // walked on into a recovered enemy, or toward a new nearest one (lf2-s4 bug 4). Pressing nothing then lets the
+    // idle re-ask ask again.
+    const slot = target?.slot;
     return target ? stance((a) => {
-      const t = enemy(a);
-      if (!t) return { hold: [] };
+      const t = a.threats.find((x) => x.slot === slot);
+      if (!t || framesFor(t.id)?.[t.frame]?.state !== DIZZY_STATE) return { hold: [] };
       const hold = toward(a, keys, t, { xDead: 0 });
       return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
     }) : null;
