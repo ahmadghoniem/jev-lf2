@@ -42,7 +42,7 @@ const fighters = TEN.map((n) => {
   const pic = (id) => sp(F[id]?.pic);
   // Keys that start something from the flip's rowing frames, the crouch, and the two dashes, from the data.
   const links = [];
-  for (const [where, ids] of [['mid-flip', [100, 101, 108, 109]], ['on the crouch', [215]], ['in the dash toward', [213, 216]], ['in the dash away', [214, 217]]]) {
+  for (const [where, ids] of [['mid-flip', [100, 101, 108, 109]], ['on the crouch', [215]], ['in the dash toward', [213, 216]], ['in the dash away', [214, 217]], ['on the crouch after a roll or dash (219)', [219]]]) {
     const seen = new Set();
     for (const id of ids) for (const [k, to] of Object.entries(F[id]?.transitions ?? {})) {
       const t = Math.abs(to); if (!F[t] || seen.has(k + t)) continue; seen.add(k + t);
@@ -90,8 +90,23 @@ Each fighter's own dash height and length, from the data, at a third of game spe
 <p class="fine">The enemy stands 90 in front. Fighters don't block each other in LF2, so a dash toward from closer than its length lands behind the enemy.
 The dasher keeps its body box in the air, so it can be hit on the way. The height and length are worked out from <code>dash_height</code>, <code>dash_distance</code> and gravity 1.7; no game has measured them.</p>
 
+<h2>The game's own links, missing from this page until 12-01</h2>
+<p class="blurb">Council lf2-s8 read the game code (px.js) for every key the engine itself handles on these frames, beyond the fighters' files.
+The first version of this page listed only the roll and the dash attack. These were <b style="color:var(--press)">missing</b>:</p>
+<table>
+<tr><th></th><th>Where</th><th>What the game does</th><th>px.js</th></tr>
+<tr><td><span class="lk"><b>missing</b></span></td><td>On the crouch (215)</td><td>Jump with no direction still dashes, the way you were already moving: landing only divides your sideways speed by 3, it doesn't stop it. Only with no speed left and no direction held does Jump do nothing.</td><td>@873461, landing @864078</td></tr>
+<tr><td><span class="lk"><b>missing</b></span></td><td>On the crouch (215)</td><td>Up or Down steers you along the lanes at your dash_distancez, so a dash from the crouch can go diagonally.</td><td>@873764</td></tr>
+<tr><td><span class="lk"><b>missing</b></span></td><td>In either dash (213, 214, 216, 217)</td><td>Left or Right turns you round in the air. Facing the way you travel makes it a dash toward; facing back makes it a dash away. So a dash away can turn into a dash toward, and then Attack gives the dash attack.</td><td>@874190-874475</td></tr>
+<tr><td><span class="lk"><b>missing</b></span></td><td>In the dash toward, holding a weapon</td><td>Attack swings a light weapon (frame 40) instead of the dash attack; with a heavy weapon and a direction held it throws it (frame 52).</td><td>@874675-874795</td></tr>
+<tr><td><span class="lk"><b>missing</b></span></td><td>Woody, on the crouch after a roll or dash (219)</td><td>D → J goes into fly crash there too, from his own file. The game adds nothing on 219 itself.</td><td>woody frame 219</td></tr>
+</table>
+<p class="fine">Also from the same reading: the flip's rowing frames get no key from the game, only Rudolf's own D → J; Attack on the crouch does nothing; no special is built into the game, each comes from a fighter's file.
+One catch for Woody: Defend on the crouch rolls at once, so his D → J there only works if the Defend was pressed in the air before landing.
+Attack in the dash toward works held, not only freshly pressed. Bare Attack in the dash away does nothing except for Henry (his frame 81).</p>
+
 <h2>All ten: the dash, and every key that links out of the flip, the crouch or a dash</h2>
-<p class="blurb">For every fighter, Defend on the crouch rolls and Attack in the dash toward is the dash attack: those are the game's own rules, not in any fighter's file.
+<p class="blurb">For every fighter, the game's own links are in the table above: Defend on the crouch rolls, Jump dashes, Up or Down steers, and in a dash Left or Right turns you and Attack while facing the way you travel is the dash attack.
 The orange links below are the extras a fighter's own file adds.</p>
 <div id="table"></div>
 
