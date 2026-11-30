@@ -602,6 +602,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const { result, askedAtMs, rolling } = newest;
       if (result?.action) appliedMs = askedAtMs;
       if (result?.action) answered = { action: result.action, askedAtMs };
+      // Each answer gets its own idle count: carried over, a fresh answer was re-asked after 1-3 idle ticks of its own
+      // (lf2-s4 bug 6).
+      if (result?.action) idleTicks = 0;
       if (result?.answers?.if_blocked?.choice) ifBlocked = { choice: result.answers.if_blocked.choice, askedAtMs };
       if (result?.answers?.on_landing?.choice) landing = { choice: result.answers.on_landing.choice, askedAtMs };
       const tookMs = Date.now() - askedAtMs;
@@ -921,6 +924,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (plannedFor !== action) {
         planned = planAction(action, { arena, profile, keys });
         plannedFor = action;
+        idleTicks = 0;
       }
       const plan = planned;
       if (plan?.kind === 'burst') {
