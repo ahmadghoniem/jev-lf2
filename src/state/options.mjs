@@ -643,7 +643,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;
     if (done.has(name) || !(name in options)) continue;
     done.add(name);
-    const line = mpLine(m, mp);
+    const line = mpLine(m, mp, hp);
     if (line) options[name] = `${line} ${options[name]}`;
   }
 
@@ -652,14 +652,21 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
 /**
  * Price line at the start of a paid option: the MP and HP cost, and the MP you have beside the cost (2026-11-25, for
- * the cloud teacher and the "said" student; the "calc" student's copy cuts it, student.mjs). No "MP arrives in T
- * ticks" hint (removed 2026-11-22).
+ * the cloud teacher and the "said" student; the "calc" student's copy cuts it, student.mjs). Short of the cost, when
+ * the bar will pay for it at the refill for the HP you have (`mpRegenPerSecond`, 10-50 a second; the logs of
+ * 11-22..26 gave 10.2/20.3/30.4 and +4, +5 a step below 200 HP). Removed 2026-11-22 with the bot's wait, whose
+ * sentence told the model it would stand until then ("it would just wait instead of picking the next best
+ * possible action"); back as a fact only, the special being dropped and asked again when picked short (D11), to see
+ * what the model does with it (the user, 2026-11-30).
  */
-export function mpLine(move, mp = null) {
+export function mpLine(move, mp = null, hp = null) {
   const parts = [];
   if (move.mp) {
     parts.push(`MP cost ${move.mp}.${Number.isFinite(mp) ? ` MP you have ${Math.round(mp)}.` : ''}`);
     if (move.allowedWhenShort) parts.push('It still works when MP runs out.');
+    else if (Number.isFinite(mp) && mp < move.mp) {
+      parts.push(`You can pay for it in about ${Math.ceil(((move.mp - mp) * 30) / mpRegenPerSecond(hp ?? 500))} ticks.`);
+    }
   }
   if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
