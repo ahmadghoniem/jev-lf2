@@ -378,6 +378,11 @@ const bdefendCache = new Map();
 const UNBLOCKABLE = 60;
 const unblockable = (weapon) => bdefendOf(weapon?.id, weapon?.frame) > UNBLOCKABLE;
 /**
+ * Ticks before a thrown weapon or ball lands inside which the block reflex still takes the keys: the last-moment
+ * fallback for a throw the model has not answered in time (lf2-s3 S1; block_swing never starts above it, N6).
+ */
+const LAST_BLOCK_TICKS = 6;
+/**
  * The most a weapon adds to the guard meter when blocked (Rudolf's star: 12-16), read from the frame it flies in, or
  * is thrown into, and the frames after it; over the whole object only when the frame is not known. Read over the
  * whole object, Henry's plain arrow (201, flying in frames 40-55 at 16) took the 60 of his super arrow's frames
@@ -607,8 +612,11 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // A block does nothing against a hit that goes through it: stepping (above)
     // was the answer, and short of that the policy's own, a special that meets
     // it or a roll, are the rest.
+    // Only as the last-moment fallback (LAST_BLOCK_TICKS): further out the model has seen the ball and its answer
+    // stands. The early part (117 of 434 reflex-owned episodes) lost more HP than it saved under every window
+    // (lf2-s3 D10; lf2-s5 all three seats; the user, 2026-11-29: "correct the whole mechanism itself").
     const thrown = inboundWeapon(arena);
-    if (thrown && !laneWait && !unblockable(thrown)) {
+    if (thrown && !laneWait && !unblockable(thrown) && Number.isFinite(thrown.eta) && thrown.eta <= LAST_BLOCK_TICKS) {
       // Held where Defend does nothing, the key only kept the Attack repeats
       // of an energy-ball chain from being pressed (`defendWorks`).
       if (!defendWorks(arena.me)) return null;

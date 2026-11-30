@@ -16,10 +16,10 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, reachGap, BODY_HALF, animTicks, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack, blockWorn } from './reflex.mjs';
+import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, BLOCK_STRIKE_FRAMES, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
 /**
@@ -167,24 +167,11 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // super arrow rolled Henry past Rudolf into the edge of the stage.
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
-    // A special opens with Defend, and the block pose that press starts lasts
-    // 13 ticks, during which the fighter cannot step out of a star's line. In
-    // one run 232 of 397 block-pose ticks came from specials. So one is not
-    // started while a star or a throw would arrive before it fires; the
-    // reflex steps off the line first, and the special starts after.
-    // A plain attack counts its whole animation, not just its wind-up: after
-    // the shot Henry lowers the bow for 4 more ticks and can neither block nor
-    // step, and 12 of 34 star chains in four games began inside one.
     // A punch that sends the ball back swings where it stands: the ball is the target, and waiting out the
     // ball's arrival, or walking in to the enemy, walks into it. The answer is already in (`delay` 0).
+    // (The wait here while a star or throw was coming, up to the move's keys and busy time, went with the early block
+    // on 2026-11-30: the model's attack is carried out; lf2-s6 step b, the user.)
     const sending = () => meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).yield;
-    if (step === 0 && !sending()) {
-      const danger = laneDanger(a);
-      const busy = seq.length === 1 ? Math.max(startup, animTicks(framesFor(a.me.id), ATTACK_FRAME)) : startup;
-      // Not when the block cannot take it (`blockWorn`): the worn block reflex already hands the keys to the
-      // model's attack, and waiting here pressed nothing while the guard broke.
-      if (danger && danger.eta < groups.length * PRESS_EVERY + busy && !blockWorn(a, danger)) return { hold: [] };
-    }
     // Out of sight nothing lands, so walk on until it is back in view.
     if (!inSight(t, profile)) {
       if (started()) step = 0;
@@ -283,17 +270,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         // note at 1206: "he jumps for no reason twice").
         // Short of MP: do not silently substitute a punch; wait until MP is enough or the next decision arrives.
         if (step === 0 && a.me.mp < mp) return { hold: [] };
-        // The last press of a special waits while a star would land inside the
-        // move's wind-up: Defend's block pose covers the earlier presses, but
-        // after Attack the fighter is open, and in one run every blastpush
-        // fired into Rudolf's stars was knocked out of its wind-up. The game's
-        // reader stays armed without a timeout, so the wait loses nothing.
+        // (The last press no longer waits while a star would land inside the wind-up: lf2-s6 step b.)
         const last = seq.length > 1 && step / PRESS_EVERY === groups.length - 1;
-        // Rudolf's wind-up counts too: the star that knocked one blastpush out
-        // was thrown a tick after Attack was pressed.
-        const danger = last ? laneDanger(a) : null;
-        if (danger && danger.eta <= startup + 2 && !blockWorn(a, danger)) return { hold: [] };
-        // The same wait for an on-line special whose enemy would be off the
+        // A wait for an on-line special whose enemy would be off the
         // line when it fires; one that walks out past fireZ restarts it above.
         if (last && onLine && !homes && gapThen(a, t, startup) > BOT.ON_LINE_Z) return { hold: [] };
         const presses = step === 0 ? resumeAt(a.me, groups[0], dirTo(a.me, t)) : groups[step / PRESS_EVERY];
@@ -575,8 +554,6 @@ function repeats(me) {
   }
   return false;
 }
-/** The standing attack's first frame, the same in every fighter's data. */
-const ATTACK_FRAME = 60;
 /** States a hit leaves a fighter in, where key presses do nothing. */
 const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
 /** What an attack sequence can start from. */
@@ -1183,17 +1160,8 @@ function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing =
     atHelpless = !!t && helpless(t);
     const now = doing(a.me);
     ticks++;
-    // A run toward the enemy is a run along its line, into anything thrown or
-    // cast down it, and the run cannot be steered off in time: Dennis stepped
-    // up for 3 ticks while running and did not move in depth, then dashed into
-    // Deep's energy ball from 242 away and died in the air (2026-09-28T20-52-43,
-    // ticks 1073-1081). So no charge starts while something is coming down our
-    // line, and one under way is stopped, as the other attacks already wait.
-    // Once in the dash's jump there is nothing left to stop.
-    if (phase !== 'dash' && phase !== 'done' && phase !== 'stop' && laneDanger(a)) {
-      if (phase === 'run' && now === 'running') { phase = 'stop'; ticks = 0; }
-      else { phase = 'ready'; return { hold: [] }; }
-    }
+    // (A charge no longer waits or stops while something comes down our line: the model sees it in the state and
+    // chose the charge; lf2-s6 step b, with the early block and the attack freezes.)
     if (phase === 'ready') {
       if (!t || unhittable(t) || !ACTIONABLE.has(now)) return { hold: [] };
       closest = Infinity;
