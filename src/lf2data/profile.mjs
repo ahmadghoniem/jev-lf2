@@ -737,7 +737,10 @@ export function steers(id, frames, frameId) {
  * flies in 3006, his blastpush wind in 3005.
  */
 function clashOf(chain) {
-  const states = new Set(chain.map((f) => f.state));
+  // Only frames with a hit or body box meet a ball (#11, engine-proofs S1): Freeze's column mother (101-103) is state
+  // 3005 with no box, and its columns are state 15 then 3000, so the column is not a ball-breaker.
+  const boxed = chain.filter((f) => f.itr?.length || f.bdy?.length);
+  const states = new Set(boxed.map((f) => f.state));
   return states.has(3005) ? 'all' : states.has(3006) ? 'shots' : null;
 }
 

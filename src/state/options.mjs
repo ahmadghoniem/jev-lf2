@@ -425,6 +425,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
       // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
+      // #15 (engine-proofs M2-M3): a held weapon's swing sends a normal ball back like a fist; the ice sword's as ice.
+      swung ? `Its swing sends a normal ball it touches back at the thrower${swung.freezes ? ', turned to ice' : ''}.` : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       // The jump attack first: behind the reach sentences it showed on 1.3% of its offers (lf2-s4 bug 2).
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
@@ -798,6 +800,12 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       : move.category === 'special' ? (move.hits > 1 ? '' : `Damage is ${total}.`)
       : move.damage ? `Damage is ${move.damage}.` : '',
     move.shield ? '' : effects(move, meterAt, asHit),
+    // #7 (engine-proofs R3, px.js @906096): a fighter's strike sends a normal ball it touches back at its thrower, unless
+    // the hit burns or freezes (effect 2/20); homing, piercing and ball-breaker balls are not sent back. Said on the
+    // special's own text, not only the punch's (Woody's cleg sent John's ball back for 55, 22-48-13 tick 955). Last, so
+    // the student copy's cut of the move's description (student.mjs LEARNED) still finds "It hits N ticks" after it.
+    !ranged && move.category === 'special' && !move.shield && ![2, 20].includes(move.effect)
+      ? 'Its strike sends a normal ball it touches back at the thrower.' : '',
     ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -1363,7 +1371,7 @@ function describeMelee(move) {
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
     const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy normal or piercing ball is sent back at them, a ball-breaker is cancelled, and a thrown weapon is disarmed`;
+    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy ball that flies into it is sent back at them, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered at any gap, so the reach is told.

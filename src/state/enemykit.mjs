@@ -100,18 +100,30 @@ function ballOf(id, action) {
   const cls = live.some((f) => (f.itr ?? []).some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
     : states.has(3005) ? 'strongest' : states.has(3006) ? 'piercing' : states.has(18) ? 'flame'
     : states.has(15) ? 'column' : 'normal';
+  // How long it lives, along `next` from its first frame till it ends (#16: Henry's and Louis's wind is a 15-tick gust).
+  let life = 0;
+  for (let f = action ?? 0, n = 0; frames[f] && n < 60; n++) {
+    life += (frames[f].wait ?? 0) + 1;
+    const next = frames[f].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === f) break;
+    f = next;
+  }
   // Frame 31 is the rebound: most balls spawn a copy of themselves facing back.
-  return { cls, returns: (frames[31]?.opoint ?? []).some((o) => o.oid === id), ice: id === ICE_BALL };
+  return { cls, returns: (frames[31]?.opoint ?? []).some((o) => o.oid === id), ice: id === ICE_BALL, life };
 }
 
 function moveBall(frames, m) {
+  let found = null, behind = false;
   for (const { frame } of chainOf(frames, m.entry)) {
     for (const o of frame.opoint ?? []) {
       const b = ballOf(o.oid, o.action);
-      if (b) return b;
+      if (!b) continue;
+      // One sent the other way as well (Louis's blastpush: one forward, one behind; #16).
+      if (o.facing === 1) behind = true;
+      else if (!found) found = b;
     }
   }
-  return null;
+  return found ? { ...found, behind } : null;
 }
 
 /** What a ball is called, the class word first. */
@@ -123,14 +135,16 @@ const BALL_WORD = {
 /** What each class does when it meets a ball of ours, a block and a hit. */
 function ballText(b) {
   if (!b) return '';
-  if (b.cls === 'strongest') return 'It wipes out any ball it meets and carries on; a block takes its hit without stopping it, and no punch or kick sends it back.';
-  if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out, and only a ball-breaker stops it; a block takes its hit without stopping it, and no punch or kick sends it back.';
+  // Same-class meetings (#14, engine-proofs B4): two ball-breakers, or two piercing balls, vanish together.
+  if (b.cls === 'strongest') return 'It wipes out any ball it meets and carries on, except another ball-breaker: the two vanish together; a block takes its hit without stopping it, and no punch or kick sends it back.';
+  if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out; a ball-breaker stops it, and against another piercing ball both vanish; a block takes its hit without stopping it, and no punch or kick sends it back.';
   if (b.cls === 'whirl') return 'A block does not stop it, and balls pass through it.';
   if (b.cls === 'flame') return 'Its fire burns away a normal ball that flies into it, and nothing can hit the fire.';
   if (b.cls === 'column') return 'A ball that meets the ice breaks it, and a normal ball is wiped out with it.';
   if (b.cls === 'normal') {
     const whose = iceTurnWhose();
-    const ice = b.ice && whose ? `, or yours turns to ice and flies back at you if it is ${whose}` : '';
+    // The ice ball is not stopped by turning one (#13, engine-proofs B6): it flies on.
+    const ice = b.ice && whose ? `, or, if yours is ${whose}, yours turns to ice and flies back at you while this one flies on` : '';
     return `A normal ball of yours and it wipe each other out${ice}; a punch or kick of yours ${b.returns ? 'sends it back' : 'makes it vanish'}.`;
   }
   return '';
@@ -160,8 +174,11 @@ function groundFireText(chain) {
       for (let id = o.action, n = 0; of[id] && n < 12; id = of[id].next, n++) {
         const hit = (of[id].itr ?? []).find((i) => i.kind === 0 && i.injury);
         if (!hit) continue;
+        // A block takes the ground fire (#18, engine-proofs G1/G5: bdefend 3, never from behind); the burn comes once
+        // the guard breaks under its touches and the run's hits.
         return ` The fire it leaves on the ground hurts whoever stands in it, ${hit.injury}${hit.vrest ? ` every ${hit.vrest} ticks` : ''}`
-          + `${(hit.fall ?? 0) > 60 ? ', knocking you down' : ''}${hit.effect === 20 ? ' and setting you on fire' : ''}; a block does not stop it.`;
+          + `${(hit.fall ?? 0) > 60 ? ', knocking you down' : ''}${hit.effect === 20 ? ' and setting you on fire' : ''}`
+          + `; a block takes it, ${hit.bdefend ?? 0} guard a touch, but held in it while the run hits you the guard breaks and the fire burns you.`;
       }
     }
   }
@@ -187,6 +204,8 @@ function lookOf(m, chain, b) {
     return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s at once${n > 1 ? ', spreading out' : ''}`;
   }
   if (b?.cls === 'thrown') return `throws ${b.name}`;
+  // A short-lived ball-breaker is a gust of wind, not a ball thrown (#16; the owner, 11-25: "a unique action of it's own").
+  if (b?.cls === 'strongest' && b.life && b.life <= 25) return `blows a gust of wind forward${b.behind ? ' and one behind it' : ''} that lasts about ${b.life} ticks (it counts as a ball-breaker)`;
   if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball (a normal ball that freezes)' : BALL_WORD[b.cls]}${m.homes ? ' that steers itself to you' : ''}`;
   const [moving, still] = limbOf(chain);
   if (m.leaps) return `leaps forward about ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
@@ -290,7 +309,8 @@ function describe(m, chain, b, frames = null) {
     : ' A block stops it.';
   // Davis's jump hit and Deep's leaping sword strike only on Attack in the air (`followUp`).
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
-  const fieldText = m.shield ? ' A normal or piercing ball is sent back at you; a ball-breaker is cancelled; a thrown weapon is disarmed.'
+  // #12 (engine-proofs F1, B5): Deep's ball and Henry's super arrow have no copy on frame 31, so they vanish in it.
+  const fieldText = m.shield ? " A ball that flies into it is sent back at you, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless."
     : m.form === 'charge' ? groundFireText(chain) : '';
   // A hit's reach and how soon it lands after it starts: Woody's free up-kick
   // (reach 67, 4 ticks) did 2,027 of 4,507 HP in 9 games of 2026-10-20 while

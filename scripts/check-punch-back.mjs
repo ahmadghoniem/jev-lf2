@@ -132,7 +132,7 @@ assert.ok(!waited.tap?.includes('KeyK'), `a ball that is not the case should not
 const lineOf = (name) => enemyMoves({ id: index.find((r) => r.character === name).id, name });
 const ice = lineOf('Freeze').find((l) => l.includes('turns to ice'));
 assert.ok(ice, 'Freeze should say when a ball turns to ice');
-assert.match(ice, /yours turns to ice and flies back at you if it is John's, Deep's, Dennis's, Woody's, Davis's or Jack's/);
+assert.match(ice, /if yours is John's, Deep's, Dennis's, Woody's, Davis's or Jack's, yours turns to ice and flies back at you while this one flies on/);
 assert.doesNotMatch(ice, /if it can be/);
 for (const name of ['Firen', 'Henry', 'Rudolf']) {
   assert.ok(!lineOf(name).some((l) => l.includes('turns to ice')), `${name} should not say a ball turns to ice`);
