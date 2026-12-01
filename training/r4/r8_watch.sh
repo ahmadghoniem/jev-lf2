@@ -43,9 +43,14 @@ for i in $(seq 1 720); do  # up to 24 h
   miss=0
   for a in $ARMS; do
     saved $a && continue
+    # A failed arm has no model: its log comes home before anything else (12-02: the loop arm failed and the log
+    # was lost with the VM, because this check sat behind `trained`).
+    if sshs "[ -f /content/save/$a/FAILED ]" 2>/dev/null && ! grep -q "arm $a FAILED" "$LOG"; then
+      log "arm $a FAILED:"; sshs "tail -c 3000 /content/save/$a/FAILED" >> "$LOG" 2>&1
+      mkdir -p "$R/models/r8-$a-bf16" && sshs "cat /content/r8-$a.log" > "$R/models/r8-$a-bf16/failed-train.log" 2>/dev/null
+    fi
     trained $a || continue
     if save $a; then log "arm $a on Drive (checked) and its reports on the laptop"; else log "arm $a: Drive copy failed, retrying"; fi
-    if sshs "[ -f /content/save/$a/FAILED ]" 2>/dev/null && ! grep -q "arm $a FAILED" "$LOG"; then log "arm $a FAILED:"; sshs "tail -c 1500 /content/save/$a/FAILED" >> "$LOG" 2>&1; fi
   done
   sshs 'tail -c 400 /content/r8.out' > "$PROG" 2>/dev/null
   if [ "$ex" != running ]; then
