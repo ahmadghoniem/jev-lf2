@@ -49,7 +49,8 @@ for v in ("learned", "shown"):
         "train pairs from val/sealed games": sum(run_of(r) in val | sealed for r in ft),
         "dev pairs from non-val games": sum(run_of(r) not in val for r in fd),
         "logged fact rows from val/sealed games": sum(run_of(r) in val | sealed for r in logged_facts),
-        "logged fact rows with no game": sum(run_of(r) is None for r in logged_facts),
+        # factschool_gen.py builds a few price states from no game at all (`synth_N`, synthState): not a leak.
+        "logged fact rows with no game": sum(run_of(r) is None and "/synth_" not in r["id"] for r in logged_facts),
     }
     if any(leaks.values()):
         bad.append(f"{v}: leak {leaks}")
