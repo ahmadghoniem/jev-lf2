@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Part 2 training on Colab (2026-12-01, council lf2-s10): bundle data-r8-learned/shown, open a GPU session (the
-# owner's order: L4, then A100, then A100 high-memory; all three tried again every 5 minutes for up to an hour, since
+# fastest the account gets: A100, then A100 high-memory, then L4; all three tried again every 5 minutes for up to an hour, since
 # Colab often answers "Service Unavailable" or times out), upload, run colab_r8.sh for the arms not yet on the
 # laptop, download each arm's 16-bit model, logs and val slice report as it finishes (checked file by file against the
 # VM's sizes and sha256), and stop the session whatever happened. Rerun it to train the arms still missing (a lost
@@ -33,7 +33,7 @@ grep -q -- '--sealed off' "$R/colab_r8_vm.sh" || { log "colab_r8.sh does not pas
 trap 'timeout 120 colab stop -s $S >> "$LOG" 2>&1; log "session $S stopped; pipeline end"' EXIT
 GPU=""
 for round in $(seq 1 12); do
-  for g in L4 A100 A100:hm; do  # the owner (2026-12-01): "always aim for l4 then a100"
+  for g in A100 A100:hm L4; do  # the owner (2026-12-01): "pick the fastest": the A100 (about 7 h for five arms, the L4 18-19 h; H100 and G4 are refused for this account)
     mem=""; [ "${g#*:}" = hm ] && mem="--high-mem"; g=${g%%:*}
     if timeout 600 colab new -s $S --gpu $g $mem >> "$LOG" 2>&1; then GPU=$g; break; fi
     log "no $g $mem session (try $round)"; timeout 120 colab stop -s $S >> "$LOG" 2>&1; sleep 20
