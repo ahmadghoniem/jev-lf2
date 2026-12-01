@@ -94,6 +94,7 @@ const NOT_ATTACKS = new Set(['wait', 'defend', 'close_in', 'close_distance', 'ru
  * lands before the dizzy ends by the menu's own timing; none: the grab, if its catch starts before it recovers. The
  * grab is a fallback, not ranked as 4 punches and a throw (lf2-s10 round 2, Seat C); the hold is its own rule.
  */
+const GRAB_HOLD = 60;
 function dizzyLabel(teacher, a) {
   const t = a.threats[0];
   const left = num(/it stays dizzy (\d+) more/, teacher.grab ?? '') ?? num(/dance of pain for (\d+) more ticks/, Object.values(teacher).join(' '));
@@ -105,17 +106,22 @@ function dizzyLabel(teacher, a) {
     // candidate with its own damage and timing: the charge's numbers would rank a move that never plays (lf2-s10 round
     // 3, Seat C: 313 rows, e.g. Henry's arrow ranked as a 45-damage dash).
     if ((name === 'run_attack' || name === 'dash_attack') && /In reach: no run/.test(text)) continue;
+    // D1: no rule rows for the jump moves (lf2-s10 round 4, Seat C: 35 jump_attack targets).
+    if (name.startsWith('jump_')) continue;
     if (!paid(text, a.me.mp ?? 0) || !knocksDown(text)) continue;
     const at = landsIn(name, text, a);
     const dmg = damageOf(name, text, t.gap ?? 0);
     if (at != null && at <= left && dmg > 0) cands.push({ name, at, dmg });
   }
-  if (cands.length) {
-    const best = cands.sort((x, y) => y.dmg - x.dmg || x.at - y.at)[0];
-    return { label: best.name, why: 'strongest knock-down that lands', cands: cands.map((c) => `${c.name}:${c.dmg}@${c.at}`), left };
-  }
+  // Any hit on a dizzy enemy knocks it down, even a 20 punch, so a weak knock-down would always beat the grab. The
+  // owner (2026-12-01, asked after lf2-s10 round 4, Seat A's D5): "Grab beats weak hits": a knock-down wins over a grab
+  // that catches in time only when it deals more than the hold (4 punches of 15 = 60 before the throw).
   const g = teacher.grab ?? '';
-  if (/walking in and catching it takes \d+/.test(g) && !/recovers before/.test(g)) return { label: 'grab', why: 'no knock-down lands: the grab', left };
+  const grabInTime = /walking in and catching it takes \d+/.test(g) && !/recovers before/.test(g);
+  const best = cands.sort((x, y) => y.dmg - x.dmg || x.at - y.at)[0];
+  const list = cands.map((c) => `${c.name}:${c.dmg}@${c.at}`);
+  if (best && (best.dmg > GRAB_HOLD || !grabInTime)) return { label: best.name, why: 'strongest knock-down that lands', cands: list, left };
+  if (grabInTime) return { label: 'grab', why: best ? 'the grab beats a weak knock-down' : 'no knock-down lands: the grab', cands: list, left };
   return { why: 'nothing lands in time' };
 }
 
