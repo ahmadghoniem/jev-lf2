@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Part 2 training on Colab (2026-12-01, council lf2-s10): bundle data-r8-learned/shown, open a GPU session (the
-# fastest the account gets: A100, then A100 high-memory, then L4; all three tried again every 5 minutes for up to an hour, since
+# fastest the account gets: the A100 alone for 3 hours, then the L4 as well, tried every 5 minutes for up to 10 hours, since
 # Colab often answers "Service Unavailable" or times out), upload, run colab_r8.sh for the arms not yet on the
 # laptop, download each arm's 16-bit model, logs and val slice report as it finishes (checked file by file against the
 # VM's sizes and sha256), and stop the session whatever happened. Rerun it to train the arms still missing (a lost
@@ -32,9 +32,13 @@ grep -q 'DRIVE=${DRIVE:-/content/save}' "$R/colab_r8_vm.sh" || { log "colab_r8.s
 grep -q -- '--sealed off' "$R/colab_r8_vm.sh" || { log "colab_r8.sh does not pass --sealed off; refusing to send the arms"; exit 1; }
 trap 'timeout 120 colab stop -s $S >> "$LOG" 2>&1; log "session $S stopped; pipeline end"' EXIT
 GPU=""
-for round in $(seq 1 12); do
-  for g in A100 A100:hm L4; do  # the owner (2026-12-01): "pick the fastest": the A100 (about 7 h for five arms, the L4 18-19 h; H100 and G4 are refused for this account)
-    mem=""; [ "${g#*:}" = hm ] && mem="--high-mem"; g=${g%%:*}
+# The A100 has come only in the evening and night here (11-23 20:28, 11-25 04:00, 11-25 22:40), never at midday or in
+# the afternoon (11-24 12:13-14:16, 11-25 15:38-16:24, 12-01 14:48-17:25), and always the standard shape (high-memory
+# never). So: the A100 alone for the first 3 hours, then the L4 too, every 5 minutes for up to 10 hours.
+for round in $(seq 1 120); do
+  CHOICES="A100"; [ $round -gt 36 ] && CHOICES="A100 L4"
+  for g in $CHOICES; do  # the owner (2026-12-01): "pick the fastest": the A100 (about 7 h for five arms, the L4 18-19 h; H100 and G4 are refused for this account)
+    mem=""
     if timeout 600 colab new -s $S --gpu $g $mem >> "$LOG" 2>&1; then GPU=$g; break; fi
     log "no $g $mem session (try $round)"; timeout 120 colab stop -s $S >> "$LOG" 2>&1; sleep 20
   done
