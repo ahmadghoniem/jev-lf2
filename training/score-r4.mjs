@@ -16,6 +16,15 @@
  *   fine strata hold two or more different executed moves (the only places the logs say anything about
  *   an alternative move).
  *
+ * Council lf2-s8 D3 (2026-12-01; the user chose Seat C's hybrid: "agreed"): the primary label `r` is no longer the
+ * 45-tick HP difference with bonuses. It is HP traded with the enemy the move was aimed at (matched by slot): in full
+ * while no other move has started (the clean, event-linked part, `rClean`), then discounted by GAMMA a tick from the
+ * move's start, up to CAP. No knock-down bonus (KD) and no waste term in it: on the saved scores removing KD flipped
+ * 1,486 of 35,434 signs (317 strict) and 45 -> 30 ticks flipped 5,093; 70.3% of enemy HP drops came after another
+ * move had started (Seat C, 464 drops in 25 runs). The old label stays as `r45` and `r30` (sensitivity), and the
+ * knock-downs, guard breaks and MP as their own columns. MP is counted only until the next move starts (`mpOwn`): one
+ * debit was charged to both a wait and the special that paid it (2026-10-28T16-30-07, asks 1413/1429, tick 1451).
+ *
  * Usage: node C:/LF2-Remastered/neon-plan/score-r4.mjs [--out C:/LF2-Remastered/neon-plan/data-r4/scored.jsonl] [--since 2026-10-22]
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -25,7 +34,7 @@ const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
 const OUT = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4/scored.jsonl');
 const SINCE = arg('since', '2026-10-22');
-const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5;
+const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5, GAMMA = 0.93;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
@@ -115,6 +124,19 @@ for (const d of dirs) {
       return { r: +(foe - my + KD * (foeKd - myKd) - wasted).toFixed(1), foe, my, foeKd, myKd, mpSpent, wasted: +wasted.toFixed(1) };
     };
     const s = score(end), s30 = score(Math.min(maxTick, j.applied + 30)); if (!s) continue;
+    // The hybrid label (D3): HP traded with the targeted enemy, in full until the next different move is applied, then
+    // discounted by GAMMA per tick from the start; MP spent counted only in that clean part.
+    const slot = t0.threats[0].slot;
+    const nextOther = ex.slice(i + 1).find((n) => n.action !== j.action)?.applied ?? Infinity;
+    let rHyb = 0, rClean = 0, mpOwn = 0;
+    for (let k = j.applied + 1; k <= end; k++) {
+      const tk = ticks.get(k), pk = ticks.get(k - 1); if (!tk?.me || !pk?.me) continue;
+      const th = tk.threats?.find((x) => x.slot === slot), ph = pk.threats?.find((x) => x.slot === slot);
+      const traded = (th && ph ? ph.hp - th.hp : 0) - (pk.me.hp - tk.me.hp);
+      const clean = k < nextOther;
+      rHyb += (clean ? 1 : GAMMA ** (k - j.applied)) * traded;
+      if (clean) { rClean += traded; if (tk.me.mp < pk.me.mp) mpOwn += pk.me.mp - tk.me.mp; }
+    }
     // Council round 4b (Neon): every fact, tag and stratum is read at the tick the model was ASKED (what its ask showed),
     // not at the tick the answer was applied; the outcome window still starts at the applied tick. A row whose discrete
     // fact changed in between (our guard broken, John casting, the enemy down) is dropped: its outcome describes another
@@ -132,7 +154,9 @@ for (const d of dirs) {
     rows.push({
       id: `${d}/${j.tick}`, run: d, day: d.slice(0, 10), label: mf.label, commit: mf.commit, prompt: mf.prompt,
       difficulty: mf.difficulty, policy: mf.policy, model: j.model || j.source, fighter: mf.character, vs: mf.vs,
-      action: j.action, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s, r30: s30?.r ?? null,
+      action: j.action, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s,
+      r: +rHyb.toFixed(1), rClean: +rClean.toFixed(1), cleanTicks: Math.min(end, nextOther) - j.applied, mpOwn,
+      r45: s.r, r30: s30?.r ?? null,
       p: j.answers?.action?.probabilities?.[j.action] ?? null, margin: probs.length > 1 ? +(probs[0] - probs[1]).toFixed(3) : null,
       // pre-decision facts only; `threatened` (a hit or shot on its way) keeps defend from being judged against calm moments
       // Muse round 2: enemy fighter, our own state and both guards added
@@ -174,7 +198,8 @@ for (const r of rows) { if (!r.seg) continue; const m = strata.get(r.coarse) || 
 let multi = 0, multiRows = 0;
 for (const m of strata.values()) { const ok = [...m.entries()].filter(([, n]) => n >= 5); if (ok.length >= 2) { multi++; multiRows += ok.reduce((s, [, n]) => s + n, 0); } }
 const tagCount = {}; for (const r of rows) for (const t of r.tags) tagCount[t] = (tagCount[t] || 0) + 1;
-const sens = rows.filter((r) => r.r30 != null && r.r !== 0); const agree = sens.filter((r) => Math.sign(r.r) === Math.sign(r.r30)).length;
+const sens = rows.filter((r) => r.r30 != null && r.r45 !== 0); const agree = sens.filter((r) => Math.sign(r.r45) === Math.sign(r.r30)).length;
+const hyb = rows.filter((r) => r.r45 !== 0); const hybAgree = hyb.filter((r) => Math.sign(r.r) === Math.sign(r.r45)).length;
 
 const summary = {
   games, decisions: rows.length, skipped: skip,
@@ -187,6 +212,8 @@ const summary = {
   factChangedByAction: Object.fromEntries(Object.entries(changed).sort((a, b) => b[1] - a[1]).slice(0, 12)),
   defendBy: (() => { const m = {}; for (const r of rows) if (r.action === 'defend' && r.seg) { const k = `guard ${r.guardBroken ? 'broken' : 'ok'}, ${r.blocking ? 'already blocking' : 'not blocking'}, ${r.tags.includes('incoming') ? 'shot coming' : 'no shot'}`; const a = (m[k] ||= { n: 0, adv: 0, my: 0 }); a.n++; a.adv += r.adv; a.my += r.my; } for (const a of Object.values(m)) { a.adv = +(a.adv / a.n).toFixed(1); a.my = +(a.my / a.n).toFixed(1); } return m; })(),
   window45vs30SignAgreement: +(100 * agree / Math.max(1, sens.length)).toFixed(1) + '%',
+  hybridVsOld45SignAgreement: +(100 * hybAgree / Math.max(1, hyb.length)).toFixed(1) + '%',
+  cleanShareOfWindow: +(rows.reduce((s, r) => s + Math.max(0, r.cleanTicks), 0) / Math.max(1, rows.reduce((s, r) => s + (r.window - r.appliedAfter), 0))).toFixed(3),
   advSpread: (() => { const a = rows.map((r) => r.adv).sort((x, y) => x - y); const q = (p) => a[Math.floor(p * (a.length - 1))]; return { p10: q(0.1), p50: q(0.5), p90: q(0.9), zeroRewardPct: +(100 * rows.filter((r) => r.r === 0).length / rows.length).toFixed(1) }; })(),
 };
 writeFileSync(OUT.replace(/\.jsonl$/, '-summary.json'), JSON.stringify(summary, null, 1));

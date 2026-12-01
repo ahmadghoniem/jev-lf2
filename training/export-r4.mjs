@@ -47,6 +47,9 @@ const SPLIT = arg('split', null) && JSON.parse(readFileSync(arg('split'), 'utf8'
 const DIAG_W = Number(arg('diag-weight', SPLIT ? 2 : 1)), DIAG_FROM = '2026-11-18';
 const TRANSFORM_HP = 150, RULE_W = Number(arg('rule-weight', 1)), TRANSFORM_ROWS = process.argv.includes('--transform-rows');
 const valRun = (r) => (SPLIT ? SPLIT.val.includes(r.run) : r.day >= VAL_FROM);
+// The sealed test games (make-split.mjs, council lf2-s8 F): neither trained on nor used to pick the checkpoint; their
+// rows go to holdout.jsonl, which was a copy of val.jsonl before (rebuild-r5.sh).
+const sealedRun = (r) => !!SPLIT?.sealed?.includes(r.run);
 const nearTest = (r) => {
   const ts = SPLIT?.test?.[r.run]; if (!ts) return false;
   const t = Number(r.id.split('/')[1]); return ts.some((x) => Math.abs(x - t) <= SPLIT.testWindow);
@@ -66,8 +69,9 @@ const RARE_TAGS = ['field_cast', 'field_standing', 'ground_fire'];
 const isRare = (r) => r.guardBroken || r.tags.some((t) => RARE_TAGS.includes(t));
 for (const r of rows) r.rare = isRare(r);
 const segs = rows.filter((r) => r.seg && !nearTest(r));
-const val = segs.filter((r) => valRun(r)), pool = segs.filter((r) => !valRun(r));
-const rarePool = rows.filter((r) => r.rare && !valRun(r) && !nearTest(r));
+const sealedRows = segs.filter((r) => sealedRun(r));
+const val = segs.filter((r) => valRun(r) && !sealedRun(r)), pool = segs.filter((r) => !valRun(r) && !sealedRun(r));
+const rarePool = rows.filter((r) => r.rare && !valRun(r) && !sealedRun(r) && !nearTest(r));
 
 // selection
 const picked = new Map(), perGame = {};
@@ -93,7 +97,7 @@ const loadRun = (run) => {
   judgements.set(run, m); return m;
 };
 const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0 };
-const out = { train: [], val: [] };
+const out = { train: [], val: [], holdout: [] };
 const natural = new Set([...picked.values()].slice(0, got.natural).map((r) => r.id));
 const build = (r, split, pair = null) => {
   const j = loadRun(r.run).get(Number(r.id.split('/')[1]));
@@ -160,6 +164,7 @@ const build = (r, split, pair = null) => {
 };
 for (const r of picked.values()) build(r, 'train');
 for (const r of val) build(r, 'val');
+for (const r of sealedRows) build(r, 'holdout');
 // round 5 rule rows: every Louis moment of the training games (the transform is rare: 15 of 142 offers were under 150 HP)
 if (TRANSFORM_ROWS) for (const r of pool) if (r.fighter === 'Louis') build(r, 'train', { rule: 'special_transform' });
 
@@ -205,10 +210,12 @@ const massShare = Object.fromEntries(Object.entries(m1).map(([k, v]) => [k, +(10
 mkdirSync(OUTDIR, { recursive: true });
 writeFileSync(`${OUTDIR}/train.jsonl`, out.train.map((x) => JSON.stringify(x)).join('\n') + '\n');
 writeFileSync(`${OUTDIR}/val.jsonl`, out.val.map((x) => JSON.stringify(x)).join('\n') + '\n');
+if (SPLIT?.sealed) writeFileSync(`${OUTDIR}/holdout.jsonl`, out.holdout.map((x) => JSON.stringify(x)).join('\n') + '\n');
 const count = (xs, f) => { const m = {}; for (const x of xs) { const k = f(x); m[k] = (m[k] || 0) + 1; } return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1])); };
 const summary = {
   sd: +sd.toFixed(1), pool: pool.length, valPool: val.length, picked: picked.size, got, rareGot,
-  train: out.train.length, val: out.val.length, drop,
+  train: out.train.length, val: out.val.length, holdout: out.holdout.length,
+  holdoutFighters: count(out.holdout, (x) => x.character), valFighters: count(out.val, (x) => x.character), drop,
   massShare, rareScale: +scale.toFixed(3), rareRows: count(out.train.filter((x) => x.cat === 'rare'), (x) => x.rk),
   brokenGuardDefend: count(out.train.filter((x) => x.outcome.action === 'defend' && x.state?.me?.guard_state === 'broken'), (x) => x.rk),
   pairStats, trainKinds: count(out.train, (x) => x.rk), valKinds: count(out.val, (x) => x.rk), trainFighters: count(out.train, (x) => x.character),
