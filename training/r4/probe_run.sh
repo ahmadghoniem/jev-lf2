@@ -13,9 +13,10 @@ for SPEC in "plain-learned|learned|" "plain-shown|shown|" "calc-learned|learned|
   [ -f "/content/m/$A/model.safetensors" ] || { echo "no $A on Drive"; continue; }
   EV=$(cd "probe/$NUM" && ls probe_*.jsonl fire_run*.jsonl 2>/dev/null | sed 's/\.jsonl$//' | paste -sd, -)
   echo "=== $A ($NUM $EXTRA) extra evals: $EV $(date -u +%T)"
-  python3 -I train_r4.py --model "/content/m/$A" --data "probe/$NUM" --out "out/$A" --eval-only --sealed off \
-    --numbers "$NUM" --variant calc --limit 3 --no-strip-taught --no-names --no-select-lean \
-    --extra-evals "$EV" --flips-dev flips-probe-all $EXTRA > "out/$A.log" 2>&1 && touch "out/$A.done"
+  # Two passes: with --flips-dev the trainer takes its guarded path, which skips --extra-evals.
+  COMMON="--model /content/m/$A --data probe/$NUM --eval-only --sealed off --numbers $NUM --variant calc --limit 3 --no-strip-taught --no-names --no-select-lean $EXTRA"
+  python3 -I train_r4.py $COMMON --out "out/$A-flips" --flips-dev flips-probe-all > "out/$A.log" 2>&1 \
+    && python3 -I train_r4.py $COMMON --out "out/$A-rows" --extra-evals "$EV" >> "out/$A.log" 2>&1 && touch "out/$A.done"
   echo "=== $A exit $? $(date -u +%T)"
   rclone copy "out/$A.log" gdrive:lf2-r8/probes/ -q
   rm -rf "/content/m/$A"

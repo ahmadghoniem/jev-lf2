@@ -28,7 +28,7 @@ for a in ARMS:
     kinds[a] = fk.get("by", {})
     log = N / "probes-r8" / f"out-{a}.log"
     for e in events(log):
-        if e.get("event") == "eval" and str(e.get("split", "")).startswith(("probe", "fire_run")) and e.get("lean"):
+        if e.get("event") == "eval" and str(e.get("split", "")).startswith(("probe", "fire_run")) and "action" in e:
             probes.setdefault(a, {})[e["split"]] = (e["action"]["top1"], e["action"]["n"])
         if e.get("event") == "eval_flips":
             for k, v in e.items():
