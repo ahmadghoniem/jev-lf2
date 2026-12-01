@@ -14,7 +14,7 @@
 # Expects in /content: vela3-fast/ (or colab_setup.sh + bundle.tgz), data/data-r8-{plain,calc}-{learned,shown}
 # (falls back to data/data-r8-{learned,shown} if present), train_r4.py, vela3_encoder.py, to_bf16.py; Drive mounted.
 #   nohup bash /content/colab_r8.sh > /content/r8.out 2>&1 &
-set -e
+set -eo pipefail
 cd /content
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 if [ ! -f /content/SETUP_DONE ] && [ -f /content/colab_setup.sh ]; then
@@ -54,6 +54,14 @@ for SPEC in "${ARMS[@]}"; do
     exit 1
   fi
 
+  rm -f "$ARM_DRIVE/FAILED"
+  fail_arm() {
+    echo "=== arm $ARM FAILED $(date -u +%FT%TZ) ===" | tee -a "/content/r8-$ARM.log" >&2
+    tail -n 80 "/content/r8-$ARM.log" > "$ARM_DRIVE/FAILED" 2>/dev/null || echo "failed (no log)" > "$ARM_DRIVE/FAILED"
+    cp "/content/r8-$ARM.log" "$ARM_DRIVE/train.log" 2>/dev/null || true
+    exit 1
+  }
+
   echo "=== arm $ARM start $(date -u +%FT%TZ) data=$D extra='$EXTRA' ==="
   python3 -I train_r4.py \
     --model /content/vela3-fast \
@@ -69,11 +77,33 @@ for SPEC in "${ARMS[@]}"; do
     --no-strip-taught --no-names --no-select-lean --drop-list 0 --drop-text 0 \
     --steps 1200 --warmup 60 --lr-schedule cosine --min-lr-ratio 0.1 \
     --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \
-    --eval-every 150 --save-every 300 --extend auto --seed 0 \
-    $EXTRA ${EXTRA_ALL:-} >> "/content/r8-$ARM.log" 2>&1
+    --eval-every 150 --save-every 300 --sealed off --extend never --seed 0 \
+    $EXTRA ${EXTRA_ALL:-} >> "/content/r8-$ARM.log" 2>&1 || fail_arm
 
   rm -rf "/content/r8-$ARM-bf16"
-  python3 -I to_bf16.py "/content/r8-$ARM/best" "/content/r8-$ARM-bf16"
+  python3 -I to_bf16.py "/content/r8-$ARM/best" "/content/r8-$ARM-bf16" >> "/content/r8-$ARM.log" 2>&1 || fail_arm
+  python3 -I - "/content/r8-$ARM-bf16" "$ARM" "$NUMBERS" "$EXTRA" >> "/content/r8-$ARM.log" 2>&1 <<'PY' || fail_arm
+import json, sys
+from pathlib import Path
+sys.path.insert(0, "/content")
+sys.path.insert(0, sys.argv[1])
+from vela3_encoder import DecisionEncoder
+
+ckpt_dir, arm, numbers, extra = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+m = DecisionEncoder.load(ckpt_dir, device="cpu")
+cfg = json.loads((ckpt_dir / "config.json").read_text(encoding="utf8"))
+dec = cfg.get("decision") or {}
+exp_calc = ("--calc" in extra.split())
+assert bool(dec.get("calc")) == exp_calc, f"{arm}: calc={dec.get('calc')!r} != {exp_calc}"
+assert dec.get("numbers") == numbers, f"{arm}: numbers={dec.get('numbers')!r} != {numbers!r}"
+if "--loop" in extra.split():
+    lp = dec.get("loop")
+    assert isinstance(lp, dict) and lp.get("start") == 9 and lp.get("end") == 17 and lp.get("k") == 2, f"{arm}: bad loop={lp!r}"
+else:
+    assert not dec.get("loop"), f"{arm}: unexpected loop={dec.get('loop')!r}"
+print(f"verified {arm}: calc={dec.get('calc')} numbers={dec.get('numbers')} loop={dec.get('loop')}")
+PY
+
   cp "/content/r8-$ARM.log" "/content/r8-$ARM-bf16/train.log"
   cp "/content/r8-$ARM/log.jsonl" "/content/r8-$ARM-bf16/log.jsonl"
   [ -f "/content/r8-$ARM/slice-report.json" ] && cp "/content/r8-$ARM/slice-report.json" "/content/r8-$ARM-bf16/slice-report.json"

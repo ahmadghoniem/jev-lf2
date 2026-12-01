@@ -119,6 +119,8 @@ p.add_argument("--numbers", choices=["", "learned", "shown", "legacy"], default=
                help="student numbers copy saved in config.json decision.numbers (vela_server / play.mjs)")
 p.add_argument("--loop", default="",
                help="looped add-on 'start,end' or 'start,end,k' (e.g. 9,17 -> train K in {1,2,3}, serve K=2)")
+p.add_argument("--sealed", choices=["end", "off"], default="end",
+               help="whether to open and score sealed holdout.jsonl at the end ('end') or never ('off')")
 args = p.parse_args()
 
 # Import vela3_encoder from this trainer's folder first (so --loop works on older model dirs without touching them),
@@ -481,7 +483,7 @@ def question_loss(lg, t, b, rec=None):
 
 @torch.no_grad()
 def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
-    """Top pick agreement and KL per question; `by` (a row -> group name) adds top-1 per group."""
+    """Top pick agreement and KL per question (non-unlike rows); unlike rows reported as avoidance; blunders over all rows."""
     set_eval_loop()
     m.eval(); stats = {}; groups = {}; preds = []
     for i in range(0, len(rows), 64):
@@ -491,21 +493,38 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
         for grp in micro_batches([it for it, _, _ in its]):
             for (rec, t, b, w, qid), lg in zip(grp, logits_of([g[0] for g in grp])):
                 _, lp = question_loss(lg, t, b)
-                t = t.to(lp.device); kl = (t * (t.clamp_min(1e-12).log() - lp)).sum().item()
-                s = stats.setdefault(qid, {"n": 0, "top1": 0, "kl": 0.0, "short": 0, "teacher_short": 0, "miss": 0, "teacher_miss": 0, "can_miss": 0,
-                                           "pairs": 0, "conc": 0})
-                pair_ok = None
-                if rec.get("pair"):
-                    pair_ok = int(lp[rec["pair"][0]].item() > lp[rec["pair"][1]].item())
-                    s["pairs"] += 1; s["conc"] += pair_ok
+                t = t.to(lp.device)
+                s = stats.setdefault(qid, {"n": 0, "n_all": 0, "top1": 0, "kl": 0.0, "short": 0, "teacher_short": 0,
+                                           "miss": 0, "teacher_miss": 0, "can_miss": 0, "pairs": 0, "conc": 0,
+                                           "unlike_n": 0, "avoid": 0, "unlike_prob": 0.0})
                 pred_i = int(lp.argmax().item()); gold_i = int(t.argmax().item())
-                s["miss"] += int(rec["miss"][pred_i]); s["teacher_miss"] += int(rec["miss"][gold_i])
-                s["can_miss"] += int(any(rec["miss"]))
-                hit = int(pred_i == gold_i)
+                is_unlike = (rec.get("rk") == "unlike")
                 short_hit = int(rec["short"][pred_i])
-                s["n"] += 1; s["top1"] += hit; s["kl"] += kl
-                s["short"] += short_hit; s["teacher_short"] += int(rec["short"][gold_i])
-                rec["hit"] = hit
+                s["n_all"] += 1
+                s["short"] += short_hit
+                pair_ok = None
+                if is_unlike:
+                    avoided = int(pred_i != gold_i)
+                    discouraged_prob = float(lp[gold_i].exp().item())
+                    s["unlike_n"] += 1
+                    s["avoid"] += avoided
+                    s["unlike_prob"] += discouraged_prob
+                    kl = None
+                    hit = None
+                    rec["hit"] = None
+                else:
+                    kl = (t * (t.clamp_min(1e-12).log() - lp)).sum().item()
+                    if rec.get("pair"):
+                        pair_ok = int(lp[rec["pair"][0]].item() > lp[rec["pair"][1]].item())
+                        s["pairs"] += 1; s["conc"] += pair_ok
+                    s["miss"] += int(rec["miss"][pred_i]); s["teacher_miss"] += int(rec["miss"][gold_i])
+                    s["can_miss"] += int(any(rec["miss"]))
+                    hit = int(pred_i == gold_i)
+                    s["n"] += 1; s["top1"] += hit; s["kl"] += kl
+                    s["teacher_short"] += int(rec["short"][gold_i])
+                    rec["hit"] = hit
+                    avoided = None
+                    discouraged_prob = None
                 if return_preds and qid == "action":
                     ridx, row_obj = meta_by_rec[id(rec)]
                     preds.append({
@@ -513,7 +532,9 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
                         "names": list(rec["names"]),
                         "blocked": [n for n, sh in zip(rec["names"], rec["short"]) if sh],
                         "gold": rec["names"][gold_i], "pred": rec["names"][pred_i],
+                        "is_unlike": is_unlike,
                         "hit": hit, "blunder": short_hit,
+                        "avoided": avoided, "discouraged_prob": discouraged_prob,
                         "conf": float(lp[pred_i].exp().item()), "kl": kl,
                         "miss": int(rec["miss"][pred_i]), "teacher_miss": int(rec["miss"][gold_i]),
                         "can_miss": int(any(rec["miss"])), "teacher_short": int(rec["short"][gold_i]),
@@ -521,12 +542,18 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
                     })
         if by:
             for it, _, r in its:
-                g = groups.setdefault(by(r), [0, 0]); g[0] += 1; g[1] += it[0].get("hit", 0)
-    res = {q: {"n": s["n"], "top1": round(s["top1"] / s["n"], 4), "kl": round(s["kl"] / s["n"], 4),
-               "short": round(s["short"] / s["n"], 4), "teacher_short": round(s["teacher_short"] / s["n"], 4),
+                if it[0].get("hit") is not None:
+                    g = groups.setdefault(by(r), [0, 0]); g[0] += 1; g[1] += it[0]["hit"]
+    res = {q: {"n": s["n"], "n_all": s["n_all"],
+               "top1": round(s["top1"] / max(1, s["n"]), 4), "kl": round(s["kl"] / max(1, s["n"]), 4),
+               "short": round(s["short"] / max(1, s["n_all"]), 4), "teacher_short": round(s["teacher_short"] / max(1, s["n"]), 4),
                # over the asks that offered a hit that would miss
                "miss": round(s["miss"] / max(1, s["can_miss"]), 4), "teacher_miss": round(s["teacher_miss"] / max(1, s["can_miss"]), 4),
-               "can_miss": s["can_miss"], "pairs": s["pairs"], "concordance": round(s["conc"] / max(1, s["pairs"]), 4)} for q, s in stats.items()}
+               "can_miss": s["can_miss"], "pairs": s["pairs"], "concordance": round(s["conc"] / max(1, s["pairs"]), 4),
+               "unlike_n": s["unlike_n"],
+               "avoidance": round(s["avoid"] / s["unlike_n"], 4) if s["unlike_n"] else None,
+               "unlike_prob": round(s["unlike_prob"] / s["unlike_n"], 4) if s["unlike_n"] else None}
+           for q, s in stats.items()}
     if by:
         res["by"] = {k: round(v[1] / v[0], 4) for k, v in sorted(groups.items())}
     log(event="eval", split=name, list=list_on, lean=lean, **res); m.train()
@@ -536,27 +563,46 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
     return res
 
 
-def save(path):
+def save(path, meta=None):
     from safetensors.torch import save_file  # same format vela3_encoder loads (load_file, strict)
-    path.mkdir(parents=True, exist_ok=True)
-    for f in Path(args.model).iterdir():
-        if f.is_file() and f.name != "model.safetensors" and f.suffix in (".py", ".json", ".txt", ".md") or f.name == "LICENSE":
-            shutil.copy2(f, path / f.name)
-    # Ship this trainer's updated vela3_encoder.py (with calc & loop support) in every saved checkpoint.
-    if (TRAINER_DIR / "vela3_encoder.py").exists():
-        shutil.copy2(TRAINER_DIR / "vela3_encoder.py", path / "vela3_encoder.py")
-    save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items()}, str(path / "model.safetensors"))
-    if m.calc or args.calc or args.variant or args.numbers or m.loop is not None:
-        cfg = json.loads((path / "config.json").read_text(encoding="utf8"))
-        dec = {**cfg.get("decision", {}), "calc": bool(m.calc)}
-        if args.variant:
-            dec["variant"] = args.variant
-        if args.numbers:
-            dec["numbers"] = args.numbers
-        if m.loop is not None:
-            dec["loop"] = {"start": int(m.loop.start), "end": int(m.loop.end), "k": int(LOOP_SERVE_K)}
-        cfg["decision"] = dec
-        (path / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")
+    old = path.with_name(f".{path.name}.old")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    if old.exists():
+        shutil.rmtree(old)
+    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        for f in Path(args.model).iterdir():
+            if f.is_file() and f.name != "model.safetensors" and f.suffix in (".py", ".json", ".txt", ".md") or f.name == "LICENSE":
+                shutil.copy2(f, tmp / f.name)
+        # Ship this trainer's updated vela3_encoder.py (with calc & loop support) in every saved checkpoint.
+        if (TRAINER_DIR / "vela3_encoder.py").exists():
+            shutil.copy2(TRAINER_DIR / "vela3_encoder.py", tmp / "vela3_encoder.py")
+        save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items()}, str(tmp / "model.safetensors"))
+        if m.calc or args.calc or args.variant or args.numbers or m.loop is not None:
+            cfg = json.loads((tmp / "config.json").read_text(encoding="utf8"))
+            dec = {**cfg.get("decision", {}), "calc": bool(m.calc)}
+            if args.variant:
+                dec["variant"] = args.variant
+            if args.numbers:
+                dec["numbers"] = args.numbers
+            if m.loop is not None:
+                dec["loop"] = {"start": int(m.loop.start), "end": int(m.loop.end), "k": int(LOOP_SERVE_K)}
+            cfg["decision"] = dec
+            (tmp / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf8")
+        if meta is not None:
+            (tmp / "best_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf8")
+        if path.exists():
+            os.replace(path, old)
+        os.replace(tmp, path)
+        if old.exists():
+            shutil.rmtree(old)
+    except Exception:
+        if tmp.exists():
+            shutil.rmtree(tmp)
+        raise
     if path.parent.resolve() == OUT.resolve():
         sync_to_save_dir(path.name)
 
@@ -828,36 +874,55 @@ def predict_action_variant(rows, reverse_opts=False, menu_only=False):
 
 def summarize_slice(skey, grp, kind, recs):
     n = len(recs)
-    hits = sum(r["hit"] for r in recs)
     blunders = sum(r["blunder"] for r in recs)
     holds = sum(r["order_holds"] for r in recs)
-    confs = [r["conf"] for r in recs]
-    hit_list = [r["hit"] for r in recs]
-    conf_counts = collections.Counter((r["gold"], r["pred"]) for r in recs if r["pred"] != r["gold"])
-    top3 = [{"gold": g, "pred": pr, "count": c, "share": round(c / n, 4)}
-            for (g, pr), c in sorted(conf_counts.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))[:3]]
+    im_recs = [r for r in recs if not r.get("is_unlike")]
+    un_recs = [r for r in recs if r.get("is_unlike")]
+    n_im = len(im_recs)
+    n_un = len(un_recs)
+    if n_im > 0:
+        hits = sum(r["hit"] for r in im_recs)
+        top1 = round(hits / n_im, 4)
+        top1_ci95 = wilson_ci(hits, n_im)
+        ece = compute_ece([r["conf"] for r in im_recs], [r["hit"] for r in im_recs], n_bins=10)
+        conf_counts = collections.Counter((r["gold"], r["pred"]) for r in im_recs if r["pred"] != r["gold"])
+        top3 = [{"gold": g, "pred": pr, "count": c, "share": round(c / n_im, 4)}
+                for (g, pr), c in sorted(conf_counts.items(), key=lambda kv: (-kv[1], kv[0][0], kv[0][1]))[:3]]
+        rand_top1 = round(sum(r["rand_hit"] for r in im_recs) / n_im, 4)
+        mc_top1 = round(sum(r["mc_hit"] for r in im_recs) / n_im, 4)
+        menu_top1 = round(sum(r["menu_only_hit"] for r in im_recs) / n_im, 4)
+    else:
+        top1 = None
+        top1_ci95 = None
+        ece = None
+        top3 = []
+        rand_top1 = mc_top1 = menu_top1 = None
+    avoidance = round(sum(r["avoided"] for r in un_recs) / n_un, 4) if n_un > 0 else None
+    unlike_prob = round(sum(r["discouraged_prob"] for r in un_recs) / n_un, 4) if n_un > 0 else None
     thr = THIN_THRESHOLDS.get(kind, 0)
     return {
         "slice": skey, "group": grp, "kind": kind,
         "thin_threshold": thr, "thin": bool(thr and n < thr),
-        "n": n,
-        "top1": round(hits / n, 4),
-        "top1_ci95": wilson_ci(hits, n),
+        "n": n, "n_imitation": n_im, "n_unlike": n_un,
+        "top1": top1,
+        "top1_ci95": top1_ci95,
         "top3_confusions": top3,
         "blunder_rate": round(blunders / n, 4),
-        "ece": compute_ece(confs, hit_list, n_bins=10),
+        "ece": ece,
         "order_invariance": round(holds / n, 4),
+        "avoidance": avoidance,
+        "unlike_prob": unlike_prob,
         "baselines": {
             "random": {
-                "top1": round(sum(r["rand_hit"] for r in recs) / n, 4),
+                "top1": rand_top1,
                 "blunder_rate": round(sum(r["rand_blunder"] for r in recs) / n, 4),
             },
             "most_common": {
-                "top1": round(sum(r["mc_hit"] for r in recs) / n, 4),
+                "top1": mc_top1,
                 "blunder_rate": round(sum(r["mc_blunder"] for r in recs) / n, 4),
             },
             "menu_only": {
-                "top1": round(sum(r["menu_only_hit"] for r in recs) / n, 4),
+                "top1": menu_top1,
                 "blunder_rate": round(sum(r["menu_only_blunder"] for r in recs) / n, 4),
             },
         },
@@ -897,7 +962,7 @@ def build_slice_report(rows, split_name, train_freq, normal_preds=None):
             buckets.setdefault((skey, grp, kind), []).append(e)
     slices = [summarize_slice(skey, grp, kind, recs) for (skey, grp, kind), recs in buckets.items()]
     # Weakest supported slices first, then weakest thin slices.
-    slices.sort(key=lambda s: (s["thin"], s["top1"], -s["n"], s["slice"]))
+    slices.sort(key=lambda s: (s["thin"], s["top1"] if s["top1"] is not None else 1.0, -s["n"], s["slice"]))
     return {"split": split_name, "n": len(enriched), "overall": overall_all, "overall_non_unlike": overall_nu, "slices": slices}
 
 
@@ -924,10 +989,22 @@ def write_slice_report(report, out_dir):
         ci = s["top1_ci95"]
         b = s["baselines"]
         thin_s = f"THIN (<{s['thin_threshold']})" if s["thin"] else "ok"
+        if s["top1"] is not None and ci is not None:
+            top1_s = f"{100 * s['top1']:.1f}% [{100 * ci[0]:.1f}, {100 * ci[1]:.1f}]"
+            ece_s = f"{s['ece']:.4f}"
+            base_s = f"{100 * b['random']['top1']:.1f}% / {100 * b['most_common']['top1']:.1f}% / {100 * b['menu_only']['top1']:.1f}%"
+        elif s.get("avoidance") is not None:
+            top1_s = f"avoid {100 * s['avoidance']:.1f}% (p={s['unlike_prob']:.3f})"
+            ece_s = "-"
+            base_s = "- / - / -"
+        else:
+            top1_s = "-"
+            ece_s = "-"
+            base_s = "- / - / -"
         return (f"| {s['slice']} | {s['n']} | {thin_s} | "
-                f"{100 * s['top1']:.1f}% [{100 * ci[0]:.1f}, {100 * ci[1]:.1f}] | "
-                f"{100 * s['blunder_rate']:.2f}% | {s['ece']:.4f} | {100 * s['order_invariance']:.1f}% | "
-                f"{100 * b['random']['top1']:.1f}% / {100 * b['most_common']['top1']:.1f}% / {100 * b['menu_only']['top1']:.1f}% | "
+                f"{top1_s} | "
+                f"{100 * s['blunder_rate']:.2f}% | {ece_s} | {100 * s['order_invariance']:.1f}% | "
+                f"{base_s} | "
                 f"{fmt_conf(s['top3_confusions'])} |")
 
     for split_key in ("holdout", "val"):
@@ -940,16 +1017,23 @@ def write_slice_report(report, out_dir):
         if ov:
             b = ov["baselines"]
             ci = ov["top1_ci95"]
-            lines_md.append(
-                f"- Overall: top-1 **{100 * ov['top1']:.1f}%** (95% CI [{100 * ci[0]:.1f}%, {100 * ci[1]:.1f}%]), "
-                f"blunder **{100 * ov['blunder_rate']:.2f}%**, ECE **{ov['ece']:.4f}**, "
-                f"order-hold **{100 * ov['order_invariance']:.1f}%**."
-            )
-            lines_md.append(
-                f"- Baselines (top-1 / blunder): random `{100 * b['random']['top1']:.1f}% / {100 * b['random']['blunder_rate']:.2f}%`, "
-                f"most-common `{100 * b['most_common']['top1']:.1f}% / {100 * b['most_common']['blunder_rate']:.2f}%`, "
-                f"menu-only `{100 * b['menu_only']['top1']:.1f}% / {100 * b['menu_only']['blunder_rate']:.2f}%`."
-            )
+            if ov.get("top1") is not None and ci is not None:
+                lines_md.append(
+                    f"- Overall (imitation n={ov.get('n_imitation', ov['n'])}, all n={ov['n']}): top-1 **{100 * ov['top1']:.1f}%** "
+                    f"(95% CI [{100 * ci[0]:.1f}%, {100 * ci[1]:.1f}%]), "
+                    f"blunder **{100 * ov['blunder_rate']:.2f}%**, ECE **{ov['ece']:.4f}**, "
+                    f"order-hold **{100 * ov['order_invariance']:.1f}%**."
+                )
+                lines_md.append(
+                    f"- Baselines (top-1 / blunder): random `{100 * b['random']['top1']:.1f}% / {100 * b['random']['blunder_rate']:.2f}%`, "
+                    f"most-common `{100 * b['most_common']['top1']:.1f}% / {100 * b['most_common']['blunder_rate']:.2f}%`, "
+                    f"menu-only `{100 * b['menu_only']['top1']:.1f}% / {100 * b['menu_only']['blunder_rate']:.2f}%`."
+                )
+            if ov.get("avoidance") is not None:
+                lines_md.append(
+                    f"- Unlike avoidance (n={ov.get('n_unlike', 0)}): avoidance **{100 * ov['avoidance']:.1f}%**, "
+                    f"mean discouraged prob **{ov['unlike_prob']:.4f}**."
+                )
         ov_nu = sp.get("overall_non_unlike") or {}
         if ov_nu:
             ci = ov_nu["top1_ci95"]
@@ -991,6 +1075,39 @@ flips_train = [x for x in flips_train if x["family"] not in HELD]
 USE_GUARDED = bool(flips_dev or args.steps > 0)
 
 
+def validate_guarded_startup():
+    """Fail fast before training if any guarded score denominator on val/flips_dev is empty, or log vacuous gates."""
+    val_actions = [r for r in val if "action" in (r.get("questions") or {})]
+    assert len(val_actions) > 0, "guarded score requires >= 1 action row in val (blunder denominator)"
+    val_non_unlike = [r for r in val_actions if r.get("rk") != "unlike"]
+    assert len(val_non_unlike) > 0, "guarded score requires >= 1 non-unlike action row in val (imitation/weakest3 denominator)"
+    val_pos = [r for r in val_actions if r.get("rk") == "pos"]
+    assert len(val_pos) > 0, "guarded score requires >= 1 rk='pos' action row in val (val_pos_top1 denominator)"
+    val_pairs = [r for r in val_actions if r.get("rk") == "pair"]
+    concordance_dropped = (len(val_pairs) == 0)
+    tr_dev = [x for x in flips_dev if x["family"] not in HELD and x["family"] not in SKIP]
+    if flips_dev:
+        assert len(tr_dev) > 0, "flips-dev has 0 non-held, non-skipped pairs"
+    fam_counts = collections.Counter(x["family"] for x in tr_dev)
+    checked_fams = sorted(f for f, c in fam_counts.items() if c >= 20)
+    vacuous = []
+    if not tr_dev:
+        vacuous.append("gate_flip_pass (no non-held/non-skipped flips_dev pairs)")
+    if not checked_fams:
+        vacuous.append("gate_family_ruled_out (no non-held/non-skipped flips_dev family with n >= 20)")
+    log(event="guarded_startup", val_all=len(val_actions), val_non_unlike=len(val_non_unlike),
+        val_pos=len(val_pos), val_pairs=len(val_pairs), concordance_dropped=concordance_dropped,
+        flips_dev_active=len(tr_dev), checked_families=len(checked_fams), vacuous_gates=vacuous)
+    if concordance_dropped:
+        print("[guarded] val has 0 ranking pairs: dropping 0.10 concordance term and renormalizing weights (0.25/0.20/0.20/0.25 over 0.90)", flush=True)
+    if vacuous:
+        print(f"[guarded] vacuous gates: {', '.join(vacuous)}", flush=True)
+
+
+if USE_GUARDED and not args.eval_only:
+    validate_guarded_startup()
+
+
 def eval_all(step_num=0, final=False):
     """Evaluate dev splits and compute guarded checkpoint pick terms (or legacy select_kl when neither flips nor --steps)."""
     set_eval_loop()
@@ -1026,21 +1143,33 @@ def eval_all(step_num=0, final=False):
         blunder_rate = res["action"]["short"]
         val_top1 = res["action"]["top1"]
         val_kl = res["action"]["kl"]
-        pair_concordance = res["action"]["concordance"] if res["action"]["pairs"] > 0 else 0.0
+        has_pairs = res["action"]["pairs"] > 0
+        pair_concordance = res["action"]["concordance"] if has_pairs else 0.0
         weakest3_top1, weakest3_slices = compute_weakest3_slices(val_preds)
+
+        vacuous_gates = []
+        if not tr:
+            vacuous_gates.append("gate_flip_pass")
+        if not checked_fams:
+            vacuous_gates.append("gate_family_ruled_out")
 
         gate_blunder = blunder_rate < 0.01
         gate_flip_pass = (flip_joint_pass >= 0.85) if tr else True
         gate_family_ruled_out = (len(failing_families) == 0) if checked_fams else True
         eligible = bool(gate_blunder and gate_flip_pass and gate_family_ruled_out)
 
-        term_blunder = round(0.25 * (1.0 - blunder_rate), 4)
-        term_flip = round(0.20 * flip_joint_pass, 4)
-        term_weakest3 = round(0.20 * weakest3_top1, 4)
-        term_pos_top1 = round(0.25 * val_pos_top1, 4)
-        term_concordance = round(0.10 * pair_concordance, 4)
-        score = round(0.25 * (1.0 - blunder_rate) + 0.20 * flip_joint_pass + 0.20 * weakest3_top1
-                      + 0.25 * val_pos_top1 + 0.10 * pair_concordance, 4)
+        if has_pairs:
+            w_blunder, w_flip, w_weakest3, w_pos_top1, w_conc = 0.25, 0.20, 0.20, 0.25, 0.10
+        else:
+            w_blunder, w_flip, w_weakest3, w_pos_top1, w_conc = 0.25 / 0.90, 0.20 / 0.90, 0.20 / 0.90, 0.25 / 0.90, 0.0
+
+        term_blunder = round(w_blunder * (1.0 - blunder_rate), 4)
+        term_flip = round(w_flip * flip_joint_pass, 4)
+        term_weakest3 = round(w_weakest3 * weakest3_top1, 4)
+        term_pos_top1 = round(w_pos_top1 * val_pos_top1, 4)
+        term_concordance = round(w_conc * pair_concordance, 4)
+        score = round(w_blunder * (1.0 - blunder_rate) + w_flip * flip_joint_pass + w_weakest3 * weakest3_top1
+                      + w_pos_top1 * val_pos_top1 + w_conc * pair_concordance, 4)
 
         pick_rec = {
             "step": step_num,
@@ -1054,12 +1183,16 @@ def eval_all(step_num=0, final=False):
             "gate_blunder": gate_blunder,
             "gate_flip_pass": gate_flip_pass,
             "gate_family_ruled_out": gate_family_ruled_out,
+            "vacuous_gates": vacuous_gates,
+            "concordance_dropped": not has_pairs,
             "weakest3_top1": weakest3_top1,
             "weakest3_slices": weakest3_slices,
             "val_pos_top1": val_pos_top1,
             "pair_concordance": pair_concordance,
             "val_top1": val_top1,
             "val_kl": val_kl,
+            "val_avoidance": res["action"]["avoidance"],
+            "val_unlike_prob": res["action"]["unlike_prob"],
             "term_blunder": term_blunder,
             "term_flip": term_flip,
             "term_weakest3": term_weakest3,
@@ -1097,16 +1230,26 @@ def eval_all(step_num=0, final=False):
 
 
 def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
-    """Read holdout.jsonl ONCE, score the picked checkpoint on it, and write slice-report.json/.md for holdout and val."""
+    """Write slice-report.json/.md; read holdout.jsonl only when --sealed end."""
     set_eval_loop()
-    holdout = read("holdout", args.eval_limit)
-    _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
     train_freq = compute_train_label_freq(train)
     val_rep = build_slice_report(val, args.select, train_freq, normal_preds=val_preds)
-    hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
+    splits = {"val": val_rep}
+    hold_rep = None
+    if args.sealed == "end":
+        holdout = read("holdout", args.eval_limit)
+        _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
+        hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
+        splits = {"holdout": hold_rep, "val": val_rep}
+        if args.names:
+            evaluate(holdout, "holdout", list_on=False)
+            evaluate(holdout, "holdout", list_on=False, lean=True)
+        if has_runs and args.select != "heldout_runs":
+            evaluate(read("heldout_runs"), "heldout_runs")
     report = {
         "out": str(OUT),
         "model": str(args.model),
+        "sealed": args.sealed,
         "variant": args.variant or (getattr(m, "decision_cfg", {}) or {}).get("variant", ""),
         "numbers": args.numbers or (getattr(m, "decision_cfg", {}) or {}).get("numbers", ""),
         "calc": bool(m.calc),
@@ -1114,18 +1257,19 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
         "picked_step": best_ckpt["step"] if best_ckpt else None,
         "picked_eligible": best_ckpt["eligible"] if best_ckpt else None,
         "picked_score": best_ckpt["score"] if best_ckpt else None,
-        "splits": {"holdout": hold_rep, "val": val_rep},
+        "splits": splits,
     }
     write_slice_report(report, OUT)
-    log(event="slice_report", json=str(OUT / "slice-report.json"), md=str(OUT / "slice-report.md"),
-        holdout_top1=hold_rep["overall"].get("top1"), holdout_blunder=hold_rep["overall"].get("blunder_rate"),
-        holdout_ece=hold_rep["overall"].get("ece"), holdout_order_invariance=hold_rep["overall"].get("order_invariance"),
-        val_top1=val_rep["overall"].get("top1"), val_blunder=val_rep["overall"].get("blunder_rate"))
-    if args.names:
-        evaluate(holdout, "holdout", list_on=False)
-        evaluate(holdout, "holdout", list_on=False, lean=True)
-    if has_runs and args.select != "heldout_runs":
-        evaluate(read("heldout_runs"), "heldout_runs")
+    extra_sr = {}
+    if hold_rep is not None:
+        extra_sr.update(
+            holdout_top1=hold_rep["overall"].get("top1"), holdout_blunder=hold_rep["overall"].get("blunder_rate"),
+            holdout_ece=hold_rep["overall"].get("ece"), holdout_order_invariance=hold_rep["overall"].get("order_invariance"),
+            holdout_avoidance=hold_rep["overall"].get("avoidance"),
+        )
+    log(event="slice_report", sealed=args.sealed, json=str(OUT / "slice-report.json"), md=str(OUT / "slice-report.md"),
+        val_top1=val_rep["overall"].get("top1"), val_blunder=val_rep["overall"].get("blunder_rate"),
+        val_avoidance=val_rep["overall"].get("avoidance"), **extra_sr)
 
 
 if args.eval_only:
@@ -1185,12 +1329,15 @@ RESUME_PATH = (SAVE_DIR or OUT) / "resume.pt"
 
 def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_order_, fact_next_,
                       flip_order_, flip_next_, flips_seen_, eval_history_, best_ckpt_, best_legacy_):
+    if (OUT / "best").exists():
+        sync_to_save_dir("best")
     state = {
         "step": step_, "total": total_, "base_total": base_total, "extended": extended_,
         "model": {k: v.detach().cpu() for k, v in m.state_dict().items()},
         "optimizer": opt.state_dict(),
         "scheduler": sched.state_dict(),
         "py_rng": random.getstate(),
+        "loop_rng": loop_rng.getstate(),
         "torch_rng": torch.get_rng_state(),
         "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
         "train_order": train_order_, "train_pos": train_pos_,
@@ -1208,7 +1355,9 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
             tmp.unlink()
         raise
     sync_to_save_dir("log.jsonl")
-    log(event="saved_resume", step=step_, total=total_, path=str(RESUME_PATH))
+    log(event="saved_resume", step=step_, total=total_, path=str(RESUME_PATH),
+        best_step=best_ckpt_["step"] if best_ckpt_ else None,
+        best_score=best_ckpt_["score"] if best_ckpt_ else None)
 
 
 def resolve_resume_path():
@@ -1235,6 +1384,7 @@ random.shuffle(fact_order)
 flip_order, flip_next = list(range(len(flips_train))), 0
 random.shuffle(flip_order)
 train_order, train_pos = [], 0
+loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
 step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0
 
@@ -1245,6 +1395,8 @@ if resume_file is not None:
     opt.load_state_dict(ckpt["optimizer"])
     sched.load_state_dict(ckpt["scheduler"])
     random.setstate(ckpt["py_rng"])
+    if ckpt.get("loop_rng") is not None:
+        loop_rng.setstate(ckpt["loop_rng"])
     torch.set_rng_state(ckpt["torch_rng"])
     if ckpt.get("cuda_rng") is not None and torch.cuda.is_available() and len(ckpt["cuda_rng"]) == torch.cuda.device_count():
         torch.cuda.set_rng_state_all(ckpt["cuda_rng"])
@@ -1258,8 +1410,25 @@ if resume_file is not None:
     flips_seen = int(ckpt.get("flips_seen", 0))
     eval_history = list(ckpt.get("eval_history") or [])
     best_ckpt = ckpt.get("best_ckpt"); best_legacy = ckpt.get("best_legacy")
+    # Verify consistency between resume.pt's best_ckpt and best/ on disk.
+    best_dir = OUT / "best"
+    best_weights_disk = best_dir / "model.safetensors"
+    best_meta_path = best_dir / "best_meta.json"
+    disk_meta = json.loads(best_meta_path.read_text(encoding="utf8")) if best_meta_path.exists() else None
+    if best_ckpt is not None:
+        if not best_weights_disk.exists():
+            log(event="resume_mismatch", reason="best_missing_on_disk",
+                resume_best_step=best_ckpt.get("step"), resume_best_score=best_ckpt.get("score"))
+        elif disk_meta is not None and (disk_meta.get("step") != best_ckpt.get("step") or disk_meta.get("score") != best_ckpt.get("score")):
+            log(event="resume_mismatch", reason="best_meta_mismatch",
+                resume_best_step=best_ckpt.get("step"), resume_best_score=best_ckpt.get("score"),
+                disk_best_step=disk_meta.get("step"), disk_best_score=disk_meta.get("score"))
+    elif best_weights_disk.exists() and best_legacy is None:
+        log(event="resume_mismatch", reason="unexpected_best_on_disk",
+            disk_best_step=disk_meta.get("step") if disk_meta else None)
     log(event="resumed", path=str(resume_file), step=step, total=total, extended=extended,
-        best_step=best_ckpt["step"] if best_ckpt else None)
+        best_step=best_ckpt["step"] if best_ckpt else None,
+        best_score=best_ckpt["score"] if best_ckpt else None)
 
 log(event="flips", train=len(flips_train), dev=len(flips_dev), held_out=sorted(HELD), select_skip=sorted(SKIP),
     per_step=args.flips_per_step)
@@ -1280,7 +1449,7 @@ while step < total:
     train_pos += args.batch
     step_k = None
     if m.loop is not None:
-        step_k = random.choice((1, 2, 3))
+        step_k = loop_rng.choice((1, 2, 3))
         m.loop.k = step_k
     n_facts, fact_w = facts_for_step(step)
     its = [it for r in batch for it in items(r, train=True, list_on=random.random() >= args.drop_list,
@@ -1339,13 +1508,15 @@ while step < total:
             pk = res["pick"]
             eval_history.append(pk)
             if best_ckpt is None or pick_key(pk) > pick_key(best_ckpt):
-                best_ckpt = pk; save(OUT / "best")
+                best_ckpt = pk
+                save(OUT / "best", meta={"step": step, "score": pk["score"], "eligible": pk["eligible"]})
                 log(event="saved", step=step, eligible=pk["eligible"], score=pk["score"],
                     select_kl=res["select_kl"], action_kl=res["action"]["kl"], action_top1=res["action"]["top1"])
         else:
             kl = res["select_kl"]
             if best_legacy is None or kl < best_legacy:
-                best_legacy = kl; save(OUT / "best")
+                best_legacy = kl
+                save(OUT / "best", meta={"step": step, "select_kl": kl})
                 log(event="saved", step=step, select_kl=kl, action_kl=res["action"]["kl"], action_top1=res["action"]["top1"])
         sync_to_save_dir("log.jsonl")
     # One-time extension rule decided at base_total (e.g. step 1200) from the eval log.
@@ -1375,10 +1546,11 @@ if USE_GUARDED and best_ckpt is not None:
 from safetensors.torch import load_file  # noqa: E402
 best_weights = OUT / "best" / "model.safetensors"
 if not best_weights.exists():
-    save(OUT / "best")
+    save(OUT / "best", meta={"step": best_ckpt["step"], "score": best_ckpt["score"], "eligible": best_ckpt["eligible"]} if best_ckpt else None)
 m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=True)
 set_eval_loop()
-log(event="final", note="the best checkpoint, scored once on the sealed holdout",
+log(event="final",
+    note="the best checkpoint, scored once on the sealed holdout" if args.sealed == "end" else "the best checkpoint, scored on val (sealed holdout off)",
     picked_step=best_ckpt["step"] if best_ckpt else None)
 final_res = eval_all(step_num=best_ckpt["step"] if best_ckpt else step, final=True)
 run_sealed_eval_and_report(val_preds=final_res.get("val_preds"), best_ckpt=best_ckpt)
