@@ -1,43 +1,81 @@
-"""Part 2 data check (lf2-s10): per copy (learned, shown), no game in two of train / val / sealed holdout, through every
-input: outcome and rule rows (a synthetic row counts as its source game), flip pairs, and Fact School's state rows; the
-rule rows' counts by fighter; the copies hold the same moments; learned rows say no MP cost or damage, shown rows do.
+"""Part 2 data check (lf2-s10; round 2 asked for more, Seats A and C). Per copy (learned, shown): every expected file is
+there; no game in two of train / val / sealed holdout through every input: outcome and rule rows (a synthetic row
+counts as its source game), flip pairs (dev only from val games), and Fact School's rows built from logged states (their
+game is in the row id); the holdout covers the ten fighters; the learned copy says no damage or MP cost in any of the
+ways the menu says them, the shown copy does. Across the copies: per split, the same moments with the same targets,
+weights, blocked sets and option keys. Exit 1 on any failure.
     python -I r8/check_r8.py C:/LF2-Remastered/neon-plan"""
 import collections, json, pathlib, re, sys
 
 N = pathlib.Path(sys.argv[1])
-rd = lambda p: [json.loads(l) for l in open(p, encoding="utf8") if l.strip()] if p.exists() else []
-run_of = lambda r: r.get("run") or r["id"].split("/")[0]
-out, bad, ids = {}, [], {}
+NEEDED = ["train.jsonl", "val.jsonl", "holdout.jsonl", "flips-train-all.jsonl", "flips-dev-all.jsonl", "facts/train.jsonl",
+          "facts/test.jsonl", "split.json", "build-info.json", "rules.jsonl", "rules-report.json", "export-summary.json"]
+RUN = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)")
+DAMAGE = re.compile(r"Damage is \d|hits for \d|\d+ a punch|\(damage \d+\)|shots? of \d+|drops with distance: \d|\d+ on landing|\d+ each,")
+MP = re.compile(r"MP cost \d|Costs \d+ MP")
+
+
+def rd(p):
+    return [json.loads(l) for l in open(p, encoding="utf8") if l.strip()]
+
+
+def run_of(r):
+    if r.get("run") and RUN.match(str(r["run"])):
+        return r["run"]
+    m = RUN.search(str(r.get("id", "")))
+    return m.group(1) if m else None
+
+
+out, bad, sig = {}, [], {}
 for v in ("learned", "shown"):
     d = N / f"data-r8-{v}"
+    missing = [f for f in NEEDED if not (d / f).exists()]
+    if missing:
+        bad.append(f"{v}: missing {missing}")
+        continue
     split = json.loads((d / "split.json").read_text()); val, sealed = set(split["val"]), set(split["sealed"])
+    info = json.loads((d / "build-info.json").read_text())
+    if info.get("numbers") != v or info.get("variant") != "calc":
+        bad.append(f"{v}: build-info says {info}")
     train, vrows, hold = rd(d / "train.jsonl"), rd(d / "val.jsonl"), rd(d / "holdout.jsonl")
     ft, fd = rd(d / "flips-train-all.jsonl"), rd(d / "flips-dev-all.jsonl")
     facts = rd(d / "facts/train.jsonl") + rd(d / "facts/test.jsonl")
+    logged_facts = [r for r in facts if r.get("group") == "state_reading"]
     leaks = {
         "train rows from val/sealed games": sum(run_of(r) in val | sealed for r in train),
+        "train rows with no game": sum(run_of(r) is None for r in train),
         "val rows from non-val games": sum(run_of(r) not in val for r in vrows),
         "holdout rows from non-sealed games": sum(run_of(r) not in sealed for r in hold),
         "train pairs from val/sealed games": sum(run_of(r) in val | sealed for r in ft),
-        "dev pairs from sealed games": sum(run_of(r) in sealed for r in fd),
-        "fact rows from val/sealed games": sum(r.get("run") in val | sealed for r in facts),
+        "dev pairs from non-val games": sum(run_of(r) not in val for r in fd),
+        "logged fact rows from val/sealed games": sum(run_of(r) in val | sealed for r in logged_facts),
+        "logged fact rows with no game": sum(run_of(r) is None for r in logged_facts),
     }
-    if any(leaks.values()): bad.append(f"{v}: leak {leaks}")
+    if any(leaks.values()):
+        bad.append(f"{v}: leak {leaks}")
     fighters = sorted({r["character"] for r in hold})
-    if len([f for f in fighters if f != "LouisEX"]) < 10: bad.append(f"{v}: holdout fighters {fighters}")
-    text = lambda rows: " ".join(t for r in rows for t in r["questions"]["action"]["options"].values() if isinstance(t, str))
-    sample = train[:3000]
-    mp_said, dmg_said = len(re.findall(r"MP cost \d+", text(sample))), len(re.findall(r"Damage is \d+", text(sample)))
-    if v == "learned" and (mp_said or dmg_said): bad.append(f"learned rows still say MP cost {mp_said} / damage {dmg_said} times")
-    if v == "shown" and not (mp_said and dmg_said): bad.append(f"shown rows lack MP cost {mp_said} / damage {dmg_said}")
+    if len([f for f in fighters if f != "LouisEX"]) < 10:
+        bad.append(f"{v}: holdout fighters {fighters}")
+    texts = [t for r in train + vrows + hold for t in r["questions"]["action"]["options"].values() if isinstance(t, str)]
+    dmg = sum(bool(DAMAGE.search(t)) for t in texts); mp = sum(bool(MP.search(t)) for t in texts)
+    if v == "learned" and (dmg or mp):
+        bad.append(f"learned: {dmg} options say damage, {mp} say an MP cost")
+    if v == "shown" and not (dmg and mp):
+        bad.append(f"shown: damage in {dmg}, MP cost in {mp} options")
     rules = [r for r in train if r.get("cat") == "rule"]
     out[v] = {"train": len(train), "val": len(vrows), "holdout": len(hold), "flips_train": len(ft), "flips_dev": len(fd),
-              "facts": len(facts), "leaks": leaks, "holdout_fighters": fighters,
+              "facts": len(facts), "leaks": leaks, "holdout_fighters": fighters, "kinds": dict(collections.Counter(r["rk"] for r in train)),
+              "holdout_kinds": dict(collections.Counter(r["rk"] for r in hold)),
               "rule_rows": dict(sorted(collections.Counter(f"{r.get('rule')} {r['character']}" for r in rules).items())),
-              "kinds": dict(collections.Counter(r["rk"] for r in train))}
-    ids[v] = {r["id"] for r in train + vrows + hold}
-if ids.get("learned") != ids.get("shown"):
-    bad.append(f"copies differ in moments: {len(ids['learned'] ^ ids['shown'])} ids")
+              "damage_options": dmg, "mp_options": mp}
+    sig[v] = {s: sorted((r["id"], json.dumps(r["questions"]["action"]["target"], sort_keys=True), r.get("weight"),
+                         tuple(sorted(r["questions"]["action"].get("blocked") or [])), tuple(sorted(r["questions"]["action"]["options"])))
+                        for r in rows) for s, rows in (("train", train), ("val", vrows), ("holdout", hold))}
+if len(sig) == 2:
+    for s in ("train", "val", "holdout"):
+        if sig["learned"][s] != sig["shown"][s]:
+            diff = len(set(sig["learned"][s]) ^ set(sig["shown"][s]))
+            bad.append(f"copies differ on {s}: {diff} rows differ in id, target, weight, blocked set or option keys")
 out["bad"] = bad
 print(json.dumps(out, indent=1))
 sys.exit(1 if bad else 0)

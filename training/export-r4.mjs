@@ -62,13 +62,18 @@ const nearTest = (r) => {
 const RARE = ['field_cast', 'field_standing', 'incoming', 'enemy_open', 'ground_fire', 'enemy_guard_worn', 'our_guard_worn', 'enemy_down', 'low_mp'];
 
 let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle = (a, r = rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// The validation pairs draw from their own stream, so what val holds never moves which training pairs are drawn
+// (lf2-s10 round 2, Seat C).
+let valSeed = 11; const valRnd = () => ((valSeed = (valSeed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 // With a split, the baseline each move is judged against, the scale and the cutoffs come from the training games only
 // (lf2-s10, Seat C: score-r4.mjs fit them on every game, val and sealed ones included). Same cross-fitted, shrunk
 // stratum mean as score-r4.mjs, over training rows.
-const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r));
+// Training rows for the fit: not val, not sealed, and not inside a counterfactual test moment's window (Seat C: 6,680
+// such rows were in the fit).
+const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r) && !nearTest(r));
 if (SPLIT) {
   const agg = (f, field) => { const m = new Map(); for (const r of rows) if (r.fold !== f && trainRow(r)) { const a = m.get(r[field]) || [0, 0]; a[0] += r.r; a[1]++; m.set(r[field], a); } return m; };
   const K = [agg(0, 'key'), agg(1, 'key')], C = [agg(0, 'coarse'), agg(1, 'coarse')], F = [agg(0, 'fighter'), agg(1, 'fighter')];
@@ -174,7 +179,9 @@ const build = (r, split, pair = null) => {
       if (ruledOut && !(z < -NEG)) { drop.ruledOutNotNegative = (drop.ruledOutNotNegative || 0) + 1; return; }
       if (z > POS) { weight = Math.min(WMAX, Math.exp(z / BETA)); rk = 'pos'; }
       else if (z < -NEG && names.length > 1) { weight = Math.min(1, -z / 2) * NEGW; rk = 'unlike'; }
-      else if (split === 'val' || natural.has(r.id) || r.rareRow) { weight = PRIOR; rk = 'prior'; } // neutral rare rows kept (1/run length below)
+      // neutral rows kept on val and the sealed holdout (Seat A: 1,607 of 3,898 sealed moments were dropped) and in the
+      // natural sample; neutral rare rows kept (1/run length below)
+      else if (split === 'val' || split === 'holdout' || natural.has(r.id) || r.rareRow) { weight = PRIOR; rk = 'prior'; }
       else { drop.neutralNotNatural++; return; }
     }
     if (!pair && rk === 'pos' && DIAG_W > 1 && r.action === 'dash_attack' && /diagonal/i.test(String(opts.dash_attack))) {
@@ -190,7 +197,10 @@ const build = (r, split, pair = null) => {
     });
   } catch (e) { drop.error++; if (drop.error < 4) console.error(r.id, e.message); }
 };
-for (const r of picked.values()) build(r, 'train');
+// A moment a rule row labels is not also an outcome row (Seat C: the two could teach opposite picks).
+const ruleMoments = new Set();
+if (arg('rules')) for (const l of readFileSync(arg('rules'), 'utf8').split('\n')) { if (l) { const id = JSON.parse(l).id; if (!/syn/.test(id)) ruleMoments.add(id.split('/').slice(0, 2).join('/')); } }
+for (const r of picked.values()) { if (ruleMoments.has(r.id)) { drop.ruleMoment = (drop.ruleMoment || 0) + 1; continue; } build(r, 'train'); }
 for (const r of val) build(r, 'val');
 for (const r of sealedRows) build(r, 'holdout');
 // round 5 rule rows: every Louis moment of the training games (the transform is rare: 15 of 142 offers were under 150 HP)
@@ -232,7 +242,7 @@ for (const s of shuffle(pairSpecs)) {
   if (pairStats.train >= PAIRS_MAX) break;
   let n = 0; for (const r of shuffle([...s.rows])) { if (n >= s.take) break; const before = out.train.length; build(r, 'train', s); if (out.train.length > before) { n++; pairStats.train++; } }
   // validation pairs: moments from Nov 22+ games in the same stratum, labelled by the training games' means
-  let v = 0; for (const r of shuffle([...(valByKey.get(s.key) || [])])) { if (v >= 2) break; const before = out.val.length; build(r, 'val', s); if (out.val.length > before) { v++; pairStats.val++; } }
+  let v = 0; for (const r of shuffle([...(valByKey.get(s.key) || [])], valRnd)) { if (v >= 2) break; const before = out.val.length; build(r, 'val', s); if (out.val.length > before) { v++; pairStats.val++; } }
 }
 
 // rare-fact mass to RARE_MASS of the outcome rows' total weight (flipped-fact rows and Fact School are added in training

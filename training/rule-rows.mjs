@@ -33,6 +33,7 @@ const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
 const { VARIANT, NUMBERS } = await import(`${H}/state/student.mjs`);
+const { nextWindow, linkName } = await import(`${H}/lf2data/frames.mjs`);
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const OUT = arg('out');
@@ -78,62 +79,81 @@ function landsIn(name, text, a) {
     return (a.answerTicks ?? 3) + Number(shot[1]) + Math.ceil((t.gap ?? 0) / Number(shot[2]));
   }
   const hits = num(/It hits (\d+) ticks after the keys/, text);
-  if (hits != null && /already inside its reach|In reach: no run/.test(text)) return (a.answerTicks ?? 3) + hits;
+  if (hits != null && /already inside its reach|inside its reach now|In reach: no run/.test(text)) return (a.answerTicks ?? 3) + hits;
   return null;
 }
+// The menu's own knock-down statement for the enemy as it is now ("On the enemy as it is now, its hit knocks it down").
+const knocksDown = (text) => /On the enemy as it is now,[^.]*knocks? it down/.test(text);
 
 const NOT_ATTACKS = new Set(['wait', 'defend', 'close_in', 'close_distance', 'run_in', 'run_out', 'roll_away', 'jump_back',
   'jump_up', 'jump_over', 'rush_attack', 'special_flute']);
+/**
+ * The owner's dizzy rule (c20dcd73:83): "Training labels would pick the strongest knock-down you can pay for and fall
+ * back to the grab otherwise: that's a good idea" (and lf2-s6: "highest damage that lands; grab when that's
+ * complicated"). The strongest knock-down, by the menu's damage at this distance, among the moves paid for whose hit
+ * lands before the dizzy ends by the menu's own timing; none: the grab, if its catch starts before it recovers. The
+ * grab is a fallback, not ranked as 4 punches and a throw (lf2-s10 round 2, Seat C); the hold is its own rule.
+ */
 function dizzyLabel(teacher, a) {
   const t = a.threats[0];
   const left = num(/it stays dizzy (\d+) more/, teacher.grab ?? '') ?? num(/dance of pain for (\d+) more ticks/, Object.values(teacher).join(' '));
   if (left == null) return { why: 'no dizzy time' };
   const cands = [];
   for (const [name, text] of Object.entries(teacher)) {
-    if (NOT_ATTACKS.has(name) || name.startsWith('then_') || name.startsWith('land_')) continue;
-    if (!paid(text, a.me.mp ?? 0)) continue;
-    if (name === 'grab') {
-      const at = /walking in and catching it takes (\d+)/.exec(text);
-      const keys = num(/keys go in (\d+) ticks/, text) ?? 0;
-      const p = /punch \((\d+) each[^)]*\) or throw it \((\d+) on landing\)/.exec(text);
-      if (at && p && !/recovers before/.test(text)) cands.push({ name, at: keys + Number(at[1]), dmg: 4 * Number(p[1]) + Number(p[2]) });
-      continue;
-    }
+    if (NOT_ATTACKS.has(name) || name === 'grab' || name.startsWith('then_') || name.startsWith('land_')) continue;
+    if (!paid(text, a.me.mp ?? 0) || !knocksDown(text)) continue;
     const at = landsIn(name, text, a);
     const dmg = damageOf(name, text, t.gap ?? 0);
     if (at != null && at <= left && dmg > 0) cands.push({ name, at, dmg });
   }
-  if (!cands.length) return { why: 'nothing lands in time' };
-  const hp = t.hp ?? Infinity;
-  const lethal = cands.filter((c) => c.dmg >= hp).sort((x, y) => x.at - y.at);
-  const best = lethal[0] ?? cands.sort((x, y) => y.dmg - x.dmg || x.at - y.at)[0];
-  return { label: best.name, why: lethal.length ? 'lethal' : 'most damage', cands: cands.map((c) => `${c.name}:${c.dmg}@${c.at}`), left };
+  if (cands.length) {
+    const best = cands.sort((x, y) => y.dmg - x.dmg || x.at - y.at)[0];
+    return { label: best.name, why: 'strongest knock-down that lands', cands: cands.map((c) => `${c.name}:${c.dmg}@${c.at}`), left };
+  }
+  const g = teacher.grab ?? '';
+  if (/walking in and catching it takes \d+/.test(g) && !/recovers before/.test(g)) return { label: 'grab', why: 'no knock-down lands: the grab', left };
+  return { why: 'nothing lands in time' };
 }
 
-function followLabel(teacher, a) {
+/** Whether the frames a link leads to throw something within their first frames (a ball, an arrow, a star). */
+function throwsAt(frames, to) {
+  for (let id = to, n = 0; frames?.[id] && n < 12; n++) {
+    if (frames[id].opoint?.length) return true;
+    const next = frames[id].next;
+    if (next === 999 || next <= 0 || next === id) break;
+    id = Math.abs(next);
+  }
+  return false;
+}
+/**
+ * Another round of a throwing chain (a ball, arrow or star round; lf2-s10 round 2): taken when it is paid for and a
+ * straight shot can meet the enemy: on our line (|dz| <= 16) in front, past the dead zone, the enemy on the ground and
+ * hittable (not falling, lying, getting up, burning or in the air), nothing coming at us (no danger in the state), and
+ * no force field up. Strike rounds (punch combos, sword rounds, the run attack) get no rule rows: their contact needs
+ * the boxes at the moment of the hit, which the logs don't give (Seat C). No push-down rows: a "cannot" needs proof.
+ */
+// A burning body has no fall gate (px.js @895685, LEDGER): Firen's balls juggle it, so burning is hittable here.
+const NOT_HITTABLE = new Set(['knocked_down', 'lying', 'getting_up', 'falling', 'in_the_air', 'flipping', 'rolling']);
+function followLabel(teacher, a, state) {
   const t = a.threats[0];
-  // Only another round of the move under way (a chain: "Another round of ..."). A link into a different move (a jump
-  // into the teleport, a roll into the cleg) is a choice among moves, not a continuation: outcome rows only, no rule.
+  const frames = framesFor(a.me.id);
+  const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
+  const links = win?.links ?? [];
   const rounds = Object.entries(teacher).filter(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v));
   if (!rounds.length) return null;
-  const down = ['knocked_down', 'lying', 'getting_up'].includes(t.doing);
-  const ok = [], bad = [];
+  const blocked = (state?.danger ?? []).length > 0 ? 'something coming at us'
+    : (state?.danger ?? []).some((d) => /force field/.test(d.what ?? '')) || /casting/.test(t.doing ?? '') ? 'a force field'
+    : NOT_HITTABLE.has(t.doing) || (t.y ?? 0) < 0 ? `enemy ${t.doing}`
+    : Math.abs(t.dz ?? 0) > LINE || t.infront === false ? 'enemy off our line'
+    : (t.gap ?? 0) < 40 ? 'inside the dead zone' : null;
   for (const [name, text] of rounds) {
-    if (/above the \d+ this round's strike reaches|too weak to touch a falling body/.test(text) || down) { bad.push(name); continue; }
-    if (!paid(text, a.me.mp ?? 0)) continue;
-    const ball = /ball/.test(name);
-    if (ball && (Math.abs(t.dz ?? 0) > LINE || t.infront === false)) continue;
-    // A strike round reaches about as far as its move's reach (the profile's move of that family), plus 20 slack.
-    if (!ball) {
-      const fam = name.slice(5).replace(/\d+$/, '');
-      const reach = profileFor(a.me.name)?.moves?.find((m) => m.name === fam || m.name.startsWith(fam))?.reach ?? 70;
-      if ((t.gap ?? Infinity) > reach + 20 || t.infront === false) continue;
-    }
-    ok.push(name);
+    const link = links.find((l) => `then_${linkName(frames, l, links)}` === name);
+    if (!link || !throwsAt(frames, link.to)) continue;
+    if (blocked) return { why: blocked };
+    if (!paid(text, a.me.mp ?? 0) || /too weak to touch a falling body/.test(text)) continue;
+    return { label: name, rk: 'pos', why: 'a throwing round that can meet the enemy' };
   }
-  if (ok.length) return { label: ok[0], rk: 'pos' };
-  if (bad.length) return { label: bad[0], rk: 'unlike', why: down ? 'enemy down' : 'cannot touch' };
-  return { why: 'payable, no check passed' };
+  return { why: 'no throwing round, or not paid' };
 }
 
 function asRow({ id, run, a, profile, options, label, rk, rule, why, logged, synthetic = false }) {
@@ -145,7 +165,8 @@ function asRow({ id, run, a, profile, options, label, rk, rule, why, logged, syn
   return {
     id, run, character: a.me.name, version: 'r8', names: { me: a.me.name, threats: [a.threats[0].name] }, state: ask.state,
     questions: { action: { instructions: qa.instructions, options: qa.criteria, target: { [label]: 1 }, blocked, ...(qa.calc && { calc: qa.calc }) } },
-    weight: rk === 'unlike' ? 0.5 : 1, rk, cat: 'rule', rule,
+    // Hold rows at full weight; dizzy rows from logs at 1, synthetic ones and follow rows at 0.5 (Seat A, round 2).
+    weight: rule === 'follow' || synthetic || rk === 'unlike' ? 0.5 : 1, rk, cat: 'rule', rule,
     outcome: { action: logged, rule, why, synthetic, tags: [`rule_${rule}`] },
   };
 }
@@ -163,6 +184,12 @@ for (const run of runs) {
   const hpAfter = (tick, slot, win = WINDOW) => { const e0 = ticks.get(tick)?.threats?.find((x) => x.slot === slot)?.hp; let e1 = e0; for (let k = 1; k <= win; k++) { const v = ticks.get(tick + k)?.threats?.find((x) => x.slot === slot)?.hp; if (v != null) e1 = v; } return e0 != null && e1 != null ? e0 - e1 : null; };
   // punches into the current hold, from the frames: entries into 122 since the catch
   const punchesAt = (tick) => { let n = 0, prev = null; for (let k = tick; k > tick - 120; k--) { const f = ticks.get(k)?.me?.frame; if (f == null) break; if (f < 120 || f > 123) break; if (f === HOLD_PUNCH && prev !== HOLD_PUNCH) n++; prev = f; } return n; };
+  // The hold's timer (engine-proofs H1-H3): 300 at the catch, less each tick's catching frame's `decrease` (Davis's 120
+  // 7, 121 7, 122 7, 123 3, used for every fighter: an estimate within a few ticks); the hold ends under 0 on 121.
+  const DEC = { 120: 7, 121: 7, 122: 7, 123: 3 };
+  const holdTimerAt = (tick) => { let k = tick; while (k > tick - 150) { const f = ticks.get(k - 1)?.me?.frame; if (f == null || f < 120 || f > 123) break; k--; } let timer = 300; for (let i = k; i <= tick; i++) timer -= DEC[ticks.get(i)?.me?.frame] ?? 0; return timer; };
+  // What the punch under way still costs the timer: the rest of 122 and all of 123 (wait + 1 ticks each).
+  const punchLeftCost = (frames, frame, waiting) => (frame === 122 ? ((frames[122].wait + 1 - (waiting ?? 0)) * 7 + (frames[123].wait + 1) * 3) : frame === 123 ? (frames[123].wait + 1 - (waiting ?? 0)) * 3 : 0);
   const episodes = new Map();
   for (const l of readFileSync(jf, 'utf8').split('\n')) {
     if (!l) continue; let j; try { j = JSON.parse(l); } catch { continue; }
@@ -172,8 +199,11 @@ for (const run of runs) {
     const mf = framesFor(a0.me.id), tf2 = framesFor(t0.id);
     const holding = mf?.[a0.me.frame]?.state === 9;
     const dizzy = tf2?.[t0.frame]?.state === 16;
-    if (!holding && !dizzy && !(arenasByFighter.get(a0.me.name)?.length >= 40)) {
-      if (t0.doing === 'standing' || t0.doing === 'walking') { const list = arenasByFighter.get(a0.me.name) ?? []; list.push({ ...j, run }); arenasByFighter.set(a0.me.name, list); }
+    // Arenas for the synthetic dizzy moments: we stand or walk on the ground, free to act (lf2-s10 round 2, Seat A: 74
+    // of 255 had us knocked down, in the air, blocking, casting or recovering).
+    if (!holding && !dizzy && !(arenasByFighter.get(a0.me.name)?.length >= 40)
+      && [0, 1].includes(mf?.[a0.me.frame]?.state) && (a0.me.y ?? 0) === 0 && a0.stageWidth) {
+      const list = arenasByFighter.get(a0.me.name) ?? []; list.push({ ...j, run }); arenasByFighter.set(a0.me.name, list);
     }
     let a;
     try {
@@ -185,11 +215,18 @@ for (const run of runs) {
       if (holding && 'punch_held' in teacher) {
         rule = 'hold';
         const n = a.me.holdPunches;
-        lab = n < 4 ? { label: 'punch_held', rk: 'pos' } : n === 4 && 'throw_forward' in teacher ? { label: 'throw_forward', rk: 'pos' } : { why: `${n} punches` };
+        // The held fighter really caught (state 10) and our frame in the hold (120-123); a throw only with the timer
+        // left to finish the punch under way and press it (14: two idle ticks); lf2-s10 round 2, Seat C.
+        const caught = tf2?.[t0.frame]?.state === 10 && a0.me.frame >= 120 && a0.me.frame <= 123;
+        const spare = holdTimerAt(j.tick) - punchLeftCost(mf, a0.me.frame, a0.me.waiting);
+        lab = !caught ? { why: 'not a clean catch' }
+          : n < 4 ? { label: 'punch_held', rk: 'pos' }
+          : n === 4 && 'throw_forward' in teacher ? (spare >= 14 ? { label: 'throw_forward', rk: 'pos' } : { why: 'timer too short to throw' })
+          : { why: `${n} punches` };
       } else if (dizzy && 'grab' in teacher) {
         rule = 'dizzy'; lab = dizzyLabel(teacher, a); if (lab.label) lab.rk = 'pos';
       } else if (Object.entries(teacher).some(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v))) {
-        rule = 'follow'; lab = followLabel(teacher, a);
+        rule = 'follow'; lab = followLabel(teacher, a, buildAsk({ arena: a, options, profile, audience: 'teacher' }).state);
       }
       if (!rule) continue;
       // one row a punch count per hold, at most PER_EPISODE asks per dizzy and per follow-up window
@@ -221,8 +258,10 @@ for (const [name, list] of arenasByFighter) {
     for (const gap of [40, 90, 160, 260]) for (const mp of [40, 160, 320]) {
       const a0 = j.arena, me = { ...a0.me, mp }, t = { ...a0.threats[0] };
       const side = me.facing === 'right' ? 1 : -1;
-      Object.assign(t, { x: me.x + side * gap, z: me.z, dx: side * gap, dz: 0, gap, range: gap, zGap: 0, infront: true, aligned: true,
-        frame: 226, waiting: 0, doing: 'dizzy', vulnerable: true, helpless: true, xComing: 0, zSpeed: 0, xClosing: 0, zClosing: 0 });
+      // The enemy stays on the stage (Seat C: six were put off it); its side and every gap field follow the new place.
+      if (me.x + side * gap < 20 || me.x + side * gap > a0.stageWidth - 20) { bump(report.rejected, 'synthetic dizzy: off the stage'); continue; }
+      Object.assign(t, { x: me.x + side * gap, z: me.z, dx: side * gap, dz: 0, dy: 0, y: 0, gap, range: gap, zGap: 0, yGap: 0, side: 'front', infront: true, aligned: true, onScreen: true,
+        frame: 226, waiting: 0, doing: 'dizzy', vulnerable: true, helpless: true, xComing: 0, zSpeed: 0, xClosing: 0, zClosing: 0, fall: 60, vy: 0 });
       const a = { ...a0, me, threats: [t, ...a0.threats.slice(1)], flying: [], nearest: gap };
       try {
         resetFrameMemory();
