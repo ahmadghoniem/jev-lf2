@@ -374,26 +374,60 @@ const NOT_FOLLOW = new Set([0, 1, 2, 7]);
  * singlong, a hold's specials). Only while that frame is up does the key do it. `startsIn` is the ticks until it is
  * up (0 if it is), `lasts` how long it stays; `links` the keys and the frames they lead to. Not past `horizon` ticks,
  * nor past the move's end. One rule from the frames for every fighter, so a new fighter's links need no code.
+ *
+ * Each link carries its own timing (council lf2-s9, issue #20): `{key, to, frame, endFrame, startsIn, lasts}`, from the
+ * first frame that takes it, summed over the frames in a row that keep it. The walk goes on past the first frame with
+ * links, so a link that opens later is not hidden behind an earlier one: Deep's 275 takes only Jump and 276 adds
+ * Attack into jump_sword2; Dennis 88 → 89; Davis's jump hit behind his singlong across a frame with no links; Woody's
+ * fly crash on 219. The window's own `frame`, `startsIn` and `lasts` are its earliest link's.
  */
 export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   const first = frames?.[frameId];
   if (!first || NOT_FOLLOW.has(first.state)) return null;
   const loop = mpLoopFrames(frames);
+  const found = new Map();   // `${key}>${to}` → link
   let id = frameId;
   let t = 0;
+  let prev = new Set();      // the links the previous frame took, to extend a run
   const seen = new Set();
   for (let hop = 0; hop < 30 && t <= horizon; hop++) {
     const f = frames[id];
-    if (!f || seen.has(id) || NOT_FOLLOW.has(f.state)) return null;
+    if (!f || seen.has(id) || NOT_FOLLOW.has(f.state)) break;
     seen.add(id);
-    const links = Object.entries(f.transitions ?? {})
-      .filter(([key, to]) => to !== 999 && to !== 0 && frames[Math.abs(to)] && !(loop.has(id) && (key === 'd' || key === 'j')))
-      .map(([key, to]) => ({ key, to: Math.abs(to) }));
     const left = id === frameId ? Math.max(1, f.wait + 1 - waiting) : f.wait + 1;
-    if (links.length) return { frame: id, startsIn: t, lasts: left, links };
+    const here = new Set();
+    for (const [key, raw] of Object.entries(f.transitions ?? {})) {
+      const to = Math.abs(raw);
+      if (raw === 999 || raw === 0 || !frames[to] || (loop.has(id) && (key === 'd' || key === 'j'))) continue;
+      const k = `${key}>${to}`;
+      here.add(k);
+      const had = found.get(k);
+      if (!had) found.set(k, { key, to, frame: id, endFrame: id, startsIn: t, lasts: left });
+      else if (prev.has(k) && had.endFrame !== id) { had.lasts += left; had.endFrame = id; }
+    }
+    prev = here;
     t += left;
-    if (f.next === 999 || f.next <= 0 || Math.abs(f.next) === id) return null;
+    if (f.next === 999 || f.next <= 0 || Math.abs(f.next) === id) break;
     id = Math.abs(f.next);
   }
-  return null;
+  if (!found.size) return null;
+  const links = [...found.values()].sort((a, b) => a.startsIn - b.startsIn);
+  return { frame: links[0].frame, startsIn: links[0].startsIn, lasts: links[0].lasts, links };
+}
+
+/**
+ * The follow-up name of each link (`then_` + this name): the frame it leads to, with the key added when two links
+ * lead to frames of one name (Woody's jump: Up J and Down J both into `teleport`, lf2-s9), so neither hides the other.
+ */
+export function linkName(frames, link, links) {
+  const name = frames[link.to]?.name;
+  const clash = links.some((l) => l !== link && l.to !== link.to && frames[l.to]?.name === name);
+  return clash ? `${name}_${link.key}` : name;
+}
+
+/** The window's links that open within `ticks`, as a window of their own (null if none). */
+export function windowWithin(win, ticks) {
+  const links = win?.links.filter((l) => l.startsIn <= ticks) ?? [];
+  // `all` keeps every link, so a name (`linkName`) is the same here as in the executor, which sees the whole window.
+  return links.length ? { ...win, links, all: win.links } : null;
 }

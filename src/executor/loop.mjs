@@ -331,7 +331,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let flipped = false;     // flipped upright and not yet past the landing crouch
   let landing = null;      // the latest landing answer (`landingOptions`, the menu while the flip rows)
   let flipAsked = false;   // the flip's mid-air ask has been due (once a flip)
-  let windowAsked = null;  // the follow-up window last asked for, until it closes (`nextWindow`)
+  const windowAsked = new Map();  // follow-up links asked for (`key>to@endFrame`), until each closes (`nextWindow`)
   let lastGuard = 0;       // our guard meter the tick before: it rises when the block takes a hit
   let lastLandingTick = -2; // the last tick on the landing crouch, to count each landing once
   let shown = { policy: policy.name, model: policy.model ?? null };   // what the overlay is currently saying
@@ -792,10 +792,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // window's start less 4; asked at the move's start, the state was 16-24 ticks old on long moves.
     // Each pass through a window is its own (Davis's fourth round leads back into the first one's frames; a hold
     // comes back to its frame between punches).
+    // Each link of the window is asked for once by its own start (lf2-s9, #20): Deep's Attack link on 276 gets its
+    // own ask after the Jump-only 275's; a run of frames keeping a link is one pass, not an ask per frame.
     const win = over ? null : nextWindow(myFrames, arena.me.frame, arena.me.waiting ?? 0);
-    const windowAsk = !!win && win.startsIn <= lead + 2
-      && !(windowAsked?.frame === win.frame && tick <= windowAsked.until);
-    if (windowAsk) windowAsked = { frame: win.frame, until: tick + win.startsIn + win.lasts };
+    for (const [k, until] of windowAsked) if (tick > until) windowAsked.delete(k);
+    const due = (win?.links ?? []).filter((l) => l.startsIn <= lead + 2 && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
+    const windowAsk = due.length > 0;
+    for (const l of due) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
     const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
     const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
     if (flipAsk) flipAsked = true;

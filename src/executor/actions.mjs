@@ -16,7 +16,7 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, linkName } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
@@ -543,12 +543,12 @@ function followUp(want, keys) {
   const run = (a) => {
     const frames = framesFor(a.me.id);
     const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
-    const link = win?.links.find((l) => frames[l.to]?.name === want);
+    const link = win?.links.find((l) => linkName(frames, l, win.links) === want);
     const seq = link && SPECIAL_SEQUENCE[link.key];
     if (!seq || step >= seq.length * PRESS_EVERY) return { hold: [] };
     const target = frames[link.to];
     if (step === 0 && target.mp > 0 && (a.me.mp ?? 0) < target.mp % 1000) return { hold: [], short: true };
-    if (step === 0 && win.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
+    if (step === 0 && link.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const key = seq[step / PRESS_EVERY];
       step++;

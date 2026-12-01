@@ -275,7 +275,7 @@ for (const x of [60, 250]) {
   const ball = menu(me(11, 'Davis', 240));
   const early = menu(me(11, 'Davis', 270));
   const hold = menu(me(11, 'Davis', 121));
-  const rudolfHold = menu(me(15, 'Rudolf', 121));
+  const rudolfHold = menu(me(5, 'Rudolf', 121));
   // Davis's ball: keyed from frame 240, its window (246) opens 10 ticks on; Attack goes in the tick before.
   const plan = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240)), profile: profileFor('Davis'), keys });
   const davis = profileFor('Davis');
@@ -313,6 +313,31 @@ for (const x of [60, 250]) {
   assert.deepStrictEqual(rudolfBack, []);
   assert.deepStrictEqual(davis.sort(), ['then_jumphit', 'then_singlong']);
   assert.ok(/first round again, at no MP/.test(dennis.then_ball34 ?? ''));
+}
+{
+  // #20 (council lf2-s9): a link that opens after an earlier one is offered and timed by its own start. Deep's 275 takes
+  // only Jump and 276 adds Attack into jump_sword2; Woody's two teleports out of a jump both show; the executor presses
+  // Attack for round 2 the tick before 276.
+  const { offer } = await import('../src/executor/policies.mjs');
+  const { framesFor } = await import('../src/lf2data/tables.mjs');
+  const keys = { up: 'KeyI', down: 'Comma', left: 'KeyJ', right: 'KeyL', attack: 'KeyK', jump: 'Space', defend: 'Period' };
+  const me = (id, name, frame, waiting = 0, y = 0) => ({ id, name, frame, waiting, x: 0, z: 0, y, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500 });
+  const at = (m) => ({ me: m, threats: [foe(60, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3 });
+  const then = (m) => Object.keys(offer(at(m), profileFor(m.name))).filter((k) => k.startsWith('then_'));
+  const deep = then(me(1, 'Deep', 275)), woody = then(me(10, 'Woody', 212, 0, -60));
+  const frames = framesFor(1);
+  const plan = planAction('then_jump_sword2', { arena: at(me(1, 'Deep', 275)), profile: profileFor('Deep'), keys });
+  const taps = [];
+  let f = 275, w = 0;
+  for (let t = 0; t < 6; t++) {
+    const s = plan.step(at(me(1, 'Deep', f, w)), { down: [] });
+    if (s.tap?.length) taps.push(`${t}@${f}:${s.tap.join('+')}`);
+    w++; if (w > frames[f].wait) { f = frames[f].next; w = 0; }
+  }
+  console.log(`#20: Deep at 275 ${deep.join(' ')}; Woody's jump ${woody.join(' ')}; round 2 keys ${taps.join(' ')}`);
+  assert.ok(deep.includes('then_jump_sword2'), "Deep's Attack link on 276 is offered from 275");
+  assert.deepStrictEqual(taps, ['1@275:KeyK'], 'Attack once, the tick before 276');
+  assert.ok(woody.includes('then_teleport_Uj') && woody.includes('then_teleport_Dj'), "both of Woody's teleports");
 }
 {
   // A falling enemy is no longer hidden from attacks (council lf2-s8 D6, the user 2026-12-01: "remove it"): each attack

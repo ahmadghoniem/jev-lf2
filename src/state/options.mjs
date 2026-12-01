@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF } from '../lf2data/frames.mjs';
+import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
@@ -1697,19 +1697,22 @@ function roundStrike(frames, to, centery) {
 export function followUpOptions(frames, win, { profile = null, skip = new Set(), enemy = null, centery = 79 } = {}) {
   const options = {};
   if (!win) return options;
-  const here = frames[win.frame];
-  const hold = here?.state === 9;
-  for (const { key, to } of win.links) {
+  for (const link of win.links) {
+    const { key, to } = link;
+    // Each link by its own frame and timing (lf2-s9): a later link is not timed by an earlier one's frames.
+    const here = frames[link.frame ?? win.frame];
+    const startsIn = link.startsIn ?? win.startsIn, lasts = link.lasts ?? win.lasts;
+    const hold = here?.state === 9;
     const target = frames[to];
     if (!target || skip.has(key)) continue;
-    const name = `then_${target.name}`;
+    const name = `then_${linkName(frames, link, win.all ?? win.links)}`;
     if (name in options) continue;
     const again = family(target.name) === family(here.name);
     const move = profile?.moves?.find((m) => m.entry === to);
     const what = again ? `Another round of ${plainMove(family(here.name))}` : `Go on into ${plainMove(target.name)}`;
     const when = hold ? 'while you hold the enemy'
-      : win.startsIn > 0 ? `as its follow-up frames come up, in ${win.startsIn} ticks for ${win.lasts}`
-        : `while its follow-up frames are up, ${win.lasts} more tick${win.lasts === 1 ? '' : 's'}`;
+      : startsIn > 0 ? `as its follow-up frames come up, in ${startsIn} ticks for ${lasts}`
+        : `while its follow-up frames are up, ${lasts} more tick${lasts === 1 ? '' : 's'}`;
     const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : 'Costs no MP.';
     // A round that runs on by itself into a paid frame (Dennis's last ball, 262, goes back to 235): px.js charges a
     // frame's MP when a key leads there and only a negative MP when `next` does, so that round comes at no MP.
