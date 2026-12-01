@@ -168,7 +168,7 @@ Matchups differ between these rows except the two r7Y rows.
   there since 11-24 (`data-r6-calc/build-info.json`: `"built_on":"instabox-lf2-r6, node v22.23.3"`). Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
-  own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`. r7Y is now the only model with weights.
+  own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`. r7Y is now the only model with weights, kept as a baseline that plays only when named (`--baseline r7Y-bf16`; the owner, 12-01).
 - **Model weights on the laptop (11-27, the owner: delete old models):** only r7Y (played) and r6C (r7Y's base) keep
   `model.safetensors` in `r4/models/`. r4A-D, r5E and r6S, and `local-model-bench`'s drex-student Fx, FxC and F0 (archive),
   kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
