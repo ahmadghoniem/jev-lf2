@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Part 2 (2026-12-01, council lf2-s10): stage 1 builds the learned and shown data on an instabox (rebuild-r8.sh) and
-# checks it here (r8/check_r8.py); stage 2 trains on Colab (r4/r8_pipeline.sh). A failed stage stops the run.
-#   bash overnight-r8.sh [first stage, default 1]
+# checks it here (r8/check_r8.py). Stages: 1 pack and push, 2 unpack and start the build, 3 wait and pull, 4 check.
+# A failed stage stops the run.   bash overnight-r8.sh [first stage, default 1]
 set -u
 N=C:/LF2-Remastered/neon-plan; R=C:/LF2-Remastered; T="C:/Users/Ahmed Ibrahim/tmp-rebuild"; BOX=lf2-r8; FROM=${1:-1}
 LOG=$N/overnight-r8.log
@@ -26,12 +26,18 @@ if [ "$FROM" -le 1 ]; then
   instabox rm $BOX --yes >/dev/null 2>&1 || true
   ib create --name $BOX --delete-after 8h >> "$LOG" 2>&1 || die "instabox create"
   ib push $BOX "$T/lf2-r8.tgz" /data/lf2.tgz >> "$LOG" 2>&1 || die "push"
-  ib exec $BOX --timeout 900 -- "set -e; mkdir -p /data/lf2 && cd /data/lf2 && tar -xzf /data/lf2.tgz && rm /data/lf2.tgz
+fi
+
+if [ "$FROM" -le 2 ]; then
+  ib exec $BOX --timeout 600 -- "set -e; mkdir -p /data/lf2 && cd /data/lf2 && tar -xzf /data/lf2.tgz && rm /data/lf2.tgz
     cd neon-plan && sed -i 's#file:///C:/LF2-Remastered#file:///data/lf2#g; s#C:/LF2-Remastered#/data/lf2#g' *.mjs *.py r4/*.py r8/*.py
     swapon --show | grep -q . || { sudo fallocate -l 4G /data/swapfile && sudo chmod 600 /data/swapfile && sudo mkswap /data/swapfile && sudo swapon /data/swapfile; } || true
     node -v; python3 --version; free -g | head -2" >> "$LOG" 2>&1 || die "unpack"
   ib exec --background $BOX -- "bash /data/lf2/neon-plan/rebuild-r8.sh /data/lf2 $COMMIT > /data/lf2/rebuild-r8.out 2>&1; touch /data/lf2/DONE" >> "$LOG" 2>&1 || die "start build"
   log "build started"
+fi
+
+if [ "$FROM" -le 3 ]; then
   for i in $(seq 1 240); do
     sleep 60
     instabox exec $BOX --timeout 60 -- 'test -f /data/lf2/DONE' >/dev/null 2>&1 && break
@@ -45,7 +51,7 @@ if [ "$FROM" -le 1 ]; then
   log "build pulled: learned $(wc -l < $N/data-r8-learned/train.jsonl) rows, shown $(wc -l < $N/data-r8-shown/train.jsonl) rows"
 fi
 
-if [ "$FROM" -le 2 ]; then
+if [ "$FROM" -le 4 ]; then
   $PY -I $N/r8/check_r8.py $N >> "$LOG" 2>&1 || die "check failed"
   log "check passed"
 fi
