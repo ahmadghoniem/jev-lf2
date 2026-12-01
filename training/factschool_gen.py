@@ -249,7 +249,17 @@ function attackFacts(frames, m, chain) {
       ? playedFrom(framesFor(o.oid), o.oid, o.action).flatMap(bodyHits) : [];
   }));
   const falls = (hits) => [...new Set(hits.map((it) => it.fall || 20))].sort((a, b) => a - b);
-  const lane = chain.map(({ id, frame }) => [id, laneSpeed(frame, m.header)]).filter(([, speed]) => speed != null);
+  let elapsed = 0;
+  const offsets = new Map();
+  const lane = [];
+  for (const { id, frame } of chain) {
+    offsets.set(id, elapsed);
+    const speed = laneSpeed(frame, m.header);
+    const duration = (frame.wait ?? 0) + 1;
+    if (speed != null) lane.push({ id, speed, start: elapsed, duration });
+    elapsed += duration;
+  }
+  const loopStart = offsets.get(chain.at(-1)?.frame.next) ?? null;
   const strikesBall = strike.flatMap(({ frame }) => (frame.itr ?? []).filter((it) => it.kind === 0 && it.effect !== 20));
   return {
     directFalls: falls(direct.filter((it) => ![10, 11].includes(it.kind))),
@@ -259,6 +269,7 @@ function attackFacts(frames, m, chain) {
     reflect: strikesBall.some((it) => it.effect !== 2),
     burnsBall: strikesBall.some((it) => it.effect === 2),
     lane,
+    loopStart,
   };
 }
 
@@ -444,6 +455,8 @@ const NEED = Number(process.env.FS_NEED || '20');
 const MAX_PER_RUN = Number(process.env.FS_MAX_PER_RUN || '2');
 const COST = /(?:^| )MP cost (\d+)\./;
 const EXCLUDED = new Set(JSON.parse(process.env.FS_EXCLUDED_RUNS || '[]'));
+const TEST_TICKS = JSON.parse(process.env.FS_TEST_TICKS || '{}');
+const TEST_WINDOW = Number(process.env.FS_TEST_WINDOW || '0');
 
 const dirs = fs.readdirSync(RUNS).filter((d) => !d.startsWith('.')).sort().reverse();
 
@@ -480,6 +493,7 @@ for (const d of dirs) {
   for (let i = startIdx; i < lines.length && (gotP < MAX_PER_RUN || gotR < MAX_PER_RUN); i += step) {
     let j;
     try { j = JSON.parse(lines[i]); } catch { continue; }
+    if (Object.hasOwn(TEST_TICKS, d) && TEST_TICKS[d].some((tick) => Math.abs(j.tick - tick) <= TEST_WINDOW)) continue;
     const a = j.arena;
     if (!a?.me || !a.threats?.length) continue;
     if (a.me.turnedFrom != null) continue;
@@ -1804,9 +1818,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "fall",
             "fall_stagger_threshold",
             [
-                "Each hit adds its fall value to the target's fall count. Past what count does the target stagger?",
-                "Fall count past which a hit causes a stagger?",
-                "A fighter staggers once its fall count passes?",
+                "An ordinary hit on a fighter on the ground raises the fall count to at most 40. Past what count does the fighter stagger?",
+                "What is the lower fall threshold for a stagger from an ordinary hit on a fighter on the ground?",
+                "For an ordinary hit on a fighter on the ground, what fall count must it exceed to cause a stagger short of dizzy?",
             ],
             "20",
             ["10", "20", "30", "40", "50", "60", "80"],
@@ -1815,9 +1829,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "fall",
             "fall_dizzy_threshold",
             [
-                "If a hit leaves the fall meter at 60 or less, past what count does the fighter go dizzy?",
-                "What is the lower fall meter threshold for the dance of pain?",
-                "What fall count must a landed hit exceed for dizzy, short of a knockdown?",
+                "An ordinary hit on a fighter on the ground leaves the fall meter at 60 or less. Past what count does the fighter go dizzy?",
+                "What is the lower fall threshold for the dance of pain from an ordinary hit on a fighter on the ground?",
+                "For an ordinary hit on a fighter on the ground, what fall count must it exceed to cause dizzy short of a knockdown?",
             ],
             "40",
             ["10", "20", "30", "40", "50", "60", "80"],
@@ -1826,9 +1840,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "fall",
             "fall_knockdown_threshold",
             [
-                "Past what fall count is a fighter knocked down?",
-                "Fall count past which a hit knocks a fighter down?",
-                "A knockdown happens once the fall count passes?",
+                "For an ordinary hit on a fighter on the ground, past what fall count does knockdown occur?",
+                "What is the knockdown threshold for an ordinary hit on a fighter on the ground?",
+                "An ordinary hit on a fighter on the ground causes a knockdown once the resulting fall count passes what value?",
             ],
             "60",
             ["20", "30", "40", "50", "60", "80", "100"],
@@ -2374,12 +2388,18 @@ FOLLOW_KEYS = {
 }
 
 
-def frame_span(frames: list[int]) -> str:
-    if len(frames) == 1:
-        return f"frame {frames[0]}"
-    if frames == list(range(frames[0], frames[-1] + 1)):
-        return f"frames {frames[0]}–{frames[-1]}"
-    return f"frames {', '.join(map(str, frames))}"
+# These phases identify recovery or distinguish two outcomes for the same input.
+FOLLOW_UP_PHASES = {
+    ("Henry", 84): "jump attack recovery",
+    ("Woody", 78): "run attack recovery after the 25-damage strike",
+    ("Woody", 88): "run attack recovery after the 35-damage strike",
+    ("Deep", 267): "rising phase of jump sword",
+    ("Deep", 276): "pre-jump phase of jump sword",
+}
+FOLLOW_UP_MOVE_NAMES = {
+    "catching": "neck hold", "crouch": "landing crouch",
+    "crouch2": "crouch after a flip", "rowing": "flip",
+}
 
 
 def falling_body_answer(move: dict) -> tuple[str, list[str]]:
@@ -2431,30 +2451,32 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
     ]
 
     for fighter, data in fighters.items():
-        destinations = {link["to"]: link["name"] for link in data["followUps"]}
-        other_entries = {m["entry"]: m["name"] for m in [*data["specials"], *data["basics"]]}
+        destinations = list(dict.fromkeys(link["name"] for link in data["followUps"]))
+        other_entries = [m["name"] for m in [*data["specials"], *data["basics"]]]
         for link in data["followUps"]:
             key = FOLLOW_KEYS[link["key"]]
             source = link["source"]
-            frames = frame_span(link["frames"])
-            target = f"then_{link['name']} (frame {link['to']})"
+            phase = FOLLOW_UP_PHASES.get(
+                (fighter, link["frame"]), FOLLOW_UP_MOVE_NAMES.get(source, source.replace("_", " ")),
+            )
+            target = f"then_{link['name']}"
             move = f"{source}_{link['frame']}_{link['key']}_{link['to']}"
-            wrong = [f"then_{name} (frame {to})" for to, name in destinations.items() if to != link["to"]]
+            wrong = [f"then_{name}" for name in destinations if name != link["name"]]
             if len(wrong) < 3:
-                wrong.extend(
-                    f"then_{name} (frame {to})" for to, name in other_entries.items() if to not in destinations
-                )
+                wrong = list(dict.fromkeys([
+                    *wrong, *(f"then_{name}" for name in other_entries if name != link["name"]),
+                ]))
             add("follow_up_link", fighter, move, [
-                f"What follow-up does {fighter} start with {key} on {frames} of {source}?",
-                f"For {fighter}, {key} on {source} {frames} leads into which follow-up?",
-                f"Which follow-up opens if {fighter} presses {key} during {frames} of {source}?",
+                f"What follow-up does {fighter} start with {key} when the follow-up window for {phase} is open?",
+                f"For {fighter}, which option is linked to {key} during the follow-up window for {phase}?",
+                f"Which option key corresponds to pressing {key} during {fighter}'s follow-up window for {phase}?",
             ], target, wrong)
 
-        if frame := data["landingCrouch"]:
-            landing = f"{fighter}'s landing crouch (frame {frame})"
+        if data["landingCrouch"]:
+            landing = f"{fighter}'s landing crouch"
             add("landing_crouch", fighter, "roll", [
                 f"What does Defend start in {landing} after a jump or flip?",
-                f"{fighter} presses Defend just as a jump or flip lands. What starts on frame {frame}?",
+                f"{fighter} presses Defend in the crouch just after a jump or flip. What starts?",
                 f"Which action is linked to Defend in {landing}?",
             ], "a roll", ["a dash", "a standing block", "a plain attack"])
             add("landing_crouch", fighter, "dash", [
@@ -2537,17 +2559,28 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
             ], answer, wrong)
 
             by_speed = defaultdict(list)
-            for frame, speed in m["lane"]:
-                by_speed[speed].append(frame)
+            for segment in m["lane"]:
+                by_speed[segment["speed"]].append(segment)
             walk = data["walkingSpeedz"]
-            for speed, frames in by_speed.items():
-                span = frame_span(sorted(frames))
-                add("lane_steer", fighter, f"{name}_{frames[0]}", [
-                    f"How fast can {move} steer along the lanes with Up or Down on {span}?",
-                    f"At what lane speed does Up or Down move {fighter} during {span} of {name}?",
-                    f"What is the Up or Down lane speed on {span} of {move} compared with walking?",
+            for speed, segments in by_speed.items():
+                phase = "its steering phase"
+                if len(by_speed) > 1:
+                    loop_start = m["loopStart"]
+                    in_loop = loop_start is not None and all(segment["start"] >= loop_start for segment in segments)
+                    origin = loop_start if in_loop else 0
+                    spans = []
+                    for segment in segments:
+                        first = segment["start"] - origin + 1
+                        last = first + segment["duration"] - 1
+                        spans.append(str(first) if first == last else f"{first} through {last}")
+                    timing = "of each pass through its steering loop" if in_loop else "from the start of the move"
+                    phase = f"ticks {' and '.join(spans)} {timing}"
+                add("lane_steer", fighter, f"{name}_{segments[0]['id']}", [
+                    f"How fast can {move} steer along the lanes with Up or Down during {phase}?",
+                    f"At what lane speed does Up or Down move {fighter} during {name} in {phase}?",
+                    f"How does Up or Down lane speed during {phase} of {move} compare with walking?",
                 ], f"{speed:g} per tick along the lanes, compared with {walk:g} walking", [
-                    "Up and Down cannot move it across lanes on those frames",
+                    "Up and Down cannot move it across lanes during that part of the move",
                     f"{walk + speed:g} per tick along the lanes, compared with {walk:g} walking",
                     f"{speed * 2:g} per tick along the lanes, compared with {walk:g} walking",
                 ])
@@ -2585,19 +2618,21 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
         "each hit needs fall over 40", "each hit needs fall over 60", "only hits with fall exactly 40 can touch",
     ])
     rule("fall_meter", "add", [
-        "What does each landed hit add to the target's fall meter?",
-        "Which value from a landed hit is added to the fall meter?",
-        "How does an unblocked hit contribute to the target's fall count?",
-    ], "it adds that hit's fall value", ["it adds the hit's HP damage", "it adds the hit's guard cost", "it adds a fixed 1 per hit"])
+        "What does an ordinary landed hit add to the fall meter when its fall value is nonzero or unset?",
+        "How does a landed hit's fall value determine what it adds to the meter, including when fall is zero?",
+        "How much fall does a landed hit add when it has a nonzero fall value, and how much when it has none set?",
+    ], "it adds the hit's fall value if nonzero, or 20 if fall is unset (0)", [
+        "it adds the hit's fall value even when it is 0", "it adds the hit's HP damage", "it adds a fixed 20 per hit",
+    ])
     rule("fall_meter", "dizzy", [
-        "A plain hit brings the fall meter over 40 but no higher than 60. What reaction follows?",
-        "What is the fall-meter reaction when the existing fall plus the new hit's fall totals 41 to 60?",
-        "What state does an ordinary landed hit cause when the resulting fall count is over 40 and at most 60?",
+        "An ordinary hit on a fighter on the ground brings the fall meter over 40 but no higher than 60. What reaction follows?",
+        "What is the reaction to an ordinary hit on a fighter on the ground when the resulting fall totals 41 to 60?",
+        "What state follows an ordinary hit on a fighter on the ground if the fall meter ends up over 40 and at most 60?",
     ], "the fighter goes dizzy", ["the fighter is knocked down", "the fighter's guard automatically breaks", "the fighter keeps moving without a reaction"])
     rule("fall_meter", "knockdown", [
-        "A plain hit brings the fall meter past 60. What reaction follows?",
-        "What is the fall-meter reaction when the existing fall plus the new hit's fall exceeds 60?",
-        "What state does an ordinary landed hit cause when the resulting fall count is over 60?",
+        "An ordinary hit on a fighter on the ground brings the fall meter past 60. What reaction follows?",
+        "What is the reaction to an ordinary hit on a fighter on the ground when the resulting fall exceeds 60?",
+        "What state follows an ordinary hit on a fighter on the ground if the fall meter ends up over 60?",
     ], "the fighter is knocked down", ["the fighter goes dizzy", "the fighter automatically rolls", "the fighter keeps moving without a reaction"])
     rule("fall_meter", "decay", [
         "How quickly does the fall meter drain between hits on ticks when it updates?",
@@ -2891,7 +2926,10 @@ FORBIDDEN_ADVICE_PATTERNS = [
 ]
 
 
-def validate_rows(rows: list[dict], fighters: dict, excluded_runs: set[str] | None = None) -> None:
+def validate_rows(
+    rows: list[dict], fighters: dict, excluded_runs: set[str],
+    test_ticks: dict[str, list[int]], test_window: int,
+) -> None:
     seen_ids: set[str] = set()
     pairs = {"train": set(), "test": set()}
     train_instr_by_fact: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
@@ -2922,13 +2960,17 @@ def validate_rows(rows: list[dict], fighters: dict, excluded_runs: set[str] | No
 
         # Check forbidden advice/prescription strings
         blob = q["instructions"] + " || " + " || ".join(opts.keys())
+        assert not re.search(r"\bframes?\s+\d", blob, flags=re.IGNORECASE), f"Frame number in {r['id']}: {blob}"
         for pat in FORBIDDEN_ADVICE_PATTERNS:
             assert not re.search(pat, blob, flags=re.IGNORECASE), f"Forbidden advice pattern {pat!r} in {r['id']}: {blob}"
 
         # State cleanliness check
         if r["group"] == "state_reading":
-            run_id = r["id"].split("/")[3].rsplit("_t", 1)[0]
-            assert not excluded_runs or run_id not in excluded_runs, f"Excluded sample run in {r['id']}"
+            run_id, tick = r["id"].split("/")[3].rsplit("_t", 1)
+            assert run_id not in excluded_runs, f"Excluded sample run in {r['id']}"
+            assert not any(abs(int(tick) - x) <= test_window for x in test_ticks.get(run_id, [])), (
+                f"Protected test window in {r['id']}"
+            )
             st = r["state"]
             assert isinstance(st, dict), f"state_reading row missing dict state: {r['id']}"
             assert st.get("me", {}).get("name") in TAUGHT, f"Missing taught me.name in {r['id']}"
@@ -3256,7 +3298,7 @@ def print_coverage_and_audit(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=OUT_PATH, help=f"JSONL output path (default: {OUT_PATH.name})")
-    parser.add_argument("--split", type=Path, default=SPLIT_PATH, help="Game split JSON with val and sealed run lists")
+    parser.add_argument("--split", type=Path, default=SPLIT_PATH, help="Game split JSON with excluded runs and test windows")
     args = parser.parse_args()
     split = json.loads(args.split.read_text(encoding="utf-8"))
     excluded_runs: set[str] = set()
@@ -3265,6 +3307,14 @@ def main() -> int:
         if not isinstance(runs, list) or not all(isinstance(run, str) and run for run in runs):
             parser.error(f"{args.split} must contain a list of run IDs for {key!r}")
         excluded_runs.update(runs)
+    test_ticks = split.get("test")
+    test_window = split.get("testWindow")
+    if not isinstance(test_ticks, dict) or not all(
+        isinstance(ticks, list) and all(type(tick) is int for tick in ticks) for ticks in test_ticks.values()
+    ):
+        parser.error(f"{args.split} must map test run IDs to tick lists")
+    if type(test_window) is not int or test_window < 0:
+        parser.error(f"{args.split} must contain a nonnegative testWindow")
 
     print("Extracting live fighter move tables and enemykit lines from jev-harness (read-only)...")
     fighters = run_node_json(NODE_EXTRACT_FIGHTERS)
@@ -3276,6 +3326,8 @@ def main() -> int:
             "FS_NEED": str(STATE_PER_FIGHTER),
             "FS_MAX_PER_RUN": "1",
             "FS_EXCLUDED_RUNS": json.dumps(sorted(excluded_runs)),
+            "FS_TEST_TICKS": json.dumps(test_ticks, separators=(",", ":")),
+            "FS_TEST_WINDOW": str(test_window),
         },
     )
 
@@ -3289,7 +3341,7 @@ def main() -> int:
     rows.extend(state_rows)
 
     print("Running strict validation checks...")
-    validate_rows(rows, fighters, excluded_runs)
+    validate_rows(rows, fighters, excluded_runs, test_ticks, test_window)
     print("Validation passed.")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
