@@ -72,6 +72,107 @@ def opt_text(name, desc):
     return name if not desc else f"{name}: {desc}"
 
 
+class _Loop:
+    """The looped add-on (research/vela-addons.md, RELOAD's damped rule; council lf2-s10): layers start..end run K times
+    on the same input, h <- h + (1/K)(G(h) - h), with G the block. K=1 delegates directly to the encoder's original
+    forward (exact parity, 0 diff). Replaces enc.forward rather than using layer hooks so gradient checkpointing
+    (UltrabertLayer wraps super().__call__ in checkpoint) and torch.compile (vela_server.py Compiled) both trace cleanly
+    with no nested checkpoints and no weight or state_dict changes."""
+
+    def __init__(self, enc, start, end, k):
+        import sys
+        from transformers.modeling_outputs import BaseModelOutput
+        n_layers = int(enc.config.num_hidden_layers)
+        start, end, k = int(start), int(end), int(k)
+        if not (0 <= start <= end < n_layers):
+            raise ValueError(f"invalid loop block [{start}, {end}] for {n_layers} layers")
+        self.enc, self.start, self.end, self.k = enc, start, end, k
+        self._orig_forward = enc.forward
+        self._BaseModelOutput = BaseModelOutput
+        mod = sys.modules[enc.__class__.__module__]
+        self._create_local_mask = mod.create_local_attention_mask
+        self._blocked_from = getattr(mod, "BLOCKED_FROM", 4096)
+        enc.forward = self.forward
+
+    def forward(self, input_ids=None, attention_mask=None, position_ids=None, inputs_embeds=None, **kwargs):
+        k = int(self.k)
+        if k <= 1:
+            return self._orig_forward(
+                input_ids=input_ids, attention_mask=attention_mask,
+                position_ids=position_ids, inputs_embeds=inputs_embeds, **kwargs,
+            )
+        enc = self.enc
+        if (input_ids is None) ^ (inputs_embeds is not None):
+            raise ValueError("must specify exactly one of input_ids or inputs_embeds")
+        if inputs_embeds is None:
+            inputs_embeds = enc.embed_tokens(input_ids)
+        if position_ids is None:
+            position_ids = torch.arange(inputs_embeds.size(1), device=inputs_embeds.device).unsqueeze(0)
+        if attention_mask is None and enc.config._attn_implementation != "flash_attention_2":
+            attention_mask = inputs_embeds.new_ones(inputs_embeds.shape[:2])
+        varlen_kwargs = {
+            key: kwargs[key]
+            for key in ("cu_seq_lens_q", "cu_seq_lens_k", "max_length_q", "max_length_k")
+            if kwargs.get(key) is not None
+        }
+        blocked = (
+            enc.config._attn_implementation == "sdpa"
+            and inputs_embeds.is_cuda
+            and inputs_embeds.size(1) >= self._blocked_from
+        )
+        if blocked:
+            varlen_kwargs["blocked"] = True
+        attention_mask_dict = {}
+        for local_window in list(set(enc.config.attention_windows)) + [None]:
+            if enc.config._attn_implementation == "flash_attention_2" or blocked:
+                attention_mask_dict[local_window] = attention_mask
+            else:
+                window_mask = self._create_local_mask(
+                    seq_len=attention_mask.size(1),
+                    sliding_window=local_window,
+                    device=attention_mask.device,
+                )
+                window_mask = window_mask & attention_mask.bool().unsqueeze(1)
+                attention_mask_dict[local_window] = (
+                    torch.where(window_mask, 0.0, torch.finfo(inputs_embeds.dtype).min)
+                    .to(inputs_embeds.dtype)
+                    .unsqueeze(1)
+                )
+        hidden_states, position_embeddings = inputs_embeds, {}
+        for base in set(enc.config.rope_theta):
+            rotary_emb = enc.rotary_emb[str(base).replace(".", "_")]
+            position_embeddings[base] = rotary_emb(hidden_states, position_ids)
+
+        def run_layer(idx, x):
+            lw = enc.config.attention_windows[idx]
+            return enc.layers[idx](
+                x,
+                attention_mask=attention_mask_dict[lw],
+                position_ids=position_ids,
+                position_embeddings=position_embeddings[enc.config.rope_theta[idx]],
+                sliding_window=(
+                    lw + 1
+                    if lw is not None and enc.config._attn_implementation == "flash_attention_2"
+                    else lw
+                ),
+                **varlen_kwargs,
+            )
+
+        for idx in range(0, self.start):
+            hidden_states = run_layer(idx, hidden_states)
+        h = hidden_states
+        for _ in range(k):
+            g = h
+            for idx in range(self.start, self.end + 1):
+                g = run_layer(idx, g)
+            h = h + (g - h) / k
+        hidden_states = h
+        for idx in range(self.end + 1, enc.config.num_hidden_layers):
+            hidden_states = run_layer(idx, hidden_states)
+        hidden_states = enc.norm(hidden_states)
+        return self._BaseModelOutput(last_hidden_state=hidden_states)
+
+
 class DecisionEncoder(nn.Module):
     def __init__(self, cfg, proj_dim=256):
         super().__init__()
@@ -103,16 +204,22 @@ class DecisionEncoder(nn.Module):
             nn.init.zeros_(self.calc_inj.weight); nn.init.zeros_(self.calc_inj.bias)
             self.calc_out = nn.Sequential(nn.Linear(h + 256, 256), nn.GELU(), nn.Linear(256, 1))
             nn.init.normal_(self.calc_out[2].weight, std=1e-3); nn.init.zeros_(self.calc_out[2].bias)
+        # The looped add-on (lf2-s10), on only when config.decision["loop"] = {"start", "end", "k"}.
+        lp = (getattr(cfg, "decision", None) or {}).get("loop")
+        self.loop = _Loop(self.encoder, int(lp["start"]), int(lp["end"]), int(lp["k"])) if lp else None
 
     @classmethod
-    def load(cls, path, device=None, max_len=32768, token_budget=65536, calc=None):
-        """calc: True switches the calc head on for a model saved without it (a fresh head, training only)."""
+    def load(cls, path, device=None, max_len=32768, token_budget=65536, calc=None, loop=None):
+        """calc: True switches the calc head on for a model saved without it (a fresh head, training only).
+        loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights)."""
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoTokenizer
         path = Path(path); device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = AutoConfig.from_pretrained(str(path), trust_remote_code=True)
         if calc is not None:
             cfg.decision = {**cfg.decision, "calc": bool(calc)}
+        if loop is not None:
+            cfg.decision = {**cfg.decision, "loop": dict(loop) if loop else None}
         m = cls(cfg, cfg.decision["proj_dim"])
         res = m.load_state_dict(load_file(str(path / "model.safetensors")), strict=False)
         # only a fresh lookup or calc head may be missing (a base model loaded with it switched on); nothing else
