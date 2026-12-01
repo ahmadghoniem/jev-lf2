@@ -309,7 +309,7 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
     + ` landing moves with nothing: ${asked(at(181))}, with a star: ${asked(at(181, 300, 80, {}, [star]))}; normal menu too: ${normal(at(181))};`
     + ` dash away says out of reach at 40: ${/out of reach/.test(landingQ(at(181, 300, 40, punch(40)))?.criteria.land_dash_away ?? '')};`
     + ` landing keys roll, dash away, dash toward, other: ${lk.join(' ')}; roll facing it / behind: ${way(80)} ${way(-80)}; star named: ${/throwing star/.test(rollText(80))}`
-    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; land_roll land_dash_away land_dash_toward twice; true; true;'
+    + '\n    (expect flip_up stay_down; flip_up stay_down; not flip_up; Space Space Space - -; false, false; land_roll land_dash_away land_dash_toward twice; true; false (no reach verdict since lf2-s10);'
     + ' tap Period KeyJ+tap Space KeyL+tap Space -; toward away; true)');
   console.log(`    ${JSON.stringify(opts(at(181)))}\n    ${rollText(80)}`);
 }

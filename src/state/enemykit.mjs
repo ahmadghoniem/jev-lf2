@@ -112,14 +112,27 @@ function ballOf(id, action) {
   return { cls, returns: (frames[31]?.opoint ?? []).some((o) => o.oid === id), ice: id === ICE_BALL, life };
 }
 
+/** Whether an object's own frames from `action`, along `next`, carry any hit or body box. */
+function ownBoxes(id, action) {
+  const f = framesFor(id);
+  for (let a = action ?? 0, n = 0; f?.[a] && n < 40; n++) {
+    if ((f[a].itr ?? []).length || (f[a].bdy ?? []).length) return true;
+    const next = f[a].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === a) break;
+    a = next;
+  }
+  return false;
+}
+
 function moveBall(frames, m) {
   let found = null, behind = false;
   for (const { frame } of chainOf(frames, m.entry)) {
     for (const o of frame.opoint ?? []) {
       const b = ballOf(o.oid, o.action);
       if (!b) continue;
-      // One sent the other way as well (Louis's blastpush: one forward, one behind; #16).
-      if (o.facing === 1) behind = true;
+      // One sent the other way as well (Louis's blastpush: one forward, one behind; #16). Only one with boxes of its
+      // own along its frames: Henry's backward spawn is smoke (action 20, no box; lf2-s10 round 2, Seat B).
+      if (o.facing === 1) { if (ownBoxes(o.oid, o.action)) behind = true; }
       else if (!found) found = b;
     }
   }

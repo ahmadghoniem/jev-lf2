@@ -37,6 +37,32 @@ if (!['calc', 'said'].includes(VARIANT)) throw new Error(`STUDENT_VARIANT must b
 export const NUMBERS = (globalThis.process?.env?.STUDENT_NUMBERS || 'legacy').trim();
 if (!['legacy', 'learned', 'shown'].includes(NUMBERS)) throw new Error(`STUDENT_NUMBERS must be legacy, learned or shown, not ${NUMBERS}`);
 const DAMAGE = / ?Damage is \d+[^.]*\./g;
+/**
+ * The other ways an option says damage (lf2-s10 round 2, Seats A and C found 30 in the learned copy): out of the learned
+ * copy too, keeping what is not damage (reach, timing, knock-downs).
+ */
+const DAMAGE_LEARNED = [
+  // "Its damage drops with distance: 80 within about 220, ..., 5 to about 605, and nothing past that." -> its reach
+  [/Its damage drops with distance: [^.]*?(\d+)(?:, and nothing past that)?\./g, (s) => {
+    const last = [...s.matchAll(/about (\d+)/g)].at(-1)?.[1];
+    return last ? `Its damage drops with distance, to nothing past about ${last}.` : 'Its damage drops with distance.';
+  }],
+  [/ ?At the enemy's distance now it hits for \d+\./g, ''],
+  [/ \(damage \d+\)/g, ''],
+  [/(each round is (?:\d+ more shots|one more shot)) of \d+ for \d+ MP/g, '$1'],
+  [/: (\d+) shots of \d+ in all \(\d+\), over (\d+) ticks, for \d+ MP \(the first shot alone \d+\)/g, ': $1 shots in all, over $2 ticks'],
+  [/Punch the enemy you hold, \d+ a punch([.,])/g, 'Punch the enemy you hold$1'],
+  [/It takes \d+ on landing about/g, 'It lands about'],
+  [/punch \(\d+ each, (about \d+ ticks apart)\) or throw it \(\d+ on landing\)/g, 'punch ($1) or throw it'],
+  [/, and the drop costs each one \d+ HP/g, ''],
+  [/(Swing your [^:.]+ from where you stand): \d+(?: \(\d+ on the run\))?/g, '$1'],
+  [/\((\d+) hits for \d+\)/g, '($1 hits)'],
+  [/\(a hit of \d+\)/g, '(a hit)'],
+  [/is hit for \d+( and knocked down)?/g, 'is hit$1'],
+  // "Your moves become: dash attack (85, knocks down, 40 MP), air push (a shot, 80 up close, knocks down, ...)"
+  [/Your moves become: [^.]*\./g, (s) => s.replace(/([(,] ?)\d+(?: up close)?(?: \(\d+ on the run\))?(?=[,)])/g, '$1')
+    .replace(/, \d+ MP(?=[,)])/g, '').replace(/, \d+ in all(?=[,)])/g, '').replace(/, no MP(?=[,)])/g, '').replace(/\(\s*,\s*/g, '(').replace(/,\s*,/g, ',').replace(/ \(\)/g, '').replace(/\(\s*\)/g, '')],
+];
 /** The MP cost, every way the options say it; the HP cost and "still works when MP runs out" stay (not the price). */
 const MP_COST = [
   [/ ?MP cost \d+(?:, taken as it plays)?\./g, ''],
@@ -98,7 +124,7 @@ export function studentText(text, name = null) {
   let t = stripShort(text);
   if (typeof t !== 'string') return t;
   for (const r of ALWAYS) t = t.replace(r, '');
-  if (NUMBERS === 'learned') for (const [r, to] of MP_COST) t = t.replace(r, to);
+  if (NUMBERS === 'learned') for (const [r, to] of [...MP_COST, ...DAMAGE_LEARNED]) t = t.replace(r, to);
   for (const [r, to] of LEARNED) t = t.replace(r, to);
   if (NUMBERS === 'learned') t = t.replace(/^ +/, '').replace(/ {2,}/g, ' ');
   if (name === 'dash_attack' && !/In reach: no run/.test(t)) t = t.replace(/(It hits \d+ ticks after the keys\.)/, '$1 Run, then jump forward and strike in the air.');

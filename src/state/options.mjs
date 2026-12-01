@@ -426,7 +426,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       // #15 (engine-proofs M2-M3): a held weapon's swing sends a normal ball back like a fist; the ice sword's as ice.
-      swung ? `Its swing sends a normal ball it touches back at the thrower${swung.freezes ? ', turned to ice' : ''}.` : '',
+      // M3: the ice sword turns the balls it can to ice; Firen's comes back as fire. B5: Deep's ball vanishes.
+      swung ? (swung.freezes ? "Its swing sends a normal ball it touches back at the thrower, turned to ice (Firen's comes back as fire; Deep's vanishes)."
+        : "Its swing sends a normal ball it touches back at the thrower (Deep's vanishes instead).") : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       // The jump attack first: behind the reach sentences it showed on 1.3% of its offers (lf2-s4 bug 2).
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
@@ -677,7 +679,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     }
     if (canDo('jump_over')) {
       options.jump_over = `Jump toward the enemy: you rise about ${peak} and land about ${carry} further on, ${air} ticks later. `
-        + `Fighters do not block each other, so from closer than that you land behind it. ${leave}${fire}`;
+        + `Fighters pass through each other. ${leave}${fire}`;
     }
   }
   options.wait = 'Hold position and do nothing this instant.';
@@ -796,8 +798,9 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
       : ranged ? `Damage is ${move.damage}${firstTicks(move)}${volleyDamage(move)}.`
       : move.shield ? `Damage is ${move.shield.damage} from the field.`
-      // A special of several hits has its sum in `describeMelee`.
-      : move.category === 'special' ? (move.hits > 1 ? '' : `Damage is ${total}.`)
+      // A special of several hits has its sum in `describeMelee`, which the student copy cuts; its own "Damage is N in
+      // all." keeps it in the shown copy (legacy and learned cut "Damage is"; lf2-s10 round 2, Seat A).
+      : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
       : move.damage ? `Damage is ${move.damage}.` : '',
     move.shield ? '' : effects(move, meterAt, asHit),
     // #7 (engine-proofs R3, px.js @906096): a fighter's strike sends a normal ball it touches back at its thrower, unless
@@ -805,7 +808,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     // special's own text, not only the punch's (Woody's cleg sent John's ball back for 55, 22-48-13 tick 955). Last, so
     // the student copy's cut of the move's description (student.mjs LEARNED) still finds "It hits N ticks" after it.
     !ranged && move.category === 'special' && !move.shield && ![2, 20].includes(move.effect)
-      ? 'Its strike sends a normal ball it touches back at the thrower.' : '',
+      ? "Its strike sends a normal ball it touches back at the thrower (Deep's vanishes instead)." : '',
     ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -1549,7 +1552,10 @@ export const flipping = (frames, me) => (me?.hp ?? 1) > 0 && rowingOf(frames).in
  * (scratch/flip-test.mjs, 2026-10-30).
  */
 export const landingKeys = (frames, me) => (me?.hp ?? 1) > 0
-  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame) || me?.frame === 212);
+  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame)
+    // A plain jump's air frame lasts the whole jump: its keys go in only in the last 3 ticks before the crouch, inside
+    // the engine's key buffer, not as soon as the answer lands mid-air (lf2-s10 round 2, Seat A).
+    || (me?.frame === 212 && (landsIn(me) ?? Infinity) <= 3));
 /** The roll's frames from the landing crouch, and how much of it has no body. */
 function rollOf(frames) {
   const chain = [];
@@ -1692,7 +1698,21 @@ function roundStrike(frames, to, centery) {
     // One hit per frame with a strike box (several boxes on a frame are one hit), its strongest fall and highest reach.
     const boxes = (f.itr ?? []).filter((it) => it.kind === 0);
     if (boxes.length) hits.push({ fall: Math.max(...boxes.map((it) => it.fall ?? 20)), top: Math.max(...boxes.map((it) => centery - (it.y ?? 0))) });
-    if (f.opoint?.length) return null;
+    // A round that throws: its hit is its ball's. The ball's own strike boxes give the fall (lf2-s10 round 2, Seat A:
+    // ball rounds said nothing to a falling enemy, and Davis's fall-20 balls were offered as if they could touch it).
+    if (f.opoint?.length) {
+      const falls = [];
+      for (const o of f.opoint) {
+        const of = framesFor(o.oid);
+        for (let a = o.action ?? 0, n = 0; of?.[a] && n < 20; n++) {
+          for (const it of of[a].itr ?? []) if (it.kind === 0) falls.push(it.fall ?? 20);
+          const next = of[a].next;
+          if (typeof next !== 'number' || next <= 0 || next >= 999 || next === a) break;
+          a = next;
+        }
+      }
+      return falls.length ? { falls: [Math.max(...falls)], fall: Math.max(...falls), top: null, ball: true } : null;
+    }
     if (f.next === 999 || f.next <= 0) break;
     id = Math.abs(f.next);
   }
@@ -1729,7 +1749,7 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     // how high it reaches against how high the enemy is (Deep's D>A rounds after the first swing under a body the
     // first launched with dvy -17: 4 hits in 84 later rounds, scratch/deep-sword-repeats.mjs; council lf2-s8 B).
     const strike = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? roundStrike(frames, to, centery) : null;
-    const above = strike && enemy.height != null && enemy.height > strike.top
+    const above = strike && strike.top != null && enemy.height != null && enemy.height > strike.top
       ? `The enemy is about ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',

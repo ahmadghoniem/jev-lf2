@@ -802,10 +802,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     for (const [k, until] of windowAsked) if (tick > until) windowAsked.delete(k);
     // A three-key link (Defend, a direction, Jump or Attack: Woody's fly crash on 219) needs its first key 2 presses
     // before the window, so it is asked that much earlier (lf2-s10, Seat C: a 3-tick reply lost the Jump).
-    const due = (win?.links ?? []).filter((l) => l.startsIn <= lead + 2 + (l.key.length > 1 ? 2 * PRESS_EVERY : 0)
-      && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
-    const windowAsk = due.length > 0;
-    for (const l of due) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
+    // Marked as asked only when an ask actually goes out (below), so a tick with every seat taken does not burn the
+    // link (lf2-s10 round 2, Seats A and C).
+    const linkLead = (l) => lead + 2 + (l.key.length > 1 ? 2 * PRESS_EVERY : 0);
+    const dueLinks = (win?.links ?? []).filter((l) => l.startsIn <= linkLead(l) && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
+    const windowAsk = dueLinks.length > 0;
     const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
     const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
     if (flipAsk) flipAsked = true;
@@ -825,7 +826,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // A change with every seat taken drops the oldest ask out; one sent on a
     // change is not dropped for another.
     // The move under way holds asks off until it nearly ends, except for its follow-up window.
-    const ownOk = ownFor <= lead || (!!win && win.startsIn <= lead + 2);
+    // Each link by its own lead, three-key links included (lf2-s10 round 2, Seat A).
+    const ownOk = ownFor <= lead || (win?.links ?? []).some((l) => l.startsIn <= linkLead(l));
     const dropped = changeNow && inFlight.length >= inFlightMax && !burst
       && downFor <= lead && ownOk && budgetOk
       ? inFlight.find((r) => !r.settled && !r.onChange) : null;
@@ -851,6 +853,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (due && downFor <= lead && ownOk && budgetOk) {
       lastAsk = Date.now();
       changePending = false;
+      for (const l of dueLinks) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       // Ticks until the answer takes effect, for options judged on arrival.
       arena.answerTicks = lead;

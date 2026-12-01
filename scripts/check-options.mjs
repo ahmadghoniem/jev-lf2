@@ -16,6 +16,7 @@ import { createReflex } from '../src/executor/reflex.mjs';
 import { drexPolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
+import '../src/executor/loop.mjs'; // a parse error in the loop stops every check (lf2-s10 round 2: a duplicate const went unseen)
 
 const profile = profileFor('davis');
 const me = { id: 11, frame: 0, guard: 0, x: 0, z: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
