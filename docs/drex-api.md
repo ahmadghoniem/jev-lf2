@@ -29,7 +29,7 @@ An id that is not listed (`drex-max-1.1`, `drex-max-v1.1`) is answered by `drex-
 not refused; check `model` in the reply (2026-10-28).
 
 Beyond the fast-fleet size a request goes to the long fleet. No latency figures are published.
-Measured 2026-10-10 (`scratch/state-size-latency.mjs`, recorded asks with a synthetic event list
+Measured 2026-10-10 (scratch/state-size-latency.mjs, no longer in the repo; recorded asks with a synthetic event list
 added, 8-14 asks per size, median reply): 1,185 input tokens 428 ms, 2,308 487-549 ms, 4,196
 619 ms, 9,866 782 ms, 18,911 1,060 ms, 36,352 1,585 ms. About 50 ms per extra 1,000 tokens at
 game sizes; `evaluation_time_ms` stayed 40-370 ms, so most of the growth is outside the model.

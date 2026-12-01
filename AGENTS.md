@@ -1,17 +1,13 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. By default it asks drex-max (`DREX_API_KEY` in `.env`);
-games now run on Baseten (see Commands). Never print API keys. `DREX_PROVIDER=baseten` sends the
-same asks to Baseten's decision models instead (`BASETEN_API_KEY` in `.env`, model in
-`DREX_MODEL`, default elephant-9b, shown as elephant-1 on the account page; providers in
-`src/drex/client.mjs`). `DREX_PROVIDER=colab` asks elephant-1 served on a Colab GPU through an
-SSH port forward (docs/colab.md). `DREX_PROVIDER=fastino` asks Fastino's Glide (`FASTINO_API_KEY`
-in `.env`). `DREX_PROVIDER=local` asks the distilled student served by local-model-bench's
-vela server at `STUDENT_URL` (default 127.0.0.1:8090); the asks go out in the student's copy
-(`src/state/student.mjs`, the text it was trained on) with the student's timing (loop.mjs, `LOCAL`).
-One harness serves both: there is no student branch any more. A 13-character `BASETEN_API_KEY` in the Windows user environment is
-refused (403) and overrides `.env`; set the variable from `.env` until it is removed.
+tick is logged so games can be compared. Since 2026-12-01 games are played by the local student only (council lf2-s8
+D5): the default provider `local` asks the distilled student served by local-model-bench's vela server at
+`STUDENT_URL` (default 127.0.0.1:8090), in the student's copy of each ask (`src/state/student.mjs`) with the student's
+timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/executor/policies.mjs`: live play,
+`scripts/replay-asks.mjs`, the data builders and a relabeller. `DREX_PROVIDER=drex` (drex-max, `DREX_API_KEY` in `.env`)
+stays for offline relabelling only; `play.mjs` refuses it. Baseten, Fastino and the Colab elephant were removed (git
+tag `pre-local-only`). Never print API keys.
 
 ## Commands
 
@@ -25,13 +21,10 @@ refused (403) and overrides `.env`; set the variable from `.env` until it is rem
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
-  (the least gap between asks, default 90), `--in-flight` (asks out at once, default 3, one
-  every reply / that many), `--stale-ms` (900), `--deadline-ms` (1400). Every call from any script draws
-  on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`): about
-  110 a minute for Drex, whose free tier refuses requests past 120, 540 for Baseten (600) and
-  590 for Fastino (600).
-  Drex is no longer played or compared (the user, 2026-10-28): games and trials run on Baseten
-  elephant-1 (`env -u BASETEN_API_KEY DREX_PROVIDER=baseten`, see the Windows key note).
+  (the least gap between asks, default 33), `--in-flight` (asks out at once, default 1),
+  `--stale-ms` (250), `--deadline-ms` (300 for the student). Every call from any script draws
+  on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`); Drex's is
+  about 110 a minute (its free tier refuses requests past 120).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
@@ -128,9 +121,11 @@ header comment is its documentation. Before writing a script over `runs/`, read
 
 - `../neon-plan/clashes/open-issues.md`: every open cause behind the user's game notes, with runs, ticks, a rerunnable
   check and fix status. Read it before analysing new notes, and update it after.
-- `../neon-plan/LEDGER.md`: settled facts about the student model, results by series label, the user's rules on the
-  ask, and where work runs. Heavy work (training, big evals) goes to an instabox; games may run again (the user,
-  2026-11-27, lifting the 11-26 pause).
+- `../neon-plan/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
+  Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
+  label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs. No games
+  until every part 2 student is trained (the user, 2026-11-30).
+- `node ../neon-plan/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 
 ## Running games
 
@@ -138,6 +133,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
   before saying games are running.
 - Rotate fighters and matchups across a batch unless told otherwise.
 - Prefer Colab over the user's laptop for training and heavy evals.
+- After training, the game test is paired CRAZY games per student, 60-80 each on a balanced matchup list (council
+  lf2-s8 round 2, `~/.mngr/council/lf2-s8/report.md`); offline checks come first.
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
