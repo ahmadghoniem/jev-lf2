@@ -30,7 +30,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
-const { offer, drexPolicy } = await import(`${H}/executor/policies.mjs`);
+const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
@@ -41,7 +41,12 @@ const OUTDIR = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4');
 // executed decision in a rare-fact context kept with weight 1/run length (near-duplicates count once together), push-down
 // weight about 1.0, a per-game cap high enough not to starve post-rewrite dash_attack.
 const N = Number(arg('n', 9000)), NATURAL = 1.0, UNCERTAIN = 0, CAP_GAME = 120, RARE_MASS = 0.18;
-const BETA = 1.0, WMAX = 4, POS = 0.25, NEG = 0.75, NEGW = 1.0, PRIOR = 0.3, VAL_FROM = '2026-11-22';
+const BETA = 1.0, WMAX = 4, NEGW = 1.0, PRIOR = 0.3, VAL_FROM = '2026-11-22';
+// The +pos / -unlike cutoffs on z. Set on the old label (+0.25 / -0.75); with the hybrid `r` (score-r4.mjs, lf2-s8 D3)
+// and a split, they are set from the training games' segment starts to keep the old label's shares there (council
+// lf2-s10, Seat C: 35.9% pos and 21.1% unlike on 20,623 matched training segments; about +0.12 / -0.45).
+let POS = 0.25, NEG = 0.75;
+const POS_SHARE = 0.359, NEG_SHARE = 0.211;
 const MINN = 4, GAP = 15, SHRINK = 10, PAIR_PER = 8, PAIR_STRATUM = 40, PAIRS_MAX = Number(arg('pairs', 6000));
 const SPLIT = arg('split', null) && JSON.parse(readFileSync(arg('split'), 'utf8'));
 const DIAG_W = Number(arg('diag-weight', SPLIT ? 2 : 1)), DIAG_FROM = '2026-11-18';
@@ -60,7 +65,28 @@ let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 214748364
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const sd = Math.sqrt(rows.reduce((s, r) => s + r.adv * r.adv, 0) / rows.length);
+// With a split, the baseline each move is judged against, the scale and the cutoffs come from the training games only
+// (lf2-s10, Seat C: score-r4.mjs fit them on every game, val and sealed ones included). Same cross-fitted, shrunk
+// stratum mean as score-r4.mjs, over training rows.
+const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r));
+if (SPLIT) {
+  const agg = (f, field) => { const m = new Map(); for (const r of rows) if (r.fold !== f && trainRow(r)) { const a = m.get(r[field]) || [0, 0]; a[0] += r.r; a[1]++; m.set(r[field], a); } return m; };
+  const K = [agg(0, 'key'), agg(1, 'key')], C = [agg(0, 'coarse'), agg(1, 'coarse')], F = [agg(0, 'fighter'), agg(1, 'fighter')];
+  const tr = rows.filter(trainRow); const g = tr.reduce((s, r) => s + r.r, 0) / Math.max(1, tr.length);
+  for (const r of rows) {
+    const k = K[r.fold].get(r.key), c = C[r.fold].get(r.coarse), f = F[r.fold].get(r.fighter);
+    const prior = c && c[1] >= 8 ? c[0] / c[1] : f ? f[0] / f[1] : g;
+    r.base = +(k ? (k[0] + 10 * prior) / (k[1] + 10) : prior).toFixed(2);
+    r.adv = +(r.r - r.base).toFixed(2);
+  }
+}
+const sdRows = rows.filter(trainRow);
+const sd = Math.sqrt(sdRows.reduce((s, r) => s + r.adv * r.adv, 0) / sdRows.length);
+if (SPLIT) {
+  const z = rows.filter((r) => r.seg && trainRow(r)).map((r) => r.adv / sd).sort((a, b) => a - b);
+  POS = +z[Math.floor((1 - POS_SHARE) * z.length)].toFixed(3);
+  NEG = +(-z[Math.floor(NEG_SHARE * z.length)]).toFixed(3);
+}
 // run length: consecutive decisions of the same move (rows are in game order; a new run starts at each `seg`)
 { let start = 0; for (let i = 0; i <= rows.length; i++) { if (i === rows.length || (rows[i].seg && i > start)) { for (let k = start; k < i; k++) rows[k].runLen = i - start; start = i; } } }
 // Grok's audit: the rare quota is for the facts being taught (our guard broken, John casting, a standing field, ground
@@ -107,10 +133,12 @@ const build = (r, split, pair = null) => {
     resetFrameMemory(); // this moment's frames must not read as following the previous row's (Grok's audit)
     const a = { ...a0, nearest: a0.threats[0].gap ?? Infinity };
     const options = offer(a, profile);
-    const qs = drexPolicy(stub, profile).questions(options, a);
+    // One ask builder (lf2-s10, Seat C): the student's copy exactly as play sends it, and the teacher's text beside it
+    // for the costs the student copy may cut (STUDENT_NUMBERS=learned).
+    const qs = buildAsk({ arena: a, options, profile, audience: 'teacher' }).questions;
     // the student's own copy, exactly as play sends it (student.mjs studentCopy: names in front, no move list for the
     // taught fighters, the learned text cut); train_r4.py then runs with its own text rewriting off
-    const copy = studentCopy({ state: semanticState({ arena: a, profile }), questions: { action: qs.action }, arena: a });
+    const copy = buildAsk({ arena: a, options, profile, audience: 'student' });
     const state = copy.state, qa = copy.questions.action;
     const opts = qa.criteria || qs.action.criteria || options;
     const names = Object.keys(opts);
@@ -167,6 +195,15 @@ for (const r of val) build(r, 'val');
 for (const r of sealedRows) build(r, 'holdout');
 // round 5 rule rows: every Louis moment of the training games (the transform is rare: 15 of 142 offers were under 150 HP)
 if (TRANSFORM_ROWS) for (const r of pool) if (r.fighter === 'Louis') build(r, 'train', { rule: 'special_transform' });
+// Part 2 rule rows (rule-rows.mjs, built under the same student copy): training games only, checked again here.
+let ruleRows = 0;
+if (arg('rules')) {
+  for (const l of readFileSync(arg('rules'), 'utf8').split('\n')) {
+    if (!l) continue; const x = JSON.parse(l);
+    if (!x.run || valRun(x) || sealedRun(x)) { drop.ruleHeldOut = (drop.ruleHeldOut || 0) + 1; continue; }
+    out.train.push(x); ruleRows++;
+  }
+}
 
 // pairs: shrunk mean advantage per FINE stratum x move (Neon's review: the coarse key mixed opponents, danger types,
 // guards and HP), from TRAINING games' segment starts only
@@ -213,7 +250,7 @@ writeFileSync(`${OUTDIR}/val.jsonl`, out.val.map((x) => JSON.stringify(x)).join(
 if (SPLIT?.sealed) writeFileSync(`${OUTDIR}/holdout.jsonl`, out.holdout.map((x) => JSON.stringify(x)).join('\n') + '\n');
 const count = (xs, f) => { const m = {}; for (const x of xs) { const k = f(x); m[k] = (m[k] || 0) + 1; } return Object.fromEntries(Object.entries(m).sort((a, b) => b[1] - a[1])); };
 const summary = {
-  sd: +sd.toFixed(1), pool: pool.length, valPool: val.length, picked: picked.size, got, rareGot,
+  sd: +sd.toFixed(1), cutoffs: { pos: POS, unlike: -NEG }, ruleRows, pool: pool.length, valPool: val.length, picked: picked.size, got, rareGot,
   train: out.train.length, val: out.val.length, holdout: out.holdout.length,
   holdoutFighters: count(out.holdout, (x) => x.character), valFighters: count(out.val, (x) => x.character), drop,
   massShare, rareScale: +scale.toFixed(3), rareRows: count(out.train.filter((x) => x.cat === 'rare'), (x) => x.rk),

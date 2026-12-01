@@ -491,7 +491,9 @@ for (const r of catalog) {
 // Round 5: the shared game split replaces steps 1-6.
 if (R5) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  for (const r of catalog) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
+  // the sealed test games (make-split.mjs, lf2-s10 Seat C) go to neither: they stay unseen
+  const sealed = new Set(SPLIT.sealed ?? []);
+  for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 
 // =============================================================================

@@ -35,7 +35,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | **Moot** since `ed61c4c`: `stopsBall` no longer decides whether the block hands over; any answer after the danger was seen does |
 | 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | Open, text and Fact School fix |
 | 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below; still open (`reflex.mjs` fire_step, around line 517) |
-| 20 | A follow-up window whose frame takes only Jump hides the Attack window right after it: at Deep's 275 (j only) the D>A's next round (276, a → 277) is not offered until 276 starts, too late to ask ahead (`frames.mjs` nextWindow, found 12-01) | Open |
+| 20 | A follow-up window hid the link opening right after it (Deep 275 → 276, Dennis 88 → 89, Woody → 219, Davis → 281) | **Fixed** (jev-harness, council lf2-s9): each link has its own start; check-options #20 case |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
 raised them: [feedback-1125.md](feedback-1125.md).

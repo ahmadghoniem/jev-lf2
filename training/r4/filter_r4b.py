@@ -85,7 +85,14 @@ write(D / "train.jsonl", train)
 val = [r for r in read(BACKUP / "val.jsonl") if r["id"] not in test_ids]
 why["val/holdout test pair moment"] = len(read(BACKUP / "val.jsonl")) - len(val)
 write(D / "val.jsonl", val)
-write(D / "holdout.jsonl", val)
+# The holdout is its own sealed games since part 2 (make-split.mjs, export-r4.mjs); it was a copy of val before, which
+# this line kept writing over it (lf2-s10, Seat C). Filter it on its own; copy val only for an old build without one.
+src = BACKUP / "holdout.jsonl"
+hold = [r for r in read(src) if r["id"] not in test_ids] if src.exists() else val
+held_runs = {r.get("run") or r["id"].split("/")[0] for r in hold}
+assert hold is val or not (held_runs & {r.get("run") or r["id"].split("/")[0] for r in train + val}), "holdout games also in train or val"
+why["holdout test pair moment"] = (len(read(src)) - len(hold)) if src.exists() else 0
+write(D / "holdout.jsonl", hold)
 
 
 def stale_fact(r):
