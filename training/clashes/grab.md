@@ -4,6 +4,18 @@ Read-only research, 2026-11-26. All paths are absolute under `C:/LF2-Remastered`
 
 Background: Davis grabbed a dizzy Firen, punched twice (`punch_held`), then chose `throw_forward`. The owner expects about 5 punches before the throw.
 
+**Current as of 2026-12-01 (jev-harness `ebb8b83`):**
+- The hold is the model's from its start (`f97d226`, lf2-s6 step d). The grip reflex below ("The reflex") is gone: a new
+  hold lets go of whatever was pressed and presses nothing until the answer, which lands in 2-3 ticks of the hold's
+  about 40.
+- A hold answer lasts the whole hold, only while we hold; out of it, `punch_held` and the throws end.
+- Specials a hold's frame takes are follow-up options (`then_*`, `fb3d208`): Davis's singlong and many punch, Dennis's
+  chase ball, many foot and c-foot, Deep's dash sword, Louis's throw; Rudolf's D J A stays `turn_into_held`.
+- The text sits at `options.mjs` `gripOptions` (about line 1453); `HOLD_LAST_PUNCH = 5` (about 1403); the 5th-punch
+  sentence (about 1472) and the sums sentence (about 1480) are still cut from the student's copy (`student.mjs:58-59`).
+  Line numbers further down are from 11-26.
+- A plain grab of a dizzy enemy is on the menu (`e444e48`, 11-29).
+
 ## 1. Engine rules for a hold
 
 - **Catch frames.** A hold is the catcher's frames 120 to 123, then a loop 121 to 122 to 123 (Davis: `APP/_res_data/davis-r.txt:783` for 120, `:792` for 121, `:800` for 122, `:808` for 123). Firen's are the same (`APP/_res_data/firen-r.txt:703`, `:711`, `:718`, `:725`).
@@ -26,11 +38,11 @@ Builder: `gripOptions` in `jev-harness/src/state/options.mjs:1331`.
 
 **The count.** The only count the model gets is `punches_this_hold` in the state (`jev-harness/src/state/arena.mjs:1007`). It is counted on entry to frame 122 (`jev-harness/src/executor/loop.mjs:483`) and set on catching frames (`loop.mjs:485`). The prompt does not explain the field. I found no text in the prompt or Fact School that says how many punches are left.
 
-**The reflex.** `reflex.mjs:524-527` returns `punch_held` when the catcher's frame has an `aaction`, else `hold_grip`. It punches until the model answers, with the reason "punch it while the grip lasts" (`reflex.mjs:527`). It does not state a count either.
+**The reflex (removed 11-30, `f97d226`; as it was on 11-26).** `reflex.mjs:524-527` returned `punch_held` when the catcher's frame has an `aaction`, else `hold_grip`. It punches until the model answers, with the reason "punch it while the grip lasts" (`reflex.mjs:527`). It does not state a count either.
 
 ## 3. Fact School and the training rows
 
-**Fact School.** The neck-hold fact is `neck_hold_timings` (`neon-plan/factschool_gen.py:2153-2164`). It teaches "about 11 ticks per punch; the 5th punch ends the hold and the enemy stands up about 38 ticks later" as the answer, with distractors "the 3rd punch ends the hold", "the 8th punch", and "never ends until you throw". It is a standalone quiz (`neon-plan/data-r6-calc/facts/train.jsonl:3059`, `test.jsonl:1087`). I found no link from the fact into the action prompt. The per-fighter grab damage is taught at `factschool_gen.py:1057-1059`, with the answer "30 up close, about 80 from a spin and throw if farther" for other fighters; it is not the hold's 15/30 values.
+**Fact School.** The neck-hold fact is `neck_hold_timings` (`neon-plan/factschool_gen.py:2153-2164`). It teaches "about 11 ticks per punch; the 5th punch ends the hold and the enemy stands up about 38 ticks later" as the answer, with distractors "the 3rd punch ends the hold", "the 8th punch", and "never ends until you throw". It is a standalone quiz (`neon-plan/data-r6-calc/facts/train.jsonl:3059`, `neon-plan/data-r6-calc/facts/test.jsonl:1087`). I found no link from the fact into the action prompt. The per-fighter grab damage is taught at `factschool_gen.py:1057-1059`, with the answer "30 up close, about 80 from a spin and throw if farther" for other fighters; it is not the hold's 15/30 values.
 
 **Training rows.** `train.jsonl` has 88 rows whose options include `punch_held`, and they carry `throw_forward` in 88 (`throw_forward` also offered in the same rows). Target labels (`questions.action.target`):
 
@@ -53,7 +65,7 @@ Best explanation, from the code and the rows:
 1. **The count is in the state, but the meaning of the count is not.** The model sees `punches_this_hold: 2`. The "5th punch" rule is in the `punch_held` text, but the student's copy of that text has the sentence stripped (`student.mjs:55`). Nothing states "3 punches left".
 2. **The throw looks better by the numbers it is shown.** A throw gives 30 at once, a punch 15 (`davis-r.txt:811`, `:1257`), and the throw's stun (55 ticks) is longer than a punch's. With the arithmetic stripped, a throw at 2 looks like a bigger hit now than another 15-damage punch.
 3. **Learned behaviour is throw-heavy at mid-hold.** In the training rows the label at 3 punches is `throw_forward` 18 of 20 times. The model's habit at that count is to throw.
-4. **One answer rules the whole hold.** Once the model answers a grip move during the hold, the reflex stops and the answer stays in force (`jev-harness/src/executor/loop.mjs:486-487`, `:686`). The throw is retried until it fires (`loop.mjs:476-480`). So a `throw_forward` answered at 2 punches is carried out at the next punch end, with no further punches.
+4. **One answer rules the whole hold (still so, with no reflex before it since 11-30).** Once the model answers a grip move during the hold, the reflex stops and the answer stays in force (`jev-harness/src/executor/loop.mjs:486-487`, `:686`). The throw is retried until it fires (`loop.mjs:476-480`). So a `throw_forward` answered at 2 punches is carried out at the next punch end, with no further punches.
 5. **Data gap.** No row has 2 punches, so the model was never trained on the 2-punch state, and I could not check the bot's log for that game (I did not search `~/.hypermark/feedback`, which is outside the research sources listed).
 
 ## 5. Facts it would need to hold for 5 punches

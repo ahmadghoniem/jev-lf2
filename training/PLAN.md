@@ -111,7 +111,7 @@ Before training a new student on Colab, run a short local timing script on the l
 Decision rule: pick the strongest native decision model that stays comfortably under **80–100 ms** on real cleaned asks (~400–800 tokens) and leaves safe GPU headroom on the 6 GB card.
 
 ### Architectural Check for the Local Model — Stop Blurring the Game State
-- **Problem found in `vela3-fast` (`local-model-bench/scripts/vela3_encoder.py:98-104`):** right now the small model squeezes the entire game state into **one single averaged summary** before comparing it to each move option. When 15 separate facts (our MP, our guard meter, enemy move, `takes_effect_in`, enemy facing, incoming ball distance, standing force field) are blended into one average, fine-grained two-fact combinations get blurred out (for example, noticing that John's `move` is `"casts a force field"` at the same time as checking whether our option is a `Normal ball` vs. a melee rush).
+- **Problem found in `vela3-fast` (`neon-plan/r4/vela3_encoder.py` (lines 98-104 of the copy in local-model-bench/scripts when written)):** right now the small model squeezes the entire game state into **one single averaged summary** before comparing it to each move option. When 15 separate facts (our MP, our guard meter, enemy move, `takes_effect_in`, enemy facing, incoming ball distance, standing force field) are blended into one average, fine-grained two-fact combinations get blurred out (for example, noticing that John's `move` is `"casts a force field"` at the same time as checking whether our option is a `Normal ball` vs. a melee rush).
 - **Planned fix:** instead of averaging the whole state into one summary first, let **each move option look directly at the individual parts of the game state** when computing its score (so a ball option can focus straight on the enemy's current move and `danger` list, while `defend` can focus straight on `guard_meter`, `guard_state`, and incoming `takes_effect_in`).
 - **How we test whether it helps:** train both versions (single state summary vs. per-option direct state lookup) on the exact same clean data and Fact School, then compare:
   1. **Counterfactual pair-flip score** (`neon-plan/counterfactuals.jsonl`, especially two-fact dilemmas like force-field cast + ball choice and heavy incoming move + guard meter).
@@ -156,7 +156,35 @@ Decision rule: pick the strongest native decision model that stays comfortably u
     rather than recalls.
 - **No live checks or games until the part 2 students are trained (the user, 2026-11-30):** every student, with its
   add-ons and variants (`research/vela-addons.md`), then the games judge them and the part 1 harness changes together.
+- **The offline test, made thorough (council lf2-s8 F; the user, 2026-12-01: "make the test more thorough so we can
+  see where the model ain't performing well"):**
+  - Split by whole games: train, val (picks the checkpoint) and a sealed test (`make-split.mjs` `sealed`,
+    `export-r4.mjs` writes it to holdout.jsonl). Until now holdout.jsonl was a copy of val.jsonl and had no Deep or
+    Rudolf rows (LEDGER).
+  - Report every slice with its count and a 95% range (Wilson), slices of at least 40 rows for rare ones and 100 for
+    core ones: fighter, matchup, situation (dizzy or held enemy, ball incoming, short of MP, enemy falling or down,
+    follow-up window, landing, blocking, stage edge), and the option offered or labelled.
+  - For each slice: what the model picks instead when wrong (top confusions), hard blunders (a move that cannot work:
+    unpaid, out of reach, into a falling body it cannot touch), calibration, and whether the pick holds when the
+    options are listed in another order.
+  - A one-fact family for every fact part 2 teaches: follow-up windows, landings, juggles and falling bodies, lane
+    steering, the hit outcome on the fall meter.
+  - The checkpoint is picked so a model cannot win while failing a whole slice: blunder floors and the worst slices in
+    the score, not only the averages.
+  - One plain report per model, weakest slices first.
+  - Where the logs allow, an outcome view per slice: how often the labelled move landed in the logged game.
+- **The training run, planned up front (council lf2-s8 H; the user, 2026-12-01: "instead of me pooking around it with
+  a stick"):** every part 2 student from base Vela on one shared schedule, about 1,150-1,250 steps (r5E, r6C and r6S
+  were still climbing at step 708; r7Y's continuation dipped at its restart and its Fact School KL rose); cosine
+  learning rate 8e-6 to 8e-7; Fact School's weight 0.75, falling to 0.35 after step 700; evaluation every 150 steps;
+  a stop and extension rule written down before the run; the checkpoint picked by the report above. The 2x2 core first
+  (plain or calc, damage and MP learned or shown), add-ons after. Label quality comes before more steps (rasbt ch08:
+  the better teacher gained 14 points, extra epochs 0-3).
+- **The outcome label** is the hybrid of council lf2-s8 D3 (`score-r4.mjs`, LEDGER); the export's +0.25/−0.75
+  thresholds need setting again on it.
 - **Checks before any checkpoint replaces the live bot:**
   - Counterfactual suite pass rate (target ≥85% joint pass across all fact flips, including force-field cast).
   - Unpayable special top picks < 1%.
-  - 20-game CRAZY head-to-head against Elephant on the exact same matchups and clean harness (measuring wins, HP dealt, HP taken, and blunders).
+  - The game test after training: 60-80 paired CRAZY games per student on a matchup list where each fighter plays
+    twice, judged on net HP and damage per 1,000 ticks with paired ranges (council lf2-s8, round 2; 20 games give
+    about ±21 points on a 65% win rate).

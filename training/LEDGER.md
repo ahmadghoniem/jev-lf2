@@ -27,10 +27,10 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   [SEG_user] .. state))) / tau + MLP(H[O_i])`). So
   comparing "MP cost 200" in an option with "mp: 165" in the state, hundreds of tokens apart, rests on the 8 global
   layers. This is why sentences that put both numbers inside the option ("MP cost 200. MP you have 165.") help.
-- **Inputs are padded to a multiple of 128 tokens only on the compiled server path, and the calc models don't use
-  it.** In `local-model-bench/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`) rounds each ask up to a
-  multiple of 128 (`W = -(-w // self.bucket) * self.bucket`). But a calc model (r6C, r7Y) is left uncompiled: "--compile
-  is off for a calc model", lines 203-205. So r7Y's asks run at their own length. The padding is masked and doesn't
+- **Inputs are padded to a multiple of 128 tokens only on the compiled server path, which every model, calc ones
+  included, uses since 11-27.** In `local-model-bench/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`)
+  rounds each ask up to a multiple of 128 (`W = -(-w // self.bucket) * self.bucket`). Until 11-27 a calc model (r6C,
+  r7Y) was left uncompiled ("--compile is off for a calc model"), so r7Y's 11-25/26 games ran at their own length. The padding is masked and doesn't
   change the answer. The model itself pads to 128-token blocks only on its blocked path, for inputs of 4096 tokens or
   more on CUDA (`modeling_ultrabert.py` `BLOCK = 128`, `BLOCKED_FROM = 4096`). (Corrected 11-26 from the code: the
   11-08 transcript, 34f543d3:4747, described the compiled path, which r5-era models used.)
@@ -60,7 +60,19 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r5E | 0.838 | 91.9% | 54.1% | `r4/models/r5E-bf16/log.jsonl`, best `S` |
 | r6C (calc) | 0.830 | 90.1% | 53.5% | same, r6C |
 | r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
-| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% | 56.5% | same, r7Y; recipe `r4/colab_r7.sh` |
+| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `r4/colab_r7.sh` |
+
+**Read these with two corrections (council lf2-s8, 12-01):**
+- **The "held-out" score is not held out.** `data-r6-calc/holdout.jsonl` is a byte-for-byte copy of `val.jsonl` (check:
+  `cmp data-r6-calc/val.jsonl data-r6-calc/holdout.jsonl`; `rebuild-r5.sh:20` copies it), and val picks the
+  checkpoint. It has no Deep or Rudolf rows. From part 2 on, `make-split.mjs` seals whole games and `export-r4.mjs`
+  writes their rows to holdout.jsonl (1,764 rows over all ten fighters in a smoke build).
+- **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
+  questions) it scored 68.0%, from Deep 55.5% to Freeze 79.6% (`r4/models/r7Y-bf16/log.jsonl:49`), and the quiz's KL
+  rose from 0.959 to 1.148 during the 450 extra steps (Seat C).
+- **Calc status:** not shown better than plain Vela (below). Kept as an add-on arm of part 2, trained beside plain Vela
+  on identical data (the owner, 11-29: "we can keep it in consideration ... add add-ons like the calculator",
+  c20dcd73:682).
 
 r7Y's S and fact pass are not on the same scale as the rows above: round 7 switched the selection score's fact pass
 from `pass` (bad-half probability lower by more than 0.05) to `rel_pass` (at most half the good-half probability),
@@ -82,6 +94,63 @@ CRAZY games (count wins with `outcome` in each run's `manifest.json` by `label`)
 | old students Fx / FxC | 7-13 / 8-12 | `local-model-bench/results/morning-1119.md:9-26` |
 
 Matchups differ between these rows except the two r7Y rows.
+
+## Game rules we kept working out (px.js offsets: `python -I scratch-r7/pxq.py "<quote>"`)
+
+- **MP:** a frame's positive MP is charged only when a key leads into it (`ug`, around @859354); a negative MP is taken
+  as the frame plays, entered by `next` (@861133): with enough it is taken, short it clamps at 0, or the frame's
+  `hit_d` is followed if it has one. So a round that runs back into a paid frame by `next` comes free (Dennis's last
+  ball 262 → 235; read, not seen in a game).
+- **Attack is buffered:** a press up to 4 ticks early counts (`r3 = 5` @866362, a 5-tick counter).
+- **Fall meter:** each hit adds its `fall`; over 40 dizzies only if the meter already adds up past it, over 60 knocks
+  down; it drops 1 a tick (ladder @901932, decay @857806). A dizzy (dance of pain, frames 226-229) sets it to 60.
+- **Hitting a falling body:** falling frames 180-183 and 186-189 have a body box; 184-185, 190-191 and lying 230-231
+  have none (`build/davis.json`). A hit with fall 40 or less skips a falling (state 12) body, except kinds 10/11
+  (@895685); a burning body (state 18, 203-206) has no such gate. Juggles: Firen's three balls (14 three-hit and 31
+  two-hit chains in 156 Firen runs), Woody's balls, Deep's dash sword; Davis's, Dennis's, Freeze's and Rudolf's balls
+  (fall 20) pass through. Deep's D>A rounds after the first swing under the launched body: 4 hits in 84
+  (`jev-harness/scratch/deep-sword-repeats.mjs`, `scratch/juggle-hits.mjs`).
+- **Lane steering:** state 19 (Firen's burning run) and 301 (Deep's dash sword) move along the lanes while Up/Down is
+  held, at `running_speedz` (@867045; LF Empire's states page agrees). Firen 1.58 against a walk along the lanes of
+  2.5 (Deep 2.3); Dennis's whirlwind kick and Woody's fly crash steer by their frames' `dvz`.
+- **The crouch after any jump or flip (215):** Defend rolls (102), Jump dashes (213/214), with no direction too while
+  some sideways speed is left (landing divides it by 3, @864078), Up/Down steers; Attack does nothing. In a dash,
+  Left/Right turns you, so a dash away can become a dash toward and its dash attack (frame 90; 40/52 with a weapon)
+  (@873420-874834). Extra links from files: Woody D→J (fly crash) on 215 and 219, Rudolf D→J mid-flip (108-109),
+  Henry Attack in the dash away (81). `research/flip-landing.html`.
+- **Follow-up windows:** the first frame along `next` of the move under way whose key links start something else,
+  outside standing, walking, running and the block (`jev-harness/src/lf2data/frames.mjs` `nextWindow`); a plain jump
+  lands on 215 like a flip, and a block rolled on 155 of 3,376 plain-jump landings (`research/landing-roll.html`).
+
+## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
+
+- Damage has been out of the fight questions since 11-07 (`student.mjs` strips "Damage is N"); Fact School teaches it.
+- The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half. Part 2
+  tests learned against shown on identical rows (`PLAN.md`).
+
+## The outcome scorer's label (council lf2-s8 D3, 12-01)
+
+- `score-r4.mjs` `r`: HP traded with the targeted enemy, in full until another move starts, then discounted by 0.93 a
+  tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45` and `r30`. On the logs it agrees
+  in sign with `r45` on 92.6% of the moves `r45` scored non-zero (`data-r8/scored-summary.json`). The export's
+  +0.25/−0.75 thresholds were set on the old label.
+
+## The owner's rulings since 11-27 (receipts in session c20dcd73 unless named)
+
+- No live checks or games until every part 2 student, with its add-ons and variants, is trained: "i won't play live
+  checks i'd test after we train all the student models with their addons and their variants" (c20dcd73:6162).
+- Visuals instead of walls of text, demonstrated on one fighter (c20dcd73:7224); pages in `research/`.
+- No "N ticks to afford" sentence in the asks: "tbh i think it shoudn't be added again" (c20dcd73:5855).
+- Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363).
+- The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
+  the same, "a consistency thing rather than urgency" (c20dcd73:8531).
+- Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
+  c20dcd73's report: "remove it").
+- Games are the local student's; the cloud model only for relabelling, through the same ask (12-01: "agreed").
+- The scorer's label is Seat C's hybrid (12-01: "agreed").
+- r6C's weights deleted (c20dcd73:8844, "agreed we remove it").
+- Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
+- Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).
 
 ## The owner's rules on what the ask may say
 

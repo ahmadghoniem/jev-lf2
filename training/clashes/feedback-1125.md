@@ -3,7 +3,8 @@
 Written 2026-11-26. There are 21 comments, on four messages sent 2026-11-25 between 22:57 and 23:03 (session 31baf90f).
 Each entry gives the owner's words, what the data or engine shows, where the check is, and what follow-up it needs.
 The engine rules are in [engine-proofs.md](engine-proofs.md), cited by number (B4, W4 and so on). Open harness causes
-are in [open-issues.md](open-issues.md). Nothing here is built yet; everything that changes the harness or training
+are in [open-issues.md](open-issues.md). **Status 2026-12-01:** the harness changes these comments led to are tracked in
+open-issues.md's status table (kept current); this file is the record of the 11-25 answers. When written, nothing here was built yet; everything that changes the harness or training
 data waits for the owner's go.
 
 ## The owner's preference order against an enemy ball (11-25, comments 1.2, 2.2 and 4.3)

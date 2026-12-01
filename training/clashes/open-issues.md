@@ -17,14 +17,14 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | # | Cause | Status |
 |---|---|---|
 | 1 | Plain attacks offered in the block pose, where none starts | **Reverted 11-27** (`0e914e4`, the owner: no options removed by code). The state now says `pose_ticks_left` (`6c3c77f`); a Fact School fact is for the next build |
-| 2 | Chosen attacks cancelled by the next answer before they were pressed | `f5fb099` (setup hold), 14 games. Owner (11-27): worth checking further; setup times and what replaced them counted below |
-| 3 | A special chosen in the block held back by each incoming arrow | **Fixed** `ec6d3f1` (blockWorn), 2 games |
-| 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Open, proposal below |
-| 5 | Blocking a multi-hit rush whose last hit breaks the guard | Open; proposal revised 11-27 (blocking it costs 11 HP, not blocking 110) |
-| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | Owner chose 4 + throw; text and data for the next build |
+| 2 | Chosen attacks cancelled by the next answer before they were pressed | `f5fb099` (setup hold), 14 games; the idle re-ask releases it since `a67bd81` (11-29), and follow-ups are their own answers since `fb3d208` (11-30). No game since |
+| 3 | A special chosen in the block held back by each incoming arrow | **Closed** by the one block rule (`ed61c4c`, 11-30): a block keeps the keys only until the model answers an ask sent after the danger came into view, arrows and stars included. `blockWorn` (`ec6d3f1`) is gone with it |
+| 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Changed 11-30: the reflex block only in the last 6 ticks before a hit (`d0bf265`), and the model's answer stands after it has seen the danger (`ed61c4c`). The run steers along the lanes at 1.58 (LEDGER, 12-01). Not seen in a game since |
+| 5 | Blocking a multi-hit rush whose last hit breaks the guard | Open. The block hands over to the model's answer (`ed61c4c`); the proposal to check the whole rush is not built |
+| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | The hold is the model's from its start (`f97d226`, 11-30); its rows are part 2 data |
 | 7 | Reflecting specials are never described or taught as reflecting | Text and data for the next build |
 | 8 | Ice sword in hand: swung in 2 of 72 asks | Data gap, next build |
-| 9 | Answers chosen while getting up land after the next arrow | Open, not analysed further |
+| 9 | Answers chosen while getting up land after the next arrow | Open. The flip is asked mid-air and timed for the landing (`0181e1f`), plain jumps too (`3fbaa15`); getting up from lying is unchanged |
 | 10 | Facts about the fire run not in any option text; which specials counter it, per fighter | Engine rules R1-R6 (11-27); LouisEX added, Woody's knee open; game check missing |
 | 11 | Freeze's Down_punch told and treated as a ball-breaker; it is an ice column | Open, fix proposed |
 | 12 | Force field text: "a normal or piercing ball is sent back"; Deep's ball and the super arrow vanish | Open, text fix |
@@ -32,9 +32,10 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Owner (11-27): the code is enough, no test; correct the text and Fact School in the next build** |
 | 15 | A held weapon's swing sends a normal ball back (ice sword: as ice); never told, timed as a fist | Open |
 | 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | Text only |
-| 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | Owner: a bug (11-26); fix proposed |
+| 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | **Moot** since `ed61c4c`: `stopsBall` no longer decides whether the block hands over; any answer after the danger was seen does |
 | 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | Open, text and Fact School fix |
-| 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below |
+| 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below; still open (`reflex.mjs` fire_step, around line 517) |
+| 20 | A follow-up window whose frame takes only Jump hides the Attack window right after it: at Deep's 275 (j only) the D>A's next round (276, a → 277) is not offered until 276 starts, too late to ask ahead (`frames.mjs` nextWindow, found 12-01) | Open |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
 raised them: [feedback-1125.md](feedback-1125.md).

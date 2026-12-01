@@ -53,9 +53,12 @@ Source for MP, startup, reach and hits: `jev-harness/build/_profiles.json`.
 ## Bot offering
 
 - `jev-harness/src/state/options.mjs`: melee shortlist 334-335; `moveFacts` 722-752; `describeMelee` 1252-1330; `ballClassText` 808-812; John field text 1264; `MAX_MELEE` 1232.
-- `jev-harness/src/executor/reflex.mjs`: `stopsBall` 105-116, `punchBack` 190-240, `cheapestStopMp` ~166-175.
-- `jev-harness/src/executor/loop.mjs:533-545`: `stopsNow` and `punchTakes` run ahead of the block decision.
-- `jev-harness/src/state/profile.mjs`: `clashOf` 720-722, `shieldOf` 833-837, John field wiring at 424 and 1102.
+- `jev-harness/src/executor/reflex.mjs`: `stopsBall` (about line 104), `punchBack`, `cheapestStopMp`.
+- **Changed 2026-11-30 (`ed61c4c`, the one block rule):** `stopsBall` and `punchBack` no longer decide whether the block
+  hands over. The block keeps the keys only until the model answers an ask sent after the ball or weapon came into
+  view; that answer stands, a reflecting special or a punch included. (Before: `loop.mjs:533-545` ran `stopsNow` and
+  `punchTakes` ahead of the block.)
+- `jev-harness/src/lf2data/profile.mjs`: `clashOf` 720-722, `shieldOf` 833-837, John field wiring at 424 and 1102.
 - `jev-harness/src/state/enemykit.mjs`: `punchReturnReason` ~66-75, `ballOf` ~95-107, `ballText` 124-136, line 361 ("Any punch or kick of its sends a normal ball of yours back at you.").
 
 Gap: the melee specials' own option text does not mention ball send-back. The enemy-side "sends a normal ball back" line is collected but never used.
@@ -131,7 +134,7 @@ Correction to the section above: `deep jump_sword_Da` (Da, MP 75, entry 260) doe
 | 9 | Henry 5_arrow (ja, 150, arrow object 201) and Henry punch arrow | Thrown weapon flying in state 1002 (frames 40-55, volley 140-155), with a hit box and a body box. Against a normal ball both stop: the ball is destroyed and the arrow knocked out of the air (corrected 11-26, engine-proofs W4) | `framechain.py henry_arrow1 40` | Not yet (5_arrow appears only in ball_class facts, 6 rows) |
 | 10 | Freeze ball1 (Fa, 100, object 209) | Converts base balls (200, 203, 205, 206, 207, 215, 216) to ice and sends them back; does not convert other balls | px.js 908158, 907809; build/freeze_ball.json frame 40 | Flip pairs: ice_ball_converts_ours, 300 rows (build-flips-extra2.mjs 71) |
 | 11 | Freeze Sword (Dj, 150, weapon7 213), and any held weapon | A held weapon's swing sends a normal ball back as a fist does; the ice sword sends the 7 listed balls back as ice (engine-proofs M2-M3). **The harness never tells it:** with a weapon in hand the punch option becomes "Swing your ...: damage" and drops the send-back line (`options.mjs:394-400`), and `punchBack` times the fist, not the swing | px.js 908343 | Not yet (Sword: 30 fact rows, none about balls) |
-| 12 | Freeze Whirlwind (Uj, 300) and Down_punch (Fj, 150; column 212) | Whirlwind pulls fighters only (kind 15). Down_punch's columns break against any ball and destroy a normal ball they meet; piercing balls and ball-breakers go through them. It is not a ball-breaker, though our option text says so and `stopsBall` acts on it (corrected 11-26, engine-proofs S1, open-issues #11) | `framechain.py freeze_column 100` | Fact School: ball_clash, 6 rows each (Whirlwind and Down_punch) |
+| 12 | Freeze Whirlwind (Uj, 300) and Down_punch (Fj, 150; column 212) | Whirlwind pulls fighters only (kind 15). Down_punch's columns break against any ball and destroy a normal ball they meet; piercing balls and ball-breakers go through them. It is not a ball-breaker, though our option text says so (corrected 11-26, engine-proofs S1, open-issues #11); `stopsBall` acted on it until the one block rule (`ed61c4c`, 11-30) | `framechain.py freeze_column 100` | Fact School: ball_clash, 6 rows each (Whirlwind and Down_punch) |
 | 13 | Dennis chase_ball (Ua, 100; object 215, homing) | Rebounds normal balls (frames 30-31); breaks the guard on block (bdefend 60) | build/dennis_chase.json; ball-rules.md row 103 | Fact School: ball_clash, 6 rows |
 | 14 | Dennis c_foot (Fj, 75; rushing kick, effect 4 and effect 0 boxes) and many_foot (Da, 75) | Reflect normal balls with the effect 4 box (ball-only) | build/dennis.json (c_foot frames with ef4 inj45 fall70; many_foot ef4 inj45). The "whirlwind kick" the owner names (24b64f93:9224) is not a Dennis move in the data; c_foot is the closest | Flip pairs: punch_back_vs_strong_ball, 156 rows name c_foot and 156 name many_foot (of 300) |
 | 15 | Davis ball1 (Fa, 40; object 207) and singlong (Ua, 225) | ball1 spawns a normal ball. singlong has effect 0 boxes (bdefend 60) that rebound a 3000 ball; no NOBDY frames except 300-301 | build/davis.json frames 300-307; px.js 907323 | Fact School: ball_clash 6 rows for ball1; invulnerable_window 6 rows for singlong (factschool_gen.py 1555) |
