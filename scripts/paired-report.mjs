@@ -11,16 +11,35 @@ import { arg } from '../src/cli.mjs';
 
 const label = arg('label', 'paired');
 const C = arg('challenger', 'challenger'), B = arg('baseline', 'r7Y');
-const rows = readFileSync(`runs/paired-${label}.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => r.run && !r.key.endsWith('#failed'));
+const parse = (l) => { try { return JSON.parse(l); } catch { return null; } };
+// The latest finished entry per game (a rerun replaces an earlier one); torn lines skipped.
+const latest = new Map();
+for (const r of readFileSync(`runs/paired-${label}.jsonl`, 'utf8').split('\n').filter(Boolean).map(parse).filter(Boolean)) if (r.run && !r.key.endsWith('#failed')) latest.set(r.key, r);
+const rows = [...latest.values()];
 
+/**
+ * HP dealt and taken. A dead fighter's last ticks carry no HP and no enemies (lf2-s10 round 3, Seat A: five losses
+ * read as 500 dealt), so each side's end HP comes from the last tick that has it, and the side the outcome says died
+ * ends at 0.
+ */
 function game(run) {
-  const ticks = readFileSync(`runs/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean);
-  const first = JSON.parse(ticks[0]), last = JSON.parse(ticks.at(-1));
-  const foe0 = first.threats?.[0], foe1 = last.threats?.find((t) => t.slot === foe0?.slot) ?? last.threats?.[0];
-  const taken = (first.me?.hp ?? 0) - (last.me?.hp ?? 0), dealt = (foe0?.hp ?? 0) - (foe1?.hp ?? 0);
+  const ticks = readFileSync(`runs/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean).map(parse).filter(Boolean);
+  const first = ticks.find((t) => t.me?.hp != null && t.threats?.length);
+  const foe0 = first?.threats?.[0];
+  let meEnd = null, foeEnd = null;
+  for (let i = ticks.length - 1; i >= 0 && (meEnd == null || foeEnd == null); i--) {
+    const t = ticks[i];
+    if (meEnd == null && t.me?.hp != null) meEnd = t.me.hp;
+    const f = t.threats?.find((x) => x.slot === foe0?.slot);
+    if (foeEnd == null && f?.hp != null) foeEnd = f.hp;
+  }
   const m = existsSync(`runs/${run}/manifest.json`) ? JSON.parse(readFileSync(`runs/${run}/manifest.json`, 'utf8')) : {};
+  const outcome = m.loop?.outcome ?? '?';
+  if (outcome === 'lost') meEnd = 0;
+  if (outcome === 'won') foeEnd = 0;
+  const taken = (first?.me?.hp ?? 0) - (meEnd ?? 0), dealt = (foe0?.hp ?? 0) - (foeEnd ?? 0);
   const n = ticks.length;
-  return { dealt, taken, net: dealt - taken, ticks: n, dealtPerK: (1000 * dealt) / n, takenPerK: (1000 * taken) / n, outcome: m.loop?.outcome ?? '?' };
+  return { dealt, taken, net: dealt - taken, ticks: n, dealtPerK: (1000 * dealt) / n, takenPerK: (1000 * taken) / n, outcome };
 }
 const g = rows.map((r) => ({ ...r, ...game(r.run) }));
 const by = new Map();
@@ -43,8 +62,10 @@ const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o
     dealtPerK: +mean(xs.map((r) => r.dealtPerK)).toFixed(1), takenPerK: +mean(xs.map((r) => r.takenPerK)).toFixed(1), netHp: +mean(xs.map((r) => r.net)).toFixed(1) }; };
 const fighterNet = {};
 for (const p of pairs) { const f = p.matchup.split(' v ')[0]; (fighterNet[f] ??= []).push(p.d); }
+const failed = readFileSync(`runs/paired-${label}.jsonl`, 'utf8').split('\n').filter(Boolean).map(parse).filter((r) => r?.key?.endsWith('#failed')).length;
 const report = {
-  label, pairs: pairs.length, matchups: matchups.length,
+  label, pairs: pairs.length, matchups: matchups.length, games: g.length, failedAttempts: failed,
+  unpaired: [...by.entries()].filter(([, e]) => !(e[C] && e[B])).map(([k]) => k),
   netHpDiff: { mean: +mean(pairs.map((p) => p.d)).toFixed(1), ci95: boot((p) => p.d).map((x) => +x.toFixed(1)) },
   netHpPerKDiff: { mean: +mean(pairs.map((p) => p.dk)).toFixed(1), ci95: boot((p) => p.dk).map((x) => +x.toFixed(1)) },
   arms: { [C]: arm(C), [B]: arm(B) },

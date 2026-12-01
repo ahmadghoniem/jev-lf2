@@ -61,7 +61,10 @@ const DAMAGE_LEARNED = [
   [/is hit for \d+( and knocked down)?/g, 'is hit$1'],
   // "Your moves become: dash attack (85, knocks down, 40 MP), air push (a shot, 80 up close, knocks down, ...)"
   [/Your moves become: [^.]*\./g, (s) => s.replace(/([(,] ?)\d+(?: up close)?(?: \(\d+ on the run\))?(?=[,)])/g, '$1')
-    .replace(/, \d+ MP(?=[,)])/g, '').replace(/, \d+ in all(?=[,)])/g, '').replace(/, no MP(?=[,)])/g, '').replace(/\(\s*,\s*/g, '(').replace(/,\s*,/g, ',').replace(/ \(\)/g, '').replace(/\(\s*\)/g, '')],
+    .replace(/, \d+ MP(?=[,)])/g, '').replace(/, \d+ in all(?=[,)])/g, '').replace(/, no MP(?=[,)])/g, '')
+    // a cost alone in its brackets, "disappear (350 MP)", "transform (no MP)" (lf2-s10 round 3, Seat A: 11 rows)
+    .replace(/\((?:\d+|no) MP\)/g, '()')
+    .replace(/\(\s*,\s*/g, '(').replace(/,\s*,/g, ',').replace(/,\s*\)/g, ')').replace(/ \(\)/g, '').replace(/\(\s*\)/g, '')],
 ];
 /** The MP cost, every way the options say it; the HP cost and "still works when MP runs out" stay (not the price). */
 const MP_COST = [
