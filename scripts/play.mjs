@@ -63,6 +63,7 @@ takeDriveLock('play.mjs');
 
 let policy;
 let client = null;
+let servedModel = null;
 if (kind === 'drex') {
   loadApiKey();
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
@@ -70,10 +71,19 @@ if (kind === 'drex') {
   if (client.audience !== 'student') throw new Error(`live play is the local student only (DREX_PROVIDER=local, the default), not ${client.provider}`);
   // A kept baseline plays only when named (the user, 2026-12-01: keep r7Y "as a baseline you have to name"), so a
   // game meant for a part 2 student never runs on it by accident. The server says which model it serves on /health.
+  // Fails closed (lf2-s10, Seat C): no answer from /health, a model other than --expect-model, or a student copy other
+  // than the one the model was trained on stops the game before it starts.
   const served = await fetch(`${process.env.STUDENT_URL ?? 'http://127.0.0.1:8090'}/health`).then((r) => r.json()).catch(() => null);
-  if (served?.model && BASELINES.some((b) => served.model.startsWith(b)) && arg('baseline') !== served.model) {
+  if (!served?.model) throw new Error('the student server did not say which model it serves (/health); start it or update vela_server.py');
+  if (BASELINES.some((b) => served.model.startsWith(b)) && arg('baseline') !== served.model) {
     throw new Error(`the server is serving ${served.model}, a kept baseline; pass --baseline ${served.model} to play it`);
   }
+  if (has('expect-model') && arg('expect-model') !== served.model) throw new Error(`expected model ${arg('expect-model')}, the server serves ${served.model}`);
+  const { VARIANT, NUMBERS } = await import('../src/state/student.mjs');
+  if ((served.variant ?? 'calc') !== VARIANT || (served.numbers ?? 'legacy') !== NUMBERS) {
+    throw new Error(`${served.model} was trained on the ${served.variant}/${served.numbers} copy; set STUDENT_VARIANT=${served.variant} STUDENT_NUMBERS=${served.numbers} (now ${VARIANT}/${NUMBERS})`);
+  }
+  servedModel = served;
   policy = drexPolicy(client, profile);
 } else {
   policy = forcePolicy(arg('move', 'shoot'));
@@ -162,7 +172,7 @@ const lastModels = () => {
 const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
 const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
-  ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }) });
+  ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }), ...(servedModel && { student: servedModel }) });
 await cdp.close();
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `

@@ -11,7 +11,7 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, headerFor } from '../lf2data/tables.mjs';
-import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF } from '../lf2data/frames.mjs';
+import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, laneSpeed } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
@@ -1012,13 +1012,11 @@ function louisArmour(t) {
  * Stepping off its line works only as fast as our walk beats it: Davis 2.5 against Firen's 1.58 (council lf2-s8 E).
  */
 function laneSteer(t, me) {
-  const f = framesFor(t.id)?.[t.frame];
-  if (!f) return null;
-  const speed = f.state === 19 || f.state === 301 ? headerFor(t.name)?.running_speedz
-    : f.dvz && f.dvz !== 550 ? Math.abs(f.dvz) : null;
+  // What the move can do, not a claim that the enemy is steering it (lf2-s10, Seat C): the frame allows it.
+  const speed = laneSpeed(framesFor(t.id)?.[t.frame], headerFor(t.name));
   if (!speed) return null;
   const mine = headerFor(me.name)?.walking_speedz;
-  return `follows you up or down the lanes at ${Math.round(speed * 100) / 100} a tick${mine ? `; you walk up or down at ${mine}` : ''}`;
+  return `can be steered up or down the lanes at ${Math.round(speed * 100) / 100} a tick${mine ? `; you walk up or down at ${mine}` : ''}`;
 }
 
 export function semanticState({ arena, profile }) {

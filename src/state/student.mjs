@@ -26,6 +26,26 @@ const SHORT = / ?You are \d+ short, and a special does not start without its MP:
 export const VARIANT = (globalThis.process?.env?.STUDENT_VARIANT || 'calc').trim();
 if (!['calc', 'said'].includes(VARIANT)) throw new Error(`STUDENT_VARIANT must be calc or said, not ${VARIANT}`);
 
+/**
+ * Part 2 (the user, 2026-11-30: "testing both theories"; council lf2-s10): whether each option's damage and MP cost are
+ * in the student's text, crossed with plain/calc. STUDENT_NUMBERS picks it per process:
+ *   legacy (default): as r4-r7 were trained and r7Y plays: damage cut, the MP cost kept.
+ *   learned: damage and the MP cost both cut, and the calc record's `mp` (MP you have less the cost, which gives the
+ *            cost away) dropped; both are taught by Fact School only.
+ *   shown:   damage and the MP cost both kept, as numbers the model reads.
+ */
+export const NUMBERS = (globalThis.process?.env?.STUDENT_NUMBERS || 'legacy').trim();
+if (!['legacy', 'learned', 'shown'].includes(NUMBERS)) throw new Error(`STUDENT_NUMBERS must be legacy, learned or shown, not ${NUMBERS}`);
+const DAMAGE = / ?Damage is \d+[^.]*\./g;
+/** The MP cost, every way the options say it; the HP cost and "still works when MP runs out" stay (not the price). */
+const MP_COST = [
+  [/ ?MP cost \d+(?:, taken as it plays)?\./g, ''],
+  [/Costs no MP but (\d+) HP\./g, 'HP cost $1.'],
+  [/ ?Costs no MP\./g, ''],
+  [/Costs \d+ MP and (\d+) HP(, and still works when MP runs out)?\./g, (_, hp, short) => `HP cost ${hp}.${short ? ' It still works when MP runs out.' : ''}`],
+  [/ ?Costs \d+ MP(, and still works when MP runs out)?\./g, (_, short) => (short ? ' It still works when MP runs out.' : '')],
+];
+
 /** The comparisons the "said" student reads as sentences, cut from the "calc" student's text. */
 const SAID = [
   / ?It only works below \d+ HP\./g,
@@ -40,7 +60,7 @@ export const withoutSaid = (text) => (typeof text === 'string' ? SAID.reduce((t,
 /** Always out of the student's copy (train_vela.py `ALWAYS`, with its reasons there). */
 // Keep studentCopy lean and synced with the cleaned ask; compact ball-class tags stay on moves for both models.
 const ALWAYS = [
-  / ?Damage is \d+[^.]*\./g,
+  ...(NUMBERS === 'shown' ? [] : [DAMAGE]),
   ...(VARIANT === 'calc' ? SAID : []),
   / HP you have \d+(?:; the enemy has \d+)?\./g,
 ];
@@ -78,7 +98,9 @@ export function studentText(text, name = null) {
   let t = stripShort(text);
   if (typeof t !== 'string') return t;
   for (const r of ALWAYS) t = t.replace(r, '');
+  if (NUMBERS === 'learned') for (const [r, to] of MP_COST) t = t.replace(r, to);
   for (const [r, to] of LEARNED) t = t.replace(r, to);
+  if (NUMBERS === 'learned') t = t.replace(/^ +/, '').replace(/ {2,}/g, ' ');
   if (name === 'dash_attack' && !/In reach: no run/.test(t)) t = t.replace(/(It hits \d+ ticks after the keys\.)/, '$1 Run, then jump forward and strike in the air.');
   return t;
 }
@@ -123,7 +145,7 @@ export function calcFor(state, criteria) {
     if (typeof text !== 'string') continue;
     const rec = {};
     const cost = /MP cost (\d+)\./.exec(text);
-    if (cost && mp != null && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
+    if (cost && mp != null && NUMBERS !== 'learned' && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
     const below = /It only works below (\d+) HP\./.exec(text);
     if (below && hp != null) rec.hp = Number(below[1]) - hp;
     const dead = /under about (\d+) away/.exec(text);

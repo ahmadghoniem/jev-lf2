@@ -53,13 +53,17 @@ function downFact(enemyDoing, windowLeft, enemyLandTicks) {
  * and its doing is not 'falling'. Juggles follow from it: Firen's three balls, Woody's balls, Deep's dash sword
  * (council lf2-s8 B). Said as a fact on every attack while the enemy falls, instead of hiding them.
  */
-function fallingFact(fall, enemyDoing, enemyLandTicks) {
-  if (enemyDoing !== 'falling' || fall == null) return '';
+function fallingFact(falls, enemyDoing, enemyLandTicks) {
+  const list = (Array.isArray(falls) ? falls : [falls]).filter((f) => f != null);
+  if (enemyDoing !== 'falling' || !list.length) return '';
   const lands = enemyLandTicks != null ? `, until it lands in ${enemyLandTicks} ticks` : '';
-  return fall > 40 ? `The enemy is falling, and this hit is strong enough to touch a falling body (fall ${fall}, over 40)${lands}.`
-    : `The enemy is falling, and this hit (fall ${fall}) is too weak to touch a falling body: it passes through until the enemy is up.`;
+  const strong = list.filter((f) => f > 40), weak = list.filter((f) => f <= 40);
+  if (!weak.length) return `The enemy is falling, and this hit is strong enough to touch a falling body (fall ${Math.max(...strong)}, over 40)${lands}.`;
+  if (!strong.length) return `The enemy is falling, and this hit (fall ${Math.max(...weak)}) is too weak to touch a falling body: it passes through until the enemy is up.`;
+  // The gate is per hit (lf2-s10, Seat C): Davis's many punch hits with fall 1, 1, 1 and 70, so only its last can touch.
+  return `The enemy is falling: only this move's hits with fall ${Math.max(...strong)} can touch a falling body${lands}; its hits with fall ${Math.max(...weak)} pass through it.`;
 }
-const fallOf = (move) => (move?.hitFalls?.length ? Math.max(...move.hitFalls) : move?.fall ?? null);
+const fallOf = (move) => (move?.hitFalls?.length ? move.hitFalls : move?.fall ?? null);
 
 /**
  * Whether a move fires an energy ball: an object whose first frame is state
@@ -491,7 +495,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       options.grab = [
         'Walk into the dizzy enemy and grab it by the neck.',
         Number.isFinite(windowLeft) ? walk : '',
-        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about ${hold.every} ticks apart) or throw it (${hold.thrown} on landing): four punches and then a throw deal ${4 * hold.punch + hold.thrown} in all.` : '',
+        // Components only, no worked total (lf2-s10, Seat C; the owner's "full summation" rule, 11-30).
+        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about ${hold.every} ticks apart) or throw it (${hold.thrown} on landing).` : '',
         'Costs no MP.',
       ].filter(Boolean).join(' ');
     } else skip('grab', 'executor', 'no way to carry it out from here');
@@ -1635,17 +1640,9 @@ export function landingOptions(frames, arena) {
   const header = headerFor(arena.me?.name);
   const dash = header && Math.round((header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY / 10) * 10;
   if (dash) {
-    let outOfReach = '';
-    if (near && ['attacking', 'winding_up_attack'].includes(near.doing)) {
-      const hit = nextHit(framesFor(near.id), near.frame, near.waiting ?? 0);
-      if (hit) {
-        // Facing us, the move's forward push counts, as in `incoming`.
-        const facesUs = (near.facing === 'right') === (near.dx < 0);
-        const reach = (facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach) + REACH_SLACK;
-        if (near.gap <= reach && near.gap + dash > reach) outOfReach = ', out of reach of the attack it is making';
-      }
-    }
-    options.land_dash_away = `Dash away from the enemy as you land${outOfReach}. The dash carries you about ${dash}.`;
+    // No "out of reach of the attack" verdict: it ignored when the hit lands and the stage edge (lf2-s10, Seat C). The
+    // dash's carry is the fact; the enemy's attack and reach are in the state.
+    options.land_dash_away = `Dash away from the enemy as you land. The dash carries you about ${dash}.`;
     options.land_dash_toward = `Dash toward the enemy as you land. The dash carries you about ${dash}.`;
   }
   return options;
@@ -1679,19 +1676,22 @@ const family = (name) => String(name ?? '').replace(/\d+$/, '');
  * hit is its ball's).
  */
 function roundStrike(frames, to, centery) {
-  let fall = null, top = null;
+  // Per hit box: its fall and how high it reaches. The height said against a falling enemy is that of the hits strong
+  // enough to touch it (fall over 40), not of the round's highest box whatever its fall (lf2-s10, Seat C).
+  const hits = [];
   for (let id = to, n = 0; frames[id] && n < 12; n++) {
     const f = frames[id];
-    for (const it of f.itr ?? []) {
-      if (it.kind !== 0) continue;
-      fall = Math.max(fall ?? 0, it.fall ?? 20);
-      top = Math.max(top ?? 0, centery - (it.y ?? 0));
-    }
+    // One hit per frame with a strike box (several boxes on a frame are one hit), its strongest fall and highest reach.
+    const boxes = (f.itr ?? []).filter((it) => it.kind === 0);
+    if (boxes.length) hits.push({ fall: Math.max(...boxes.map((it) => it.fall ?? 20)), top: Math.max(...boxes.map((it) => centery - (it.y ?? 0))) });
     if (f.opoint?.length) return null;
     if (f.next === 999 || f.next <= 0) break;
     id = Math.abs(f.next);
   }
-  return fall == null ? null : { fall, top };
+  if (!hits.length) return null;
+  const strong = hits.filter((h) => h.fall > 40);
+  return { falls: hits.map((h) => h.fall), fall: Math.max(...hits.map((h) => h.fall)),
+    top: Math.max(...(strong.length ? strong : hits).map((h) => h.top)) };
 }
 
 export function followUpOptions(frames, win, { profile = null, skip = new Set(), enemy = null, centery = 79 } = {}) {
@@ -1725,7 +1725,7 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
       ? `The enemy is about ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',
-      strike ? fallingFact(strike.fall, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
+      strike ? fallingFact(strike.falls, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
   }
   return options;
 }

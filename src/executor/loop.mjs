@@ -14,8 +14,8 @@
 
 import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
-import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
+import { profileFor, framesFor, headerFor, REELING } from '../lf2data/tables.mjs';
+import { ticksToEnd, nextWindow, laneSpeed } from '../lf2data/frames.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -330,6 +330,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let fallSince = 0;       // when the fall in which the flip could be pressed began
   let flipped = false;     // flipped upright and not yet past the landing crouch
   let landing = null;      // the latest landing answer (`landingOptions`, the menu while the flip rows)
+  let landingTappedFor = -1; // the fall (`fallSince`) whose landing keys went in
   let flipAsked = false;   // the flip's mid-air ask has been due (once a flip)
   const windowAsked = new Map();  // follow-up links asked for (`key>to@endFrame`), until each closes (`nextWindow`)
   let lastGuard = 0;       // our guard meter the tick before: it rises when the block takes a hit
@@ -526,7 +527,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // (lf2-s4 bug 6).
       idleTicks = 0;
     }
+    // The latest answer decides the landing (lf2-s10, Seat C): a landing move asked later replaces it, and a normal
+    // answer asked later than it clears it, so the crouch takes no keys and the normal answer plays after it.
     if (LANDINGS.has(newest?.result?.action)) landing = { choice: newest.result.action, askedAtMs: newest.askedAtMs };
+    else if (newest?.result?.action && landing && newest.askedAtMs > landing.askedAtMs) landing = null;
 
     // --- the layer that cannot wait for a network call
     const nowMs = Date.now();
@@ -796,7 +800,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // own ask after the Jump-only 275's; a run of frames keeping a link is one pass, not an ask per frame.
     const win = over ? null : nextWindow(myFrames, arena.me.frame, arena.me.waiting ?? 0);
     for (const [k, until] of windowAsked) if (tick > until) windowAsked.delete(k);
-    const due = (win?.links ?? []).filter((l) => l.startsIn <= lead + 2 && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
+    // A three-key link (Defend, a direction, Jump or Attack: Woody's fly crash on 219) needs its first key 2 presses
+    // before the window, so it is asked that much earlier (lf2-s10, Seat C: a 3-tick reply lost the Jump).
+    const due = (win?.links ?? []).filter((l) => l.startsIn <= lead + 2 + (l.key.length > 1 ? 2 * PRESS_EVERY : 0)
+      && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
     const windowAsk = due.length > 0;
     for (const l of due) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
     const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
@@ -904,8 +911,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // run going straight past (council lf2-s8 E; the user, 2026-12-01: "we need to account for this ... steering when
     // the enemy tries to evade the lanes and also see if this could apply to other specials").
     const steerLane = (hold, a) => {
-      const f = framesFor(a.me.id)?.[a.me.frame];
-      const steers = f && (f.state === 19 || f.state === 301 || (f.dvz && f.dvz !== 550));
+      const steers = laneSpeed(framesFor(a.me.id)?.[a.me.frame], headerFor(a.me.name));
       const t = a.threats?.[0];
       if (!steers || !t) return hold;
       const { up, down } = keys ?? P4_KEYS;
@@ -942,9 +948,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
       if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
-      const step = landingNow === 'none' ? { hold: [] } : landingStep(landingNow, arena, keys ?? P4_KEYS);
+      // One landing move a fall: once its keys went in, nothing more is pressed on that crouch (lf2-s10, Seat C).
+      const done = landingTappedFor === fallSince;
+      const step = landingNow === 'none' || done ? { hold: [] } : landingStep(landingNow, arena, keys ?? P4_KEYS);
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
+      if (step.tap?.length) landingTappedFor = fallSince;
     } else if (heldEnd) {
       counts.heldEnds = (counts.heldEnds ?? 0) + 1;
       await kb.hold([]);
@@ -955,7 +964,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       // Freeze (2026-11-12T09-58-05, ticks 13-16 and 38-42). Since 2026-11-16 a different answer waits too, so it no
       // longer cuts the move.
       counts.loopHolds = (counts.loopHolds ?? 0) + 1;
-      await kb.hold([]);
+      // Up or Down toward the enemy's lane still goes in: Firen's burning run is an MP loop and steers (lf2-s10, Seat C:
+      // this branch held nothing, so the run never followed). Only Up/Down, never the turn's direction key.
+      await kb.hold(steerLane([], arena));
     } else if (!burst && heldFrame?.name === 'teleport') {
       // No key goes in during a teleport: its last frames accept an Attack or a Jump, and the super punch came straight
       // out of them 120 from the enemy. The answer that lands as it ends picks from the real position (the user, 2026-11-08).

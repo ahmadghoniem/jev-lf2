@@ -425,6 +425,18 @@ export function linkName(frames, link, links) {
   return clash ? `${name}_${link.key}` : name;
 }
 
+/**
+ * Whether a frame moves along the lanes while Up or Down is held, and how fast: Firen's burning run (state 19) and
+ * Deep's dash sword (state 301) at the fighter's `running_speedz` (px.js @867045), and an attack frame with its own
+ * `dvz` (Dennis's whirlwind kick 284-287, Woody's fly crash 253). Henry's rowing (102-107, dvz 2) is the flip, which
+ * the landing's own keys drive, so it is left out (lf2-s10, Seat C). Null if it doesn't steer.
+ */
+export function laneSpeed(f, header) {
+  if (!f) return null;
+  if (f.state === 19 || f.state === 301) return header?.running_speedz ?? null;
+  return f.state === 3 && f.dvz && f.dvz !== 550 ? Math.abs(f.dvz) : null;
+}
+
 /** The window's links that open within `ticks`, as a window of their own (null if none). */
 export function windowWithin(win, ticks) {
   const links = win?.links.filter((l) => l.startsIn <= ticks) ?? [];

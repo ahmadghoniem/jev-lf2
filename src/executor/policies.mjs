@@ -9,7 +9,7 @@ import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
 import { studentCopy, calcFor, VARIANT } from '../state/student.mjs';
-import { meleeReach, attackReach } from '../state/bot.mjs';
+import { meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow, windowWithin } from '../lf2data/frames.mjs';
 
@@ -33,7 +33,7 @@ export function offer(arena, profile, explain = null) {
   const frames = framesFor(arena.me.id);
   const win = nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0);
   // Only the links that open within a reply and a few ticks, each by its own start (lf2-s9).
-  const soon = windowWithin(win, (arena.answerTicks ?? 3) + 8);
+  const soon = windowWithin(win, (arena.answerTicks ?? 3) + 8 + 2 * PRESS_EVERY);
   // Holding an enemy, the hold's moves are the only ones (`gripOptions`), with the specials its frame takes.
   if (doing(arena.me) === 'holding_enemy') {
     const grip = gripOptions(frames, headerFor(arena.me.name), arena.threats.length, {
