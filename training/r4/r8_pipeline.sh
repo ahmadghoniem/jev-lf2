@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
 # Part 2 training on Colab (2026-12-01, council lf2-s10): bundle data-r8-learned/shown, open a GPU session (the most
-# capable shape free: H100, G4, A100 high-memory, A100, then L4), upload, run colab_r8.sh (five arms one after another),
-# download each arm's 16-bit model, logs and slice report as it finishes, and stop the session whatever happened.
-# Drive is not mounted (that needs the owner in a browser): the VM keeps each arm's resumable state in /content/save.
+# capable shape free: H100, G4, A100 high-memory, A100, then L4), upload, run colab_r8.sh for the arms not yet on the
+# laptop, download each arm's 16-bit model, logs and val slice report as it finishes (checked file by file against the
+# VM's sizes and sha256), and stop the session whatever happened. Rerun it to train the arms still missing (a lost
+# session costs only the arm under way). Drive is not mounted (that needs the owner in a browser).
 #   "C:/Program Files/Git/bin/bash.exe" C:/LF2-Remastered/neon-plan/r4/r8_pipeline.sh
 set -u
 R=C:/LF2-Remastered/neon-plan/r4; N=C:/LF2-Remastered/neon-plan; S=r8
-ARMS="plain-learned plain-shown calc-learned calc-shown plain-shown-loop"
+ALL="plain-learned plain-shown calc-learned calc-shown plain-shown-loop"
 LOG=$R/pipeline-r8.log
 export MSYS_NO_PATHCONV=1
 log() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
-ssh_r8() { timeout 120 ssh -o "ProxyCommand=colab ssh --proxy-mode -s $S" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+ssh_r8() { timeout 300 ssh -o "ProxyCommand=colab ssh --proxy-mode -s $S" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o LogLevel=ERROR -o ServerAliveInterval=30 root@colab-runtime "$@"; }
-log "pipeline start, arms $ARMS"
+have() { [ -f "$R/models/r8-$1-bf16/.done" ]; }
+TODO=""; for a in $ALL; do have $a || TODO="$TODO $a"; done
+[ -n "$TODO" ] || { log "all five arms already downloaded"; exit 0; }
+log "pipeline start, arms to train:$TODO"
 for d in data-r8-learned data-r8-shown; do
   for f in train val holdout flips-train-all flips-dev-all facts/train facts/test; do [ -s "$N/$d/$f.jsonl" ] || { log "missing $d/$f.jsonl"; exit 1; }; done
 done
-FILES="train.jsonl val.jsonl holdout.jsonl flips-train-all.jsonl flips-dev-all.jsonl facts build-info.json split.json"
+# The sealed holdout stays on the laptop: the arms train and pick on val only (--sealed off).
+FILES="train.jsonl val.jsonl flips-train-all.jsonl flips-dev-all.jsonl facts build-info.json split.json"
 tar --force-local -czf "$R/bundle-r8.tgz" -C "$N" $(for d in data-r8-learned data-r8-shown; do for f in $FILES; do echo $d/$f; done; done) || { log "bundle failed"; exit 1; }
 log "bundle $(stat -c %s "$R/bundle-r8.tgz") bytes"
+# The VM copy runs only the arms still missing, with its state in /content/save.
 sed 's#^DRIVE=/content/drive/MyDrive/lf2-r8#DRIVE=${DRIVE:-/content/save}#' "$R/colab_r8.sh" > "$R/colab_r8_vm.sh"
+for a in $ALL; do case " $TODO " in *" $a "*) ;; *) sed -i "/^  \"$a|/d" "$R/colab_r8_vm.sh" ;; esac; done
+grep -q 'DRIVE=${DRIVE:-/content/save}' "$R/colab_r8_vm.sh" || { log "colab_r8.sh no longer has the DRIVE line; fix the sed"; exit 1; }
+grep -q -- '--sealed off' "$R/colab_r8_vm.sh" || { log "colab_r8.sh does not pass --sealed off; refusing to send the arms"; exit 1; }
 trap 'timeout 120 colab stop -s $S >> "$LOG" 2>&1; log "session $S stopped; pipeline end"' EXIT
 GPU=""
 for g in H100 G4 A100:hm A100 L4; do
@@ -35,23 +44,41 @@ for f in train_r4.py vela3_encoder.py to_bf16.py colab_setup.sh; do
   timeout 900 colab upload -s $S "$R/$f" "/content/$f" >> "$LOG" 2>&1 || { log "upload $f failed"; exit 1; }
 done
 timeout 900 colab upload -s $S "$R/colab_r8_vm.sh" /content/colab_r8.sh >> "$LOG" 2>&1 || { log "upload colab_r8.sh failed"; exit 1; }
-ssh_r8 "cd /content && (EXTRA_ALL='$EXTRA' nohup bash colab_r8.sh > /content/r8.out 2>&1 &); echo started" >> "$LOG" 2>&1
+ssh_r8 "cd /content && (EXTRA_ALL='$EXTRA' nohup bash colab_r8.sh > /content/r8.out 2>&1; echo \$? > /content/r8.exit) > /dev/null 2>&1 & echo \$! > /content/r8.pid; sleep 5; kill -0 \$(cat /content/r8.pid) && echo launched" > "$R/launch.txt" 2>&1
+grep -q launched "$R/launch.txt" || { log "launch failed: $(cat "$R/launch.txt")"; exit 1; }
 log "training started"
-for i in $(seq 1 330); do  # up to 11 h
+fetch() {  # one arm's folder, every file checked against the VM's size and sha256
+  local a=$1 M=$R/models/r8-$1-bf16 ok=1
+  mkdir -p "$M"
+  ssh_r8 "cd /content/r8-$a-bf16 && sha256sum *" > "$M/.sums" 2>/dev/null || return 1
+  [ -s "$M/.sums" ] || return 1
+  while read -r sum f; do
+    [ -f "$M/$f" ] && [ "$(sha256sum "$M/$f" | cut -d' ' -f1)" = "$sum" ] && continue
+    timeout 3600 colab download -s $S "/content/r8-$a-bf16/$f" "$M/$f" >> "$LOG" 2>&1
+    [ "$(sha256sum "$M/$f" | cut -d' ' -f1)" = "$sum" ] || { log "arm $a: $f does not match the VM"; ok=0; }
+  done < "$M/.sums"
+  [ $ok = 1 ] && touch "$M/.done"
+}
+for i in $(seq 1 660); do  # up to 22 h (an L4 needs about 18-19 h for all five)
   sleep 120
-  st=$(ssh_r8 'if pgrep -f colab_r8.sh >/dev/null; then echo running; else echo stopped; fi' 2>/dev/null)
-  for a in $ARMS; do
-    M=$R/models/r8-$a-bf16
-    if [ ! -f "$M/.done" ] && ssh_r8 "[ -f /content/save/$a/DONE ]" 2>/dev/null; then
-      mkdir -p "$M"
-      for f in $(ssh_r8 "ls /content/r8-$a-bf16"); do timeout 1800 colab download -s $S "/content/r8-$a-bf16/$f" "$M/$f" >> "$LOG" 2>&1; done
-      cp "$N/data-r8-$( [ "${a#*-}" = learned ] && echo learned || echo shown )/build-info.json" "$M/data-version.json" 2>/dev/null
-      [ -s "$M/model.safetensors" ] && touch "$M/.done" && log "arm $a downloaded" || log "arm $a download incomplete"
-    fi
+  ex=$(ssh_r8 'cat /content/r8.exit 2>/dev/null || echo running' 2>/dev/null)
+  # The VM unreachable for 20 minutes: the session is gone; rerun the pipeline for the arms still missing.
+  if [ -z "$ex" ]; then miss=$(( ${miss:-0} + 1 )); [ $miss -ge 10 ] && { log "VM unreachable for 20 min; stopping"; break; }; continue; fi
+  miss=0
+  for a in $TODO; do
+    have $a && continue
+    if ssh_r8 "[ -f /content/save/$a/DONE ]" 2>/dev/null; then fetch $a && log "arm $a downloaded and checked" || log "arm $a download incomplete, retrying"; fi
+    if ssh_r8 "[ -f /content/save/$a/FAILED ]" 2>/dev/null && ! grep -q "arm $a FAILED" "$LOG"; then log "arm $a FAILED:"; ssh_r8 "tail -c 1500 /content/save/$a/FAILED" >> "$LOG" 2>&1; fi
   done
-  got=0; for a in $ARMS; do [ -f "$R/models/r8-$a-bf16/.done" ] && got=$((got + 1)); done
   ssh_r8 'tail -c 400 /content/r8.out' > "$R/r8-progress.txt" 2>/dev/null
-  [ "$got" -ge 5 ] && break
-  [ "$st" = stopped ] && { log "colab_r8.sh stopped:"; ssh_r8 'tail -5 /content/r8.out; for f in /content/r8-*.log; do echo == $f; tail -c 800 $f; done' >> "$LOG" 2>&1; break; }
+  left=0; for a in $TODO; do have $a || left=$((left + 1)); done
+  [ $left = 0 ] && break
+  if [ -n "$ex" ] && [ "$ex" != running ]; then
+    # Finished or failed: one last pass for anything that finished since, then stop.
+    for a in $TODO; do have $a || { ssh_r8 "[ -f /content/save/$a/DONE ]" 2>/dev/null && fetch $a && log "arm $a downloaded and checked"; }; done
+    log "colab_r8.sh exited $ex:"; ssh_r8 'tail -8 /content/r8.out' >> "$LOG" 2>&1; break
+  fi
 done
-log "done: $got of 5 arms downloaded"
+got=0; for a in $ALL; do have $a && got=$((got + 1)); done
+log "done: $got of 5 arms on the laptop"
+[ $got = 5 ]

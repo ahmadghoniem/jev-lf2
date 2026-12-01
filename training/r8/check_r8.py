@@ -12,11 +12,24 @@ NEEDED = ["train.jsonl", "val.jsonl", "holdout.jsonl", "flips-train-all.jsonl", 
           "facts/test.jsonl", "split.json", "build-info.json", "rules.jsonl", "rules-report.json", "export-summary.json"]
 RUN = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)")
 DAMAGE = re.compile(r"Damage is \d|hits for \d|\d+ a punch|\(damage \d+\)|shots? of \d+|drops with distance: \d|\d+ on landing|\d+ each,")
-MP = re.compile(r"MP cost \d|Costs \d+ MP")
+MP = re.compile(r"MP cost \d|Costs \d+ MP|\d+ MP\)")
 
 
 def rd(p):
     return [json.loads(l) for l in open(p, encoding="utf8") if l.strip()]
+
+
+def tick_of(r):
+    """The game tick a row comes from: fight and flip ids are `<game>/<tick>...`, Fact School's `..._t<tick>/...`."""
+    i = str(r.get("id", ""))
+    m = re.search(r"_t(\d+)", i) or re.match(r"20\d\d-[^/]+/(\d+)", i)
+    return int(m.group(1)) if m else None
+
+
+def near_test(r, split):
+    """Inside a counterfactual test moment's window (export-r4.mjs nearTest; lf2-s10 round 3, Seat C)."""
+    ts, t = split.get("test", {}).get(run_of(r)), tick_of(r)
+    return bool(ts) and t is not None and any(abs(x - t) <= split["testWindow"] for x in ts)
 
 
 def run_of(r):
@@ -51,6 +64,9 @@ for v in ("learned", "shown"):
         "logged fact rows from val/sealed games": sum(run_of(r) in val | sealed for r in logged_facts),
         # factschool_gen.py builds a few price states from no game at all (`synth_N`, synthState): not a leak.
         "logged fact rows with no game": sum(run_of(r) is None and "/synth_" not in r["id"] for r in logged_facts),
+        "train rows in a test window": sum(near_test(r, split) for r in train),
+        "train pairs in a test window": sum(near_test(r, split) for r in ft),
+        "fact rows in a test window": sum(near_test(r, split) for r in logged_facts),
     }
     if any(leaks.values()):
         bad.append(f"{v}: leak {leaks}")

@@ -101,6 +101,10 @@ function dizzyLabel(teacher, a) {
   const cands = [];
   for (const [name, text] of Object.entries(teacher)) {
     if (NOT_ATTACKS.has(name) || name === 'grab' || name.startsWith('then_') || name.startsWith('land_')) continue;
+    // Inside reach the executor sends a run or dash attack as the plain attack (actions.mjs:880), which is its own
+    // candidate with its own damage and timing: the charge's numbers would rank a move that never plays (lf2-s10 round
+    // 3, Seat C: 313 rows, e.g. Henry's arrow ranked as a 45-damage dash).
+    if ((name === 'run_attack' || name === 'dash_attack') && /In reach: no run/.test(text)) continue;
     if (!paid(text, a.me.mp ?? 0) || !knocksDown(text)) continue;
     const at = landsIn(name, text, a);
     const dmg = damageOf(name, text, t.gap ?? 0);
@@ -132,6 +136,10 @@ function throwsAt(frames, to) {
  * no force field up. Strike rounds (punch combos, sword rounds, the run attack) get no rule rows: their contact needs
  * the boxes at the moment of the hit, which the logs don't give (Seat C). No push-down rows: a "cannot" needs proof.
  */
+// Follow rows are off (lf2-s10 round 3, Seats A and C): no arrival check for the thrown ball (range, drift, launch delay,
+// where the target is when it gets there), and on 814 rows the logged action was never the labelled round. `--follow` turns
+// them back on for a study, not for training.
+const FOLLOW = process.argv.includes('--follow');
 // A burning body has no fall gate (px.js @895685, LEDGER): Firen's balls juggle it, so burning is hittable here.
 const NOT_HITTABLE = new Set(['knocked_down', 'lying', 'getting_up', 'falling', 'in_the_air', 'flipping', 'rolling']);
 function followLabel(teacher, a, state) {
@@ -225,7 +233,7 @@ for (const run of runs) {
           : { why: `${n} punches` };
       } else if (dizzy && 'grab' in teacher) {
         rule = 'dizzy'; lab = dizzyLabel(teacher, a); if (lab.label) lab.rk = 'pos';
-      } else if (Object.entries(teacher).some(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v))) {
+      } else if (FOLLOW && Object.entries(teacher).some(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v))) {
         rule = 'follow'; lab = followLabel(teacher, a, buildAsk({ arena: a, options, profile, audience: 'teacher' }).state);
       }
       if (!rule) continue;
