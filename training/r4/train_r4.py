@@ -60,6 +60,7 @@ p.add_argument("--head-lr", type=float, default=2e-4, help="round 4: learning ra
 p.add_argument("--shuffle-keys", type=float, default=0.5, help="chance of shuffling the state's JSON key order")
 p.add_argument("--mask", action="store_true", help="never pick a special the bar cannot pay for")
 p.add_argument("--eval-only", action="store_true")
+p.add_argument("--tie-credit", action="store_true", help="top-1 counts a pick of any target tied at the highest weight (probe sets)")
 p.add_argument("--dump-asks", default="", help="with --eval-only: write the --select split's asks as the branch plays them "
                "(no move list, lean text) to this JSON file, for scripts/trt_test.py")
 p.add_argument("--checkpointing", action="store_true", help="gradient checkpointing, if the encoder supports it")
@@ -519,7 +520,8 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
                         s["pairs"] += 1; s["conc"] += pair_ok
                     s["miss"] += int(rec["miss"][pred_i]); s["teacher_miss"] += int(rec["miss"][gold_i])
                     s["can_miss"] += int(any(rec["miss"]))
-                    hit = int(pred_i == gold_i)
+                    # --tie-credit (probes, lf2-s10 round 7): any of several equally weighted targets counts as a hit.
+                    hit = int(bool(t[pred_i] >= t.max() - 1e-6)) if args.tie_credit else int(pred_i == gold_i)
                     s["n"] += 1; s["top1"] += hit; s["kl"] += kl
                     s["teacher_short"] += int(rec["short"][gold_i])
                     rec["hit"] = hit

@@ -16,7 +16,7 @@ for SPEC in "plain-learned|learned|" "plain-shown|shown|" "calc-learned|learned|
   # Two passes: with --flips-dev the trainer takes its guarded path, which skips --extra-evals.
   COMMON="--model /content/m/$A --data probe/$NUM --eval-only --sealed off --numbers $NUM --variant calc --limit 3 --no-strip-taught --no-names --no-select-lean $EXTRA"
   python3 -I train_r4.py $COMMON --out "out/$A-flips" --flips-dev flips-probe-all > "out/$A.log" 2>&1 \
-    && python3 -I train_r4.py $COMMON --out "out/$A-rows" --extra-evals "$EV" >> "out/$A.log" 2>&1 && touch "out/$A.done"
+    && python3 -I train_r4.py $COMMON --out "out/$A-rows" --extra-evals "$EV" --tie-credit >> "out/$A.log" 2>&1 && touch "out/$A.done"
   echo "=== $A exit $? $(date -u +%T)"
   rclone copy "out/$A.log" gdrive:lf2-r8/probes/ -q
   rm -rf "/content/m/$A"
