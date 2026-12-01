@@ -13,18 +13,20 @@ Three groups in output JSONL:
                        special (guard meter, unblockable hits, broken guard,
                        fall/dizzy/knockdown/throw/flip, MP refill & short MP,
                        overlapping ball deadzone, ball-class clashes, ground
-                       fire, universal combat states, basic heavy attacks).
+                       fire, basic heavy attacks, follow-ups, landings, lane
+                       steering, the fall meter, holds and ball reflection).
   3. `state_reading` — real clean fight states rebuilt through today's
                        `semanticState` + `offer` + `studentCopy` (no advice,
                        no move list for taught fighters, fighters named) for
                        MP payability (`price`) and enemy move recall (`recall`).
 
 Run:
-    python C:/LF2-Remastered/neon-plan/factschool_gen.py
+    python -I neon-plan/factschool_gen.py [--out PATH] [--split PATH]
 """
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import random
@@ -36,6 +38,7 @@ from pathlib import Path
 
 HARNESS_DIR = Path("C:/LF2-Remastered/jev-harness")
 OUT_PATH = Path("C:/LF2-Remastered/neon-plan/factschool-r4.jsonl")
+SPLIT_PATH = OUT_PATH.parent / "data-r8" / "split.json"
 TAUGHT = [
     "Henry",
     "Woody",
@@ -63,10 +66,10 @@ STATE_TRAIN_PER_FIGHTER = 16
 
 NODE_EXTRACT_FIGHTERS = r"""
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
-const { profileFor, framesFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
+const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
 const { enemyMoves, enemyMoveNow } = await import(`${H}/state/enemykit.mjs`);
-const { holdTransform, takesCombo, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
-const { plainName } = await import(`${H}/state/options.mjs`);
+const { holdTransform, takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
+const { FLIP_LANDING, gripOptions, plainName } = await import(`${H}/state/options.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const KEY = { Fa: 'D>A', Fj: 'D>J', Da: 'DvA', Dj: 'DvJ', Ua: 'D^A', Uj: 'D^J', ja: 'DJA' };
@@ -104,7 +107,7 @@ function ballOf(id, action) {
   const row = index.find((r) => r.id === id);
   const frames = framesFor(id);
   if (!row || !frames) return null;
-  if (row.type !== 3) return { cls: 'thrown', name: plainName(row.file), returns: false, ice: false };
+  if (row.type !== 3) return { cls: 'thrown', name: plainName(row.file), ice: false };
   const live = playedFrom(frames, id, action).filter((f) => (f.itr ?? []).length || (f.bdy ?? []).length);
   if (!live.length) return null;
   if (live.every((f) => (f.itr ?? []).every((it) => it.effect === 20))) return null;
@@ -115,7 +118,7 @@ function ballOf(id, action) {
     : states.has(18) ? 'flame'
     : states.has(15) ? 'column'
     : 'normal';
-  return { cls, name: plainName(row.file), returns: (frames[31]?.opoint ?? []).some((o) => o.oid === id), ice: id === ICE_BALL };
+  return { cls, ice: id === ICE_BALL };
 }
 
 function moveBall(frames, m) {
@@ -141,7 +144,7 @@ function groundFireInfo(chain) {
           vrest: hit.vrest ?? null,
           knocksDown: (hit.fall ?? 0) > 60,
           setsOnFire: hit.effect === 20,
-          blockStops: false,
+          guard: hit.bdefend ?? 0,
         };
       }
     }
@@ -215,13 +218,58 @@ function utilityEffectTick(chain, m) {
   return m.hitTicks ?? elapsed;
 }
 
+function followUps(frames) {
+  const links = Object.entries(frames).flatMap(([id, f]) => {
+    const from = Number(id);
+    const win = nextWindow(frames, from);
+    return (win?.links ?? []).filter((l) => l.frame === from).map((l) => {
+      const path = chainOf(frames, from).map((x) => x.id);
+      return { ...l, source: f.name, name: linkName(frames, l, win.links),
+        frames: path.slice(0, path.indexOf(l.endFrame) + 1) };
+    });
+  });
+  // nextWindow extends a continuous link along next. Starting partway through
+  // that window finds the same link again, so keep the maximal window.
+  return links.filter((l) => !links.some((other) =>
+    other.key === l.key && other.to === l.to && other.frames.length > l.frames.length && other.frames.includes(l.frame)));
+}
+
+function attackFacts(frames, m, chain) {
+  // A leap with a separate Attack link does its strike in that linked round.
+  const strike = m.leaps && m.followUp?.includes('attack')
+    ? [...chain, ...chain.flatMap(({ frame }) => frame.transitions?.a
+      ? chainOf(frames, Math.abs(frame.transitions.a)) : [])]
+    : chain;
+  const bodyHits = (f) => (f.itr ?? []).filter((it) =>
+    [3, 10, 11].includes(it.kind) || ([0, 6, 9, 15, 16].includes(it.kind) && it.injury > 0 && it.effect !== 4));
+  const direct = strike.flatMap(({ frame }) => bodyHits(frame));
+  const spawned = chain.flatMap(({ frame }) => (frame.opoint ?? []).flatMap((o) => {
+    const row = index.find((r) => r.id === o.oid);
+    return row && [1, 2, 3].includes(row.type)
+      ? playedFrom(framesFor(o.oid), o.oid, o.action).flatMap(bodyHits) : [];
+  }));
+  const falls = (hits) => [...new Set(hits.map((it) => it.fall || 20))].sort((a, b) => a - b);
+  const lane = chain.map(({ id, frame }) => [id, laneSpeed(frame, m.header)]).filter(([, speed]) => speed != null);
+  const strikesBall = strike.flatMap(({ frame }) => (frame.itr ?? []).filter((it) => it.kind === 0 && it.effect !== 20));
+  return {
+    directFalls: falls(direct.filter((it) => ![10, 11].includes(it.kind))),
+    spawnedFalls: falls(spawned),
+    hitFalls: m.hitFalls ?? [],
+    lifts: direct.some((it) => [10, 11].includes(it.kind)),
+    reflect: strikesBall.some((it) => it.effect !== 2),
+    burnsBall: strikesBall.some((it) => it.effect === 2),
+    lane,
+  };
+}
+
 const out = {};
 for (const name of TAUGHT) {
   const row = index.find((r) => r.type === 0 && r.character?.toLowerCase() === name.toLowerCase());
   const id = row.id;
   const p = profileFor(name);
   const fr = framesFor(id);
-  const allLines = enemyMoves({ id, name }) ?? [];
+  const header = headerFor(name);
+  const allLines = (enemyMoves({ id, name }) ?? []).map((line) => line.replaceAll('A block does not stop it', 'It goes through a block'));
   const specialLines = allLines.filter((l) => /^\d+ MP:/.test(l));
   const basicGuardLine = allLines.find((l) => l.startsWith('Its ')) ?? null;
   const ballReturnLine = allLines.find((l) => l.startsWith('Any punch or kick')) ?? null;
@@ -236,7 +284,14 @@ for (const name of TAUGHT) {
     const chain = chainOf(fr, m.entry);
     const spawned = m.kind === 'ranged' ? moveBall(fr, m) : null;
     const ball = !m.form || ['flame', 'whirl'].includes(spawned?.cls) ? spawned : null;
-    const line = specialLines[i];
+    // The generic normal-ball line doesn't distinguish a homing ball with no rebound (engine-proofs B5).
+    let line = specialLines[i];
+    if (ball?.cls === 'normal') {
+      line = m.homes
+        ? line.replace(/a punch or kick of yours (?:sends it back|makes it vanish)/, 'a plain non-ice strike does not send it back')
+        : line.replace('a punch or kick of yours makes it vanish', 'a plain non-ice punch or kick of yours makes it vanish');
+    }
+    specialLines[i] = line;
     const lineMp = Number(line.split(' MP:', 1)[0]);
     const holdTf = m.becomes === 'last_caught' ? holdTransform(fr) : null;
     const wObj = m.effect === 'weapon' && m.weaponId != null
@@ -331,6 +386,7 @@ for (const name of TAUGHT) {
       deadzone: deadzoneOf(m, fr),
       noBody: noBodyOf(chain),
       fromGuard: takesCombo(fr, 110, m.input),
+      ...attackFacts(fr, { ...m, header }, chain),
     };
   });
 
@@ -346,13 +402,13 @@ for (const name of TAUGHT) {
     }
     if (maxBd > 60) through.add(plain);
     else if (maxBd > 30) breaks.add(plain);
-    basics.push({ name: m.name, plain, kind: m.kind, mp: m.mp ?? 0, allowedWhenShort: !!m.allowedWhenShort, maxBd, damage: m.damage ?? null, fall: m.fall ?? null });
+    basics.push({ name: m.name, entry: m.entry, plain, kind: m.kind, mp: m.mp ?? 0, allowedWhenShort: !!m.allowedWhenShort,
+      maxBd, damage: m.damage ?? null, fall: m.fall ?? null, ...attackFacts(fr, { ...m, header }, chain) });
   }
 
   out[name] = {
     id,
     archetype: p.archetype,
-    lines: allLines,
     specialLines,
     basicGuardLine,
     ballReturnLine,
@@ -360,6 +416,10 @@ for (const name of TAUGHT) {
     basicThrough: [...through],
     basics,
     specials: mapped,
+    followUps: followUps(fr),
+    walkingSpeedz: header.walking_speedz,
+    landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
+    hold: gripOptions(fr, header),
   };
 }
 
@@ -383,6 +443,7 @@ const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
 const NEED = Number(process.env.FS_NEED || '20');
 const MAX_PER_RUN = Number(process.env.FS_MAX_PER_RUN || '2');
 const COST = /(?:^| )MP cost (\d+)\./;
+const EXCLUDED = new Set(JSON.parse(process.env.FS_EXCLUDED_RUNS || '[]'));
 
 const dirs = fs.readdirSync(RUNS).filter((d) => !d.startsWith('.')).sort().reverse();
 
@@ -391,6 +452,7 @@ const recallSamples = Object.fromEntries(TAUGHT.map((f) => [f, []]));
 
 for (const d of dirs) {
   if (TAUGHT.every((f) => priceSamples[f].length >= NEED && recallSamples[f].length >= NEED)) break;
+  if (EXCLUDED.has(d)) continue;
   const mf = path.join(RUNS, d, 'manifest.json');
   const jf = path.join(RUNS, d, 'judgements.jsonl');
   if (!fs.existsSync(mf) || !fs.existsSync(jf)) continue;
@@ -548,8 +610,9 @@ def run_node_json(script: str, env_extra: dict[str, str] | None = None) -> dict:
     if env_extra:
         env.update(env_extra)
     res = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
+        ["node", "--input-type=module", "-"],
         cwd=str(HARNESS_DIR),
+        input=script,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -587,7 +650,7 @@ BLOCK_POOL = [
     "blocking it breaks your block",
     "its last hit breaks your block",
     "a block takes its hit without stopping it",
-    "a block does not stop it",
+    "it goes through a block",
 ]
 
 BALL_CLASS_POOL = [
@@ -601,27 +664,27 @@ BALL_CLASS_POOL = [
     "a thrown projectile",
 ]
 
+BREAKER_CLASH = "It wipes out any ball it meets and carries on, except another ball-breaker: the two vanish together; a block takes its hit without stopping it, and no punch or kick sends it back."
+PIERCING_CLASH = "It goes through normal balls, wiping them out; a ball-breaker stops it, and against another piercing ball both vanish; a block takes its hit without stopping it, and no punch or kick sends it back."
+
 BALL_CLASH_POOL = [
     "they wipe each other out",
-    "they wipe each other out, or yours turns to ice and flies back at you",
-    "it wipes out any ball it meets and carries on",
-    "it wipes out normal balls; only a ball-breaker stops it",
-    "its fire burns away a normal ball",
-    "balls pass through it",
-    "a ball breaks the ice, and a normal ball is wiped out with it",
+    "the incoming ball flies through untouched and destroys the other object",
+    "the incoming ball turns around without changing type and both keep flying",
+    "both pass through each other without changing course",
 ]
 
 PUNCH_VS_BALL_POOL = [
     "a punch or kick of yours sends it back",
     "a punch or kick of yours makes it vanish",
-    "no punch or kick sends it back",
-    "nothing can hit the fire",
+    "the ball splits into two shots that keep flying",
+    "the ball stops in midair",
 ]
 
 FIELD_VS_POOL = [
     "sent back at you",
-    "cancelled",
-    "disarmed",
+    "vanishes",
+    "knocked out of the air and falls harmless",
     "passes straight through",
 ]
 
@@ -655,8 +718,8 @@ def block_of(m: dict) -> str | None:
     main_line = m["line"].split(" The fire it leaves on the ground")[0]
     if "a block takes its hit without stopping it" in main_line:
         return "a block takes its hit without stopping it"
-    if "A block does not stop it" in main_line or m["breaksGuard"]:
-        return "a block does not stop it"
+    if "It goes through a block" in main_line or m["breaksGuard"]:
+        return "it goes through a block"
     if "Blocking it breaks your block" in main_line:
         return "blocking it breaks your block"
     late = re.search(r"A block holds against the hits? before its (\w+), which breaks it", main_line)
@@ -678,12 +741,12 @@ def ball_class_of(m: dict) -> str | None:
 
 def ball_clash_of(m: dict) -> str | None:
     line = m["line"]
-    if "It wipes out any ball it meets and carries on" in line:
-        return "it wipes out any ball it meets and carries on"
-    if "It goes through normal balls, wiping them out, and only a ball-breaker stops it" in line:
-        return "it wipes out normal balls; only a ball-breaker stops it"
-    if "or yours turns to ice and flies back at you" in line:
-        return "they wipe each other out, or yours turns to ice and flies back at you"
+    for clash in (BREAKER_CLASH, PIERCING_CLASH):
+        if clash in line:
+            return clash
+    ice = re.search(r"if yours is ([^;]+?), yours (turns to ice and flies back at you while this one flies on)", line)
+    if ice:
+        return f"if yours is {ice[1]}, yours {ice[2]}; otherwise the two normal balls wipe each other out"
     if "wipe each other out" in line:
         return "they wipe each other out"
     if "burns away a normal ball" in line:
@@ -697,15 +760,30 @@ def ball_clash_of(m: dict) -> str | None:
 
 def punch_vs_ball_of(m: dict) -> str | None:
     line = m["line"]
+    if "a plain non-ice strike does not send it back" in line:
+        return "a plain non-ice strike does not send it back"
     if "no punch or kick sends it back" in line:
         return "no punch or kick sends it back"
     if "a punch or kick of yours sends it back" in line:
         return "a punch or kick of yours sends it back"
-    if "a punch or kick of yours makes it vanish" in line:
+    if "a plain non-ice punch or kick of yours makes it vanish" in line:
         return "a punch or kick of yours makes it vanish"
     if "nothing can hit the fire" in line:
         return "nothing can hit the fire"
     return None
+
+
+def ground_block_of(guard: int) -> str:
+    return f"a block takes it, {guard} guard a touch"
+
+
+def ground_block_options(guard: int) -> list[str]:
+    return [
+        ground_block_of(guard),
+        "a block takes it without adding guard",
+        f"a block takes it, {guard + 10} guard a touch",
+        "the fire always burns through a block",
+    ]
 
 
 def reach_of(m: dict) -> str | None:
@@ -856,6 +934,9 @@ def generate_special_facts(fighters: dict) -> list[dict]:
             line = m["line"]
 
             def add(dim: str, kind: str, qs: list[str], ans: object, pool: list[object]) -> None:
+                options = [str(x) for x in pool]
+                if (m["ball"] or {}).get("cls") == "column":
+                    options = [x for x in options if "ball-breaker" not in x.lower()]
                 facts.append(
                     {
                         "group": "special",
@@ -865,7 +946,7 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                         "kind": kind,
                         "qs": qs,
                         "ans": str(ans),
-                        "pool": [str(x) for x in pool],
+                        "pool": options,
                     }
                 )
 
@@ -917,9 +998,9 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     "does",
                     "ground_fire_effect",
                     [
-                        f"What happens if you stand in the fire left on the ground by {nm}?",
-                        f"{nm} leaves fire on the ground. What does standing in it do?",
-                        f"Standing in the ground fire from {nm} does what?",
+                        f"What happens if you stand unguarded in the fire left on the ground by {nm}?",
+                        f"{nm} leaves fire on the ground. What does it do to an unguarded fighter?",
+                        f"What does standing in the ground fire from {nm} do without a block?",
                     ],
                     gf_ans,
                     [
@@ -1188,34 +1269,40 @@ def generate_special_facts(fighters: dict) -> list[dict]:
             # ---- Dimension 5: block ----
             b_ans = block_of(m)
             if b_ans is not None:
-                b_pool = list(dict.fromkeys([b_ans] + BLOCK_POOL))
-                add(
-                    "block",
-                    "block_interaction",
-                    [
+                if b_ans == "a block takes its hit without stopping it":
+                    b_qs = [
+                        f"What happens to the projectile from {nm} when its hit is blocked?",
+                        f"Does the projectile from {nm} keep moving after a blocked hit?",
+                        f"How does a blocked hit affect the flight of the projectile from {nm}?",
+                    ]
+                    b_pool = [
+                        "the projectile vanishes on the blocked hit",
+                        "the projectile reverses and flies back at its thrower",
+                        "the projectile stops in place until the block is lowered",
+                    ]
+                else:
+                    b_qs = [
                         f"What happens when you block {nm}?",
                         f"{nm} against a block?",
                         f"Does a block stop {nm}?",
-                    ],
-                    b_ans,
-                    b_pool,
+                    ]
+                    b_pool = BLOCK_POOL
+                add(
+                    "block", "block_interaction", b_qs, b_ans, b_pool,
                 )
 
             if m.get("groundFire"):
+                guard = m["groundFire"]["guard"]
                 add(
                     "block",
                     "ground_fire_block",
                     [
-                        f"Does a block stop the fire left on the ground by {nm}?",
-                        f"Blocking while standing in the ground fire from {nm}:",
-                        f"Can you block the ground fire left by {nm}?",
+                        f"What happens on a blocked touch from the ground fire left by {nm}?",
+                        f"How does the ground fire from {nm} affect a block that holds?",
+                        f"What does one touch of the ground fire left by {nm} do to a block?",
                     ],
-                    "no: a block does not stop it",
-                    [
-                        "no: a block does not stop it",
-                        "yes: a block stops it completely",
-                        "yes, until your guard meter passes 30",
-                    ],
+                    ground_block_of(guard),
+                    ground_block_options(guard),
                 )
 
             # ---- Dimension 6: ball_class (ball class, ball clash, punch vs ball, field vs ball) ----
@@ -1235,71 +1322,78 @@ def generate_special_facts(fighters: dict) -> list[dict]:
 
             clash_ans = ball_clash_of(m)
             if clash_ans is not None:
+                if clash_ans in (BREAKER_CLASH, PIERCING_CLASH):
+                    clash_qs = [
+                        f"How does {nm} behave against normal balls, piercing balls and ball-breakers?",
+                        f"What are the rules for {nm} when it meets other classes of ball?",
+                        f"Describe the ball clashes of {nm}, including clashes with its own class.",
+                    ]
+                    clash_pool = [
+                        "it vanishes on every ball collision and the other ball always flies on",
+                        "it sends every ball it touches back at its thrower",
+                        "it passes through all three classes without affecting any of them",
+                    ]
+                else:
+                    clash_qs = [
+                        f"Your normal ball meets {nm}. What happens?",
+                        f"How does {nm} interact with an enemy normal ball?",
+                        f"What happens when a normal ball clashes with {nm}?",
+                    ]
+                    if clash_ans == "balls pass through it":
+                        clash_pool = BALL_CLASH_POOL[:-1]
+                    elif clash_ans.startswith("a ball breaks the ice"):
+                        clash_pool = BALL_CLASH_POOL[1:]
+                    else:
+                        clash_pool = BALL_CLASH_POOL
                 add(
                     "ball_class",
                     "ball_clash",
-                    [
-                        f"Your normal ball meets {nm}. What happens?",
-                        f"{nm} against an enemy normal ball:",
-                        f"What happens when a normal ball clashes with {nm}?",
-                    ],
+                    clash_qs,
                     clash_ans,
-                    BALL_CLASH_POOL,
+                    clash_pool,
                 )
 
             pvb_ans = punch_vs_ball_of(m)
             if pvb_ans is not None:
+                strike = "plain non-ice punch or kick" if "plain non-ice" in line else "punch or kick"
                 add(
                     "ball_class",
                     "punch_vs_ball",
                     [
-                        f"What happens if your punch or kick hits {nm}?",
-                        f"Striking {nm} with a punch or kick:",
-                        f"Can a punch or kick send {nm} back?",
+                        f"What happens if your {strike} hits {nm}?",
+                        f"How does {nm} react to a {strike}?",
+                        f"What does a {strike} do to the object produced by {nm}?",
                     ],
                     pvb_ans,
                     PUNCH_VS_BALL_POOL,
                 )
 
-            field_m = re.search(
-                r"A normal or piercing ball is ([^;]+); a ball-breaker is ([^;]+); a thrown weapon is ([^.]+)\.",
-                line,
-            )
-            if field_m:
-                norm_pierce_res, breaker_res, weapon_res = (g.strip() for g in field_m.groups())
-                add(
-                    "ball_class",
-                    "field_vs_normal_piercing",
-                    [
-                        f"What happens when a normal or piercing ball hits the field from {nm}?",
-                        f"A normal or piercing ball meets the field from {nm}:",
-                        f"Outcome when a normal or piercing ball reaches the field from {nm}?",
-                    ],
-                    norm_pierce_res,
-                    FIELD_VS_POOL,
+            if m.get("shield"):
+                field = re.search(
+                    r"A ball that flies into it is ([^,]+), except ([^,]+), which vanish in it; "
+                    r"a ball-breaker (\w+); a thrown weapon is ([^.]+)\.",
+                    line,
                 )
-                add(
-                    "ball_class",
-                    "field_vs_ball_breaker",
-                    [
-                        f"What happens when a ball-breaker hits the field from {nm}?",
-                        f"A ball-breaker meets the field from {nm}:",
-                        f"Outcome when a ball-breaker reaches the field from {nm}?",
-                    ],
-                    breaker_res,
-                    FIELD_VS_POOL,
-                )
-                add(
-                    "ball_class",
-                    "field_vs_thrown_weapon",
-                    [
-                        f"What happens when a thrown weapon hits the field from {nm}?",
-                        f"A thrown weapon meets the field from {nm}:",
-                        f"Outcome when a thrown weapon reaches the field from {nm}?",
-                    ],
-                    weapon_res,
-                    FIELD_VS_POOL,
-                )
+                assert field, f"Unexpected force field text in {line!r}"
+                returned, exceptions, breaker, thrown = field.groups()
+                outcomes = [
+                    ("field_vs_normal_piercing", f"a normal or piercing ball other than {exceptions}", returned),
+                    ("field_vs_ball_breaker", "a ball-breaker", breaker),
+                    ("field_vs_thrown_weapon", "a thrown weapon", thrown),
+                ]
+                for ball in exceptions.split(" and "):
+                    slug = re.sub(r"[^a-z0-9 ]", "", ball.lower()).replace(" ", "_")
+                    outcomes.append((f"field_vs_{slug}", ball, "vanishes"))
+                for kind, incoming, answer in outcomes:
+                    add(
+                        "ball_class", kind,
+                        [
+                            f"What happens when {incoming} hits the field from {nm}?",
+                            f"How does the field from {nm} interact with {incoming}?",
+                            f"Outcome when {incoming} reaches the field from {nm}?",
+                        ],
+                        answer, FIELD_VS_POOL,
+                    )
 
             # ---- Dimension 7: recall (mapping back to the move name) ----
             # Every special has unique keys and unique `look` within its fighter!
@@ -1489,13 +1583,17 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                 )
 
             if m["fall"]:
+                varies = len(set(m["directFalls"]) | set(m["spawnedFalls"])) > 1
+                hit = "one hit"
+                if varies:
+                    hit = "the initial projectile hit" if m["kind"] == "ranged" and m["form"] != "charge" else "the first hit"
                 add(
                     "other",
                     "fall_value",
                     [
-                        f"What fall value does one hit of {nm} add?",
-                        f"{nm}: fall value of one hit?",
-                        f"How much does one hit of {nm} add to the fall count?",
+                        f"What fall value does {hit} of {nm} add?",
+                        f"{nm}: fall value of {hit}?",
+                        f"How much does {hit} of {nm} add to the fall count?",
                     ],
                     m["fall"],
                     pool_fall,
@@ -1571,6 +1669,10 @@ def generate_special_facts(fighters: dict) -> list[dict]:
 
 def generate_game_rule_facts(fighters: dict) -> list[dict]:
     """Concise, verified game-wide mechanics (zero advice, zero per-special picks)."""
+    ground_guard = next(
+        m["groundFire"]["guard"]
+        for f in fighters.values() for m in f["specials"] if m["groundFire"]
+    )
     rules_spec = [
         # --- Guard & Blocking ---
         (
@@ -1713,9 +1815,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "fall",
             "fall_dizzy_threshold",
             [
-                "Past what fall count does a fighter go into the dance of pain (dizzy)?",
-                "Fall count past which a fighter becomes dizzy?",
-                "Dizzy starts once the fall count passes?",
+                "If a hit leaves the fall meter at 60 or less, past what count does the fighter go dizzy?",
+                "What is the lower fall meter threshold for the dance of pain?",
+                "What fall count must a landed hit exceed for dizzy, short of a knockdown?",
             ],
             "40",
             ["10", "20", "30", "40", "50", "60", "80"],
@@ -1999,9 +2101,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "Ball-breaker vs normal or piercing ball:",
                 "When a ball-breaker collides with a normal or piercing ball:",
             ],
-            "the ball-breaker wipes out the other ball and carries on (two ball-breakers cancel each other)",
+            "the ball-breaker wipes out the other ball and carries on",
             [
-                "the ball-breaker wipes out the other ball and carries on (two ball-breakers cancel each other)",
+                "the ball-breaker wipes out the other ball and carries on",
                 "a piercing ball stops a ball-breaker",
                 "a normal ball sends the ball-breaker back",
                 "they pass through each other",
@@ -2009,15 +2111,37 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
         ),
         (
             "ball_rules",
+            "ball_breaker_vs_ball_breaker",
+            [
+                "What happens when two ball-breakers meet?",
+                "How do two colliding ball-breakers affect each other?",
+                "Two ball-breakers collide in flight. What is the result?",
+            ],
+            "both vanish",
+            ["both vanish", "both carry on", "only the one with less damage vanishes", "both turn back at their throwers"],
+        ),
+        (
+            "ball_rules",
+            "ball_piercing_vs_piercing",
+            [
+                "What happens when two piercing balls meet?",
+                "How do two colliding piercing balls affect each other?",
+                "Two piercing balls collide in flight. What is the result?",
+            ],
+            "both vanish",
+            ["both vanish", "both carry on", "only the one with less damage vanishes", "both turn back at their throwers"],
+        ),
+        (
+            "ball_rules",
             "ball_punch_vs_normal",
             [
-                "A fighter's punch or kick hits an enemy normal ball (state 3000). What happens?",
-                "Punch or kick vs normal ball:",
-                "Striking a normal ball with a punch or kick:",
+                "A plain punch hits a normal ball that can rebound. What happens?",
+                "How does an ordinary kick affect a rebound-capable normal ball?",
+                "What happens to a normal ball with a rebound when a plain strike touches it?",
             ],
-            "it sends the normal ball back at its owner (or makes it vanish if it has no rebound)",
+            "it sends the ball back at its thrower",
             [
-                "it sends the normal ball back at its owner (or makes it vanish if it has no rebound)",
+                "it sends the ball back at its thrower",
                 "the punch does nothing and the ball hits you",
                 "the ball splits into two normal balls",
                 "the ball passes straight through your body",
@@ -2031,12 +2155,12 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "Can a punch or kick send back a piercing ball or ball-breaker?",
                 "Punch or kick vs piercing ball or ball-breaker:",
             ],
-            "no punch or kick sends it back; the ball hits you and keeps going",
+            "the strike does not send it back",
             [
-                "no punch or kick sends it back; the ball hits you and keeps going",
+                "the strike does not send it back",
                 "it sends the ball flying back at its owner",
-                "both the punch and the ball cancel out",
-                "the ball turns into a normal ball",
+                "the strike destroys the ball",
+                "the strike makes the ball fall harmless to the ground",
             ],
         ),
         (
@@ -2059,16 +2183,15 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "ball_rules",
             "ball_ice_vs_normal_fire",
             [
-                "An ice ball meets a base normal ball vs a fire ball. What happens in each case?",
-                "Ice ball vs normal ball and ice ball vs fire ball:",
-                "How does an ice ball clash with ordinary balls compared to a fire ball?",
+                "What happens when an ice ball meets Davis's ball compared with Firen's ball?",
+                "How does an ice ball clash with Davis's ball and with Firen's ball?",
+                "What is the difference between an ice ball hitting Davis's ball and one hitting Firen's ball?",
             ],
-            "it turns base normal balls into ice balls on its side, while an ice ball and a fire ball wipe each other out",
+            "Davis's ball turns to ice and flies back at Davis while the original ice ball flies on; Firen's ball and the ice ball wipe each other out",
             [
-                "it turns base normal balls into ice balls on its side, while an ice ball and a fire ball wipe each other out",
-                "it turns fire balls into ice balls and cancels with normal balls",
-                "it wipes out every ball and carries on like a ball-breaker",
-                "it passes through both without clashing",
+                "Davis's ball turns to ice and flies back at Davis while the original ice ball vanishes; both balls carry on against Firen's ball",
+                "Firen's ball turns to ice while Davis's ball trades with the ice ball",
+                "it destroys both types of ball and flies on without turning either into ice",
             ],
         ),
         # --- Ground fire & burning ---
@@ -2076,16 +2199,15 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "ground_fire",
             "ground_fire_standing",
             [
-                "What happens if a fighter stands in enemy ground fire, and does blocking stop it?",
-                "Standing in ground fire while blocking:",
-                "Does a block protect you while standing in ground fire?",
+                "What happens to a guard held in ground fire while the fire run keeps hitting it?",
+                "What happens if the fire run repeatedly hits a fighter blocking in the ground fire?",
+                "Why can a fighter end up burning if it stays on block in the run's ground fire and the run hits it?",
             ],
-            "standing in ground fire hurts you, knocks you down, and sets you on fire; a block does not stop it",
+            f"{ground_block_of(ground_guard)}, but the combined hits break the guard and the fire burns the fighter",
             [
-                "standing in ground fire hurts you, knocks you down, and sets you on fire; a block does not stop it",
-                "blocking stops ground fire completely while your guard holds",
-                "ground fire deals no damage unless you are running",
-                "ground fire only drains MP without hurting HP",
+                "ground fire drains MP instead of adding guard, so only MP can run out",
+                "ground fire clears the guard meter each time it touches the block",
+                "the ground fire burns through a block on the first touch, before the guard breaks",
             ],
         ),
         (
@@ -2125,16 +2247,15 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "combat_states",
             "falling_hittable",
             [
-                "Can a knocked-down fighter still falling through the air be hit before it lands?",
-                "A falling fighter on its way to the ground:",
-                "When during a knockdown fall can a fighter still be hit?",
+                "What is the fall gate for touching a fighter that is falling after a hit and still has a body box?",
+                "Which hits can touch a body in the hittable frames of a knockdown fall?",
+                "When a fighter is in state 12 and has a body box, which hits pass the fall check?",
             ],
-            "yes, early in the fall, but not once it lands on the ground",
+            "each hit needs fall over 40, except kind 10 and 11 lift boxes",
             [
-                "yes, early in the fall, but not once it lands on the ground",
-                "no, it is unhittable from the very first tick of the fall",
-                "yes, all the way until it finishes standing back up",
-                "only thrown weapons can hit a falling fighter",
+                "all hits pass the fall check once the fighter is airborne",
+                "the move's combined fall must exceed 40, then every hit in it can touch",
+                "every hit needs fall of at least 40, including lift boxes",
             ],
         ),
         (
@@ -2189,17 +2310,12 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "combat_states",
             "neck_hold_timings",
             [
-                "In a neck hold, how long is each punch, which punch ends the hold, and when does the enemy stand up?",
-                "Universal neck-hold timings (punch duration, final punch, get-up time):",
-                "How many punches end a hold, and how long does the enemy stay down after?",
+                "About when does a fighter get back up if the neck hold ends after a punch and drops it beside the holder?",
+                "How long is the get-up after the last hold punch drops the target?",
+                "After a neck hold ends with the target falling beside the holder, about how long until it stands?",
             ],
-            "about 11 ticks per punch; the 5th punch ends the hold and the enemy stands up about 38 ticks later",
-            [
-                "about 11 ticks per punch; the 5th punch ends the hold and the enemy stands up about 38 ticks later",
-                "about 5 ticks per punch; the 3rd punch ends the hold and the enemy stands up immediately",
-                "about 20 ticks per punch; the hold never ends until you throw",
-                "about 11 ticks per punch; the 8th punch ends the hold and deals 30 landing damage",
-            ],
+            "about 38 ticks",
+            ["about 10 ticks", "about 20 ticks", "about 38 ticks", "about 55 ticks"],
         ),
     ]
 
@@ -2242,6 +2358,288 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             }
         )
 
+    return facts
+
+
+# ---------------------------------------------------------------------------
+# Part 2 facts
+# ---------------------------------------------------------------------------
+
+FOLLOW_KEYS = {
+    "a": "Attack", "j": "Jump", "d": "Defend",
+    "Fa": "Defend, Forward, Attack", "Fj": "Defend, Forward, Jump",
+    "Da": "Defend, Down, Attack", "Dj": "Defend, Down, Jump",
+    "Ua": "Defend, Up, Attack", "Uj": "Defend, Up, Jump",
+    "ja": "Defend, Jump, Attack",
+}
+
+
+def frame_span(frames: list[int]) -> str:
+    if len(frames) == 1:
+        return f"frame {frames[0]}"
+    if frames == list(range(frames[0], frames[-1] + 1)):
+        return f"frames {frames[0]}–{frames[-1]}"
+    return f"frames {', '.join(map(str, frames))}"
+
+
+def falling_body_answer(move: dict) -> tuple[str, list[str]]:
+    present = "all of its hits have enough fall to touch the falling body"
+    absent = "it has hits, but none can touch the falling body"
+    no_hit = "it has no hitboxes that affect fighters"
+    pooled = "its hits must pool their fall before any can touch"
+    if move["lifts"]:
+        return "its lift boxes can touch because kinds 10 and 11 skip the fall gate", [absent, no_hit, pooled]
+    falls = sorted(set(move["directFalls"]) | set(move["spawnedFalls"]))
+    strong = [fall for fall in falls if fall > 40]
+    if not falls:
+        return no_hit, ["the first hit can touch", absent, pooled]
+    if not strong:
+        return absent, [present, no_hit, pooled]
+    if strong == falls:
+        return present, [absent, no_hit, pooled]
+    each = move["hitFalls"]
+    if not move["spawnedFalls"] and sorted(set(each)) == falls and [i for i, fall in enumerate(each) if fall > 40] == [len(each) - 1]:
+        answer = f"only the last hit can touch (falls {', '.join(map(str, each))} in order)"
+    else:
+        answer = f"only hits with fall {' or '.join(map(str, strong))} can touch"
+    return answer, [present, absent, pooled]
+
+
+def generate_part2_facts(fighters: dict) -> list[dict]:
+    facts: list[dict] = []
+
+    def add(kind: str, fighter: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
+        assert len(set(wrong)) >= 2 and ans not in wrong, (kind, fighter, move)
+        facts.append({
+            "group": "game_rule", "dim": "game_rule", "F": fighter, "move": move,
+            "kind": kind, "qs": qs, "ans": ans, "pool": wrong,
+        })
+
+    def rule(kind: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
+        add(kind, "rules", move, qs, ans, wrong)
+
+    ice_fighter, ice_ball = next(
+        (f, m) for f, data in fighters.items() for m in data["specials"] if (m["ball"] or {}).get("ice")
+    )
+    turns = re.search(r"if yours is (.*?), yours turns to ice", ice_ball["line"])
+    assert turns, f"Unexpected ice ball text in {ice_ball['line']!r}"
+    ice_example = f"{turns[1].split(',')[0]} ball"
+    # The ice-ball and ice-strike conversions share the same target IDs (engine-proofs B6, M3).
+    ice_homing_balls = [
+        f"{f}'s {m['name'].replace('_', ' ')}" for f, data in fighters.items() for m in data["specials"]
+        if m["homes"] and (m["ball"] or {}).get("cls") == "normal" and f"{f}'s" in turns[1]
+    ]
+
+    for fighter, data in fighters.items():
+        destinations = {link["to"]: link["name"] for link in data["followUps"]}
+        other_entries = {m["entry"]: m["name"] for m in [*data["specials"], *data["basics"]]}
+        for link in data["followUps"]:
+            key = FOLLOW_KEYS[link["key"]]
+            source = link["source"]
+            frames = frame_span(link["frames"])
+            target = f"then_{link['name']} (frame {link['to']})"
+            move = f"{source}_{link['frame']}_{link['key']}_{link['to']}"
+            wrong = [f"then_{name} (frame {to})" for to, name in destinations.items() if to != link["to"]]
+            if len(wrong) < 3:
+                wrong.extend(
+                    f"then_{name} (frame {to})" for to, name in other_entries.items() if to not in destinations
+                )
+            add("follow_up_link", fighter, move, [
+                f"What follow-up does {fighter} start with {key} on {frames} of {source}?",
+                f"For {fighter}, {key} on {source} {frames} leads into which follow-up?",
+                f"Which follow-up opens if {fighter} presses {key} during {frames} of {source}?",
+            ], target, wrong)
+
+        if frame := data["landingCrouch"]:
+            landing = f"{fighter}'s landing crouch (frame {frame})"
+            add("landing_crouch", fighter, "roll", [
+                f"What does Defend start in {landing} after a jump or flip?",
+                f"{fighter} presses Defend just as a jump or flip lands. What starts on frame {frame}?",
+                f"Which action is linked to Defend in {landing}?",
+            ], "a roll", ["a dash", "a standing block", "a plain attack"])
+            add("landing_crouch", fighter, "dash", [
+                f"What does Jump with no direction start in {landing} while sideways speed remains?",
+                f"{fighter} still has sideways speed in the crouch after a jump or flip. What does Jump alone start?",
+                f"In {landing}, what happens if {fighter} presses Jump alone while still drifting sideways?",
+            ], "a dash", ["a roll", "a plain vertical jump", "it waits in the crouch until it stops moving"])
+            add("landing_crouch", fighter, "steer_dash", [
+                f"How does Up or Down affect {fighter}'s dash from the crouch after a jump or flip?",
+                f"What does {fighter} change by holding Up or Down while doing a landing dash?",
+                f"During {fighter}'s dash out of the landing crouch, what does Up or Down control?",
+            ], "it steers the dash along the lanes", [
+                "it reverses the dash along the same lane", "it turns the dash into a roll", "it changes the facing without moving across lanes",
+            ])
+            add("landing_crouch", fighter, "turn_dash", [
+                f"What can Left or Right change during {fighter}'s dash out of the landing crouch?",
+                f"After dashing out of a jump or flip landing, what can {fighter} do with Left or Right?",
+                f"What does pressing Left or Right during {fighter}'s landing dash do to the fighter?",
+            ], "it can turn the fighter to face the other way", [
+                "it moves the dash into another lane without turning the fighter", "it puts the fighter on block", "it triggers a dash attack by itself",
+            ])
+            add("landing_crouch", fighter, "attack", [
+                f"What does Attack on its own start in {landing}?",
+                f"Does {fighter} start an attack by pressing Attack alone in the crouch after a jump or flip?",
+                f"While {fighter} is still in {landing}, what does Attack by itself do?",
+            ], "it starts nothing in that crouch", ["a roll", "a standing attack", "a dash attack"])
+
+        hold = data["hold"]
+        if "punch_held" in hold:
+            punch = re.search(r"(\d+) a punch, about (\d+) ticks each", hold["punch_held"])
+            assert punch, f"Unexpected hold punch text for {fighter}"
+            damage, spacing = map(int, punch.groups())
+            add("hold_components", fighter, "punch_damage", [
+                f"How much damage does one punch deal in {fighter}'s neck hold?",
+                f"What is the damage of a single punch while {fighter} holds an enemy?",
+                f"An enemy is in {fighter}'s neck hold. How much damage does the next punch itself deal?",
+            ], f"{damage} damage", [f"{damage + offset} damage" for offset in (-5, 5, 15)])
+            add("hold_components", fighter, "punch_spacing", [
+                f"About how many ticks does one punch take in {fighter}'s neck hold?",
+                f"About how long until another hold punch can start after {fighter} starts one?",
+                f"What is the approximate spacing of {fighter}'s consecutive neck-hold punches?",
+            ], f"about {spacing} ticks", [f"about {spacing + offset} ticks" for offset in (-4, 4, 8)])
+        if "throw_forward" in hold:
+            throw = re.search(r"It takes (\d+) on landing", hold["throw_forward"])
+            assert throw, f"Unexpected hold throw text for {fighter}"
+            damage = int(throw[1])
+            add("hold_components", fighter, "throw_landing_damage", [
+                f"How much damage does the held fighter take on landing from {fighter}'s neck throw?",
+                f"What damage does landing from {fighter}'s neck-hold throw itself deal?",
+                f"{fighter} throws the held fighter. How much damage does just the landing deal?",
+            ], f"{damage} damage", [f"{damage + offset} damage" for offset in (-15, -10, 10)])
+
+        reflect_text = "Its strike sends a normal ball it touches back at the thrower."
+        reflect_wrong = ["It destroys the ball.", "It leaves the ball's flight unchanged.", "It stops the ball in midair."]
+        add("ball_reflect", fighter, "held_weapon_swing", [
+            f"What does {fighter}'s swing with a held weapon do to a rebound-capable normal ball it touches?",
+            f"How does a rebound-capable normal ball react when {fighter}'s held weapon hits it during a swing?",
+            f"{fighter} swings a held weapon into a normal ball that can rebound. Where does the ball go?",
+        ], "Its swing sends a normal ball it touches back at the thrower.", reflect_wrong)
+        if fighter == ice_fighter:
+            for ball in [ice_example, *ice_homing_balls]:
+                slug = re.sub(r"[^a-z0-9 ]", "", ball.lower().replace("_", " ")).replace(" ", "_")
+                add("ball_reflect", fighter, f"ice_punch_{slug}", [
+                    f"What happens to {ball} when {fighter}'s plain punch touches it?",
+                    f"How does {fighter}'s punch change {ball} on contact?",
+                    f"Where does {ball} go after {fighter} punches it?",
+                ], "it turns to ice and flies back at the thrower", [
+                    "it flies back in its original form", "it vanishes", "it keeps flying without changing type or side",
+                ])
+
+        basics = {m["name"]: m for m in reversed(data["basics"])}
+        for m in [*data["specials"], *basics.values()]:
+            name = m["name"]
+            move = f"{fighter}'s {name}"
+            answer, wrong = falling_body_answer(m)
+            add("falling_body_hit", fighter, name, [
+                f"Which hits of {move} can touch an enemy falling after a hit, while it still has a body box?",
+                f"Which hits from {move} pass the fall gate on a falling body (state 12)?",
+                f"An enemy is falling after a hit and its body box is still up. Which hits of {move} can touch it?",
+            ], answer, wrong)
+
+            by_speed = defaultdict(list)
+            for frame, speed in m["lane"]:
+                by_speed[speed].append(frame)
+            walk = data["walkingSpeedz"]
+            for speed, frames in by_speed.items():
+                span = frame_span(sorted(frames))
+                add("lane_steer", fighter, f"{name}_{frames[0]}", [
+                    f"How fast can {move} steer along the lanes with Up or Down on {span}?",
+                    f"At what lane speed does Up or Down move {fighter} during {span} of {name}?",
+                    f"What is the Up or Down lane speed on {span} of {move} compared with walking?",
+                ], f"{speed:g} per tick along the lanes, compared with {walk:g} walking", [
+                    "Up and Down cannot move it across lanes on those frames",
+                    f"{walk + speed:g} per tick along the lanes, compared with {walk:g} walking",
+                    f"{speed * 2:g} per tick along the lanes, compared with {walk:g} walking",
+                ])
+
+            if (m.get("weapon") or {}).get("freezes"):
+                for i, ball in enumerate([ice_example, *ice_homing_balls]):
+                    add("ball_reflect", fighter, f"{name}_swing_{i}", [
+                        f"What does a swing of the ice weapon made by {move} do to {ball}?",
+                        f"If the ice sword from {move} swings into {ball}, what happens to the ball?",
+                        f"Where does {ball} go when a swing with the ice sword from {move} hits it?",
+                    ], "Its swing sends a normal ball it touches back at the thrower, turned to ice.", [
+                        "It sends the ball back in its original form.", "It destroys the ball.", "It leaves the ball frozen in place.",
+                    ])
+            if m["reflect"] or m["burnsBall"]:
+                reflect_answer = reflect_text if m["reflect"] else "It destroys the ball."
+                add("ball_reflect", fighter, name, [
+                    f"What does {move}'s own strike do to a rebound-capable normal ball it touches?",
+                    f"How does a rebound-capable normal ball react when the fighter's strike in {move} touches it?",
+                    f"A normal ball that can rebound meets the fighter's strike during {move}. What happens to it?",
+                ], reflect_answer, [option for option in [reflect_text, *reflect_wrong] if option != reflect_answer])
+            elif name == "punch" and m["kind"] == "ranged":
+                add("ball_reflect", fighter, name, [
+                    f"Does {fighter}'s unarmed standing Attack send a normal ball back with a strike?",
+                    f"Why does {fighter}'s plain Attack lack the normal-ball rebound of a punch?",
+                    f"How does {fighter}'s standing Attack differ from a fist that can send a normal ball back?",
+                ], "it fires a projectile instead of striking with a fist", [
+                    "it is a fist strike that sends the ball back", "it swings an ice sword", "it is a kick that sends the ball back",
+                ])
+
+    rule("falling_body_hit", "burning_body", [
+        "What fall gate applies to a hit touching a burning fighter's body (state 18)?",
+        "Does an airborne burning fighter use the same fall-over-40 gate as a fighter falling from a knockdown?",
+        "How much fall must a hit have to pass a fall gate on a burning body?",
+    ], "there is no fall gate on a burning body", [
+        "each hit needs fall over 40", "each hit needs fall over 60", "only hits with fall exactly 40 can touch",
+    ])
+    rule("fall_meter", "add", [
+        "What does each landed hit add to the target's fall meter?",
+        "Which value from a landed hit is added to the fall meter?",
+        "How does an unblocked hit contribute to the target's fall count?",
+    ], "it adds that hit's fall value", ["it adds the hit's HP damage", "it adds the hit's guard cost", "it adds a fixed 1 per hit"])
+    rule("fall_meter", "dizzy", [
+        "A plain hit brings the fall meter over 40 but no higher than 60. What reaction follows?",
+        "What is the fall-meter reaction when the existing fall plus the new hit's fall totals 41 to 60?",
+        "What state does an ordinary landed hit cause when the resulting fall count is over 40 and at most 60?",
+    ], "the fighter goes dizzy", ["the fighter is knocked down", "the fighter's guard automatically breaks", "the fighter keeps moving without a reaction"])
+    rule("fall_meter", "knockdown", [
+        "A plain hit brings the fall meter past 60. What reaction follows?",
+        "What is the fall-meter reaction when the existing fall plus the new hit's fall exceeds 60?",
+        "What state does an ordinary landed hit cause when the resulting fall count is over 60?",
+    ], "the fighter is knocked down", ["the fighter goes dizzy", "the fighter automatically rolls", "the fighter keeps moving without a reaction"])
+    rule("fall_meter", "decay", [
+        "How quickly does the fall meter drain between hits on ticks when it updates?",
+        "What is the fall meter's decay per tick?",
+        "How much fall leaves the meter on a tick of decay?",
+    ], "1 per tick", ["2 per tick", "5 per tick", "it only resets when another hit lands"])
+    rule("fall_meter", "dizzy_reset", [
+        "What does the fall meter get set to when a fighter enters dizzy?",
+        "What fall count does the dance of pain start with?",
+        "When a hit puts a fighter into dizzy, to what value does the fall meter jump?",
+    ], "60", ["0", "40", "100"])
+    rule("hold_components", "usual_final_punch", [
+        "At the harness's usual punch timing, which punch is followed by release from a neck hold?",
+        "How many consecutive punches usually fit before the grip releases at the harness's timing?",
+        "Which punch normally comes just before the neck hold releases at the harness's usual spacing?",
+    ], "the fifth punch", ["the third punch", "the fourth punch", "the sixth punch"])
+    rule("hold_components", "grip_release", [
+        "What actually determines when repeated punches release a neck hold?",
+        "Why can a different number of punches fit in the neck hold at different press timings?",
+        "When does the game release the target in the idle neck grip?",
+    ], "the grip releases once its timer goes below zero on the idle grip frame", [
+        "the grip releases every time the fifth punch connects", "the grip releases when the punch button is let go",
+        "the grip releases when the target's guard meter fills",
+    ])
+    rule("ball_reflect", "homing_ball", [
+        "Does an ordinary non-ice punch send a homing normal ball back at its thrower?",
+        "Can a homing normal ball rebound toward its thrower from a plain non-ice strike?",
+        "What happens to the flight of a homing normal ball when a plain non-ice punch touches it?",
+    ], "it does not rebound back at its thrower", [
+        "it turns and flies straight back at the thrower", "it splits into two balls that fly back",
+        "it turns into a piercing ball and flies back",
+    ])
+    rule("ball_reflect", "piercing_ball", [
+        "What does a plain strike do to a piercing ball it touches?",
+        "Can a held weapon's swing send a piercing ball back?",
+        "How does a piercing ball react to a melee strike that would reflect a normal ball?",
+    ], "the strike does not send it back", ["it flies back at its thrower", "the strike destroys it", "the strike splits it into two normal balls"])
+    rule("ball_reflect", "ball_breaker", [
+        "What does a plain strike do to a ball-breaker it touches?",
+        "Can a held weapon's swing send a ball-breaker back?",
+        "How does a ball-breaker react to a melee strike that would reflect a normal ball?",
+    ], "the strike does not send it back", ["it flies back at its thrower", "the strike destroys it", "the strike splits it into two normal balls"])
     return facts
 
 
@@ -2493,8 +2891,9 @@ FORBIDDEN_ADVICE_PATTERNS = [
 ]
 
 
-def validate_rows(rows: list[dict], fighters: dict) -> None:
+def validate_rows(rows: list[dict], fighters: dict, excluded_runs: set[str] | None = None) -> None:
     seen_ids: set[str] = set()
+    pairs = {"train": set(), "test": set()}
     train_instr_by_fact: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
     test_instr_by_fact: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
 
@@ -2516,6 +2915,7 @@ def validate_rows(rows: list[dict], fighters: dict) -> None:
         assert len(opts) >= 2, f"Too few options on {r['id']}"
         assert len(tgt) == 1, f"Target must have 1 entry on {r['id']}"
         ans, prob = next(iter(tgt.items()))
+        pairs[r["split"]].add((q["instructions"], ans))
         assert prob == 1.0 and ans in opts, f"Invalid target on {r['id']}: {tgt} not in {opts}"
         assert all(isinstance(k, str) and k.strip() for k in opts), f"Empty option key on {r['id']}"
         assert q["blocked"] == []
@@ -2527,6 +2927,8 @@ def validate_rows(rows: list[dict], fighters: dict) -> None:
 
         # State cleanliness check
         if r["group"] == "state_reading":
+            run_id = r["id"].split("/")[3].rsplit("_t", 1)[0]
+            assert not excluded_runs or run_id not in excluded_runs, f"Excluded sample run in {r['id']}"
             st = r["state"]
             assert isinstance(st, dict), f"state_reading row missing dict state: {r['id']}"
             assert st.get("me", {}).get("name") in TAUGHT, f"Missing taught me.name in {r['id']}"
@@ -2546,6 +2948,9 @@ def validate_rows(rows: list[dict], fighters: dict) -> None:
         else:
             test_instr_by_fact[fkey].add(q["instructions"])
 
+    overlap = pairs["train"] & pairs["test"]
+    assert not overlap, f"Exact train/test (question, answer) overlap: {sorted(overlap)[:5]}"
+
     # Assert zero train/test wording overlap for every fact
     for fkey, test_qs in test_instr_by_fact.items():
         overlap = test_qs & train_instr_by_fact.get(fkey, set())
@@ -2556,7 +2961,7 @@ def validate_rows(rows: list[dict], fighters: dict) -> None:
     sr_test_runs: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in rows:
         if r["group"] == "state_reading":
-            run_id = r["id"].split("/")[3].split("_t")[0]
+            run_id = r["id"].split("/")[3].rsplit("_t", 1)[0]
             if r["split"] == "train":
                 sr_train_runs[(r["kind"], r["character"])].add(run_id)
             else:
@@ -2792,7 +3197,8 @@ def print_coverage_and_audit(
 
     # Group & split summary
     by_grp_split = Counter((r["group"], r["split"]) for r in rows)
-    by_kind = Counter((r["group"], r["kind"]) for r in rows)
+    by_kind = Counter((r["group"], r["kind"], r["split"]) for r in rows)
+    by_fighter = Counter((r["character"], r["split"]) for r in rows)
     print("\nGROUP & SPLIT SUMMARY:")
     for g in ("special", "game_rule", "state_reading"):
         tr = by_grp_split[(g, "train")]
@@ -2801,11 +3207,19 @@ def print_coverage_and_audit(
     tr_all = sum(v for (_, s), v in by_grp_split.items() if s == "train")
     te_all = sum(v for (_, s), v in by_grp_split.items() if s == "test")
     print(f"  {'ALL':<14}: train={tr_all:>5}, test={te_all:>5}, total={tr_all + te_all:>5}")
-    print(f"  Special facts: {len(special_facts)} | Game-wide rule facts: {len(rule_facts)} (universal: {sum(1 for x in rule_facts if x['F']=='rules')}, per-fighter basic_guard: {sum(1 for x in rule_facts if x['F']!='rules')})")
+    print(f"  Special facts: {len(special_facts)} | Game-rule facts: {len(rule_facts)}")
     print(
         f"  State-reading sources: price logged={sample_stats['price_logged']} synth={sample_stats['price_synth']} | "
         f"recall logged={sample_stats['recall_logged']} synth={sample_stats['recall_synth']}"
     )
+    print("\nROWS BY FAMILY (train / test / total)")
+    for group, kind in sorted({(group, kind) for group, kind, _ in by_kind}):
+        train, test = (by_kind[group, kind, split] for split in ("train", "test"))
+        print(f"  {group}/{kind}: {train} / {test} / {train + test}")
+    print("\nROWS BY FIGHTER (train / test / total)")
+    for fighter in sorted({fighter for fighter, _ in by_fighter}):
+        train, test = (by_fighter[fighter, split] for split in ("train", "test"))
+        print(f"  {fighter}: {train} / {test} / {train + test}")
 
     print("\n" + "=" * 114)
     print("THIN MOVE-LIST LINES AUDIT (enemykit.mjs vs core dimensions)")
@@ -2840,17 +3254,33 @@ def print_coverage_and_audit(
 # ---------------------------------------------------------------------------
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, default=OUT_PATH, help=f"JSONL output path (default: {OUT_PATH.name})")
+    parser.add_argument("--split", type=Path, default=SPLIT_PATH, help="Game split JSON with val and sealed run lists")
+    args = parser.parse_args()
+    split = json.loads(args.split.read_text(encoding="utf-8"))
+    excluded_runs: set[str] = set()
+    for key in ("val", "sealed"):
+        runs = split.get(key)
+        if not isinstance(runs, list) or not all(isinstance(run, str) and run for run in runs):
+            parser.error(f"{args.split} must contain a list of run IDs for {key!r}")
+        excluded_runs.update(runs)
+
     print("Extracting live fighter move tables and enemykit lines from jev-harness (read-only)...")
     fighters = run_node_json(NODE_EXTRACT_FIGHTERS)
 
-    print("Sampling clean state-reading fights from jev-harness/runs (read-only)...")
+    print(f"Sampling clean state-reading fights (excluded {len(excluded_runs)} val/sealed runs)...")
     samples = run_node_json(
         NODE_SAMPLE_STATES,
-        env_extra={"FS_NEED": str(STATE_PER_FIGHTER), "FS_MAX_PER_RUN": "1"},
+        env_extra={
+            "FS_NEED": str(STATE_PER_FIGHTER),
+            "FS_MAX_PER_RUN": "1",
+            "FS_EXCLUDED_RUNS": json.dumps(sorted(excluded_runs)),
+        },
     )
 
     special_facts = generate_special_facts(fighters)
-    rule_facts = generate_game_rule_facts(fighters)
+    rule_facts = generate_game_rule_facts(fighters) + generate_part2_facts(fighters)
 
     rows: list[dict] = []
     rows.extend(materialize_fact_rows(special_facts))
@@ -2859,14 +3289,15 @@ def main() -> int:
     rows.extend(state_rows)
 
     print("Running strict validation checks...")
-    validate_rows(rows, fighters)
+    validate_rows(rows, fighters, excluded_runs)
+    print("Validation passed.")
 
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with OUT_PATH.open("w", encoding="utf-8") as fh:
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", encoding="utf-8") as fh:
         for r in rows:
             fh.write(json.dumps(r, ensure_ascii=False) + "\n")
 
-    print(f"Wrote {len(rows)} rows to {OUT_PATH}\n")
+    print(f"Wrote {len(rows)} rows to {args.out}\n")
     print_coverage_and_audit(fighters, special_facts, rule_facts, rows, sample_stats)
     return 0
 
