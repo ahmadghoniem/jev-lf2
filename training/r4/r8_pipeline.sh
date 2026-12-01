@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Part 2 training on Colab (2026-12-01, council lf2-s10): bundle data-r8-learned/shown, open a GPU session (the most
-# capable shape free: H100, G4, A100 high-memory, A100, then L4), upload, run colab_r8.sh for the arms not yet on the
+# Part 2 training on Colab (2026-12-01, council lf2-s10): bundle data-r8-learned/shown, open a GPU session (the
+# owner's order: L4, then A100, then A100 high-memory; all three tried again every 5 minutes for up to an hour, since
+# Colab often answers "Service Unavailable" or times out), upload, run colab_r8.sh for the arms not yet on the
 # laptop, download each arm's 16-bit model, logs and val slice report as it finishes (checked file by file against the
 # VM's sizes and sha256), and stop the session whatever happened. Rerun it to train the arms still missing (a lost
 # session costs only the arm under way). Drive is not mounted (that needs the owner in a browser).
@@ -31,10 +32,14 @@ grep -q 'DRIVE=${DRIVE:-/content/save}' "$R/colab_r8_vm.sh" || { log "colab_r8.s
 grep -q -- '--sealed off' "$R/colab_r8_vm.sh" || { log "colab_r8.sh does not pass --sealed off; refusing to send the arms"; exit 1; }
 trap 'timeout 120 colab stop -s $S >> "$LOG" 2>&1; log "session $S stopped; pipeline end"' EXIT
 GPU=""
-for g in H100 G4 A100:hm A100 L4; do
-  mem=""; [ "${g#*:}" = hm ] && mem="--high-mem"; g=${g%%:*}; { [ "$g" = H100 ] || [ "$g" = G4 ]; } && mem="--high-mem"
-  if timeout 600 colab new -s $S --gpu $g $mem >> "$LOG" 2>&1; then GPU=$g; break; fi
-  log "no $g $mem session"; timeout 120 colab stop -s $S >> "$LOG" 2>&1; sleep 30
+for round in $(seq 1 12); do
+  for g in L4 A100 A100:hm; do  # the owner (2026-12-01): "always aim for l4 then a100"
+    mem=""; [ "${g#*:}" = hm ] && mem="--high-mem"; g=${g%%:*}
+    if timeout 600 colab new -s $S --gpu $g $mem >> "$LOG" 2>&1; then GPU=$g; break; fi
+    log "no $g $mem session (try $round)"; timeout 120 colab stop -s $S >> "$LOG" 2>&1; sleep 20
+  done
+  [ -n "$GPU" ] && break
+  sleep 300
 done
 [ -n "$GPU" ] || { log "no GPU session"; exit 1; }
 log "session on $GPU"
