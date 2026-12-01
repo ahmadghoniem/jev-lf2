@@ -42,8 +42,12 @@ const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 const PER_EPISODE = 2, THIN = 30, HOLD_PUNCH = 122, LINE = 16, WINDOW = 45;
 const heldOut = new Set([...(SPLIT.val ?? []), ...(SPLIT.sealed ?? [])]);
 const nearTest = (run, tick) => (SPLIT.test?.[run] ?? []).some((x) => Math.abs(x - tick) <= (SPLIT.testWindow ?? 0));
+// `--from val`: the same rules over the val games only, as an offline probe of the trained students (lf2-s10 round 6:
+// val has no rule rows, so nothing tests whether the hold and dizzy rules were learned). Never the sealed games.
+const FROM = arg('from', 'train');
+const valRuns = new Set(SPLIT.val ?? []);
 const runs = [...new Set(readFileSync(arg('scored'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).run))]
-  .filter((r) => !heldOut.has(r)).slice(0, Number(arg('max-runs', Infinity)));
+  .filter((r) => (FROM === 'val' ? valRuns.has(r) : !heldOut.has(r))).slice(0, Number(arg('max-runs', Infinity)));
 
 const num = (re, s) => { const m = re.exec(s); return m ? Number(m[1]) : null; };
 const paid = (text, mp) => { const c = num(/MP cost (\d+)/, text); return c == null || c <= mp || /still works when MP runs out|taken as it plays/.test(text); };

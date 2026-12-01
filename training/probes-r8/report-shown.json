@@ -1,0 +1,1218 @@
+{
+  "variant": "calc",
+  "numbers": "shown",
+  "outputs": {
+    "fire_run": "C:/LF2-Remastered/neon-plan/probes-r8/fire_run-shown.jsonl",
+    "flips": "C:/LF2-Remastered/neon-plan/probes-r8/flips-probe-shown.jsonl",
+    "report": "C:/LF2-Remastered/neon-plan/probes-r8/report-shown.json"
+  },
+  "splitCheck": {
+    "valRunsTotal": 173,
+    "sealedRunsTotal": 156,
+    "usedRunsCount": 48,
+    "allInVal": true,
+    "zeroInSealed": true,
+    "numberRegexHits": 1606
+  },
+  "engineChecks": {
+    "R1_firenRun": {
+      "257": {
+        "state": 19,
+        "dvx": 10,
+        "injury": 45,
+        "fall": 70,
+        "bdefend": 16,
+        "itrFront": 37,
+        "bdyFront": 29
+      },
+      "258": {
+        "state": 19,
+        "dvx": 10,
+        "injury": 45,
+        "fall": 70,
+        "bdefend": 16,
+        "itrFront": 37,
+        "bdyFront": 31
+      },
+      "259": {
+        "state": 19,
+        "dvx": 10,
+        "injury": 45,
+        "fall": 70,
+        "bdefend": 16,
+        "itrFront": 32,
+        "bdyFront": 32
+      },
+      "260": {
+        "state": 19,
+        "dvx": 10,
+        "injury": 45,
+        "fall": 70,
+        "bdefend": 16,
+        "itrFront": 36,
+        "bdyFront": 30
+      },
+      "261": {
+        "state": 19,
+        "dvx": 10,
+        "injury": 45,
+        "fall": 70,
+        "bdefend": 16,
+        "itrFront": 32,
+        "bdyFront": 30
+      }
+    },
+    "R3_counters": {
+      "henry_arrow2_f0": 3006,
+      "henry_wind_f0": 3005,
+      "louis_wind_f53": 3005,
+      "john_biscuit_f44": 3006,
+      "john_biscuit_f0": 3006
+    },
+    "R4_normalAndThrown": {
+      "deep_ball": {
+        "id": 203,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "john_ball": {
+        "id": 200,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "dennis_ball": {
+        "id": 205,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "dennis_chase": {
+        "id": 215,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 6,
+        "maxItrMinusBdy": 0
+      },
+      "woody_ball": {
+        "id": 206,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "davis_ball": {
+        "id": 207,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 8,
+        "maxItrMinusBdy": 0
+      },
+      "freeze_ball": {
+        "id": 209,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "firen_ball": {
+        "id": 210,
+        "type": 3,
+        "state": 3000,
+        "framesChecked": 4,
+        "maxItrMinusBdy": 0
+      },
+      "henry_arrow1": {
+        "id": 201,
+        "type": 1,
+        "state": 1002,
+        "framesChecked": 16,
+        "maxItrMinusBdy": 0
+      },
+      "henry_5arrow": {
+        "id": 201,
+        "type": 1,
+        "state": 1002,
+        "framesChecked": 16,
+        "maxItrMinusBdy": 0
+      },
+      "rudolf_star": {
+        "id": 202,
+        "type": 1,
+        "state": 1002,
+        "framesChecked": 16,
+        "maxItrMinusBdy": 0
+      }
+    },
+    "R5_johnField": {
+      "spawnsAtFrame": 278,
+      "oid": 200,
+      "action": 60,
+      "kind": 9,
+      "injury": 40,
+      "fall": 70,
+      "noBodyBox": true
+    },
+    "blockPose": {
+      "Davis": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Ua",
+          "Da",
+          "Uj"
+        ]
+      },
+      "Deep": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Da",
+          "Uj",
+          "Fj"
+        ]
+      },
+      "Dennis": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Ua",
+          "Da",
+          "Fj"
+        ]
+      },
+      "Firen": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Uj",
+          "Fj",
+          "Dj"
+        ]
+      },
+      "Freeze": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Uj",
+          "Fj",
+          "Dj"
+        ]
+      },
+      "Henry": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Uj",
+          "Fj",
+          "ja"
+        ]
+      },
+      "John": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Ua",
+          "Uj",
+          "Fj",
+          "Dj"
+        ]
+      },
+      "Louis": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Uj",
+          "Fj",
+          "ja"
+        ]
+      },
+      "Rudolf": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Uj",
+          "Fj",
+          "Dj",
+          "ja"
+        ]
+      },
+      "Woody": {
+        "f110Wait": 12,
+        "f110Transitions": [
+          "Fa",
+          "Ua",
+          "Da",
+          "Fj"
+        ]
+      }
+    }
+  },
+  "counts": {
+    "fire_run": {
+      "total": 29,
+      "logged": 1,
+      "synthetic": 28,
+      "byFighter": {
+        "Henry": 11,
+        "John": 8,
+        "Louis": 6,
+        "LouisEX": 4
+      },
+      "byRule": {
+        "R3": 25,
+        "R5": 4
+      },
+      "byTarget": {
+        "Henry: special_blastpush": 5,
+        "Henry: special_blastpush+special_super_arrow": 6,
+        "John: special_force_field": 4,
+        "John: special_biscuit+special_force_field": 4,
+        "Louis: special_blastpush": 6,
+        "LouisEX: special_air_push": 4
+      }
+    },
+    "flips": {
+      "total": 99,
+      "byFamily": {
+        "fire_run_normal_ball": 27,
+        "fire_run_counter_mp": 32,
+        "block_pose_plain_attack": 40
+      },
+      "byFamilyAndFighter": {
+        "fire_run_normal_ball / Deep": 3,
+        "fire_run_normal_ball / John": 3,
+        "fire_run_normal_ball / Henry": 3,
+        "fire_run_normal_ball / Rudolf": 3,
+        "fire_run_normal_ball / Firen": 3,
+        "fire_run_normal_ball / Freeze": 3,
+        "fire_run_normal_ball / Dennis": 3,
+        "fire_run_normal_ball / Woody": 3,
+        "fire_run_normal_ball / Davis": 3,
+        "fire_run_counter_mp / Henry": 12,
+        "fire_run_counter_mp / John": 12,
+        "fire_run_counter_mp / Louis": 4,
+        "fire_run_counter_mp / LouisEX": 4,
+        "block_pose_plain_attack / Davis": 4,
+        "block_pose_plain_attack / Deep": 4,
+        "block_pose_plain_attack / Dennis": 4,
+        "block_pose_plain_attack / Firen": 4,
+        "block_pose_plain_attack / Freeze": 4,
+        "block_pose_plain_attack / Henry": 4,
+        "block_pose_plain_attack / John": 4,
+        "block_pose_plain_attack / Louis": 4,
+        "block_pose_plain_attack / Rudolf": 4,
+        "block_pose_plain_attack / Woody": 4
+      }
+    }
+  },
+  "fire_run_rows": [
+    {
+      "id": "2026-11-25T23-42-18/1432/fire_run",
+      "run": "2026-11-25T23-42-18",
+      "tick": 1432,
+      "character": "Henry",
+      "synthetic": false,
+      "mp": 192,
+      "firenFrame": 257,
+      "gap": 260,
+      "answerTicks": 5,
+      "contactTick": 21,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 15,
+          "textLandTick": 17,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-20-45/1/fire_run-syn-Henry-g220-mp160",
+      "run": "2026-10-30T21-20-45",
+      "tick": 1,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 160,
+      "firenFrame": 257,
+      "gap": 220,
+      "answerTicks": 3,
+      "contactTick": 17,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 12,
+          "textLandTick": 15,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-01T21-06-59/1/fire_run-syn-Henry-g260-mp185",
+      "run": "2026-11-01T21-06-59",
+      "tick": 1,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 185,
+      "firenFrame": 258,
+      "gap": 260,
+      "answerTicks": 3,
+      "contactTick": 21,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 13,
+          "textLandTick": 15,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-01T21-42-13/1/fire_run-syn-Henry-g300-mp170",
+      "run": "2026-11-01T21-42-13",
+      "tick": 1,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 170,
+      "firenFrame": 259,
+      "gap": 300,
+      "answerTicks": 3,
+      "contactTick": 25,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 13,
+          "textLandTick": 16,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-02T11-41-16/1/fire_run-syn-Henry-g340-mp195",
+      "run": "2026-11-02T11-41-16",
+      "tick": 1,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 195,
+      "firenFrame": 260,
+      "gap": 340,
+      "answerTicks": 3,
+      "contactTick": 29,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 14,
+          "textLandTick": 17,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-05T11-51-46/62/fire_run-syn-Henry-g220-mp220",
+      "run": "2026-11-05T11-51-46",
+      "tick": 62,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 220,
+      "firenFrame": 261,
+      "gap": 220,
+      "answerTicks": 3,
+      "contactTick": 17,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 12,
+          "textLandTick": 15,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 12,
+          "textLandTick": 16,
+          "hitFrame": 0,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-25T23-42-18/1/fire_run-syn-Henry-g250-mp260",
+      "run": "2026-11-25T23-42-18",
+      "tick": 1,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 260,
+      "firenFrame": 257,
+      "gap": 250,
+      "answerTicks": 3,
+      "contactTick": 20,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 13,
+          "textLandTick": 15,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 13,
+          "textLandTick": 17,
+          "hitFrame": 0,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-20-45/76/fire_run-syn-Henry-g280-mp300",
+      "run": "2026-10-30T21-20-45",
+      "tick": 76,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 300,
+      "firenFrame": 258,
+      "gap": 280,
+      "answerTicks": 3,
+      "contactTick": 23,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 13,
+          "textLandTick": 16,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 14,
+          "textLandTick": 18,
+          "hitFrame": 1,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-01T21-06-59/131/fire_run-syn-Henry-g310-mp210",
+      "run": "2026-11-01T21-06-59",
+      "tick": 131,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 210,
+      "firenFrame": 259,
+      "gap": 310,
+      "answerTicks": 3,
+      "contactTick": 26,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 14,
+          "textLandTick": 16,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 15,
+          "textLandTick": 19,
+          "hitFrame": 1,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-01T21-42-13/63/fire_run-syn-Henry-g340-mp350",
+      "run": "2026-11-01T21-42-13",
+      "tick": 63,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 350,
+      "firenFrame": 260,
+      "gap": 340,
+      "answerTicks": 3,
+      "contactTick": 29,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 14,
+          "textLandTick": 17,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 16,
+          "textLandTick": 20,
+          "hitFrame": 2,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-02T11-41-16/77/fire_run-syn-Henry-g360-mp240",
+      "run": "2026-11-02T11-41-16",
+      "tick": 77,
+      "character": "Henry",
+      "synthetic": true,
+      "mp": 240,
+      "firenFrame": 261,
+      "gap": 360,
+      "answerTicks": 3,
+      "contactTick": 31,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 14,
+          "textLandTick": 17,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        },
+        "special_super_arrow": {
+          "rule": "R3",
+          "engineLandTick": 16,
+          "textLandTick": 21,
+          "hitFrame": 2,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 0.5,
+        "special_super_arrow": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-22T00-51-39/1/fire_run-syn-John-g240-mp120",
+      "run": "2026-10-22T00-51-39",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 120,
+      "firenFrame": 257,
+      "gap": 240,
+      "answerTicks": 3,
+      "contactTick": 18,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 15,
+          "textLandTick": 7,
+          "hitFrame": 60,
+          "dmg": 40,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 1
+      },
+      "rule": "R5"
+    },
+    {
+      "id": "2026-11-01T22-04-16/1/fire_run-syn-John-g280-mp150",
+      "run": "2026-11-01T22-04-16",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 150,
+      "firenFrame": 258,
+      "gap": 280,
+      "answerTicks": 3,
+      "contactTick": 23,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 18,
+          "textLandTick": 7,
+          "hitFrame": 61,
+          "dmg": 40,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 1
+      },
+      "rule": "R5"
+    },
+    {
+      "id": "2026-11-02T11-54-46/1/fire_run-syn-John-g320-mp180",
+      "run": "2026-11-02T11-54-46",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 180,
+      "firenFrame": 259,
+      "gap": 320,
+      "answerTicks": 3,
+      "contactTick": 27,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 22,
+          "textLandTick": 7,
+          "hitFrame": 63,
+          "dmg": 40,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 1
+      },
+      "rule": "R5"
+    },
+    {
+      "id": "2026-11-07T23-06-58/1/fire_run-syn-John-g350-mp220",
+      "run": "2026-11-07T23-06-58",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 220,
+      "firenFrame": 260,
+      "gap": 350,
+      "answerTicks": 3,
+      "contactTick": 30,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 25,
+          "textLandTick": 7,
+          "hitFrame": 64,
+          "dmg": 40,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 1
+      },
+      "rule": "R5"
+    },
+    {
+      "id": "2026-11-11T20-00-54/1/fire_run-syn-John-g300-mp260",
+      "run": "2026-11-11T20-00-54",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 260,
+      "firenFrame": 261,
+      "gap": 300,
+      "answerTicks": 3,
+      "contactTick": 25,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 20,
+          "textLandTick": 7,
+          "hitFrame": 62,
+          "dmg": 40,
+          "fall": 70
+        },
+        "special_biscuit": {
+          "rule": "R3",
+          "engineLandTick": 22,
+          "textLandTick": 13,
+          "hitFrame": 0,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 0.5,
+        "special_biscuit": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-12T23-26-55/1/fire_run-syn-John-g320-mp300",
+      "run": "2026-11-12T23-26-55",
+      "tick": 1,
+      "character": "John",
+      "synthetic": true,
+      "mp": 300,
+      "firenFrame": 257,
+      "gap": 320,
+      "answerTicks": 3,
+      "contactTick": 26,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 22,
+          "textLandTick": 7,
+          "hitFrame": 63,
+          "dmg": 40,
+          "fall": 70
+        },
+        "special_biscuit": {
+          "rule": "R3",
+          "engineLandTick": 22,
+          "textLandTick": 13,
+          "hitFrame": 0,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 0.5,
+        "special_biscuit": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-22T00-51-39/82/fire_run-syn-John-g340-mp340",
+      "run": "2026-10-22T00-51-39",
+      "tick": 82,
+      "character": "John",
+      "synthetic": true,
+      "mp": 340,
+      "firenFrame": 258,
+      "gap": 340,
+      "answerTicks": 3,
+      "contactTick": 29,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 24,
+          "textLandTick": 7,
+          "hitFrame": 64,
+          "dmg": 40,
+          "fall": 70
+        },
+        "special_biscuit": {
+          "rule": "R3",
+          "engineLandTick": 23,
+          "textLandTick": 13,
+          "hitFrame": 0,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 0.5,
+        "special_biscuit": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-01T22-04-16/90/fire_run-syn-John-g360-mp400",
+      "run": "2026-11-01T22-04-16",
+      "tick": 90,
+      "character": "John",
+      "synthetic": true,
+      "mp": 400,
+      "firenFrame": 259,
+      "gap": 360,
+      "answerTicks": 3,
+      "contactTick": 31,
+      "counters": {
+        "special_force_field": {
+          "rule": "R5",
+          "engineLandTick": 26,
+          "textLandTick": 7,
+          "hitFrame": 62,
+          "dmg": 40,
+          "fall": 70
+        },
+        "special_biscuit": {
+          "rule": "R3",
+          "engineLandTick": 24,
+          "textLandTick": 13,
+          "hitFrame": 1,
+          "dmg": 50,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_force_field": 0.5,
+        "special_biscuit": 0.5
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-33-49/1/fire_run-syn-Louis-g240-mp160",
+      "run": "2026-10-30T21-33-49",
+      "tick": 1,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 160,
+      "firenFrame": 257,
+      "gap": 240,
+      "answerTicks": 3,
+      "contactTick": 19,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 16,
+          "textLandTick": 13,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T23-47-09/1/fire_run-syn-Louis-g270-mp200",
+      "run": "2026-10-30T23-47-09",
+      "tick": 1,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 200,
+      "firenFrame": 258,
+      "gap": 270,
+      "answerTicks": 3,
+      "contactTick": 22,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 17,
+          "textLandTick": 14,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-19T03-17-33/1/fire_run-syn-Louis-g300-mp250",
+      "run": "2026-11-19T03-17-33",
+      "tick": 1,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 250,
+      "firenFrame": 259,
+      "gap": 300,
+      "answerTicks": 3,
+      "contactTick": 25,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 17,
+          "textLandTick": 14,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-33-49/62/fire_run-syn-Louis-g320-mp180",
+      "run": "2026-10-30T21-33-49",
+      "tick": 62,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 180,
+      "firenFrame": 260,
+      "gap": 320,
+      "answerTicks": 3,
+      "contactTick": 27,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 17,
+          "textLandTick": 15,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T23-47-09/107/fire_run-syn-Louis-g340-mp300",
+      "run": "2026-10-30T23-47-09",
+      "tick": 107,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 300,
+      "firenFrame": 261,
+      "gap": 340,
+      "answerTicks": 3,
+      "contactTick": 29,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 18,
+          "textLandTick": 15,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-19T03-17-33/143/fire_run-syn-Louis-g360-mp220",
+      "run": "2026-11-19T03-17-33",
+      "tick": 143,
+      "character": "Louis",
+      "synthetic": true,
+      "mp": 220,
+      "firenFrame": 258,
+      "gap": 360,
+      "answerTicks": 3,
+      "contactTick": 31,
+      "counters": {
+        "special_blastpush": {
+          "rule": "R3",
+          "engineLandTick": 18,
+          "textLandTick": 15,
+          "hitFrame": 53,
+          "dmg": 60,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_blastpush": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-33-49/122/fire_run-syn-LouisEX-g200-mp120",
+      "run": "2026-10-30T21-33-49",
+      "tick": 122,
+      "character": "LouisEX",
+      "synthetic": true,
+      "mp": 120,
+      "firenFrame": 257,
+      "gap": 200,
+      "answerTicks": 3,
+      "contactTick": 15,
+      "counters": {
+        "special_air_push": {
+          "rule": "R3",
+          "engineLandTick": 10,
+          "textLandTick": 13,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_air_push": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T23-47-09/251/fire_run-syn-LouisEX-g240-mp160",
+      "run": "2026-10-30T23-47-09",
+      "tick": 251,
+      "character": "LouisEX",
+      "synthetic": true,
+      "mp": 160,
+      "firenFrame": 258,
+      "gap": 240,
+      "answerTicks": 3,
+      "contactTick": 19,
+      "counters": {
+        "special_air_push": {
+          "rule": "R3",
+          "engineLandTick": 11,
+          "textLandTick": 13,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_air_push": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-11-19T03-17-33/235/fire_run-syn-LouisEX-g280-mp220",
+      "run": "2026-11-19T03-17-33",
+      "tick": 235,
+      "character": "LouisEX",
+      "synthetic": true,
+      "mp": 220,
+      "firenFrame": 259,
+      "gap": 280,
+      "answerTicks": 3,
+      "contactTick": 23,
+      "counters": {
+        "special_air_push": {
+          "rule": "R3",
+          "engineLandTick": 12,
+          "textLandTick": 14,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_air_push": 1
+      },
+      "rule": "R3"
+    },
+    {
+      "id": "2026-10-30T21-33-49/265/fire_run-syn-LouisEX-g330-mp300",
+      "run": "2026-10-30T21-33-49",
+      "tick": 265,
+      "character": "LouisEX",
+      "synthetic": true,
+      "mp": 300,
+      "firenFrame": 260,
+      "gap": 330,
+      "answerTicks": 3,
+      "contactTick": 28,
+      "counters": {
+        "special_air_push": {
+          "rule": "R3",
+          "engineLandTick": 12,
+          "textLandTick": 15,
+          "hitFrame": 0,
+          "dmg": 80,
+          "fall": 70
+        }
+      },
+      "target": {
+        "special_air_push": 1
+      },
+      "rule": "R3"
+    }
+  ],
+  "rejected": {
+    "fire_run: unaffordable (Henry)": 11,
+    "fire_run: first contact not ahead": 2,
+    "fire_run: Firen not heading at us in front": 2,
+    "fire_run: counter_too_late (Henry)": 3,
+    "fire_run: me busy (state 18, frame 203)": 1,
+    "fire_run: me busy (state 18, frame 204)": 1,
+    "fire_run: me busy (state 18, frame 206)": 1,
+    "block_pose_plain_attack: pose_not_beyond_reply_lead": 405,
+    "block_pose_plain_attack: no_affordable_f110_defend_special": 343,
+    "block_pose_plain_attack: enemy_unhittable": 51,
+    "block_pose_plain_attack: unexpected_diff(state.danger[0].arrives_in_ticks,state.me.guard_state,state.me.pose_ticks_left,state.me.stance)": 31,
+    "block_pose_plain_attack: unexpected_diff(state.danger[1].arrives_in_ticks,state.me.guard_state,state.me.pose_ticks_left,state.me.stance)": 3,
+    "block_pose_plain_attack: missing_plain_or_jump": 2
+  },
+  "harnessTextFindings": [
+    {
+      "fighter": "Henry",
+      "option": "special_super_arrow",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 200. Attack from where you stand. It flies until it hits and does the same damage at any distance. It leaves 10 ticks after the keys and flies 22 a tick. Misses if overlapping (under about 16 away). Damage is 50. On the enemy as it is now, its hit knocks it down, which stops its attack and buys time. Piercing ball. If the enemy blocks it, the block breaks and the enemy staggers.",
+      "teacherTextDiffersSubstantially": false
+    },
+    {
+      "fighter": "Henry",
+      "option": "special_blastpush",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 150. Attack from where you stand. Its damage drops with distance: 80 within about 220, 55 to about 385, 20 to about 495, 5 to about 605, and nothing past that. At the enemy's distance now it hits for 55. It leaves 10 ticks after the keys and flies 55 a tick. Damage is 80 up close. On the enemy as it is now, its hit knocks it down, which stops its attack and buys time. Ball-breaker. If the enemy blocks it, the block breaks and the enemy staggers.",
+      "teacherTextDiffersSubstantially": false
+    },
+    {
+      "fighter": "John",
+      "option": "special_force_field",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 100. It hits 4 ticks after the keys. Damage is 40 from the field. The enemy is out of its reach, so this means closing in first.",
+      "teacherTextDiffersSubstantially": true
+    },
+    {
+      "fighter": "John",
+      "option": "special_biscuit",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 250. Attack from where you stand. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance. It hits 10 ticks after the keys. Damage is 50. Piercing ball.",
+      "teacherTextDiffersSubstantially": false
+    },
+    {
+      "fighter": "Louis",
+      "option": "special_blastpush",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 150. Attack from where you stand. Its damage drops with distance: 60 within about 110, 55 to about 275, 20 to about 385, 5 to about 495, and nothing past that. At the enemy's distance now it hits for 20. It leaves 8 ticks after the keys and flies 55 a tick. Damage is 60 up close. On the enemy as it is now, its hit knocks it down, which stops its attack and buys time. Ball-breaker.",
+      "teacherTextDiffersSubstantially": false
+    },
+    {
+      "fighter": "LouisEX",
+      "option": "special_air_push",
+      "mentionsFireRunOrFire": false,
+      "studentText": "MP cost 100. Attack from where you stand. Its damage drops with distance: 80 within about 220, 55 to about 385, 20 to about 495, 5 to about 605, and nothing past that. At the enemy's distance now it hits for 55. It leaves 8 ticks after the keys and flies 55 a tick. Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is one more shot of 80 for 100 MP and takes 13 ticks. Damage is 80 up close per shot. On the enemy as it is now, its hit knocks it down, which stops its attack and buys time. Ball-breaker.",
+      "teacherTextDiffersSubstantially": false
+    }
+  ]
+}

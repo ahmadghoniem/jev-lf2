@@ -19,3 +19,11 @@ lat/
 # Logs and caches
 *.log
 __pycache__/
+probes-r8/*/
+probes-r8/*.jsonl
+probes-r8/*.log
+r4/probes.tgz
+r4/*-progress.txt
+r4/launch*.txt
+r4/colab_r8_vm.sh
+r4/colab_r8_c.sh

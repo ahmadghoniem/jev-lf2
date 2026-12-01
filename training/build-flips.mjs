@@ -41,7 +41,8 @@ const TEST_CF_PATH = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
-const OUT_DIR = R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4';
+// FLIPS_OUT: write elsewhere (lf2-s10 round 6: a dev-only probe rebuild must not overwrite data-r5).
+const OUT_DIR = process.env.FLIPS_OUT || (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
 const TRAIN_OUT = `${OUT_DIR}/flips-train.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22'; // train runs strictly before 2026-11-22
@@ -201,8 +202,10 @@ function computeAskDiff(A, B) {
 const AUDIT_SPEC = {
   our_guard_broken: {
     required: ['state.me.guard_state', 'state.me.stance'],
-    allowed: (p) => p === 'state.me.guard_state' || p === 'state.me.stance',
-    rationale: 'state.me.guard_state (none -> broken, intended fact) and state.me.stance (standing -> broken_guard, direct mapping of doing(me) in semanticState). Zero instruction or option text diffs.',
+    // pose_ticks_left (6c3c77f, 11-27) is shown in the broken-guard pose too: part of the same fact. Without it the
+    // audit dropped all 3,392 candidates and the part 2 data has no pairs of this family (lf2-s10 round 6, Seat A).
+    allowed: (p) => p === 'state.me.guard_state' || p === 'state.me.stance' || p === 'state.me.pose_ticks_left',
+    rationale: 'state.me.guard_state (none -> broken, intended fact), state.me.stance (standing -> broken_guard, direct mapping of doing(me) in semanticState) and state.me.pose_ticks_left (the broken pose\'s remaining ticks). Zero instruction or option text diffs.',
   },
   force_field_forming: {
     required: ['state.threats[0].doing', 'state.threats[0].move', 'state.threats[0].takes_effect_in'],
