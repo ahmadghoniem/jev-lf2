@@ -413,3 +413,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   assert.ok(early5.includes('throw_forward') && slow4 === '-' && count5 === '-');
   assert.ok(turnLive.includes('turn_into_held') && !turnLate.includes('turn_into_held') && turnLate.includes('throw_forward'));
 }
+
+// --- 18. A guard cost of 0 reads 0 (housekeeping B7): John's force field (john_ball frame 60, kind 9, bdefend 0)
+// read 16, the default for a thing with no hit box.
+{
+  const { bdefendOf } = await import('../src/executor/reflex.mjs');
+  const field = bdefendOf(200, 60), ball = bdefendOf(200, 0);
+  console.log(`18) guard cost: the field ${field}, John's ball ${ball} (expect 0, 16)`);
+  assert.deepStrictEqual([field, ball], [0, 16]);
+}

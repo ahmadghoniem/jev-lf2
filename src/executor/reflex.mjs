@@ -395,19 +395,22 @@ const LAST_BLOCK_TICKS = 6;
  * taken with 1-2 ticks left. In the night games of 2026-11-19, 24 of 49 steps from his arrows were hit, and a block
  * would have held in 41 of the 49 (scratch/unify/lane-distance.mjs; the user: "make sure to fix that").
  */
-function bdefendOf(id, frame = null) {
+export function bdefendOf(id, frame = null) {
   const frames = framesFor(id) ?? {};
   const from = frame != null && frames[frame] ? frame : null;
   const key = `${id}:${from}`;
   if (!bdefendCache.has(key)) {
-    const hits = (f) => Math.max(0, ...(f?.itr ?? []).filter((i) => i.kind === 0).map((i) => i.bdefend ?? 0));
-    let most = 0;
-    if (from == null) for (const f of Object.values(frames)) most = Math.max(most, hits(f));
+    // B7 (housekeeping-1202.md): a hit box whose guard cost is 0 reads 0 (John's force field, kind 9, bdefend 0); 16 is
+    // only for a thing with no hit box in its frames. It cached `most || 16`, so the field read 16.
+    const boxes = (f) => (f?.itr ?? []).filter((i) => i.kind === 0 || i.kind === 9);
+    let most = 0, found = false;
+    const take = (f) => { for (const i of boxes(f)) { found = true; most = Math.max(most, i.bdefend ?? 0); } };
+    if (from == null) for (const f of Object.values(frames)) take(f);
     else for (let k = from, seen = new Set(); frames[k] && !seen.has(k); k = Math.abs(frames[k].next)) {
       seen.add(k);
-      most = Math.max(most, hits(frames[k]));
+      take(frames[k]);
     }
-    bdefendCache.set(key, most || 16);
+    bdefendCache.set(key, found ? most : 16);
   }
   return bdefendCache.get(key);
 }
