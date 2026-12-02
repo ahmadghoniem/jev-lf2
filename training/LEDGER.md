@@ -62,10 +62,8 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
 | r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `r4/colab_r7.sh` |
 
-Part 2 (five students from base on one bundle, 12-01): the scores, gates and the 80-game test are in
-`p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won (71.6%; 22-18 against r7Y's 10-30). Caveats found
-after (council lf2-s11): no flip family was held out (`--held-out louis_passive_armour`; the family is
-`louis_armour_hp`), and the score's `weakest3` term leaned on prior-heavy `run_*` slices (`housekeeping-1202.md` E1, E2).
+Part 2 (five students from base, 12-01): the scores, gates, the 80-game test against r7Y and the caveats found after
+are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
 
 **Read these with two corrections (council lf2-s8, 12-01):**
 - **The "held-out" score is not held out.** `data-r6-calc/holdout.jsonl` is a byte-for-byte copy of `val.jsonl` (check:
@@ -81,10 +79,10 @@ after (council lf2-s11): no flip family was held out (`--held-out louis_passive_
 
 r7Y's S and fact pass are not on the same scale as the rows above: round 7 switched the selection score's fact pass
 from `pass` (bad-half probability lower by more than 0.05) to `rel_pass` (at most half the good-half probability),
-`r4/train_r4.py:478-480,524-525`. On the old `pass`, r7Y's families range from 0.225 (ball_overlap_miss) to 1.0
+`r4/train_r4.py` (`rel_pass`, today around :691). On the old `pass`, r7Y's families range from 0.225 (ball_overlap_miss) to 1.0
 (`r4/models/r7Y-bf16/log.jsonl`, last `eval_flips`); Seat B of council lf2-s3 round 4 put the mean at 85.2% (S 0.825).
-Only the good-move column compares directly. The calc head was not better than said or plain Vela at round 6, and no
-plain model has had the r7 recipe, so its effect at r7 scale is unknown (lf2-s3 round 4, Q1).
+Only the good-move column compares directly. The calc head was not better than said or plain Vela at round 6 (lf2-s3
+round 4, Q1), nor in part 2 (calc status above).
 
 The good-move column above is `val_pos_top1` at the selected step; the 54.9% / 55.3% quoted on 11-25 for r6C / r6S
 were on all 2,699 practice rows (31baf90f:224).
@@ -130,7 +128,7 @@ Matchups differ between these rows except the two r7Y rows.
 ## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
 
 - Damage was out of the fight questions from 11-07 to part 2 (the learned copy). Since 12-02 there is one copy, shown:
-  each option says its damage and MP cost (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
+  each combat option says its damage and MP cost (movement and utility options have none) (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
   learned in part 2 (`probes-r8/compare.md`; the owner: "just switch to our proven shown").
 - The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half.
 - The shown copy still cuts each melee move's opening description and its reach (`student.mjs:52,55,80`), so the
@@ -163,7 +161,8 @@ Matchups differ between these rows except the two r7Y rows.
 - Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
   c20dcd73's report: "remove it").
 - Games are the local student's; the cloud model only for relabelling, through the same ask (12-01: "agreed").
-- The scorer's label is Seat C's hybrid (12-01: "agreed").
+- The scorer's label is Seat C's hybrid (12-01: "agreed"). For the touch-up, a good moment also needs a contact
+  receipt (`housekeeping-1202.md` D2).
 - r6C's weights deleted (c20dcd73:8844, "agreed we remove it").
 - Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
 - Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).

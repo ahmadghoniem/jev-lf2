@@ -2,7 +2,9 @@
 // stale docs"): files and `file:line` cites whose file is gone or shorter than the line, run ids with no run folder, and
 // commit hashes neither repo knows. It cannot tell whether a cited line still says what the doc says; a px.js quote
 // is checked by `python -I scratch-r7/pxq.py --doc <doc>`.
-//   node check-docs.mjs [doc.md ...]      (default: the ledgers, the plan, clashes/, CLAUDE.md, AGENTS.md, docs/)
+//   node check-docs.mjs [doc.md ...]      (default: LEDGER, PLAN, touchup-plan, housekeeping-1202, p2-games-1202,
+//   research/, clashes/, CLAUDE.md, AGENTS.md, docs/; the dated root notes such as neon-review-2026-11-21.md are
+//   history and left out: 21 of their cites point at files since moved, council lf2-s11 round 2)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 

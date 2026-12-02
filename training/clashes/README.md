@@ -1,5 +1,7 @@
 # Moves and what beats what: index (2026-11-26)
 
+**12-02:** this is an 11-26 investigation note kept as written. Current status lives in [open-issues.md](open-issues.md) (each issue's heading) and the rules in [engine-proofs.md](engine-proofs.md); the touch-up's changes are in `../touchup-plan.md` and `../housekeeping-1202.md`. The hold's rule rows are retired (the owner, 12-02: facts only).
+
 Written after the owner's notes on the r7Y games (runs `2026-11-25T22-*`, label `r7Y-1126`). Three files, each with
 file:line sources; the engine (px.js and `_res_data/*.txt`) is the ground truth, the harness and Fact School are checked
 against it.

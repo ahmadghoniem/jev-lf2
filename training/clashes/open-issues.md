@@ -21,16 +21,16 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 3 | A special chosen in the block held back by each incoming arrow | **Closed** by the one block rule (`ed61c4c`, 11-30): a block keeps the keys only until the model answers an ask sent after the danger came into view, arrows and stars included. `blockWorn` (`ec6d3f1`) is gone with it |
 | 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Changed 11-30: the reflex block only in the last 6 ticks before a hit (`d0bf265`), and the model's answer stands after it has seen the danger (`ed61c4c`). The run steers along the lanes at 1.58 (LEDGER, 12-01). Not seen in a game since |
 | 5 | Blocking a multi-hit rush whose last hit breaks the guard | Open. The block hands over to the model's answer (`ed61c4c`); the proposal to check the whole rush is not built |
-| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | The hold is the model's from its start (`f97d226`, 11-30); its rows are part 2 data |
+| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | Rule rows retired for the touch-up (the owner, 12-02): the hold is taught as facts (`housekeeping-1202.md` D7, D13); the menu should follow the timer (A11) |
 | 7 | Reflecting specials are never described or taught as reflecting | **Text fixed** in jev-harness 4487357 (12-01, `options.mjs:806-811`); kept by the owner, 12-02 |
 | 8 | Ice sword in hand: swung in 2 of 72 asks | Data gap, next build |
 | 9 | Answers chosen while getting up land after the next arrow | Open. The flip is asked mid-air and timed for the landing (`0181e1f`), plain jumps too (`3fbaa15`); getting up from lying is unchanged |
 | 10 | Facts about the fire run not in any option text; which specials counter it, per fighter | Engine rules R1-R6 (11-27); LouisEX added, Woody's knee open; game check missing |
 | 11 | Freeze's Down_punch told and treated as a ball-breaker; it is an ice column | **Fixed** 4487357 (`profile.mjs` `clashOf`); the column line still omits piercing and breaker shots (housekeeping A8) |
 | 12 | Force field text: "a normal or piercing ball is sent back"; Deep's ball and the super arrow vanish | **Fixed** 4487357 (`enemykit.mjs` field text); Dennis's chaser left (housekeeping A8) |
-| 13 | Ice ball against the 7 balls it turns: the text leaves out that it flies on | **Seen 11-27** (scripted test, the owner watched); text fix for the next build; **text fixed** 4487357 |
-| 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Owner (11-27): the code is enough, no test; correct the text and Fact School in the next build**; **text fixed** 4487357 |
-| 15 | A held weapon's swing sends a normal ball back (ice sword: as ice); never told, timed as a fist | Open |
+| 13 | Ice ball against the 7 balls it turns: the text leaves out that it flies on | **Text fixed** in jev-harness 4487357 (12-01); seen in a scripted test 11-27 |
+| 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Enemy text fixed** in 4487357; our own shot's one-word tag still has no same-class line (housekeeping A8) |
+| 15 | A held weapon's swing sends a normal ball back (ice sword: as ice); never told, timed as a fist | **Partly fixed** in 4487357: the swing's send-back is said (`options.mjs:430-431`); the swing timing and the ice sword's Deep-ball wording are open (housekeeping B5, A8) |
 | 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | **Fixed** 4487357 (`enemykit.mjs`) |
 | 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | **Moot** since `ed61c4c`: `stopsBall` no longer decides whether the block hands over; any answer after the danger was seen does |
 | 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | **Fixed** 4487357 (`enemykit.mjs` `groundFireText`; Fact School `ground_fire_block`) |
@@ -211,7 +211,9 @@ raised them: [feedback-1125.md](feedback-1125.md).
   School fact should not say the 5th punch always ends the hold. Owner: keep 90 at the current timing, or tighten the
   punch keys first?
 
-## 7. Reflecting specials (next build)
+The sections below keep their investigation as written; the status in each heading is current (12-02).
+
+## 7. Reflecting specials (text fixed 4487357, 12-01)
 
 - Woody v John `22-48-13` tick 955: `special_cleg` at 63% sent John's ball back and hit for 55. Only the plain punch's
   text says "sends it back"; no special's does. Training has cleg and Deep's dash sword only as the move to avoid
@@ -257,7 +259,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
 - Deep v Henry `23-18-08` tick 1010, "jumped into an attack in the air": the note came after Deep was down; the jump
   is not found.
 
-## 11. Freeze's ice column told as a ball-breaker (open)
+## 11. Freeze's ice column told as a ball-breaker (fixed 4487357, 12-01)
 
 - **Mechanic:** the 3005 frames are the column mother's (101-103), with no hit or body box; the columns are state 15
   then 3000 and break against any ball (engine-proofs S1; `python -I neon-plan/scratch-r7/framechain.py freeze_column
@@ -269,7 +271,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
 - **Proposal:** filter `clashOf` the same way; then the option tag is dropped (or reads "Ice column."). Rebuild the
   options offline (`scratch/options-diff.mjs`) to see what else moves.
 
-## 12. The force field's ball text (open)
+## 12. The force field's ball text (fixed 4487357, 12-01; Dennis's chaser left, housekeeping A8)
 
 - `enemykit.mjs:293` and `options.mjs:1281`: "a normal or piercing ball is sent back". Engine (F1, B5): Deep's ball and
   Henry's super arrow have no copy at frame 31 and vanish; the biscuit comes back. Proposed: "A ball that flies into
@@ -277,7 +279,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
   vanishes; a thrown weapon is knocked out of the air and falls harmless." Fact School `field_vs_normal_piercing`
   needs the same split.
 
-## 13. The ice ball flies on (open)
+## 13. The ice ball flies on (text fixed 4487357, 12-01)
 
 - Engine B6: the 7 listed balls cannot hit an ice ball, and the ice ball is not stopped by turning one, so it flies
   on and theirs comes back as ice. `enemykit.mjs:134` and Fact School `ball_ice_vs_normal_fire` leave out "flies on".
@@ -285,7 +287,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
   take over"). Rerun: `node scratch/clashrig.mjs --gap 400 --pin-foe --foe-frame 240 --keys D,F,A` in `jev-harness`,
   with a Freeze (human) v Davis match on screen. Next build: add "and flies on" to both texts.
 
-## 14. Same-class meetings (decided 11-27: correct the text)
+## 14. Same-class meetings (enemy text fixed 4487357, 12-01; our tag left, housekeeping A8)
 
 - Engine B4: two ball-breakers, or two piercing balls, both vanish. `enemykit.mjs:126` says a ball-breaker "carries
   on" past any ball; `enemykit.mjs:127` and Fact School say nothing of piercing against piercing.
@@ -296,14 +298,14 @@ raised them: [feedback-1125.md](feedback-1125.md).
   ball-breaker stops it, and against another piercing ball both vanish; ...". `factschool_gen.py:683` matches the
   piercing line word for word, so change both together, plus a Fact School item for each same-class pair.
 
-## 15. A held weapon's swing and balls (open)
+## 15. A held weapon's swing and balls (partly fixed 4487357; timing open, housekeeping B5)
 
 - Engine M2-M3: a swing sends a normal ball back like a fist; the ice sword sends the 7 listed balls back as ice.
   Harness: with a weapon in hand the punch option is "Swing your ...: damage" with no send-back line
   (`options.mjs:394-400`), and `punchBack` (`reflex.mjs`) times the plain punch's frames. Proposal: the swing's own
   frames for the timing, and the same send-back line.
 
-## 16. The wind is a gust (text only)
+## 16. The wind is a gust (fixed 4487357, 12-01: Henry about 15 ticks, Louis about 19 with startup, one gust each way)
 
 - Engine S4-S5: Henry's wind lives about 15 ticks, 80/55/20/5 by frame; Louis's blastpush sends one each way. The
   enemy line "throws a ball-breaker" reads like a ball. The owner (11-25): "a unique action of it's own like firen's
@@ -330,7 +332,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
   "everything else steps aside"). The owner's point still stands for flying things: the waits ask only whether the
   block holds, not whether our special beats what is coming (this issue).
 
-## 18. "A block does not stop the ground fire" (open)
+## 18. "A block does not stop the ground fire" (fixed: harness 4487357, Fact School neon-plan 28af08f)
 
 - **Code (engine-proofs G1, G5):** the ground fire's hit (firen_flame frame 52: kind 0, effect 20, dvx -1, bdefend 3)
   is blocked like any hit on a fighter in state 7. Its bdefend is not over 60, and with dvx -1 it never counts as

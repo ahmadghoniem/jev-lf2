@@ -102,7 +102,7 @@ Yes, from the engine. freeze_ball (209) and firen_ball (210) are both normal bal
 
 - **Enemy normal balls** (davis, dennis, woody, deep, john, freeze ice, firen fire): our piercing (henry super arrow, john biscuit) kills them and survives; our breaker (henry wind, louis wind, woody fly_crash wind) kills them and survives (R1). Our normal balls trade with them (both vanish). Our punch rebounds them (R3). Freeze's ice ball converts the ones in `ICE_TURNS` (R4). Against fire or flame, the trade rule applies.
 - **Enemy piercing** (henry super arrow 208, john biscuit 214): only our breaker (henry wind) kills them. Our normal balls die and do not touch them. Our piercing trades (R2). Punches skip them.
-- **Enemy breaker** (henry wind 204, Louis/Woody/Rudolf wind): nothing in the ball branch beats it. Our normal balls and piercing balls die, and the wind survives. The only thing that cancels it in the engine is John's force field (R6: frame 40). Our breaker vs their breaker trades (R2).
+- **Enemy breaker** (henry wind 204, Louis's wind; Woody's and Rudolf's wind-object spawns are a puff and smoke, engine-proofs S2-S3): nothing in the ball branch beats it. Our normal balls and piercing balls die, and the wind survives. The only thing that cancels it in the engine is John's force field (R6: frame 40). Our breaker vs their breaker trades (R2).
 - **Enemy column** (freeze columns 212): our normal, piercing and breaker balls all kill it. Column and normal trade (R1). Column does not kill breaker or piercing (R1 gate).
 - **Enemy flame** (firen 211): has no body box, so nothing can hit it, so nothing can beat it. It burns normal and ice balls. Our piercing and breaker balls pass through with no clash (no body to hit, R1 gate).
 - **Enemy whirlwind** (freeze 212 frames 150+): no body box in frames 150-155, so balls pass through it (`enemykit.mjs:128`). I did not confirm that its kind 15 hit never touches balls.
@@ -126,6 +126,6 @@ Yes, from the engine. freeze_ball (209) and firen_ball (210) are both normal bal
 
 - (Settled 11-26: the ice ball against a listed ball, engine-proofs B6; a thrown weapon is never destroyed, W3; the field against weapons, W5; Rudolf's spawns are smoke, S3; kinds 15 and 16 touch only fighters and some weapons, never balls, from IgUc's kind 15/16 branch.)
 - Breaker against breaker and piercing against piercing (engine-proofs B4): engine reading, no game test; the owner
-  (11-27) takes the code as enough, so items 1-2 of section 4 are to be fixed in the next build (open-issues #14).
+  (11-27) takes the code as enough; items 1-2 of section 4 were fixed in the enemy text in jev-harness 4487357 (open-issues #14).
 - Henry's arrow throws (punch f60, jump_attack f80) have no `mp` header, so their MP is not in the data.
 - Deep's "strike": the data only shows melee frames, no projectile object.

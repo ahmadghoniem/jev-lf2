@@ -59,8 +59,8 @@ Counts are action changes in the tick log, not presses or contacts.
   31.2% (r7Y) of HP lost (Seat C); a proxy, since a ball can land in the same tick. The first version's 56-61% counted
   every enemy "attacking" tick, specials included. Melee against melee is still a meeting the data does not teach
   (`clashes/coverage-1202.md`).
-- **Why Firen's run and John's field are never picked, beyond the labels:** the student copy strips each melee move's
-  description before "It hits N ticks" (`jev-harness/src/state/student.mjs:106`, all copies), so the shown menu says of
+- **Possible contributors to the rare picks of Firen's run and John's field, beyond the labels:** the student copy strips each melee move's
+  description before "It hits N ticks" (`jev-harness/src/state/student.mjs:55` since C1; :106 before), so the shown menu says of
   the burning run only "MP cost 75. It hits 6 ticks after the keys. Damage is 45. A hit sets the enemy on fire...", and
   of the force field "Damage is 40 from the field" with the push's 4-tick timing; and a force field picked from afar
   walks John in first (`src/executor/actions.mjs:934-943`). Firen could pay for the explosion in only 3 of 816 offers

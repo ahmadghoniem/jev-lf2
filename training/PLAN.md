@@ -34,6 +34,11 @@ Why:
 
 ## 1. House Rules for Asks (So Spoon-Feeding Never Creeps Back)
 
+Still in force, with later rulings: the shown copy prints each combat option's damage and MP cost (12-02), so move
+facts come from the menu as well as from Fact School; attacks on a falling enemy stay on the menu, with the facts on
+which hits can touch it (12-01). Receipts in `LEDGER.md`, the owner's rulings; the touch-up's text fixes in
+`housekeeping-1202.md` phase 3.
+
 Every sentence or field in an ask must pass these four rules before it is allowed into code:
 
 1. **Raw facts only — never conclusions, verdicts, or waiting hints.**

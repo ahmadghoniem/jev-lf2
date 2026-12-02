@@ -1,5 +1,7 @@
 # Reflecting and deflecting moves, base fighters
 
+**12-02:** this is an 11-26 investigation note kept as written. Current status lives in [open-issues.md](open-issues.md) (each issue's heading) and the rules in [engine-proofs.md](engine-proofs.md); the touch-up's changes are in `../touchup-plan.md` and `../housekeeping-1202.md`. The hold's rule rows are retired (the owner, 12-02: facts only).
+
 **2026-11-26:** the rules with checks are in [engine-proofs.md](engine-proofs.md), and the owner's preference order
 (a move that goes through the ball, else one that sends it back) with a per-fighter table is in
 [feedback-1125.md](feedback-1125.md). Lines corrected against them are marked (corrected 11-26).

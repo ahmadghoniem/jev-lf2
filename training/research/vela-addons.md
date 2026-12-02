@@ -2,11 +2,11 @@
 
 **Status 2026-12-02:** the loop ran in part 2 as plain-shown-loop (one K drawn per step, no Brier: 69.2% against
 plain-shown's 71.6%, `probes-r8/compare.md`), so it is not a verdict on the recipe below. The touch-up's looped student
-uses this file's recipe (`touchup-plan.md`, `housekeeping-1202.md` E3); the calc head is retired. The experiments
+follows the RELOAD evidence here; `touchup-plan.md` owns its executable recipe (`housekeeping-1202.md` E3); the calc head is retired. The experiments
 below (r6C continuation, r7Y control, compile checks on a holdout file) are history: the control is plain-shown, and
 compile checks read val. The held-out family r7 named is `louis_armour_hp` in the flip files.
 
-Status (the owner, 2026-11-29): **deferred**. These experiments run after everything to do with pre-training the
+Superseded 12-02 by the status above. Status (the owner, 2026-11-29): **deferred**. These experiments run after everything to do with pre-training the
 model is finalized (the harness parts 1 and 3, then part 2's data round). Until then this file is reference for the
 owner and the council. Vela stays the base; each add-on (a loop over middle layers, the calc head and its number
 signal, and any later one) is tried on top of it and measured against plain Vela.
@@ -41,7 +41,7 @@ What this adds up to:
 - **Helps a pretrained non-looped model:** a damped update over a mid-stack block, **trained** on several K at once.
 - **Does not help:** gated / ReZero loops; training-free loops on encoders; retrofits without the damped rule.
 - **Where gains go:** decisions that chain several facts; little to one-glance classification. For Vela that points
-  at the multi-fact flip families and the held-out family (`louis_passive_armour` in r7).
+  at the multi-fact flip families and the held-out family (r7 passed `louis_passive_armour`; the family is `louis_armour_hp`).
 
 ## 3. Vela 3 facts that matter here
 

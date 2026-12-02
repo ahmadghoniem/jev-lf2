@@ -1,5 +1,7 @@
 # Grab / hold / throw (neck hold) in LF2 Remastered, as the bot sees it
 
+**12-02:** this is an 11-26 investigation note kept as written. Current status lives in [open-issues.md](open-issues.md) (each issue's heading) and the rules in [engine-proofs.md](engine-proofs.md); the touch-up's changes are in `../touchup-plan.md` and `../housekeeping-1202.md`. The hold's rule rows are retired (the owner, 12-02: facts only).
+
 Read-only research, 2026-11-26. All paths are absolute under `C:/LF2-Remastered`. The game data is in `LF2-Remastered(The Game)/resources/app/`, abbreviated `APP/` below.
 
 Background: Davis grabbed a dizzy Firen, punched twice (`punch_held`), then chose `throw_forward`. The owner expects about 5 punches before the throw.
