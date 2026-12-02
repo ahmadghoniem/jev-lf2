@@ -871,9 +871,15 @@ function elementOf(itrs) {
  * until its HP drains: about 5.6 s.
  */
 function shieldOf(chain, objects) {
-  for (const o of chain.flatMap((f) => f.opoint ?? [])) {
-    const hit = objects.get(o.oid)?.shieldAt?.(o.action);
-    if (hit) return hit;
+  // A2 (housekeeping-1202.md): when the field forms, counted from the keys as `hitTicks` counts (a frame lasts wait + 1
+  // ticks: John's push lands at 4, the field forms at 12, frame 278), and how far ahead of the caster.
+  let tick = 0;
+  for (const f of chain) {
+    for (const o of f.opoint ?? []) {
+      const hit = objects.get(o.oid)?.shieldAt?.(o.action);
+      if (hit) return { ...hit, formsAt: tick, ahead: Math.round(o.x - centreOf(f)) };
+    }
+    tick += (f.wait ?? 0) + 1;
   }
   return null;
 }
@@ -1148,7 +1154,7 @@ export function buildObjectIndex(parsedById) {
         const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);
         if (!box) return null;
         const placed = placedOf(frames, action, false, id);
-        return { damage: box.injury, knocksDown: box.fall > 60, ticks: placed?.ticks ?? 0 };
+        return { damage: box.injury, fall: box.fall, bdefend: box.bdefend ?? 0, knocksDown: box.fall > 60, ticks: placed?.ticks ?? 0 };
       },
       element: elementOf(hits),
     });

@@ -355,3 +355,23 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const out = xs.map((x) => (star({ slot: 55, x, y: 0, z: 4, dx: x, dz: 4, range: Math.hypot(x, 4) }).passed ? 'p' : '.'));
   console.log(`14c) passed as a star stops past us and slides back: ${out.join('')} (expect ...ppppppp)`);
 }
+
+// --- 15. John's force field is cast where he stands (housekeeping A2+B1): at gaps 260 and 340, no left or right key
+// before Defend goes in (it walked in to its push's reach before).
+{
+  const john = profileFor('john');
+  const at = (dx) => ({ ...arena(dx), me: { ...me, id: 2, name: 'John', frame: 0 } });
+  const walkIn = [260, 340].map((dx) => {
+    const plan = planAction('special_force_field', { arena: at(dx), profile: john, keys });
+    let walked = 0, pressed = false;
+    for (let i = 0; i < 8 && !pressed; i++) {
+      const out = plan.step(at(dx), { down: [] });
+      // Its keys are Defend, forward, Jump (Fj): a forward key on or after the Defend press is the combo, not a walk.
+      if ((out.tap ?? []).includes(keys.defend)) { pressed = true; continue; }
+      if ([...(out.hold ?? []), ...(out.tap ?? [])].some((k) => k === keys.left || k === keys.right)) walked++;
+    }
+    return { dx, walked, pressed };
+  });
+  console.log(`15) force field at gaps 260, 340: ${walkIn.map((w) => `${w.dx}: ${w.walked} walk-in steps, ${w.pressed ? 'cast' : 'not cast'}`).join('; ')} (expect 0 walk-in steps, cast)`);
+  assert.ok(walkIn.every((w) => w.walked === 0 && w.pressed), 'the force field walks in or is not cast');
+}

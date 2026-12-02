@@ -432,6 +432,8 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       // The jump attack first: behind the reach sentences it showed on 1.3% of its offers (lf2-s4 bug 2).
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
+        // A2+B1: the field is cast where you stand, with no walk in (actions.mjs), so no reach sentence.
+        : move.shield ? 'It is cast where you stand, with no walk in or lining up first.'
         : plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
@@ -797,9 +799,9 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     // Numbers only: the words (chip to huge) added nothing (the user, 2026-11-04).
     ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
       : ranged ? `Damage is ${move.damage}${firstTicks(move)}${volleyDamage(move)}.`
-      : move.shield ? `Damage is ${move.shield.damage} from the field.`
       // A special of several hits has its sum in `describeMelee`, which the student copy cuts; its own "Damage is N in
       // all." keeps it in the shown copy (legacy and learned cut "Damage is"; lf2-s10 round 2, Seat A).
+      : move.shield ? '' // the push's and the field's hits are in its description (A2)
       : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
       : move.damage ? `Damage is ${move.damage}.` : '',
     move.shield ? '' : effects(move, meterAt, asHit),
@@ -855,6 +857,7 @@ function punchBallText(move, ball, answerTicks) {
 
 function fireText(move, myId = null, distance = null) {
   if (move.kind === 'utility') return '';
+  if (move.shield) return ''; // the push's and the field's timings are in its description (A2)
   const dead = spawnDeadzone(move, myId);
   // The enemy's distance beside the dead zone, so the two numbers sit in one sentence (2026-11-25; cut from the "calc"
   // student's copy, student.mjs).
@@ -1373,8 +1376,18 @@ function describeMelee(move) {
   // A special is told by what its frames do (`strikeOf` in profile.mjs): the
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {
-    const push = move.hits > 1 ? `${move.hits} hits for ${move.totalDamage}` : `a hit of ${move.totalDamage}`;
-    return `Push out at the enemy in front of you (${push}), then leave a force field there for ${move.shield.ticks} ticks: an enemy that walks into it is hit for ${move.shield.damage}${move.shield.knocksDown ? ' and knocked down' : ''}, an enemy ball that flies into it is sent back at them, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless`;
+    // A2 (housekeeping-1202.md): the push and the field are two events with their own timing and hit (engine-proofs
+    // F1-F4; `framechain.py john 270`): the push lands 4 ticks after the keys, the field forms at 12 (frame 278).
+    const sh = move.shield;
+    const each = [...new Set(move.hitDamages ?? [])].length === 1 ? `${move.hits} hits of ${move.hitDamages[0]}` : `${move.hits} hits for ${move.totalDamage}`;
+    const push = move.hits > 1 ? each : `a hit of ${move.totalDamage}`;
+    const pushFall = move.hitFalls?.length ? ` (fall ${Math.max(...move.hitFalls.map((f) => f || 20))})` : '';
+    const forms = sh.formsAt != null ? `${sh.formsAt} ticks after the keys a force field forms${sh.ahead ? ` about ${sh.ahead} ahead of where you stand` : ''}` : 'Then a force field forms in front of you';
+    return `Push out at the enemy in front of you: ${push}${pushFall}, the first ${move.hitTicks} ticks after the keys. `
+      + `${forms} and stays ${sh.ticks} ticks: an enemy that walks into it is hit for ${sh.damage}${sh.fall ? ` (fall ${sh.fall})` : ''}`
+      + `${sh.knocksDown ? ' and knocked down' : ''}, and a block takes that hit at a tenth with no guard cost; an enemy ball that flies into it is`
+      + ` sent back at them (Dennis's chaser comes back and homes in on them), except Deep's ball and Henry's super arrow, which vanish in it;`
+      + ' a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless';
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   // Offered at any gap, so the reach is told.

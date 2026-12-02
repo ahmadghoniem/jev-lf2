@@ -931,14 +931,17 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // A short-lived projectile is offered for as long as it still does damage
     // (its option states how much at the enemy's distance), so it fires from
     // where the fighter stands and only walks in once the enemy is past its end.
-    const melee = move.kind === 'melee';
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee,
+    // John's force field is cast where he stands (B1, housekeeping-1202.md): the field forms ahead of him on his own
+    // line, so neither a walk in to the push's reach nor a line-up comes first.
+    const field = !!move.shield;
+    const melee = move.kind === 'melee' && !field;
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee && !field,
                                       // Timed at a jump only when the enemy is in one as it is planned
                                       // (the model times it from leapText); picked at an enemy on the ground, it goes.
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS
                                         && target?.doing === 'in_the_air',
                                       startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
-                                      needReach: melee || !!move.range,
+                                      needReach: !field && (melee || !!move.range),
                                       // The walk in stops where the option text says "inside its reach".
                                       reach: melee ? reachGap(move) - REACH_SLACK : (move.range ?? 0) - REACH_SLACK }));
   }
