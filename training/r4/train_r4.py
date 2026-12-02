@@ -71,7 +71,20 @@ p.add_argument("--flips-dev", default="", help="round 4b: flipped-fact dev pairs
 p.add_argument("--flips-per-step", type=int, default=0)
 p.add_argument("--flip-weight", type=float, default=0.5, help="weight of the mean flip loss next to the outcome loss")
 p.add_argument("--flip-margin", type=float, default=1.0)
-p.add_argument("--held-out", default="flute_lift,louis_armour_hp", help="flip families never trained, reported apart")
+p.add_argument("--held-out", default="", help="flip families never trained, reported apart; each must have dev pairs (E2)")
+p.add_argument("--flip-loss", choices=["push_down", "legacy"], default="push_down",
+               help="push_down (housekeeping E6): only the ruled-out move falls in the bad half, the half where it works gets "
+                    "no gradient and no replacement move is raised; legacy: part 2's margin loss")
+p.add_argument("--brier", type=float, default=0.0, help="touch-up (E3): weight of the Brier term on good moments' action probabilities")
+p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
+               help="own (E7): Fact School's loss is its own mean times its weight; pooled: part 2's shared weight sum")
+p.add_argument("--head", default="", help="touch-up (D6, E5): consequence-head rows, file stem in --data (head-train); "
+                                          "switches the training-only head on")
+p.add_argument("--head-dev", default="", help="consequence-head eval rows in --data (head-val)")
+p.add_argument("--head-per-step", type=int, default=8)
+p.add_argument("--head-weight", type=float, default=1.0)
+p.add_argument("--loop-ks", default="", help="touch-up (E3): K values whose losses are averaged on the same rows each step, "
+                                             "e.g. 1,2,3,4 (layers before the block run once); empty: part 2's one random K")
 p.add_argument("--calc", action="store_true", help="round 6: switch the calc head on (vela3_encoder.py CALC_KEYS); rows and "
                "pairs carry each option's calc record from the harness (student.mjs calcFor)")
 p.add_argument("--variant", default="", help="round 6: which student copy the data was built as (calc | said), saved in "
@@ -165,7 +178,7 @@ if args.facts and is_sealed(Path(args.facts) / "test.jsonl", HOLDOUT):
 TRAINER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, args.model)
 sys.path.insert(0, str(TRAINER_DIR))
-from vela3_encoder import DecisionEncoder, Unsupported, CALC_HEAD  # noqa: E402
+from vela3_encoder import DecisionEncoder, Unsupported, CALC_HEAD, HEAD_CLASSES, HEAD_PARTS  # noqa: E402
 
 random.seed(args.seed); torch.manual_seed(args.seed)
 if torch.cuda.is_available():
@@ -294,15 +307,34 @@ def student_state(row, list_on):
 
 LOOP_CFG = parse_loop(args.loop)
 m = DecisionEncoder.load(args.model, device="cuda" if torch.cuda.is_available() else "cpu",
-                         calc=True if args.calc else None, loop=LOOP_CFG)
+                         calc=True if args.calc else None, loop=LOOP_CFG, head=True if args.head else None)
 m.max_len = args.max_len
 DEV = m.device
 LOOP_SERVE_K = int(m.loop.k) if m.loop is not None else None
+LOOP_KS = tuple(int(x) for x in args.loop_ks.split(",") if x.strip()) or None
+assert LOOP_KS is None or m.loop is not None, "--loop-ks needs --loop"
 
 
 def set_eval_loop():
     if m.loop is not None:
         m.loop.k = LOOP_SERVE_K
+        m.loop.multi = None
+
+
+def set_train_loop():
+    """-> the K of this step (part 2: one random K of 1-3), or None when every K of --loop-ks runs."""
+    if m.loop is None:
+        return None
+    if LOOP_KS:
+        m.loop.multi = LOOP_KS
+        return None
+    m.loop.multi = None
+    m.loop.k = loop_rng.choice((1, 2, 3))
+    return m.loop.k
+
+
+def n_k():
+    return len(m.loop.multi) if m.loop is not None and m.loop.multi else 1
 
 
 def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opts=False, menu_only=False):
@@ -351,14 +383,27 @@ def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opt
     return out
 
 
-def logits_of(recs):
+def hidden_of(recs):
+    """Last hidden states, K x len(recs) rows (K-major) when the loop runs several K."""
     w = max(len(r["ids"]) for r in recs)
     x = torch.full((len(recs), w), m.tok.pad_token_id, dtype=torch.long); msk = torch.zeros_like(x)
     for i, r in enumerate(recs):
         x[i, :len(r["ids"])] = torch.tensor(r["ids"]); msk[i, :len(r["ids"])] = 1
-    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=DEV == "cuda"):
-        H = m.hidden(x.to(DEV), msk.to(DEV), recs)
-    return m._logits(H, recs)
+    with torch.autocast("cuda" if DEV == "cuda" else "cpu", dtype=torch.bfloat16, enabled=DEV == "cuda"):
+        return m.hidden(x.to(DEV), msk.to(DEV), recs)
+
+
+def logits_k(recs):
+    """-> ([per-rec logits] for each K, H). One K outside training."""
+    H = hidden_of(recs); K = H.size(0) // len(recs)
+    lg = m._logits(H, recs * K)
+    return [lg[i * len(recs):(i + 1) * len(recs)] for i in range(K)], H
+
+
+def logits_of(recs):
+    lgk, _ = logits_k(recs)
+    assert len(lgk) == 1, "logits_of is the one-K path (eval); training averages over logits_k"
+    return lgk[0]
 
 
 def micro_batches(its):
@@ -486,10 +531,12 @@ def save(path, meta=None):
         # Ship this trainer's updated vela3_encoder.py (with calc & loop support) in every saved checkpoint.
         if (TRAINER_DIR / "vela3_encoder.py").exists():
             shutil.copy2(TRAINER_DIR / "vela3_encoder.py", tmp / "vela3_encoder.py")
-        save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items()}, str(tmp / "model.safetensors"))
-        if m.calc or args.calc or args.variant or args.numbers or m.loop is not None:
+        # The consequence head is training only (E5): the served model is saved without its weights.
+        save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] not in HEAD_PARTS},
+                  str(tmp / "model.safetensors"))
+        if m.calc or args.calc or args.variant or args.numbers or m.loop is not None or m.head:
             cfg = json.loads((tmp / "config.json").read_text(encoding="utf8"))
-            dec = {**cfg.get("decision", {}), "calc": bool(m.calc)}
+            dec = {**cfg.get("decision", {}), "calc": bool(m.calc), "head": False}
             if args.variant:
                 dec["variant"] = args.variant
             if args.numbers:
@@ -564,9 +611,96 @@ def flip_parts(pr, recs, lgs):
 
 
 def flip_loss(pr, recs, lgs):
+    if args.flip_loss == "push_down":
+        # E6 (housekeeping-1202.md): the ruled-out moves' probability falls in the bad half, -log(1 - p(ruled out)), with
+        # the gradient on the ruled-out logits alone (the others' log-sum-exp detached), so every other option gains in
+        # the same proportion and none is named as the replacement; the others keep the shape they have in the good half,
+        # and that half is detached: the move works there, so it gets no gradient.
+        idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lgs[0].device)
+        keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lgs[0].device); keep[idx] = False
+        bad, good = (lgs[1], lgs[0]) if pr["bad_side"] == "B" else (lgs[0], lgs[1])
+        bad = bad.float()
+        push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
+        keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
+        return push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
+
+
+# ---- The consequence head (housekeeping D6, E5; touchup-plan.md section 2) ---------------------------------------------
+# Rows (neon-plan/head-targets.mjs): {state, instructions, options, head: {option: {meet_ours?, meet_theirs?, us?, enemy?}}};
+# a missing readout is masked. The loss averages the known readouts within an option, then the labelled options of an ask,
+# then the asks; it has no action loss (action weight 0) and adds nothing to an option's logit.
+HEAD_IDX = {k: {c: i for i, c in enumerate(v)} for k, v in HEAD_CLASSES.items()}
+
+
+def head_rec(row, train):
+    names = list(row["options"])
+    if train:
+        random.shuffle(names)
+    state = student_state(row, True)
+    if train and random.random() < args.shuffle_keys:
+        state = shuffled_keys(state)
+    try:
+        rec = m.encode(state, {"type": "choice", "instructions": row["instructions"],
+                               "criteria": {n: row["options"][n] for n in names}})
+    except Unsupported:
+        return None
+    rec["head_t"] = {k: [HEAD_IDX[k].get((row["head"].get(n) or {}).get(k), -1) for n in rec["names"]] for k in HEAD_CLASSES}
+    rec["held"] = [(row["head"].get(n) or {}).get("held", "in") for n in rec["names"]]
+    return rec if any(i >= 0 for v in rec["head_t"].values() for i in v) else None
+
+
+def head_loss(recs, H):
+    """Mean over asks of the mean over labelled options of the mean over known readouts' cross-entropy, for one K."""
+    hl = m.head_logits(H, recs)
+    sizes = [len(r["names"]) for r in recs]
+    per_opt_sum = torch.zeros(sum(sizes), device=H.device); per_opt_n = torch.zeros(sum(sizes), device=H.device)
+    for k, lg in hl.items():
+        t = torch.tensor([i for r in recs for i in r["head_t"][k]], device=H.device)
+        known = t >= 0
+        if known.any():
+            ce = F.cross_entropy(lg.float()[known], t[known], reduction="none")
+            per_opt_sum = per_opt_sum.index_add(0, known.nonzero().squeeze(1), ce)
+            per_opt_n = per_opt_n + known.float()
+    total, asks = 0.0, 0
+    for s, n in zip(torch.split(per_opt_sum, sizes), torch.split(per_opt_n, sizes)):
+        lab = n > 0
+        if lab.any():
+            total = total + (s[lab] / n[lab]).mean(); asks += 1
+    return total / max(1, asks)
+
+
+@torch.no_grad()
+def eval_head(rows_, name):
+    """Balanced accuracy per readout over classes with 10 or more examples, held-in and held-out apart, with the
+    majority-class baseline on the same scale (touchup-plan.md section 3)."""
+    set_eval_loop(); m.eval()
+    tally = {}  # (held, readout) -> {gold: [n, right]}
+    for row in rows_:
+        rec = head_rec(row, False)
+        if rec is None:
+            continue
+        H = hidden_of([rec]); hl = m.head_logits(H, [rec])
+        for k, lg in hl.items():
+            pred = lg.argmax(-1).tolist()
+            for j, g in enumerate(rec["head_t"][k]):
+                if g < 0:
+                    continue
+                held = "in" if rec["held"][j] == "in" else "out"
+                c = tally.setdefault((held, k), {}).setdefault(HEAD_CLASSES[k][g], [0, 0])
+                c[0] += 1; c[1] += int(pred[j] == g)
+    res = {}
+    for (held, k), cls in sorted(tally.items()):
+        big = {c: v for c, v in cls.items() if v[0] >= 10}
+        bal = sum(v[1] / v[0] for v in big.values()) / len(big) if big else None
+        res[f"{held}_{k}"] = {"balanced_acc": round(bal, 4) if bal is not None else None,
+                              "majority_baseline": round(1 / len(big), 4) if big else None,
+                              "n": sum(v[0] for v in cls.values()),
+                              "per_class": {c: f"{v[1]}/{v[0]}" for c, v in sorted(cls.items())}}
+    log(event="eval_head", split=name, **res); m.train()
+    return res
 
 
 @torch.no_grad()
@@ -973,7 +1107,13 @@ def write_slice_report(report, out_dir):
 flips_train = read(args.flips, args.limit) if args.flips else []
 flips_dev = read(args.flips_dev, args.eval_limit) if args.flips_dev else []
 HELD = set(filter(None, args.held_out.split(",")))
+# E2: a held-out name with no dev pairs is a typo that holds nothing out (part 2 passed `louis_passive_armour`).
+_dev_fams = {x["family"] for x in flips_dev}
+if HELD - _dev_fams:
+    sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
 SKIP = set(filter(None, args.select_skip.split(",")))
+head_train = read(args.head, args.limit) if args.head else []
+head_dev = read(args.head_dev, args.eval_limit) if args.head_dev else []
 flips_train = [x for x in flips_train if x["family"] not in HELD]
 USE_GUARDED = bool(flips_dev or args.steps > 0)
 
@@ -1016,6 +1156,8 @@ def eval_all(step_num=0, final=False):
     set_eval_loop()
     if USE_GUARDED:
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
+        if head_dev:
+            eval_head(head_dev, args.head_dev)
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         # Positive-row stats (same schema as legacy val_pos eval, computed without a redundant forward pass).
         pos_preds = [p for p in val_preds if p["row"].get("rk") == "pos"]
@@ -1193,7 +1335,7 @@ min_lr_ratio = float(args.min_lr_ratio) if lr_schedule == "cosine" else 0.0
 decay, no_decay = [], []
 head = []  # round 4: the new lookup head learns at --head-lr (Neon's review: at 8e-6 it would barely move)
 for n_, p_ in m.named_parameters():
-    if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD:
+    if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD + HEAD_PARTS:
         head.append(p_)
     else:
         (no_decay if p_.ndim < 2 else decay).append(p_)
@@ -1238,6 +1380,7 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
         "train_order": train_order_, "train_pos": train_pos_,
         "fact_order": fact_order_, "fact_next": fact_next_,
         "flip_order": flip_order_, "flip_next": flip_next_, "flips_seen": flips_seen_,
+        "head_order": head_order, "head_next": head_next,
         "eval_history": eval_history_, "best_ckpt": best_ckpt_, "best_legacy": best_legacy_,
     }
     RESUME_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -1267,7 +1410,7 @@ def resolve_resume_path():
 
 
 log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
-    lists={k: len(v) for k, v in sorted(lines.items())}, val=len(val), steps=total, warmup=warm,
+    val=len(val), head_train=len(head_train), head_dev=len(head_dev), steps=total, warmup=warm,
     lr_schedule=lr_schedule, min_lr_ratio=min_lr_ratio, facts_schedule=FACTS_SCHED,
     loop={"start": m.loop.start, "end": m.loop.end, "k": LOOP_SERVE_K} if m.loop is not None else None,
     save_dir=str(SAVE_DIR) if SAVE_DIR else "", args=vars(args))
@@ -1278,6 +1421,8 @@ random.shuffle(fact_order)
 # replacement left about half the pairs unseen)
 flip_order, flip_next = list(range(len(flips_train))), 0
 random.shuffle(flip_order)
+head_order, head_next = list(range(len(head_train))), 0
+random.shuffle(head_order)
 train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
@@ -1303,6 +1448,7 @@ if resume_file is not None:
     fact_order = list(ckpt.get("fact_order") or fact_order); fact_next = int(ckpt.get("fact_next", 0))
     flip_order = list(ckpt.get("flip_order") or flip_order); flip_next = int(ckpt.get("flip_next", 0))
     flips_seen = int(ckpt.get("flips_seen", 0))
+    head_order = list(ckpt.get("head_order") or head_order); head_next = int(ckpt.get("head_next", 0))
     eval_history = list(ckpt.get("eval_history") or [])
     best_ckpt = ckpt.get("best_ckpt"); best_legacy = ckpt.get("best_legacy")
     # Verify consistency between resume.pt's best_ckpt and best/ on disk.
@@ -1342,10 +1488,7 @@ while step < total:
         train_order = list(range(len(train))); random.shuffle(train_order); train_pos = 0
     batch = [train[k] for k in train_order[train_pos:train_pos + args.batch]]
     train_pos += args.batch
-    step_k = None
-    if m.loop is not None:
-        step_k = loop_rng.choice((1, 2, 3))
-        m.loop.k = step_k
+    step_k = set_train_loop()
     n_facts, fact_w = facts_for_step(step)
     its = [it for r in batch for it in items(r, train=True, menu_on=random.random() < args.filtered_share)]
     for _ in range(n_facts if facts else 0):
@@ -1354,10 +1497,26 @@ while step < total:
         its += items(facts[fact_order[fact_next]], train=True, fact_weight=fact_w); fact_next += 1
     if not its:
         continue
-    wsum = sum(it[3] for it in its)
+    # E7: each source its own denominator. Fight rows: their weight sum; Fact School: its row count, times its weight
+    # (already in the item's weight). --fact-denominator pooled is part 2's shared weight sum.
+    own = args.fact_denominator == "own"
+    w_fight = sum(it[3] for it in its if not (own and it[4] == "fact")) or 1.0
+    n_fact = sum(1 for it in its if it[4] == "fact") or 1
+    parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0, "head": 0.0}
     for grp in micro_batches(its):
-        lgs = logits_of([g[0] for g in grp])
-        loss = sum(w * question_loss(lg, t, b, rec)[0] for (rec, t, b, w, qid), lg in zip(grp, lgs)) / wsum
+        lgk, _ = logits_k([g[0] for g in grp])
+        loss = 0.0
+        for lgs in lgk:  # E3: the mean over the K values of the loop, on the same rows
+            for (rec, t, b, w, qid), lg in zip(grp, lgs):
+                ql, lp = question_loss(lg, t, b, rec)
+                if own and qid == "fact":
+                    loss = loss + w * ql / n_fact; parts["fact"] += (w * ql / n_fact).item() / len(lgk)
+                    continue
+                loss = loss + w * ql / w_fight; parts["action"] += (w * ql / w_fight).item() / len(lgk)
+                if args.brier and rec.get("rk") == "pos":  # E3: calibration on good moments only, both students
+                    br = args.brier * w * ((lp.exp() - t.to(lp.device)) ** 2).sum() / w_fight
+                    loss = loss + br; parts["brier"] += br.item() / len(lgk)
+        loss = loss / len(lgk)
         loss.backward(); run_loss += loss.item()
     if flips_train and args.flips_per_step:  # each pair's two halves in one forward pass (atomic)
         prs = []
@@ -1370,9 +1529,26 @@ while step < total:
             recs = flip_recs(pr, True)
             if not recs:
                 continue
-            fl = args.flip_weight * flip_loss(pr, recs, logits_of(recs)) / len(prs)
-            fl.backward(); run_loss += fl.item(); got_ += 1
+            lgk, _ = logits_k(recs)
+            fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
+            fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
+    if head_train and args.head_per_step:  # E5: its own sample at action weight 0, its own denominator
+        hrecs = []
+        while len(hrecs) < min(args.head_per_step, len(head_train)):
+            if head_next >= len(head_order):
+                random.shuffle(head_order); head_next = 0
+            r_ = head_rec(head_train[head_order[head_next]], True); head_next += 1
+            if r_ is not None:
+                hrecs.append(r_)
+        hl_total = 0.0
+        for grp in micro_batches([(r_,) for r_ in hrecs]):
+            grecs = [g[0] for g in grp]
+            H = hidden_of(grecs); K = H.size(0) // len(grecs)
+            hl = sum(head_loss(grecs, H[i * len(grecs):(i + 1) * len(grecs)]) for i in range(K)) / K
+            hl = args.head_weight * hl * len(grecs) / len(hrecs)
+            hl.backward(); hl_total += hl.item()
+        run_loss += hl_total; parts["head"] += hl_total
     run_n += 1
     torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
     opt.step(); sched.step(); opt.zero_grad(set_to_none=True); step += 1; steps_this_run += 1
@@ -1381,6 +1557,9 @@ while step < total:
         extra_log = {"head_lr": lrs[-1]} if len(lrs) > 2 else {}
         if step_k is not None:
             extra_log["loop_k"] = step_k
+        elif LOOP_KS:
+            extra_log["loop_ks"] = list(LOOP_KS)
+        extra_log["parts"] = {k: round(v, 4) for k, v in parts.items()}  # this step's loss by source
         if FACTS_SCHED:
             extra_log["facts_per_step"] = n_facts; extra_log["fact_weight"] = fact_w
         log(event="train", step=step, of=total, loss=round(run_loss / max(1, run_n), 4), lr=lrs[0],

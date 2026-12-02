@@ -49,6 +49,18 @@ CALC_KEYS = ("mp", "hp", "gap")
 CALC_SCALES = (10.0, 50.0, 200.0)
 CALC_F = len(CALC_KEYS) * (3 + len(CALC_SCALES))
 CALC_HEAD = ("calc_feat", "calc_inj", "calc_out")
+# The touch-up's consequence head (housekeeping D6, E5): what an offered option leads to, read from its [O] token, four
+# readouts with closed classes (neon-plan/head-targets.mjs writes them). Training only: train_r4.py saves the served
+# model without it. No class names a right pick (the owner, 12-02: it describes what happens).
+HEAD_CLASSES = {
+    "meet_ours": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
+    "meet_theirs": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
+    "us": ("no_contact", "block_holds", "block_breaks", "through_block", "hit", "dizzied", "knocked_down",
+           "burned_or_frozen", "missed"),
+    "enemy": ("no_contact", "block_holds", "block_breaks", "through_block", "hit", "dizzied", "knocked_down",
+              "burned_or_frozen", "missed"),
+}
+HEAD_PARTS = ("head_mlp", "head_out")
 
 
 def calc_features(rec):
@@ -87,6 +99,10 @@ class _Loop:
         if not (0 <= start <= end < n_layers):
             raise ValueError(f"invalid loop block [{start}, {end}] for {n_layers} layers")
         self.enc, self.start, self.end, self.k = enc, start, end, k
+        # Training (housekeeping E3): a tuple of K values runs layers 0..start-1 once, then the block and the layers after
+        # it for each K, and returns the K results stacked on the batch axis (K-major), so a loss can average over K on the
+        # same rows. None (serving and eval) runs self.k alone.
+        self.multi = None
         self._orig_forward = enc.forward
         self._BaseModelOutput = BaseModelOutput
         mod = sys.modules[enc.__class__.__module__]
@@ -96,7 +112,8 @@ class _Loop:
 
     def forward(self, input_ids=None, attention_mask=None, position_ids=None, inputs_embeds=None, **kwargs):
         k = int(self.k)
-        if k <= 1:
+        ks = tuple(int(x) for x in self.multi) if self.multi else (k,)
+        if ks == (1,):
             return self._orig_forward(
                 input_ids=input_ids, attention_mask=attention_mask,
                 position_ids=position_ids, inputs_embeds=inputs_embeds, **kwargs,
@@ -160,17 +177,19 @@ class _Loop:
 
         for idx in range(0, self.start):
             hidden_states = run_layer(idx, hidden_states)
-        h = hidden_states
-        for _ in range(k):
-            g = h
-            for idx in range(self.start, self.end + 1):
-                g = run_layer(idx, g)
-            h = h + (g - h) / k
-        hidden_states = h
-        for idx in range(self.end + 1, enc.config.num_hidden_layers):
-            hidden_states = run_layer(idx, hidden_states)
-        hidden_states = enc.norm(hidden_states)
-        return self._BaseModelOutput(last_hidden_state=hidden_states)
+        prefix, outs = hidden_states, []
+        for k in ks:
+            h = prefix
+            for _ in range(k):
+                g = h
+                for idx in range(self.start, self.end + 1):
+                    g = run_layer(idx, g)
+                h = h + (g - h) / k
+            hidden_states = h
+            for idx in range(self.end + 1, enc.config.num_hidden_layers):
+                hidden_states = run_layer(idx, hidden_states)
+            outs.append(enc.norm(hidden_states))
+        return self._BaseModelOutput(last_hidden_state=outs[0] if len(outs) == 1 else torch.cat(outs, 0))
 
 
 class DecisionEncoder(nn.Module):
@@ -204,14 +223,20 @@ class DecisionEncoder(nn.Module):
             nn.init.zeros_(self.calc_inj.weight); nn.init.zeros_(self.calc_inj.bias)
             self.calc_out = nn.Sequential(nn.Linear(h + 256, 256), nn.GELU(), nn.Linear(256, 1))
             nn.init.normal_(self.calc_out[2].weight, std=1e-3); nn.init.zeros_(self.calc_out[2].bias)
+        # The consequence head (HEAD_CLASSES), on only when config.decision["head"] is true; it never adds to a logit.
+        self.head = bool((getattr(cfg, "decision", None) or {}).get("head"))
+        if self.head:
+            self.head_mlp = nn.Sequential(nn.Linear(h, 256), nn.GELU())
+            self.head_out = nn.ModuleDict({k: nn.Linear(256, len(v)) for k, v in HEAD_CLASSES.items()})
         # The looped add-on (lf2-s10), on only when config.decision["loop"] = {"start", "end", "k"}.
         lp = (getattr(cfg, "decision", None) or {}).get("loop")
         self.loop = _Loop(self.encoder, int(lp["start"]), int(lp["end"]), int(lp["k"])) if lp else None
 
     @classmethod
-    def load(cls, path, device=None, max_len=32768, token_budget=65536, calc=None, loop=None):
+    def load(cls, path, device=None, max_len=32768, token_budget=65536, calc=None, loop=None, head=None):
         """calc: True switches the calc head on for a model saved without it (a fresh head, training only).
-        loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights)."""
+        loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights).
+        head: True adds a fresh consequence head (training only)."""
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoTokenizer
         path = Path(path); device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -220,10 +245,12 @@ class DecisionEncoder(nn.Module):
             cfg.decision = {**cfg.decision, "calc": bool(calc)}
         if loop is not None:
             cfg.decision = {**cfg.decision, "loop": dict(loop) if loop else None}
+        if head is not None:
+            cfg.decision = {**cfg.decision, "head": bool(head)}
         m = cls(cfg, cfg.decision["proj_dim"])
         res = m.load_state_dict(load_file(str(path / "model.safetensors")), strict=False)
-        # only a fresh lookup or calc head may be missing (a base model loaded with it switched on); nothing else
-        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD for k in res.missing_keys), res
+        # only a fresh lookup, calc or consequence head may be missing (a base model loaded with it switched on)
+        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD + HEAD_PARTS for k in res.missing_keys), res
         m.decision_cfg = dict(cfg.decision)
         m = m.to(device).eval()
         # text is tokenised with the base UltraBERT tokenizer (as in training); the 8 marker tokens are the rows appended after it
@@ -268,6 +295,15 @@ class DecisionEncoder(nn.Module):
             inj = self.calc_inj(self._calc_z(recs, x.device))
         emb = emb.index_put((rows, cols), inj.to(emb.dtype), accumulate=True)
         return self.encoder(inputs_embeds=emb, attention_mask=msk).last_hidden_state
+
+    def head_logits(self, H, recs):
+        """The consequence head's class logits for every option of recs (in the order of _logits' options):
+        {readout: options x classes}."""
+        H = H.float(); dev = H.device
+        ob = torch.tensor([b for b, r in enumerate(recs) for _ in r["opt_pos"]], device=dev)
+        op = torch.tensor([p for r in recs for p in r["opt_pos"]], device=dev)
+        z = self.head_mlp(self.norm(H[ob, op]))
+        return {k: o(z) for k, o in self.head_out.items()}
 
     def _logits(self, H, recs):
         H = H.float(); dev = H.device
