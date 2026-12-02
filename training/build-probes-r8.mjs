@@ -32,7 +32,7 @@ const { ticksToEnd } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 if (VARIANT !== 'calc') throw new Error(`Expected STUDENT_VARIANT=calc, got ${VARIANT}`);
-if (!['shown', 'learned'].includes(NUMBERS)) throw new Error(`Expected STUDENT_NUMBERS=shown|learned, got ${NUMBERS}`);
+if (NUMBERS !== 'shown') throw new Error(`Expected the shown copy, got ${NUMBERS}`);
 
 const SPLIT_PATH = 'C:/LF2-Remastered/neon-plan/data-r8/split.json';
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';

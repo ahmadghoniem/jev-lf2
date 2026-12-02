@@ -11,11 +11,11 @@ ROOT=${1:-/c/LF2-Remastered}; COMMIT=${2:-unknown}
 N=$ROOT/neon-plan; S=$N/data-r8/split.json
 PY=${PY:-python3}
 cd "$ROOT/jev-harness" || exit 1
-for v in learned shown; do
+for v in shown; do  # shown only since 2026-12-02 (the harness has no other copy; muse F7)
   D=$N/data-r5; rm -rf "$D" "$N/data-r8-$v"; mkdir -p "$D/facts"
   L=$D/rebuild-r8.log; : > "$L"
   run() { echo "=== $(date +%T) $*" >> "$L"; "$@" >> "$L" 2>&1 || { echo "FAILED $*" >> "$L"; mv "$D" "$N/data-r8-$v"; exit 1; }; }
-  export STUDENT_VARIANT=calc STUDENT_NUMBERS=$v
+  # the harness renders the shown copy only (jev-harness a9c739e)
   cp "$S" "$D/split.json"; cp "$N/data-r8/scored.jsonl" "$D/scored.jsonl"
   run node --max-old-space-size=10240 ../neon-plan/rule-rows.mjs --split "$S" --scored "$D/scored.jsonl" --out "$D"
   run node --max-old-space-size=10240 ../neon-plan/export-r4.mjs --out "$D" --split "$S" --transform-rows --rules "$D/rules.jsonl"
