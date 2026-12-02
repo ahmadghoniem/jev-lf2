@@ -69,7 +69,7 @@ const TARGETS = {
   ball_overlap_miss:               { train: 300, dev: 40, heldOut: false },
   incoming_piercing_vs_our_normal: { train: 300, dev: 40, heldOut: false },
   punch_back_vs_strong_ball:       { train: 300, dev: 40, heldOut: false },
-  unblockable_incoming:            { train: 300, dev: 40, heldOut: false },
+  unblockable_incoming:            { train: 300, dev: 120, heldOut: false },  // D3: enough state-only dev pairs (20 of 40 were text-also)
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
   mp_unaffordable_special:         { train: 300, dev: 40, heldOut: false },
   block_from_behind:               { train: 0,   dev: R5 ? 0 : 40, heldOut: !R5 },

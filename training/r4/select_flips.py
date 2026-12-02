@@ -40,6 +40,8 @@ for split in ("train", "dev"):
     report[split] = {fam: dict(by[fam]) for fam in KEEP}
     report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
 for fam in KEEP:
+    if fam in STATE_ONLY_ONLY:
+        continue  # in only once they have state-only pairs; none yet is not an error, it is out
     if not sum(report["train"][fam].values()) or not sum(report["dev"][fam].values()):
         bad.append(f"{fam}: no pairs (train {report['train'][fam]}, dev {report['dev'][fam]})")
 report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
