@@ -100,7 +100,7 @@ crutches). Its past manifests and reports stay.
 ## Phase 6: records, archive, docs
 | # | Item |
 |---|---|
-| M5 | The sealed result for plain-shown recorded with checkpoint and holdout hashes and exit status (the holdout pass is done: top-1 56.5% on 2,999 scored rows of 3,838, against 58.6% on val, `r4/sealed-plain-shown.log`; the slice report and exit status still to come home via `r4/r8_sealed_finish.sh`) |
+| M5 | The sealed result for plain-shown recorded with checkpoint and holdout hashes and exit status **Done** 12-02 13:39 on a Colab T4, read once: holdout top-1 56.5% (95% 54.7-58.3) on 2,999 scored rows of 3,838 (val 58.6%), hard blunders 0.00%, calibration error 0.048, the pick holds under reversed option order 87.5%, push-down avoidance 48.3% (val 45.7%); menu-only baseline 35.7%. Holdout sha256 91f31749f5436078...; `r4/sealed-plain-shown.log`, `r4/sealed-plain-shown/slice-report.md`. The checkpoint is the local `r4/models/r8-plain-shown-bf16`. Weakest slices are the labels' noisiest (`run_in` 7.8%, `run_attack` 8.9%), as E1 expects |
 | M9 | `scratch/p2-analyze.py` fixed (special prefix, frame-based melee share, MP 500); corrected numbers in LEDGER |
 | C3 | Old scripts to `r4/archive/` after their callers are retired (`overnight-r6.sh` calls `r6_pipeline.sh`; `r8_loop.sh` calls `r8_watch.sh`) (C) |
 | C4 | **Done** 12-02: the laptop copy of plain-learned deleted (the owner's yes) |
