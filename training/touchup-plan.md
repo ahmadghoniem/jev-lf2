@@ -18,6 +18,7 @@ decisions on its own, not that we would give it optimal answers".
 | D5 | The better student plays 40 pairs against plain-shown | "agreed" |
 | D6 | Five arrows and five shuriken: fan and spread in the text; teaching waits for two-enemy games | "Text only, test later" |
 | — | The enemy kit's fist line goes; our melee specials' "sends a normal ball back" stays (housekeeping A10) | "i'd remove it"; "yes i want this" |
+| — | No push-down rows; the head weighs as much as the good-move rows (housekeeping D1) | "i wanted to move away from spoon feeding" |
 | — | Shown copy only; r7Y stays on disk and is not an arm | "just switch to our proven shown" |
 
 ## 2. The two students (owned here; locked in council lf2-s11 round 2)
@@ -25,15 +26,17 @@ Same data, rows, order, seed (0) and optimizer updates for both; both log the sa
 - **Start:** base vela3-fast. 1,200 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 to 8e-7 (backbone),
   2e-4 to 2e-5 (heads), eval every 150, resumable save every 300, no extension, sealed files absent. Part 2's schedule
   (`r4/colab_r8.sh:10-11`), kept because it is the one that produced the champion.
-- **Action loss, weight 1.0:** cross-entropy on attributable good moments, push-down on verified failures
-  (housekeeping D1, D2); no `prior` rows, no rule rows, no winner-action flips. Plus **0.5 x Brier on the action
+- **Action loss, weight 1.0:** cross-entropy on attributable good moments only (housekeeping D2); no push-down rows
+  (the owner, 12-02: "move away from spoon feeding"; 1,119 of part 2's 2,440 push-down rows lost no HP before the next
+  move), so the only "cannot work" signal is the flips; no `prior` rows, no rule rows, no winner-action flips. Plus **0.5 x Brier on the action
   probabilities of good moments, in both students** (never on push-down or flip rows), so the loop comparison is not
   also a calibration comparison.
 - **Flips:** the can't-work families only (housekeeping D3), 12 a step at 0.5 (part 2's; already on their own
   denominator). **Fact School:** the shown build (housekeeping D4, D13), 20 a step then 10 from step 700, on its own
   denominator (E7) at the weight that keeps part 2's share of the loss: part 2 pooled it with the fight rows, so 0.75
   and 0.35 acted as about 0.40 and 0.10 (Seat C, round 3); E7 measures the exact values before the lock.
-- **Consequence head, weight 0.5:** training only, removed from the served model. Classes, masking and sources:
+- **Consequence head, weight 1.0** (raised from 0.5 with the push-down rows gone, so facts and consequences carry as
+  much as the good-move rows): training only, removed from the served model. Classes, masking and sources:
   housekeeping D6. Its loss is the mean over the unmasked options of an ask, then averaged over asks, so a long menu
   does not outweigh the action loss. Each loss source has its own denominator (housekeeping E7).
 - **Student 1, plain:** no loop.
