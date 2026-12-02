@@ -42,7 +42,7 @@ const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
 // FLIPS_OUT: write elsewhere (lf2-s10 round 6: a dev-only probe rebuild must not overwrite data-r5).
-const OUT_DIR = process.env.FLIPS_OUT || (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
+const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
 const TRAIN_OUT = `${OUT_DIR}/flips-train.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22'; // train runs strictly before 2026-11-22

@@ -42,12 +42,12 @@ const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 const TEST_CF_PATH = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
-const NEON_DEV_PATH = `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}/flips-dev.jsonl`; // round 5: its own build's files
-const NEON_TRAIN_PATH = `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}/flips-train.jsonl`; // round 5: its own build's files
-const EXTRA1_DEV_PATH = `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}/flips-dev-extra.jsonl`; // round 5: its own build's files
-const EXTRA1_TRAIN_PATH = `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}/flips-train-extra.jsonl`; // round 5: its own build's files
+const NEON_DEV_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev.jsonl`; // round 5: its own build's files
+const NEON_TRAIN_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train.jsonl`; // round 5: its own build's files
+const EXTRA1_DEV_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev-extra.jsonl`; // round 5: its own build's files
+const EXTRA1_TRAIN_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train-extra.jsonl`; // round 5: its own build's files
 // round 5: dev games may hold val rows (both come from the val games), never training rows
-const R4_SPLIT_PATHS = process.argv.includes('--split') ? ['C:/LF2-Remastered/neon-plan/data-r5/train.jsonl'] : [
+const R4_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? 'C:/LF2-Remastered/neon-plan/data-r5'}/train.jsonl`] : [
   'C:/LF2-Remastered/neon-plan/data-r4/train.jsonl',
   'C:/LF2-Remastered/neon-plan/data-r4/val.jsonl',
   'C:/LF2-Remastered/neon-plan/data-r4/holdout.jsonl',
@@ -58,7 +58,8 @@ const R4_SPLIT_PATHS = process.argv.includes('--split') ? ['C:/LF2-Remastered/ne
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
-const OUT_DIR = R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4';
+// BUILD_DIR: the build's own folder (the touch-up build must not write into data-r5, the r5 bundle).
+const OUT_DIR = process.env.BUILD_DIR ?? (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
 const TRAIN_OUT = `${OUT_DIR}/flips-train-extra2.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev-extra2.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22';
