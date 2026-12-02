@@ -29,8 +29,10 @@ Same data, rows, order, seed (0) and optimizer updates for both; both log the sa
   (housekeeping D1, D2); no `prior` rows, no rule rows, no winner-action flips. Plus **0.5 x Brier on the action
   probabilities of good moments, in both students** (never on push-down or flip rows), so the loop comparison is not
   also a calibration comparison.
-- **Flips:** the can't-work families only (housekeeping D3), 12 a step at 0.5. **Fact School:** the shown build
-  (housekeeping D4, D13), 0:20:0.75 then 700:10:0.35. Both are part 2's settings.
+- **Flips:** the can't-work families only (housekeeping D3), 12 a step at 0.5 (part 2's; already on their own
+  denominator). **Fact School:** the shown build (housekeeping D4, D13), 20 a step then 10 from step 700, on its own
+  denominator (E7) at the weight that keeps part 2's share of the loss: part 2 pooled it with the fight rows, so 0.75
+  and 0.35 acted as about 0.40 and 0.10 (Seat C, round 3); E7 measures the exact values before the lock.
 - **Consequence head, weight 0.5:** training only, removed from the served model. Classes, masking and sources:
   housekeeping D6. Its loss is the mean over the unmasked options of an ask, then averaged over asks, so a long menu
   does not outweigh the action loss. Each loss source has its own denominator (housekeeping E7).
@@ -51,23 +53,30 @@ new text, not a step 0.
   over the asks that offer one, at least 300 such asks, per-type counts reported (housekeeping E4).
 - Every can't-work family present with at least 40 state-only dev pairs; in each, state-only joint pass 0.70 or more and
   `top_ruled_out` 0.08 or less; family mean 0.85 or more.
-- The head: balanced accuracy 0.90 or more on held-in dev examples; on held-out pairings at least 0.70 and 15 points
-  over the majority class (reported per class).
+- The head: balanced accuracy, over classes with 10 or more examples, 0.90 or more on held-in dev examples; on held-out
+  groups at least 0.70 and 15 points over the majority-class baseline on the same scale (reported per class).
 
-**Checkpoint pick (eligible checkpoints only):** the mean of two scores, equal weight: the held-out clash pairs' val half
-and the multi-fact probes; `val_pos` breaks ties. The action score on clash pairs is how often the pick is a move the
-engine says cannot work or loses the meeting (lower is better), never "picked this special".
+**The two scores (higher is better, both read from ordinary picks, so plain-shown takes them too; housekeeping D9):**
+- *Clash score:* 1 minus the verified failure rate on a fixed set of held-out clash asks (the val half): a failure is a
+  pick the engine says cannot work or loses the meeting, never "did not pick this special". Every offered option on a
+  scored ask, wait, defend and evasions included, has its consequence verified; asks where any is unverified are
+  dropped before any model runs. The denominator and a wait-only baseline are published.
+- *Multi-fact score:* the same, on the probes whose answer needs two or more facts at once.
+
+**Checkpoint pick (eligible checkpoints only):** the equal mean of the two scores; `val_pos` breaks ties.
 
 **Against plain-shown:** better on both scores, and no drop over 2 points on supported slices (30 rows or more) of
 options whose text did not change (movement, wait, defend).
 
-**Loop over plain:** at least 1.5 points better on the mean of the two scores, paired 95% interval above zero (resampled
-by clash group and source game), better on each, and compiled p90 of 100 ms or less on the laptop for full requests on a
-pinned val sample at K = 2. Otherwise the plain student.
+**Which student goes on (round 3, Seat D):** first the gates and the bar against plain-shown, for each student. If both
+pass: the looped one only if it is at least 1.5 points better on the mean of the two scores, paired 95% interval above
+zero (resampled by clash group and source game), better on each, and its compiled p90 is 100 ms or less on the laptop's
+real server path for full requests on a pinned val sample at K = 2; otherwise the plain one. If only one passes and
+serves within the speed bar, that one. If neither, plain-shown stays and no games are played.
 
 **Games:** the chosen student against plain-shown, 40 pairs CRAZY, the second rep reversed (housekeeping C2). Promoted
 if the paired net HP's lower 95% bound is above zero and it wins at least as many; the six fixtures both part 2
-students lost reported on their own (`p2-games-1202.md`). If neither student clears the offline bar, plain-shown stays.
+students lost reported on their own (`p2-games-1202.md`).
 
 ## 4. Before any GPU run, in order
 | # | Step | Owner of the detail | Verified by |
@@ -76,7 +85,7 @@ students lost reported on their own (`p2-games-1202.md`). If neither student cle
 | 2 | Phase 0: snapshot (done), reproducers, sealed-input guard | `housekeeping-1202.md` | one seat per item |
 | 3 | Phase 1: game-test scripts, trainer clean-up, shown-only builds, GPU scripts | `housekeeping-1202.md` | one seat per item |
 | 4 | Phase 2: the engine table, and the scripted engine clashes for the pairings it marks unsettled or thin | `housekeeping-1202.md` T1, T2, T3; `clashes/engine-proofs.md` | `pxq.py --doc`, frame data; one seat |
-| 5 | Phase 3: text and keys; then plain-shown on the new text (blunders under 1%) | `housekeeping-1202.md` | snapshot diff plus expected results; council at the gate |
+| 5 | Phase 3: text and keys, and the execution receipts in the tick logs (B8); then plain-shown on the new text (blunders under 1%) | `housekeeping-1202.md` | snapshot diff plus expected results; council at the gate |
 | 6 | The held-out clash pairings frozen and hashed, before any training signal is built | `housekeeping-1202.md` D6, D12 | two seats |
 | 7 | Phase 4: data rebuild on Instabox, with the audit counts | `housekeeping-1202.md` | two seats; council at the gate |
 | 8 | Phase 5: trainer (head, loop, gates, pick); the reference numbers of section 3; a dummy looped model compiled on the laptop on val asks; a 20-step smoke of both students on Colab: save, resume, reload at K = 2, no head in the served model, time and memory at all four depths | `housekeeping-1202.md` E1-E7 | two seats |

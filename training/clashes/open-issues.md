@@ -192,7 +192,7 @@ raised them: [feedback-1125.md](feedback-1125.md).
   the block against 33.9 without). So the proposal to mark the block worn here is withdrawn; first count, offline,
   HP lost in the 30 ticks after blocks that ended in a guard break against hits taken unblocked, per move.
 
-## 6. The neck hold (owner chose 4 punches then a throw)
+## 6. The neck hold (owner chose 4 punches then a throw; superseded 12-02: facts only, no hold rows, `housekeeping-1202.md` D7, D13)
 
 - Davis v Firen `22-50-26` tick 1251: `punch_held` twice, then `throw_forward` at 84-87%. Damage: 2 punches + throw 60,
   5 punches 75, 4 punches + throw 90 (`options.mjs` hold text). The student's copy cuts the 5th-punch and damage
@@ -234,7 +234,7 @@ The sections below keep their investigation as written; the status in each headi
 
 ## 10. Fire run facts and its counters (engine reading, no game check)
 
-- Engine-proofs R1-R6 (11-27): any hit that lands on Firen ends the run; piercing balls and ball-breakers always land
+- Engine-proofs R1-R6 (11-27): any hit that lands on Firen ends the run; piercing balls and ball-breakers land whenever their live box touches him (R3)
   through the fire (the fire cannot change them and does not mark them); normal balls and thrown weapons lose when
   the fire touches them first or on the same tick; John's field knocks him down; melee is a trade. Per fighter:
   Henry (super arrow, blastpush close), Louis (blastpush close), John (field, biscuit); the other seven have none.

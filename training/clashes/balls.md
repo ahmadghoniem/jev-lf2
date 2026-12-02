@@ -100,7 +100,7 @@ Yes, from the engine. freeze_ball (209) and firen_ball (210) are both normal bal
 
 ### 3c. Which of our moves beat which enemy projectile
 
-- **Enemy normal balls** (davis, dennis, woody, deep, john, freeze ice, firen fire): our piercing (henry super arrow, john biscuit) kills them and survives; our breaker (henry wind, louis wind, woody fly_crash wind) kills them and survives (R1). Our normal balls trade with them (both vanish). Our punch rebounds them (R3). Freeze's ice ball converts the ones in `ICE_TURNS` (R4). Against fire or flame, the trade rule applies.
+- **Enemy normal balls** (davis, dennis, woody, deep, john, freeze ice, firen fire): our piercing (henry super arrow, john biscuit) kills them and survives; our breaker (henry wind, louis wind; Woody's fly crash spawns a puff, not a wind, S2) kills them and survives (R1). Our normal balls trade with them (both vanish). Our punch rebounds them (R3). Freeze's ice ball converts the ones in `ICE_TURNS` (R4). Against fire or flame, the trade rule applies.
 - **Enemy piercing** (henry super arrow 208, john biscuit 214): only our breaker (henry wind) kills them. Our normal balls die and do not touch them. Our piercing trades (R2). Punches skip them.
 - **Enemy breaker** (henry wind 204, Louis's wind; Woody's and Rudolf's wind-object spawns are a puff and smoke, engine-proofs S2-S3): nothing in the ball branch beats it. Our normal balls and piercing balls die, and the wind survives. The only thing that cancels it in the engine is John's force field (R6: frame 40). Our breaker vs their breaker trades (R2).
 - **Enemy column** (freeze columns 212): our normal, piercing and breaker balls all kill it. Column and normal trade (R1). Column does not kill breaker or piercing (R1 gate).
