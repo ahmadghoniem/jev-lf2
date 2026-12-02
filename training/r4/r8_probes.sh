@@ -38,7 +38,7 @@ for t in $(seq 1 10); do
   sleep 20
 done
 [ -n "$ok" ] || { log "rclone setup failed"; exit 1; }
-sshs "cd /content && (nohup bash probe_run.sh > /content/probe.out 2>&1 &) ; sleep 3; echo launched" > "$R/launch-p.txt" 2>&1
+sshs "cd /content && (ONLY='${ONLY:-}' nohup bash probe_run.sh > /content/probe.out 2>&1 &) ; sleep 3; echo launched" > "$R/launch-p.txt" 2>&1
 grep -q launched "$R/launch-p.txt" || { log "launch failed"; exit 1; }
 log "probes started"
 for i in $(seq 1 120); do  # up to 4 h
@@ -46,7 +46,7 @@ for i in $(seq 1 120); do  # up to 4 h
   sshs 'tail -c 600 /content/probe.out' > "$R/r8p-progress.txt" 2>/dev/null
   grep -q PROBES_DONE "$R/r8p-progress.txt" && break
 done
-for a in plain-learned plain-shown calc-learned calc-shown plain-shown-loop; do
+for a in ${ONLY:-plain-learned plain-shown calc-learned calc-shown plain-shown-loop}; do
   sshs "cat /content/out/$a.log" > "$P/out-$a.log" 2>/dev/null && [ -s "$P/out-$a.log" ] && log "probe log $a home" || { rm -f "$P/out-$a.log"; log "no probe log for $a"; }
 done
 log "probes done: $(tail -c 300 "$R/r8p-progress.txt" | tr '\n' ' ')"

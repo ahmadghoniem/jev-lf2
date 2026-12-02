@@ -9,6 +9,7 @@ mkdir -p probe out && tar -xzf probes.tgz -C probe
 for SPEC in "plain-learned|learned|" "plain-shown|shown|" "calc-learned|learned|--calc" "calc-shown|shown|--calc" "plain-shown-loop|shown|--loop 9,17"; do
   IFS="|" read -r A NUM EXTRA <<< "$SPEC"
   [ -f "out/$A.done" ] && continue
+  [ -n "${ONLY:-}" ] && [ "$A" != "$ONLY" ] && continue  # one arm (12-02: the loop arm, the other four already scored)
   rclone copy "gdrive:lf2-r8/models/r8-$A-bf16" "/content/m/$A" -q || { echo "no $A on Drive"; continue; }
   [ -f "/content/m/$A/model.safetensors" ] || { echo "no $A on Drive"; continue; }
   EV=$(cd "probe/$NUM" && ls probe_*.jsonl fire_run*.jsonl 2>/dev/null | sed 's/\.jsonl$//' | paste -sd, -)
