@@ -70,7 +70,7 @@ Counts are action changes in the tick log, not presses or contacts.
 `jev-harness/src/executor/loop.mjs:1035`: 22b415f (11-30) removed the block strike and its `strike` variable but left
 `controlOf(logged, reflex, strike)`, so every game failed on its first tick (`ReferenceError: strike is not defined`).
 No game had run since. Now `controlOf(logged, reflex, false)`; an eslint no-undef pass over `src` and the play scripts
-finds nothing else. The series restarted on the same servers (`scripts/p2-series-only.sh`); one Henry v Rudolf
+finds nothing else. The series restarted on the same servers (a one-off script at jev-harness 1468821, removed with C2); one Henry v Rudolf
 attempt is in the journal as failed, then played.
 
 ## Departures from the registered protocol (council lf2-s10 round 8, Seat C)

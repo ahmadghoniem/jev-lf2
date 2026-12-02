@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ARCHIVED 12-02 (housekeeping C3): part 2 one-off; it predates P0.3 (no --lock) and C2 (p2-games.sh is now paired-games.sh). Kept as a record, not to rerun.
 # The sealed test, read once, for the locked challenger plain-shown (council lf2-s10 D7), on Colab. The owner,
 # 2026-12-02: "i don't want to run stuff on my laptop"; asked where, chose "Colab, holdout to one VM". The holdout needs
 # no upload: the Drive data bundle (gdrive:lf2-r8/r8-data-full.tgz) already holds data-r8-shown/holdout.jsonl, the same

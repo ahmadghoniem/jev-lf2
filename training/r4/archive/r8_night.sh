@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ARCHIVED 12-02 (housekeeping C3): part 2 one-off; it predates P0.3 (no --lock) and C2 (p2-games.sh is now paired-games.sh). Kept as a record, not to rerun.
 # The overnight run (the owner, 2026-12-02, going to sleep: "pick the winnder and download it and play the game with it
 # overnight and analyze the games"). The challenger is picked from the four finished students' val reports, gates first
 # (lf2-s10 D7): plain-shown (eligible, 71.6) over calc-shown (eligible, 69.8); plain-learned and calc-learned fail the

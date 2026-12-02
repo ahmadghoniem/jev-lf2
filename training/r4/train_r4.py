@@ -128,31 +128,37 @@ p.add_argument("--lock", default="",
 args = p.parse_args()
 
 
-def sha256_of(path):
-    import hashlib
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sealed_lock import model_digest, sha256_of, is_sealed  # noqa: E402
 
-
-# P0.3 (housekeeping-1202.md): the sealed holdout is read once, by an eval of a locked model, never by a training run.
+# P0.3 (housekeeping-1202.md): the sealed holdout is read once, by an eval of a locked model, never by a training run,
+# and under no other name (read() refuses it by name, path or content; muse's review, 12-02, B1).
 SEALED_LOCK = None
+HOLDOUT = Path(args.data) / "holdout.jsonl"
 if args.sealed == "end":
     if not args.eval_only:
         sys.exit("--sealed end is only for --eval-only on a locked model; training runs use --sealed off (P0.3)")
     if not args.lock:
         sys.exit("--sealed end needs --lock <lock.json> with model_sha256 and holdout_sha256 (P0.3)")
+    if Path(args.lock + ".used").exists():
+        sys.exit(f"{args.lock}.used exists: this lock's sealed read is done (P0.3)")
     SEALED_LOCK = json.loads(Path(args.lock).read_text(encoding="utf8"))
-    _want = {"model_sha256": Path(args.model) / "model.safetensors", "holdout_sha256": Path(args.data) / "holdout.jsonl"}
-    for _k, _f in _want.items():
+    for _k in ("model_sha256", "holdout_sha256"):
         if not SEALED_LOCK.get(_k):
             sys.exit(f"--lock has no {_k} (P0.3)")
-        if not _f.exists():
-            sys.exit(f"{_f} is missing (P0.3)")
-        if sha256_of(_f) != SEALED_LOCK[_k]:
-            sys.exit(f"{_f} does not match the lock's {_k}; the sealed read is refused (P0.3)")
+    if not HOLDOUT.exists():
+        sys.exit(f"{HOLDOUT} is missing (P0.3)")
+    if model_digest(args.model) != SEALED_LOCK["model_sha256"]:
+        sys.exit(f"{args.model} does not match the lock's model_sha256; the sealed read is refused (P0.3)")
+    if sha256_of(HOLDOUT) != SEALED_LOCK["holdout_sha256"]:
+        sys.exit(f"{HOLDOUT} does not match the lock's holdout_sha256; the sealed read is refused (P0.3)")
+# Every other file the run names is checked before anything loads (read() checks again as it opens each).
+for _name in [args.select, *filter(None, args.extra.split(",")), *filter(None, args.extra_evals.split(",")),
+              args.flips, args.flips_dev]:
+    if _name and is_sealed(Path(args.data) / f"{_name}.jsonl", HOLDOUT):
+        sys.exit(f"{_name}.jsonl is the sealed holdout (by name, path or content); only --sealed end reads it (P0.3)")
+if args.facts and is_sealed(Path(args.facts) / "test.jsonl", HOLDOUT):
+    sys.exit(f"{args.facts}/test.jsonl is the sealed holdout; only --sealed end reads it (P0.3)")
 
 # Import vela3_encoder from this trainer's folder first (so --loop works on older model dirs without touching them),
 # while model-local files (ub_d3_common, modeling_ultrabert) still resolve from args.model.
@@ -244,9 +250,12 @@ def facts_for_step(step_idx):
     return cur
 
 
-def read(name, limit=0, folder=None):
+def read(name, limit=0, folder=None, sealed_ok=False):
+    path = Path(folder or args.data) / f"{name}.jsonl"
+    if not sealed_ok and is_sealed(path, HOLDOUT):
+        sys.exit(f"{path} is the sealed holdout (by name, path or content); only --sealed end reads it (P0.3)")
     rows = []
-    with open(Path(folder or args.data) / f"{name}.jsonl", encoding="utf8") as f:
+    with open(path, encoding="utf8") as f:
         for line in f:
             rows.append(json.loads(line))
             if limit and len(rows) >= limit:
@@ -1271,7 +1280,9 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
     if args.sealed == "end":
         if args.eval_limit:
             sys.exit("--eval-limit would score part of the sealed holdout; the sealed read is all of it, once (P0.3)")
-        holdout = read("holdout")
+        holdout = read("holdout", sealed_ok=True)
+        Path(args.lock + ".used").write_text(json.dumps({**SEALED_LOCK, "read_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                                                         "out": str(OUT)}, indent=1), encoding="utf8")
         _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
         hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
         splits = {"holdout": hold_rep, "val": val_rep}

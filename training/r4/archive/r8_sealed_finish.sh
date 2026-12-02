@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# ARCHIVED 12-02 (housekeeping C3): part 2 one-off; it predates P0.3 (no --lock) and C2 (p2-games.sh is now paired-games.sh). Kept as a record, not to rerun.
 # Finishes the sealed test after r8_sealed.sh's 2-hour ssh timeout proved too short on a T4 (12-02): the eval is six
 # passes over ~3,900 rows (val, then val reversed and menu-only for the slice report, then the same three on holdout),
 # about 40 minutes each with the T4's allocator retries. The script was killed with -9 at 11:57 so its EXIT trap would
