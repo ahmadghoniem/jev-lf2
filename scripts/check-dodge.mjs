@@ -126,3 +126,14 @@ assert.strictEqual(wHold.length, 1, 'weapon inbound holds x only, no depth');
   assert.ok(seen[0] && seen[0].reach > 150, 'rushing kick facing us must reach past 150');
   assert.strictEqual(seen[1], null, 'rushing kick facing away must not count as incoming');
 }
+
+// --- B4 (housekeeping-1202.md, open-issues #19): standing in Firen's ground fire, the fire step fires when free and
+// not in the block pose (frame 110), where its keys do nothing.
+{
+  const energy = [{ id: 211, slot: 60, frame: 50, name: 'firen_flame', x: 0, z: 300, y: 0, dx: 0, dz: 0, range: 0, energy: true, hostile: true }];
+  const at = (frame) => createReflex()({ me: { id: 4, frame, x: 0, z: 300, y: 0, guard: 10, hp: 400 }, threats: [], items: [], energy, walls: [] });
+  const free = at(0), block = at(110);
+  console.log(`B4) ground fire under us: free ${free?.kind ?? 'none'}; in the block pose ${block?.kind ?? 'none'} (expect fire_step; not fire_step)`);
+  assert.strictEqual(free?.kind, 'fire_step');
+  assert.notStrictEqual(block?.kind, 'fire_step');
+}

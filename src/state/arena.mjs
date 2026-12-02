@@ -1099,7 +1099,8 @@ export function semanticState({ arena, profile }) {
         line: lineOf(w, w.zHalf),
         line_gap: lineGap(w),
       })),
-      ...(fire ? [{ what: "enemy's ground fire", under_you: true }] : []),
+      // B4: in the block pose the fire's touches are blocked hits that start the pose again (open-issues #19).
+      ...(fire ? [{ what: "enemy's ground fire", under_you: true, ...(doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}) }] : []),
     ],
     phase: {
       enemies_left: threats.length,

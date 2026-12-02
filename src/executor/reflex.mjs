@@ -518,7 +518,10 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     // don't step out of it and ends up staying in fire"). A block does not keep it off. The step is along the depth,
     // off the run's line, to the side we already stand on, or the side with room.
     const fire = fireUnder(arena);
-    if (fire && ['neutral', 'walking', 'running', 'blocking'].includes(doing(arena.me))) {
+    // B4 (housekeeping-1202.md, open-issues #19): only while free. The block pose takes no up or down key, and each
+    // touch of the fire is a blocked hit that starts the pose again, so the step pressed 10-12 times in it and nothing
+    // moved, and held up a model answer that could leave it (a special from Defend). The state says so (arena.mjs).
+    if (fire && ['neutral', 'walking', 'running'].includes(doing(arena.me))) {
       const z = arena.me.z;
       const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
       const lean = z < fire.z ? 'up' : z > fire.z ? 'down' : (roomOf('up') >= roomOf('down') ? 'up' : 'down');
