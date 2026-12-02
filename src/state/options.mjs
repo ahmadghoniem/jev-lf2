@@ -12,6 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
+import { meet, DEEP_BALL, CHASER, FIREN_BALL } from '../lf2data/interactions.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
@@ -427,8 +428,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       // #15 (engine-proofs M2-M3): a held weapon's swing sends a normal ball back like a fist; the ice sword's as ice.
       // M3: the ice sword turns the balls it can to ice; Firen's comes back as fire. B5: Deep's ball vanishes.
-      swung ? (swung.freezes ? "Its swing sends a normal ball it touches back at the thrower, turned to ice (Firen's comes back as fire; Deep's vanishes)."
-        : "Its swing sends a normal ball it touches back at the thrower (Deep's vanishes instead).") : '',
+      swung ? ballBackText('swing', { by: myId, held: held?.id }) : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       // The jump attack first: behind the reach sentences it showed on 1.3% of its offers (lf2-s4 bug 2).
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
@@ -814,7 +814,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     // special's own text, not only the punch's (Woody's cleg sent John's ball back for 55, 22-48-13 tick 955). Last, so
     // the student copy's cut of the move's description (student.mjs LEARNED) still finds "It hits N ticks" after it.
     !ranged && move.category === 'special' && !move.shield && ![2, 20].includes(move.effect)
-      ? "Its strike sends a normal ball it touches back at the thrower (Deep's vanishes instead)." : '',
+      ? ballBackText('strike', { by: myId }) : '',
     ballClassText(move),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -888,14 +888,35 @@ function fireText(move, myId = null, distance = null) {
  * punch or kick. Frame 31 is a ball's rebound: most spawn a copy of
  * themselves facing back, and Deep's ball just vanishes.
  */
+// A8: each class with what it does to the others, as the enemy's lines say (interaction table, engine-proofs B1-B4, S1).
+// The tag ends in a full stop: neon-plan's data builders match "Normal ball.", "Piercing ball.", "Ball-breaker.".
 const CLASH_TEXT = {
-  all: 'Ball-breaker.',
-  shots: 'Piercing ball.',
+  all: 'Ball-breaker. It wipes out any ball or thrown weapon it meets and flies on, except another ball-breaker, which vanishes with it; it breaks an ice column and flies on.',
+  shots: 'Piercing ball. It goes through normal balls and thrown weapons, wiping them out; a ball-breaker wipes it out, and another piercing ball vanishes with it; it breaks an ice column and flies on.',
 };
+/**
+ * A8 (housekeeping-1202.md): what a strike or a held weapon's swing does to a normal ball it touches, read from the
+ * interaction table (interactions.mjs `meet`, engine-proofs B5, M2, M3) rather than written per case: a fist sends it
+ * back and Deep's vanishes; Freeze's fist and the ice sword send it back as ice, Deep's included, and Firen's as fire;
+ * Dennis's chasing ball comes back and homes in on the thrower.
+ */
+function ballBackText(what, { by = null, held = null } = {}) {
+  const ours = { kind: 'strike', effect: 0, by, ...(held != null ? { held } : {}) };
+  const on = (id) => meet(ours, { kind: 'ball', cls: 'normal', id }).theirs;
+  const turned = on(207) === 'turned_sent_back';
+  const deep = on(DEEP_BALL), firen = on(FIREN_BALL), chaser = on(CHASER);
+  const but = [
+    deep === 'stops' ? "Deep's vanishes" : deep === 'turned_sent_back' && !turned ? "Deep's comes back as ice" : deep === 'turned_sent_back' ? "Deep's too" : '',
+    turned && firen === 'sent_back' ? "Firen's comes back as fire" : '',
+    chaser === 'sent_back_homes' ? "Dennis's chasing ball comes back and homes in on the thrower" : '',
+  ].filter(Boolean);
+  return `Its ${what} sends a normal ball it touches back at the thrower${turned ? ', turned to ice' : ''}${but.length ? ` (${but.join('; ')})` : ''}.`;
+}
+
 function ballClassText(move) {
   if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
   if (move.form || !firesBall(move)) return '';
-  return 'Normal ball.';
+  return 'Normal ball. It and an enemy normal ball or thrown weapon wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.';
 }
 
 /**

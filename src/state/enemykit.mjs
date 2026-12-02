@@ -153,7 +153,8 @@ function ballText(b) {
   if (b.cls === 'piercing') return 'It goes through normal balls, wiping them out; a ball-breaker stops it, and against another piercing ball both vanish; a block takes its hit without stopping it, and no punch or kick sends it back.';
   if (b.cls === 'whirl') return 'A block does not stop it, and balls pass through it.';
   if (b.cls === 'flame') return 'Its fire burns away a normal ball that flies into it, and nothing can hit the fire.';
-  if (b.cls === 'column') return 'A ball that meets the ice breaks it, and a normal ball is wiped out with it.';
+  // A8: a piercing ball or a ball-breaker breaks the column and flies on (interaction table).
+  if (b.cls === 'column') return 'A ball or thrown weapon that meets the ice breaks it: a normal ball or a weapon is wiped out with it, a piercing ball or a ball-breaker flies on.';
   if (b.cls === 'normal') {
     const whose = iceTurnWhose();
     // The ice ball is not stopped by turning one (#13, engine-proofs B6): it flies on.
