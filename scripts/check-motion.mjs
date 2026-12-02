@@ -437,3 +437,19 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`19) run steering at slot 11 with slot 12 nearer: ${swapped}; slot 11 gone: ${gone} (expect ${keys.down}; -)`);
   assert.deepStrictEqual([swapped, gone], [keys.down, '-']);
 }
+
+// --- 20. A link that opens twice (housekeeping B3): a>30 on frames 10-11 and 13-14 gives two follow-ups with their
+// own names; read from inside the first opening the first resolves, from the gap only the second, and the first is
+// not pressed into the second.
+{
+  const { nextWindow, linkName, findLink } = await import('../src/lf2data/frames.mjs');
+  const fr = (next, a) => ({ state: 3, wait: 1, next, name: 'swing', transitions: a ? { a: 30 } : {} });
+  const frames = { 10: fr(11, true), 11: fr(12, true), 12: fr(13, false), 13: fr(14, true), 14: fr(999, true), 30: { state: 3, wait: 1, next: 999, name: 'x', transitions: {} } };
+  const w10 = nextWindow(frames, 10, 0);
+  const names = w10.links.map((l) => linkName(frames, l, w10.links));
+  const at = (frame, want) => findLink(frames, nextWindow(frames, frame, 0), want)?.frame ?? '-';
+  const got = [at(11, names[0]), at(12, names[0]), at(12, names[1]), at(13, names[1])];
+  console.log(`20) a>30 on 10-11 and 13-14: ${names.join(', ')}; first from 11: ${got[0]}, from 12: ${got[1]}; second from 12: ${got[2]}, from 13: ${got[3]} (expect x_from10, x_from13; 11, -; 13, 13)`);
+  assert.deepStrictEqual(names, ['x_from10', 'x_from13']);
+  assert.deepStrictEqual(got, [11, '-', 13, 13]);
+}

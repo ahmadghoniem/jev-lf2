@@ -385,7 +385,10 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   const first = frames?.[frameId];
   if (!first || NOT_FOLLOW.has(first.state)) return null;
   const loop = mpLoopFrames(frames);
-  const found = new Map();   // `${key}>${to}` → link
+  // B3 (housekeeping-1202.md): each opening of a link is its own entry; a link that closes and opens again later in
+  // the chain (a>30 on frames 10-11 and 13-14) was kept as its first opening only.
+  const found = [];          // every opening, in order
+  const open = new Map();    // `${key}>${to}` → its opening still running on the previous frame
   let id = frameId;
   let t = 0;
   let prev = new Set();      // the links the previous frame took, to extend a run
@@ -401,17 +404,17 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
       if (raw === 999 || raw === 0 || !frames[to] || (loop.has(id) && (key === 'd' || key === 'j'))) continue;
       const k = `${key}>${to}`;
       here.add(k);
-      const had = found.get(k);
-      if (!had) found.set(k, { key, to, frame: id, endFrame: id, startsIn: t, lasts: left });
-      else if (prev.has(k) && had.endFrame !== id) { had.lasts += left; had.endFrame = id; }
+      const had = prev.has(k) ? open.get(k) : null;
+      if (had) { if (had.endFrame !== id) { had.lasts += left; had.endFrame = id; } }
+      else { const e = { key, to, frame: id, endFrame: id, startsIn: t, lasts: left }; found.push(e); open.set(k, e); }
     }
     prev = here;
     t += left;
     if (f.next === 999 || f.next <= 0 || Math.abs(f.next) === id) break;
     id = Math.abs(f.next);
   }
-  if (!found.size) return null;
-  const links = [...found.values()].sort((a, b) => a.startsIn - b.startsIn);
+  if (!found.length) return null;
+  const links = [...found].sort((a, b) => a.startsIn - b.startsIn);
   return { frame: links[0].frame, startsIn: links[0].startsIn, lasts: links[0].lasts, links };
 }
 
@@ -420,9 +423,41 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
  * lead to frames of one name (Woody's jump: Up J and Down J both into `teleport`, lf2-s9), so neither hides the other.
  */
 export function linkName(frames, link, links) {
+  const base = baseLinkName(frames, link, links);
+  // B3: a link that opens more than once in the window: each opening is named by the frame it opens on.
+  const openings = links.filter((l) => l.key === link.key && l.to === link.to);
+  return openings.length > 1 ? `${base}_from${link.frame}` : base;
+}
+
+function baseLinkName(frames, link, links) {
   const name = frames[link.to]?.name;
   const clash = links.some((l) => l !== link && l.to !== link.to && frames[l.to]?.name === name);
   return clash ? `${name}_${link.key}` : name;
+}
+
+/**
+ * B3: the link a follow-up name means in the window read now. A name carrying `_fromN` is the opening that began on
+ * frame N: read later from inside that opening (the window now starts on a later frame of it) it is the link whose
+ * frames run on from N with the same key and target; once that opening has passed, nothing (not the next opening).
+ */
+export function findLink(frames, win, want) {
+  if (!win) return null;
+  const exact = win.links.find((l) => linkName(frames, l, win.links) === want);
+  if (exact) return exact;
+  const m = /^(.*)_from(\d+)$/.exec(want ?? '');
+  if (!m) return null;
+  const at = Number(m[2]);
+  return win.links.find((l) => baseLinkName(frames, l, win.links) === m[1] && sameOpening(frames, at, l)) ?? null;
+}
+
+function sameOpening(frames, from, link) {
+  for (let id = from, hop = 0; hop < 30 && frames[id]; hop++) {
+    if (id === link.frame) return true;
+    const f = frames[id];
+    if (Math.abs(f.transitions?.[link.key] ?? 0) !== link.to) return false;
+    id = Math.abs(f.next);
+  }
+  return false;
 }
 
 /**
