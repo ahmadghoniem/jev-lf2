@@ -16,7 +16,7 @@
 import { spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
-import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, readJournal, validGames, readManifest } from '../src/paired.mjs';
+import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, checkSpec, readJournal, validGames, checkGame } from '../src/paired.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
@@ -25,8 +25,22 @@ const reps = Number(arg('reps', 2));
 const seconds = arg('seconds', '300');
 mkdirSync('runs', { recursive: true });
 const journal = `runs/paired-${label}.jsonl`, specFile = `runs/paired-${label}.series.json`;
-const commit = (() => { try { return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch { return null; } })();
-const spec = seriesSpec({ arms, reps, seconds, commit });
+const git = (cmd) => { try { return execSync(`git ${cmd}`, { encoding: 'utf8' }).trim(); } catch { return null; } };
+const commit = git('rev-parse --short HEAD');
+// The renderer is the harness's src/ as committed: a modified tree is refused, so every game's ask is the pinned one.
+if (git('status --porcelain -- src')) throw new Error('src/ has uncommitted changes: commit them before a series (the renderer is pinned)');
+const renderer = git('rev-parse HEAD:src');
+const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+// The arm's model, its content digest and the harness's one copy, from /health (lf2-s11; muse B9: names alone pinned nothing).
+const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS && (!a.sha256 || h?.sha256 === a.sha256);
+for (const a of arms) {
+  const h = await health(a.url);
+  if (!serves(h, a) || !h?.sha256) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}, digest ${h?.sha256 ?? 'none'}), not ${a.model} (${VARIANT}/${NUMBERS})`);
+  a.sha256 = h.sha256;
+}
+const spec = seriesSpec({ arms, reps, seconds, commit, renderer });
+const specWhy = checkSpec(spec);
+if (specWhy.length) throw new Error(`not a valid series: ${specWhy.join('; ')}`);
 if (existsSync(specFile)) {
   const pinned = JSON.parse(readFileSync(specFile, 'utf8'));
   if (!sameSpec(pinned, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds); start a new --label`);
@@ -41,15 +55,6 @@ const node = (script, args, env = {}, timeoutMs = 300000) => {
   const r = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit', env: { ...process.env, ...env }, timeout: timeoutMs, killSignal: 'SIGKILL' });
   return r.error ? -1 : r.status;
 };
-const finished = (run) => ['won', 'lost', 'time'].includes(readManifest('runs', run)?.loop?.outcome);
-
-const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
-// The arm's model and the harness's one copy, from /health (lf2-s11: the old check read the model only).
-const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS;
-for (const a of arms) {
-  const h = await health(a.url);
-  if (!serves(h, a)) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}), not ${a.model} (${VARIANT}/${NUMBERS})`);
-}
 
 let n = 0;
 for (let rep = 1; rep <= reps; rep++) {
@@ -70,8 +75,10 @@ for (let rep = 1; rep <= reps; rep++) {
         status = node('scripts/play.mjs', ['--name', fighter, '--policy', 'drex', '--seconds', seconds, '--label', `${label}-${a.name}`,
           '--in-flight', '1', '--expect-model', a.model], { STUDENT_URL: a.url, DREX_PROVIDER: 'local' }, (Number(seconds) + 240) * 1000);
         const after = latestRun();
-        if (after !== before && status === 0 && finished(after)) run = after;
-        else console.error(`no finished run (try ${attempt}, play exit ${status}, run ${after !== before ? after : 'none'})`);
+        // The run is checked as the report will check it before it is journalled as done (muse B11).
+        const why = after === before ? 'no new run' : status !== 0 ? `play exit ${status}` : checkGame({ key, rep, fighter, vs, arm: a.name, run: after }, spec);
+        if (!why) run = after;
+        else console.error(`no good run (try ${attempt}: ${why})`);
       }
       // A game that never recorded is journalled under another key, so a restart plays it again.
       appendFileSync(journal, JSON.stringify({ key: run ? key : `${key}#failed`, rep, fighter, vs, arm: a.name, model: a.model, run, status, at: new Date().toISOString() }) + '\n');

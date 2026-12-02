@@ -7,14 +7,15 @@
  *
  * Fails closed: the report is `valid` only when every game the pinned series needs (runs/paired-<label>.series.json:
  * reps x 20 fixtures x 2 arms) is in the journal and passes its manifest check (src/paired.mjs validGames), and the
- * games' notes have been read (--notes-reviewed, after reading the `notes` the report lists). Otherwise it still writes
- * the numbers, says why it is not valid, and exits 1.
+ * games' notes have been read: the report lists every note and their digest, and --notes-reviewed <digest> must quote
+ * it (muse B13). The spec itself is checked (src/paired.mjs checkSpec), and a valid report has exactly 40 pairs and 80
+ * games. Otherwise it still writes the numbers, says why it is not valid, and exits 1.
  *
- *   node scripts/paired-report.mjs --label touchup [--notes-reviewed]
+ *   node scripts/paired-report.mjs --label touchup [--notes-reviewed <digest>]
  */
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { arg, has } from '../src/cli.mjs';
-import { readJournal, validGames, allKeys } from '../src/paired.mjs';
+import { arg } from '../src/cli.mjs';
+import { readJournal, validGames, allKeys, checkSpec, notesDigest } from '../src/paired.mjs';
 
 const label = arg('label', 'paired');
 const runsDir = arg('runs', 'runs');
@@ -74,7 +75,7 @@ const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o
 const fighterNet = {};
 for (const p of pairs) { const f = p.matchup.split(' v ')[0]; (fighterNet[f] ??= []).push(p.d); }
 const failed = journal.filter((r) => r.key.endsWith('#failed')).length;
-const notes = rows.flatMap((r) => {
+const notes = [...rows, ...problems.map((p) => ({ key: p.key, run: p.run }))].filter((r) => r.run).flatMap((r) => {
   const f = `${runsDir}/${r.run}/notes.jsonl`;
   return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => ({ key: r.key, run: r.run, note: parse(l) ?? l })) : [];
 });
@@ -83,7 +84,9 @@ const why = [
   ...(missing.length ? [`${missing.length} of ${allKeys(spec).length} games missing`] : []),
   ...(problems.length ? [`${problems.length} journal entries fail their manifest check`] : []),
   ...(unpaired.length ? [`${unpaired.length} fixtures unpaired`] : []),
-  ...(has('notes-reviewed') ? [] : [`notes not reviewed (${notes.length} notes listed; read them, then pass --notes-reviewed)`]),
+  ...checkSpec(spec),
+  ...(pairs.length !== 40 || g.length !== 80 ? [`${pairs.length} pairs and ${g.length} games, not 40 and 80`] : []),
+  ...(arg('notes-reviewed') === notesDigest(notes) ? [] : [`notes not reviewed (${notes.length} notes listed, digest ${notesDigest(notes)}; read them, then pass --notes-reviewed ${notesDigest(notes)})`]),
 ];
 const report = {
   label, valid: why.length === 0, why, challenger: C, control: B, spec,
