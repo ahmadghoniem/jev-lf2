@@ -123,8 +123,9 @@ header comment is its documentation. Before writing a script over `runs/`, read
   check and fix status. Read it before analysing new notes, and update it after.
 - `../neon-plan/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
   Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
-  label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs. No games
-  until every part 2 student is trained (the user, 2026-11-30).
+  label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs.
+- `../neon-plan/touchup-plan.md`: the next run (two students), its order of work and its bar; `housekeeping-1202.md`
+  holds each harness fix and its check. Part 2's game test is recorded in `../neon-plan/p2-games-1202.md`.
 - `node ../neon-plan/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 
 ## Running games
@@ -133,8 +134,8 @@ header comment is its documentation. Before writing a script over `runs/`, read
   before saying games are running.
 - Rotate fighters and matchups across a batch unless told otherwise.
 - Prefer Colab over the user's laptop for training and heavy evals.
-- After training, the game test is paired CRAZY games per student, 60-80 each on a balanced matchup list (council
-  lf2-s8 round 2, `~/.mngr/council/lf2-s8/report.md`); offline checks come first.
+- After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-series.mjs`,
+  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first.
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
