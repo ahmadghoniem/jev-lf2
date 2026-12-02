@@ -184,6 +184,12 @@ Matchups differ between these rows except the two r7Y rows.
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
   own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
+- **Looped model, compiled (12-02):** plain-shown's weights with `"loop": {9, 17, k 2}` in the config
+  (`local-model-bench/models/plain-shown-as-loop`; the trained loop's weights are on Drive only), 400 data-r8-shown val
+  asks one at a time: compiled against plain bf16, top pick differs on 2 of 400, largest probability change 0.0092;
+  median 90.7 ms, slowest tenth 123.3 (`local-model-bench/results/compile-check-loop-1202.log`). Plain-shown without the
+  loop on the same asks: median 68.4, slowest tenth 90.9 (`compile-check-plain-1202.log`): K=2 costs a third more, as
+  its 37 layer passes against 28 predict. First compile about 14 minutes.
 - **Model weights on the laptop (12-02):** `r4/models/r8-plain-shown-bf16/` (the champion, 761 MB) and
   `r4/models/r7Y-bf16/` (kept on disk, not uploaded, and no longer servable once `legacy` went: the owner, 12-02). The
   other part 2 students' weights are on Drive (`gdrive:lf2-r8/models/`); the laptop copy of plain-learned was deleted
