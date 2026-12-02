@@ -105,3 +105,19 @@ crutches). Its past manifests and reports stay.
 | C3 | Old scripts to `r4/archive/` after their callers are retired (`overnight-r6.sh` calls `r6_pipeline.sh`; `r8_loop.sh` calls `r8_watch.sh`) (C) |
 | C4 | **Done** 12-02: the laptop copy of plain-learned deleted (the owner's yes) |
 | F1-F4 | Docs corrected in the lf2-s11 pass (LEDGER, PLAN, CLAUDE.md, AGENTS.md, clashes/, research/); verified in council round 2 |
+
+## Sol's review of phases 1-3 (12-02, codex session 01a236f2)
+Fixed: jev-harness 48d662e (text and executor: the field off-line, the wind's band guard cost and reach, the chaser's
+phases, multi-hit plain attacks, the fire run's own box, arrivals and the fan from the spawn point, one contact function,
+Dennis's chaser on the ice lists and the column's freeze, no `then_transform` in a hold, plans aimed at their target,
+key-carrying follow-up names, the swing's reach), c476ab5 (`ticksToMeet` past a shot's end), 55c0909 (C2: renderer pin
+with build/, tick rows, run ids, `--bf16 --compile` on both arms, every run's notes); neon-plan 4b3a7f0 (P0.3: upload
+lists, known holdout digests and a bundle's `sealed.json` row ids, no `--loop`/`--calc` override and the locked encoder at
+the sealed read, the marker made before the read), adbe968.
+Left, with where it goes:
+- Rendered-text assertions for every row's acceptance (phase boundaries, impacts, guard 30/31, clash sentences against the
+  table, two enemies in and out of the fan, the merged hold menu): P0.1b/P0.2 fixtures.
+- `build-probes-r8.mjs` recognises the field by the old "It hits" wording: phase 4's probe rebuild.
+- The hold gate counts 5 ticks for Rudolf's turn, while the named turn presses D J A within a tick: kept conservative.
+- Melee v melee (both land) and hit freeze stay unsettled until T3's scripted clashes; no label may rest on them.
+- A marker made before the sealed read spends the lock if the read then fails; a new lock is written for a retry.
