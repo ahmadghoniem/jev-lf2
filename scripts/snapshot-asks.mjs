@@ -10,7 +10,11 @@
  * Moments come from val games only (neon-plan/data-r8-shown/val.jsonl), never the sealed holdout. --pick takes 30 per
  * fighter, greedily covering every offered option key (3 times), the states the council listed (block pose, broken
  * guard, holds, dizzy, falling, burning, ground fire, the enemy's fire run, fields, follow-up windows, landing,
- * two enemies) and gap bands, then even spacing.
+ * two enemies) and gap bands, then even spacing. Our own state is read from the rendered ask (the logged arena has no
+ * `doing` for us; muse's review 12-02, F2). Val games are 1v1 and have no LouisEX, so two-enemy arenas, LouisEX and
+ * holds at each punch count need fixtures (P0.1b). Like export-r4.mjs, each moment starts with empty frame memory,
+ * so a frame that live play read as `recovering` from the frame before (teleports) renders as the export renders it,
+ * not as live play did (muse F1). The kit lines are one per index row (forms included), not one per fighter.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -48,14 +52,17 @@ function render(run, tick) {
   return { a0, options, student, teacher };
 }
 
-/** Buckets a moment covers, from its logged arena and its menu. */
-function features(a0, options) {
-  const me = a0.me, e = a0.threats[0], f = [];
+/** Buckets a moment covers, from its logged arena, the rendered student state and its menu. */
+function features(a0, options, state) {
+  const me = a0.me, e = a0.threats[0], f = [], sm = state?.me ?? {};
   if (me.frame === 110 || me.frame === 111) f.push('block_pose');
   if (me.frame >= 112 && me.frame <= 114) f.push('guard_broken');
-  for (const [k, v] of [['me', me], ['enemy', e]]) {
-    if (v.doing) f.push(`${k}:${v.doing}`);
-  }
+  if (sm.stance) f.push(`me:${sm.stance}`);
+  if (sm.punches_this_hold != null) f.push(`hold_punches:${sm.punches_this_hold}`);
+  if (sm.thrown) f.push('me:thrown');
+  if (sm.edge_behind != null && sm.edge_behind < 120) f.push('edge_behind_close');
+  f.push(`facing:${sm.facing}`);
+  if (e.doing) f.push(`enemy:${e.doing}`);
   if (e.name === 'Firen' && e.frame >= 255 && e.frame <= 261) f.push('enemy_fire_run');
   if ((a0.danger ?? []).some((d) => d.under_you)) f.push('ground_fire_under');
   if ((a0.walls ?? []).length) f.push('field_standing');
@@ -77,7 +84,7 @@ if (has('pick')) {
     const [run, t] = r.id.split('/');
     const got = render(run, Number(t)); if (!got) continue;
     const name = got.a0.me.name;
-    const item = { id: r.id, keys: Object.keys(got.options), feats: features(got.a0, got.options) };
+    const item = { id: r.id, keys: Object.keys(got.options), feats: features(got.a0, got.options, got.student.state) };
     if (!byFighter.has(name)) byFighter.set(name, []);
     byFighter.get(name).push(item);
   }
