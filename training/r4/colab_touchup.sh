@@ -22,7 +22,7 @@ fi
 cp vela3_encoder.py vela3-fast/vela3_encoder.py
 D=${DATA:-/content/data/data-t1}
 [ -d "$D" ] || { echo "ERROR: no data build at $D" >&2; exit 1; }
-for f in holdout.jsonl holdout_prior.jsonl; do
+for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done
 if [ -n "${SMOKE:-}" ]; then
@@ -58,7 +58,7 @@ for SPEC in "${ARMS[@]}"; do
     --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 12 --flip-weight 0.5 --flip-loss push_down \
     --held-out "" --select-skip "" \
     --head head-train --head-dev head-val --head-per-step 8 --head-weight 1.0 \
-    --brier 0.5 --numbers shown \
+    --brier 0.5 --numbers shown --pick touchup --blunder-files val_prior \
     $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
     --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \
     --sealed off --extend never --seed 0 \

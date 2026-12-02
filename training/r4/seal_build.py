@@ -16,7 +16,7 @@ R4 = Path(__file__).resolve().parent
 sys.path.insert(0, str(R4))
 from sealed_lock import sha256_of  # noqa: E402
 
-SEALED = ("holdout.jsonl", "holdout_prior.jsonl")
+SEALED = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")  # D6: the head's sealed asks too
 
 
 def rows(p):

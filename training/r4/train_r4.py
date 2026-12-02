@@ -83,6 +83,12 @@ p.add_argument("--head", default="", help="touch-up (D6, E5): consequence-head r
 p.add_argument("--head-dev", default="", help="consequence-head eval rows in --data (head-val)")
 p.add_argument("--head-per-step", type=int, default=8)
 p.add_argument("--head-weight", type=float, default=1.0)
+p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
+               help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
+                    "pass per can't-work family and the head; score = mean of the clash and multi-fact scores, val_pos ties")
+p.add_argument("--blunder-files", default="", help="more --data files whose picks count for the hard-blunder gate (val_prior)")
+p.add_argument("--clash-probes", default="", help="clash asks with every option verified (D9): rows carry `fails`")
+p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (D9): rows carry `fails`")
 p.add_argument("--loop-ks", default="", help="touch-up (E3): K values whose losses are averaged on the same rows each step, "
                                              "e.g. 1,2,3,4 (layers before the block run once); empty: part 2's one random K")
 p.add_argument("--calc", action="store_true", help="round 6: switch the calc head on (vela3_encoder.py CALC_KEYS); rows and "
@@ -728,12 +734,16 @@ def eval_flips(rows_, name):
         f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0])
         f[0] += 1; f[1] += int(drop > 0.05); f[2] += drop; f[3] += top_bad; f[4] += rel_ok; f[5] += joint_ok
         kind = "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
-        s = split.setdefault(pr["family"], {}).setdefault(kind, [0, 0, 0]); s[0] += 1; s[1] += int(drop > 0.05)
-        s[2] += top_bad
+        s = split.setdefault(pr["family"], {}).setdefault(kind, [0, 0, 0, 0]); s[0] += 1; s[1] += int(drop > 0.05)
+        s[2] += top_bad; s[3] += joint_ok
     res = {k: {"n": v[0], "pass": round(v[1] / v[0], 4), "rel_pass": round(v[4] / v[0], 4),
                "joint_pass": round(v[5] / v[0], 4), "mean_drop": round(v[2] / v[0], 4),
                "top_ruled_out": round(v[3] / v[0], 4),
-               **{kind: f"pass {s[1]}/{s[0]}, top ruled out {s[2]}/{s[0]}" for kind, s in sorted(split.get(k, {}).items())}}
+               **{kind: f"pass {s[1]}/{s[0]}, top ruled out {s[2]}/{s[0]}" for kind, s in sorted(split.get(k, {}).items())},
+               # E4: the gate reads the state-only pairs (a text-also pair can be passed by reading the menu)
+               "so_n": split.get(k, {}).get("state_only", [0])[0],
+               "so_joint": round(split[k]["state_only"][3] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None,
+               "so_top_ruled_out": round(split[k]["state_only"][2] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None}
            for k, v in sorted(fam.items())}
     log(event="eval_flips", split=name, **res); m.train()
     return res
@@ -1114,6 +1124,14 @@ if HELD - _dev_fams:
 SKIP = set(filter(None, args.select_skip.split(",")))
 head_train = read(args.head, args.limit) if args.head else []
 head_dev = read(args.head_dev, args.eval_limit) if args.head_dev else []
+BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
+blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
+clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
+multifact_probes = read(args.multifact_probes, args.eval_limit) if args.multifact_probes else []
+# E4: the can't-work families the build planned (r4/select_flips.py's report); one missing from the dev pairs fails the gate
+_ff = Path(args.data) / "flip-families.json"
+PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
+                    if _ff.exists() else set(_dev_fams)) - HELD
 flips_train = [x for x in flips_train if x["family"] not in HELD]
 USE_GUARDED = bool(flips_dev or args.steps > 0)
 
@@ -1151,9 +1169,89 @@ if USE_GUARDED and not args.eval_only:
     validate_guarded_startup()
 
 
+def hard_blunders(preds):
+    """E4: hard blunders by type, each over the asks that offer one: an unpaid special, Louis's transform at 150 HP or
+    more, a block with our guard broken."""
+    out = {"unpaid_special": [0, 0], "transform_150": [0, 0], "block_broken_guard": [0, 0]}
+    for p in preds:
+        st = (p["row"].get("state") or {}).get("me") or {}
+        hp = int(str(st.get("hp", "0")).split(" ")[0] or 0)
+        if p["blocked"]:
+            out["unpaid_special"][0] += 1; out["unpaid_special"][1] += int(p["pred"] in p["blocked"])
+        if "special_transform" in p["names"] and hp >= 150:
+            out["transform_150"][0] += 1; out["transform_150"][1] += int(p["pred"] == "special_transform")
+        if "defend" in p["names"] and st.get("guard_state") == "broken":
+            out["block_broken_guard"][0] += 1; out["block_broken_guard"][1] += int(p["pred"] == "defend")
+    return out
+
+
+def probe_score(rows_, name):
+    """D9's two scores: 1 minus the share of picks the engine verified to fail (`fails`), with the wait-only baseline."""
+    if not rows_:
+        return None
+    _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
+    n = len(preds); bad = sum(int(p["pred"] in (p["row"].get("fails") or [])) for p in preds)
+    wait_bad = sum(int("wait" in (p["row"].get("fails") or [])) for p in preds)
+    res = {"n": n, "score": round(1 - bad / max(1, n), 4), "wait_only": round(1 - wait_bad / max(1, n), 4)}
+    log(event="probe_score", split=name, **res)
+    return res
+
+
+def touchup_pick(step_num, fl, res, val_preds, head_res):
+    """touchup-plan.md section 3: the gates, then the equal mean of the clash and multi-fact scores; val_pos breaks ties."""
+    preds = list(val_preds)
+    for n_ in BLUNDER_FILES:
+        preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
+    hb = hard_blunders(preds)
+    gate_blunder = all(k == 0 or b / k < 0.01 for k, b in hb.values())
+    blunder_support = {t: k for t, (k, _) in hb.items()}
+    # every planned can't-work family present; supported ones (40+ state-only dev pairs) gated
+    fams = {k: v for k, v in fl.items() if k not in HELD}
+    missing = sorted(PLANNED_FAMILIES - set(fams))
+    supported = {k: v for k, v in fams.items() if (v.get("so_n") or 0) >= 40}
+    failing = {k: {"so_joint": v["so_joint"], "so_top_ruled_out": v["so_top_ruled_out"]} for k, v in supported.items()
+               if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
+    fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
+    gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
+    # the head: held-in balanced accuracy 0.90+, held-out 0.70+ and 15 points over the majority baseline (per readout)
+    gate_head, head_terms = True, {}
+    for k, v in (head_res or {}).items():
+        if v["balanced_acc"] is None:
+            continue
+        held_in = k.startswith("in_")
+        ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
+        head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
+    clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
+    pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
+    val_pos_top1 = round(sum(p["hit"] for p in pos) / max(1, len(pos)), 4)
+    scores = [s["score"] for s in (clash, multi) if s]
+    score = round(sum(scores) / len(scores), 4) if scores else val_pos_top1
+    eligible = bool(gate_blunder and gate_flips and gate_head)
+    rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "val_pos_top1": val_pos_top1,
+           "clash": clash, "multifact": multi, "score_from": "probes" if scores else "val_pos (no probe files: vacuous)",
+           "hard_blunders": {t: f"{b}/{k}" for t, (k, b) in hb.items()}, "blunder_support": blunder_support,
+           "blunder_support_short": [t for t, k in blunder_support.items() if k < 300],
+           "gate_blunder": gate_blunder, "gate_flips": gate_flips, "missing_families": missing, "failing_families": failing,
+           "unsupported_families": sorted(set(fams) - set(supported)), "family_mean": fam_mean,
+           "gate_head": gate_head, "head": head_terms, "val_top1": res["action"]["top1"], "val_kl": res["action"]["kl"]}
+    log(event="select_score", S=rec["score"], **rec)
+    return rec
+
+
 def eval_all(step_num=0, final=False):
     """Evaluate dev splits and compute guarded checkpoint pick terms (or legacy select_kl when neither flips nor --steps)."""
     set_eval_loop()
+    if USE_GUARDED and args.pick == "touchup":
+        fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
+        head_res = eval_head(head_dev, args.head_dev) if head_dev else {}
+        res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
+        rec = touchup_pick(step_num, fl, res, val_preds, head_res)
+        res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
+        if fact_test:
+            evaluate(fact_test, "facts_test", by=lambda r: r["character"])
+            if final:
+                evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
+        return res
     if USE_GUARDED:
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
         if head_dev:
@@ -1611,7 +1709,10 @@ from safetensors.torch import load_file  # noqa: E402
 best_weights = OUT / "best" / "model.safetensors"
 if not best_weights.exists():
     save(OUT / "best", meta={"step": best_ckpt["step"], "score": best_ckpt["score"], "eligible": best_ckpt["eligible"]} if best_ckpt else None)
-m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=True)
+# The served save has no consequence head (E5): only the head's weights may be missing, and the model keeps its trained
+# last-step head (the head gate of the picked step is in its select_score line).
+_res = m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=False)
+assert not _res.unexpected_keys and all(k.split(".")[0] in HEAD_PARTS for k in _res.missing_keys), _res
 set_eval_loop()
 log(event="final",
     note="the best checkpoint, scored once on the sealed holdout" if args.sealed == "end" else "the best checkpoint, scored on val (sealed holdout off)",
