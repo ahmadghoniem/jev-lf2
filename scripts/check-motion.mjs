@@ -422,3 +422,18 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`18) guard cost: the field ${field}, John's ball ${ball} (expect 0, 16)`);
   assert.deepStrictEqual([field, ball], [0, 16]);
 }
+
+// --- 19. Steering follows the enemy the move was started at (housekeeping B2): Firen's burning run (frame 257) aimed
+// at slot 11, with slot 12 now nearer and on the other side: the key goes toward 11; with 11 gone, no key.
+{
+  const { steerLane } = await import('../src/executor/steer.mjs');
+  const firen = { ...me, id: 7, name: 'Firen', frame: 257 };
+  const two = (aFirst) => {
+    const a = { slot: 11, dz: 40, gap: 200 }, b = { slot: 12, dz: -40, gap: 120 };
+    return { me: firen, threats: aFirst ? [a, b] : [b, a] };
+  };
+  const swapped = steerLane([], two(false), keys, 11).join('+') || '-';
+  const gone = steerLane([], { me: firen, threats: [{ slot: 12, dz: -40, gap: 120 }] }, keys, 11).join('+') || '-';
+  console.log(`19) run steering at slot 11 with slot 12 nearer: ${swapped}; slot 11 gone: ${gone} (expect ${keys.down}; -)`);
+  assert.deepStrictEqual([swapped, gone], [keys.down, '-']);
+}

@@ -14,8 +14,9 @@
 
 import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
-import { profileFor, framesFor, headerFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd, nextWindow, laneSpeed } from '../lf2data/frames.mjs';
+import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
+import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
+import { targetOf, steerLane as steerAt } from './steer.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -391,6 +392,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let answered = null;     // Jev's latest answer, kept even once applied
   let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
   let holdPunches = 0, holdFrame = null;   // punches started in that hold, for the state
+  let moveTarget = null;   // B2: the slot of the enemy the current move was planned at
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
   let pressedOf = -1;      // the attackTick of the last attack counted as pressed
@@ -903,7 +905,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // our line stays.
     const steadyShot = (hold, a, me) => {
       if (me !== 'shooting') return hold;
-      const dz = a.threats[0]?.dz ?? 0;
+      const dz = targetOf(a, moveTarget)?.dz ?? 0;
       const { up, down } = keys ?? P4_KEYS;
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
@@ -913,15 +915,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // and Woody's fly crash by their frames' dvz. Nothing held it before, so an enemy that stepped off the line left the
     // run going straight past (council lf2-s8 E; the user, 2026-12-01: "we need to account for this ... steering when
     // the enemy tries to evade the lanes and also see if this could apply to other specials").
-    const steerLane = (hold, a) => {
-      const steers = laneSpeed(framesFor(a.me.id)?.[a.me.frame], headerFor(a.me.name));
-      const t = a.threats?.[0];
-      if (!steers || !t) return hold;
-      const { up, down } = keys ?? P4_KEYS;
-      if (hold.includes(up) || hold.includes(down)) return hold;
-      const dz = t.dz ?? 0;
-      return dz > BOT.HIT_Z ? [...hold, down] : dz < -BOT.HIT_Z ? [...hold, up] : hold;
-    };
+    // B2: by the slot of the enemy the move was started at (steer.mjs).
+    const steerLane = (hold, a) => steerAt(hold, a, keys ?? P4_KEYS, moveTarget);
     // Through the flip and its crouch only a landing move's keys go in, on the frames that take them
     // (`landingKeys`); any other answer waits for the crouch to end, since Defend on the crouch rolls.
     // A special that loops on its own until the MP runs out (Firen's fire breath and burning run: frames costing MP,
@@ -938,7 +933,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // few ticks with the enemy still standing (breath and whirlwind kick a median 5 ticks since 11-07, against 46 and 19
     // before, 277 and 322 ticks of them run on an enemy already down), and the burning run's exemption is no longer
     // needed. The user, 2026-11-16: "the harness rule could stay ... small and not ground breaking yet useful".
-    const loopTarget = arena.threats?.[0];
+    const loopTarget = targetOf(arena, moveTarget);
     const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null ? findSpecial(profile, `special_${heldFrame.name}`) : null;
     const loopReach = loopMove?.range ?? loopMove?.reach ?? null;
     const heldEnd = !burst && !!loopMove && !!loopTarget
@@ -983,6 +978,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
       if (plannedFor !== action) {
         planned = planAction(action, { arena, profile, keys });
+        moveTarget = arena.threats?.[0]?.slot ?? null;   // B2: the enemy this move is aimed at, kept for its whole run
         plannedFor = action;
         idleTicks = 0;
       }
