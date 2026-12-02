@@ -17,6 +17,7 @@ import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 import { targetOf, steerLane as steerAt } from './steer.mjs';
+import { createReceipts } from './receipts.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -393,6 +394,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let gripSince = 0, wasHolding = false;   // when the current hold of an enemy began
   let holdPunches = 0, holdFrame = null;   // punches started in that hold, for the state
   let moveTarget = null;   // B2: the slot of the enemy the current move was planned at
+  const receipts = createReceipts();   // B8: execution receipts in the tick rows
+  let freshExec = false;               // an answer accepted on this tick that starts its move again
   let attackOf = null;     // the Jev attack holding the keys, and since which tick
   let attackTick = 0;
   let pressedOf = -1;      // the attackTick of the last attack counted as pressed
@@ -688,7 +691,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));
         action = result.action; source = policy.name; stance = null;
-        if (!finishing) plannedFor = null;
+        if (!finishing) { plannedFor = null; freshExec = true; }
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
         standing = { action, askedAtMs };
@@ -745,7 +748,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // reloads".
     if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
       action = standing.action; source = policy.name; stance = null;
-      plannedFor = null;
+      plannedFor = null; freshExec = true;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
     } else if (!reflex && source === 'reflex') {
@@ -1036,6 +1039,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     prevKeys = [...keysNow];
     counts.control.ticks[control] = (counts.control.ticks[control] ?? 0) + 1;
     if (pressedNow) counts.control.presses[control] = (counts.control.presses[control] ?? 0) + pressedNow;
+    const receipt = receipts.step({ action, by: control, fresh: freshExec, target: moveTarget, keys: keysNow,
+      ownSlots: (arena.ownEnergy ?? []).map((e) => e.slot) });
+    freshExec = false;
     run?.tick({
       tick,
       ...observed(arena), // its walls keep every wall with field/slot/range (a 3-wall copy here dropped standing fields)
@@ -1051,6 +1057,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       reflex: reflex?.reason ?? null,
       ...(reflex?.kind && { reflexKind: reflex.kind }),
       keys: kb.stats.down,
+      // B8: which execution held the keys (id, action, model or reflex kind, target slot), the keys first pressed on
+      // this tick, and our spawned objects with the execution that cast each.
+      exec: receipt.exec, pressed: receipt.pressed,
+      ...(Object.keys(receipt.owners).length && { cast: receipt.owners }),
     });
     if (!inputProven) {
       if (KEY_STATES.has(framesFor(arena.me.id)?.[arena.me.frame]?.state)) inputProven = true;
