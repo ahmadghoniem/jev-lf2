@@ -34,7 +34,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | **Fixed** 4487357 (`enemykit.mjs`) |
 | 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | **Moot** since `ed61c4c`: `stopsBall` no longer decides whether the block hands over; any answer after the danger was seen does |
 | 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | **Fixed** 4487357 (`enemykit.mjs` `groundFireText`; Fact School `ground_fire_block`) |
-| 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below; still open (`reflex.mjs` fire_step, around line 517) |
+| 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below; **fixed** 12-02 (e98efac; part 3 with #17) (`reflex.mjs` fire_step, around line 517) |
 | 20 | A follow-up window hid the link opening right after it (Deep 275 → 276, Dennis 88 → 89, Woody → 219, Davis → 281) | **Fixed** (jev-harness, council lf2-s9): each link has its own start; check-options #20 case |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
@@ -298,7 +298,7 @@ The sections below keep their investigation as written; the status in each headi
   ball-breaker stops it, and against another piercing ball both vanish; ...". `factschool_gen.py:683` matches the
   piercing line word for word, so change both together, plus a Fact School item for each same-class pair.
 
-## 15. A held weapon's swing and balls (partly fixed 4487357; timing open, housekeeping B5)
+## 15. A held weapon's swing and balls (fixed: 4487357, and the timing in jev-harness b9a11f6, housekeeping B5)
 
 - Engine M2-M3: a swing sends a normal ball back like a fist; the ice sword sends the 7 listed balls back as ice.
   Harness: with a weapon in hand the punch option is "Swing your ...: damage" with no send-back line
@@ -346,7 +346,7 @@ The sections below keep their investigation as written; the status in each headi
   same change in the Fact School item and its distractors. Keep the fire-step reflex, since standing in the fire still
   ends in a burn.
 
-## 19. The fire step does not move a blocking fighter (open, 11-27)
+## 19. The fire step does not move a blocking fighter (fixed 12-02, jev-harness e98efac: proposal parts 1 and 2; part 3 waits with #17)
 
 - **The owner asked to check "a built-in step moves the fighter out of it" before trusting it.** The step exists:
   `reflex.mjs:546-553` (`fire_step`) presses up or down when our fighter stands in ground fire while neutral, walking,
