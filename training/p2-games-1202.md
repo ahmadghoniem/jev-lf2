@@ -17,7 +17,7 @@ and `slice-report.json`:
 ## The series
 80 CRAZY games, 40 pairs (20 fixtures twice; each fighter twice as player), each pair the same fixture for both
 students. `jev-harness/runs/paired-p2-final.jsonl`, report `runs/paired-p2-final-report.json`
-(`node scripts/paired-report.mjs --label p2-final`), analysis `python -I scratch/p2-analyze.py p2-final`.
+(`node scripts/paired-report.mjs --label p2-final` at jev-harness 1468821, before C2 pinned series), analysis `python -I scratch/p2-analyze.py p2-final`.
 
 | | plain-shown | r7Y |
 |---|---:|---:|
