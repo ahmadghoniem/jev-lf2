@@ -38,6 +38,24 @@ const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5, GAMMA = 0.93;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
+// D2/D8 (housekeeping-1202.md): which of our things dealt each enemy HP drop. The harness's frame tables say whether our
+// fighter's frame carries a damaging box (or a held weapon's attacking point); our flying energy near the enemy says a
+// shot did. Old logs have no execution receipts (B8), so this is the replay evidence a label rests on.
+const { framesFor, index } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
+const idOf = (name) => index.find((r) => r.type === 0 && r.character === name)?.id;
+const DAMAGING = new Set([0, 15, 16]);
+// A damaging box, a held weapon's attacking point, or a hold's punch (its catch point's injury).
+const hitsFrom = (frames, f) => !!frames?.[f] && ((frames[f].itr ?? []).some((i) => DAMAGING.has(i.kind ?? 0) && (i.injury ?? 0) > 0)
+  || (frames[f].wpoint ?? []).some((w) => w.kind === 1 && (w.attacking ?? 0) > 0)
+  || (frames[f].cpoint ?? []).some((c) => (c.injury ?? 0) > 0));
+// Our flying shot (energy, or an arrow or star, which are items) this close to the enemy on the tick before it lost HP:
+// the logged positions are its centre, and the wind's box reaches about 100 past it (Henry v Firen 11-25: hits with our
+// shots 42-74 from the enemy's centre).
+const NEAR_X = 130, NEAR_Z = 24;
+const HIT_LAG = 4;   // the HP drop is read up to the hit freeze after the box was live
+// Moves whose benefit could only be damage prevented; a credit for that needs a matched control (D2), which the logs
+// do not have, so they never get an attributed label.
+const PREVENTS = /^(wait|defend|close_distance|close_in|run_in|run_out|jump_back|roll_away|stay_down|flip_|dodge_|special_teleport|special_heal_self|special_disappear|special__man)/;
 const isReflex = (tk) => !!tk.reflex || String(tk.source || '').startsWith('reflex');
 const broken = (s) => s?.doing === 'broken_guard' || s?.doing === 'dizzy';
 const down = (s) => /lying|fall|down/.test(String(s?.doing || ''));
@@ -99,7 +117,44 @@ for (const d of dirs) {
     }
     if (ran) { j.applied = applied; ex.push(j); } else if (rf) skip.reflex++; else skip.notRun++;
   }
-  ex.sort((a, b) => a.tick - b.tick);
+  // D8: in the order the answers were applied, not asked: an out-of-order reply made the next move's start fall before
+  // this one's (61 negative and 87 zero-length clean windows in part 2).
+  ex.sort((a, b) => a.applied - b.applied || a.tick - b.tick);
+  // D2/D8: each enemy HP drop credited to the move that dealt it: our fighter's own damaging frame credits the move
+  // being carried out then; our energy near the enemy credits the move that cast it (the one applied when the object
+  // first appeared), so a delayed shot keeps its owner.
+  const myFrames = framesFor(idOf(mf.character));
+  // A move answered again while it runs is one execution: credit goes to the first answer of the run (the `seg` row),
+  // as `seg` below groups them.
+  const runStart = [];
+  for (let i = 0; i < ex.length; i++) {
+    const same = i > 0 && ex[i - 1].action === ex[i].action && ex[i].tick - ex[i - 1].tick <= 15;
+    runStart.push(same ? runStart[i - 1] : i);
+  }
+  const own = new Map();                  // ex index (a run's first answer) -> enemy HP it dealt
+  const unattributed = { n: 0 };
+  {
+    const castBy = new Map();             // our energy slot -> ex index
+    let cur = -1;
+    const sorted = [...ticks.keys()].sort((a, b) => a - b);
+    for (const k of sorted) {
+      while (cur + 1 < ex.length && ex[cur + 1].applied <= k) cur++;
+      const tk = ticks.get(k), pk = ticks.get(k - 1);
+      const ours = (t) => [...(t?.energy ?? []), ...(t?.items ?? []).filter((x) => x.inFlight)].filter((e) => e.side === 'ours');
+      for (const e of ours(tk)) if (!castBy.has(e.slot) && cur >= 0) castBy.set(e.slot, cur);
+      if (!tk?.threats?.[0] || !pk?.threats?.[0] || !pk.me) continue;
+      const slot = pk.threats[0].slot, th = tk.threats.find((x) => x.slot === slot), ph = pk.threats[0];
+      const lost = th ? ph.hp - th.hp : 0;
+      if (!(lost > 0)) continue;
+      const shot = ours(pk).filter((e) => Math.abs(e.dx - ph.dx) <= NEAR_X && Math.abs(e.dz - ph.dz) <= NEAR_Z)
+        .sort((a, b) => Math.abs(a.dx - ph.dx) - Math.abs(b.dx - ph.dx))[0];
+      const struck = Array.from({ length: HIT_LAG + 1 }, (_, d) => ticks.get(k - d)?.me?.frame).some((f) => hitsFrom(myFrames, f));
+      const by = shot && castBy.has(shot.slot) ? castBy.get(shot.slot) : struck && cur >= 0 ? cur : null;
+      if (by == null) { unattributed.n++; continue; }
+      own.set(runStart[by], (own.get(runStart[by]) ?? 0) + lost);
+    }
+  }
+  skip.unattributedHpDrops = (skip.unattributedHpDrops || 0) + unattributed.n;
   for (let i = 0; i < ex.length; i++) {
     const j = ex[i], t0 = ticks.get(j.applied); if (!t0?.me || !t0.threats?.[0]) continue;
     // moves whose execution was rewritten since: their older outcomes describe the old executor
@@ -127,7 +182,11 @@ for (const d of dirs) {
     // The hybrid label (D3): HP traded with the targeted enemy, in full until the next different move is applied, then
     // discounted by GAMMA per tick from the start; MP spent counted only in that clean part.
     const slot = t0.threats[0].slot;
-    const nextOther = ex.slice(i + 1).find((n) => n.action !== j.action)?.applied ?? Infinity;
+    // The clean part ends at the next different move or at a reflex taking the keys (D2; s11 C: a reflex fired inside 44
+    // of 459 sampled `rClean > 0` windows).
+    let reflexAt = Infinity;
+    for (let k = j.applied + 1; k <= end; k++) if (ticks.get(k) && isReflex(ticks.get(k))) { reflexAt = k; break; }
+    const nextOther = Math.min(ex.slice(i + 1).find((n) => n.action !== j.action)?.applied ?? Infinity, reflexAt);
     let rHyb = 0, rClean = 0, mpOwn = 0;
     for (let k = j.applied + 1; k <= end; k++) {
       const tk = ticks.get(k), pk = ticks.get(k - 1); if (!tk?.me || !pk?.me) continue;
@@ -156,6 +215,11 @@ for (const d of dirs) {
       difficulty: mf.difficulty, policy: mf.policy, model: j.model || j.source, fighter: mf.character, vs: mf.vs,
       action: j.action, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s,
       r: +rHyb.toFixed(1), rClean: +rClean.toFixed(1), cleanTicks: Math.min(end, nextOther) - j.applied, mpOwn,
+      // D2: enemy HP this move itself dealt (its own frames, or energy it cast, at any time), and whether a label may rest
+      // on it: a hit of its own, not a move whose only benefit is damage prevented, and an executor unchanged since.
+      ownDmg: own.get(i) ?? 0, cleanEnd: reflexAt <= Math.min(end, nextOther) ? 'reflex' : nextOther <= end ? 'move' : 'cap',
+      attributed: (own.get(i) ?? 0) > 0 && !PREVENTS.test(j.action)
+        && !(j.action === 'special_force_field' && day < '2026-12-02'),
       r45: s.r, r30: s30?.r ?? null,
       p: j.answers?.action?.probabilities?.[j.action] ?? null, margin: probs.length > 1 ? +(probs[0] - probs[1]).toFixed(3) : null,
       // pre-decision facts only; `threatened` (a hit or shot on its way) keeps defend from being judged against calm moments
