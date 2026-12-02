@@ -13,6 +13,7 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { meet, DEEP_BALL, CHASER, FIREN_BALL } from '../lf2data/interactions.mjs';
+import { swingSpan } from '../lf2data/swing.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
@@ -420,10 +421,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const shotHere = plainHere && basic?.kind === 'ranged';
     // With a weapon in hand the plain Attack swings it; told as a punch, the
     // ice sword read as "chip, only staggers" and was made, then barely used.
-    const swung = move.name === 'punch' && held ? swing(held.id) : null;
+    const swung = move.name === 'punch' && held ? swing(held.id, myId) : null;
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
-        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
+        + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`
+        + (swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.` : ''),
+        fallingFact(swung.fall, enemyDoing, enemyLandTicks), guardText({ bdefend: swung.bdefend })] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
       // A normal ball a punch sends back, and only that: the timing against its arrival (the user, 2026-11-24).
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       // #15 (engine-proofs M2-M3): a held weapon's swing sends a normal ball back like a fist; the ice sword's as ice.
@@ -1416,12 +1419,14 @@ function frozenNote(onFrozen, enemyDoing) {
 }
 
 /** A weapon's swing from its own table: damage, and the run swing's where it differs. */
-function swing(weaponId) {
+function swing(weaponId, myId = null) {
   const hit = weapons[weaponId]?.attacks;
   if (!hit?.normal) return null;
   const run = hit.run?.injury;
+  // B5: its own frames' timing and its hit's fall and guard cost (the weapon's strength entry), not the punch's.
+  const span = myId != null ? swingSpan(myId, weaponId) : null;
   return { damage: `${hit.normal.injury}${run && run !== hit.normal.injury ? ` (${run} on the run)` : ''}`,
-           freezes: hit.normal.effect === 3 };
+           freezes: hit.normal.effect === 3, fall: hit.normal.fall ?? 20, bdefend: hit.normal.bdefend ?? 0, hitTicks: span?.hit ?? null };
 }
 
 /**

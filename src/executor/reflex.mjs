@@ -14,6 +14,7 @@ import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { punchReturnReason } from '../state/enemykit.mjs';
+import { swingSpan } from '../lf2data/swing.mjs';
 
 /**
  * The most urgent incoming attack, if one is close enough to matter.
@@ -204,7 +205,8 @@ export function punchBack(arena, profile, { action = 'punch', delay = 0 } = {}) 
   if (why) return { ...none, reason: why };
   if (!Number.isFinite(ball.eta)) return { ...none, reason: 'too_early' };
   const move = plainPunch(profile);
-  const span = punchSpan(arena.me?.id, move);
+  // B5: with a weapon in hand Attack swings it, on its own frames.
+  const span = (arena.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null) ?? punchSpan(arena.me?.id, move);
   if (!span) return { ...none, reason: 'no_punch' };
   const hit = span.hit;
   const wait = Number.isFinite(delay) ? delay : REPLY_TICKS;

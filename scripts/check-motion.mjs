@@ -453,3 +453,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   assert.deepStrictEqual(names, ['x_from10', 'x_from13']);
   assert.deepStrictEqual(got, [11, '-', 13, 13]);
 }
+
+// --- 21. Freeze's held ice sword times its swing from its own frames (housekeeping B5, open-issues #15): frames 20-23,
+// the wpoint attacking on 22, 4 ticks after the keys, for 2, reaching about 68 (the wpoint 31 ahead, the blade 37).
+{
+  const { swingSpan } = await import('../src/lf2data/swing.mjs');
+  const s = swingSpan(8, 213);
+  console.log(`21) ice sword swing: hits at ${s?.hit}, open ${s?.openTicks}, reach ${s?.reach} (expect 4, 2, 68)`);
+  assert.deepStrictEqual([s?.hit, s?.openTicks, s?.reach], [4, 2, 68]);
+}
