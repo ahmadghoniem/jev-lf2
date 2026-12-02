@@ -789,6 +789,10 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
+  // A3 (housekeeping-1202.md): a shot that weakens hits with the phase it reaches the enemy in, its fall too, so the
+  // wind's 55 (fall 60) at mid range reads as a stagger, not the knock-down of its first phase (engine-proofs table).
+  const band = ranged && move.falloff && Number.isFinite(distance) ? move.falloff.find((b) => distance <= b.to) : null;
+  if (band && band.fall != null && asHit === move) asHit = { ...move, fall: band.fall, damage: band.injury, knocksDown: band.fall > 60 };
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
     fireText(move, myId, distance),
@@ -904,9 +908,17 @@ function reachText(move, distance) {
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
   if (move.homes) return `${from}. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.`;
+  // A3: a shot whose hit changes in flight with no distance bands (Rudolf's star: 25 for its first 2 ticks, then 22).
+  const ph = (move.phases ?? []).filter((p) => p.injury > 0);
+  if (!move.falloff && ph.length > 1) {
+    return `${from}. It flies until it hits: ${ph[0].injury} in its first ${ph[0].until - ph[0].from} ticks out, then ${ph.slice(1).map((p) => p.injury).join(', then ')}.`;
+  }
   if (!move.falloff) return `${from}. It flies until it hits and does the same damage at any distance.`;
   const [first, ...rest] = move.falloff;
-  const bands = [`${first.injury} within about ${first.to}`, ...rest.map((b) => `${b.injury} to about ${b.to}`)].join(', ');
+  // A3: each band's fall too, since the fall decides knock-down, dizzy or stagger (Henry's wind: 80 fall 70, then 55
+  // fall 60, 20 fall 40, 5 fall 20).
+  const fallOf = (b) => (b.fall != null && new Set(move.falloff.map((x) => x.fall)).size > 1 ? ` (fall ${b.fall})` : '');
+  const bands = [`${first.injury}${fallOf(first)} within about ${first.to}`, ...rest.map((b) => `${b.injury}${fallOf(b)} to about ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
   // A move whose bands rise and then fall reads "changes" rather than "drops".
   const most = Math.max(...move.falloff.map((b) => b.injury));
