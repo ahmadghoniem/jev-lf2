@@ -8,26 +8,14 @@ rendered exactly as vela3-fast reads it (vela3_encoder.DecisionEncoder.encode). 
     blocked options (a special the bar cannot pay for), in training and at play, and renormalises the teacher over the rest;
   - loss = soft cross-entropy against the teacher (+ --hard x cross-entropy on the teacher's top pick), weighted per question
     (--weights).
-The student's copy of an ask (2026-11-05): the teacher answered the ask as the harness writes it; the student reads it
-  - without the sentence "You are N short, and a special does not start without its MP: picked now, ..." (--strip-short, on),
-    so it compares the MP it has with the cost itself (the MP pairs: the same ask at MP 0 and at 500);
-  - with both fighters' names in the state (--names, on, from the row's `names`);
-  - with the enemy's move list left out, with chance --drop-list, for a fighter the fact school teaches (--taught), under the
-    same teacher answer (context distillation: the student learns to act on the moves without being shown them).
-Added for the round of 2026-11-07 (labels from relabel_drex.mjs, prompt v6, every judgement filter off):
-  - always out (--strip-taught, on): the sentences the branch's ask no longer has (ball classes, "Damage is N"), the
-    "this would miss now" sentence of a hit at an enemy that cannot be hit, and the teacher-only "You are well ahead" note;
-  - with chance --drop-text, the text the student has learned is left out as well: what a melee move does, the knock-down
-    sentences, the reach, and the hold's fixed facts (11 ticks a punch, the 5th ends it, the sums);
+The student's copy of an ask: the ask as the harness's student copy writes it (jev-harness student.mjs, shown numbers), read
+as written. The r4-r7 copy options that stripped or dropped text here (--strip-short, --names, --drop-list, --drop-text,
+--strip-taught, --price-out, --select-lean) and the recall and price rows went with housekeeping C5 (12-02).
   - with chance --filtered-share, the action menu is cut to the options the judgement filters would have left (the row's
-    `menuOn`), when the teacher's pick is among them, the teacher renormalised over the rest;
-  - the best checkpoint is picked on the --select split as the branch plays it (--select-lean, on): no move list for the
-    taught fighters and none of the learned text.
+    `menuOn`), when the teacher's pick is among them, the teacher renormalised over the rest.
 Fact school (--facts, data/facts/train.jsonl from factschool.py): --facts-per-step quiz rows are added to every step, on
-top of the --batch fight asks. --recall-per-step adds rows built from the step's fight asks: the state without the enemy's
-list, and "Which of these is one of the enemy's special moves?" over one line of its list and 3 lines of other fighters'.
-Each eval reports the --select split with the list and without it, the fact test (data/facts/test.jsonl: each fact's
-held-back wording), and recall rows built from the --select split.
+top of the --batch fight asks. Each eval reports the --select split and the fact test (data/facts/test.jsonl: each fact's
+held-back wording).
 Optimiser per the UltraBERT model card's classification recipe: AdamW b=(0.9, 0.98), eps 1e-6, weight decay 0.1, 5% warmup then
 linear decay; lr 8e-6 was its best for the 380M. bf16 autocast. The best checkpoint on --select (action KL, with the list:
 the form the harness plays) is saved as a drop-in vela3-fast folder; the 175 holdout asks are scored once, at the end.
@@ -70,19 +58,13 @@ p.add_argument("--extra", default="", help="more training files in --data, e.g. 
 p.add_argument("--extra-evals", default="heldout_mp_pairs", help="more eval files in --data, scored with the list, if present")
 p.add_argument("--select-with", default="", help="--extra-evals files whose action KL is averaged with the --select split's "
                "to pick the best checkpoint, e.g. heldout_combo (F0-combo: the combo test has a say in which step is kept)")
-p.add_argument("--strip-short", action=argparse.BooleanOptionalAction, default=True)
-p.add_argument("--names", action=argparse.BooleanOptionalAction, default=True)
-p.add_argument("--drop-list", type=float, default=0.0, help="chance a training ask leaves out the enemy's move list")
-p.add_argument("--drop-text", type=float, default=0.0, help="chance a training ask leaves out the text the student has learned")
-p.add_argument("--strip-taught", action=argparse.BooleanOptionalAction, default=True)
+# C5 (housekeeping-1202.md): the r4-r7 copy options (--strip-short, --names, --drop-list, --drop-text, --strip-taught,
+# --price-out, --price-per-step, --select-lean, --recall-per-step) are gone; four were on by default, so an eval without
+# --no-strip-taught stripped "Damage is N". Every run since part 1 passed them off; the student reads the ask as written.
 p.add_argument("--filtered-share", type=float, default=0.0, help="chance a training ask shows the judgement filters' menu")
-p.add_argument("--price-out", type=float, default=0.0, help="chance a training ask's options leave out the MP cost (run F: 0.5)")
-p.add_argument("--price-per-step", type=int, default=0, help="price rows built from the step's fight asks")
-p.add_argument("--select-lean", action=argparse.BooleanOptionalAction, default=True)
 p.add_argument("--taught", default="Henry,Woody,Davis,Louis,Firen,Freeze,Dennis,Deep,John,Rudolf")
 p.add_argument("--facts", default="", help="folder with the fact school's train.jsonl and test.jsonl")
 p.add_argument("--facts-per-step", type=int, default=0)
-p.add_argument("--recall-per-step", type=int, default=0)
 p.add_argument("--seed", type=int, default=0)
 p.add_argument("--flips", default="", help="round 4b: flipped-fact pairs, train file name in --data (flips-train)")
 p.add_argument("--flips-dev", default="", help="round 4b: flipped-fact dev pairs in --data (flips-dev), used to pick the checkpoint")
@@ -182,7 +164,6 @@ if SAVE_DIR is not None:
 WEIGHTS = {k: float(v) for k, v in (kv.split("=") for kv in args.weights.split(","))}
 TAUGHT = set(filter(None, args.taught.split(",")))
 LOG = open(OUT / "log.jsonl", "a", encoding="utf8")
-assert args.names or not args.drop_list, "--drop-list needs --names: without the list, the name is all that says who the enemy is"
 
 
 def sync_to_save_dir(rel_path):
@@ -272,88 +253,19 @@ def shuffled_keys(x):
     return x
 
 
-# The harness's MP-short sentence (options.mjs mpLine and the hold's transform line), up to its full stop.
-SHORT = re.compile(r" ?You are \d+ short, and a special does not start without its MP: picked now, [^.]*\.")
-
-
-def strip_short(text):
-    return SHORT.sub("", text) if args.strip_short and isinstance(text, str) else text
-
-
-# Always out of the student's copy (--strip-taught): ball classes and "Damage is N" (gone from the branch's ask,
-# 2f79fe6), the would-miss sentence of a hit at an enemy that cannot be hit (DOWN_TEXT in options.mjs), the teacher-only
-# note when well ahead (policies.mjs), and v7's teacher-only ball notes: what the automatic block does, and which
-# specials stop the coming ball ahead of it or cannot start for want of MP (policies.mjs stopNotes, run F).
-ALWAYS = [re.compile(x) for x in (
-    r" ?It is a ball-breaker: it wipes out any enemy ball it meets and carries on\.",
-    r" ?It is a piercing ball: it goes through normal enemy balls, wiping them out, and no punch or kick sends it back; only a ball-breaker stops it\.",
-    r" ?It is a normal ball: an enemy normal ball and it wipe each other out, and an enemy punch or kick (?:sends it back at you|makes it vanish)\.",
-    r" ?Damage is \d+[^.]*\.",
-    r" ?The enemy (?:is lying on the ground and cannot be hit until it stands up|is in the air close by and lands before this arrives|is falling and cannot be hit until it lands and stands up|cannot be hit right now), so this would miss(?: now)?\.",
-    r" ?You are well ahead, \d+ HP to the enemy's \d+: [^.]*\.",
-    r" ?Your block goes up by itself against what is coming at you on your line: [^.]*\.",
-    r" ?It stops the coming ball before it reaches you, ahead of your automatic block, so it beats blocking the ball\.",
-    r" ?Short of its MP it does not start: block the coming ball instead\.",
-    # Louis's armour: the HP limit is read from the state, taught by the HP pairs (relabel_drex.mjs, run F).
-    r" ?It only works below \d+ HP\.",
-    # Run F's compact price line (the branch's v7 mpLine): the cost only, the MP and HP read from the state.
-    r" MP you have \d+\.",
-    r" HP you have \d+(?:; the enemy has \d+)?\.",
-    # The flute fact on the teacher's fall pairs (relabel_drex.mjs): the student reads the flute from the state.
-    r" ?Henry's flute has lifted you: [^.]*\.",
-    # F-combo (v2): the fighter's combo note on the teacher's staggered and dizzy asks (relabel_drex.mjs).
-    r" ?Combo for [A-Z][a-z]+: .*?That is the combo\.",
-    # Round Fx: main's teleport-use sentence (options.mjs teleportUse), the teacher's only; the branch has none of it,
-    # so the student learns the habit from the labels.
-    r" ?(?:The enemy is past your ball special's reach|You have less than the \d+ MP your ball special needs), so it cannot hit the enemy from here\.",
-    r" ?This takes you across the \d+ between you in \d+ ticks(?:; walking there takes about \d+)?\.",
-    r" ?The enemy is drinking and cannot hit back until it stops \(drinks last about 30 to 80 ticks\)(?:, and [^.]*)?\.",
-    r" ?You land \d+ from it: [^.]*\.",
-)]
-# Run F (--price-out): the MP cost leaves every option of the ask, so the student recalls it (the price quiz rows).
-PRICE = re.compile(r"(^| )MP cost \d+\. ?")
-# Learned, out with chance --drop-text (as scratch/text-drop-check.mjs takes them out): the knock-down sentences, the
-# reach, what a melee move does (the description before "It hits N ticks after the keys"), the hold's fixed facts.
-LEARNED = [(re.compile(a), b) for a, b in (
-    (r" ?(?:Its hits add up to knock the enemy down|Knocks the enemy down in one hit), which stops its attack and buys time\.", ""),
-    (r" ?Its hits stagger a fresh enemy but do not add up to knock it down\.", ""),
-    (r" ?Only staggers a fresh enemy; it goes down after a second quick hit\.", ""),
-    (r", reaching about \d+", ""),
-    (r"^((?:MP cost \d+\. (?:MP you have \d+\. )?)?(?:HP cost [^.]*\. )?)[^.]+\. (?=It hits \d+ ticks after the keys)", r"\1"),
-    (r", about 11 ticks each\. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later\.", "."),
-    (r" Four punches and then a throw deal \d+ in all; five punches deal \d+\.", ""),
-)]
 FIGHT = {"action", "if_blocked", "on_landing"}
 
 
-def student_text(text, lean, price_out=False):
-    """An option or instruction of a fight ask as the student reads it."""
-    text = strip_short(text)
-    if not isinstance(text, str):
-        return text
-    if args.strip_taught:
-        for r in ALWAYS:
-            text = r.sub("", text)
-    if price_out:
-        text = PRICE.sub(r"\1", text)
-    if lean:
-        for r, to in LEARNED:
-            text = r.sub(to, text)
-    return text
-
-
 def student_state(row, list_on):
-    """The state as the student reads it: the fighters' names in front, and the enemy's move list only when list_on."""
+    """The state as the student reads it: the enemy's move list left out for a taught fighter when not list_on."""
     state, names = row["state"], row.get("names")
-    if not isinstance(state, dict) or not names or not (args.names or not list_on):
+    if list_on or not isinstance(state, dict) or not names:
         return state
     out = dict(state)
-    if args.names and isinstance(state.get("me"), dict):
-        out["me"] = {"name": names["me"], **state["me"]}
     threats = []
     for i, t in enumerate(state.get("threats") or []):
         nm = names["threats"][i] if i < len(names["threats"]) else None
-        t = {"name": nm, **t} if args.names and nm else dict(t)
+        t = dict(t)
         if not list_on and nm in TAUGHT:
             t.pop("special_moves", None)
         threats.append(t)
@@ -375,8 +287,7 @@ def set_eval_loop():
         m.loop.k = LOOP_SERVE_K
 
 
-def items(row, train, list_on=True, lean=False, menu_on=False, price_out=False,
-          fact_weight=None, reverse_opts=False, menu_only=False):
+def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opts=False, menu_only=False):
     """-> list of (rec, target, blocked, weight, qid) for one ask; options shuffled and state keys shuffled when training."""
     state = {} if menu_only else student_state(row, list_on)
     if train and not menu_only and random.random() < args.shuffle_keys:
@@ -397,8 +308,8 @@ def items(row, train, list_on=True, lean=False, menu_on=False, price_out=False,
             names = list(reversed(names))
         try:
             rec = m.encode(state, {"type": "choice",
-                                   "instructions": student_text(q["instructions"], lean) if fight else q["instructions"],
-                                   "criteria": {n: student_text(q["options"][n], lean, price_out and qid == "action") if fight else strip_short(q["options"][n]) for n in names},
+                                   "instructions": q["instructions"],
+                                   "criteria": {n: q["options"][n] for n in names},
                                    "calc": None if menu_only else q.get("calc")})
         except Unsupported:
             continue
@@ -420,70 +331,6 @@ def items(row, train, list_on=True, lean=False, menu_on=False, price_out=False,
         qw = fact_weight if (qid == "fact" and fact_weight is not None) else WEIGHTS[qid]
         out.append((rec, t, b, qw * float(row.get("weight", 1.0)), qid))  # round 4: the row's outcome weight
     return out
-
-
-# Recall rows: each taught fighter's own list lines (a line two fighters share, such as "Any punch or kick of its sends a
-# normal ball of yours back at you.", is no fighter's own).
-def list_lines(rows):
-    by = {}
-    for r in rows:
-        tn = (r.get("names") or {}).get("threats") or []
-        for i, t in enumerate((r["state"].get("threats") or []) if isinstance(r["state"], dict) else []):
-            nm = tn[i] if i < len(tn) else None
-            if nm in TAUGHT and t.get("special_moves"):
-                by.setdefault(nm, set()).update(t["special_moves"])
-    owners = {}
-    for nm, ls in by.items():
-        for l in ls:
-            owners.setdefault(l, set()).add(nm)
-    return {nm: sorted(l for l in ls if len(owners[l]) == 1) for nm, ls in by.items()}
-
-
-def recall_row(row, lines, rng):
-    """The ask's state without the enemy's list, and a choice over one of its lines and 3 of other fighters', or None."""
-    names = (row.get("names") or {}).get("threats") or []
-    if not names or names[0] not in TAUGHT or not lines.get(names[0]) or not args.names:
-        return None
-    others = [l for nm, ls in lines.items() if nm != names[0] for l in ls]
-    if len(others) < 3:
-        return None
-    ans = rng.choice(lines[names[0]]); opts = [ans] + rng.sample(others, 3); rng.shuffle(opts)
-    return {"id": row["id"] + "#recall", "names": row["names"], "state": student_state(row, list_on=False),
-            "questions": {"recall": {"instructions": "Which of these is one of the enemy's special moves?",
-                                     "options": {o: None for o in opts}, "target": {ans: 1.0}, "blocked": []}}}
-
-
-# Price rows (run F, the user 2026-11-08: "we need to find a way to improve the model recall so we won't have to name the
-# price of the move in the ask"): a fight ask's state, with its MP, and a choice over the specials on its menu by name, no
-# text: one it can pay for among up to 3 it cannot, or the other way round. Specials that still work when MP runs out
-# are left out.
-MP_OF = re.compile(r"^(\d+) of ")
-COST = re.compile(r"(?:^| )MP cost (\d+)\.")
-PRICE_ASK = ("Which of these specials can you pay for with the MP you have now?",
-             "With the MP you have now, which one of these can you use?")
-PRICE_ASK_NOT = ("Which of these specials can you not pay for with the MP you have now?",
-                 "With the MP you have now, which one of these is too dear?")
-
-
-def price_row(row, rng):
-    st, q = row.get("state"), (row.get("questions") or {}).get("action")
-    mp = MP_OF.match(str(((st or {}).get("me") or {}).get("mp", ""))) if isinstance(st, dict) else None
-    if not q or not mp:
-        return None
-    mp, costs = int(mp.group(1)), {}
-    for n, t in q["options"].items():
-        c = COST.search(str(t or ""))
-        if c and "still works when MP runs out" not in str(t):
-            costs[n] = int(c.group(1))
-    pay = sorted(n for n, c in costs.items() if c <= mp); cant = sorted(n for n, c in costs.items() if c > mp)
-    if not pay or not cant:
-        return None
-    flip = rng.random() < 0.5
-    ans = rng.choice(cant if flip else pay); rest = pay if flip else cant
-    opts = [ans] + rng.sample(rest, min(3, len(rest))); rng.shuffle(opts)
-    return {"id": row["id"] + "#price", "names": row.get("names"), "state": st,
-            "questions": {"price": {"instructions": rng.choice(PRICE_ASK_NOT if flip else PRICE_ASK),
-                                    "options": {o: None for o in opts}, "target": {ans: 1.0}, "blocked": []}}}
 
 
 def logits_of(recs):
@@ -522,13 +369,13 @@ def question_loss(lg, t, b, rec=None):
 
 
 @torch.no_grad()
-def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
+def evaluate(rows, name, list_on=True, by=None, return_preds=False):
     """Top pick agreement and KL per question (non-unlike rows); unlike rows reported as avoidance; blunders over all rows."""
     set_eval_loop()
     m.eval(); stats = {}; groups = {}; preds = []
     for i in range(0, len(rows), 64):
         chunk = rows[i:i + 64]
-        its = [(it, idx, r) for idx, r in enumerate(chunk, start=i) for it in items(r, train=False, list_on=list_on, lean=lean)]
+        its = [(it, idx, r) for idx, r in enumerate(chunk, start=i) for it in items(r, train=False, list_on=list_on)]
         meta_by_rec = {id(it[0]): (idx, r) for it, idx, r in its}
         for grp in micro_batches([it for it, _, _ in its]):
             for (rec, t, b, w, qid), lg in zip(grp, logits_of([g[0] for g in grp])):
@@ -597,7 +444,7 @@ def evaluate(rows, name, list_on=True, by=None, lean=False, return_preds=False):
            for q, s in stats.items()}
     if by:
         res["by"] = {k: round(v[1] / v[0], 4) for k, v in sorted(groups.items())}
-    log(event="eval", split=name, list=list_on, lean=lean, **res); m.train()
+    log(event="eval", split=name, list=list_on, lean=False, **res); m.train()
     if return_preds:
         preds.sort(key=lambda x: x["row_idx"])
         return res, preds
@@ -658,9 +505,6 @@ fact_test = read("test", args.eval_limit, folder=args.facts) if args.facts else 
 train = read("train", args.limit)
 for n in filter(None, args.extra.split(",")):
     train += read(n)
-lines = list_lines(train + val)  # taught fighters' own lines from train+val only (holdout stays sealed)
-recall_test = [x for i, r in enumerate(val) if (x := recall_row(r, lines, random.Random(i)))] if args.names else []
-price_test = [x for i, r in enumerate(val) if (x := price_row(r, random.Random(i)))]
 
 
 # ---- Round 4b: flipped-fact pairs (council-r4.md, converged plan item 4) ----------------------------------------------
@@ -901,7 +745,7 @@ def predict_action_variant(rows, reverse_opts=False, menu_only=False):
         chunk = rows[i:i + 64]
         its = []
         for idx, r in enumerate(chunk, start=i):
-            for it in items(r, train=False, list_on=True, lean=False, reverse_opts=reverse_opts, menu_only=menu_only):
+            for it in items(r, train=False, list_on=True, reverse_opts=reverse_opts, menu_only=menu_only):
                 if it[4] == "action":
                     its.append((it, idx))
         idx_by_rec = {id(it[0]): idx for it, idx in its}
@@ -1249,11 +1093,8 @@ def eval_all(step_num=0, final=False):
             if final:
                 evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
         return res
-    full, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-    if args.names:
-        evaluate(val, args.select, list_on=False)
-    res = evaluate(val, args.select, list_on=not args.names, lean=True) if args.select_lean else full
-    extra = {n: evaluate(rows, n, list_on=not (args.select_lean and args.names), lean=args.select_lean) for n, rows in extra_evals.items()}
+    res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
+    extra = {n: evaluate(rows, n, list_on=True) for n, rows in extra_evals.items()}
     kls = [res["action"]["kl"]] + [extra[n]["action"]["kl"] for n in SELECT_WITH]
     res["select_kl"] = round(sum(kls) / len(kls), 4)  # the --select split and each --select-with file count the same
     if res["action"].get("pairs"):  # round 4: pick by pair concordance on validation (lower is better here)
@@ -1263,10 +1104,6 @@ def eval_all(step_num=0, final=False):
         evaluate(fact_test, "facts_test", by=lambda r: r["character"])
         if final:
             evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
-    if recall_test:
-        evaluate(recall_test, "recall_test", by=lambda r: r["names"]["threats"][0])
-    if price_test:
-        evaluate(price_test, "price_test", by=lambda r: r["names"]["me"])
     return res
 
 
@@ -1286,9 +1123,6 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
         _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
         hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
         splits = {"holdout": hold_rep, "val": val_rep}
-        if args.names:
-            evaluate(holdout, "holdout", list_on=False)
-            evaluate(holdout, "holdout", list_on=False, lean=True)
         if has_runs and args.select != "heldout_runs":
             evaluate(read("heldout_runs"), "heldout_runs")
     report = {
@@ -1323,8 +1157,7 @@ if args.eval_only:
     run_sealed_eval_and_report(val_preds=er.get("val_preds"), best_ckpt=er.get("pick"))
     if args.dump_asks:
         asks = [{"id": r["id"], "state": student_state(r, False), "teacher": max(q["target"], key=q["target"].get),
-                 "action": {"type": "choice", "instructions": student_text(q["instructions"], True),
-                            "criteria": {n: student_text(t, True) for n, t in q["options"].items()}}}
+                 "action": {"type": "choice", "instructions": q["instructions"], "criteria": dict(q["options"])}}
                 for r in val for q in [r["questions"]["action"]]]
         Path(args.dump_asks).write_text(json.dumps(asks, ensure_ascii=False), encoding="utf8")
     sync_to_save_dir("log.jsonl")
@@ -1417,7 +1250,7 @@ def resolve_resume_path():
     return rp
 
 
-log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test), recall_test=len(recall_test), price_test=len(price_test),
+log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
     lists={k: len(v) for k, v in sorted(lines.items())}, val=len(val), steps=total, warmup=warm,
     lr_schedule=lr_schedule, min_lr_ratio=min_lr_ratio, facts_schedule=FACTS_SCHED,
     loop={"start": m.loop.start, "end": m.loop.end, "k": LOOP_SERVE_K} if m.loop is not None else None,
@@ -1498,21 +1331,11 @@ while step < total:
         step_k = loop_rng.choice((1, 2, 3))
         m.loop.k = step_k
     n_facts, fact_w = facts_for_step(step)
-    its = [it for r in batch for it in items(r, train=True, list_on=random.random() >= args.drop_list,
-                                             lean=random.random() < args.drop_text, menu_on=random.random() < args.filtered_share,
-                                             price_out=random.random() < args.price_out)]
-    for r in random.sample(batch, min(args.price_per_step, len(batch))):
-        x = price_row(r, random)
-        if x:
-            its += items(x, train=True)
+    its = [it for r in batch for it in items(r, train=True, menu_on=random.random() < args.filtered_share)]
     for _ in range(n_facts if facts else 0):
         if fact_next >= len(fact_order):
             random.shuffle(fact_order); fact_next = 0
         its += items(facts[fact_order[fact_next]], train=True, fact_weight=fact_w); fact_next += 1
-    for r in random.sample(batch, min(args.recall_per_step, len(batch))):
-        x = recall_row(r, lines, random)
-        if x:
-            its += items(x, train=True, list_on=False)
     if not its:
         continue
     wsum = sum(it[3] for it in its)
