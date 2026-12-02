@@ -320,6 +320,12 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
     info.clash = o?.clashAt?.(s.action) ?? null;
     info.onFrozen = o?.frozenAt?.(s.action) ?? null;
     info.speed = Math.max(info.speed ?? 0, Math.abs(s.dvx)) || null;
+    // A6: the ticks before its first damaging box, for a spawn whose hit the flight analysis does not read (Freeze's
+    // column, 16; his whirlwind, 18; scripts/check-fire-timing.py reads them from the data files).
+    if (info.boxlessTicks == null && o?.leadAt) {
+      const lead = o.leadAt(s.action);
+      if (lead != null) info.boxlessTicks = lead;
+    }
     if (info.homes && MEASURED_FLIGHT[o?.name]) info.flightTicks = MEASURED_FLIGHT[o.name];
     if (!(info.damage > 0) && o?.hiddenAt) {
       const hidden = o.hiddenAt(s.action);
@@ -1108,7 +1114,8 @@ export function damageAt(move, distance) {
 function projectileRange(projectiles) {
   const best = projectiles.length ? projectiles.reduce((a, b) => ((b.damage ?? 0) > (a.damage ?? 0) ? b : a)) : null;
   // T1: the strongest shot's phases by tick from its spawn, and the ticks it flies before its box is live.
-  const timing = best?.phases ? { phases: best.phases.filter((p) => p.injury > 0), boxlessTicks: best.boxlessTicks ?? 0 } : {};
+  const timing = best?.phases ? { phases: best.phases.filter((p) => p.injury > 0), boxlessTicks: best.boxlessTicks ?? 0 }
+    : best?.boxlessTicks != null ? { boxlessTicks: best.boxlessTicks } : {};
   if (!projectiles.length || projectiles.some((p) => !p.falloff)) return { range: null, falloff: null, ...timing };
   return { range: best.range, falloff: best.falloff, ...timing };
 }
@@ -1157,6 +1164,26 @@ export function buildObjectIndex(parsedById) {
       frozenAt: (action) => frozenHitOf(frames, action, id),
       /** Not serialized: the ground a spawn from this frame covers (`placedOf`). */
       placedAt: (action, flipped) => placedOf(frames, action, flipped, id),
+      /** Not serialized: ticks from a spawn at this frame to its first frame with a damaging hit box (A6), or null. */
+      // A damaging box is kind 0, 15 (the whirlwind's pull) or 16 (ice) with injury; a spawn of its own kind (Freeze's
+      // column mother lays columns) counts from the frame that spawns it.
+      leadAt: (action) => {
+        const lead = (from, depth) => {
+          let t = 0, best = null;
+          for (const f of chainFrom(frames, from)) {
+            if ((f.itr ?? []).some((it) => [0, 15, 16].includes(it.kind ?? 0) && it.injury > 0)) return best == null ? t : Math.min(best, t);
+            for (const o of f.opoint ?? []) {
+              if (o.oid !== id || depth > 3) continue;
+              const child = lead(o.action, depth + 1);
+              if (child != null && (best == null || t + child < best)) best = t + child;
+            }
+            if (best != null && best <= t) return best;
+            t += (f.wait ?? 0) + 1;
+          }
+          return best;
+        };
+        return lead(action, 0);
+      },
       /** Not serialized: the force field a spawn from this frame leaves, or null. */
       shieldAt: (action) => {
         const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);

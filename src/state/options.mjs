@@ -868,9 +868,18 @@ function fireText(move, myId = null, distance = null) {
   // student's copy, student.mjs).
   const away = Number.isFinite(distance) ? `; the enemy is ${Math.round(distance)} away` : '';
   const minNote = dead ? ` Misses if overlapping (under about ${dead} away${away}).` : '';
-  return move.kind === 'ranged' && move.speed
-    ? `It leaves ${fireTicks(move)} ticks after the keys and flies ${move.speed} a tick.${minNote}`
-    : `It hits ${fireTicks(move)} ticks after the keys.${minNote}`;
+  // A6 (housekeeping-1202.md): a shot's three times from the keys: it leaves (its spawn), its hit is live (the
+  // spawn plus the frames it flies with no hit box: John's biscuit 8, Louis's blastpush 6, Freeze's column 16), and,
+  // with the enemy in view, about when it gets there (scripts/check-fire-timing.py checks the first two).
+  const at = fireTicks(move);
+  if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.${minNote}`;
+  const lead = move.boxlessTicks ?? 0;
+  const live = lead > 0 ? `; its hit is live from ${at + lead} ticks` : '';
+  const there = Number.isFinite(distance) && move.speed && !move.homes && (!move.range || distance <= move.range)
+    ? ` At the enemy's distance now it gets there about ${at + Math.max(lead, Math.ceil(distance / move.speed))} ticks after the keys.` : '';
+  return move.speed
+    ? `It leaves ${at} ticks after the keys${live}, and flies ${move.speed} a tick.${there}${minNote}`
+    : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.${minNote}`;
 }
 
 /**
