@@ -392,7 +392,9 @@ function kitOf(id, name) {
         lines: [
           ...lines,
           ...(basicGuard ? [`${basicGuard[0].toUpperCase()}${basicGuard.slice(1)}.`] : []),
-          'Any punch or kick of its sends a normal ball of yours back at you.',
+          // A10 (housekeeping-1202.md): "Any punch or kick of its sends a normal ball of yours back at you." is gone
+          // (the owner, 12-02: "it should be removed"; our bot cannot act on it, and it was wrong for Henry and Rudolf,
+          // incomplete for Freeze and Deep). Our own melee specials' line stays (options.mjs ballBackText).
         ],
         byFrame,
       };
