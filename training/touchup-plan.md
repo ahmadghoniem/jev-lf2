@@ -27,18 +27,22 @@ Same data, rows, order, seed (0) and optimizer updates for both; both log the sa
   2e-4 to 2e-5 (heads), eval every 150, resumable save every 300, no extension, sealed files absent. Part 2's schedule
   (`r4/colab_r8.sh:10-11`), kept because it is the one that produced the champion.
 - **Action loss, weight 1.0:** cross-entropy on attributable good moments only (housekeeping D2); no push-down rows
-  (the owner, 12-02: "move away from spoon feeding"; 1,119 of part 2's 2,440 push-down rows lost no HP before the next
-  move), so the only "cannot work" signal is the flips; no `prior` rows, no rule rows, no winner-action flips. Plus **0.5 x Brier on the action
+  (the owner, 12-02: "move away from spoon feeding"; of part 2's 2,440 push-down rows, 1,119 had `rClean >= 0`, a
+  net trade of zero or better before the next move, and 277 had `r >= 0`; round 4 recounted), so the only "cannot
+  work" signal is the flips; no `prior` rows, no rule rows, no winner-action flips. Plus **0.5 x Brier on the action
   probabilities of good moments, in both students** (never on push-down or flip rows), so the loop comparison is not
   also a calibration comparison.
 - **Flips:** the can't-work families only (housekeeping D3), 12 a step at 0.5 (part 2's; already on their own
   denominator). **Fact School:** the shown build (housekeeping D4, D13), 20 a step then 10 from step 700, on its own
   denominator (E7) at the weight that keeps part 2's share of the loss: part 2 pooled it with the fight rows, so 0.75
   and 0.35 acted as about 0.40 and 0.10 (Seat C, round 3); E7 measures the exact values before the lock.
-- **Consequence head, weight 1.0** (raised from 0.5 with the push-down rows gone, so facts and consequences carry as
-  much as the good-move rows): training only, removed from the served model. Classes, masking and sources:
-  housekeeping D6. Its loss is the mean over the unmasked options of an ask, then averaged over asks, so a long menu
-  does not outweigh the action loss. Each loss source has its own denominator (housekeeping E7).
+- **Consequence head, weight 1.0** (raised from 0.5 when the push-down rows went; locked in round 4): training only,
+  removed from the served model. It describes what happens; it does not mark a move as bad. Classes, masking and
+  sources: housekeeping D6. Its loss averages the known parts within each option, then the labelled options of an ask,
+  then the asks with any target, so a long menu or several readouts do not outweigh the action loss. It trains on its
+  own sample each step (at least 8 asks with targets: attributable logs of any outcome and the scripted clashes, at
+  action weight 0), so the 32 good-move rows are not diluted. The smoke run reports its coverage and each loss's
+  gradient norm. Each loss source has its own denominator (housekeeping E7).
 - **Student 1, plain:** no loop.
 - **Student 2, looped:** layers 9-17 with the damped update (`vela3_encoder.py:75-77`); every loss above is the mean
   over K = 1, 2, 3, 4 on the same rows (layers 0-8 computed once). If the smoke run shows that does not fit the card or
@@ -75,7 +79,8 @@ options whose text did not change (movement, wait, defend).
 pass: the looped one only if it is at least 1.5 points better on the mean of the two scores, paired 95% interval above
 zero (resampled by clash group and source game), better on each, and its compiled p90 is 100 ms or less on the laptop's
 real server path for full requests on a pinned val sample at K = 2; otherwise the plain one. If only one passes and
-serves within the speed bar, that one. If neither, plain-shown stays and no games are played.
+serves within the speed bar, that one. If no student passes both the quality bar and the speed bar (including when the only one that passes quality fails
+speed), plain-shown stays and no games are played.
 
 **Games:** the chosen student against plain-shown, 40 pairs CRAZY, the second rep reversed (housekeeping C2). Promoted
 if the paired net HP's lower 95% bound is above zero and it wins at least as many; the six fixtures both part 2
