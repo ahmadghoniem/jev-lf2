@@ -38,6 +38,7 @@ for s in ("train", "test"):
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows if r["split"] == s)
 print("facts", {s: sum(r["split"] == s for r in rows) for s in ("train", "test")})
 PYEOF
+run node ../neon-plan/scripts/check-landing-parity.mjs "$S" 100000
 run $PY -I ../neon-plan/r4/filter_r4b.py "$D"
 run $PY -I ../neon-plan/r4/seal_build.py "$D" "$COMMIT"
 echo "=== $(date +%T) BUILD DONE" >> "$L"
