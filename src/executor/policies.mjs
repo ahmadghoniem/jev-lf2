@@ -251,8 +251,11 @@ function situationNotes(options, arena, profile) {
       'Your back is near the edge of the stage.'],
     [unhittable(near),
       'The enemy is on the floor or in the air.'],
-    [swing,
+    [swing && !swing.carried,
       `An enemy swing is coming and lands in ${swing?.ticks} ticks.`],
+    // A7: a live box carried toward us (the fire run) has a contact window, not a landing tick.
+    [swing?.carried,
+      `An enemy attack is coming with its hit already out: it reaches you in about ${swing?.ticks} ticks if it holds its line; steering changes that.`],
   ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
 }
 

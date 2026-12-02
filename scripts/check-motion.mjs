@@ -375,3 +375,19 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`15) force field at gaps 260, 340: ${walkIn.map((w) => `${w.dx}: ${w.walked} walk-in steps, ${w.pressed ? 'cast' : 'not cast'}`).join('; ')} (expect 0 walk-in steps, cast)`);
   assert.ok(walkIn.every((w) => w.walked === 0 && w.pressed), 'the force field walks in or is not cast');
 }
+
+// --- 16. Firen's fire run seen 250 away in frame 257 (housekeeping A7): its live box reaches us in about
+// (250 - reach) / 10 ticks, not 0; point-blank it is still 0, so the block reflex still fires.
+{
+  const { incoming } = await import('../src/executor/reflex.mjs');
+  const { semanticState } = await import('../src/state/arena.mjs');
+  const run = (dx) => ({ ...arena(dx), allies: [], energy: [], threats: [{ slot: 11, id: 7, name: 'Firen', frame: 257, waiting: 0, x: dx, z: 0, y: 0, dx, dz: 0,
+    gap: Math.abs(dx), zGap: 0, dy: 0, range: Math.abs(dx), facing: 'left', infront: true, aligned: true, doing: 'attacking', hp: 500, hpMax: 500 }] });
+  const far = incoming(run(250), { within: 30 }), near = incoming(run(40), { within: 12 });
+  let effect = null;
+  try { effect = semanticState({ arena: run(250), profile }).threats?.[0]?.takes_effect_in ?? null; } catch (e) { effect = `error ${e.stack.split("\n").slice(0, 3).join(" | ")}`; }
+  console.log(`16) fire run at 250: incoming ${far?.ticks} ticks (carried ${!!far?.carried}), takes_effect_in ${effect}; at 40: ${near?.ticks} ticks (expect about 20-22 twice; 0)`);
+  assert.ok(far?.carried && far.ticks >= 15 && far.ticks <= 25, 'the fire run at 250 reads as a contact window');
+  assert.strictEqual(near?.ticks, 0);
+  assert.ok(typeof effect === 'number' && Math.abs(effect - far.ticks) <= 1, `takes_effect_in agrees: ${effect}`);
+}

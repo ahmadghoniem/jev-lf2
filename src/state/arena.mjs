@@ -11,7 +11,7 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, headerFor } from '../lf2data/tables.mjs';
-import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, laneSpeed } from '../lf2data/frames.mjs';
+import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, laneSpeed, nextHit } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
@@ -924,7 +924,7 @@ function takesEffectIn(t) {
         const reach = hits.length
           ? Math.max(0, ...hits.map((it) => (it.x + it.w) - (fr.centerx ?? 0)))
           : null;
-        firstHit = { ticks, reach };
+        firstHit = { ticks, reach, speed: Math.abs(fr.dvx ?? 0) < 500 ? Math.max(0, fr.dvx ?? 0) : 0 };
       }
     }
     if (!firstSpawn && (fr.opoint ?? []).some((op) => isLiveSpawn(op.oid, op.action ?? 0))) {
@@ -935,6 +935,15 @@ function takesEffectIn(t) {
     const next = fr.next;
     if (typeof next !== 'number' || next <= 0 || next >= 999) break;
     id = next;
+  }
+  // A7: a live box still carried toward us (Firen's fire run, 10 a tick) takes effect when it closes the gap, as
+  // `incoming` reads it, not at once (the trail it lays is not the hit that matters, and read 0 at 250 away).
+  const facesUs = (t.facing === 'right') === (t.dx < 0);
+  // Only when its chain carries the box that far (the run loops; a kick that steps 3 a tick for a few frames does not).
+  const sweep = firstHit?.ticks === 0 ? nextHit(frames, t.frame, t.waiting ?? 0, 0)?.sweep ?? 0 : 0;
+  if (firstHit && firstHit.ticks === 0 && firstHit.reach != null && firstHit.speed > 0 && facesUs && (t.gap ?? 0) > firstHit.reach + 20
+      && sweep + 20 >= (t.gap ?? 0)) {
+    return Math.ceil(((t.gap ?? 0) - firstHit.reach) / firstHit.speed);
   }
   if (firstSpawn && (!firstHit
       || (firstHit.reach != null && (t.gap ?? Infinity) > firstHit.reach + 20)

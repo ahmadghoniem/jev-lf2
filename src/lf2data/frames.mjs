@@ -175,7 +175,7 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
     const hits = damagingItr(frame);
     if (hits.length > 0) {
       const reach = reachOfFrame(frame);
-      return { ticks: Math.max(0, elapsed), reach,
+      return { ticks: Math.max(0, elapsed), reach, speed: Math.max(0, push(frame)),
                bdefend: Math.max(...hits.map((it) => it.bdefend)),
                sweep: sweepFrom(frames, id, travel, reach) };
     }

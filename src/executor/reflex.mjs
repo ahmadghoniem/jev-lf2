@@ -39,8 +39,14 @@ export function incoming(arena, { within = 6 } = {}) {
     const facesUs = (t.facing === 'right') === (t.dx < 0);
     const reach = facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach;
     if (t.gap > reach + REACH_SLACK) continue;
-    if (!worst || hit.ticks < worst.ticks) {
-      worst = { slot: t.slot, ticks: hit.ticks, reach, gap: t.gap, bdefend: hit.bdefend };
+    // A7 (housekeeping-1202.md): a live box that is still carried toward us (Firen's fire run, 10 a tick) reaches us
+    // when it closes the gap, not now: at 250 away it read "lands in 0 ticks". The contact tick holds only if it
+    // keeps the line; steering changes it. Point-blank (inside its own reach) it is still 0.
+    const carried = hit.ticks === 0 && facesUs && hit.speed > 0 && t.gap > hit.reach + REACH_SLACK;
+    const ticks = carried ? Math.ceil((t.gap - hit.reach) / hit.speed) : hit.ticks;
+    if (carried && ticks > within) continue;
+    if (!worst || ticks < worst.ticks) {
+      worst = { slot: t.slot, ticks, reach, gap: t.gap, bdefend: hit.bdefend, ...(carried ? { carried: true } : {}) };
     }
   }
   return worst;
