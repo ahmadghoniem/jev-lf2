@@ -1032,7 +1032,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     const logged = source;
-    const control = controlOf(logged, reflex, strike);
+    // 22b415f removed the block strike (and its `strike` variable) but left this argument, so every game failed
+    // on its first tick (found 12-02 at the start of the part 2 series). No strike path is left to count.
+    const control = controlOf(logged, reflex, false);
     const keysNow = kb.stats.down;
     const pressedNow = keysNow.filter((k) => !prevKeys.includes(k)).length;
     prevKeys = [...keysNow];
