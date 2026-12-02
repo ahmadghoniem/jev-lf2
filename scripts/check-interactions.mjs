@@ -66,7 +66,8 @@ eq(onFighter({ injury: 30, fall: 70, bdefend: 60 }, { blocking: true, guard: 0 }
 eq(onFighter({ injury: 80, fall: 70, bdefend: 61 }, { blocking: true, guard: 0 }).result, 'through_block', 'over 60 goes through (G1)');
 eq(onFighter({ injury: 45, fall: 70, bdefend: 16, effect: 2 }, {}).result, 'burned', 'the fire run burns (R1)');
 eq(onFighter({ injury: 20, fall: 40, bdefend: 16 }, { falling: true }).result, 'missed', 'fall 40 on a falling body misses');
-eq(onFighter({ injury: 55, fall: 60, bdefend: 36 }, { fallMeter: 0 }).result, 'hit', "the wind's second phase on a fresh enemy staggers (fall 60)");
+eq(onFighter({ injury: 55, fall: 60, bdefend: 36 }, { fallMeter: 0 }).result, 'dizzied', "the wind's second phase dizzies a fresh enemy (fall 60, over 40: ladder @903666)");
+eq(onFighter({ injury: 20, fall: 40, bdefend: 16 }, { fallMeter: 0 }).result, 'hit', 'fall 40 on a fresh enemy only staggers');
 eq(onFighter({ injury: 80, fall: 70, bdefend: 60 }, { fallMeter: 0 }).result, 'knocked_down', "the wind's first phase knocks down");
 eq(onFighter({ injury: 20, fall: 20, bdefend: 5 }, { blocking: true, guardBroken: true }).result, 'hit', 'a broken guard is always hit (G3)');
 

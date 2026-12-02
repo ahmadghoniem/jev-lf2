@@ -117,7 +117,8 @@ export function meet(ours, theirs) {
  * A hit on a fighter (G1-G6, R1, the fall meter): what the victim gets. `hit` { injury, fall, bdefend, effect,
  * fromBehind }; `victim` { blocking, guardBroken, guard (meter), fallMeter, falling, burning, frozen }.
  * Returns { result, damage, guardAfter, rules }: result one of 'block_holds', 'block_breaks', 'through_block', 'hit',
- * 'knocked_down', 'burned', 'frozen', 'missed'.
+ * 'dizzied', 'knocked_down', 'burned', 'frozen', 'missed'. The fall meter's ladder (px.js @903666): the hit's fall
+ * (0 counts as 20) is added; over 60 knocks down, over 40 dizzies, otherwise it staggers ('hit').
  */
 export function onFighter(hit, victim) {
   const fall = hit.fall || 20; // a fall of 0 adds 20 (px.js; profile.mjs playStrike)
@@ -133,5 +134,5 @@ export function onFighter(hit, victim) {
   if (hit.effect === 2 || hit.effect === 20 || hit.effect === 21) return { result: 'burned', damage: hit.injury ?? 0, rules: [...rules, 'R1'] };
   if (hit.effect === 3) return { result: 'frozen', damage: hit.injury ?? 0, rules: [...rules, 'M2b'] };
   const meter = (victim.fallMeter ?? 0) + fall;
-  return { result: through ? 'through_block' : meter > 60 ? 'knocked_down' : 'hit', damage: hit.injury ?? 0, rules: [...rules, 'LEDGER fall meter'] };
+  return { result: through ? 'through_block' : meter > 60 ? 'knocked_down' : meter > 40 ? 'dizzied' : 'hit', damage: hit.injury ?? 0, rules: [...rules, 'LEDGER fall meter'] };
 }
