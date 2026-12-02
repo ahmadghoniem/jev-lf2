@@ -28,7 +28,7 @@ for round in $(seq 1 36); do
 done
 [ -n "$GPU" ] || { log "no GPU session for the probes"; exit 1; }
 log "probe session on $GPU"
-for f in probes.tgz train_r4.py vela3_encoder.py probe_run.sh; do
+for f in probes.tgz train_r4.py sealed_lock.py sealed_digests.txt vela3_encoder.py probe_run.sh; do
   timeout 900 colab upload -s $S "$R/$f" "/content/$f" >> "$LOG" 2>&1 || { log "upload $f failed"; exit 1; }
 done
 ok=""

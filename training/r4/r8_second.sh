@@ -57,7 +57,7 @@ sed 's#^DRIVE=/content/drive/MyDrive/lf2-r8#DRIVE=${DRIVE:-/content/save}#' "$R/
 for a in $ALL; do case " $MINE " in *" $a "*) ;; *) sed -i "/^  \"$a|/d" "$R/colab_r8_c.sh" ;; esac; done
 grep -q -- '--sealed off' "$R/colab_r8_c.sh" || { log "no --sealed off; refusing"; exit 1; }
 timeout 1800 colab upload -s $S "$R/bundle-r8.tgz" /content/bundle.tgz >> "$LOG" 2>&1 || { log "upload bundle failed"; exit 1; }
-for f in train_r4.py vela3_encoder.py to_bf16.py colab_setup.sh; do
+for f in train_r4.py sealed_lock.py sealed_digests.txt vela3_encoder.py to_bf16.py colab_setup.sh; do
   timeout 900 colab upload -s $S "$R/$f" "/content/$f" >> "$LOG" 2>&1 || { log "upload $f failed"; exit 1; }
 done
 timeout 900 colab upload -s $S "$R/colab_r8_c.sh" /content/colab_r8.sh >> "$LOG" 2>&1 || { log "upload colab_r8.sh failed"; exit 1; }

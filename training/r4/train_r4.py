@@ -111,7 +111,12 @@ args = p.parse_args()
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sealed_lock import model_digest, sha256_of, is_sealed  # noqa: E402
+from sealed_lock import model_digest, sha256_of, is_sealed as _is_sealed, sealed_ids  # noqa: E402
+SEALED_IDS = sealed_ids(args.data)
+
+
+def is_sealed(path, holdout):
+    return _is_sealed(path, holdout, SEALED_IDS)
 
 # P0.3 (housekeeping-1202.md): the sealed holdout is read once, by an eval of a locked model, never by a training run,
 # and under no other name (read() refuses it by name, path or content; muse's review, 12-02, B1).
@@ -134,6 +139,19 @@ if args.sealed == "end":
         sys.exit(f"{args.model} does not match the lock's model_sha256; the sealed read is refused (P0.3)")
     if sha256_of(HOLDOUT) != SEALED_LOCK["holdout_sha256"]:
         sys.exit(f"{HOLDOUT} does not match the lock's holdout_sha256; the sealed read is refused (P0.3)")
+    # The model is read as its own folder says (sol's review, 12-02): no runtime override of its loop or calc head, and
+    # the encoder this trainer imports first (its own folder's) is the one locked.
+    if args.loop or args.calc:
+        sys.exit("--loop and --calc are refused with --sealed end: the locked model's config sets them (P0.3)")
+    _enc = Path(__file__).resolve().parent / "vela3_encoder.py"
+    if SEALED_LOCK.get("encoder_sha256") and _enc.exists() and sha256_of(_enc) != SEALED_LOCK["encoder_sha256"]:
+        sys.exit(f"{_enc} does not match the lock's encoder_sha256; the sealed read is refused (P0.3)")
+    # One read per lock: the marker is created before the read, exclusively, so two runs cannot both pass.
+    try:
+        with open(args.lock + ".used", "x", encoding="utf8") as _f:
+            _f.write(json.dumps({**SEALED_LOCK, "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "out": str(args.out)}, indent=1))
+    except FileExistsError:
+        sys.exit(f"{args.lock}.used exists: this lock's sealed read is done (P0.3)")
 # Every other file the run names is checked before anything loads (read() checks again as it opens each).
 for _name in [args.select, *filter(None, args.extra.split(",")), *filter(None, args.extra_evals.split(",")),
               args.flips, args.flips_dev]:
@@ -1118,8 +1136,6 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
         if args.eval_limit:
             sys.exit("--eval-limit would score part of the sealed holdout; the sealed read is all of it, once (P0.3)")
         holdout = read("holdout", sealed_ok=True)
-        Path(args.lock + ".used").write_text(json.dumps({**SEALED_LOCK, "read_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                                         "out": str(OUT)}, indent=1), encoding="utf8")
         _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
         hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
         splits = {"holdout": hold_rep, "val": val_rep}

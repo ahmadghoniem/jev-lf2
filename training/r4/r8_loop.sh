@@ -28,7 +28,7 @@ for a in plain-learned plain-shown calc-learned calc-shown; do sed -i "/^  \"$a|
 grep -q -- '--sealed off' "$R/colab_r8_l.sh" && grep -q "\"$A|" "$R/colab_r8_l.sh" || { log "bad VM script"; exit 1; }
 timeout 1800 colab upload -s $S "$R/bundle-r8.tgz" /content/bundle.tgz >> "$LOG" 2>&1 || { log "upload bundle failed"; exit 1; }
 # The trainer as the other four ran it (the --tie-credit flag added later is off by default).
-for f in train_r4.py vela3_encoder.py to_bf16.py colab_setup.sh; do
+for f in train_r4.py sealed_lock.py sealed_digests.txt vela3_encoder.py to_bf16.py colab_setup.sh; do
   timeout 900 colab upload -s $S "$R/$f" "/content/$f" >> "$LOG" 2>&1 || { log "upload $f failed"; exit 1; }
 done
 timeout 900 colab upload -s $S "$R/colab_r8_l.sh" /content/colab_r8.sh >> "$LOG" 2>&1 || { log "upload colab_r8.sh failed"; exit 1; }

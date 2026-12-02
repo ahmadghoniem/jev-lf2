@@ -30,13 +30,46 @@ def model_digest(model_dir):
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 
-def is_sealed(path, holdout):
-    """True when `path` is the sealed holdout: by name, by resolved path, or by its bytes (a copy under another name)."""
+DIGESTS = Path(__file__).resolve().parent / "sealed_digests.txt"
+
+
+def known_digests():
+    """The sha256 of every sealed holdout (sealed_digests.txt, beside this file), so a copy is refused even where the
+    holdout itself is absent (a Colab bundle without it; sol's review, 12-02)."""
+    if not DIGESTS.exists():
+        return set()
+    return {ln.split()[0] for ln in DIGESTS.read_text(encoding="utf8").splitlines() if ln.strip() and not ln.startswith("#")}
+
+
+def sealed_ids(folder):
+    """Row ids of the bundle's sealed holdout, from `sealed.json` in the data folder ({"ids": [...]}), written by the
+    bundle build; empty if the folder has none. A file holding any of them is sealed data, reordered or cut or not."""
+    f = Path(folder) / "sealed.json"
+    if not f.exists():
+        return set()
+    import json
+    return set(json.loads(f.read_text(encoding="utf8")).get("ids", []))
+
+
+def is_sealed(path, holdout, ids=frozenset()):
+    """True when `path` is the sealed holdout: by name, by resolved path, by its bytes (against the holdout beside it and
+    every known holdout's digest), or by holding any of the bundle's sealed row ids."""
+    import re
     path, holdout = Path(path), Path(holdout)
     if any(w in path.name.lower() for w in ("holdout", "sealed")):
         return True
-    if not holdout.exists() or not path.exists():
+    if not path.exists():
         return False
-    if path.resolve() == holdout.resolve():
+    if holdout.exists() and path.resolve() == holdout.resolve():
         return True
-    return path.stat().st_size == holdout.stat().st_size and sha256_of(path) == sha256_of(holdout)
+    digest = sha256_of(path)
+    if digest in known_digests() or (holdout.exists() and digest == sha256_of(holdout)):
+        return True
+    if ids:
+        pat = re.compile(r'"id": ?"([^"]+)"')
+        with open(path, encoding="utf8") as f:
+            for ln in f:
+                m = pat.search(ln)
+                if m and m.group(1) in ids:
+                    return True
+    return False

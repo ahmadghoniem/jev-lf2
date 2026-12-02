@@ -75,14 +75,40 @@ bad += not ok
 print(f"{'ok ' if ok else 'BAD'} B3: config changed after the lock: exit {code}, {last[:120]}")
 (model / "config.json").write_text("{}")
 
-# The matching lock passes the guard; B4: a used lock is refused.
-code, last = run(end + ["--lock", lk])
-ok = "P0.3" not in last
+# Overrides of the locked model's loop or calc head are refused (sol's review, 12-02).
+code, last = run(end + ["--lock", lk, "--loop", "9,17,2"])
+ok = code != 0 and "--loop and --calc are refused" in last
 bad += not ok
-print(f"{'ok ' if ok else 'BAD'} matching lock passes the guard: exit {code}, {last[:120]}")
-Path(str(lk) + ".used").write_text("{}")
+print(f"{'ok ' if ok else 'BAD'} a --loop override at the sealed read: exit {code}, {last[:120]}")
+
+# The matching lock passes the guard and stops only at loading the fake model; it leaves the marker, so a second run
+# with the same lock is refused (B4: one read per lock, the marker made before the read).
+code, last = run(end + ["--lock", lk])
+ok = "P0.3" not in last and ("ub_d3_common" in last or "safetensors" in last.lower() or "Error" in last)
+bad += not ok
+print(f"{'ok ' if ok else 'BAD'} matching lock passes the guard, stops at the fake model: exit {code}, {last[:120]}")
+ok = Path(str(lk) + ".used").exists()
+bad += not ok
+print(f"{'ok ' if ok else 'BAD'} the first sealed read left its marker")
 code, last = run(end + ["--lock", lk])
 ok = code != 0 and "read is done" in last
 bad += not ok
-print(f"{'ok ' if ok else 'BAD'} B4: a used lock is refused: exit {code}, {last[:120]}")
+print(f"{'ok ' if ok else 'BAD'} B4: the second read with the same lock is refused: exit {code}, {last[:120]}")
+
+# A copy of a real holdout in a folder with no holdout beside it (a Colab bundle), refused by the known digests; and a
+# bundle's sealed row ids refuse a file holding any of them, cut or reordered.
+if real:
+    d2 = tmp / "d2"; d2.mkdir()
+    shutil.copy(real[0], d2 / "val.jsonl")
+    code, last = run([TRAIN, "--model", model, "--data", d2, "--out", tmp / "o2", "--eval-only"])
+    ok = code != 0 and "is the sealed holdout" in last
+    bad += not ok
+    print(f"{'ok ' if ok else 'BAD'} a copy of {real[0].parent.name}/holdout.jsonl as val, no holdout beside it: exit {code}, {last[:100]}")
+d3 = tmp / "d3"; d3.mkdir()
+(d3 / "sealed.json").write_text(json.dumps({"ids": ["g/7"]}))
+(d3 / "val.jsonl").write_text('{"id": "g/1"}\n{"id": "g/7"}\n')
+code, last = run([TRAIN, "--model", model, "--data", d3, "--out", tmp / "o3", "--eval-only"])
+ok = code != 0 and "is the sealed holdout" in last
+bad += not ok
+print(f"{'ok ' if ok else 'BAD'} a val holding one of the bundle's sealed row ids: exit {code}, {last[:100]}")
 sys.exit(1 if bad else 0)

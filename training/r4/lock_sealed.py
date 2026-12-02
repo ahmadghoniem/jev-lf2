@@ -14,8 +14,11 @@ from sealed_lock import model_digest, sha256_of  # noqa: E402
 model, holdout, out = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 if out.exists():
     sys.exit(f"{out} exists: a candidate is locked once")
+enc = Path(__file__).resolve().parent / "vela3_encoder.py"
 lock = {"model": str(model), "model_sha256": model_digest(model),
         "holdout": str(holdout), "holdout_sha256": sha256_of(holdout),
+        # The encoder train_r4.py imports first (its own folder's); the sealed read refuses another (sol's review, 12-02).
+        **({"encoder_sha256": sha256_of(enc)} if enc.exists() else {}),
         "locked_at": time.strftime("%Y-%m-%dT%H:%M:%S")}
 out.write_text(json.dumps(lock, indent=1), encoding="utf8")
 print(json.dumps(lock, indent=1))
