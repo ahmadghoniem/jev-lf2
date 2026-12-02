@@ -16,7 +16,7 @@ import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, 
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
-import { targetOf, steerLane as steerAt } from './steer.mjs';
+import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
 import { createReceipts } from './receipts.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
@@ -996,7 +996,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         burst = kb.hold([]).then(() => plan.run(kb)).finally(() => { burst = null; });
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
-        const step = stance(arena, { down: kb.unseen, before: doingBefore });
+        // B2: the plan reads its target as the first threat, so it is shown the enemy it was planned at first, and
+        // aims and steers at the same one (sol's review, 12-02: it pressed Up toward a nearer slot 12 while steering
+        // followed slot 11).
+        const step = stance(aimedArena(arena, moveTarget), { down: kb.unseen, before: doingBefore });
         // A special the MP can't pay for now (`short`, actions.mjs): dropped and asked again at once, with the MP the
         // fighter has by then (D11: no wait for the MP, lf2-s6; 1 such start in 36 r7Y games).
         if (step.short && source === policy.name) {

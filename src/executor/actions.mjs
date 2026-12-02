@@ -18,6 +18,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
+import { swingSpan } from '../lf2data/swing.mjs';
 import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
@@ -121,7 +122,8 @@ function keepApart(until = MIN_GAP) {
  * a fixed burst frozen at plan time could not do.
  */
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, meetBall = false }) {
+                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, meetBall = false,
+                             inPlace = false }) {
   const groups = pressGroups(seq, entry);
   // `reach` is a number, or a function of the enemy for the plain Attack,
   // whose reach depends on the enemy's frame (`attackReach`).
@@ -216,7 +218,9 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     // as the fighter faces the enemy. Held back until the enemy was busy, it
     // left the ball unfired (2 in two games against 22, Freeze at 321 and 349
     // against 171 and 186).
-    const anyDepth = homes;
+    // `inPlace`: cast from any depth with no line-up (John's force field, B1; sol's review 12-02: 40 off his line it
+    // still held a lane key).
+    const anyDepth = homes || inPlace;
     // Losing the lane mid-sequence restarts it: a half-played sequence (guard
     // and forward pressed, attack not) is neither a move nor a safe state to
     // resume from. A completed sequence is not restarted — that would be a
@@ -862,9 +866,12 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // A shot with a measured reach walks in until it is inside it, like the
     // blastpush does with its full-damage band.
     const shotRange = !melee ? profile?.basicAttack?.range : null;
+    // B5: a weapon in hand swings it, so the walk in stops at the swing's reach (the ice sword about 68), not the
+    // bare punch's (sol's review, 12-02: at gap 75 it walked in).
+    const sw = melee && arena?.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null;
     return stance(aimedAttack(keys, { profile, meetBall: melee,
                                        needReach: melee || !!shotRange,
-                                       reach: melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
+                                       reach: sw ? sw.reach : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
   }
 
   if (name === 'jump_attack') {
@@ -935,7 +942,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // line, so neither a walk in to the push's reach nor a line-up comes first.
     const field = !!move.shield;
     const melee = move.kind === 'melee' && !field;
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee && !field,
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee && !field, inPlace: field,
                                       // Timed at a jump only when the enemy is in one as it is planned
                                       // (the model times it from leapText); picked at an enemy on the ground, it goes.
                                       antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS

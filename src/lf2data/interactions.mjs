@@ -21,8 +21,12 @@
 // Ball ids (engine-proofs Words, B5, B6).
 export const DEEP_BALL = 203, SUPER_ARROW = 208, CHASER = 215, BISCUIT = 214, ICE_BALL = 209, FIREN_BALL = 210;
 export const FREEZE = 8, ICE_SWORD = 213;
-/** The balls Freeze's ice ball, fists and ice sword turn to ice (B6, M3): John, Deep, Dennis, Woody, Davis, Jack. */
-export const ICE_TURNS = new Set([200, 203, 205, 206, 207, 216]);
+/**
+ * The balls Freeze's ice ball, fists and ice sword turn to ice (B6, M3): John, Deep, Dennis's two, Woody, Davis, Jack.
+ * Dennis's chaser (215) is in all three of px.js's lists (@903738, @906252, @906705; sol's review, 12-02): turned, it
+ * becomes an ice ball and no longer homes.
+ */
+export const ICE_TURNS = new Set([200, 203, 205, 206, 207, 215, 216]);
 
 /** What a ball sent back (frame 30) becomes, by its own frames (B5). */
 function sentBack(ball) {
@@ -132,7 +136,8 @@ export function onFighter(hit, victim) {
   const through = victim.blocking && !victim.guardBroken;
   const rules = through ? ['G1'] : victim.guardBroken ? ['G3'] : [];
   if (hit.effect === 2 || hit.effect === 20 || hit.effect === 21) return { result: 'burned', damage: hit.injury ?? 0, rules: [...rules, 'R1'] };
-  if (hit.effect === 3) return { result: 'frozen', damage: hit.injury ?? 0, rules: [...rules, 'M2b'] };
+  // Effect 3 (ice) and 30 (Freeze's column, frame 0) freeze the fighter they hit (sol's review, 12-02).
+  if (hit.effect === 3 || hit.effect === 30) return { result: 'frozen', damage: hit.injury ?? 0, rules: [...rules, 'M2b'] };
   const meter = (victim.fallMeter ?? 0) + fall;
   return { result: through ? 'through_block' : meter > 60 ? 'knocked_down' : meter > 40 ? 'dizzied' : 'hit', damage: hit.injury ?? 0, rules: [...rules, 'LEDGER fall meter'] };
 }

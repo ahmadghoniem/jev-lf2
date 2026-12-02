@@ -13,6 +13,14 @@ export function targetOf(arena, slot) {
   return arena.threats?.find((t) => t.slot === slot) ?? null;
 }
 
+/** The arena with the enemy at `slot` first among the threats (unchanged when it is first already, or gone). */
+export function aimedArena(arena, slot) {
+  const ts = arena.threats ?? [];
+  if (slot == null || !ts.length || ts[0].slot === slot) return arena;
+  const t = ts.find((x) => x.slot === slot);
+  return t ? { ...arena, threats: [t, ...ts.filter((x) => x !== t)] } : arena;
+}
+
 /** Up or Down added toward the target's lane, for a move that steers along the lanes while it is held. */
 export function steerLane(hold, arena, keys, slot) {
   const steers = laneSpeed(framesFor(arena.me.id)?.[arena.me.frame], headerFor(arena.me.name));

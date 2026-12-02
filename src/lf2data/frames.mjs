@@ -197,6 +197,21 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
   return null;
 }
 
+/**
+ * A7 (housekeeping-1202.md): ticks until a hit box that is live now but still carried toward us (Firen's fire run, 10
+ * a tick) reaches an enemy at `t.gap`, or null when it is not such a box: not live now, not moving, not facing us,
+ * already within its reach plus slack, or its chain never carries it that far. One function for the reflex's warning
+ * (`incoming`) and the state's `takes_effect_in`, which disagreed at gap 60 (sol's review, 12-02: 0 against 3).
+ */
+export function carriedTicks(frames, t, slack = REACH_SLACK) {
+  const hit = frames && nextHit(frames, t.frame, t.waiting ?? 0, 0);
+  if (!hit || hit.ticks !== 0 || !(hit.speed > 0)) return null;
+  const facesUs = (t.facing === 'right') === (t.dx < 0);
+  const gap = t.gap ?? 0;
+  if (!facesUs || gap <= hit.reach + slack || (hit.sweep ?? 0) + slack < gap) return null;
+  return Math.ceil((gap - hit.reach) / hit.speed);
+}
+
 /** A frame's forward push a tick; 550 and up is the engine's "stop" code, not a speed. */
 const push = (frame) => (Math.abs(frame.dvx) < 500 ? frame.dvx : 0);
 
@@ -447,7 +462,10 @@ export function findLink(frames, win, want) {
   const m = /^(.*)_from(\d+)$/.exec(want ?? '');
   if (!m) return null;
   const at = Number(m[2]);
-  return win.links.find((l) => baseLinkName(frames, l, win.links) === m[1] && sameOpening(frames, at, l)) ?? null;
+  // The base name may have carried the key (`x_a`) only while another link to a frame of the same name was in the
+  // window; it is matched with or without it (sol's review, 12-02: `x_a_from13` was lost on frame 14).
+  const named = (l) => [frames[l.to]?.name, `${frames[l.to]?.name}_${l.key}`].includes(m[1]);
+  return win.links.find((l) => named(l) && sameOpening(frames, at, l)) ?? null;
 }
 
 function sameOpening(frames, from, link) {

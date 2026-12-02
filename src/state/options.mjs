@@ -12,7 +12,7 @@
  */
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { meet, DEEP_BALL, CHASER, FIREN_BALL } from '../lf2data/interactions.mjs';
+import { meet, DEEP_BALL, CHASER, FIREN_BALL, ICE_BALL, ICE_TURNS } from '../lf2data/interactions.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
@@ -412,7 +412,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
 
   for (const move of shortlist) {
-    const inReach = aligned && nearest <= reachGap(move);
+    // B5: with a weapon in hand the plain Attack swings it, so its reach is the swing's (sol's review, 12-02).
+    const swingReach = move.name === 'punch' && held ? swingSpan(myId, held.id)?.reach ?? null : null;
+    const inReach = aligned && nearest <= (swingReach != null ? swingReach + REACH_SLACK : reachGap(move));
     // Inside the plain attack's reach a run or dash attack is keyed as the
     // plain Attack from where the fighter stands (actions.mjs), so it is
     // told that way; an archer's plain Attack is the shot and costs its MP.
@@ -423,7 +425,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     // ice sword read as "chip, only staggers" and was made, then barely used.
     const swung = move.name === 'punch' && held ? swing(held.id, myId) : null;
     options[meleeName(move)] = [
-      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand: ${swung.damage}`
+      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand${swingReach ? `, reaching about ${swingReach}` : ''}: ${swung.damage}`
         + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`
         + (swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.` : ''),
         fallingFact(swung.fall, enemyDoing, enemyLandTicks), guardText({ bdefend: swung.bdefend })] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
@@ -796,6 +798,11 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   // wind's 55 (fall 60) at mid range reads as a stagger, not the knock-down of its first phase (engine-proofs table).
   const band = ranged && move.falloff && Number.isFinite(distance) ? move.falloff.find((b) => distance <= b.to) : null;
   if (band && band.fall != null && asHit === move) asHit = { ...move, fall: band.fall, damage: band.injury, knocksDown: band.fall > 60 };
+  // Past its last band it does not reach the enemy, so nothing is said about this hit on it now (sol's review, 12-02:
+  // at 700 the wind said both "beyond its reach" and "knocks it down as it is now"); and the guard cost is the band's
+  // (the wind's 20 band costs 16, not the first band's 60).
+  const beyond = ranged && move.falloff && Number.isFinite(distance) && !band;
+  const guardMove = band?.bdefend != null ? { ...move, bdefend: band.bdefend, breaksGuard: band.bdefend > 60 } : move;
   return [
     ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
     fireText(move, myId, distance),
@@ -811,8 +818,8 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       // all." keeps it in the shown copy (legacy and learned cut "Damage is"; lf2-s10 round 2, Seat A).
       : move.shield ? '' // the push's and the field's hits are in its description (A2)
       : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
-      : move.damage ? `Damage is ${move.damage}.` : '',
-    move.shield ? '' : effects(move, meterAt, asHit),
+      : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '',
+    move.shield ? '' : effects(move, beyond ? null : meterAt, asHit),
     // #7 (engine-proofs R3, px.js @906096): a fighter's strike sends a normal ball it touches back at its thrower, unless
     // the hit burns or freezes (effect 2/20); homing, piercing and ball-breaker balls are not sent back. Said on the
     // special's own text, not only the punch's (Woody's cleg sent John's ball back for 55, 22-48-13 tick 955). Last, so
@@ -823,7 +830,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
       : '',
-    guardText(move),
+    guardText(guardMove),
   ].filter(Boolean);
 }
 
@@ -877,10 +884,14 @@ function fireText(move, myId = null, distance = null) {
   // with the enemy in view, about when it gets there (scripts/check-fire-timing.py checks the first two).
   const at = fireTicks(move);
   if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.${minNote}`;
-  const lead = move.boxlessTicks ?? 0;
+  // The fire run's hit is Firen's own box, live as the run starts (frame 257); the 4 ticks of lead were the ground
+  // fire's. A move with an area (the whirlwind, the explosion, the flame) reaches over its area, not as a point flying
+  // at its speed, so no arrival time is given for it (sol's review, 12-02).
+  const lead = move.form === 'charge' ? 0 : move.boxlessTicks ?? 0;
   const live = lead > 0 ? `; its hit is live from ${at + lead} ticks` : '';
-  const there = Number.isFinite(distance) && move.speed && !move.homes && (!move.range || distance <= move.range)
-    ? ` At the enemy's distance now it gets there about ${at + Math.max(lead, Math.ceil(distance / move.speed))} ticks after the keys.` : '';
+  const there = Number.isFinite(distance) && move.speed && !move.homes && !move.area && !move.form && (!move.range || distance <= move.range)
+    ? ` At the enemy's distance now it gets there about ${at + Math.max(lead, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed))} ticks after the keys.` : '';
+  if (move.form === 'charge') return `Its hit is live from ${at} ticks after the keys.${minNote}`;
   return move.speed
     ? `It leaves ${at} ticks after the keys${live}, and flies ${move.speed} a tick.${there}${minNote}`
     : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.${minNote}`;
@@ -920,7 +931,12 @@ function ballBackText(what, { by = null, held = null } = {}) {
 function ballClassText(move) {
   if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
   if (move.form || !firesBall(move)) return '';
-  return 'Normal ball. It and an enemy normal ball or thrown weapon wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.';
+  // The ice exceptions (B6, B7; sol's review, 12-02): Freeze's ice ball flies on through the balls it turns to ice,
+  // and an enemy ice ball turns ours to ice and sends it back.
+  const id = move.spawns?.[0];
+  if (id === ICE_BALL) return 'Normal ball. It flies on through an enemy normal ball, which turns to ice and flies back at its thrower (Firen\'s fire ball and it wipe each other out); a thrown weapon and it wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.';
+  return 'Normal ball. It and an enemy normal ball or thrown weapon wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.'
+    + (ICE_TURNS.has(id) ? ' An enemy ice ball flies on through it and turns it to ice, sending it back at you.' : '');
 }
 
 /**
@@ -942,9 +958,14 @@ function reachText(move, distance) {
   // Adding "an enemy free and facing you blocks it" cut Dennis's chase ball
   // from about a quarter of its offers to one in twelve, and Freeze ended at
   // 164 and 487 against 171 and 186 without it.
-  if (move.homes) return `${from}. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.`;
-  // A3: a shot whose hit changes in flight with no distance bands (Rudolf's star: 25 for its first 2 ticks, then 22).
+  // A3: a shot whose hit changes in flight with no distance bands (Rudolf's star: 25 for its first 2 ticks, then 22;
+  // Dennis's chaser 65 for 3, then 40: sol's review, 12-02, it said "the same damage at any distance").
   const ph = (move.phases ?? []).filter((p) => p.injury > 0);
+  const phased = ph.length > 1 ? `: ${ph[0].injury} in its first ${ph[0].until - ph[0].from} ticks out, then ${ph.slice(1).map((p) => p.injury).join(', then ')}` : '';
+  if (move.homes) {
+    return phased ? `${from}. It flies until it hits and steers itself to the enemy so it needs no lining up${phased}.`
+      : `${from}. It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.`;
+  }
   if (!move.falloff && ph.length > 1) {
     return `${from}. It flies until it hits: ${ph[0].injury} in its first ${ph[0].until - ph[0].from} ticks out, then ${ph.slice(1).map((p) => p.injury).join(', then ')}.`;
   }
@@ -1186,8 +1207,10 @@ function fanText(move, distance) {
   const drifts = [...new Set(Array.from({ length: n }, (_, u) => Math.abs(10 * u / (n - 1) - 5)))].sort((a, b) => a - b);
   const fmt = (x) => String(Math.round(x * 10) / 10);
   const side = drifts.filter((d) => d > 0).map((d) => `two drifting ${fmt(d)} a tick off it, one each way, at ${fmt(v - d)} forward`);
-  const off = Number.isFinite(distance) && distance > 0
-    ? ` As they come level with the enemy now, those are about ${drifts.filter((d) => d > 0).map((d) => Math.round(d * distance / (v - d))).join(' and ')} off your line.` : '';
+  // Counted from where the arrows appear (`spawnAhead`), not from the fighter's centre.
+  const run = Number.isFinite(distance) ? Math.max(0, distance - (move.spawnAhead ?? 0)) : 0;
+  const off = run > 0
+    ? ` As they come level with the enemy now, those are about ${drifts.filter((d) => d > 0).map((d) => Math.round(d * run / (v - d))).join(' and ')} off your line.` : '';
   return `Each press fires a fan of ${n}: ${drifts[0] === 0 ? `one straight along your line at ${fmt(v)} a tick, ` : ''}${side.join(', and ')}.${off}`;
 }
 
@@ -1453,13 +1476,16 @@ export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).repl
 // reach" to go on, elephant 9b and mammoth 27b punched from 300 away in 85% and
 // 78% of 40 asks once that sentence was taken out (scenario bench, 2026-11-01).
 function describeMelee(move) {
+  // A4: a plain attack of several hits gives each impact too (Rudolf's heavy punch: 10, 10, then 65; sol's review, 12-02:
+  // it said "Damage is 10" and lost its timing).
   const reach = move.reach ? `, reaching about ${move.reach}` : '';
-  if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${reach}`;
-  if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${reach}`;
-  if (move.name === 'jump_attack') return `Jump straight up and attack on the way down${reach}`;
-  if (move.name === 'super_punch') return `Throw the heavy punch${reach}`;
-  if (move.name === 'punch') return `Punch from where you stand${reach}`;
-  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${reach}`;
+  const plain = `${reach}${move.hits > 1 ? impactsText(move) ?? '' : ''}`;
+  if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${plain}`;
+  if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${plain}`;
+  if (move.name === 'jump_attack') return `Jump straight up and attack on the way down${plain}`;
+  if (move.name === 'super_punch') return `Throw the heavy punch${plain}`;
+  if (move.name === 'punch') return `Punch from where you stand${plain}`;
+  if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${plain}`;
   // A special is told by what its frames do (`strikeOf` in profile.mjs): the
   // frame names ("c_foot", "Fj_247") said nothing.
   if (move.shield) {

@@ -40,7 +40,9 @@ export function offer(arena, profile, explain = null) {
       mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
       timer: arena.me.holdTimer, waiting: arena.me.waiting,
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
-    const more = followUpOptions(frames, soon, { profile, skip: new Set('turn_into_held' in grip ? ['ja'] : []),
+    // D J A in a hold is the turn (`turn_into_held`), offered only while the timer allows it (A11): never also as a
+    // follow-up, which came back as `then_transform` once the timer hid the turn (sol's review, 12-02).
+    const more = followUpOptions(frames, soon, { profile, skip: new Set(['ja']),
       ...followUpEnemy(arena) });
     if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }

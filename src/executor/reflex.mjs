@@ -9,7 +9,7 @@
  */
 
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF } from '../lf2data/frames.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -43,8 +43,9 @@ export function incoming(arena, { within = 6 } = {}) {
     // A7 (housekeeping-1202.md): a live box that is still carried toward us (Firen's fire run, 10 a tick) reaches us
     // when it closes the gap, not now: at 250 away it read "lands in 0 ticks". The contact tick holds only if it
     // keeps the line; steering changes it. Point-blank (inside its own reach) it is still 0.
-    const carried = hit.ticks === 0 && facesUs && hit.speed > 0 && t.gap > hit.reach + REACH_SLACK;
-    const ticks = carried ? Math.ceil((t.gap - hit.reach) / hit.speed) : hit.ticks;
+    const contact = carriedTicks(framesFor(t.id), t);
+    const carried = contact != null;
+    const ticks = carried ? contact : hit.ticks;
     if (carried && ticks > within) continue;
     if (!worst || ticks < worst.ticks) {
       worst = { slot: t.slot, ticks, reach, gap: t.gap, bdefend: hit.bdefend, ...(carried ? { carried: true } : {}) };

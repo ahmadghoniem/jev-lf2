@@ -360,19 +360,21 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
 // before Defend goes in (it walked in to its push's reach before).
 {
   const john = profileFor('john');
-  const at = (dx) => ({ ...arena(dx), me: { ...me, id: 2, name: 'John', frame: 0 } });
-  const walkIn = [260, 340].map((dx) => {
-    const plan = planAction('special_force_field', { arena: at(dx), profile: john, keys });
+  // Off his line too (sol's review: 40 off, it held a lane key): no key but the combo's.
+  const at = (dx, dz = 0) => { const a = arena(dx); a.threats[0] = { ...a.threats[0], dz, z: dz, zGap: Math.abs(dz), aligned: !dz };
+    return { ...a, me: { ...me, id: 2, name: 'John', frame: 0 } }; };
+  const walkIn = [[260, 0], [340, 0], [260, 40]].map(([dx, dz]) => {
+    const plan = planAction('special_force_field', { arena: at(dx, dz), profile: john, keys });
     let walked = 0, pressed = false;
     for (let i = 0; i < 8 && !pressed; i++) {
-      const out = plan.step(at(dx), { down: [] });
+      const out = plan.step(at(dx, dz), { down: [] });
       // Its keys are Defend, forward, Jump (Fj): a forward key on or after the Defend press is the combo, not a walk.
       if ((out.tap ?? []).includes(keys.defend)) { pressed = true; continue; }
-      if ([...(out.hold ?? []), ...(out.tap ?? [])].some((k) => k === keys.left || k === keys.right)) walked++;
+      if ([...(out.hold ?? []), ...(out.tap ?? [])].some((k) => [keys.left, keys.right, keys.up, keys.down].includes(k))) walked++;
     }
-    return { dx, walked, pressed };
+    return { dx: `${dx}${dz ? ` (${dz} off)` : ''}`, walked, pressed };
   });
-  console.log(`15) force field at gaps 260, 340: ${walkIn.map((w) => `${w.dx}: ${w.walked} walk-in steps, ${w.pressed ? 'cast' : 'not cast'}`).join('; ')} (expect 0 walk-in steps, cast)`);
+  console.log(`15) force field at gaps 260, 340, 260 and 40 off: ${walkIn.map((w) => `${w.dx}: ${w.walked} steps, ${w.pressed ? 'cast' : 'not cast'}`).join('; ')} (expect 0 steps, cast)`);
   assert.ok(walkIn.every((w) => w.walked === 0 && w.pressed), 'the force field walks in or is not cast');
 }
 
@@ -390,6 +392,14 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   assert.ok(far?.carried && far.ticks >= 15 && far.ticks <= 25, 'the fire run at 250 reads as a contact window');
   assert.strictEqual(near?.ticks, 0);
   assert.ok(typeof effect === 'number' && Math.abs(effect - far.ticks) <= 1, `takes_effect_in agrees: ${effect}`);
+  // At 40, 60, 100 and 250 the warning and takes_effect_in give the same tick (sol's review: at 60, 0 against 3).
+  const both = [40, 60, 100, 250].map((dx) => {
+    const w = incoming(run(dx), { within: 40 })?.ticks ?? null;
+    const s = semanticState({ arena: run(dx), profile }).threats?.[0]?.takes_effect_in ?? null;
+    return `${dx}: ${w}/${s}`;
+  });
+  console.log(`16b) fire run, warning/takes_effect_in: ${both.join(', ')} (expect each pair equal)`);
+  assert.ok(both.every((b) => { const [w, s] = b.split(': ')[1].split('/'); return w === s; }), both.join(', '));
 }
 
 // --- 17. The hold's menu follows its timer (housekeeping A11, engine-proofs H1-H3): Davis holding Henry on the grip
@@ -436,6 +446,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const gone = steerLane([], { me: firen, threats: [{ slot: 12, dz: -40, gap: 120 }] }, keys, 11).join('+') || '-';
   console.log(`19) run steering at slot 11 with slot 12 nearer: ${swapped}; slot 11 gone: ${gone} (expect ${keys.down}; -)`);
   assert.deepStrictEqual([swapped, gone], [keys.down, '-']);
+  // The plan is shown its target first (aimedArena), so it lines up on slot 11, not the nearer slot 12.
+  const { aimedArena } = await import('../src/executor/steer.mjs');
+  const a = { me: { ...me, id: 7, name: 'Firen', frame: 0, z: 0 }, threats: [{ slot: 12, dz: -40, z: -40, gap: 120 }, { slot: 11, dz: 40, z: 40, gap: 200 }] };
+  const order = aimedArena(a, 11).threats.map((t) => t.slot).join(',');
+  console.log(`19b) threats as the plan reads them, aimed at slot 11: ${order} (expect 11,12)`);
+  assert.strictEqual(order, '11,12');
 }
 
 // --- 20. A link that opens twice (housekeeping B3): a>30 on frames 10-11 and 13-14 gives two follow-ups with their
@@ -452,6 +468,14 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   console.log(`20) a>30 on 10-11 and 13-14: ${names.join(', ')}; first from 11: ${got[0]}, from 12: ${got[1]}; second from 12: ${got[2]}, from 13: ${got[3]} (expect x_from10, x_from13; 11, -; 13, 13)`);
   assert.deepStrictEqual(names, ['x_from10', 'x_from13']);
   assert.deepStrictEqual(got, [11, '-', 13, 13]);
+  // sol's review: with uj->31 on frame 13 only (31 also named x) the name carries the key, x_a_from13; on frame 14,
+  // where uj is gone, it still resolves to the a->30 opening.
+  const f2 = { ...frames, 13: { ...frames[13], transitions: { a: 30, uj: 31 } }, 31: { ...frames[30] } };
+  const w2 = nextWindow(f2, 10, 0);
+  const second = w2.links.filter((l) => l.key === 'a').map((l) => linkName(f2, l, w2.links)).at(-1);
+  const on14 = findLink(f2, nextWindow(f2, 14, 0), second);
+  console.log(`20b) ${second} read on frame 14: ${on14 ? `${on14.key}>${on14.to}` : 'nothing'} (expect a>30)`);
+  assert.strictEqual(on14 && `${on14.key}>${on14.to}`, 'a>30');
 }
 
 // --- 21. Freeze's held ice sword times its swing from its own frames (housekeeping B5, open-issues #15): frames 20-23,
@@ -461,4 +485,12 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   const s = swingSpan(8, 213);
   console.log(`21) ice sword swing: hits at ${s?.hit}, open ${s?.openTicks}, reach ${s?.reach} (expect 4, 2, 68)`);
   assert.deepStrictEqual([s?.hit, s?.openTicks, s?.reach], [4, 2, 68]);
+  // At gap 75, on his line, Freeze with the sword swings from where he stands; with an empty hand he walks in.
+  const freeze = profileFor('freeze');
+  const at = (held) => ({ ...arena(75), held, me: { ...me, id: 8, name: 'Freeze', frame: 0 } });
+  const first = (held) => { const out = planAction('punch', { arena: at(held), profile: freeze, keys }).step(at(held), { down: [] });
+    return (out.tap ?? []).includes(keys.attack) ? 'swing' : (out.hold ?? []).some((k) => k === keys.left || k === keys.right) ? 'walk' : 'other'; };
+  const sword = first({ id: 213, name: 'ice_sword' }), bare = first(null);
+  console.log(`21b) gap 75: with the ice sword ${sword}, empty-handed ${bare} (expect swing, walk)`);
+  assert.deepStrictEqual([sword, bare], ['swing', 'walk']);
 }

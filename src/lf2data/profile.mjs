@@ -561,6 +561,9 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
         // stars) flies as a fan; px.js gives copy u of S a depth speed of 10u/(S-1) - 5 and takes as much off its
         // forward speed (the spawn loop after `S=Math.floor(y.As/10)`).
         ...(projectiles.some((p) => (p.count ?? 1) > 1) ? { fan: Math.max(...projectiles.map((p) => p.count ?? 1)) } : {}),
+        // Where the shot appears, ahead of the caster's centre (Henry's arrows 60 ahead, frame 286), for the times and
+        // the fan's spread counted from there (sol's review, 12-02).
+        ...(projectiles.length && Number.isFinite(projectiles[0].ahead) ? { spawnAhead: Math.max(0, projectiles[0].ahead) } : {}),
         // Shots that all drift off the line (Woody's two blasts): how many from one press, and how fast they go off.
         // Counted from the opoints of its frames: the spawn list holds Woody's blast once.
         ...(() => {

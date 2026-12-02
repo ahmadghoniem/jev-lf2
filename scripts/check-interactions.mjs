@@ -47,6 +47,9 @@ eq(pick(meet(fist, { kind: 'ball', cls: 'normal', id: CHASER })), ['goes_on', 's
 eq(pick(meet({ kind: 'strike', effect: 0, by: FREEZE }, { kind: 'ball', cls: 'normal', id: 206 })), ['goes_on', 'turned_sent_back'], "Freeze's fist v Woody's ball (M3)");
 eq(pick(meet({ kind: 'strike', effect: 0, by: 1, held: ICE_SWORD }, { kind: 'ball', cls: 'normal', id: DEEP_BALL })), ['goes_on', 'turned_sent_back'], "the ice sword v Deep's ball: back as ice, not gone (M3)");
 eq(pick(meet({ kind: 'strike', effect: 0, by: FREEZE }, { kind: 'ball', cls: 'normal', id: FIREN_BALL })), ['goes_on', 'sent_back'], "Freeze's fist v Firen's ball: back as fire (M3)");
+eq(pick(meet({ kind: 'strike', effect: 0, by: FREEZE }, { kind: 'ball', cls: 'normal', id: CHASER })), ['goes_on', 'turned_sent_back'], "Freeze's fist v Dennis's chaser: back as ice, no longer homing (px.js @906252)");
+eq(pick(meet({ kind: 'ball', cls: 'normal', id: ICE_BALL }, { kind: 'ball', cls: 'normal', id: CHASER })), ['goes_on', 'turned_sent_back'], "Freeze's ice ball v Dennis's chaser (px.js @903738)");
+eq(onFighter({ injury: 60, fall: 70, bdefend: 16, effect: 30 }, {}).result, 'frozen', "Freeze's column (effect 30) freezes");
 eq(pick(meet(field, { kind: 'ball', cls: 'piercing', id: SUPER_ARROW })), ['goes_on', 'stops'], 'the field v the super arrow: it vanishes (F1)');
 eq(pick(meet(field, { kind: 'ball', cls: 'normal', id: DEEP_BALL })), ['goes_on', 'stops'], "the field v Deep's ball: it vanishes (F1)");
 eq(pick(meet(field, { kind: 'ball', cls: 'normal', id: CHASER })), ['goes_on', 'sent_back_homes'], "the field v Dennis's chaser (B5)");
