@@ -187,7 +187,15 @@ function strikeOf(chain) {
   const open = playStrike(chain, false);
   const blocked = playStrike(chain, true);
   const { each, ...rest } = open;
-  const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
+  // The hit that breaks a block: each blocked hit adds its cost to the meter, which falls 1 a tick but not in the hit
+  // freeze (engine-proofs G2); over 30 breaks it, one hit over 60 goes through (A5: Davis's 16-cost punches break a
+  // fresh block at the 3rd, not at the 60 of the last).
+  let meter = 0, late = -1;
+  for (let i = 0; i < each.length && late < 0; i++) {
+    if (i > 0) meter = Math.max(0, meter - Math.max(0, each[i].at - each[i - 1].at - HIT_PAUSE));
+    meter += each[i].bdefend ?? 0;
+    if (meter > GUARD_BREAK || (each[i].bdefend ?? 0) > BREAKS_AT_ONCE) late = i;
+  }
   return { ...rest,
            hitDamages: each.map((h) => h.injury),
            // Each landed hit's guard cost (T1; Davis's many_punch 16 a punch, its last 60).

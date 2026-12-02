@@ -819,7 +819,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
       : '',
-    new Set(peers.map(guardText)).size > 1 ? guardText(move) : '',
+    guardText(move),
   ].filter(Boolean);
 }
 
@@ -1073,18 +1073,39 @@ const GUARD_AFTER_HIT = 45;
  * within 15 + bdefend ticks breaks a guard raised against it.
  */
 function guardText(move) {
+  // A5 (housekeeping-1202.md): every move says its guard cost, 0 included (it printed only where a fighter's moves
+  // differed, so Louis's blastpush, Freeze's ball and John's biscuit said nothing), per hit for a multi-hit move, and
+  // what a block of a fresh guard does: px.js adds each blocked hit's cost to the meter, which drops 1 a tick, and
+  // breaks the block once it is over 30; a hit over 60 goes through; a blocked hit does a tenth of its damage, the one
+  // that breaks the block too (engine-proofs G1, G2, G6).
   const b = move.bdefend ?? 0;
-  if (move.breaksGuard || b <= 0) return '';
-  // "breaks the guard" read oddly (the user, 2026-10-18).
-  if (b > GUARD_BREAK) return 'If the enemy blocks it, the block breaks and the enemy staggers.';
-  // Davis's many_punch: 16 a punch, the last 60 (`breaksBlockAt` in profile.mjs).
-  if (move.breaksBlockAt) return `If the enemy blocks it, the block holds until its ${move.breaksBlockAt === move.hits ? 'last' : ['first', 'second', 'third', 'fourth'][move.breaksBlockAt - 1] ?? `${move.breaksBlockAt}th`} hit, which breaks it and staggers the enemy.`;
+  const per = move.hits > 1 && move.hitGuard?.length === move.hits ? move.hitGuard : null;
+  if (per) {
+    const at = move.hitAt?.length === per.length ? move.hitAt : per.map(() => 0);
+    let meter = 0, broke = 0, through = 0;
+    for (let i = 0; i < per.length && !broke && !through; i++) {
+      if (per[i] > 60) { through = i + 1; break; }
+      // It falls 1 a tick, not during the 3 ticks of hit freeze after each hit (engine-proofs G2).
+      if (i > 0) meter = Math.max(0, meter - Math.max(0, at[i] - at[i - 1] - 3));
+      meter += per[i];
+      if (meter > GUARD_BREAK) broke = i + 1;
+    }
+    const nth = (k) => (k === per.length ? 'last' : ORDINAL[k - 1] ?? `${k}th`);
+    const list = `${per.slice(0, -1).join(', ')} and ${per.at(-1)}`;
+    const then = through ? `its ${nth(through)} hit goes through a block`
+      : broke ? `a fresh block holds until its ${nth(broke)} hit, which breaks it and staggers the enemy`
+      : 'a fresh block holds through all of them';
+    return `Guard cost per hit ${list} (${per.reduce((x, y) => x + y, 0)} in all): ${then}; a blocked hit does a tenth of its damage.`;
+  }
+  if (move.breaksGuard) return `Guard cost ${b}.`; // "Goes through a block." is in its effects
+  if (b > GUARD_BREAK) return `Guard cost ${b}: if the enemy blocks it with a fresh guard, the block breaks and the enemy staggers; the blocked hit still does a tenth of its damage.`;
   const ticks = (move.volley?.shots ?? []).map((s) => s.tick);
   const gaps = ticks.slice(1).map((t, i) => t - ticks[i]).filter((g) => g > 0);
-  if (gaps.length && GUARD_AFTER_HIT - Math.max(...gaps) + b > GUARD_BREAK) {
-    return 'If the enemy blocks it, the block holds; once a shot lands, the next blocked one breaks the block.';
+  if (b > 0 && gaps.length && GUARD_AFTER_HIT - Math.max(...gaps) + b > GUARD_BREAK) {
+    return `Guard cost ${b} a shot: a fresh block holds; once a shot lands, the next blocked one breaks the block. A blocked shot does a tenth of its damage.`;
   }
-  return 'If the enemy blocks it, the block holds.';
+  return b > 0 ? `Guard cost ${b}: a fresh block holds, and the blocked hit does a tenth of its damage.`
+    : 'Guard cost 0: a block costs the guard nothing, and the blocked hit does a tenth of its damage.';
 }
 
 /**
