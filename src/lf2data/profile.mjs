@@ -190,6 +190,8 @@ function strikeOf(chain) {
   const late = each.findIndex((h, i) => i > 0 && h.bdefend > 30 && h.bdefend <= 60);
   return { ...rest,
            hitDamages: each.map((h) => h.injury),
+           // Each landed hit's guard cost (T1; Davis's many_punch 16 a punch, its last 60).
+           hitGuard: each.map((h) => h.bdefend),
            // Each landed hit's fall (20 when the data has none) and its tick, for what the hits do to an enemy's fall
            // meter as it stands (`hitOutcome` in options.mjs).
            hitFalls: each.map((h) => h.fall),
@@ -564,7 +566,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
         // A melee move's whole chain (`strikeOf`): how many hits land on a
         // target in the way, their sum, and how far the fighter goes.
         ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps, hitDamages: strike.hitDamages,
-                       hitFalls: strike.hitFalls, hitAt: strike.hitAt,
+                       hitFalls: strike.hitFalls, hitAt: strike.hitAt, hitGuard: strike.hitGuard,
                        ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}),
                        // Not for a held move: its loop is played twice, so a blocked count says only how long it was held.
                        ...(strike.blockedHits != null && !held ? { blockedHits: strike.blockedHits } : {}) } : {}),
@@ -643,23 +645,36 @@ function fromAction(frames, action, maxDepth = 40) {
   let range = null;
   const seen = new Set();
   const order = [];
+  // T1 (housekeeping-1202.md): the hit by tick from the spawn, each phase's damage, fall and guard cost, and the
+  // box-less ticks before the first live box (John's biscuit 8, Louis's wind 6, Henry's wind 0). A frame lasts
+  // wait + 1 ticks (px.js); the distance bands below keep their calibrated `dvx * wait`.
+  const phases = [];
+  let tick = 0, boxless = null;
   let id = action;
   for (let step = 0; step < maxDepth && frames.has(id) && !seen.has(id); step++) {
     seen.add(id);
     const f = frames.get(id);
-    let injury = 0;
+    let injury = 0, pf = 0, pb = 0;
     for (const it of damagingItr(f)) {
       injury = Math.max(injury, it.injury);
+      pf = Math.max(pf, it.fall ?? 0);
+      pb = Math.max(pb, it.bdefend ?? 0);
       damage = Math.max(damage, it.injury);
       fall = Math.max(fall, it.fall);
       bdefend = Math.max(bdefend, it.bdefend);
     }
+    if (injury > 0 && boxless == null) boxless = tick;
+    const span = (f.wait ?? 0) + 1;
+    const lastPhase = phases.at(-1);
+    if (lastPhase && lastPhase.injury === injury && lastPhase.fall === pf && lastPhase.bdefend === pb) lastPhase.until = tick + span;
+    else phases.push({ from: tick, until: tick + span, injury, fall: pf, bdefend: pb });
+    tick += span;
     order.push({ id, injury, dvx: Math.abs(f.dvx) });
     if (Math.abs(f.dvx) > 0) moving = true;
     travelled += Math.abs(f.dvx) * f.wait;
     const last = falloff.at(-1);
-    if (last && last.injury === injury) last.to = travelled;
-    else falloff.push({ to: travelled, injury });
+    if (last && last.injury === injury && last.fall === pf && last.bdefend === pb) last.to = travelled;
+    else falloff.push({ to: travelled, injury, fall: pf, bdefend: pb });
     if (f.next === 1000) { range = travelled; break; }
     if (f.next <= 0 || f.next >= 999) { id = null; break; }
     id = f.next;
@@ -689,10 +704,13 @@ function fromAction(frames, action, maxDepth = 40) {
   // each tick. Woody's two blasts fly at 51 and 49, one down and one up; Davis's and Dennis's repeat shots too.
   const js = (loopAt >= 0 ? order.slice(loopAt) : order).map((o) => (frames.get(o.id)?.transitions?.j ?? 50) - 50);
   const drift = js.length && js.every((d) => d === js[0]) ? js[0] : 0;
+  // A looping chain's phases are its first pass; the loop repeats the last ones until it hits.
   return { damage, fall, bdefend, speed, travels: moving && damage > 0, hitFront: Math.round(front),
            ...(drift ? { drift } : {}),
            range: finite ? Math.round(range) : null,
-           falloff: finite ? falloff.filter((b) => b.injury > 0).map((b) => ({ to: Math.round(b.to), injury: b.injury })) : null,
+           falloff: finite ? falloff.filter((b) => b.injury > 0)
+             .map((b) => ({ to: Math.round(b.to), injury: b.injury, fall: b.fall, bdefend: b.bdefend })) : null,
+           ...(damage > 0 ? { phases: phases.filter((p, i) => p.injury > 0 || i === 0), boxlessTicks: boxless ?? 0 } : {}),
            ...(life ? { life } : {}) };
 }
 
@@ -1074,9 +1092,11 @@ export function damageAt(move, distance) {
 
 /** The strongest projectile's range and damage bands, or none if any flies on. */
 function projectileRange(projectiles) {
-  if (!projectiles.length || projectiles.some((p) => !p.falloff)) return { range: null, falloff: null };
-  const best = projectiles.reduce((a, b) => ((b.damage ?? 0) > (a.damage ?? 0) ? b : a));
-  return { range: best.range, falloff: best.falloff };
+  const best = projectiles.length ? projectiles.reduce((a, b) => ((b.damage ?? 0) > (a.damage ?? 0) ? b : a)) : null;
+  // T1: the strongest shot's phases by tick from its spawn, and the ticks it flies before its box is live.
+  const timing = best?.phases ? { phases: best.phases.filter((p) => p.injury > 0), boxlessTicks: best.boxlessTicks ?? 0 } : {};
+  if (!projectiles.length || projectiles.some((p) => !p.falloff)) return { range: null, falloff: null, ...timing };
+  return { range: best.range, falloff: best.falloff, ...timing };
 }
 
 function flightOf(projectiles) {

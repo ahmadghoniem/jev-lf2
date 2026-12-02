@@ -461,14 +461,25 @@ export const ballSpent = (item) => !!item?.energy && !liveAhead(item).length;
 /**
  * Ticks until a flying shot's hit box meets a fighter's body (`t`: x, facing, id, frame), the shot flying `dir` (1 to
  * the right, -1 to the left): from the front of its hit box to the near side of the body. The shot's own frames give
- * its speed a tick; a homing shot's frames have none, so its measured speed stands. Null without a hit box, or if it
- * does not get there within `lookahead` ticks.
+ * its speed a tick; a homing shot's frames have none, so its measured speed stands. A shot still in its box-less spawn
+ * frames (John's biscuit 40-43, Louis's wind 50-52) is followed to its first frame with a hit box, counting those
+ * ticks and that travel (T1, lf2-s11 Seat C). Null if it never gets a hit box, or does not get there within `lookahead`.
  */
 export function ticksToMeet(shot, t, dir, lookahead = 90) {
   const frames = framesFor(shot.id);
-  const f = frames?.[shot.frame];
-  const hit = f?.itr?.find((b) => b.kind === 0);
+  let f = frames?.[shot.frame];
+  let hit = f?.itr?.find((b) => b.kind === 0);
+  let lead = 0, x = shot.x, at = shot.frame;
+  for (let waited = 0; f && !hit && lead < lookahead;) {
+    x += dir * Math.abs(f.dvx ?? 0); lead++;
+    if (++waited > (f.wait ?? 0)) {
+      waited = 0;
+      if (!f.next || f.next === 1000 || !frames[f.next]) return null;
+      at = f.next; f = frames[at]; hit = f?.itr?.find((b) => b.kind === 0);
+    }
+  }
   if (!hit) return null;
+  shot = { ...shot, x, frame: at };
   const front = shot.x + dir * (hit.x + hit.w - (f.centerx ?? 0));
   const tf = framesFor(t.id)?.[t.frame];
   const bdy = tf?.bdy?.[0];
@@ -477,6 +488,7 @@ export function ticksToMeet(shot, t, dir, lookahead = 90) {
   const gap = dir * ((dir > 0 ? Math.min(...edges) : Math.max(...edges)) - front);
   let n = shot.frame, waited = 0, v = Math.abs(f.dvx ?? 0) || Math.abs(shot.speed ?? 0), went = 0, ticks = 0;
   if (!v && gap > 0) return null;
+  ticks = lead;
   while (went < gap && ticks < lookahead) {
     const fr = frames?.[n];
     if (fr?.dvx) v = Math.abs(fr.dvx);
