@@ -49,12 +49,9 @@ const LEARNED = [
   [/ ?Its hits stagger a fresh enemy but do not add up to knock it down\./g, ''],
   // The fixed sentence about a fresh enemy (learned); the one about this hit now ("On the enemy as it is now") stays.
   [/ ?(?:Dizzies a fresh enemy in one hit; another quick hit knocks it down|Staggers a fresh enemy; a (?:second|third) quick hit dizzies it|Staggers, and adds little toward a dizzy or a knock-down|Only staggers a fresh enemy; it goes down after a second quick hit)\./g, ''],
-  [/, reaching about \d+/g, ''],
-  // What a melee move does, before "It hits N ticks": past Louis's "It still works when MP runs out." too, which it
-  // missed, and never the jump attack's, which no student was trained on (lf2-s4 bug 8; train_vela.py the same).
-  [/^((?:MP cost \d+\. (?:MP you have \d+\. )?)?(?:It still works when MP runs out\. )?(?:HP cost [^.]*\. )?)(?!Jump straight up)[^.]+\. (?=It hits \d+ ticks after the keys)/g, '$1'],
-  [/, about \d+ ticks each\. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later\./g, '.'],
-  [/ Four punches and then a throw deal \d+ in all; five punches deal \d+\./g, ''],
+  // A1 (housekeeping-1202.md, council lf2-s11): the cuts of each melee move's reach and of what it does ("It sets the
+  // enemy on fire", the force field's push then field) are gone, so the student reads what the burning run and the field
+  // do; the hold's totals and "the 5th punch ends the hold" went at their source (options.mjs).
 ];
 
 /** The questions about the fight, whose texts get every cut; the rest lose only the MP-short sentence. */
@@ -66,7 +63,7 @@ export const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Fre
 const stripShort = (text) => (typeof text === 'string' ? text.replace(SHORT, '') : text);
 
 /**
- * An option or instruction of a fight question as the student reads it (train_vela.py `student_text`, lean). The dash
+ * An option or instruction of a fight question as the student reads it (train_vela.py `student_text`, lean). Until A1 the dash
  * attack loses what it does with the learned sentences, and says it in one line instead, as on the student's branch
  * since 2026-11-18 (no student was trained on it). Against the branch's text, 7 options of 2,222 recorded asks differ:
  * the branch kept what six leaping specials and Firen's explosion do, which the lean copy cuts (training showed both
@@ -77,7 +74,6 @@ export function studentText(text, name = null) {
   if (typeof t !== 'string') return t;
   for (const r of ALWAYS) t = t.replace(r, '');
   for (const [r, to] of LEARNED) t = t.replace(r, to);
-  if (name === 'dash_attack' && !/In reach: no run/.test(t)) t = t.replace(/(It hits \d+ ticks after the keys\.)/, '$1 Run, then jump forward and strike in the air.');
   return t;
 }
 

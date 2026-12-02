@@ -1485,7 +1485,9 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   const options = {};
   const { punch, every } = hits;
   if (grip.aaction) {
-    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about ${every} ticks each. The 5th punch ends the hold: the enemy falls beside you and stands up about 38 ticks later.`;
+    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about ${every} ticks each.`;
+    // A1 (housekeeping-1202.md): the hold ends on its timer, not on a punch count (engine-proofs H1-H3), so "the 5th
+    // punch ends the hold" went; the timer is a Fact School fact (D13).
   }
   const ending = punches >= HOLD_LAST_PUNCH;
   if (grip.taction && !ending) {
@@ -1493,9 +1495,10 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     const far = lands(grip.taction);
     const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
       : far ? `It lands about ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
-    const sums = punch && thrown ? ` Four punches and then a throw deal ${4 * punch + thrown} in all; five punches deal ${5 * punch}.` : '';
+    // A1: no worked-out totals ("four punches and then a throw deal 90"): the numbers are the punch's and the throw's,
+    // and the model adds them up (the owner, 12-02: facts, not answers).
     const others = enemies > 1 ? ' On the way its body hits any other fighter it meets.' : '';
-    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${sums}${others}`;
+    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${others}`;
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
   }
