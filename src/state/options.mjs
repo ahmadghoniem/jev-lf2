@@ -862,6 +862,7 @@ function punchBallText(move, ball, answerTicks) {
 function fireText(move, myId = null, distance = null) {
   if (move.kind === 'utility') return '';
   if (move.shield) return ''; // the push's and the field's timings are in its description (A2)
+  if (move.kind !== 'ranged' && move.hits > 1 && impactsText(move)) return ''; // each impact's tick is in its description (A4)
   const dead = spawnDeadzone(move, myId);
   // The enemy's distance beside the dead zone, so the two numbers sit in one sentence (2026-11-25; cut from the "calc"
   // student's copy, student.mjs).
@@ -1415,8 +1416,28 @@ function describeMelee(move) {
     : far > 60 ? `Rush forward about ${far} while striking${reach}`
     : `Strike from where you stand${reach}`;
   return [how,
-    move.hits > 1 ? `, hitting up to ${move.hits} times for ${move.totalDamage} in all` : '',
+    move.hits > 1 ? (impactsText(move) ?? `, hitting up to ${move.hits} times for ${move.totalDamage} in all`) : '',
     move.held ? `; ${heldText(move)}` : ''].join('');
+}
+
+/**
+ * A4 (housekeeping-1202.md): each impact of a multi-hit move, its damage, fall and tick from the keys, runs of equal
+ * hits grouped: Davis's many_punch "25 at ticks 2, 9 and 18 (fall 1 each), then 25 at tick 29 (fall 70)". They land
+ * only while contact holds, hence "if each connects". The total alone ("4 times for 100") hid that the knock-down is
+ * the last hit's.
+ */
+function impactsText(move) {
+  const d = move.hitDamages ?? [], f = move.hitFalls ?? [], at = move.hitAt ?? [];
+  if (d.length !== move.hits || f.length !== d.length || at.length !== d.length) return null;
+  const groups = [];
+  d.forEach((dmg, i) => {
+    const fall = f[i] || 20, last = groups.at(-1);
+    if (last && last.dmg === dmg && last.fall === fall) last.ticks.push(at[i]);
+    else groups.push({ dmg, fall, ticks: [at[i]] });
+  });
+  const list = (t) => (t.length === 1 ? `tick ${t[0]}` : `ticks ${t.slice(0, -1).join(', ')} and ${t.at(-1)}`);
+  const parts = groups.map((g) => `${g.dmg} at ${list(g.ticks)} (fall ${g.fall}${g.ticks.length > 1 ? ' each' : ''})`);
+  return `, hitting up to ${move.hits} times if each connects: ${parts.join(', then ')}, counted from the keys`;
 }
 
 /** The moves of a hold (`gripOptions`), which only a catching frame offers. */
