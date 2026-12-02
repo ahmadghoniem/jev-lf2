@@ -1,57 +1,66 @@
 /**
- * The part 2 game test (council lf2-s10, Seat C's design, adopted): paired CRAZY games, the challenger and a baseline
- * on the same fixtures. A fixed ring (Henry, Rudolf, John, Woody, Deep, Davis, Dennis, Freeze, Louis, Firen), each
- * fighter against the one 1 and 3 places ahead (wrapping): 20 fixtures, each fighter twice. Repeated `--reps` times
- * (2: 40 pairs, 80 games, the owner's "60 80 games"). Arms alternate which plays first in blocks of 5 fixtures. Each arm has its own student
- * server (two at once fit the laptop GPU), so no model switches mid-run; every game checks the served model and copy
- * (play.mjs --expect-model, fails closed). A journal records each finished game, so a restart picks up where it left.
+ * The paired game test (council lf2-s10, Seat C's design; lf2-s11 fixes, housekeeping-1202.md C2): two shown students
+ * on the same CRAZY fixtures (src/paired.mjs: a ring of 20 fixtures, each fighter twice), repeated `--reps` times (2: 40
+ * pairs, 80 games). Each fixture is played in both arm orders across two reps. Each arm has its own student server, so
+ * no model switches mid-run; every game checks the served model (play.mjs --expect-model, fails closed).
  *
- *   node scripts/paired-series.mjs --arms arms.json --label p2-final [--reps 3] [--seconds 300]
- * arms.json: [{"name": "challenger", "url": "http://127.0.0.1:8090", "model": "r8-plain-shown-bf16", "variant": "calc",
- *              "numbers": "shown"}, {"name": "r7Y", "url": "http://127.0.0.1:8091", "model": "r7Y-bf16",
- *              "variant": "calc", "numbers": "legacy", "baseline": true}]
+ * The series is pinned on its first start (runs/paired-<label>.series.json: arms and models, fixtures, reps, seconds,
+ * difficulty, commit); a restart with other settings is refused. A journal records each finished game; on a restart
+ * every journalled game is checked against its own manifest (finished, the arm's model, the fixture, one key per run),
+ * and a game that fails the check is played again.
+ *
+ *   node scripts/paired-series.mjs --arms arms.json --label touchup [--reps 2] [--seconds 300]
+ * arms.json: [{"name": "challenger", "url": "http://127.0.0.1:8090", "model": "<folder>"},
+ *             {"name": "control", "url": "http://127.0.0.1:8091", "model": "r8-plain-shown-bf16"}]
  */
-import { spawnSync } from 'node:child_process';
-import { readFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { spawnSync, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
+import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, readJournal, validGames, readManifest } from '../src/paired.mjs';
+import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
-const RING = ['Henry', 'Rudolf', 'John', 'Woody', 'Deep', 'Davis', 'Dennis', 'Freeze', 'Louis', 'Firen'];
-const FIXTURES = RING.flatMap((f, i) => [[f, RING[(i + 1) % RING.length]], [f, RING[(i + 3) % RING.length]]]);
-const arms = JSON.parse(readFileSync(arg('arms'), 'utf8'));
+const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
 const label = arg('label', 'paired');
 const reps = Number(arg('reps', 2));
 const seconds = arg('seconds', '300');
 mkdirSync('runs', { recursive: true });
-const journal = `runs/paired-${label}.jsonl`;
-// A line cut short by a crash is skipped, so its game is played again.
-const parse = (l) => { try { return JSON.parse(l); } catch { return null; } };
-const done = new Set(existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).map(parse).filter(Boolean).map((r) => r.key) : []);
+const journal = `runs/paired-${label}.jsonl`, specFile = `runs/paired-${label}.series.json`;
+const commit = (() => { try { return execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch { return null; } })();
+const spec = seriesSpec({ arms, reps, seconds, commit });
+if (existsSync(specFile)) {
+  const pinned = JSON.parse(readFileSync(specFile, 'utf8'));
+  if (!sameSpec(pinned, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds); start a new --label`);
+} else writeFileSync(specFile, JSON.stringify(spec, null, 1));
+
+const { good, problems } = validGames(readJournal(journal), spec);
+for (const p of problems) console.error(`journal ${p.key} (run ${p.run}): ${p.why}; played again`);
+const done = new Set(good.keys());
 const latestRun = () => readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().at(-1);
 // Every child has a time limit, so a hung menu or game cannot stall the night.
 const node = (script, args, env = {}, timeoutMs = 300000) => {
   const r = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit', env: { ...process.env, ...env }, timeout: timeoutMs, killSignal: 'SIGKILL' });
   return r.error ? -1 : r.status;
 };
-// A finished game: play exited 0 and the run's manifest names how the game ended.
-const finished = (run) => { try { return ['won', 'lost', 'time'].includes(JSON.parse(readFileSync(`runs/${run}/manifest.json`, 'utf8')).loop?.outcome); } catch { return false; } };
+const finished = (run) => ['won', 'lost', 'time'].includes(readManifest('runs', run)?.loop?.outcome);
 
 const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+// The arm's model and the harness's one copy, from /health (lf2-s11: the old check read the model only).
+const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS;
 for (const a of arms) {
   const h = await health(a.url);
-  if (h?.model !== a.model) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'}, not ${a.model}`);
+  if (!serves(h, a)) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}), not ${a.model} (${VARIANT}/${NUMBERS})`);
 }
 
 let n = 0;
 for (let rep = 1; rep <= reps; rep++) {
   for (const [i, [fighter, vs]] of FIXTURES.entries()) {
-    const order = Math.floor((i + (rep - 1) * FIXTURES.length) / 5) % 2 === 0 ? arms : [...arms].reverse();
-    for (const a of order) {
+    for (const a of armOrder(arms, i, rep)) {
       const key = `${rep}|${fighter}|${vs}|${a.name}`;
       if (done.has(key)) continue;
       if (existsSync('runs/STOP')) { console.error('runs/STOP found; stopping'); process.exit(2); }
       // A server that went down stops the series instead of journalling a string of failures.
       const h = await health(a.url);
-      if (h?.model !== a.model) { console.error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'}, not ${a.model}; stopping`); process.exit(1); }
+      if (!serves(h, a)) { console.error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'}, not ${a.model}; stopping`); process.exit(1); }
       n++;
       console.log(`\n=== ${label} rep ${rep}, ${fighter} v ${vs}, ${a.name} (${a.model})`);
       let run = null, status = null;
@@ -59,8 +68,7 @@ for (let rep = 1; rep <= reps; rep++) {
         if (node('scripts/menu.mjs', ['--setup', '--fighter', fighter, '--vs', vs, '--difficulty', 'crazy'], {}, 180000) !== 0) { console.error(`setup failed (try ${attempt})`); continue; }
         const before = latestRun();
         status = node('scripts/play.mjs', ['--name', fighter, '--policy', 'drex', '--seconds', seconds, '--label', `${label}-${a.name}`,
-          '--in-flight', '1', '--expect-model', a.model, ...(a.baseline ? ['--baseline', a.model] : [])],
-        { STUDENT_URL: a.url, STUDENT_VARIANT: a.variant, STUDENT_NUMBERS: a.numbers, DREX_PROVIDER: 'local' }, (Number(seconds) + 240) * 1000);
+          '--in-flight', '1', '--expect-model', a.model], { STUDENT_URL: a.url, DREX_PROVIDER: 'local' }, (Number(seconds) + 240) * 1000);
         const after = latestRun();
         if (after !== before && status === 0 && finished(after)) run = after;
         else console.error(`no finished run (try ${attempt}, play exit ${status}, run ${after !== before ? after : 'none'})`);

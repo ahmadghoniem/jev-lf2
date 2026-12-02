@@ -31,8 +31,6 @@ import { setPromptVersion, promptVersion } from '../src/state/prompt.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
-/** Models kept only to compare against (LEDGER, model weights): played only with `--baseline <model folder>`. */
-const BASELINES = ['r7Y'];
 const name = arg('name');
 if (!name) throw new Error('--name <fighter> is required');
 const kind = arg('policy', 'drex');
@@ -69,15 +67,10 @@ if (kind === 'drex') {
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
   // Games are played by the local student only; a hosted model is for offline relabelling (council lf2-s8 D5).
   if (client.audience !== 'student') throw new Error(`live play is the local student only (DREX_PROVIDER=local, the default), not ${client.provider}`);
-  // A kept baseline plays only when named (the user, 2026-12-01: keep r7Y "as a baseline you have to name"), so a
-  // game meant for a part 2 student never runs on it by accident. The server says which model it serves on /health.
-  // Fails closed (lf2-s10, Seat C): no answer from /health, a model other than --expect-model, or a student copy other
+  // The server says which model it serves on /health. Fails closed (lf2-s10, Seat C): no answer from /health, a model other than --expect-model, or a student copy other
   // than the one the model was trained on stops the game before it starts.
   const served = await fetch(`${process.env.STUDENT_URL ?? 'http://127.0.0.1:8090'}/health`).then((r) => r.json()).catch(() => null);
   if (!served?.model) throw new Error('the student server did not say which model it serves (/health); start it or update vela_server.py');
-  if (BASELINES.some((b) => served.model.startsWith(b)) && arg('baseline') !== served.model) {
-    throw new Error(`the server is serving ${served.model}, a kept baseline; pass --baseline ${served.model} to play it`);
-  }
   if (has('expect-model') && arg('expect-model') !== served.model) throw new Error(`expected model ${arg('expect-model')}, the server serves ${served.model}`);
   const { VARIANT, NUMBERS } = await import('../src/state/student.mjs');
   // One copy now, shown (2026-12-02): a model trained on another copy cannot play.
