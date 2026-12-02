@@ -496,7 +496,13 @@ export function ticksToMeet(shot, t, dir, lookahead = 90) {
     const fr = frames?.[n];
     if (fr?.dvx) v = Math.abs(fr.dvx);
     went += v; ticks++;
-    if (fr && ++waited > (fr.wait ?? 0)) { waited = 0; n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n; }
+    // A shot whose chain ends (next 1000) before it gets there never meets (sol's review, 12-02: Henry's wind read 18
+    // ticks to a body 1,000 away; its frames remove it after about 15). A next of 999 or 0 loops it in place.
+    if (fr && ++waited > (fr.wait ?? 0)) {
+      waited = 0;
+      if (fr.next === 1000 && went < gap) return null;
+      n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n;
+    }
   }
   return went < gap ? null : ticks;
 }
