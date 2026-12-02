@@ -71,7 +71,7 @@ crutches). Its past manifests and reports stay.
 | B8 | **Done** (jev-harness 9b751b6 (scripts/check-receipts.mjs)): Execution receipts in the tick logs: each accepted answer's execution id, the keys it pressed, who pressed them (model or reflex), its target slot, and an id per spawned object so a delayed hit keeps its owner (today `loop.mjs:170-182,1043-1058` log the action name, the controller and the keys held, and objects carry a slot and side only) (s11 round 3, D) | a fail-first fixture: a delayed shot, a reflex interruption, two answers of the same name |
 | B7 | **Done** (jev-harness a53c3e5): `reflex.mjs:404` `bdefendOf` caches `most \|\| 16`, so a hit whose guard cost is 0 (the force field) reads as 16 (s11 C) | the field's frame reads 0 |
 
-## Phase 4: data rebuild (Instabox, after phase 3)
+## Phase 4: data rebuild (on the laptop since 12-02, after phase 3)
 | # | Item | Check |
 |---|---|---|
 | D1 | No push-down (`unlike`) rows in training (the owner, 12-02: "i wanted to move away from spoon feeding"): part 2's 2,440 were "below the stratum": 1,119 had `rClean >= 0` (1,071 exactly 0, 48 above) and 277 had `r >= 0` (round 4 recounted; a net trade, so some of them still lost HP); this also ends the 266 `defend` push-downs (59 with a broken guard). What cannot work is taught by the flips (D3) and the head (D6). Val keeps them only as a diagnostic, outside the gates and the pick (the trainer's blunder denominator counts all action rows today: a test shows adding them changes neither) | 0 `unlike` rows in train |

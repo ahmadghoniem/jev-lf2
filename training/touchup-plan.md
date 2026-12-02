@@ -20,6 +20,8 @@ decisions on its own, not that we would give it optimal answers".
 | — | The enemy kit's fist line goes; our melee specials' "sends a normal ball back" stays (housekeeping A10) | "i'd remove it"; "yes i want this" |
 | — | No push-down rows; the head weighs as much as the good-move rows (housekeeping D1) | "i wanted to move away from spoon feeding" |
 | — | Shown copy only; r7Y stays on disk and is not an arm | "just switch to our proven shown" |
+| — | Good-move rows are attacks that dealt enemy HP themselves, nothing else: 1,929 rows on part 2's logs (part 2: 12,839); no credit for a block, jump back, roll or wait, which the flips, the head and the facts teach (12-02, offered a stratum-matched defensive credit of about 1,740 rows) | chose "Strict, attacks only" |
+| — | The phase 4 data build runs on the laptop: the r8 build took 2.5 minutes there (`data-r8-shown/rebuild-r8.log`) and the scorer 30 seconds | "we can build the data locally if it woudl be faster" |
 
 ## 2. The two students (owned here; locked in council lf2-s11 round 2)
 Same data, rows, order, seed (0) and optimizer updates for both; both log the sampled row and pair ids.
@@ -95,7 +97,7 @@ students lost reported on their own (`p2-games-1202.md`).
 | 4 | Phase 2: the engine table, and the scripted engine clashes for the pairings it marks unsettled or thin | `housekeeping-1202.md` T1, T2, T3; `clashes/engine-proofs.md` | `pxq.py --doc`, frame data; one seat |
 | 5 | Phase 3: text and keys, and the execution receipts in the tick logs (B8); then plain-shown on the new text (blunders under 1%) | `housekeeping-1202.md` | snapshot diff plus expected results; council at the gate |
 | 6 | The held-out clash pairings frozen and hashed, before any training signal is built | `housekeeping-1202.md` D6, D12 | two seats |
-| 7 | Phase 4: data rebuild on Instabox, with the audit counts | `housekeeping-1202.md` | two seats; council at the gate |
+| 7 | Phase 4: data rebuild on the laptop (the owner, 12-02), with the audit counts | `housekeeping-1202.md` | two seats; council at the gate |
 | 8 | Phase 5: trainer (head, loop, gates, pick); the reference numbers of section 3; a dummy looped model compiled on the laptop on val asks; a 20-step smoke of both students on Colab: save, resume, reload at K = 2, no head in the served model, time and memory at all four depths | `housekeeping-1202.md` E1-E7 | two seats |
 | 9 | Lock: both commits, data digest, the numbers above | this file | council go/no-go |
 
