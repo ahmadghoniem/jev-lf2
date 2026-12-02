@@ -6,7 +6,7 @@ disagrees, that file wins. The lines it got wrong are corrected below and marked
 **Current as of 2026-12-01:** a ball against the block is handled by the one block rule (`ed61c4c`, 11-30): the
 reflex block keeps the keys only in the last 6 ticks, or until the model has answered after seeing the ball, so
 `stopsBall` (mentioned below) no longer decides anything there. Text fixes listed below as "next build" (open-issues
-#11-#14, #16, #18) are not built yet; they belong to part 2's text rewrite. Hitting a falling enemy with a ball:
+#11-#14, #16, #18) were built in jev-harness 4487357 (12-01); what is left is `housekeeping-1202.md` A8. Hitting a falling enemy with a ball:
 LEDGER "Game rules we kept working out" (fall over 40 or a burning body).
 
 Read-only research. Engine ground truth is `px.js`, the hit resolver `IgUc` in the game bundle. The bundle is one minified line, so px.js positions are given as `px.js:1185 @char N` (character offset of the match in the file). Data files are `C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/_res_data/<name>-r.txt`. Object ids are in `_res_data/_data.txt` (lines 3-70). Fighter files: `<fighter>-r.txt`.

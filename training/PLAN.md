@@ -4,7 +4,12 @@ Owner's goal: build a lean, fast fighting-game decision model that receives raw 
 
 No combo learning in the next training run (saved for a later round).
 
-**Where this plan stands (2026-11-27; the rest of the file is the plan as written on 11-21/22):**
+**Where this plan stands (2026-12-02):** part 2 (step 5 below) is done: five students trained, plain-shown won the
+80-game test (`p2-games-1202.md`). The next run is the touch-up, two students: `touchup-plan.md` (order, recipes,
+bar) and `housekeeping-1202.md` (every fix and its check). Section 1's house rules stay in force; the rest of this file
+is the plan as written on 11-21/22 and updated through 12-01, kept as history.
+
+**Where it stood on 2026-11-27:**
 - Step 1 (clean asks) done on `neon/clean-vision`. Step 2 done for round 4: outcome-scored rows (`score-r4.mjs`,
   `export-r4.mjs`, `data-r4/`) and the flipped-fact pairs (`build-flips*.mjs`). Step 3 dropped. Step 5 ran as rounds
   4-7 (r4A-D, r5E, r6C/r6S, r7Y; results in `LEDGER.md`), not as one run.
@@ -148,13 +153,14 @@ Decision rule: pick the strongest native decision model that stays comfortably u
   on the worse (45.0 against 33.6), and a falling validation loss went with a flat score, so the effort goes into row
   quality, calc and plain Vela train on identical data and step counts, and checkpoints are picked by score.
 - **Damage and MP: learned against shown (the user, 2026-11-30: "it's better however ... testing both theories").**
+  Settled 12-02: shown won; one copy, shown (`LEDGER.md`).
   Two variants on identical rows and steps, judged on the same matched games:
   - *Learned:* the MP cost leaves the fight questions as damage already has (run F took it out of half; r4-r7 kept it
     in all 9,266 rows that offered a paid move), and both are taught only by Fact School (198 damage, 252 MP-cost and
     160 price rows in r6/r7).
   - *Shown:* each option's damage and MP cost stay in the question (or in the state), as numbers the model reads
     rather than recalls.
-- **No live checks or games until the part 2 students are trained (the user, 2026-11-30):** every student, with its
+- **No live checks or games until the part 2 students are trained (the user, 2026-11-30; done 12-02):** every student, with its
   add-ons and variants (`research/vela-addons.md`), then the games judge them and the part 1 harness changes together.
 - **The offline test, made thorough (council lf2-s8 F; the user, 2026-12-01: "make the test more thorough so we can
   see where the model ain't performing well"):**
@@ -178,10 +184,11 @@ Decision rule: pick the strongest native decision model that stays comfortably u
   were still climbing at step 708; r7Y's continuation dipped at its restart and its Fact School KL rose); cosine
   learning rate 8e-6 to 8e-7; Fact School's weight 0.75, falling to 0.35 after step 700; evaluation every 150 steps;
   a stop and extension rule written down before the run; the checkpoint picked by the report above. The 2x2 core first
-  (plain or calc, damage and MP learned or shown), add-ons after. Label quality comes before more steps (rasbt ch08:
-  the better teacher gained 14 points, extra epochs 0-3).
-- **The outcome label** is the hybrid of council lf2-s8 D3 (`score-r4.mjs`, LEDGER); the export's +0.25/−0.75
-  thresholds need setting again on it.
+  (plain or calc, damage and MP learned or shown), add-ons after (ran 12-01; the touch-up is two students, the owner,
+  12-02: "iwant 2"). Label quality comes before more steps (rasbt ch08: the better teacher gained 14 points, extra
+  epochs 0-3).
+- **The outcome label** is the hybrid of council lf2-s8 D3 (`score-r4.mjs`, LEDGER); part 2's cut-offs and what its
+  `pos` turned out to mean are in LEDGER.
 - **Checks before any checkpoint replaces the live bot:**
   - Counterfactual suite pass rate (target ≥85% joint pass across all fact flips, including force-field cast).
   - Unpayable special top picks < 1%.

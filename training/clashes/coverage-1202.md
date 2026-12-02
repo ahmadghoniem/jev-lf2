@@ -3,7 +3,7 @@
 The owner, 12-02: "its not just about fire run clashes it's about all possible clashes and specials and moves that
 overrule each other which you said you didn't accoun for them that much in the training data".
 
-Counted in `data-r8-shown` (the data the five part 2 students trained on): Fact School kinds (`facts/train.jsonl`) and
+Counted in `data-r8-shown` (the data the five part 2 students trained on): Fact School kinds (`data-r8-shown/facts/train.jsonl`) and
 flip families (`flips-train-all.jsonl`, a pair of moments that differ in one thing, where the right pick must change).
 The rules each row refers to are in `engine-proofs.md`.
 
@@ -24,9 +24,9 @@ The rules each row refers to are in `engine-proofs.md`.
 | Ball class (normal, piercing, breaker) | B1-B4 | | `ball_class` 216 | |
 | **Reflecting a normal ball as the best answer** | B3, B5 | | `ball_reflect` 328, `punch_vs_ball` 88 | no choice: the families teach only "don't reflect a strong ball" |
 | **Our piercing ball or ball-breaker into their normal ball** (we win and fly on) | B2 | | `ball_class` | 0 positive labels (round 6) |
-| **Breaker against breaker, piercing against piercing** (both stop) | B4 | | | our text says the breaker "carries on" (balls.md section 4, items 1-2) |
+| **Breaker against breaker, piercing against piercing** (both stop) | B4 | | | the enemy line says both vanish (4487357, 12-01); our own shot's tag is one word with no same-class line (housekeeping A8) |
 | **Anything against a thrown weapon** (Henry's arrows, Rudolf's star) | W2-W6 | | `field_vs_thrown_weapon` 4 | |
-| **Freeze's ice column as cover or as a target** | S1 | | | our text calls its maker a ball-breaker (open-issues #11) |
+| **Freeze's ice column as cover or as a target** | S1 | | | fixed in 4487357: no longer a ball-breaker (open-issues #11); the line omits that piercing and breaker shots break it (A8) |
 | **Counters to Firen's fire run** | R1-R6 | | 2 questions, both on ground fire | round 6 probe only |
 | **Melee against melee** (both hits land, a trade) | T3, R6 | | | |
 | **The neck hold against weak hits** ("Grab beats weak hits", D5) | H1-H3 | hold rule rows | `hold_components` 128 | |
@@ -39,7 +39,12 @@ facts the student never has to act on, and 4 are in neither. What's missing is t
 beats their Z". The student never gets credit for picking the super arrow into a ball, reflecting a normal ball,
 countering the fire run, or knowing that two winds cancel.
 
-## How it would go in (the winner's touch-up, not tonight)
+## How it goes in now
+Superseded by council lf2-s10 D10 and the owner's 12-02 rulings: no flip pair that picks a winner; a training-only
+consequence head, attributable outcomes and scripted engine clashes, with one-change clash pairs held out as tests
+(`housekeeping-1202.md` D3, D6; `touchup-plan.md`). The proposal below is kept as written on 12-02.
+
+## How it would go in (as proposed 12-02, before D10)
 - A clash table built from `engine-proofs.md` (the class table at "What each class does against each", R1-R6, W, F, G, H
   rows) for every taught fighter's moves, checked against the engine, not hand-picked per move.
 - From it, three things per meeting:

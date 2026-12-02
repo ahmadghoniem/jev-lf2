@@ -78,3 +78,8 @@ attempt is in the journal as failed, then played.
   The loop student's later score (69.2) left the pick unchanged.
 - `compile_check.py` ran on 400 asks from the sealed `data-r8-shown/holdout.jsonl` (it compares compiled and plain
   picks, not labels). Next time it uses val inputs.
+- Found after (council lf2-s11): no flip family was held out (`--held-out louis_passive_armour`; the family is
+  `louis_armour_hp`, so `held_out: {}` in every score); the score's `weakest3` term sat on prior-heavy `run_*` slices
+  (most of the gap between plain-shown and the loop student); the series gave every fixture the same arm order in
+  both reps; John's force field was good 3 times in train, not 4, and Firen's burning run 1 of 530 Firen good rows
+  (`housekeeping-1202.md` C2, E1, E2).

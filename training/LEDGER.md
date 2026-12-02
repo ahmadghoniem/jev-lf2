@@ -62,17 +62,22 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
 | r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `r4/colab_r7.sh` |
 
+Part 2 (five students from base on one bundle, 12-01): the scores, gates and the 80-game test are in
+`p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won (71.6%; 22-18 against r7Y's 10-30). Caveats found
+after (council lf2-s11): no flip family was held out (`--held-out louis_passive_armour`; the family is
+`louis_armour_hp`), and the score's `weakest3` term leaned on prior-heavy `run_*` slices (`housekeeping-1202.md` E1, E2).
+
 **Read these with two corrections (council lf2-s8, 12-01):**
 - **The "held-out" score is not held out.** `data-r6-calc/holdout.jsonl` is a byte-for-byte copy of `val.jsonl` (check:
   `cmp data-r6-calc/val.jsonl data-r6-calc/holdout.jsonl`; `rebuild-r5.sh:20` copies it), and val picks the
   checkpoint. It has no Deep or Rudolf rows. From part 2 on, `make-split.mjs` seals whole games and `export-r4.mjs`
-  writes their rows to holdout.jsonl (1,764 rows over all ten fighters in a smoke build).
+  writes their rows to holdout.jsonl (3,838 rows over all ten fighters in the part 2 build, `data-r8-shown/`).
 - **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
   questions) it scored 68.0%, from Deep 55.5% to Freeze 79.6% (`r4/models/r7Y-bf16/log.jsonl:49`), and the quiz's KL
   rose from 0.959 to 1.148 during the 450 extra steps (Seat C).
-- **Calc status:** not shown better than plain Vela (below). Kept as an add-on arm of part 2, trained beside plain Vela
-  on identical data (the owner, 11-29: "we can keep it in consideration ... add add-ons like the calculator",
-  c20dcd73:682).
+- **Calc status:** retired after part 2: calc-shown (69.8%) did not beat plain-shown (71.6%) on identical data
+  (`probes-r8/compare.md`), and the touch-up run has no calc arm (`touchup-plan.md`). It had been kept as an add-on arm
+  (the owner, 11-29: "we can keep it in consideration ... add add-ons like the calculator", c20dcd73:682).
 
 r7Y's S and fact pass are not on the same scale as the rows above: round 7 switched the selection score's fact pass
 from `pass` (bad-half probability lower by more than 0.05) to `rel_pass` (at most half the good-half probability),
@@ -124,24 +129,35 @@ Matchups differ between these rows except the two r7Y rows.
 
 ## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
 
-- Damage has been out of the fight questions since 11-07 (`student.mjs` strips "Damage is N"); Fact School teaches it.
-- The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half. Part 2
-  tests learned against shown on identical rows (`PLAN.md`).
+- Damage was out of the fight questions from 11-07 to part 2 (the learned copy). Since 12-02 there is one copy, shown:
+  each option says its damage and MP cost (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
+  learned in part 2 (`probes-r8/compare.md`; the owner: "just switch to our proven shown").
+- The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half.
+- The shown copy still cuts each melee move's opening description and its reach (`student.mjs:52,55,80`), so the
+  force field and the burning run lose what they do; fix in `housekeeping-1202.md` A1.
 
 ## The outcome scorer's label (council lf2-s8 D3, 12-01)
 
-- `score-r4.mjs` `r`: HP traded with the targeted enemy, in full until another move starts, then discounted by 0.93 a
-  tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45` and `r30`. On the logs it agrees
-  in sign with `r45` on 92.6% of the moves `r45` scored non-zero (`data-r8/scored-summary.json`). The export's
-  +0.25/−0.75 thresholds were set on the old label.
+- `score-r4.mjs` `r`: HP traded with the nearest enemy at the moment the answer applied, in full until another move
+  starts, then discounted by 0.93 a tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45`
+  and `r30`. On the logs it agrees in sign with `r45` on 92.6% of the moves `r45` scored non-zero
+  (`data-r8/scored-summary.json`). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
+  training games' stratum mean (`data-r8-shown/export-summary.json`).
+- **What `pos` meant in part 2 (council lf2-s10 round 8, re-counted by all four seats of lf2-s11):** better than the
+  stratum, not a good trade: 1,122 of 3,710 outcome-positive train rows have `r <= 0`, 2,362 have `rClean <= 0`, `wait`
+  is the most common positive move (445), and val top-1 is 1,553 `pos` with 1,584 `prior` rows. Nothing ties the HP
+  change to the chosen move's contact. The fix is `housekeeping-1202.md` D2.
 
 ## The owner's rulings since 11-27 (receipts in session c20dcd73 unless named)
 
 - No live checks or games until every part 2 student, with its add-ons and variants, is trained: "i won't play live
   checks i'd test after we train all the student models with their addons and their variants" (c20dcd73:6162).
+  Done: part 2 trained, then played 80 games on 12-02 (`p2-games-1202.md`).
 - Visuals instead of walls of text, demonstrated on one fighter (c20dcd73:7224); pages in `research/`.
 - No "N ticks to afford" sentence in the asks: "tbh i think it shoudn't be added again" (c20dcd73:5855).
-- Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363).
+- Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363). Settled 12-02: shown only.
+- The touch-up run's rulings (12-02: two students, from scratch, no rule rows, can't-work flips only, the head):
+  `touchup-plan.md` section 1.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
 - Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
@@ -168,12 +184,15 @@ Matchups differ between these rows except the two r7Y rows.
   there since 11-24 (`data-r6-calc/build-info.json`: `"built_on":"instabox-lf2-r6, node v22.23.3"`). Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
-  own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`. r7Y is now the only model with weights, kept as a baseline that plays only when named (`--baseline r7Y-bf16`; the owner, 12-01).
-- **Model weights on the laptop (11-27, the owner: delete old models):** only r7Y (played) and r6C (r7Y's base) keep
-  `model.safetensors` in `r4/models/`. r4A-D, r5E and r6S, and `local-model-bench`'s drex-student Fx, FxC and F0 (archive),
+  own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
+- **Model weights on the laptop (12-02):** `r4/models/r8-plain-shown-bf16/` (the champion, 761 MB) and
+  `r4/models/r7Y-bf16/` (kept on disk, not uploaded, and no longer servable once `legacy` went: the owner, 12-02). The
+  other part 2 students' weights are on Drive (`gdrive:lf2-r8/models/`); the laptop copy of plain-learned was deleted
+  12-02 with the owner's yes.
+- **11-27, the owner: delete old models:** r4A-D, r5E and r6S, and `local-model-bench`'s drex-student Fx, FxC and F0 (archive),
   kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
   above. The old student data `local-model-bench/data/drex-1111`, `drex-1111-s1` and `drex-F0` (411 MB) went too. The
   owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, `data/train.jsonl`), so they stay.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `r4/colab_r7.sh` shows the retry loop and the
-  Drive copy. Models are kept in `MyDrive/lf2-r7/` and `r4/models/`.
+  Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).

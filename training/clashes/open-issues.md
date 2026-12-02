@@ -22,18 +22,18 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Changed 11-30: the reflex block only in the last 6 ticks before a hit (`d0bf265`), and the model's answer stands after it has seen the danger (`ed61c4c`). The run steers along the lanes at 1.58 (LEDGER, 12-01). Not seen in a game since |
 | 5 | Blocking a multi-hit rush whose last hit breaks the guard | Open. The block hands over to the model's answer (`ed61c4c`); the proposal to check the whole rush is not built |
 | 6 | Hold: throws after 2 punches; 4 punches then a throw is best | The hold is the model's from its start (`f97d226`, 11-30); its rows are part 2 data |
-| 7 | Reflecting specials are never described or taught as reflecting | Text and data for the next build |
+| 7 | Reflecting specials are never described or taught as reflecting | **Text fixed** in jev-harness 4487357 (12-01, `options.mjs:806-811`); kept by the owner, 12-02 |
 | 8 | Ice sword in hand: swung in 2 of 72 asks | Data gap, next build |
 | 9 | Answers chosen while getting up land after the next arrow | Open. The flip is asked mid-air and timed for the landing (`0181e1f`), plain jumps too (`3fbaa15`); getting up from lying is unchanged |
 | 10 | Facts about the fire run not in any option text; which specials counter it, per fighter | Engine rules R1-R6 (11-27); LouisEX added, Woody's knee open; game check missing |
-| 11 | Freeze's Down_punch told and treated as a ball-breaker; it is an ice column | Open, fix proposed |
-| 12 | Force field text: "a normal or piercing ball is sent back"; Deep's ball and the super arrow vanish | Open, text fix |
-| 13 | Ice ball against the 7 balls it turns: the text leaves out that it flies on | **Seen 11-27** (scripted test, the owner watched); text fix for the next build |
-| 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Owner (11-27): the code is enough, no test; correct the text and Fact School in the next build** |
+| 11 | Freeze's Down_punch told and treated as a ball-breaker; it is an ice column | **Fixed** 4487357 (`profile.mjs` `clashOf`); the column line still omits piercing and breaker shots (housekeeping A8) |
+| 12 | Force field text: "a normal or piercing ball is sent back"; Deep's ball and the super arrow vanish | **Fixed** 4487357 (`enemykit.mjs` field text); Dennis's chaser left (housekeeping A8) |
+| 13 | Ice ball against the 7 balls it turns: the text leaves out that it flies on | **Seen 11-27** (scripted test, the owner watched); text fix for the next build; **text fixed** 4487357 |
+| 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Owner (11-27): the code is enough, no test; correct the text and Fact School in the next build**; **text fixed** 4487357 |
 | 15 | A held weapon's swing sends a normal ball back (ice sword: as ice); never told, timed as a fist | Open |
-| 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | Text only |
+| 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | **Fixed** 4487357 (`enemykit.mjs`) |
 | 17 | A special chosen against an arrow or star never counts as stopping it (`stopsBall` is energy-ball only) | **Moot** since `ed61c4c`: `stopsBall` no longer decides whether the block hands over; any answer after the danger was seen does |
-| 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | Open, text and Fact School fix |
+| 18 | Our text says a block does not stop the ground fire; the code blocks it (the burn comes once the guard breaks) | **Fixed** 4487357 (`enemykit.mjs` `groundFireText`; Fact School `ground_fire_block`) |
 | 19 | The fire-step reflex cannot move a fighter that is in the block pose | Owner (11-27): "we need this fixed". Cause traced; fix proposed below; still open (`reflex.mjs` fire_step, around line 517) |
 | 20 | A follow-up window hid the link opening right after it (Deep 275 → 276, Dennis 88 → 89, Woody → 219, Davis → 281) | **Fixed** (jev-harness, council lf2-s9): each link has its own start; check-options #20 case |
 

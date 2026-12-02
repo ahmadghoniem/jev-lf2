@@ -1,5 +1,11 @@
 # Add-ons for Vela 3: looped layers and the calculator (evidence, fit, experiments)
 
+**Status 2026-12-02:** the loop ran in part 2 as plain-shown-loop (one K drawn per step, no Brier: 69.2% against
+plain-shown's 71.6%, `probes-r8/compare.md`), so it is not a verdict on the recipe below. The touch-up's looped student
+uses this file's recipe (`touchup-plan.md`, `housekeeping-1202.md` E3); the calc head is retired. The experiments
+below (r6C continuation, r7Y control, compile checks on a holdout file) are history: the control is plain-shown, and
+compile checks read val. The held-out family r7 named is `louis_armour_hp` in the flip files.
+
 Status (the owner, 2026-11-29): **deferred**. These experiments run after everything to do with pre-training the
 model is finalized (the harness parts 1 and 3, then part 2's data round). Until then this file is reference for the
 owner and the council. Vela stays the base; each add-on (a loop over middle layers, the calc head and its number
@@ -44,7 +50,7 @@ What this adds up to:
 - **Attention pattern: 16 of the 24 layers are local, 8 are global** (not "18 of 24", LEDGER "student model"). The
   pattern is `[128, 128, global] x 8` (`config.json` `attention_windows`), so the global layers are 2, 5, 8, ..., 23.
   In a local layer a token sees only the 128 tokens to its left and the 128 to its right (the mask is
-  `tril(128).triu(-128)`, `modeling_ultrabert.py:444`); in a global layer it sees the whole ask. Comparing an
+  `tril(128).triu(-128)`, `r4/models/r7Y-bf16/modeling_ultrabert.py:444`); in a global layer it sees the whole ask. Comparing an
   option's number with the state's, hundreds of tokens apart, rests on the 8 global layers, so a looped block must
   contain global layers.
 - **Size:** about 380M parameters; hidden 1024, 8 heads of 128, MLP 3072, vocabulary 49,160 (`config.json`).
@@ -53,7 +59,7 @@ What this adds up to:
   Von puts the question and context first and the options last, each option seeing only the prefix and itself;
   Vela puts the options first and the state last, everything seeing everything within the window. RELOAD's block
   9-17 is three whole local-local-global groups; on Vela the same rule gives 9-17 too (globals 11, 14, 17).
-- **The layer loop is one plain `for`** over `self.layers` (`modeling_ultrabert.py:534-548`); a loop is a change to
+- **The layer loop is one plain `for`** over `self.layers` (`r4/models/r7Y-bf16/modeling_ultrabert.py:534-548`); a loop is a change to
   its index schedule.
 - **Readout:** each option's `[O]` vector is scored against the mean of the state (`vela3_encoder.py:165-179`).
 - **Training:** r7Y = r6C + 449 steps (1.27 epochs, lr 5e-6, head lr 1e-4), about 30 min logged
