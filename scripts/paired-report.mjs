@@ -75,7 +75,11 @@ const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o
 const fighterNet = {};
 for (const p of pairs) { const f = p.matchup.split(' v ')[0]; (fighterNet[f] ??= []).push(p.d); }
 const failed = journal.filter((r) => r.key.endsWith('#failed')).length;
-const notes = [...rows, ...problems.map((p) => ({ key: p.key, run: p.run }))].filter((r) => r.run).flatMap((r) => {
+// Every game's notes: each journalled run, superseded or failed attempts included (sol's review, 12-02: a replayed
+// game's earlier note dropped out of the list and its digest).
+const everyRun = new Map();
+for (const r of journal) for (const run of [r.run, ...(r.tried ?? [])]) if (run && !everyRun.has(run)) everyRun.set(run, { key: r.key, run });
+const notes = [...everyRun.values()].flatMap((r) => {
   const f = `${runsDir}/${r.run}/notes.jsonl`;
   return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => ({ key: r.key, run: r.run, note: parse(l) ?? l })) : [];
 });

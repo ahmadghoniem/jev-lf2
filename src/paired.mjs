@@ -3,9 +3,27 @@
  * checked by scripts/check-paired.mjs (housekeeping-1202.md C2; council lf2-s10 Seat C's design, lf2-s11's fixes, and
  * muse's review of 12-02, B5-B13).
  */
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
 import { VARIANT, NUMBERS } from './state/student.mjs';
+
+/**
+ * What writes every ask: the committed tree of src/ and the build/ tables it reads (git ignores build/), as one
+ * sha256; null when src/ has uncommitted changes or git is not there (sol's review, 12-02: the pin left out build/ and
+ * the games never said which renderer they used). play.mjs records it in each manifest; a series pins it.
+ */
+export function rendererPin(root = '.') {
+  try {
+    const git = (cmd) => execSync(`git ${cmd}`, { encoding: 'utf8', cwd: root }).trim();
+    if (git('status --porcelain -- src')) return null;
+    const h = createHash('sha256').update(git('rev-parse HEAD:src'));
+    for (const f of readdirSync(`${root}/build`).filter((n) => n.endsWith('.json')).sort()) {
+      h.update(f).update(readFileSync(`${root}/build/${f}`));
+    }
+    return h.digest('hex').slice(0, 16);
+  } catch { return null; }
+}
 
 /** A fixed ring, each fighter against the one 1 and 3 places ahead (wrapping): 20 fixtures, each fighter twice. */
 export const RING = ['Henry', 'Rudolf', 'John', 'Woody', 'Deep', 'Davis', 'Dennis', 'Freeze', 'Louis', 'Firen'];
@@ -43,7 +61,7 @@ export function checkArms(arms) {
  * of the harness's src/, which writes every ask). A resume with any of them changed is refused (muse B9, B12).
  */
 export function seriesSpec({ arms, reps = REPS, seconds, commit = null, renderer = null }) {
-  return { arms: arms.map(({ name, model, sha256 = null }) => ({ name, model, sha256 })), fixtures: FIXTURES, reps,
+  return { arms: arms.map(({ name, model, sha256 = null, bf16 = null, compile = null }) => ({ name, model, sha256, bf16, compile })), fixtures: FIXTURES, reps,
     seconds: String(seconds), difficulty: DIFFICULTY, copy: `${VARIANT}/${NUMBERS}`, renderer, commit };
 }
 
@@ -61,6 +79,8 @@ export function checkSpec(spec) {
   if (spec.difficulty !== DIFFICULTY) why.push(`difficulty ${spec.difficulty}`);
   if (spec.copy !== `${VARIANT}/${NUMBERS}`) why.push(`copy ${spec.copy}, not ${VARIANT}/${NUMBERS}`);
   if (spec.arms.some((a) => !a.sha256)) why.push('an arm has no model digest');
+  // Both arms served alike, as CLAUDE.md asks of every student server (sol's review, 12-02).
+  if (spec.arms.some((a) => !(a.bf16 && a.compile))) why.push('an arm is not served with --bf16 --compile');
   if (!spec.renderer) why.push('no renderer pinned');
   return why;
 }
@@ -68,7 +88,17 @@ export function checkSpec(spec) {
 const parse = (l) => { try { return JSON.parse(l); } catch { return null; } };
 export const readJournal = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(parse).filter(Boolean) : []);
 export const readManifest = (runsDir, run) => { try { return JSON.parse(readFileSync(`${runsDir}/${run}/manifest.json`, 'utf8')); } catch { return null; } };
-const tickCount = (runsDir, run) => { try { return readFileSync(`${runsDir}/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean).length; } catch { return 0; } };
+// Tick rows that are rows: JSON objects with a numeric `tick` (sol's review: 60 non-JSON lines passed as a game).
+const tickCount = (runsDir, run) => {
+  try {
+    return readFileSync(`${runsDir}/${run}/ticks.jsonl`, 'utf8').split('\n').filter((l) => {
+      const r = parse(l);
+      return r && typeof r === 'object' && Number.isFinite(r.tick);
+    }).length;
+  } catch { return 0; }
+};
+/** A run id is a run folder's own name (`2026-12-02T10-00-00`), so `0` and `./0` cannot name one run twice. */
+export const RUN_ID = /^\d{4}-\d{2}-\d{2}T[\w-]+$/;
 
 /** What is wrong with one journalled game, against its own manifest and ticks, or null. Used before journalling too. */
 export function checkGame(r, spec, runsDir = 'runs') {
@@ -79,6 +109,7 @@ export function checkGame(r, spec, runsDir = 'runs') {
   if (!spec.fixtures.some(([f, v]) => f === fighter && v === vs)) return `${fighter} v ${vs} is not a fixture`;
   if (!pinned) return `no arm ${arm}`;
   if (r.rep !== rep || r.fighter !== fighter || r.vs !== vs || r.arm !== arm) return `entry fields differ from its key ${r.key}`;
+  if (!RUN_ID.test(r.run ?? '')) return `run id ${r.run} is not a run folder's name`;
   const m = readManifest(runsDir, r.run);
   if (!m) return 'no manifest';
   if (!['won', 'lost', 'time'].includes(m.loop?.outcome)) return `not finished (${m.loop?.outcome})`;
@@ -88,6 +119,8 @@ export function checkGame(r, spec, runsDir = 'runs') {
   if (pinned.sha256 && m.student?.sha256 !== pinned.sha256) return `model digest ${m.student?.sha256 ?? 'missing'}, not the pinned one`;
   if (`${m.student?.variant}/${m.student?.numbers}` !== spec.copy) return `copy ${m.student?.variant}/${m.student?.numbers}, not ${spec.copy}`;
   if (typeof m.commit === 'string' && m.commit.endsWith('+dirty')) return `played from a modified harness (${m.commit})`;
+  if (spec.renderer && m.renderer !== spec.renderer) return `renderer ${m.renderer ?? 'missing'}, not the pinned ${spec.renderer}`;
+  if (pinned.bf16 != null && (m.student?.bf16 !== pinned.bf16 || m.student?.compile !== pinned.compile)) return 'served otherwise than pinned (bf16, compile)';
   const n = tickCount(runsDir, r.run);
   if (n < MIN_TICKS) return `${n} ticks: not a game`;
   return null;

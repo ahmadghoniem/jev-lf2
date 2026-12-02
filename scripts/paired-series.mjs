@@ -16,7 +16,7 @@
 import { spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
-import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, checkSpec, readJournal, validGames, checkGame } from '../src/paired.mjs';
+import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, checkSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
@@ -28,15 +28,15 @@ const journal = `runs/paired-${label}.jsonl`, specFile = `runs/paired-${label}.s
 const git = (cmd) => { try { return execSync(`git ${cmd}`, { encoding: 'utf8' }).trim(); } catch { return null; } };
 const commit = git('rev-parse --short HEAD');
 // The renderer is the harness's src/ as committed: a modified tree is refused, so every game's ask is the pinned one.
-if (git('status --porcelain -- src')) throw new Error('src/ has uncommitted changes: commit them before a series (the renderer is pinned)');
-const renderer = git('rev-parse HEAD:src');
+const renderer = rendererPin();
+if (!renderer) throw new Error('src/ has uncommitted changes (or no git): commit them before a series (the renderer is pinned)');
 const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
 // The arm's model, its content digest and the harness's one copy, from /health (lf2-s11; muse B9: names alone pinned nothing).
 const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS && (!a.sha256 || h?.sha256 === a.sha256);
 for (const a of arms) {
   const h = await health(a.url);
   if (!serves(h, a) || !h?.sha256) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}, digest ${h?.sha256 ?? 'none'}), not ${a.model} (${VARIANT}/${NUMBERS})`);
-  a.sha256 = h.sha256;
+  a.sha256 = h.sha256; a.bf16 = h.bf16 ?? null; a.compile = h.compile ?? null;
 }
 const spec = seriesSpec({ arms, reps, seconds, commit, renderer });
 const specWhy = checkSpec(spec);
@@ -69,6 +69,7 @@ for (let rep = 1; rep <= reps; rep++) {
       n++;
       console.log(`\n=== ${label} rep ${rep}, ${fighter} v ${vs}, ${a.name} (${a.model})`);
       let run = null, status = null;
+      const tried = [];   // every attempt's run, journalled with a failed game so its notes are read too (sol's review)
       for (let attempt = 1; attempt <= 3 && !run; attempt++) {
         if (node('scripts/menu.mjs', ['--setup', '--fighter', fighter, '--vs', vs, '--difficulty', 'crazy'], {}, 180000) !== 0) { console.error(`setup failed (try ${attempt})`); continue; }
         const before = latestRun();
@@ -77,11 +78,13 @@ for (let rep = 1; rep <= reps; rep++) {
         const after = latestRun();
         // The run is checked as the report will check it before it is journalled as done (muse B11).
         const why = after === before ? 'no new run' : status !== 0 ? `play exit ${status}` : checkGame({ key, rep, fighter, vs, arm: a.name, run: after }, spec);
+        if (after !== before) tried.push(after);
         if (!why) run = after;
         else console.error(`no good run (try ${attempt}: ${why})`);
       }
       // A game that never recorded is journalled under another key, so a restart plays it again.
-      appendFileSync(journal, JSON.stringify({ key: run ? key : `${key}#failed`, rep, fighter, vs, arm: a.name, model: a.model, run, status, at: new Date().toISOString() }) + '\n');
+      appendFileSync(journal, JSON.stringify({ key: run ? key : `${key}#failed`, rep, fighter, vs, arm: a.name, model: a.model, run, status,
+        tried: tried.filter((r) => r !== run), at: new Date().toISOString() }) + '\n');
     }
   }
 }

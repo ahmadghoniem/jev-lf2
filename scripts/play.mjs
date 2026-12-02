@@ -20,6 +20,7 @@ import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
 import { runLoop, DECIDE_EVERY_MS, STALE_MS, MAX_IN_FLIGHT } from '../src/executor/loop.mjs';
 import { drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
+import { rendererPin } from '../src/paired.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
 import { createClient } from '../src/drex/client.mjs';
@@ -103,7 +104,7 @@ const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) 
 const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: kind, character: name,
                               archetype: profile.archetype, difficulty, hz, decideEveryMs, inFlightMax, seconds,
                               prompt: promptVersion(),
-                              commit: gitCommit(), keys } });
+                              commit: gitCommit(), renderer: rendererPin(), keys } });
 
 // Started before the match and the input check: ffmpeg takes about 0.5 s to
 // start and slows the reads while its encoder comes up, which, started after
