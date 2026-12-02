@@ -120,9 +120,39 @@ p.add_argument("--numbers", choices=["", "learned", "shown", "legacy"], default=
                help="student numbers copy saved in config.json decision.numbers (vela_server / play.mjs)")
 p.add_argument("--loop", default="",
                help="looped add-on 'start,end' or 'start,end,k' (e.g. 9,17 -> train K in {1,2,3}, serve K=2)")
-p.add_argument("--sealed", choices=["end", "off"], default="end",
-               help="whether to open and score sealed holdout.jsonl at the end ('end') or never ('off')")
+p.add_argument("--sealed", choices=["end", "off"], default="off",
+               help="'end' opens and scores the sealed holdout.jsonl once; only with --eval-only and --lock (P0.3)")
+p.add_argument("--lock", default="",
+               help="with --sealed end: JSON {model_sha256, holdout_sha256} written when the candidate was locked; the "
+                    "model's model.safetensors and the holdout must match it before the holdout is scored")
 args = p.parse_args()
+
+
+def sha256_of(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+# P0.3 (housekeeping-1202.md): the sealed holdout is read once, by an eval of a locked model, never by a training run.
+SEALED_LOCK = None
+if args.sealed == "end":
+    if not args.eval_only:
+        sys.exit("--sealed end is only for --eval-only on a locked model; training runs use --sealed off (P0.3)")
+    if not args.lock:
+        sys.exit("--sealed end needs --lock <lock.json> with model_sha256 and holdout_sha256 (P0.3)")
+    SEALED_LOCK = json.loads(Path(args.lock).read_text(encoding="utf8"))
+    _want = {"model_sha256": Path(args.model) / "model.safetensors", "holdout_sha256": Path(args.data) / "holdout.jsonl"}
+    for _k, _f in _want.items():
+        if not SEALED_LOCK.get(_k):
+            sys.exit(f"--lock has no {_k} (P0.3)")
+        if not _f.exists():
+            sys.exit(f"{_f} is missing (P0.3)")
+        if sha256_of(_f) != SEALED_LOCK[_k]:
+            sys.exit(f"{_f} does not match the lock's {_k}; the sealed read is refused (P0.3)")
 
 # Import vela3_encoder from this trainer's folder first (so --loop works on older model dirs without touching them),
 # while model-local files (ub_d3_common, modeling_ultrabert) still resolve from args.model.
@@ -1239,7 +1269,9 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
     splits = {"val": val_rep}
     hold_rep = None
     if args.sealed == "end":
-        holdout = read("holdout", args.eval_limit)
+        if args.eval_limit:
+            sys.exit("--eval-limit would score part of the sealed holdout; the sealed read is all of it, once (P0.3)")
+        holdout = read("holdout")
         _, holdout_preds = evaluate(holdout, "holdout", list_on=True, return_preds=True)
         hold_rep = build_slice_report(holdout, "holdout", train_freq, normal_preds=holdout_preds)
         splits = {"holdout": hold_rep, "val": val_rep}
@@ -1252,6 +1284,7 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
         "out": str(OUT),
         "model": str(args.model),
         "sealed": args.sealed,
+        "lock": SEALED_LOCK,
         "variant": args.variant or (getattr(m, "decision_cfg", {}) or {}).get("variant", ""),
         "numbers": args.numbers or (getattr(m, "decision_cfg", {}) or {}).get("numbers", ""),
         "calc": bool(m.calc),
