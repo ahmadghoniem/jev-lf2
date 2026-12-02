@@ -557,6 +557,10 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
         // until they hit. Null for a melee move and for a projectile that keeps
         // its hit at any distance.
         ...projectileRange(projectiles),
+        // A9 (housekeeping-1202.md): a spawn of several copies (opoint facing 50: Henry's five arrows, Rudolf's five
+        // stars) flies as a fan; px.js gives copy u of S a depth speed of 10u/(S-1) - 5 and takes as much off its
+        // forward speed (the spawn loop after `S=Math.floor(y.As/10)`).
+        ...(projectiles.some((p) => (p.count ?? 1) > 1) ? { fan: Math.max(...projectiles.map((p) => p.count ?? 1)) } : {}),
         // Shots that all drift off the line (Woody's two blasts): how many from one press, and how fast they go off.
         // Counted from the opoints of its frames: the spawn list holds Woody's blast once.
         ...(() => {

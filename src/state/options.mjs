@@ -798,6 +798,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     fireText(move, myId, distance),
     runText(move, profile, mp, hp),
     ranged && distance != null ? lineText(move, depth) : '',
+    ranged ? fanText(move, distance) : '',
     ranged ? volleyText(move) : '',
     // A move that weakens has its numbers in the bands above.
     // Numbers only: the words (chip to huge) added nothing (the user, 2026-11-04).
@@ -1168,6 +1169,23 @@ function peakAt(move) {
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
   return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
+}
+
+/**
+ * A9 (housekeeping-1202.md): a fan of copies from one press (Henry's five arrows, Rudolf's five stars), from px.js's
+ * spawn loop: copy u of S drifts off the line at 10u/(S-1) - 5 a tick and flies that much slower. With the enemy in
+ * view, how far off the line the drifting ones are when they have come as far as the enemy. Text only; teaching it
+ * waits for games with two enemies (the owner, 12-02: "Text only, test later").
+ */
+function fanText(move, distance) {
+  const n = move.fan, v = move.speed;
+  if (!(n > 1) || !v) return '';
+  const drifts = [...new Set(Array.from({ length: n }, (_, u) => Math.abs(10 * u / (n - 1) - 5)))].sort((a, b) => a - b);
+  const fmt = (x) => String(Math.round(x * 10) / 10);
+  const side = drifts.filter((d) => d > 0).map((d) => `two drifting ${fmt(d)} a tick off it, one each way, at ${fmt(v - d)} forward`);
+  const off = Number.isFinite(distance) && distance > 0
+    ? ` As they come level with the enemy now, those are about ${drifts.filter((d) => d > 0).map((d) => Math.round(d * distance / (v - d))).join(' and ')} off your line.` : '';
+  return `Each press fires a fan of ${n}: ${drifts[0] === 0 ? `one straight along your line at ${fmt(v)} a tick, ` : ''}${side.join(', and ')}.${off}`;
 }
 
 function volleyText(move) {
