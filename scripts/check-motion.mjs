@@ -391,3 +391,25 @@ for (const [name, dx] of [['close_distance', 200], ['jump_back', 60]]) {
   assert.strictEqual(near?.ticks, 0);
   assert.ok(typeof effect === 'number' && Math.abs(effect - far.ticks) <= 1, `takes_effect_in agrees: ${effect}`);
 }
+
+// --- 17. The hold's menu follows its timer (housekeeping A11, engine-proofs H1-H3): Davis holding Henry on the grip
+// (121) after an early 5th punch can still throw; a slow 4th that left the timer low cannot; Rudolf's turn is offered
+// while the grip has its 5 ticks. With no timer read, the punch count decides as before.
+{
+  const { gripOptions } = await import('../src/state/options.mjs');
+  const { framesFor, headerFor, profileById } = await import('../src/lf2data/tables.mjs');
+  const keysOf = (o) => Object.keys(o).filter((k) => k !== 'punch_held').sort().join(',') || '-';
+  const davis = framesFor(11);
+  const early5 = keysOf(gripOptions(davis, headerFor('Davis'), 1, { frame: 121, punches: 5, timer: 30 }));
+  const slow4 = keysOf(gripOptions(davis, headerFor('Davis'), 1, { frame: 121, punches: 4, timer: 5 }));
+  const count5 = keysOf(gripOptions(davis, headerFor('Davis'), 1, { frame: 121, punches: 5 }));
+  const rudolfId = 5;
+  const rudolf = framesFor(rudolfId);
+  const held = profileFor('henry');
+  const turnLive = keysOf(gripOptions(rudolf, headerFor('Rudolf'), 1, { frame: 121, punches: 5, timer: 40, mp: 500, me: profileFor('rudolf'), held }));
+  const turnLate = keysOf(gripOptions(rudolf, headerFor('Rudolf'), 1, { frame: 121, punches: 3, timer: 10, mp: 500, me: profileFor('rudolf'), held }));
+  console.log(`17) hold: early 5th (timer 30) ${early5}; slow 4th (timer 5) ${slow4}; 5 punches, no timer ${count5};`
+    + ` Rudolf timer 40 ${turnLive}; timer 10 ${turnLate}`);
+  assert.ok(early5.includes('throw_forward') && slow4 === '-' && count5 === '-');
+  assert.ok(turnLive.includes('turn_into_held') && !turnLate.includes('turn_into_held') && turnLate.includes('throw_forward'));
+}

@@ -1581,7 +1581,27 @@ function holdHits(frames) {
            thrown: grip.taction ? along(grip.taction, 'throwinjury') : null, every: every || null };
 }
 
-export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0 } = {}) {
+/**
+ * A11 (housekeeping-1202.md): whether the hold still allows a move that is keyed on the idle grip (frame 121) for
+ * `ticks` ticks, by the hold's timer (engine-proofs H1-H3): the current punch's frames take their decrease each tick
+ * until the grip, and each tick on the grip takes its own; under 0 on the grip lets go. A throw needs 1 tick there,
+ * Rudolf's D J A about 5. Null when the timer is not read (a recorded ask), and the punch count decides as before.
+ */
+export function holdAllows(frames, { timer, frame, waiting = 0 }, ticks) {
+  if (timer == null || frame == null || !frames?.[frame]) return null;
+  const dec = (f) => Math.abs(f?.cpoint?.find((c) => c.kind === 1)?.decrease ?? 0);
+  const idle = Object.values(frames).find((f) => f.cpoint?.some((c) => c.kind === 1 && c.decrease < 0 && (c.aaction || c.taction)));
+  if (!idle) return null;
+  let left = timer, n = frame;
+  for (let hop = 0; frames[n] && frames[n] !== idle && hop < 6; hop++) {
+    const f = frames[n];
+    left -= dec(f) * Math.max(0, (f.wait ?? 0) + 1 - (hop === 0 ? waiting : 0));
+    n = f.next;
+  }
+  return left - dec(idle) * ticks >= 0;
+}
+
+export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = null, held = null, frame = null, turned = false, punches = 0, timer = null, waiting = 0 } = {}) {
   const hits = holdHits(frames);
   if (!hits) return {};
   const { grip } = hits;
@@ -1604,8 +1624,11 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     // A1 (housekeeping-1202.md): the hold ends on its timer, not on a punch count (engine-proofs H1-H3), so "the 5th
     // punch ends the hold" went; the timer is a Fact School fact (D13).
   }
-  const ending = punches >= HOLD_LAST_PUNCH;
-  if (grip.taction && !ending) {
+  // A11: by the timer when it is read (an early 5th punch can still be followed by a throw; a slow 4th may not), else
+  // by the punch count.
+  const throwOk = holdAllows(frames, { timer, frame, waiting }, 1) ?? punches < HOLD_LAST_PUNCH;
+  const turnOk = holdAllows(frames, { timer, frame, waiting }, 5) ?? punches < HOLD_LAST_PUNCH;
+  if (grip.taction && throwOk) {
     const { thrown } = hits;
     const far = lands(grip.taction);
     const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
@@ -1624,7 +1647,7 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   // like every special, with the MP line saying so; it was held back below
   // 150 MP until the user asked for no special treatment (2026-11-05).
   const into = holdTransform(frames);
-  if (into && held && !turned && !ending && (frame == null || NECK_HOLD.has(frame))) {
+  if (into && held && !turned && turnOk && (frame == null || NECK_HOLD.has(frame))) {
     const text = `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
     // v7 says first that the turn repeats at no MP (the user, 2026-11-08: "agreed").

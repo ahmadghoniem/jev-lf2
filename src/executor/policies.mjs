@@ -38,6 +38,7 @@ export function offer(arena, profile, explain = null) {
   if (doing(arena.me) === 'holding_enemy') {
     const grip = gripOptions(frames, headerFor(arena.me.name), arena.threats.length, {
       mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
+      timer: arena.me.holdTimer, waiting: arena.me.waiting,
       held: arena.threats[0] ? profileFor(arena.threats[0].name) : null });
     const more = followUpOptions(frames, soon, { profile, skip: new Set('turn_into_held' in grip ? ['ja'] : []),
       ...followUpEnemy(arena) });

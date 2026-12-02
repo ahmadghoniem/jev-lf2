@@ -20,6 +20,9 @@ export const F = {
   // sets it to 45, and it falls by one a tick. A blocked hit that takes it over
   // 30 breaks the guard (frame 112).
   guard: 'h3',
+  // The hold's timer, px.js `i3`: 300 at the catch, less each catching frame's decrease a tick; on the idle grip (121)
+  // a timer under 0 ends the hold (engine-proofs H1; housekeeping A11).
+  holdTimer: 'i3',
   // The fall meter, px.js `Xo`: a hit adds its fall value (20 if none), and past 60 the fighter falls, past 40 it is
   // dizzy (set to 60), past 20 hurt 2 (set to 40), else hurt 1 (set to 20). It falls by one a tick outside hit freeze.
   fall: 'Xo',
@@ -88,6 +91,7 @@ export const readFighter = (e) => ({
   human: e[F.human] === true,
   alive: e[F.hp] > 0,
   guard: e[F.guard] ?? 0,
+  holdTimer: e[F.holdTimer] ?? null,
   fall: e[F.fall] ?? null,
   vy: e[F.vy] ?? null,
   keyHistory: e[F.keyHistory] ?? null,
