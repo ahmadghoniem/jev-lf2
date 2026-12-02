@@ -139,8 +139,8 @@ Per fighter, from R3 and R5 (MP from `build/_profiles.json`): **Henry** super ar
 ## Hits that change with time or distance (the owner, 11-27: "study ... moves that go weaker by time or range or blast radius")
 
 From the data, `python -I neon-plan/scratch-r7/weakening.py` follows each spawned object's frames and prints where its
-hit changes. Ticks count from the spawn, and distance is ticks times dvx. Fall over 60 knocks down. Over 40 it dizzies
-only if the target's fall meter already adds up past it; otherwise it staggers (R2). For the 10 taught fighters:
+hit changes. Ticks count from the spawn, and distance is ticks times dvx. The hit's fall is added to the target's fall meter
+(0 counts as 20): over 60 knocks down, over 40 dizzies, otherwise it staggers (ladder @903666; corrected 12-02). For the 10 taught fighters:
 
 | Object (who) | Ticks | Hit | Note |
 |---|---|---|---|
