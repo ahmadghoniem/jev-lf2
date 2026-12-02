@@ -37,10 +37,14 @@ Caveat: r7Y plays today's harness through its old ("legacy") copy of the asks. I
 fixtures and an older harness, so the two records are not comparable.
 
 ## What changed in play
-- **Specials:** 29% of plain-shown's picks against 21% of r7Y's. Davis's many punch 51 against 10, Louis's transform
-  18 against 7, Woody's cleg 24 against 5.
-- **Pressure:** run attack 152 against 53, dash attack 121; jump back 244 against 449, jump up rarely (r7Y 206).
-- **MP:** full MP on 6% of alive ticks against 10%.
+Corrected after council lf2-s10 round 8 (Seats A and C): the first version counted `run_*` and `punch_held` as
+specials, read "HP lost to melee" from the enemy's `doing` on the tick before, and called MP of 400 or more "full".
+Counts are action changes in the tick log, not presses or contacts.
+- **Specials (`special_*` only):** 21.9% of plain-shown's action changes (731 of 3,337) against 19.2% of r7Y's (686
+  of 3,565). Davis's many punch 51 against 10, Louis's transform 18 against 7, Woody's cleg 24 against 5.
+- **Pressure:** run attack 152 against 53, dash attack 121; jump back 244 against 449; plain-shown never chose
+  jump up or jump over (r7Y jump up 206).
+- **MP:** at 500 on 1.9% of alive ticks against 4.5% (Seat A).
 
 ## Where both are weak (the touch-up list)
 - **Fixtures both lose every time:** Firen v Henry, Firen v John, Freeze v Henry, Woody v Deep, Deep v Davis,
@@ -49,11 +53,18 @@ fixtures and an older harness, so the two records are not comparable.
   - Firen's burning run and explosion (Firen: ball 78, flame 1);
   - Henry's super arrow and 5-arrow volley (only the blastpush, 20);
   - John's force field (1) and biscuit (2);
-  - Rudolf's disappear and transform;
-  - Freeze's whirlwind (1).
-- **Most HP is lost to plain melee** (punch combos, frames 60-73): about 56-61% of HP lost for both students came
-  while the enemy was attacking. That is the melee-against-melee meeting the data does not teach
+  - Rudolf's disappear and transform (r7Y transformed once);
+  - Freeze's whirlwind (plain-shown 1, r7Y 6). John's biscuit: r7Y 7.
+- **HP lost to plain melee:** with the enemy in punch frames 60-73 on the tick before, about 29.5% (plain-shown) and
+  31.2% (r7Y) of HP lost (Seat C); a proxy, since a ball can land in the same tick. The first version's 56-61% counted
+  every enemy "attacking" tick, specials included. Melee against melee is still a meeting the data does not teach
   (`clashes/coverage-1202.md`).
+- **Why Firen's run and John's field are never picked, beyond the labels:** the student copy strips each melee move's
+  description before "It hits N ticks" (`jev-harness/src/state/student.mjs:106`, all copies), so the shown menu says of
+  the burning run only "MP cost 75. It hits 6 ticks after the keys. Damage is 45. A hit sets the enemy on fire...", and
+  of the force field "Damage is 40 from the field" with the push's 4-tick timing; and a force field picked from afar
+  walks John in first (`src/executor/actions.mjs:934-943`). Firen could pay for the explosion in only 3 of 816 offers
+  (Seat C).
 
 ## Fixed during the night
 `jev-harness/src/executor/loop.mjs:1035`: 22b415f (11-30) removed the block strike and its `strike` variable but left
@@ -61,3 +72,9 @@ fixtures and an older harness, so the two records are not comparable.
 No game had run since. Now `controlOf(logged, reflex, false)`; an eslint no-undef pass over `src` and the play scripts
 finds nothing else. The series restarted on the same servers (`scripts/p2-series-only.sh`); one Henry v Rudolf
 attempt is in the journal as failed, then played.
+
+## Departures from the registered protocol (council lf2-s10 round 8, Seat C)
+- The night script locked the challenger from the four finished students while the loop student was still training.
+  The loop student's later score (69.2) left the pick unchanged.
+- `compile_check.py` ran on 400 asks from the sealed `data-r8-shown/holdout.jsonl` (it compares compiled and plain
+  picks, not labels). Next time it uses val inputs.
