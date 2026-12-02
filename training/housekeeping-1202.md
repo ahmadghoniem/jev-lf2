@@ -81,7 +81,7 @@ crutches). Its past manifests and reports stay.
 | D8 | Scorer attribution: the 61 negative clean windows; ask order versus applied order; delayed projectile hits by object owner; MP spent as its own field (B, C) | fixtures; at least recorded if not fixed |
 | D9 | Probes kept working after the text changes: `fix_probes.py`, `compare.py` (with the `state_only`/`text_also` split), `build-probes-r8.mjs` split checks (A, B) | the probe build passes |
 | D12 | Build hashes: both source commits, frame tables, split manifests, outputs; source-game isolation across rows, rules, facts, flips (C) | manifest |
-| D6 | Clash pairs: wait for the owner's D10 decision | |
+| D6 | Clashes (D10 closed, round 10): a training-only consequence head on each option of the live ask, targets from the interaction table (T2); attributable outcome rows plus scripted engine clash outcomes where logs are thin; no winner-action flips; one-change clash pairs as held-out tests on 30-50% of pairings | head trains on held-in pairings; held-out pairs scored before any game |
 
 ## Phase 5: trainer and tests
 | # | Item | Check |
