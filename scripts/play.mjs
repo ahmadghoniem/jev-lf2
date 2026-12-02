@@ -80,8 +80,9 @@ if (kind === 'drex') {
   }
   if (has('expect-model') && arg('expect-model') !== served.model) throw new Error(`expected model ${arg('expect-model')}, the server serves ${served.model}`);
   const { VARIANT, NUMBERS } = await import('../src/state/student.mjs');
-  if ((served.variant ?? 'calc') !== VARIANT || (served.numbers ?? 'legacy') !== NUMBERS) {
-    throw new Error(`${served.model} was trained on the ${served.variant}/${served.numbers} copy; set STUDENT_VARIANT=${served.variant} STUDENT_NUMBERS=${served.numbers} (now ${VARIANT}/${NUMBERS})`);
+  // One copy now, shown (2026-12-02): a model trained on another copy cannot play.
+  if (served.variant !== VARIANT || served.numbers !== NUMBERS) {
+    throw new Error(`${served.model} was trained on the ${served.variant}/${served.numbers} copy; the harness has only ${VARIANT}/${NUMBERS}`);
   }
   servedModel = served;
   policy = drexPolicy(client, profile);

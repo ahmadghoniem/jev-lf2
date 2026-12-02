@@ -8,7 +8,7 @@ import { semanticState, doing, unhittable, inSight, painWindow, fallMeter } from
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
-import { studentCopy, calcFor, VARIANT } from '../state/student.mjs';
+import { studentCopy, calcFor } from '../state/student.mjs';
 import { meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow, windowWithin } from '../lf2data/frames.mjs';
@@ -172,11 +172,9 @@ export function buildAsk({ arena, options, profile, audience = 'student', questi
   if (!student) return { state: semanticState({ arena, profile }), questions: qs };
   const teacherState = semanticState({ arena, profile });
   const state = studentCopy({ state: teacherState, questions: {}, arena }).state;
-  if (VARIANT === 'calc') {
-    const teacherQs = questionSet(options, arena, profile);
-    for (const [id, q] of Object.entries(qs)) {
-      if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
-    }
+  const teacherQs = questionSet(options, arena, profile);
+  for (const [id, q] of Object.entries(qs)) {
+    if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
   }
   return { state, questions: qs };
 }

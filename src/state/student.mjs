@@ -15,82 +15,31 @@
 const SHORT = / ?You are \d+ short, and a special does not start without its MP: picked now, [^.]*\./g;
 
 /**
- * Round 6 (2026-11-25): two students, from one harness. The teacher's text now says the MP you have beside each cost,
- * and the enemy's distance beside a shot's dead zone; Louis's "It only works below N HP." was always there.
- *   calc (default): the student's text as in round 5 (those three cut), and each fight option gets a `calc` record of
- *        exact differences (`calcFor`), which the model reads as numbers, not text (vela3_encoder.py calc head).
- *   said: the three sentences stay in the student's text, and no `calc`.
- * Chosen per process: STUDENT_VARIANT=calc|said (the model folder's vela3_config.json `decision.variant` says which
- * one a model was trained as; vela_server.py reports it).
+ * One student copy (the owner, 2026-12-02: "just switch to our proven shown that's working reliabley i don't care about
+ * the old models"): the part 2 "shown" copy, which plain-shown was trained on and won its 80 games with. Each option
+ * keeps its damage and MP cost as numbers, and each fight option carries a `calc` record of exact differences
+ * (`calcFor`; a model without the calc head ignores it). The old copies are gone: `legacy` (r4-r7, r7Y), `learned`
+ * (part 2's hidden-number arms, which failed the blunder gate) and the round 6 `said` text.
+ * VARIANT and NUMBERS stay as constants for the builders that record them (rule-rows.mjs, build-probes-r8.mjs) and for
+ * play.mjs's check against the served model.
  */
-export const VARIANT = (globalThis.process?.env?.STUDENT_VARIANT || 'calc').trim();
-if (!['calc', 'said'].includes(VARIANT)) throw new Error(`STUDENT_VARIANT must be calc or said, not ${VARIANT}`);
+export const VARIANT = 'calc';
+export const NUMBERS = 'shown';
 
-/**
- * Part 2 (the user, 2026-11-30: "testing both theories"; council lf2-s10): whether each option's damage and MP cost are
- * in the student's text, crossed with plain/calc. STUDENT_NUMBERS picks it per process:
- *   legacy (default): as r4-r7 were trained and r7Y plays: damage cut, the MP cost kept.
- *   learned: damage and the MP cost both cut, and the calc record's `mp` (MP you have less the cost, which gives the
- *            cost away) dropped; both are taught by Fact School only.
- *   shown:   damage and the MP cost both kept, as numbers the model reads.
- */
-export const NUMBERS = (globalThis.process?.env?.STUDENT_NUMBERS || 'legacy').trim();
-if (!['legacy', 'learned', 'shown'].includes(NUMBERS)) throw new Error(`STUDENT_NUMBERS must be legacy, learned or shown, not ${NUMBERS}`);
-const DAMAGE = / ?Damage is \d+[^.]*\./g;
-/**
- * The other ways an option says damage (lf2-s10 round 2, Seats A and C found 30 in the learned copy): out of the learned
- * copy too, keeping what is not damage (reach, timing, knock-downs).
- */
-const DAMAGE_LEARNED = [
-  // "Its damage drops with distance: 80 within about 220, ..., 5 to about 605, and nothing past that." -> its reach
-  [/Its damage drops with distance: [^.]*?(\d+)(?:, and nothing past that)?\./g, (s) => {
-    const last = [...s.matchAll(/about (\d+)/g)].at(-1)?.[1];
-    return last ? `Its damage drops with distance, to nothing past about ${last}.` : 'Its damage drops with distance.';
-  }],
-  [/ ?At the enemy's distance now it hits for \d+\./g, ''],
-  [/ \(damage \d+\)/g, ''],
-  [/(each round is (?:\d+ more shots|one more shot)) of \d+ for \d+ MP/g, '$1'],
-  [/: (\d+) shots of \d+ in all \(\d+\), over (\d+) ticks, for \d+ MP \(the first shot alone \d+\)/g, ': $1 shots in all, over $2 ticks'],
-  [/Punch the enemy you hold, \d+ a punch([.,])/g, 'Punch the enemy you hold$1'],
-  [/It takes \d+ on landing about/g, 'It lands about'],
-  [/punch \(\d+ each, (about \d+ ticks apart)\) or throw it \(\d+ on landing\)/g, 'punch ($1) or throw it'],
-  [/, and the drop costs each one \d+ HP/g, ''],
-  [/(Swing your [^:.]+ from where you stand): \d+(?: \(\d+ on the run\))?/g, '$1'],
-  [/\((\d+) hits for \d+\)/g, '($1 hits)'],
-  [/\(a hit of \d+\)/g, '(a hit)'],
-  [/is hit for \d+( and knocked down)?/g, 'is hit$1'],
-  // "Your moves become: dash attack (85, knocks down, 40 MP), air push (a shot, 80 up close, knocks down, ...)"
-  [/Your moves become: [^.]*\./g, (s) => s.replace(/([(,] ?)\d+(?: up close)?(?: \(\d+ on the run\))?(?=[,)])/g, '$1')
-    .replace(/, \d+ MP(?=[,)])/g, '').replace(/, \d+ in all(?=[,)])/g, '').replace(/, no MP(?=[,)])/g, '')
-    // a cost alone in its brackets, "disappear (350 MP)", "transform (no MP)" (lf2-s10 round 3, Seat A: 11 rows)
-    .replace(/\((?:\d+|no) MP\)/g, '()')
-    .replace(/\(\s*,\s*/g, '(').replace(/,\s*,/g, ',').replace(/,\s*\)/g, ')').replace(/ \(\)/g, '').replace(/\(\s*\)/g, '')],
-];
-/** The MP cost, every way the options say it; the HP cost and "still works when MP runs out" stay (not the price). */
-const MP_COST = [
-  [/ ?MP cost \d+(?:, taken as it plays)?\./g, ''],
-  [/Costs no MP but (\d+) HP\./g, 'HP cost $1.'],
-  [/ ?Costs no MP\./g, ''],
-  [/Costs \d+ MP and (\d+) HP(, and still works when MP runs out)?\./g, (_, hp, short) => `HP cost ${hp}.${short ? ' It still works when MP runs out.' : ''}`],
-  [/ ?Costs \d+ MP(, and still works when MP runs out)?\./g, (_, short) => (short ? ' It still works when MP runs out.' : '')],
-];
-
-/** The comparisons the "said" student reads as sentences, cut from the "calc" student's text. */
+/** Three comparisons the teacher's text says that the student reads as numbers in `calc` instead (round 6). */
 const SAID = [
   / ?It only works below \d+ HP\./g,
   / MP you have \d+\./g,
   /; the enemy is \d+ away(?=\)\.)/g,
 ];
 
-/** A text without the "said" sentences: the flip builders compare both halves this way, so a pair's audit is the same
- * for both students (in the said copy the MP you have and the enemy's distance are option text, as state in the other). */
+/** A text without those three sentences: the flip builders compare both halves of a pair this way. */
 export const withoutSaid = (text) => (typeof text === 'string' ? SAID.reduce((t, r) => t.replace(r, ''), text) : text);
 
 /** Always out of the student's copy (train_vela.py `ALWAYS`, with its reasons there). */
 // Keep studentCopy lean and synced with the cleaned ask; compact ball-class tags stay on moves for both models.
 const ALWAYS = [
-  ...(NUMBERS === 'shown' ? [] : [DAMAGE]),
-  ...(VARIANT === 'calc' ? SAID : []),
+  ...SAID,
   / HP you have \d+(?:; the enemy has \d+)?\./g,
 ];
 
@@ -127,9 +76,7 @@ export function studentText(text, name = null) {
   let t = stripShort(text);
   if (typeof t !== 'string') return t;
   for (const r of ALWAYS) t = t.replace(r, '');
-  if (NUMBERS === 'learned') for (const [r, to] of [...MP_COST, ...DAMAGE_LEARNED]) t = t.replace(r, to);
   for (const [r, to] of LEARNED) t = t.replace(r, to);
-  if (NUMBERS === 'learned') t = t.replace(/^ +/, '').replace(/ {2,}/g, ' ');
   if (name === 'dash_attack' && !/In reach: no run/.test(t)) t = t.replace(/(It hits \d+ ticks after the keys\.)/, '$1 Run, then jump forward and strike in the air.');
   return t;
 }
@@ -174,7 +121,7 @@ export function calcFor(state, criteria) {
     if (typeof text !== 'string') continue;
     const rec = {};
     const cost = /MP cost (\d+)\./.exec(text);
-    if (cost && mp != null && NUMBERS !== 'learned' && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
+    if (cost && mp != null && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
     const below = /It only works below (\d+) HP\./.exec(text);
     if (below && hp != null) rec.hp = Number(below[1]) - hp;
     const dead = /under about (\d+) away/.exec(text);
@@ -192,7 +139,7 @@ export function studentCopy({ state, questions, arena }) {
     const cut = FIGHT.has(id) ? (v, k) => studentText(v, k) : stripShort;
     qs[id] = { ...q, ...(q.instructions != null && { instructions: FIGHT.has(id) ? studentText(q.instructions) : q.instructions }),
       ...(q.criteria && { criteria: Object.fromEntries(Object.entries(q.criteria).map(([k, v]) => [k, cut(v, k)])) }) };
-    if (VARIANT === 'calc' && FIGHT.has(id) && state && q.criteria) qs[id].calc = calcFor(state, q.criteria);
+    if (FIGHT.has(id) && state && q.criteria) qs[id].calc = calcFor(state, q.criteria);
   }
   return { state: studentState(state, arena), questions: qs };
 }
