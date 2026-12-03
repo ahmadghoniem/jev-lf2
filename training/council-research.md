@@ -1,0 +1,40 @@
+# Research items for the next council (the owner, 12-03: "add it to a research item with the council i'd keep adding a
+few to a list you maintain so we can get this done right")
+
+Each item: the question, what we know with its source, and what the owner said. An item leaves this list when the owner
+rules on it (the ruling goes to LEDGER.md "The owner's rulings").
+
+## Open
+
+- **R1. Step count and the per-step mix.** 1,200 steps (kept from part 2) on 1,926 good-move rows is ~20 passes over them;
+  part 2 made ~3. Neon's option (12-03): 600 steps with 16 head and 16 flip asks per step (head exposure unchanged,
+  flips and facts ~5 passes), ~40% less time. Or keep 1,200 and lean on the checkpoint pick (needs D9's probes).
+  The owner: "add it to a research item with the council".
+- **R2. Which rows count as good moves.** Strict (attacks that dealt HP, 1,926 rows; the owner's 12-02 pick "Strict,
+  attacks only") or add the ~1,740 matched defensive-credit rows (defend, roll, jump back, wait that avoided damage)
+  without part 2's push-down rows. Today defend has 0 good rows and 800 flips against it. The owner, 12-03: "i wasn't
+  really sure when making this decision so we can revert it and look at it more throughly" and "tbh i don't think
+  that's a bad change".
+- **R3. Teaching wait and defend: facts or rows.** The owner: "wait when the enemy is down ... and defend when the ball
+  could be blocked ... follow best practices so we don't cloud the model judgment"; "i'm not sure if we should train
+  the model the facts and let it work it out itself or we train it with labels and rows". Options in neon's 12-03 sheet:
+  hand-written rule rows (against D3), the head's engine labels, reviving `downed_enemy_hittable` (500/60, text-also)
+  and `incoming_piercing_vs_our_normal` (300/40, state-only) from the retired flips, the defensive credit of R2.
+  Evidence: plain-shown beat r7Y (more Fact School) 22-10 (`p2-games-1202.md`); flips it never trained on scored low
+  (`probes-r8/compare.md`).
+- **R4. The looped student's recipe.** K averaged over 1-4 costs ~5x plain per step (123 layer passes against 24) and
+  needs checkpointing; 1-3 averaged is 81 (34% less); one random K in 1-3 per step (part 2's way) is ~33 on average and
+  may fit 80 GB without checkpointing (neon's estimate, not measured). Which still trains the served K=2 well. On hold
+  behind R5.
+- **R5. The looped student's speed on the laptop.** Compiled K=2: p90 123 ms against the 100 ms bar (`LEDGER.md`
+  "Looped model, compiled"), and the touch-up asks are ~29% longer. To try: CUDA graphs, FP8 or int8 weights (the
+  RTX 4050 has FP8), shorter asks, a smaller loop block. The owner: "research speed first, then decide": agreed.
+- **R6. Where to train.** Qualia (25 credits to Mar 3; H100 5.04/h, A100 80 GB 2.84/h) with Google Drive holding the
+  data bundle and each run's `resume.pt` every save, so Colab can resume a run if the credits run out. Neon's plan
+  (12-03): both plain students on a Qualia H100, ~6.3 credits at 600 steps, ~9.8 at 1,200, after eval_head is
+  batched.
+- **R7. The flip builder shares one random stream across families** (`build-flips.mjs` `rnd`): changing one family's
+  pool reshuffles which pairs the others keep (the 12-03 guard-broken change swapped 801 of 2,187 other train pairs,
+  counts unchanged). A seed per family would keep a family's sample stable when another changes.
+- **R8. A data audit with Qualia's Lemma agent**, then a council review of what it finds. After the harness
+  housekeeping pass the owner will specify.
