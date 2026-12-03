@@ -97,10 +97,9 @@ write(D / "holdout.jsonl", hold)
 
 def stale_fact(r):
     i = r["id"]
-    # The Dennis chase_ball punch-back rows went with this filter until 12-02; they are right since (engine-proofs B5: a
-    # fist sends the chaser back and it homes again) and factschool_gen.py writes them from the engine table (D4).
-    if "/Freeze/ball1/ball_clash/" in i:
-        return True
+    # The Dennis chase_ball punch-back rows and the Freeze ball1 clash rows went with this filter until 12-02/03; both are
+    # right since (engine-proofs B5: a fist sends the chaser back and it homes again; B1/B6: Firen's ball 210 is not on
+    # the ice-turn list, so it and Freeze's ice ball both stop), and factschool_gen.py writes them from the engine table.
     return "if it can be" in json.dumps(r["questions"], ensure_ascii=False)
 
 
