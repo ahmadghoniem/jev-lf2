@@ -20,13 +20,18 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   the model the facts and let it work it out itself or we train it with labels and rows". Options in neon's 12-03 sheet:
   hand-written rule rows (against D3), the head's engine labels, reviving `downed_enemy_hittable` (500/60, text-also)
   and `incoming_piercing_vs_our_normal` (300/40, state-only) from the retired flips, the defensive credit of R2.
+  `downed_enemy_hittable` is ruled out (the owner, 12-03: "agreed"; `LEDGER.md` "The owner's rulings").
   Evidence: plain-shown beat r7Y (more Fact School) 22-10 (`p2-games-1202.md`); flips it never trained on scored low
   (`probes-r8/compare.md`). The owner, 12-03, against teaching "close in" when the enemy is down: "closing in to melee
   range which we don't excel at is not a good idea tbh".
 - **R4. The looped student's recipe.** K averaged over 1-4 costs ~5x plain per step (123 layer passes against 24) and
   needs checkpointing; 1-3 averaged is 81 (34% less); one random K in 1-3 per step (part 2's way) is ~33 on average and
   may fit 80 GB without checkpointing (neon's estimate, not measured). Which still trains the served K=2 well. On hold
-  behind R5.
+  behind R5. Where each recipe comes from: random K in 1-3 is our cheap version of RELOAD (`research/vela-addons.md:83-84`,
+  11-30: "RELOAD's all-K loss is about 4x"); part 2 trained it and it scored 69.2 against plain's 71.6. Council lf2-s10
+  named one K per step as a departure from RELOAD and asked for the joint loss (its `report.md:97,131`), so
+  touchup-plan.md:49 locked the mean over 1-4. lf2-s12 went back to random 1-3 on cost alone; its brief did not carry
+  lf2-s10's reason. The owner, 12-03: "why not 1 to 4 like before?"
 - **R5. The looped student's speed on the laptop.** Compiled K=2: p90 123 ms against the 100 ms bar (`LEDGER.md`
   "Looped model, compiled"), and the touch-up asks are ~29% longer. To try: CUDA graphs, FP8 or int8 weights (the
   RTX 4050 has FP8), shorter asks, a smaller loop block. The owner: "research speed first, then decide": agreed.

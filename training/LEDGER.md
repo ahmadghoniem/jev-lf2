@@ -173,6 +173,9 @@ Matchups differ between these rows except the two r7Y rows.
 - r6C's weights deleted (c20dcd73:8844, "agreed we remove it").
 - Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
 - Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).
+- `downed_enemy_hittable` stays out of the flips: the live menu removes attacks on a downed enemy
+  (`jev-harness/src/state/options.mjs:283`), so the student never sees those options (95fca229, Hypermark 12-03:
+  "agreed").
 
 ## The owner's rules on what the ask may say
 
