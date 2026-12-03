@@ -21,7 +21,8 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   hand-written rule rows (against D3), the head's engine labels, reviving `downed_enemy_hittable` (500/60, text-also)
   and `incoming_piercing_vs_our_normal` (300/40, state-only) from the retired flips, the defensive credit of R2.
   Evidence: plain-shown beat r7Y (more Fact School) 22-10 (`p2-games-1202.md`); flips it never trained on scored low
-  (`probes-r8/compare.md`).
+  (`probes-r8/compare.md`). The owner, 12-03, against teaching "close in" when the enemy is down: "closing in to melee
+  range which we don't excel at is not a good idea tbh".
 - **R4. The looped student's recipe.** K averaged over 1-4 costs ~5x plain per step (123 layer passes against 24) and
   needs checkpointing; 1-3 averaged is 81 (34% less); one random K in 1-3 per step (part 2's way) is ~33 on average and
   may fit 80 GB without checkpointing (neon's estimate, not measured). Which still trains the served K=2 well. On hold
@@ -38,3 +39,16 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   counts unchanged). A seed per family would keep a family's sample stable when another changes.
 - **R8. A data audit with Qualia's Lemma agent**, then a council review of what it finds. After the harness
   housekeeping pass the owner will specify.
+- **R9. Is `incoming_piercing_vs_our_normal` genuine?** (`build-flips-extra.mjs:789-835`, 300/40 in
+  `data-t1/flips-*-retired.jsonl`). The clash rule it teaches matches engine-proofs B2, but the builder injects John's
+  biscuit, Henry's arrow or Henry's wind whatever the foe: 17 of 340 pairs put the ball with a foe who owns it. The
+  owner, 12-03: "evaluate if it authentic and genuinie and doesn't have false / incorrect a data this goes to council
+  for review". Council lf2-s12.
+- **R10. The restored menu text (252 -> 332 chars per option).** Housekeeping A1/A3-A5 (council lf2-s11's finding that
+  the shown-copy cuts were bugs), approved in bulk on 12-02 ("yeah go ahead so we can move to training the two new
+  students with their fixes", c20dcd73:21057) without the length shown. The owner, 12-03: "when did we agree on that?
+  ... maybe i wasn't fully aware of the magnitute of the decision". Weigh against R5 (the 100 ms bar).
+- **R11. Two outside resources.** SideQuestions (cmpnd, 12-01: extra yes/no questions on the same state, combined by a
+  small regression, evolved by GEPA) and Game Autoresearch Bench (11-25: agents training game bots on a fixed GPU
+  budget). The owner: "let's see if they could be useful for us and recall context around what do you think they could
+  help us with before rushing towards suggesting it". Council lf2-s12.
