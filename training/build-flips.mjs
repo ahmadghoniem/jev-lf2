@@ -672,7 +672,12 @@ for (const info of orderedCatalog) {
           options: Object.fromEntries(Object.keys(B.options).filter((k) => k in rawA.options).map((k) => [k, rawA.options[k]])),
         };
         const ruledOut = ['defend'];
-        if (A.state.me.guard_state === 'none' && B.state.me.guard_state === 'broken') {
+        // Only while the pose lasts (the owner, 12-03: "agreed!"): the ask must show the hit landing within
+        // pose_ticks_left. A later hit could meet a guard that is back, and an ask with no arrival can't be checked.
+        const arrivals = [...(B.state.threats || []).map((t) => t.takes_effect_in),
+          ...(B.state.danger || []).map((d) => d.arrives_in_ticks)].filter(Number.isFinite);
+        const landsInPose = arrivals.length > 0 && Math.min(...arrivals) <= B.state.me.pose_ticks_left;
+        if (landsInPose && A.state.me.guard_state === 'none' && B.state.me.guard_state === 'broken') {
           const check = auditPair('our_guard_broken', A, B, ruledOut, profile);
           if (check.ok) {
             recordCollected(split, 'our_guard_broken', info.run, tick, {
