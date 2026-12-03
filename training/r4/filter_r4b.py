@@ -97,7 +97,9 @@ write(D / "holdout.jsonl", hold)
 
 def stale_fact(r):
     i = r["id"]
-    if "/Freeze/ball1/ball_clash/" in i or "/Dennis/chase_ball/punch_vs_ball/" in i:
+    # The Dennis chase_ball punch-back rows went with this filter until 12-02; they are right since (engine-proofs B5: a
+    # fist sends the chaser back and it homes again) and factschool_gen.py writes them from the engine table (D4).
+    if "/Freeze/ball1/ball_clash/" in i:
         return True
     return "if it can be" in json.dumps(r["questions"], ensure_ascii=False)
 

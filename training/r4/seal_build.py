@@ -32,14 +32,15 @@ ids = sorted({r["id"] for f in SEALED if (D / f).exists() for r in rows(D / f)})
 with open(R4 / "sealed_digests.txt", "a", encoding="utf8", newline="\n") as f:
     for name in SEALED:
         if (D / name).exists():
-            f.write(f"{sha256_of(D / name)} {D.name}/{name}\n")
+            f.write(f"{sha256_of(D / name)} {D.name.removesuffix('.building')}/{name}\n")
 
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
 sealed_runs = set(split.get("sealed", []))
 leaks = {}
 for p in sorted(D.rglob("*.jsonl")):
     rel = p.relative_to(D).as_posix()
-    if rel in SEALED or rel == "scored.jsonl":
+    # filter_r4b.py's backups of the sealed files (pre-council-final/) are sealed files too, never bundled
+    if Path(rel).name in SEALED or rel == "scored.jsonl":
         continue
     bad = sum(1 for r in rows(p) if run_of(r) in sealed_runs)
     if bad:
