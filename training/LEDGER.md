@@ -105,6 +105,13 @@ Matchups differ between these rows except the two r7Y rows.
   `hit_d` is followed if it has one. So a round that runs back into a paid frame by `next` comes free (Dennis's last
   ball 262 → 235; read, not seen in a game).
 - **Attack is buffered:** a press up to 4 ticks early counts (`r3 = 5` @866362, a 5-tick counter).
+- **Blocking a ball (12-03, neon's log scan of all runs; the owner remembered a fireball knocking a block down):** a
+  front ball met in the block pose (state 7) costs a tenth of its damage (Firen's: 4 HP) and never burns or knocks
+  down; the blocked branch never reads the hit's `fall` (engine-proofs G6). Firen's ball in the pose from a fresh
+  guard: 243 of 243 held. Its 3-ball volley holds twice and breaks the guard on the third, still 4 HP each (check:
+  `jev-harness/runs/2026-11-19T02-03-32/ticks.jsonl` ticks 1404, 1415, 1426: HP 29→25, 26→22, 23→19, guard 0→16, 10→26,
+  20→36, frame 111, 111, 112). A ball does burn or knock down when defend comes too late (not yet in the pose; 21 of
+  80 Firen cases burned for 45), lands on a broken guard (18 of 18), or comes from behind.
 - **Fall meter:** each hit adds its `fall`; over 40 dizzies only if the meter already adds up past it, over 60 knocks
   down; it drops 1 a tick (ladder @901932, decay @857806). A dizzy (dance of pain, frames 226-229) sets it to 60.
 - **Hitting a falling body:** falling frames 180-183 and 186-189 have a body box; 184-185, 190-191 and lying 230-231
