@@ -34,7 +34,9 @@ logged outcome is a build check (at most 5% disagreement on clean, un-reflexed n
   `roll_away` passes when `delay + 9 <= t_arr < delay + 9 + invulnerable ticks`, fails if caught before `delay + 9`;
   `run_out` by its running track against the flight; `jump_*` fail when `t_arr < delay + 3` (still crouching, frames
   210-211), else ungraded; teleports and `special_disappear` fail when their startup ends after `t_arr`, else ungraded.
-- Static clashes: losing projectiles and melee into the field or flame and illegal options fail; the rest pass.
+- Static clashes: illegal options, projectiles the field or flame stops, and moves that actually reach it (moving-in
+  options, charges and melee whose track crosses it) fail; the rest pass, an out-of-reach punch included.
+- At most 3 rows of one game teach the same lesson (same tag and same fails); the rest are dropped.
 - Reflexes: failing picks stay in `fails` even where a reflex would override live; `reflex_kind` lets the report print
   the `none` slice. Tier 2 prefers arenas where `lane_dodge` would not fire.
 
@@ -51,6 +53,12 @@ An ask needs two or more facts at once.
 ## Expected counts on data-t4 (Neon's estimates)
 Clash: about 110-130 natural plus 150-200 synthetic. Multi-fact: about 60 natural plus 160-200 synthetic. At 250-300
 each, the paired noise of the equal mean between checkpoints 100 steps apart is about 1.6 points (95% MDE about 3).
+
+## Actual counts on data-t4 (built 12-04, `probes-d9-report.json`)
+Clash 70 (static share 0.24, `wait_only` 0.31, 30 without a reflex), multi-fact 28 (`wait_only` 0.50). Far under the
+estimate: 110 of the 173 val runs have judgements from before the arena was logged, so only 63 runs give natural asks
+and clean arenas. The paired noise between checkpoints is therefore about twice the 1.6 points above; treat a probe
+difference under about 5 points as a tie. Recovering arenas for the 110 old runs is the way to more rows.
 
 ## Before the lock
 `--eval-only` on plain-shown and base vela3-fast with both files: neither file above 0.95 at baseline, `wait_only`
