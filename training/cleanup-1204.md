@@ -14,10 +14,11 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Guard meter: 5-tick freeze after a blocked hit | "go ahead" | Done: harness 805b5c4, neon-plan 1e0d845 |
 | Touch-up data rebuilt | "you do that", "yes go" | Done: data-t3 (f1e575e); data-t2 deleted. Neon's check of data-t3: running |
 | Bench scripts: keep 3, delete 73, guard, index | "agreed" | Done: bench b376e56, dd78df1 |
-| Comments, step 1: comments that restate the code (~100) | (Neon's sweep, `archive/comment-sweep-2026-12-04/`) | Not started |
-| Comments, step 2: measurements and px.js sources (~230) checked against LEDGER and the clash docs; the rest into a reference doc | "then review that reference doc remove anything that already exists in the code the the docs we created already" | Not started |
-| Comments, step 3: strip every comment, parser-checked | (approved with the plan) | Not started |
-| Who does the comment work | "neon alongside hydrogen subagents should do it after both of you agree" | Plan sent to Neon for agreement (12-04) |
+| Comments, step 1: comments that restate the code, stale ones, old run logs (~2,100 of ~2,200 blocks, all three repos) | (Neon's sweep, `archive/comment-sweep-2026-12-04/`); "leaning towards removing more commnets" | Running: Neon + Hydrogen, 12-04 (brief `~/.mngr/agy/briefs/lf2-comments-tests-go.md`) |
+| Comments, step 2: what the code and docs can't show into `reference/comment-facts.md`, kept small | "then review that reference doc remove anything that already exists in the code the the docs we created already" | Running, same brief |
+| Comments, step 3: strip every comment, parser-checked; docstrings cut to usage lines; linter directives and comments in embedded JS go | (approved with the plan); "save your tokens just reach a consensus" | Running, same brief; Claude then commits and runs the data-t4 parity build |
+| Who does the comment work | "neon alongside hydrogen subagents should do it after both of you agree" | Agreed with Neon 12-04 (Neon's 7 changes taken); no per-diff review by Claude ("nah not neccessary") |
+| Tests pruned with the `prune-tests` skill (Hypermark repo), leaning to removal: the 16 check/test scripts | "apply it to the harness and lean more towards pruning tests than keeping them" | Running, same brief (part 1) |
 | Stale comments the sweep confirmed (~68) | | Go with step 3 |
 | Drex and relabelling removed; run label `drex` becomes `student` | "agreed" | Not started |
 | Repos: harness public; neon-plan and local-model-bench private repos; `story` private folder | "agreed" | Not started |
