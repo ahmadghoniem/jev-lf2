@@ -1,6 +1,6 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
-import { meet, DEEP_BALL, CHASER, FIREN_BALL, ICE_BALL, ICE_TURNS } from '../lf2data/interactions.mjs';
+import { meet, ICE_BALL, ICE_TURNS } from '../lf2data/interactions.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
@@ -488,22 +488,15 @@ function ballBackText(what, { by = null, held = null } = {}) {
   const ours = { kind: 'strike', effect: 0, by, ...(held != null ? { held } : {}) };
   const on = (id) => meet(ours, { kind: 'ball', cls: 'normal', id }).theirs;
   const turned = on(207) === 'turned_sent_back';
-  const deep = on(DEEP_BALL), firen = on(FIREN_BALL), chaser = on(CHASER);
-  const but = [
-    deep === 'stops' ? "Deep's vanishes" : deep === 'turned_sent_back' && !turned ? "Deep's comes back as ice" : deep === 'turned_sent_back' ? "Deep's too" : '',
-    turned && firen === 'sent_back' ? "Firen's comes back as fire" : '',
-    chaser === 'sent_back_homes' ? "Dennis's chasing ball comes back and homes in on the thrower" : '',
-  ].filter(Boolean);
-  return `Its ${what} sends a normal ball it touches back at the thrower${turned ? ', turned to ice' : ''}${but.length ? ` (${but.join('; ')})` : ''}.`;
+  return `Its ${what} sends a normal ball it touches back at the thrower${turned ? ', turned to ice' : ''}.`;
 }
 
 function ballClassText(move) {
   if (CLASH_TEXT[move.clash]) return CLASH_TEXT[move.clash];
   if (move.form || !firesBall(move)) return '';
   const id = move.spawns?.[0];
-  if (id === ICE_BALL) return 'Normal ball. It flies on through an enemy normal ball, which turns to ice and flies back at its thrower (Firen\'s fire ball and it wipe each other out); a thrown weapon and it wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.';
-  return 'Normal ball. It and an enemy normal ball or thrown weapon wipe each other out; a piercing ball or a ball-breaker wipes it out and flies on.'
-    + (ICE_TURNS.has(id) ? ' An enemy ice ball flies on through it and turns it to ice, sending it back at you.' : '');
+  if (id === ICE_BALL) return 'Ice ball (normal ball).';
+  return 'Normal ball.' + (ICE_TURNS.has(id) ? ' Enemy ice sends it back as ice.' : '');
 }
 
 function reachText(move, distance, myDoing, myFrame) {
@@ -615,37 +608,16 @@ function lineText(move, depth, myDoing, myFrame) {
   return `The enemy is ${Math.round(depth)} off your line: you walk into line first, before it goes off.`;
 }
 
-const GUARD_BREAK = 30;
-const GUARD_AFTER_HIT = 45;
-
 function guardText(move) {
   const b = move.bdefend ?? 0;
   const per = move.hits > 1 && move.hitGuard?.length === move.hits ? move.hitGuard : null;
   if (per) {
-    const at = move.hitAt?.length === per.length ? move.hitAt : per.map(() => 0);
-    let meter = 0, broke = 0, through = 0;
-    for (let i = 0; i < per.length && !broke && !through; i++) {
-      if (per[i] > 60) { through = i + 1; break; }
-      if (i > 0) meter = Math.max(0, meter - Math.max(0, at[i] - at[i - 1] - 5));
-      meter += per[i];
-      if (meter > GUARD_BREAK) broke = i + 1;
-    }
+    const through = per.findIndex((g) => g > 60) + 1;
     const nth = (k) => (k === per.length ? 'last' : ORDINAL[k - 1] ?? `${k}th`);
     const list = `${per.slice(0, -1).join(', ')} and ${per.at(-1)}`;
-    const then = through ? `its ${nth(through)} hit goes through a block`
-      : broke ? `a fresh block holds until its ${nth(broke)} hit, which breaks it and staggers the enemy`
-      : 'a fresh block holds through all of them';
-    return `Guard cost per hit ${list} (${per.reduce((x, y) => x + y, 0)} in all): ${then}; a blocked hit does a tenth of its damage.`;
+    return `Guard cost per hit ${list} (${per.reduce((x, y) => x + y, 0)} in all)${through ? `; its ${nth(through)} hit goes through a block` : ''}.`;
   }
-  if (move.breaksGuard) return `Guard cost ${b}.`;
-  if (b > GUARD_BREAK) return `Guard cost ${b}: if the enemy blocks it with a fresh guard, the block breaks and the enemy staggers; the blocked hit still does a tenth of its damage.`;
-  const ticks = (move.volley?.shots ?? []).map((s) => s.tick);
-  const gaps = ticks.slice(1).map((t, i) => t - ticks[i]).filter((g) => g > 0);
-  if (b > 0 && gaps.length && GUARD_AFTER_HIT - Math.max(...gaps) + b > GUARD_BREAK) {
-    return `Guard cost ${b} a shot: a fresh block holds; once a shot lands, the next blocked one breaks the block. A blocked shot does a tenth of its damage.`;
-  }
-  return b > 0 ? `Guard cost ${b}: a fresh block holds, and the blocked hit does a tenth of its damage.`
-    : 'Guard cost 0: a block costs the guard nothing, and the blocked hit does a tenth of its damage.';
+  return (move.volley?.shots?.length ?? 0) > 1 && b > 0 ? `Guard cost ${b} a shot.` : `Guard cost ${b}.`;
 }
 
 function volleyDamage(move) {
@@ -870,9 +842,8 @@ function describeMelee(move) {
     const forms = sh.formsAt != null ? `${sh.formsAt} ticks after the keys a force field forms${sh.ahead ? ` about ${sh.ahead} ahead of where you stand` : ''}` : 'Then a force field forms in front of you';
     return `Push out at the enemy in front of you: ${push}${pushFall}, the first ${move.hitTicks} ticks after the keys. `
       + `${forms} and stays ${sh.ticks} ticks: an enemy that walks into it is hit for ${sh.damage}${sh.fall ? ` (fall ${sh.fall})` : ''}`
-      + `${sh.knocksDown ? ' and knocked down' : ''}, and a block takes that hit at a tenth with no guard cost; an enemy ball that flies into it is`
-      + ` sent back at them (Dennis's chaser comes back and homes in on them), except Deep's ball and Henry's super arrow, which vanish in it;`
-      + ' a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless';
+      + `${sh.knocksDown ? ' and knocked down' : ''}, and a block takes that hit at a tenth with no guard cost;`
+      + " it sends enemy balls back (Deep's ball, Henry's super arrow and ball-breakers vanish; thrown weapons drop)";
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
