@@ -53,7 +53,7 @@ def run(case):
                 f.write(json.dumps(kw) + "\n")
         ns = dict(torch=torch, json=json, os=os, shutil=shutil, random=random, Path=Path, args=args, m=m,
                   HEAD_PARTS=("consequence",), TRAINER_DIR=root, OUT=out, RESUME_PATH=out / "resume.pt",
-                  LOOP_SERVE_K=1, USE_GUARDED=True, flips_dev=[1], head_dev=[1], HEAD_GATE_REQUIRED=False, val=[1], fact_test=[],
+                  LOOP_SERVE_K=1, RUN_SETTINGS={}, USE_GUARDED=True, flips_dev=[1], head_dev=[1], HEAD_GATE_REQUIRED=False, val=[1], fact_test=[],
                   BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES=set(), clash_probes=[1],
                   multifact_probes=[], eval_history=[], best_ckpt=None, best_legacy=None, opt=opt, sched=sched,
                   STREAM=types.SimpleNamespace(s={}), head_pools=[], loop_rng=random.Random(0), head_order=[],
@@ -68,7 +68,7 @@ def run(case):
             return (res, preds) if return_preds else res
         def eval_head(rows, name):
             good = float(m.consequence.weight.item()) > 0
-            res = {"in_us": {"balanced_acc": 1.0 if good else 0.0, "majority_baseline": 0.5,
+            res = {"in_meet_ours": {"balanced_acc": 1.0 if good else 0.0, "majority_baseline": 0.5,
                              "n": 20, "per_class": {"a": "10/10" if good else "0/10", "b": "10/10" if good else "0/10"}}}
             log(event="eval_head", split=name, **res)
             return res
@@ -159,8 +159,8 @@ def run(case):
                 torch.save(ckpt, str(rp))
             if case == "legacy_wrong_summary":
                 altered = json.loads(json.dumps(chosen_head))
-                altered["in_us"]["balanced_acc"] = 0.95
-                altered["in_us"]["per_class"]["a"] = "9/10"
+                altered["in_meet_ours"]["balanced_acc"] = 0.95
+                altered["in_meet_ours"]["per_class"]["a"] = "9/10"
                 (out / "log.jsonl").write_text("\n".join(json.dumps(e) for e in events[:2] + [altered, chosen_pick]) + "\n", encoding="utf8")
             if case == "legacy_wrong_attempt":
                 bad_head = [e for e in events if e["event"] == "eval_head"][-1]

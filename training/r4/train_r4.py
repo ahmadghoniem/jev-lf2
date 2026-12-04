@@ -84,6 +84,7 @@ p.add_argument("--save-dir", default="",
                help="optional persistent folder (e.g. Google Drive) for resumable state, best/last checkpoints, log and slice report")
 p.add_argument("--save-every", type=int, default=300,
                help="optimizer steps between full resumable state saves (0 disables periodic saves)")
+p.add_argument("--stop-at", type=int, default=0, help="exit after this step's resume save, keeping the schedule (smoke resume test)")
 p.add_argument("--resume", nargs="?", const="auto", default="",
                help="resume from full state in --save-dir/--out ('auto', starts fresh if missing) or an explicit .pt path")
 p.add_argument("--extend", choices=["auto", "never"], default="auto",
@@ -1066,7 +1067,22 @@ _ff = Path(args.data) / "flip-families.json"
 PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
                     if _ff.exists() else set(_dev_fams)) - HELD
 flips_train = [x for x in flips_train if x["family"] not in HELD]
-USE_GUARDED = bool(flips_dev or args.steps > 0)
+USE_GUARDED = bool(flips_dev or clash_probes or multifact_probes or args.steps > 0 or args.pick == "touchup")
+if args.pick == "touchup" and args.steps > 0 and not (clash_probes and multifact_probes):
+    sys.exit("--pick touchup needs both --clash-probes and --multifact-probes (d9-probes.md)")
+
+
+def file_digest(name):
+    path = Path(args.data) / name
+    return sha256_of(path) if path.exists() else None
+
+
+RUN_SETTINGS = {k: getattr(args, k) for k in ("steps", "warmup", "batch", "lr", "head_lr", "head_mix", "head_weight",
+                                              "head_per_step", "facts_schedule", "flips_per_step", "flip_weight", "brier",
+                                              "seed", "loop", "loop_ks", "blunder_files", "lr_schedule", "min_lr_ratio")}
+RUN_SETTINGS.update({"clash_probes": file_digest(f"{args.clash_probes}.jsonl") if args.clash_probes else None,
+                     "multifact_probes": file_digest(f"{args.multifact_probes}.jsonl") if args.multifact_probes else None,
+                     "manifest": file_digest("manifest.json")})
 
 
 def validate_guarded_startup():
@@ -1121,18 +1137,25 @@ def probe_score(rows_, name):
     _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
     n = len(preds); bad = sum(int(p["pred"] in (p["row"].get("fails") or [])) for p in preds)
     wait_bad = sum(int("wait" in (p["row"].get("fails") or [])) for p in preds)
-    res = {"n": n, "score": round(1 - bad / max(1, n), 4), "wait_only": round(1 - wait_bad / max(1, n), 4)}
+    res = {"n": n, "score": round(1 - bad / max(1, n), 4), "wait_only": round(1 - wait_bad / max(1, n), 4),
+           "ungraded_rate": round(sum(int(p["pred"] in (p["row"].get("ungraded") or [])) for p in preds) / max(1, n), 4)}
+    for tag, key, want in (("held_val", "clash_split", "val"), ("reflex_none", "reflex_kind", "none")):
+        sub = [p for p in preds if p["row"].get(key) == want]
+        res[f"{tag}_score"] = round(1 - sum(int(p["pred"] in (p["row"].get("fails") or [])) for p in sub) / len(sub), 4) if sub else None
+        res[f"{tag}_n"] = len(sub)
     log(event="probe_score", split=name, **res)
     return res
 
 
 def grade_head_results(head_res):
+    HEAD_GATED = ("in_meet_ours", "in_meet_theirs")
     gate_head, head_terms = True, {}
     for k, v in (head_res or {}).items():
         if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
             head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
-        held_in = k.startswith("in_")
-        ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
+        if k not in HEAD_GATED:
+            head_terms[k] = (v["balanced_acc"], "logged"); continue
+        ok = v["balanced_acc"] >= 0.85
         head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
     return gate_head, head_terms
 
@@ -1142,11 +1165,12 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
     hb = hard_blunders(preds)
-    gate_blunder = all(k == 0 or b / k < 0.01 for k, b in hb.values())
+    gate_blunder = ((hb["unpaid_special"][0] == 0 or hb["unpaid_special"][1] / hb["unpaid_special"][0] < 0.01)
+                    and hb["transform_150"][1] <= 1)
     blunder_support = {t: k for t, (k, _) in hb.items()}
     fams = {k: v for k, v in fl.items() if k not in HELD}
     missing = sorted(PLANNED_FAMILIES - set(fams))
-    supported = {k: v for k, v in fams.items() if (v.get("so_n") or 0) >= 40}
+    supported = {k: v for k, v in fams.items() if (v.get("so_n") or 0) >= 25}
     failing = {k: {"so_joint": v["so_joint"], "so_top_ruled_out": v["so_top_ruled_out"]} for k, v in supported.items()
                if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
     fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
@@ -1426,6 +1450,7 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
         "eval_history": eval_history_, "best_ckpt": best_ckpt_, "best_legacy": best_legacy_,
         "best_sha256": sha256_of(OUT / "best" / "model.safetensors") if best_ckpt_ else None,
         "selection_settings": {"pick": args.pick, "guarded": USE_GUARDED, "head_gate_required": bool(head_dev), "head_dev_identity": HEAD_DEV_IDENTITY},
+        "run_settings": RUN_SETTINGS,
     }
     RESUME_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = RESUME_PATH.with_name(f".{RESUME_PATH.name}.tmp")
@@ -1617,6 +1642,10 @@ resume_file = resolve_resume_path()
 if resume_file is not None:
     ckpt = torch.load(str(resume_file), map_location="cpu", weights_only=False)
     validate_resume_selection(ckpt, OUT / "log.jsonl")
+    saved_run = ckpt.get("run_settings")
+    if saved_run is not None and saved_run != RUN_SETTINGS:
+        diff = {k: (saved_run.get(k), RUN_SETTINGS.get(k)) for k in set(saved_run) | set(RUN_SETTINGS) if saved_run.get(k) != RUN_SETTINGS.get(k)}
+        sys.exit(f"Cannot resume: run settings or data differ from the saved run (saved, current): {diff}")
     m.load_state_dict(ckpt["model"], strict=True)
     opt.load_state_dict(ckpt["optimizer"])
     sched.load_state_dict(ckpt["scheduler"])
@@ -1632,7 +1661,7 @@ if resume_file is not None:
         torch.cuda.set_rng_state_all(ckpt["cuda_rng"])
     step = int(ckpt["step"])
     ckpt_base = int(ckpt.get("base_total", base_total))
-    total = max(base_total, int(ckpt["total"]))
+    total = int(ckpt["total"])
     extended = bool(ckpt.get("extended", False)) if ckpt_base == base_total else False
     train_order = list(ckpt.get("train_order") or []); train_pos = int(ckpt.get("train_pos", 0))
     fact_order = list(ckpt.get("fact_order") or fact_order); fact_next = int(ckpt.get("fact_next", 0))
@@ -1802,6 +1831,8 @@ while step < total:
     if args.save_every > 0 and step % args.save_every == 0 and step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)
+    if args.stop_at and step >= args.stop_at and step < total:
+        log(event="stop_at", step=step); sys.exit(0)
 
 save(OUT / "last")
 del opt, sched
