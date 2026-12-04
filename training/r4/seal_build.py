@@ -18,15 +18,18 @@ def run_of(r):
     return r.get("run") or str(r.get("id", "")).split("/")[0]
 
 
-ids = sorted({r["id"] for f in SEALED if (D / f).exists() for r in rows(D / f)})
-(D / "sealed.json").write_text(json.dumps({"ids": ids}), encoding="utf8")
-with open(R4 / "sealed_digests.txt", "a", encoding="utf8", newline="\n") as f:
-    for name in SEALED:
-        if (D / name).exists():
-            f.write(f"{sha256_of(D / name)} {D.name.removesuffix('.building')}/{name}\n")
-
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
 sealed_runs = set(split.get("sealed", []))
+ids = sorted({r["id"] for f in SEALED if (D / f).exists() for r in rows(D / f)})
+(D / "sealed.json").write_text(json.dumps({"ids": ids, "runs": sorted(sealed_runs)}), encoding="utf8")
+DIG = R4 / "sealed_digests.txt"
+have = set(DIG.read_text(encoding="utf8").splitlines()) if DIG.exists() else set()
+with open(DIG, "a", encoding="utf8", newline="\n") as f:
+    for name in SEALED:
+        if (D / name).exists():
+            line = f"{sha256_of(D / name)} {D.name.removesuffix('.building')}/{name}"
+            if line not in have:
+                f.write(line + "\n")
 leaks = {}
 for p in sorted(D.rglob("*.jsonl")):
     rel = p.relative_to(D).as_posix()

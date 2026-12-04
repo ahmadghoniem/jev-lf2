@@ -38,7 +38,8 @@ def sealed_ids(folder):
     if not f.exists():
         return set()
     import json
-    return set(json.loads(f.read_text(encoding="utf8")).get("ids", []))
+    d = json.loads(f.read_text(encoding="utf8"))
+    return set(d.get("ids", [])) | set(d.get("runs", []))
 
 
 def is_sealed(path, holdout, ids=frozenset()):
@@ -55,9 +56,13 @@ def is_sealed(path, holdout, ids=frozenset()):
         return True
     if ids:
         pat = re.compile(r'"id": ?"([^"]+)"')
+        run_pat = re.compile(r'"run": ?"([^"]+)"')
         with open(path, encoding="utf8") as f:
             for ln in f:
                 m = pat.search(ln)
-                if m and m.group(1) in ids:
+                if m and (m.group(1) in ids or m.group(1).split("/")[0] in ids):
+                    return True
+                r = run_pat.search(ln)
+                if r and r.group(1) in ids:
                     return True
     return False
