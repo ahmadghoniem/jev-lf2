@@ -6,7 +6,7 @@ import { resetFrameMemory } from '../src/state/arena.mjs';
 import { profileFor, index } from '../src/lf2data/tables.mjs';
 import { enemyMoves } from '../src/state/enemykit.mjs';
 
-const VAL = 'C:/LF2-Remastered/neon-plan/data-r8-shown/val.jsonl';
+const VAL = 'C:/LF2-Remastered/neon-plan/data-t3/val.jsonl';
 const MOMENTS = 'snapshots/moments.json';
 const PER = 30;
 const { markThrown } = await import('file:///C:/LF2-Remastered/neon-plan/history.mjs');
