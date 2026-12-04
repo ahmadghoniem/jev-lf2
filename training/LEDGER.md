@@ -185,7 +185,7 @@ Matchups differ between these rows except the two r7Y rows.
   "agreed").
 - No defensive-credit rows (R2): good-move rows stay attacks that dealt HP (95fca229, 12-04: "Leave R2 out"; earlier
   "i'd add them tbh", less what the reflex does anyway: "teaching the model to do smth that the harness does it on it's
-  behalf is kind of redundant"). Check: on data-t3 train segment starts (val and sealed runs out), threatened or danger
+  behalf is kind of redundant"). Check: on data-t3 train segment starts (data-t4 has the same rows) (val and sealed runs out), threatened or danger
   on screen, no HP lost and no knockdown over 45 ticks, against the other moves of the same `coarse` stratum, defend's
   951 rows "saved" 26.4 HP, jump back 387 / 40.2, roll 132 / 31.1, wait 86 / 15.3, and the placebos punch 27 / 34.1 and
   dash attack 28 / 28.5: picking by "no HP lost" makes any move look protective (lf2-s12 D1 found the same: placebo
@@ -225,10 +225,10 @@ Matchups differ between these rows except the two r7Y rows.
   owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, local-model-bench's data/train.jsonl), so they stayed (all deleted 12-04).
 - **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
   `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). Their summaries, logs and
-  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t3` (the
-  touch-up build; its `split.json` is the same file as r8's, and scripts that took r8's split or val now default to
-  data-t3's). `data-t1` followed the same day (the owner: "delete data-t1"); its sealed digests stay in
-  `r4/sealed_digests.txt` so renamed copies stay blocked.
+  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t4` (the
+  touch-up build, same `split.json` as data-t3 and r8; every script default reads it). `data-t1` and then `data-t3`
+  (the owner: "make sure that data-t3 is removed") followed the same day, with receipts in the same folder; their
+  sealed digests stay in `r4/sealed_digests.txt` so renamed copies stay blocked.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
