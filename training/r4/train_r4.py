@@ -180,6 +180,8 @@ if SAVE_DIR is not None:
             shutil.copy2(SAVE_DIR / "log.jsonl", OUT / "log.jsonl")
         if not (OUT / "best").exists() and (SAVE_DIR / "best").exists():
             shutil.copytree(SAVE_DIR / "best", OUT / "best")
+        if not (OUT / "train-heads").exists() and (SAVE_DIR / "train-heads").exists():
+            shutil.copytree(SAVE_DIR / "train-heads", OUT / "train-heads")
 WEIGHTS = {k: float(v) for k, v in (kv.split("=") for kv in args.weights.split(","))}
 TAUGHT = set(filter(None, args.taught.split(",")))
 LOG = open(OUT / "log.jsonl", "a", encoding="utf8")
@@ -532,6 +534,14 @@ def save(path, meta=None):
         sync_to_save_dir(path.name)
 
 
+def save_train_head(step_):
+    from safetensors.torch import save_file
+    d = OUT / "train-heads"; d.mkdir(parents=True, exist_ok=True)
+    save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] in HEAD_PARTS},
+              str(d / f"step-{step_}.safetensors"))
+    sync_to_save_dir("train-heads")
+
+
 val = read(args.select, args.eval_limit)
 has_runs = (Path(args.data) / "heldout_runs.jsonl").exists()
 extra_evals = {n: read(n, args.eval_limit) for n in filter(None, args.extra_evals.split(",")) if (Path(args.data) / f"{n}.jsonl").exists()}
@@ -625,7 +635,7 @@ def head_loss(recs, H):
 
 
 @torch.no_grad()
-def eval_head(rows_, name):
+def eval_head(rows_, name, only=None, event="eval_head"):
     set_eval_loop(); m.eval()
     tally = {}
     recs_ = [r for r in (head_rec(row, False) for row in rows_) if r is not None]
@@ -643,13 +653,15 @@ def eval_head(rows_, name):
                 c[0] += 1; c[1] += int(p_ == g)
     res = {}
     for (held, k), cls in sorted(tally.items()):
+        if only is not None and f"{held}_{k}" not in only:
+            continue
         big = {c: v for c, v in cls.items() if v[0] >= 10}
         bal = sum(v[1] / v[0] for v in big.values()) / len(big) if big else None
         res[f"{held}_{k}"] = {"balanced_acc": round(bal, 4) if bal is not None else None,
                               "majority_baseline": round(1 / len(big), 4) if big else None,
                               "n": sum(v[0] for v in cls.values()),
                               "per_class": {c: f"{v[1]}/{v[0]}" for c, v in sorted(cls.items())}}
-    log(event="eval_head", split=name, **res); m.train()
+    log(event=event, split=name, **res); m.train()
     return res
 
 
@@ -1048,7 +1060,19 @@ if HELD - _dev_fams:
     sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
 SKIP = set(filter(None, args.select_skip.split(",")))
 head_train = read(args.head, args.limit) if args.head else []
-head_dev = read(args.head_dev, args.eval_limit) if args.head_dev else []
+head_dev_all = read(args.head_dev) if args.head_dev else []
+HEAD_GATED = ("in_meet_ours", "in_meet_theirs")
+
+
+def gates_head(row):
+    return any(lab.get("held", "in") == "in" and (lab.get("meet_ours") is not None or lab.get("meet_theirs") is not None)
+               for lab in row["head"].values())
+
+
+head_dev = head_dev_all[:args.eval_limit] if args.eval_limit else head_dev_all
+head_dev_gate = [r for r in head_dev_all if gates_head(r)]
+if args.eval_limit:
+    head_dev_gate = head_dev_gate[:args.eval_limit]
 
 
 def head_dev_identity():
@@ -1147,12 +1171,16 @@ def probe_score(rows_, name):
     return res
 
 
-def grade_head_results(head_res):
-    HEAD_GATED = ("in_meet_ours", "in_meet_theirs")
+def grade_head_results(head_res, required=False):
     gate_head, head_terms = True, {}
+    for k in HEAD_GATED if required else ():
+        if k not in (head_res or {}):
+            head_terms[k] = (None, "missing"); gate_head = False
     for k, v in (head_res or {}).items():
         if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
-            head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
+            head_terms[k] = (v["balanced_acc"], "ungradeable")
+            gate_head = gate_head and not (required and k in HEAD_GATED)
+            continue
         if k not in HEAD_GATED:
             head_terms[k] = (v["balanced_acc"], "logged"); continue
         ok = v["balanced_acc"] >= 0.85
@@ -1175,7 +1203,7 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
                if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
     fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
-    gate_head, head_terms = grade_head_results(head_res)
+    gate_head, head_terms = grade_head_results(head_res, required=bool(head_dev))
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
     pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
     val_pos_top1 = round(sum(p["hit"] for p in pos) / max(1, len(pos)), 4)
@@ -1211,7 +1239,7 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         return res
     if USE_GUARDED and args.pick == "touchup":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        head_res = eval_head(head_dev, args.head_dev) if head_dev else {}
+        head_res = eval_head(head_dev_gate, args.head_dev, only=HEAD_GATED) if head_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         rec = touchup_pick(step_num, fl, res, val_preds, head_res)
         rec["head_results"] = head_res
@@ -1570,7 +1598,7 @@ def recover_head_results(path, pick, split, required=True):
                 pending = ({k: v for k, v in event.items() if k not in ("event", "split", "time")}, event.get("split"))
             elif not final and event.get("event") == "select_score":
                 if event.get("step") == pick["step"] and event.get("score") == pick["score"] and pending is not None:
-                    gate, terms = grade_head_results(pending[0])
+                    gate, terms = grade_head_results(pending[0], required=bool(head_dev))
                     if ("head" not in pick or "gate_head" not in pick
                             or json.loads(json.dumps(terms)) != json.loads(json.dumps(pick["head"]))
                             or gate != pick["gate_head"]):
@@ -1598,7 +1626,7 @@ def resolve_resume_path():
 
 
 log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
-    val=len(val), head_train=len(head_train), head_dev=len(head_dev), steps=total, warmup=warm,
+    val=len(val), head_train=len(head_train), head_dev=len(head_dev), head_dev_gate=len(head_dev_gate), steps=total, warmup=warm,
     lr_schedule=lr_schedule, min_lr_ratio=min_lr_ratio, facts_schedule=FACTS_SCHED,
     loop={"start": m.loop.start, "end": m.loop.end, "k": LOOP_SERVE_K} if m.loop is not None else None,
     save_dir=str(SAVE_DIR) if SAVE_DIR else "", head_dev_identity=HEAD_DEV_IDENTITY, args=vars(args))
@@ -1821,6 +1849,8 @@ while step < total:
         run_loss = run_n = 0.0
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
+        if head_dev and args.pick == "touchup":
+            save_train_head(step)
         if args.keep_evals:
             save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
@@ -1876,5 +1906,12 @@ log(event="final",
     note="the best checkpoint, scored once on the sealed holdout" if args.sealed == "end" else "the best checkpoint, scored on val (sealed holdout off)",
     picked_step=best_ckpt["step"] if best_ckpt else None)
 final_res = eval_all(step_num=best_ckpt["step"] if best_ckpt else step, final=True, recorded_pick=best_ckpt if USE_GUARDED else None)
+if head_dev and args.pick == "touchup" and best_ckpt is not None:
+    _head_file = OUT / "train-heads" / f"step-{best_ckpt['step']}.safetensors"
+    if _head_file.exists():
+        m.load_state_dict(load_file(str(_head_file), device=str(DEV)), strict=False)
+        eval_head(head_dev, args.head_dev, event="eval_head_full")
+    else:
+        log(event="eval_head_full", split=args.head_dev, skipped=f"no saved head for step {best_ckpt['step']}")
 run_sealed_eval_and_report(val_preds=final_res.get("val_preds"), best_ckpt=best_ckpt)
 sync_to_save_dir("log.jsonl")
