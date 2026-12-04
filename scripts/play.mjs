@@ -3,24 +3,24 @@ import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
 import { keyboard, readBindings } from '../src/executor/keyboard.mjs';
 import { runLoop, DECIDE_EVERY_MS, STALE_MS, MAX_IN_FLIGHT } from '../src/executor/loop.mjs';
-import { drexPolicy, forcePolicy } from '../src/executor/policies.mjs';
+import { studentPolicy, forcePolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { rendererPin } from '../src/paired.mjs';
 import { openRun } from '../src/telemetry/log.mjs';
 import { menuState, DIFFICULTY } from '../src/executor/setup.mjs';
-import { createClient } from '../src/drex/client.mjs';
+import { createClient } from '../src/student/client.mjs';
 import { startMatch } from '../src/executor/match.mjs';
 import { createOverlay } from '../src/executor/overlay.mjs';
 import { startRecording } from '../src/capture/recorder.mjs';
-import { arg, has, loadApiKey, takeDriveLock } from '../src/cli.mjs';
+import { arg, has, takeDriveLock } from '../src/cli.mjs';
 import { setPromptVersion, promptVersion } from '../src/state/prompt.mjs';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const name = arg('name');
 if (!name) throw new Error('--name <fighter> is required');
-const kind = arg('policy', 'drex');
-if (kind !== 'drex' && kind !== 'force') throw new Error(`unknown --policy ${kind}; drex or force`);
+const kind = arg('policy', 'student');
+if (kind !== 'student' && kind !== 'force') throw new Error(`unknown --policy ${kind}; student or force`);
 const seconds = Number(arg('seconds', 60));
 const hz = Number(arg('hz', 30));
 const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
@@ -43,10 +43,8 @@ takeDriveLock('play.mjs');
 let policy;
 let client = null;
 let servedModel = null;
-if (kind === 'drex') {
-  loadApiKey();
+if (kind === 'student') {
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
-  if (client.audience !== 'student') throw new Error(`live play is the local student only (DREX_PROVIDER=local, the default), not ${client.provider}`);
   const served = await fetch(`${process.env.STUDENT_URL ?? 'http://127.0.0.1:8090'}/health`).then((r) => r.json()).catch(() => null);
   if (!served?.model) throw new Error('the student server did not say which model it serves (/health); start it or update vela_server.py');
   if (has('expect-model') && arg('expect-model') !== served.model) throw new Error(`expected model ${arg('expect-model')}, the server serves ${served.model}`);
@@ -55,7 +53,7 @@ if (kind === 'drex') {
     throw new Error(`${served.model} was trained on the ${served.variant}/${served.numbers} copy; the harness has only ${VARIANT}/${NUMBERS}`);
   }
   servedModel = served;
-  policy = drexPolicy(client, profile);
+  policy = studentPolicy(client, profile);
 } else {
   policy = forcePolicy(arg('move', 'shoot'));
 }
@@ -68,7 +66,7 @@ const kb = keyboard(cdp, keys);
 
 const overlay = createOverlay(cdp, { enabled: !has('no-overlay') });
 await overlay.install();
-const warming = client?.warm().then((ms) => console.log(`drex warm in ${ms} ms`)).catch(() => {});
+const warming = client?.warm().then((ms) => console.log(`student warm in ${ms} ms`)).catch(() => {});
 
 const level = (await menuState(cdp).catch(() => null))?.difficulty;
 const difficulty = Object.keys(DIFFICULTY).find((k) => DIFFICULTY[k] === level) ?? 'unknown';
@@ -120,7 +118,8 @@ const lastModels = () => {
   for (const d of readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().reverse()) {
     const f = `runs/${d}/manifest.json`;
     if (d === run.id || !existsSync(f)) continue;
-    const m = JSON.parse(readFileSync(f, 'utf8')).drex?.models;
+    const old = JSON.parse(readFileSync(f, 'utf8'));
+    const m = (old.asks ?? old.drex)?.models;
     if (m && Object.keys(m).length) return m;
   }
   return null;
@@ -128,7 +127,7 @@ const lastModels = () => {
 const before = client ? lastModels() : null;
 const models = client ? { ...client.usage.models } : null;
 const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
-  ...(client && { drex: { models, budgetWaits: client.usage.budgetWaits } }), ...(servedModel && { student: servedModel }) });
+  ...(client && { asks: { models, budgetWaits: client.usage.budgetWaits } }), ...(servedModel && { student: servedModel }) });
 await cdp.close();
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `
@@ -138,7 +137,7 @@ console.log(`run: ${run.dir} (${manifest.counts.judgements} judgement rows)`);
 if (counts.timing) console.log(`loop: ${JSON.stringify(counts.timing)}`);
 if (models) {
   const names = (m) => Object.keys(m).sort().join(', ');
-  console.log(`drex: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
+  console.log(`student: ${Object.entries(models).map(([k, n]) => `${k} (${n})`).join(', ') || 'no answers'}`);
   if (before && Object.keys(models).length && names(before) !== names(models)) {
     console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-asks.mjs runs/<id> --n 200`);
   }

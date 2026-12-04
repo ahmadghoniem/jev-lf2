@@ -3,23 +3,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const DEFAULTS = {
-  deadlineMs: 1400,
-};
-
-const PROVIDERS = {
-  drex: { baseURL: 'https://drex.nace.ai', model: 'drex-max', keyVar: 'DREX_API_KEY',
-    budget: { perMinute: 110, burst: 6, file: 'drex-budget.json' } },
-  local: { baseURL: process.env.STUDENT_URL ?? 'http://127.0.0.1:8090', model: 'vela3-student', keyVar: null,
-    audience: 'student', deadlineMs: 300, budget: { perMinute: 60000, burst: 1000, file: 'local-budget.json' } },
-};
-const providerOf = (name) => {
-  if (!PROVIDERS[name]) throw new DrexError(`unknown provider "${name}"; one of ${Object.keys(PROVIDERS).join(', ')}`);
-  return PROVIDERS[name];
-};
+const STUDENT = { baseURL: process.env.STUDENT_URL ?? 'http://127.0.0.1:8090', model: 'vela3-student', deadlineMs: 300,
+  budget: { perMinute: 60000, burst: 1000, file: 'student-budget.json' } };
 
 
-class DrexError extends Error {
+class StudentError extends Error {
   constructor(message, options) {
     super(message, options);
     this.name = new.target.name;
@@ -50,7 +38,7 @@ function describeValidationErrors(errors) {
   return parts.length > 0 ? parts.join('; ') : undefined;
 }
 
-class APIError extends DrexError {
+class APIError extends StudentError {
   constructor(status, body, headers, message) {
     super(message ?? APIError.describe(status, body));
     this.status = status;
@@ -68,8 +56,6 @@ class APIError extends DrexError {
   }
 
   static fromResponse(status, body, headers) {
-    if (status === 401) return new AuthenticationError(status, body, headers);
-    if (status === 402) return new CreditError(status, body, headers);
     if (status === 422) return new UnprocessableEntityError(status, body, headers);
     if (status === 429) return new RateLimitError(status, body, headers);
     if (status >= 500) return new ServerError(status, body, headers);
@@ -81,19 +67,13 @@ class APIError extends DrexError {
   }
 }
 
-class AuthenticationError extends APIError {}
-class CreditError extends APIError {
-  constructor(status, body, headers) {
-    super(status, body, headers, `${APIError.describe(status, body)} — the provider (DREX_PROVIDER, default drex) will not answer until its account has credit`);
-  }
-}
 class UnprocessableEntityError extends APIError {}
 class ServerError extends APIError {}
 class RateLimitError extends APIError {
   get retryAfterMs() { return parseRetryAfter(this.headers); }
 }
 
-class DeadlineExceeded extends DrexError {
+class DeadlineExceeded extends StudentError {
   constructor(ms) {
     super(`no answer within ${ms}ms`);
     this.deadlineMs = ms;
@@ -152,19 +132,14 @@ function createBudget({ perMinute, burst, file }, now = Date.now) {
 
 
 export function createClient({
-  provider = process.env.DREX_PROVIDER ?? 'local',
-  apiKey = process.env[providerOf(provider).keyVar],
-  baseURL = process.env.DREX_BASE_URL ?? providerOf(provider).baseURL,
-  model = process.env.DREX_MODEL ?? providerOf(provider).model,
-  deadlineMs = providerOf(provider).deadlineMs ?? DEFAULTS.deadlineMs,
+  baseURL = STUDENT.baseURL,
+  model = process.env.STUDENT_MODEL ?? STUDENT.model,
+  deadlineMs = STUDENT.deadlineMs,
   fetchImpl = globalThis.fetch,
-  budget = createBudget({ ...providerOf(provider).budget, file: process.env.DREX_BUDGET_FILE ?? join(tmpdir(), providerOf(provider).budget.file) }),
+  budget = createBudget({ ...STUDENT.budget, file: process.env.STUDENT_BUDGET_FILE ?? join(tmpdir(), STUDENT.budget.file) }),
 } = {}) {
-  if (!apiKey && providerOf(provider).keyVar) throw new DrexError(`no API key; set ${providerOf(provider).keyVar} or pass apiKey`);
-
   const url = `${baseURL.replace(/\/+$/, '')}/v1/systemone`;
   const headers = {
-    ...(apiKey && { Authorization: `Bearer ${apiKey}` }),
     Accept: 'application/json',
     'Content-Type': 'application/json',
     'User-Agent': 'jev-harness/0.1 (from typesafe-sdk/0.6.0)',
@@ -210,8 +185,7 @@ export function createClient({
   return {
     usage,
     model,
-    provider,
-    audience: providerOf(provider).audience ?? 'teacher',
+    audience: 'student',
 
     readyInMs: () => budget.readyInMs(),
     whenReady,
@@ -274,10 +248,10 @@ const safeJson = (text) => { try { return JSON.parse(text); } catch { return tex
 
 
 function validateQuestions(questions) {
-  if (!questions || Object.keys(questions).length === 0) throw new DrexError('at least one question is required');
+  if (!questions || Object.keys(questions).length === 0) throw new StudentError('at least one question is required');
   for (const [name, q] of Object.entries(questions)) {
     if (q.type !== 'score') continue;
-    if (!Array.isArray(q.criteria)) throw new DrexError(`score question "${name}" needs a list of criteria`);
-    if (q.criteria.length < 2) throw new DrexError(`score question "${name}" has ${q.criteria.length} criteria; at least two are required`);
+    if (!Array.isArray(q.criteria)) throw new StudentError(`score question "${name}" needs a list of criteria`);
+    if (q.criteria.length < 2) throw new StudentError(`score question "${name}" has ${q.criteria.length} criteria; at least two are required`);
   }
 }

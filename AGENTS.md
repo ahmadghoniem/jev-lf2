@@ -5,9 +5,10 @@ tick is logged so games can be compared. Since 2026-12-01 games are played by th
 D5): the default provider `local` asks the distilled student served by local-model-bench's vela server at
 `STUDENT_URL` (default 127.0.0.1:8090), in the student's copy of each ask (`src/state/student.mjs`) with the student's
 timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/executor/policies.mjs`: live play,
-`scripts/replay-asks.mjs`, the data builders and a relabeller. `DREX_PROVIDER=drex` (drex-max, `DREX_API_KEY` in `.env`)
-stays for offline relabelling only; `play.mjs` refuses it. Baseten, Fastino and the Colab elephant were removed (git
-tag `pre-local-only`). Never print API keys.
+`scripts/replay-asks.mjs` and the data builders. The client is `src/student/client.mjs`; the policy is
+`studentPolicy` and its run label `student` (`drex` until 2026-12-04, `jev` before 2026-10-10). Drex and the
+relabeller were removed on 2026-12-04; Baseten, Fastino and the Colab elephant before that (git tag `pre-local-only`).
+Never print API keys.
 
 ## Commands
 
@@ -23,10 +24,9 @@ tag `pre-local-only`). Never print API keys.
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
   (the least gap between asks, default 33), `--in-flight` (asks out at once, default 1),
   `--stale-ms` (250), `--deadline-ms` (300 for the student). Every call from any script draws
-  on one request budget per provider, kept in the temp folder (`src/drex/client.mjs`); Drex's is
-  about 110 a minute (its free tier refuses requests past 120).
+  on one request budget, kept in the temp folder (`src/student/client.mjs`).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
-  with ffmpeg (the game picture and the Drex panel only, GPU HEVC encode; the window must stay
+  with ffmpeg (the game picture and the student panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
   `node scripts/review-clips.mjs runs/<id> [--agy] [--only n]` cuts clips around the
   user's notes, odd behaviour (blocking with every danger behind us, an attack started with our
@@ -67,8 +67,7 @@ call had no answer; `withheld` lists the options left off with the rule and reas
 the tests behind the menu, explained in `docs/option-rules.md`), `notes.jsonl` (the user's
 in-game notes), `manifest.json`. Each module's
 header comment is its documentation. Before writing a script over `runs/`, read
-`docs/analysis-scripts.md` and `scratch/INDEX.md`. Drex's limits, statuses and models are in
-`docs/drex-api.md`.
+`docs/analysis-scripts.md` and `scratch/INDEX.md`.
 
 ## Rules
 

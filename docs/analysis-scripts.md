@@ -38,7 +38,7 @@ Check field names against a current `ticks.jsonl` line before relying on them.
 - `doing` is `rolling` for a roll (state 6) from 2026-10-18; before, a roll read as `neutral`.
 - `keys` is the keys down after this tick's input. A press is a key in `keys`
   that was not in the previous tick's `keys`.
-- `source` is `drex` (`jev` before 2026-10-10, as is the manifest's `policy`),
+- `source` is `student` (`drex` until 2026-12-04 and `jev` before 2026-10-10, as is the manifest's `policy`),
   `reflex`, `idle`, `leap` (the bot's own long leap, until 2026-11-07) or `melee`; `action` is the answer in force. Match both names, or
   newer runs drop out silently.
 - From 2026-10-22 (logging only, no change to play): `reflexKind` (`lane_dodge`,

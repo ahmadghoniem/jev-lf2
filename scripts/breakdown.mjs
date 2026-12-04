@@ -332,7 +332,7 @@ function renderHtml(b) {
   .choice { font-weight:700; color:#fff; }
   .conf, .commit, .lat { color:#8b93a5; font-size:12px; }
   .src { margin-left:auto; font-size:11px; padding:2px 8px; border-radius:999px; background:#202634; color:#b6bdcb; }
-  .src-jev, .src-drex { background:#1f2b4d; color:#9db4ff; }
+  .src-jev, .src-drex, .src-student { background:#1f2b4d; color:#9db4ff; }
   .src-reflex { background:#4a3410; color:#f5c66b; }
   .flag { font-size:11px; padding:2px 8px; border-radius:999px; }
   .flag-red { background:#3a1d1f; color:#ff8a8f; }

@@ -8,7 +8,7 @@ const vs = arg('vs', 'Rudolf');
 const games = Number(arg('games', 3));
 const difficulty = arg('difficulty', 'difficult');
 const seconds = arg('seconds', '300');
-const policy = arg('policy', 'drex');
+const policy = arg('policy', 'student');
 const passthroughAt = process.argv.indexOf('--');
 const passthrough = passthroughAt === -1 ? [] : process.argv.slice(passthroughAt + 1);
 

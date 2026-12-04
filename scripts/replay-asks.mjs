@@ -1,11 +1,10 @@
 
 import { existsSync, readFileSync } from 'node:fs';
-import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
-import { createClient } from '../src/drex/client.mjs';
+import { arg, readJsonl } from '../src/cli.mjs';
+import { createClient } from '../src/student/client.mjs';
 import { offer, buildAsk } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 
-loadApiKey();
 const N = Number(arg('n', 200));
 const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n'].includes(all[i - 1]));
 
@@ -29,7 +28,7 @@ await Promise.all(sample.map(async ({ j, character }) => {
   const arena = { ...j.arena, nearest: j.arena.threats[0]?.gap ?? Infinity };
   const profile = profileFor(character);
   const options = offer(arena, profile);
-  const { state, questions } = buildAsk({ arena, options, profile, audience: client.audience === 'student' ? 'student' : 'teacher' });
+  const { state, questions } = buildAsk({ arena, options, profile, audience: 'student' });
   if (JSON.stringify(state) !== JSON.stringify(j.state)) stateDiffers++;
   const was = Object.keys(j.criteria?.action ?? {}), now = Object.keys(options);
   if (was.join() !== now.join()) optionsDiffer++;

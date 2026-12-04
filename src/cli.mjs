@@ -8,15 +8,6 @@ export const arg = (name, fallback) => {
 
 export const has = (name) => process.argv.includes(`--${name}`);
 
-export function loadApiKey(envFile = new URL('../.env', import.meta.url)) {
-  if (!existsSync(envFile)) return;
-  const text = readFileSync(envFile, 'utf8');
-  for (const name of ['DREX_API_KEY']) {
-    const found = text.match(new RegExp(`^${name}=(.+)$`, 'm'));
-    if (found && !process.env[name]) process.env[name] = found[1].trim();
-  }
-}
-
 export function takeDriveLock(script) {
   const lock = 'runs/.play.lock';
   if (existsSync(lock)) {

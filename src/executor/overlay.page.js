@@ -206,7 +206,7 @@
   el.id = ID;
   el.innerHTML = `
     <div class="jv-head">
-      <span class="jv-title" data-title>DREX</span>
+      <span class="jv-title" data-title>STUDENT</span>
       <span class="jv-sub" data-sub>waiting</span>
     </div>
     <div class="jv-body">
@@ -341,7 +341,7 @@
     const badge = q('badge');
     badge.textContent = (d.source || 'idle').toUpperCase();
     badge.className = 'jv-badge'
-      + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' other');
+      + (d.source === 'reflex' ? ' reflex' : d.source === 'student' ? '' : ' other');
 
     if (d.model) q('title').textContent = d.model.toUpperCase();
     q('sub').textContent = d.reflex ? d.reflex

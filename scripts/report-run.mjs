@@ -94,11 +94,11 @@ export function analyzeRun(runDir) {
   }
   slotDealt.sort((a, b) => a.slot - b.slot);
 
-  const sourceCounts = { drex: 0, reflex: 0, idle: 0 };
+  const sourceCounts = { student: 0, reflex: 0, idle: 0 };
   const actionCounts = new Map();
 
   for (const t of liveTicks) {
-    const src = t.source === 'jev' ? 'drex' : (t.source ?? 'idle');
+    const src = t.source === 'jev' || t.source === 'drex' ? 'student' : (t.source ?? 'idle');
     sourceCounts[src] = (sourceCounts[src] || 0) + 1;
     const act = t.action ?? 'wait';
     actionCounts.set(act, (actionCounts.get(act) || 0) + 1);
@@ -481,7 +481,7 @@ export function formatComparison(a, b) {
     ...Object.keys(a.actionMix.sources),
     ...Object.keys(b.actionMix.sources),
   ]);
-  for (const src of ['drex', 'reflex', 'idle', ...allSources]) {
+  for (const src of ['student', 'reflex', 'idle', ...allSources]) {
     if (!allSources.has(src)) continue;
     allSources.delete(src);
     const cntA = a.actionMix.sources[src] || 0;

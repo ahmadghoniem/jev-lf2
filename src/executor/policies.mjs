@@ -125,12 +125,12 @@ export function buildAsk({ arena, options, profile, audience = 'student', questi
   return { state: student ? studentCopy({ state, questions: {}, arena }).state : state, questions: qs };
 }
 
-export function drexPolicy(client, startProfile) {
+export function studentPolicy(client, startProfile) {
   const now = (arena) => profileFor(arena?.me?.name) ?? startProfile;
   const audience = client.audience === 'student' ? 'student' : 'teacher';
   const asked = (options, arena) => buildAsk({ arena, options, profile: now(arena), audience, questionsOnly: true }).questions;
   return {
-    name: 'drex',
+    name: 'student',
     model: client.model,
     readyInMs: () => client.readyInMs?.() ?? 0,
     questions: asked,

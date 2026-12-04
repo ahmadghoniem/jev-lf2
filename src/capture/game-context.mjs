@@ -70,7 +70,7 @@ export function gameContext({ repo, us, foe, manifest }) {
 - MP goes up to ${MP_CAP} and refills faster the lower the fighter's HP. Specials cost MP; a fighter short of MP cannot start them.
 
 ## The harness
-- A model (Drex) is asked what to do every ${decide} ms and answers with one of the options offered; the band calls the result the order, with the source "drex". An answer takes effect a few ticks after its ask and is dropped if it arrives too late.
+- A model (the student) is asked what to do every ${decide} ms and answers with one of the options offered; the band calls the result the order, with the source "student" ("drex" in runs before 2026-12-04). An answer takes effect a few ticks after its ask and is dropped if it arrives too late.
 - Reflexes act faster than the model: block an attack about to land, step off the line of a shot, hold an attack that would miss. When a reflex has the keys, the source is "reflex" and the log gives its reason. "idle" means nothing pressed keys.
 - An order is carried out as keys; an order whose keys are "-" pressed nothing that tick.
 - A melee reach in the log is from the game data; the harness allows ${REACH_SLACK} px of slack on it.
