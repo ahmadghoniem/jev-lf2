@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 CH=$1; CO=$2; LABEL=${3:-touchup}
-H=C:/LF2-Remastered/jev-harness; B=C:/LF2-Remastered/local-model-bench; M=C:/LF2-Remastered/neon-plan/r4/models
+H=C:/LF2-Remastered/jev-harness; B=C:/LF2-Remastered/neon-plan/serve; M=C:/LF2-Remastered/neon-plan/r4/models
 LOG=$H/runs/paired-games-$LABEL.log; mkdir -p $H/runs
 log() { echo "$(date '+%m-%d %H:%M') $*" | tee -a "$LOG"; }
 serve() {

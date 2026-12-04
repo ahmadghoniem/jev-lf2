@@ -2,7 +2,7 @@
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Since 2026-12-01 games are played by the local student only (council lf2-s8
-D5): the default provider `local` asks the distilled student served by local-model-bench's vela server at
+D5): the default provider `local` asks the distilled student served by the vela server in `neon-plan/serve` at
 `STUDENT_URL` (default 127.0.0.1:8090), in the student's copy of each ask (`src/state/student.mjs`) with the student's
 timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/executor/policies.mjs`: live play,
 `scripts/replay-asks.mjs` and the data builders. The client is `src/student/client.mjs`; the policy is
