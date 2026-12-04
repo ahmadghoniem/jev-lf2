@@ -19,9 +19,10 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
 | Shown copy only; plain-shown (`r4/models/r8-plain-shown-bf16`) is the champion to beat | owner 12-02 |
 
-Queued by the owner on the Round 3 review session (12-04), not yet built: the clash and multi-fact probe files passed to
-the launcher, so the checkpoint pick does not rest on val's 215 good-move rows. The defensive-credit rows (R2) are left
-out (`LEDGER.md` "The owner's rulings").
+The clash and multi-fact probe files (D9) are built on the laptop and passed to the launcher, so the checkpoint pick
+does not rest on val's 215 good-move rows: recipe and the bar changes that came with it in `d9-probes.md` (agreed with
+Neon 12-04; the owner: "PICK THE RECOMMENDED"). The defensive-credit rows (R2) are left out (`LEDGER.md` "The owner's
+rulings").
 
 Open: a data audit with Qualia's Lemma agent (R8). Research items R1-R12: `council-research.md`.
 
@@ -29,15 +30,15 @@ Open: a data audit with Qualia's Lemma agent (R8). Research items R1-R12: `counc
 Measured first, eval-only on the build's val: plain-shown and base vela3-fast.
 
 Gates for either arm:
-- Hard blunders (an unpaid special, Louis's transform at 150 HP or more, a block with a broken guard) under 1% over the
-  asks that offer one, at least 300 such asks.
-- Every can't-work family with at least 40 state-only dev pairs; in each, joint pass 0.70 or more and `top_ruled_out`
-  0.08 or less; family mean 0.85 or more.
-- The head (plain-head): balanced accuracy 0.90 or more held-in; on held-out groups at least 0.70 and 15 points over the
-  majority class.
+- Hard blunders: an unpaid special under 1% (2,723 asks on data-t4); Louis's transform at 150 HP or more at most once
+  (135 asks); a block with a broken guard logged (28 asks), gated through the `our_guard_broken` flip family.
+- Every can't-work family with at least 25 state-only dev pairs (all seven on data-t4); in each, joint pass 0.70 or
+  more and `top_ruled_out` 0.08 or less; family mean 0.85 or more.
+- The head (plain-head): balanced accuracy 0.85 or more held-in on the engine readouts `meet_ours` and `meet_theirs`;
+  the logged-outcome readouts and held-out groups (none gradeable on data-t4's head-val) are logged, not gated.
 
 Scores (from ordinary picks, so plain-shown takes them too): the clash score (1 minus the verified failure rate on the
-held-out clash asks) and the multi-fact score (the same on probes needing two or more facts). Checkpoint pick: their
+clash probes) and the multi-fact score (the same on probes needing two or more facts), both from `d9-probes.md`. Checkpoint pick: their
 equal mean, `val_pos` breaks ties. Against plain-shown: better on both, no drop over 2 points on supported unchanged
 slices (movement, wait, defend). If both arms pass, the better mean goes on; if none passes, plain-shown stays and no
 games are played.
