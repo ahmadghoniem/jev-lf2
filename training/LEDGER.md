@@ -183,6 +183,14 @@ Matchups differ between these rows except the two r7Y rows.
 - `downed_enemy_hittable` stays out of the flips: the live menu removes attacks on a downed enemy
   (`jev-harness/src/state/options.mjs:110`), so the student never sees those options (95fca229, Hypermark 12-03:
   "agreed").
+- No defensive-credit rows (R2): good-move rows stay attacks that dealt HP (95fca229, 12-04: "Leave R2 out"; earlier
+  "i'd add them tbh", less what the reflex does anyway: "teaching the model to do smth that the harness does it on it's
+  behalf is kind of redundant"). Check: on data-t3 train segment starts (val and sealed runs out), threatened or danger
+  on screen, no HP lost and no knockdown over 45 ticks, against the other moves of the same `coarse` stratum, defend's
+  951 rows "saved" 26.4 HP, jump back 387 / 40.2, roll 132 / 31.1, wait 86 / 15.3, and the placebos punch 27 / 34.1 and
+  dash attack 28 / 28.5: picking by "no HP lost" makes any move look protective (lf2-s12 D1 found the same: placebo
+  `wait` +14.3, `punch` +22.5). The real saves, observed block holds (lf2-s12 Seat A, 80), are blocks the reflex makes
+  itself (`jev-harness/src/executor/reflex.mjs:320-336`); the head's block-hold asks show them (`--head-mix` slot 2).
 
 ## The owner's rules on what the ask may say
 

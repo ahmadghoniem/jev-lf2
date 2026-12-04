@@ -19,9 +19,9 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
 | Shown copy only; plain-shown (`r4/models/r8-plain-shown-bf16`) is the champion to beat | owner 12-02 |
 
-Queued by the owner on the Round 3 review session (12-04), not yet built: the defensive-credit rows (R2, about 1,740 blocks, rolls, jump backs and waits that
-avoided damage), less the ones the reflex would have blocked a tick later anyway; the clash and multi-fact probe files
-passed to the launcher, so the checkpoint pick does not rest on val's 215 good-move rows.
+Queued by the owner on the Round 3 review session (12-04), not yet built: the clash and multi-fact probe files passed to
+the launcher, so the checkpoint pick does not rest on val's 215 good-move rows. The defensive-credit rows (R2) are left
+out (`LEDGER.md` "The owner's rulings").
 
 Open: a data audit with Qualia's Lemma agent (R8). Research items R1-R12: `council-research.md`.
 
