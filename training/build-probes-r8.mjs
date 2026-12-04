@@ -346,7 +346,7 @@ function studentHalf(studentAsk) {
     state: studentAsk.state,
     instructions: qa.instructions,
     options: qa.criteria,
-    ...(qa.calc && { calc: qa.calc }),
+
   };
 }
 
@@ -632,7 +632,7 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
         options: qa.criteria,
         target,
         blocked,
-        ...(qa.calc && { calc: qa.calc }),
+    
       },
     },
     probe: {

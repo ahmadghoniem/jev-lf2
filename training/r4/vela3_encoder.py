@@ -38,17 +38,6 @@ from ub_d3_common import to_row
 
 MARKERS = ["[Q]", "[O]", "[ABS]", "[SEP_SCHEMA]", "[SEG_user]", "[SEG_answer]", "[E]", "[SEG_context]"]
 
-# Round 6 (2026-11-25), the calc head: per option, exact differences the harness computed (jev-harness student.mjs
-# calcFor: mp = MP you have - cost, hp = the "only works below" HP - your HP, gap = the enemy's distance - the shot's dead
-# zone), read as numbers instead of text. Each key becomes [present, v >= 0, v > 0, tanh(v/10), tanh(v/50), tanh(v/200)]:
-# the two bits are a status register's sign and zero flags (Neural Status Register, Faber & Wattenhofer, ICML 2023), the
-# tanh scales its size (value-aware number embeddings, xVal, Golkar et al. 2023). The features feed (1) a vector added to
-# the option's [O] token embedding before the encoder, so every layer can use them, and (2) one more term of the option's
-# logit. Both start at zero (the injection's last layer zero, the logit term std 1e-3), so a fresh head changes nothing.
-CALC_KEYS = ("mp", "hp", "gap")
-CALC_SCALES = (10.0, 50.0, 200.0)
-CALC_F = len(CALC_KEYS) * (3 + len(CALC_SCALES))
-CALC_HEAD = ("calc_feat", "calc_inj", "calc_out")
 # The touch-up's consequence head (housekeeping D6, E5): what an offered option leads to, read from its [O] token, four
 # readouts with closed classes (neon-plan/head-targets.mjs writes them). Training only: train_r4.py saves the served
 # model without it. No class names a right pick (the owner, 12-02: it describes what happens).
@@ -61,19 +50,6 @@ HEAD_CLASSES = {
               "burned_or_frozen", "missed"),
 }
 HEAD_PARTS = ("head_mlp", "head_out")
-
-
-def calc_features(rec):
-    """One option's calc record ({mp?, hp?, gap?}) -> CALC_F floats; a missing key is all zeros."""
-    out = []
-    for k in CALC_KEYS:
-        v = (rec or {}).get(k)
-        if v is None:
-            out += [0.0] * (3 + len(CALC_SCALES))
-        else:
-            v = float(v)
-            out += [1.0, float(v >= 0), float(v > 0)] + [math.tanh(v / s) for s in CALC_SCALES]
-    return out
 
 
 class Unsupported(ValueError):
@@ -215,14 +191,9 @@ class DecisionEncoder(nn.Module):
             self.lo = nn.Sequential(nn.Linear(h + d, d), nn.GELU(), nn.Linear(d, 1))
             nn.init.normal_(self.lo[2].weight, std=1e-3); nn.init.zeros_(self.lo[2].bias)
         self.last_lookup = None
-        # Round 6: the calc head (CALC_KEYS above), on only when config.decision["calc"] is true.
-        self.calc = bool((getattr(cfg, "decision", None) or {}).get("calc"))
-        if self.calc:
-            self.calc_feat = nn.Sequential(nn.Linear(CALC_F, 256), nn.GELU())
-            self.calc_inj = nn.Linear(256, h)
-            nn.init.zeros_(self.calc_inj.weight); nn.init.zeros_(self.calc_inj.bias)
-            self.calc_out = nn.Sequential(nn.Linear(h + 256, 256), nn.GELU(), nn.Linear(256, 1))
-            nn.init.normal_(self.calc_out[2].weight, std=1e-3); nn.init.zeros_(self.calc_out[2].bias)
+        if (getattr(cfg, "decision", None) or {}).get("calc"):
+            raise ValueError("a calc-head model (r6C, r7Y, r8-calc-*): the calc head was removed on 2026-12-04; "
+                             "load it with the vela3_encoder.py in its own folder")
         # The consequence head (HEAD_CLASSES), on only when config.decision["head"] is true; it never adds to a logit.
         self.head = bool((getattr(cfg, "decision", None) or {}).get("head"))
         if self.head:
@@ -233,24 +204,21 @@ class DecisionEncoder(nn.Module):
         self.loop = _Loop(self.encoder, int(lp["start"]), int(lp["end"]), int(lp["k"])) if lp else None
 
     @classmethod
-    def load(cls, path, device=None, max_len=32768, token_budget=65536, calc=None, loop=None, head=None):
-        """calc: True switches the calc head on for a model saved without it (a fresh head, training only).
-        loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights).
+    def load(cls, path, device=None, max_len=32768, token_budget=65536, loop=None, head=None):
+        """loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights).
         head: True adds a fresh consequence head (training only)."""
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoTokenizer
         path = Path(path); device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = AutoConfig.from_pretrained(str(path), trust_remote_code=True)
-        if calc is not None:
-            cfg.decision = {**cfg.decision, "calc": bool(calc)}
         if loop is not None:
             cfg.decision = {**cfg.decision, "loop": dict(loop) if loop else None}
         if head is not None:
             cfg.decision = {**cfg.decision, "head": bool(head)}
         m = cls(cfg, cfg.decision["proj_dim"])
         res = m.load_state_dict(load_file(str(path / "model.safetensors")), strict=False)
-        # only a fresh lookup, calc or consequence head may be missing (a base model loaded with it switched on)
-        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD + HEAD_PARTS for k in res.missing_keys), res
+        # only a fresh lookup or consequence head may be missing (a base model loaded with it switched on)
+        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS for k in res.missing_keys), res
         m.decision_cfg = dict(cfg.decision)
         m = m.to(device).eval()
         # text is tokenised with the base UltraBERT tokenizer (as in training); the 8 marker tokens are the rows appended after it
@@ -273,28 +241,11 @@ class DecisionEncoder(nn.Module):
         ids += [self.mk["[SEG_user]"]] + (state_ids if state_ids is not None else self._ids(st)); pe = len(ids); ids.append(self.tok.eos_token_id)
         if len(ids) > self.max_len:
             raise Unsupported(f"input longer than the {self.max_len}-token context")
-        calc = q.get("calc") or {}
-        return dict(ids=ids, q_pos=1, opt_pos=opt_pos, names=names, pool=(ps, pe),
-                    calc=[calc_features(calc.get(n)) for n in names] if self.calc else None)
-
-    def _calc_z(self, recs, dev):
-        """The calc head's hidden features for every option of recs, in _logits' order -> (options x 256)."""
-        f = torch.tensor([x for r in recs for x in (r.get("calc") or [[0.0] * CALC_F] * len(r["opt_pos"]))],
-                         dtype=torch.float32, device=dev)
-        return self.calc_feat(f)
+        return dict(ids=ids, q_pos=1, opt_pos=opt_pos, names=names, pool=(ps, pe))
 
     def hidden(self, x, msk, recs):
-        """The encoder's last hidden states for padded ids x (records recs, in row order); with the calc head, each option's
-        calc vector is added to its [O] token's embedding first."""
-        if not self.calc:
-            return self.encoder(input_ids=x, attention_mask=msk).last_hidden_state
-        emb = self.encoder.embed_tokens(x)
-        rows = torch.tensor([b for b, r in enumerate(recs) for _ in r["opt_pos"]], device=x.device)
-        cols = torch.tensor([p for r in recs for p in r["opt_pos"]], device=x.device)
-        with torch.autocast(x.device.type, enabled=False):
-            inj = self.calc_inj(self._calc_z(recs, x.device))
-        emb = emb.index_put((rows, cols), inj.to(emb.dtype), accumulate=True)
-        return self.encoder(inputs_embeds=emb, attention_mask=msk).last_hidden_state
+        """The encoder's last hidden states for padded ids x (records recs, in row order)."""
+        return self.encoder(input_ids=x, attention_mask=msk).last_hidden_state
 
     def head_logits(self, H, recs):
         """The consequence head's class logits for every option of recs (in the order of _logits' options):
@@ -318,8 +269,6 @@ class DecisionEncoder(nn.Module):
         uq = self.w_q(self.norm(H[b, torch.tensor([r["q_pos"] for r in recs], device=dev)]))
         u = nn.functional.normalize(self.w_o(self.norm(H[ob, op])) + uq[own], dim=-1)
         lg = (u * v[own]).sum(-1) / self.log_tau.exp() + self.cls_mlp(H[ob, op]).squeeze(-1)
-        if self.calc:
-            lg = lg + self.calc_out(torch.cat([self.norm(H[ob, op]), self._calc_z(recs, dev)], dim=-1)).squeeze(-1)
         if self.lookup:
             L = int((pe - ps).max().clamp(min=1))
             idx = ps.unsqueeze(1) + torch.arange(L, device=dev).unsqueeze(0)

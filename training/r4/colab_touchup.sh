@@ -83,7 +83,7 @@ from safetensors import safe_open
 from vela3_encoder import DecisionEncoder, HEAD_PARTS
 d, arm = Path(sys.argv[1]), sys.argv[2]
 dec = json.loads((d / "config.json").read_text(encoding="utf8")).get("decision") or {}
-assert not dec.get("head") and not dec.get("calc") and dec.get("numbers") == "shown", f"{arm}: {dec}"
+assert not dec.get("head") and dec.get("numbers") == "shown", f"{arm}: {dec}"
 with safe_open(str(d / "model.safetensors"), "pt") as f:
     assert not [k for k in f.keys() if k.split(".")[0] in HEAD_PARTS], f"{arm}: head weights in the served model"
 lp = dec.get("loop")

@@ -180,7 +180,7 @@ const build = (r, split) => {
     const blocked = names.filter((n) => costOf(n) > a0.me.mp);
     out[split].push({
       id: r.id, run: r.run, character: name, version: 'r4', names: { me: name, threats: [r.vs] }, state,
-      questions: { action: { instructions: qa.instructions ?? qs.action.instructions, options: opts, target, blocked, ...(qa.calc && { calc: qa.calc }) } },
+      questions: { action: { instructions: qa.instructions ?? qs.action.instructions, options: opts, target, blocked } },
       weight: +(weight * (r.rareRow && split === 'train' ? 1 / (r.runLen || 1) : 1)).toFixed(4), rk,
       cat: r.rareRow ? 'rare' : 'natural',
       outcome: { r: r.r, rClean: r.rClean, ownDmg: r.ownDmg, attributed: !!r.attributed, adv: r.adv, z: +(r.adv / sd).toFixed(2),

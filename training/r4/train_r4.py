@@ -95,8 +95,6 @@ p.add_argument("--clash-probes", default="", help="clash asks with every option 
 p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (D9): rows carry `fails`")
 p.add_argument("--loop-ks", default="", help="touch-up (E3): K values whose losses are averaged on the same rows each step, "
                                              "e.g. 1,2,3,4 (layers before the block run once); empty: part 2's one random K")
-p.add_argument("--calc", action="store_true", help="round 6: switch the calc head on (vela3_encoder.py CALC_KEYS); rows and "
-               "pairs carry each option's calc record from the harness (student.mjs calcFor)")
 p.add_argument("--variant", default="", help="round 6: which student copy the data was built as (calc | said), saved in "
                "the model's config.json decision.variant so play uses the same copy (STUDENT_VARIANT)")
 p.add_argument("--select-skip", default="mp_unaffordable_special",
@@ -162,10 +160,10 @@ if args.sealed == "end":
         sys.exit(f"{args.model} does not match the lock's model_sha256; the sealed read is refused (P0.3)")
     if sha256_of(HOLDOUT) != SEALED_LOCK["holdout_sha256"]:
         sys.exit(f"{HOLDOUT} does not match the lock's holdout_sha256; the sealed read is refused (P0.3)")
-    # The model is read as its own folder says (sol's review, 12-02): no runtime override of its loop or calc head, and
+    # The model is read as its own folder says (sol's review, 12-02): no runtime override of its loop, and
     # the encoder this trainer imports first (its own folder's) is the one locked.
-    if args.loop or args.calc:
-        sys.exit("--loop and --calc are refused with --sealed end: the locked model's config sets them (P0.3)")
+    if args.loop:
+        sys.exit("--loop is refused with --sealed end: the locked model's config sets it (P0.3)")
     _enc = Path(__file__).resolve().parent / "vela3_encoder.py"
     if SEALED_LOCK.get("encoder_sha256") and _enc.exists() and sha256_of(_enc) != SEALED_LOCK["encoder_sha256"]:
         sys.exit(f"{_enc} does not match the lock's encoder_sha256; the sealed read is refused (P0.3)")
@@ -188,7 +186,7 @@ if args.facts and is_sealed(Path(args.facts) / "test.jsonl", HOLDOUT):
 TRAINER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, args.model)
 sys.path.insert(0, str(TRAINER_DIR))
-from vela3_encoder import DecisionEncoder, Unsupported, CALC_HEAD, HEAD_CLASSES, HEAD_PARTS  # noqa: E402
+from vela3_encoder import DecisionEncoder, Unsupported, HEAD_CLASSES, HEAD_PARTS  # noqa: E402
 
 random.seed(args.seed); torch.manual_seed(args.seed)
 
@@ -335,7 +333,7 @@ def student_state(row, list_on):
 
 LOOP_CFG = parse_loop(args.loop)
 m = DecisionEncoder.load(args.model, device="cuda" if torch.cuda.is_available() else "cpu",
-                         calc=True if args.calc else None, loop=LOOP_CFG, head=True if args.head else None)
+                         loop=LOOP_CFG, head=True if args.head else None)
 m.max_len = args.max_len
 DEV = m.device
 LOOP_SERVE_K = int(m.loop.k) if m.loop is not None else None
@@ -387,8 +385,7 @@ def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opt
         try:
             rec = m.encode(state, {"type": "choice",
                                    "instructions": q["instructions"],
-                                   "criteria": {n: q["options"][n] for n in names},
-                                   "calc": None if menu_only else q.get("calc")})
+                                   "criteria": {n: q["options"][n] for n in names}})
         except Unsupported:
             continue
         t = torch.tensor([q["target"].get(n, 0.0) for n in rec["names"]], dtype=torch.float32)
@@ -556,15 +553,16 @@ def save(path, meta=None):
         for f in Path(args.model).iterdir():
             if f.is_file() and f.name != "model.safetensors" and f.suffix in (".py", ".json", ".txt", ".md") or f.name == "LICENSE":
                 shutil.copy2(f, tmp / f.name)
-        # Ship this trainer's updated vela3_encoder.py (with calc & loop support) in every saved checkpoint.
+        # Ship this trainer's updated vela3_encoder.py (with loop support) in every saved checkpoint.
         if (TRAINER_DIR / "vela3_encoder.py").exists():
             shutil.copy2(TRAINER_DIR / "vela3_encoder.py", tmp / "vela3_encoder.py")
         # The consequence head is training only (E5): the served model is saved without its weights.
         save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] not in HEAD_PARTS},
                   str(tmp / "model.safetensors"))
-        if m.calc or args.calc or args.variant or args.numbers or m.loop is not None or m.head:
+        if args.variant or args.numbers or m.loop is not None or m.head:
             cfg = json.loads((tmp / "config.json").read_text(encoding="utf8"))
-            dec = {**cfg.get("decision", {}), "calc": bool(m.calc), "head": False}
+            dec = {**cfg.get("decision", {}), "head": False}
+            dec.pop("calc", None)
             if args.variant:
                 dec["variant"] = args.variant
             if args.numbers:
@@ -616,7 +614,7 @@ def flip_recs(pr, shuffle_opts):
     for h in ("A", "B"):
         half = pr[h]
         try:
-            recs.append(m.encode(half["state"], {"type": "choice", "instructions": half["instructions"], "calc": half.get("calc"),
+            recs.append(m.encode(half["state"], {"type": "choice", "instructions": half["instructions"],
                                                  "criteria": {n: half["options"][n] for n in names}}))
         except Unsupported:
             return None
@@ -1045,7 +1043,7 @@ def write_slice_report(report, out_dir):
         "",
         f"- Model out: `{report.get('out', '')}`",
         f"- Picked step: `{report.get('picked_step')}` (eligible: `{report.get('picked_eligible')}`, score: `{report.get('picked_score')}`)",
-        f"- Config: variant=`{report.get('variant', '')}` numbers=`{report.get('numbers', '')}` calc=`{report.get('calc')}` loop=`{report.get('loop')}`",
+        f"- Config: variant=`{report.get('variant', '')}` numbers=`{report.get('numbers', '')}` loop=`{report.get('loop')}`",
         "- Thin thresholds: `< 40` rows (rare: matchup, tag, option), `< 100` rows (core: fighter, cat, rk).",
         "- Note: on `rk:unlike` rows the target is the penalized bad action, so low top-1 agreement indicates avoidance.",
         "",
@@ -1410,7 +1408,6 @@ def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
         "lock": SEALED_LOCK,
         "variant": args.variant or (getattr(m, "decision_cfg", {}) or {}).get("variant", ""),
         "numbers": args.numbers or (getattr(m, "decision_cfg", {}) or {}).get("numbers", ""),
-        "calc": bool(m.calc),
         "loop": {"start": int(m.loop.start), "end": int(m.loop.end), "k": int(LOOP_SERVE_K)} if m.loop is not None else None,
         "picked_step": best_ckpt["step"] if best_ckpt else None,
         "picked_eligible": best_ckpt["eligible"] if best_ckpt else None,
@@ -1455,7 +1452,7 @@ min_lr_ratio = float(args.min_lr_ratio) if lr_schedule == "cosine" else 0.0
 decay, no_decay = [], []
 head = []  # round 4: the new lookup head learns at --head-lr (Neon's review: at 8e-6 it would barely move)
 for n_, p_ in m.named_parameters():
-    if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + CALC_HEAD + HEAD_PARTS:
+    if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS:
         head.append(p_)
     else:
         (no_decay if p_.ndim < 2 else decay).append(p_)

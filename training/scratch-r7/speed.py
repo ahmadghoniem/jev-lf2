@@ -12,7 +12,7 @@ for f in files:
     idx = sorted(random.Random(0).sample(range(len(L)), 400)); rows = []
     for i in idx:
         a = json.loads(L[i]); q = a["questions"]["action"]
-        rows.append(m.encode(a["state"], {"type": "choice", "instructions": q.get("instructions"), "criteria": q["options"], "calc": None}))
+        rows.append(m.encode(a["state"], {"type": "choice", "instructions": q.get("instructions"), "criteria": q["options"]}))
     sets[f] = rows
 def run(label, rows):
     ms = []

@@ -27,20 +27,17 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   [SEG_user] .. state))) / tau + MLP(H[O_i])`). So
   comparing "MP cost 200" in an option with "mp: 165" in the state, hundreds of tokens apart, rests on the 8 global
   layers. This is why sentences that put both numbers inside the option ("MP cost 200. MP you have 165.") help.
-- **Inputs are padded to a multiple of 128 tokens only on the compiled server path, which every model, calc ones
-  included, uses since 11-27.** In `local-model-bench/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`)
-  rounds each ask up to a multiple of 128 (`W = -(-w // self.bucket) * self.bucket`). Until 11-27 a calc model (r6C,
-  r7Y) was left uncompiled ("--compile is off for a calc model"), so r7Y's 11-25/26 games ran at their own length. The padding is masked and doesn't
+- **Inputs are padded to a multiple of 128 tokens only on the compiled server path, which every model uses.** In
+  `local-model-bench/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`)
+  rounds each ask up to a multiple of 128 (`W = -(-w // self.bucket) * self.bucket`). r7Y's 11-25/26 games ran
+  uncompiled, at their own length. The padding is masked and doesn't
   change the answer. The model itself pads to 128-token blocks only on its blocked path, for inputs of 4096 tokens or
   more on CUDA (`modeling_ultrabert.py` `BLOCK = 128`, `BLOCKED_FROM = 4096`). (Corrected 11-26 from the code: the
   11-08 transcript, 34f543d3:4747, described the compiled path, which r5-era models used.)
   **What it means (the owner asked, 11-27):** neither good nor bad for the answers, since padding is masked. It is
-  only speed: the compiled path is the faster one, and a calc model loses it because the calc head feeds the encoder
-  `inputs_embeds`, which the `Compiled` wrapper did not take.
-  **Fixed 11-27 (the owner: "we should get the speed"):** `Compiled` now takes embeddings for a calc model
-  (`embeds=True`). On r7Y, 400 held-out asks one at a time: median 47.4 ms compiled against 58.2 plain, slowest tenth
+  only speed. On r7Y, 400 asks one at a time: median 47.4 ms compiled against 58.2 plain, slowest tenth
   57.5 against 71.4, top pick changed on 2 of 400, largest probability change 0.018, warm-up 553 s the first time
-  (`local-model-bench/scripts/compile_check.py`, `results/compile-check-1127.log`). Also found: the r7Y games ran
+  (`results/compile-check-1127.log`; the calc-model path it measured was removed 12-04). Also found: the r7Y games ran
   without `--bf16 --compile` at all (`jev-harness/scratch/r7-games.sh`, now fixed). The rule for any new model is in
   `C:/LF2-Remastered/CLAUDE.md`.
 - **Decision-model design notes (CLEF's head, Jev's backbone, the Decision Index), 11-27:** `decision-models-notes.md`.
@@ -51,7 +48,8 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   r4B and r4C have `"lookup": true` in `config.json`; r5E onward do not.
 - **The calc head (round 6):** per option, `mp` (MP you have minus cost), `hp` (HP limit minus your HP), `gap`
   (distance minus dead zone), each as sign/zero bits plus tanh scales, added to the `[O]` embedding and the logit
-  (`vela3_encoder.py`, CALC_KEYS; harness `student.mjs` `calcFor`). r6C and r7Y have `"calc": true` in `config.json` `decision`.
+  r6C, r7Y and r8-calc-* have `"calc": true` in `config.json` `decision`. Removed end to end 12-04 (the owner: "i'd
+  remove it end to end"); the code is in neon-plan git before that day and in each calc model's own folder.
 
 ## Results so far
 
@@ -60,7 +58,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r5E | 0.838 | 91.9% | 54.1% | `r4/models/r5E-bf16/log.jsonl`, best `S` |
 | r6C (calc) | 0.830 | 90.1% | 53.5% | same, r6C |
 | r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
-| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `r4/colab_r7.sh` |
+| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `git show 0b40e3e:r4/colab_r7.sh` |
 
 Part 2 (five students from base, 12-01): the scores, gates, the 80-game test against r7Y and the caveats found after
 are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
@@ -73,7 +71,7 @@ are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
 - **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
   questions) it scored 68.0%, from Deep 55.5% to Freeze 79.6% (`r4/models/r7Y-bf16/log.jsonl:49`), and the quiz's KL
   rose from 0.959 to 1.148 during the 450 extra steps (Seat C).
-- **Calc status:** retired after part 2: calc-shown (69.8%) did not beat plain-shown (71.6%) on identical data
+- **Calc status:** removed 12-04, retired after part 2: calc-shown (69.8%) did not beat plain-shown (71.6%) on identical data
   (`probes-r8/compare.md`), and the touch-up run has no calc arm (`touchup-plan.md`). It had been kept as an add-on arm
   (the owner, 11-29: "we can keep it in consideration ... add add-ons like the calculator", c20dcd73:682).
 
@@ -208,6 +206,6 @@ Matchups differ between these rows except the two r7Y rows.
   kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
   above. The old student data `local-model-bench/data/drex-1111`, `drex-1111-s1` and `drex-F0` (411 MB) went too. The
   owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, `data/train.jsonl`), so they stay.
-- Training runs on Colab (`colab` CLI). An A100 is often unavailable; `r4/colab_r7.sh` shows the retry loop and the
-  Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
+- Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
+  the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).

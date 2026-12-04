@@ -182,7 +182,7 @@ function asRow({ id, run, a, profile, options, label, rk, rule, why, logged, syn
   const blocked = Object.keys(qa.criteria).filter((n) => !paid(String(teacher[n] ?? ''), a.me.mp ?? 0));
   return {
     id, run, character: a.me.name, version: 'r8', names: { me: a.me.name, threats: [a.threats[0].name] }, state: ask.state,
-    questions: { action: { instructions: qa.instructions, options: qa.criteria, target: { [label]: 1 }, blocked, ...(qa.calc && { calc: qa.calc }) } },
+    questions: { action: { instructions: qa.instructions, options: qa.criteria, target: { [label]: 1 }, blocked } },
     // Hold rows at full weight; dizzy rows from logs at 1, synthetic ones and follow rows at 0.5 (Seat A, round 2).
     weight: rule === 'follow' || synthetic || rk === 'unlike' ? 0.5 : 1, rk, cat: 'rule', rule,
     outcome: { action: logged, rule, why, synthetic, tags: [`rule_${rule}`] },

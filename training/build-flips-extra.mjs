@@ -176,7 +176,6 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
       state: copy.state,
       instructions: copy.questions.action.instructions,
       options: copy.questions.action.criteria,
-      ...(copy.questions.action.calc && { calc: copy.questions.action.calc }),
     };
   } finally {
     setMenuFiltersOff([]);

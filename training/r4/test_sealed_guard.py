@@ -75,9 +75,9 @@ bad += not ok
 print(f"{'ok ' if ok else 'BAD'} B3: config changed after the lock: exit {code}, {last[:120]}")
 (model / "config.json").write_text("{}")
 
-# Overrides of the locked model's loop or calc head are refused (sol's review, 12-02).
+# An override of the locked model's loop is refused (sol's review, 12-02).
 code, last = run(end + ["--lock", lk, "--loop", "9,17,2"])
-ok = code != 0 and "--loop and --calc are refused" in last
+ok = code != 0 and "--loop is refused" in last
 bad += not ok
 print(f"{'ok ' if ok else 'BAD'} a --loop override at the sealed read: exit {code}, {last[:120]}")
 
