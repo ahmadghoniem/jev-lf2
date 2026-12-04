@@ -1,0 +1,41 @@
+calc head on
+plain bf16: 400 asks, median 58.2 ms, slowest tenth 71.4 ms
+compiled 1 x 128 at 6 s
+compiled 1 x 256 at 8 s
+compiled 1 x 384 at 11 s
+compiled 1 x 512 at 13 s
+compiled 1 x 640 at 16 s
+compiled 1 x 768 at 32 s
+compiled 1 x 896 at 51 s
+compiled 1 x 1024 at 70 s
+compiled 1 x 1152 at 88 s
+compiled 1 x 1280 at 106 s
+compiled 1 x 1408 at 125 s
+compiled 1 x 1536 at 142 s
+compiled 2 x 128 at 158 s
+compiled 2 x 256 at 174 s
+compiled 2 x 384 at 190 s
+compiled 2 x 512 at 205 s
+compiled 2 x 640 at 221 s
+compiled 2 x 768 at 237 s
+compiled 2 x 896 at 256 s
+compiled 2 x 1024 at 274 s
+compiled 2 x 1152 at 292 s
+compiled 2 x 1280 at 310 s
+compiled 2 x 1408 at 328 s
+compiled 2 x 1536 at 347 s
+compiled 3 x 128 at 364 s
+compiled 3 x 256 at 378 s
+compiled 3 x 384 at 394 s
+compiled 3 x 512 at 410 s
+compiled 3 x 640 at 428 s
+compiled 3 x 768 at 444 s
+compiled 3 x 896 at 463 s
+compiled 3 x 1024 at 478 s
+compiled 3 x 1152 at 497 s
+compiled 3 x 1280 at 516 s
+compiled 3 x 1408 at 534 s
+compiled 3 x 1536 at 553 s
+warm-up 553 s
+compiled: 400 asks, median 47.4 ms, slowest tenth 57.5 ms
+top pick differs on 2 of 400; largest probability change 0.0182
