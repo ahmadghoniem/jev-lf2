@@ -77,7 +77,7 @@ export function offer(arena, profile, explain = null) {
     closeStop: near ? closeStopAt(profile, arena.me, near) : null,
     xGap: near ? Math.abs(near.x - arena.me.x) : null,
     plainReach: near ? attackReach(profile, near) : null,
-    myDoing: doing(arena.me),
+    myDoing: doing(arena.me, arena.held),
     myId: arena.me.id,
     myFrame: arena.me.frame,
     turnedFrom: arena.me.turnedFrom != null ? profileById(arena.me.turnedFrom) : null,

@@ -41,29 +41,23 @@ export function reachOfFrame(frame) {
   return Math.max(...hits.map((it) => it.x + it.w - frame.centerx));
 }
 
-const tipCache = new Map();
-function weaponTip(act) {
-  if (!tipCache.has(act)) {
-    let tip = 0;
-    for (const w of Object.values(weapons)) {
-      const f = framesFor(w.id)?.[act];
-      const grip = f?.wpoint?.[0]?.x ?? f?.centerx ?? 0;
-      for (const it of f?.itr ?? []) if (it.kind === 5) tip = Math.max(tip, it.x + it.w - grip);
-    }
-    tipCache.set(act, tip);
-  }
-  return tipCache.get(act);
+function weaponTip(id, act) {
+  const f = framesFor(id)?.[act];
+  const grip = f?.wpoint?.[0]?.x ?? f?.centerx ?? 0;
+  const hits = (f?.itr ?? []).filter((it) => it.kind === 5);
+  return hits.length ? Math.max(0, ...hits.map((it) => it.x + it.w - grip)) : null;
 }
-function weaponSwing(frame) {
+function weaponSwing(frame, weaponId) {
   const wp = (frame?.wpoint ?? []).find((w) => w.attacking > 0);
   if (!wp) return null;
   const centre = frame.centerx;
-  const guard = Object.values(weapons).flatMap((w) => Object.values(w.attacks ?? {}))
-    .filter((a) => a.entry === wp.attacking).map((a) => a.bdefend ?? 0);
-  return { reach: Math.max(0, wp.x - centre + weaponTip(wp.weaponact)), bdefend: Math.max(0, ...guard) };
+  const strength = Object.values(weapons[weaponId]?.attacks ?? {}).find((a) => a.entry === wp.attacking);
+  const tip = weaponTip(weaponId, wp.weaponact);
+  if (!strength || tip == null) return null;
+  return { reach: Math.max(0, wp.x - centre + tip), bdefend: strength.bdefend ?? 0 };
 }
 
-export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
+export function nextHit(frames, frameId, waiting = 0, horizon = 12, weaponId = null) {
   if (!frames) return null;
   let id = frameId;
   let elapsed = -waiting;
@@ -79,11 +73,11 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12) {
                sweep: sweepFrom(frames, id, travel, reach) };
     }
     travel += push(frame) * Math.max(0, frame.wait + 1 - (hop === 0 ? waiting : 0));
-    const swing = weaponSwing(frame);
+    const swing = weaponSwing(frame, weaponId);
     if (swing) {
       let reach = swing.reach;
-      for (let k = frame.next, n = 0; n < 6 && weaponSwing(frames[k]); k = frames[k].next, n++) {
-        reach = Math.max(reach, weaponSwing(frames[k]).reach);
+      for (let k = frame.next, n = 0; n < 6 && weaponSwing(frames[k], weaponId); k = frames[k].next, n++) {
+        reach = Math.max(reach, weaponSwing(frames[k], weaponId).reach);
       }
       return { ticks: Math.max(0, elapsed), reach, bdefend: swing.bdefend };
     }
@@ -200,8 +194,8 @@ export function holdTransform(frames) {
   return null;
 }
 
-export const ticksToHit = (frames, frameId, waiting = 0, horizon = 12) =>
-  nextHit(frames, frameId, waiting, horizon)?.ticks ?? null;
+export const ticksToHit = (frames, frameId, waiting = 0, horizon = 12, weaponId = null) =>
+  nextHit(frames, frameId, waiting, horizon, weaponId)?.ticks ?? null;
 
 const mpLoops = new WeakMap();
 export function mpLoopFrames(frames) {

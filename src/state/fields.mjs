@@ -16,6 +16,7 @@ export const F = {
   keyHistory: 'P3',
   held: 'dh',
   holder: 'e3',
+  heldSlot: '_h',
   landingLoss: 'A3',
   turnedFrom: 'Mu',
   lastForm: 'ts',

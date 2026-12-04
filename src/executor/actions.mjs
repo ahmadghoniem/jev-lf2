@@ -146,6 +146,14 @@ function resumeAt(me, group, forward) {
   return group;
 }
 
+function primeReaders(me, group, forward, keys, prep, down) {
+  if (!aheadReader(me, group, forward)) return null;
+  if (++prep.primeWait > 12) return { hold: [], abandon: true };
+  if (prep.primed || down.includes(keys.defend)) return { hold: [] };
+  prep.primed = true;
+  return { hold: [], tap: [keys.defend], special: true };
+}
+
 function faced(keys, run) {
   const step = (a, ctx) => {
     const out = run(a, ctx);
@@ -211,14 +219,15 @@ const DIZZY_STATE = 16;
 function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
   const groups = pressGroups(seq, entry);
   let step = 0;
-  let primed = false;
   let fromBlock = false;
-  const prep = { stepped: false, armed: 0 };
+  const prep = { stepped: false, primed: false, primeWait: 0 };
   let jumped = false;
   const run = (a, { down = [] } = {}) => {
     const mine = doing(a.me);
     if (HURT.has(mine) && !(mine === 'in_the_air' && jumped)) {
       if (step > 0 && step < groups.length * PRESS_EVERY) step = 0;
+      prep.primed = false;
+      prep.primeWait = 0;
       jumped = false;
       return { hold: [] };
     }
@@ -231,17 +240,16 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
     if (step === 0 && !fromBlock && !startWhen) {
       const t = enemy(a);
       const wait = comboReady(a.me, mine, seq, keys, prep, t ? dirTo(a.me, t) : a.me.facing, down);
-      if (wait) return wait;
+      if (wait) { if (wait.abandon) step = groups.length * PRESS_EVERY; return wait; }
     }
     if (step >= groups.length * PRESS_EVERY) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
       const forward = t ? dirTo(a.me, t) : a.me.facing;
       if (fromBlock && step > 0 && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
-      if (fromBlock && step === 0 && !primed && aheadReader(a.me, groups[0], forward)) {
-        if (down.includes(keys.defend)) return { hold: [] };
-        primed = true;
-        return { hold: [], tap: [keys.defend], special: true };
+      if (fromBlock && step === 0) {
+        const prime = primeReaders(a.me, groups[0], forward, keys, prep, down);
+        if (prime) { if (prime.abandon) step = groups.length * PRESS_EVERY; return prime; }
       }
       const presses = step === 0 ? resumeAt(a.me, groups[0], forward) : groups[step / PRESS_EVERY];
       const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
@@ -290,12 +298,13 @@ function canStart(me, mine, seq) {
 
 const WALK_FRAME = 5;
 const FRAME_LEFT = 2;
-const ARMED_WAIT = 6;
-
 function comboReady(me, mine, seq, keys, prep, forward, down = []) {
   const combo = comboOf(seq);
   if (!combo) return canStart(me, mine, seq) ? null : { hold: [] };
-  if (prep.stepped && down.length) return { hold: [] };
+  if (prep.stepped && down.length) {
+    if (aheadReader(me, seq.slice(0, 3), forward) && ++prep.primeWait > 12) return { hold: [], abandon: true };
+    return { hold: [] };
+  }
   const frames = framesFor(me.id);
   const frame = frames?.[me.frame];
   const takes = (n) => combo in (frames?.[n]?.transitions ?? {});
@@ -307,9 +316,8 @@ function comboReady(me, mine, seq, keys, prep, forward, down = []) {
     if (mine === 'neutral' && takes(0) && !prep.stepped) { prep.stepped = true; return step; }
     return { hold: [] };
   }
-  if (aheadReader(me, seq.slice(0, 3), forward) && prep.armed < ARMED_WAIT) { prep.armed++; return { hold: [] }; }
   if (!takes(WALK_FRAME) && mine === 'neutral' && !prep.stepped && !prep.walked) { prep.stepped = true; return step; }
-  return null;
+  return primeReaders(me, seq.slice(0, 3), forward, keys, prep, down);
 }
 
 const COMBO_LETTER = { up: 'U', down: 'D', forward: 'F', jump: 'j', attack: 'a' };

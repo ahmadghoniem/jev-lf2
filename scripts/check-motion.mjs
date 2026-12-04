@@ -1,12 +1,128 @@
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { planAction } from '../src/executor/actions.mjs';
-import { profileFor } from '../src/lf2data/tables.mjs';
+import { createReceipts } from '../src/executor/receipts.mjs';
+import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
 
 const profile = profileFor('firen');
 const me = { slot: 0, x: 0, z: 0, y: 0, facing: 'right', hp: 400, hpMax: 500, mp: 500, frame: 0, waiting: 0, alive: true, name: 'Firen', human: true };
 const keys = { up: 'KeyI', down: 'Comma', left: 'KeyJ', right: 'KeyL', attack: 'KeyK', jump: 'Space', defend: 'Period' };
 const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0, gap: Math.abs(dx), zGap: 0, range: Math.abs(dx), infront: dx >= 0, aligned: true }], items: [], held: null, flying: [], nearest: Math.abs(dx) });
+
+{
+  const source = readFileSync('C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/px.js', 'utf8');
+  const start = source.indexOf('fg(e){if(this.r3>e');
+  const end = source.indexOf('eg(e){this.P3[0]', start);
+  assert.ok(start >= 0 && end > start);
+  const Reader = new Function(`return class { ${source.slice(start, end)} }`)();
+  const make = () => {
+    const r = new Reader();
+    const f = framesFor(11);
+    Object.assign(r, { Dh: 2, Vh: 0, Eh: 0, wh: 1, mh: 0, Sh: 0, Fh: 0, bh: 0, yh: 0,
+      u3: 0, g3: 0, f3: 0, _3: 0, c3: 0, r3: 0, l3: 0, n3: 0,
+      right: 0, left: 0, ce: 0, Y0: 0, ge: 0, dh: -1, Mu: -1, Iu: 0, m3: false,
+      Ts: 0, qe: 500, je: 500, U3: 0, Y3: 0, As: 0,
+      e0: { id: 11, f: { 0: { Is: 240, Sn: 300, bn: 270, En: 0, Fn: 290, wn: 0, yn: 0 },
+        240: { je: f[240].mp }, 270: { je: f[270].mp } } } });
+    return r;
+  };
+  const advance = (r, pressed = []) => {
+    for (const key of ['u3', 'g3', 'f3', '_3', 'c3', 'r3', 'l3', 'n3']) r[key] = Math.max(0, r[key] - 1);
+    for (const key of pressed) r[key] = 5;
+    for (const name of ['sg', 'hg', 'ag', 'og', 'ng', 'rg', 'lg', 'cg', 'dg']) r[name]({ Ds: 1 });
+  };
+  const wrong = make();
+  for (let i = 0; i < 6; i++) advance(wrong);
+  advance(wrong, ['c3', '_3', 'r3']);
+  assert.equal(wrong.Ts, 240);
+  const fixed = make();
+  advance(fixed, ['c3']);
+  assert.equal(fixed.Dh, 0);
+  assert.equal(fixed.wh, 1);
+  advance(fixed, ['_3', 'r3']);
+  assert.equal(fixed.Ts, 270);
+  assert.equal(fixed.je, 425);
+
+  const actual = make();
+  Object.assign(actual, { Dh: 0, wh: 0, Eh: 0, Fh: 0 });
+  const targetFrame = framesFor(10)[0].transitions.Uj;
+  actual.e0 = { id: 10, f: { 0: { Is: 240, Sn: 300, bn: 270, En: 0, Fn: targetFrame, wn: 0, yn: 0 },
+    [targetFrame]: { je: framesFor(10)[targetFrame].mp } } };
+  advance(actual, ['c3']);
+  advance(actual, []);
+  advance(actual, ['f3']);
+  assert.equal(actual.Eh, 2);
+  assert.equal(actual.Fh, 2);
+  const snapshot = () => ({ ...arena(200), me: { ...me, id: 10, name: 'Woody', frame: 110,
+    readers: { 'up+attack': actual.Eh, 'up+jump': actual.Fh, 'down+attack': actual.wh, 'down+jump': actual.bh } } });
+  const plan = planAction('special_teleport_Uj', { arena: snapshot(), profile: profileFor('woody'), keys });
+  let down = [];
+  let cleared = false;
+  const code = { [keys.defend]: 'c3', [keys.up]: 'f3', [keys.down]: '_3', [keys.jump]: 'l3', [keys.attack]: 'r3' };
+  for (let tick = 0; tick < 30 && actual.Ts === 0; tick++) {
+    const output = plan.step(snapshot(), { down });
+    const sent = output.tap ?? [];
+    advance(actual, sent.filter((key) => !down.includes(key)).map((key) => code[key]).filter(Boolean));
+    if (sent.length === 1 && sent[0] === keys.defend) cleared = actual.Eh === 0 && actual.Fh === 0;
+    down = sent;
+  }
+  assert.equal(actual.Ts, targetFrame);
+  assert.equal(cleared, true);
+  assert.equal(actual.je, 500 - framesFor(10)[targetFrame].mp);
+}
+
+{
+  const woody = profileFor('woody');
+  const at = (frame, readers) => ({ ...arena(200), me: { ...me, id: 10, name: 'Woody', frame, readers } });
+  const armed = { 'right+attack': 2, 'up+jump': 2 };
+  const p = planAction('special_teleport_Uj', { arena: at(0, armed), profile: woody, keys });
+  assert.deepEqual(p.step(at(0, armed), { down: [] }).tap, [keys.down]);
+  assert.deepEqual(p.step(at(0, armed), { down: [keys.defend] }).hold, []);
+  const prime = p.step(at(0, armed), { down: [] });
+  assert.deepEqual(prime.tap, [keys.defend]);
+  const receipt = createReceipts().step({ action: 'special_teleport_Uj', by: 'model', fresh: true, keys: prime.tap });
+  assert.equal(receipt.exec.action, 'special_teleport_Uj');
+  assert.deepEqual(receipt.pressed, [keys.defend]);
+  assert.deepEqual(p.step(at(0, armed), { down: [] }).hold, []);
+  assert.deepEqual(p.step(at(0, { 'right+attack': 1, 'up+jump': 1 }), { down: [] }).tap, [keys.up, keys.jump]);
+  const block = planAction('special_teleport_Uj', { arena: at(110, armed), profile: woody, keys });
+  assert.deepEqual(block.step(at(110, armed), { down: [keys.defend] }).hold, []);
+  assert.deepEqual(block.step(at(110, armed), { down: [] }).tap, [keys.defend]);
+  assert.deepEqual(block.step(at(110, armed), { down: [] }).hold, []);
+  assert.deepEqual(block.step(at(110, { 'right+attack': 1, 'up+jump': 1 }), { down: [] }).tap, [keys.up, keys.jump]);
+  const ready = planAction('special_teleport_Uj', { arena: at(110, { 'up+jump': 2 }), profile: woody, keys });
+  assert.deepEqual(ready.step(at(110, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
+  const stuck = planAction('special_teleport_Uj', { arena: at(110, armed), profile: woody, keys });
+  let abandoned = false;
+  for (let tick = 0; tick < 20; tick++) abandoned ||= !!stuck.step(at(110, armed), { down: [] }).abandon;
+  assert.equal(abandoned, true);
+  assert.equal(stuck.busy(), false);
+}
+
+{
+  const freeze = profileFor('freeze');
+  for (const speed of [0, 1]) for (const z of [4, 5, 9, 10, 13, 14]) {
+    const a = { ...arena(150), me: { ...me, id: 8, name: 'Freeze' },
+      threats: [{ ...arena(150).threats[0], z, dz: z, zGap: z, zSpeed: speed, doing: 'neutral' }] };
+    const cast = planAction('special_Down_punch', { arena: a, profile: freeze, keys });
+    const result = cast.step(a, { down: [] });
+    if (speed === 0 && z === 4) assert.deepEqual(result.tap, [keys.defend, keys.right, keys.jump]);
+    else assert.deepEqual(result.hold, [keys.down]);
+    for (let tick = 1; tick < 12; tick++) {
+      assert.deepEqual(cast.step(a, { down: [] }).hold, speed === 0 && z === 4 ? [] : [keys.down]);
+    }
+    for (const [name, id, action, expected] of [
+      ['John', 2, 'special_force_field', [keys.defend, keys.right, keys.jump]],
+      ['Dennis', 9, 'special_chase_ball', [keys.defend, keys.up, keys.attack]],
+    ]) {
+      const control = { ...a, me: { ...a.me, id, name } };
+      const cast = planAction(action, { arena: control, profile: profileFor(name), keys });
+      assert.deepEqual(cast.step(control, { down: [] }).tap, expected);
+      for (let tick = 1; tick < 12; tick++) assert.deepEqual(cast.step(control, { down: [] }).hold, []);
+    }
+  }
+}
 
 {
   const { doing } = await import('../src/state/arena.mjs');
