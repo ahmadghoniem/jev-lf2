@@ -1,25 +1,32 @@
 #!/usr/bin/env bash
 set -eo pipefail
-cd /content
+HERE=$(cd "$(dirname "$0")" && pwd)
+WORK=${WORK:-/content}
+SAVE_ROOT=${SAVE_ROOT:-/content/drive/MyDrive/lf2-touchup}
+mkdir -p "$WORK"; cd "$WORK"
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-if [ ! -f /content/SETUP_DONE ] && [ -f /content/colab_setup.sh ]; then
-  bash /content/colab_setup.sh | tail -2
-  touch /content/SETUP_DONE
+if [ ! -f "$WORK/SETUP_DONE" ]; then
+  WORK="$WORK" bash "$HERE/colab_setup.sh" | tail -2
+  touch "$WORK/SETUP_DONE"
 fi
-cp vela3_encoder.py vela3-fast/vela3_encoder.py
-D=${DATA:-/content/data/data-t4}
+cp "$HERE/vela3_encoder.py" "$WORK/vela3-fast/vela3_encoder.py"
+D=${DATA:-$WORK/data/data-t4}
 [ -d "$D" ] || { echo "ERROR: no data build at $D" >&2; exit 1; }
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done
+for f in clash-probes.jsonl multifact-probes.jsonl manifest.json; do
+  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: d9-probes.md)" >&2; exit 1; }
+done
 if [ -n "${SMOKE:-}" ]; then
-  STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 0 --eval-limit 200"; TAG=smoke
+  STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke
 else
-  STEPS="--steps 600 --warmup 60 --eval-every 100 --save-every 100 --keep-evals"; TAG=run
+  STEPS="--steps 600 --warmup 60 --eval-every 100 --save-every 100"; TAG=run
 fi
-DRIVE=/content/drive/MyDrive/lf2-touchup/$(basename "$D")/$TAG
+RUN_ID=$(basename "$D")-$(sha256sum "$D/manifest.json" | cut -c1-8)
+DRIVE=$SAVE_ROOT/$RUN_ID/$TAG
 mkdir -p "$DRIVE"
-echo "start $TAG $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader) data=$D"
+echo "start $TAG $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader) data=$D save=$DRIVE"
 
 HEAD="--head head-train --head-dev head-val --head-per-step 16 --head-mix ${HEADMIX-2,1,5,8} --head-weight 1.0"
 [ -n "${CKPT:-}" ] && EXTRA_ALL="${EXTRA_ALL:-} --checkpointing"
@@ -32,7 +39,7 @@ for ARM in ${ARMS:-plain plain-head}; do
   esac
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
   [ -f "$ARM_DRIVE/DONE" ] && { echo "skip $ARM (DONE)"; continue; }
-  LOG="/content/t-$TAG-$ARM.log"
+  LOG="$WORK/t-$TAG-$ARM.log"
   rm -f "$ARM_DRIVE/FAILED"
   fail_arm() {
     echo "=== arm $ARM FAILED $(date -u +%FT%TZ) ===" | tee -a "$LOG" >&2
@@ -40,28 +47,37 @@ for ARM in ${ARMS:-plain plain-head}; do
     cp "$LOG" "$ARM_DRIVE/train.log" 2>/dev/null || true
     exit 1
   }
+  train() {
+    python3 -I "$HERE/train_r4.py" \
+      --model "$WORK/vela3-fast" --data "$D" --out "$WORK/t-$TAG-$ARM" --save-dir "$ARM_DRIVE" --resume \
+      --select val --extra-evals "" \
+      --facts "$D/facts" --facts-schedule "0:20:0.40,350:10:0.10" --fact-denominator own \
+      --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 16 --flip-weight 0.5 --flip-loss push_down \
+      --held-out "" --select-skip "" \
+      --brier 0.5 --numbers shown --pick touchup --blunder-files val_prior \
+      --clash-probes clash-probes --multifact-probes multifact-probes \
+      $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
+      --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \
+      --sealed off --extend never --seed 0 \
+      $EXTRA ${EXTRA_ALL:-} "$@" >> "$LOG" 2>&1
+  }
   echo "=== arm $ARM start $(date -u +%FT%TZ) extra='$EXTRA' ==="
-  python3 -I train_r4.py \
-    --model /content/vela3-fast --data "$D" --out "/content/t-$TAG-$ARM" --save-dir "$ARM_DRIVE" --resume \
-    --select val --extra-evals "" \
-    --facts "$D/facts" --facts-schedule "0:20:0.40,350:10:0.10" --fact-denominator own \
-    --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 16 --flip-weight 0.5 --flip-loss push_down \
-    --held-out "" --select-skip "" \
-    --brier 0.5 --numbers shown --pick touchup --blunder-files val_prior \
-    $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
-    --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \
-    --sealed off --extend never --seed 0 \
-    $EXTRA ${EXTRA_ALL:-} >> "$LOG" 2>&1 || fail_arm
   if [ -n "${SMOKE:-}" ]; then
-    grep -E '"event": "(start|train|eval_head|eval_flips|select_score)"' "$LOG" | cut -c1-900 > "$ARM_DRIVE/smoke.txt"
-    cp "$LOG" "$ARM_DRIVE/train.log"; echo "=== smoke $ARM done ==="; continue
+    rm -rf "$WORK/t-$TAG-$ARM"; rm -f "$ARM_DRIVE/resume.pt"
+    train --stop-at 10 || fail_arm
+    [ -s "$ARM_DRIVE/resume.pt" ] || { echo "smoke: no resume.pt after step 10" >> "$LOG"; fail_arm; }
+    train || fail_arm
+    grep -q '"event": "stop_at"' "$LOG" && grep -q '"event": "final"' "$LOG" || { echo "smoke: stop/resume not both seen" >> "$LOG"; fail_arm; }
+    grep -E '"event": "(start|train|eval_head|eval_flips|probe_score|select_score|stop_at|final)"' "$LOG" | cut -c1-900 > "$ARM_DRIVE/smoke.txt"
+  else
+    train || fail_arm
   fi
-  rm -rf "/content/t-$ARM-bf16"
-  python3 -I to_bf16.py "/content/t-$TAG-$ARM/best" "/content/t-$ARM-bf16" >> "$LOG" 2>&1 || fail_arm
-  python3 -I - "/content/t-$ARM-bf16" "$ARM" >> "$LOG" 2>&1 <<'PY' || fail_arm
+  rm -rf "$WORK/t-$ARM-bf16"
+  python3 -I "$HERE/to_bf16.py" "$WORK/t-$TAG-$ARM/best" "$WORK/t-$ARM-bf16" >> "$LOG" 2>&1 || fail_arm
+  python3 -I - "$WORK/t-$ARM-bf16" "$ARM" "$HERE" >> "$LOG" 2>&1 <<'PY' || fail_arm
 import json, sys
 from pathlib import Path
-sys.path.insert(0, "/content"); sys.path.insert(0, sys.argv[1])
+sys.path.insert(0, sys.argv[3]); sys.path.insert(0, sys.argv[1])
 from safetensors import safe_open
 from vela3_encoder import DecisionEncoder, HEAD_PARTS
 d, arm = Path(sys.argv[1]), sys.argv[2]
@@ -77,10 +93,10 @@ else:
 DecisionEncoder.load(d, device="cpu")
 print(f"verified {arm}: served without the head, loop={lp}")
 PY
-  cp "$LOG" "/content/t-$ARM-bf16/train.log"; cp "/content/t-$TAG-$ARM/log.jsonl" "/content/t-$ARM-bf16/log.jsonl"
-  for f in slice-report.json slice-report.md; do [ -f "/content/t-$TAG-$ARM/$f" ] && cp "/content/t-$TAG-$ARM/$f" "/content/t-$ARM-bf16/"; done
-  rm -rf "$DRIVE/t-$ARM-bf16"; cp -r "/content/t-$ARM-bf16" "$DRIVE/t-$ARM-bf16"
+  cp "$LOG" "$WORK/t-$ARM-bf16/train.log"; cp "$WORK/t-$TAG-$ARM/log.jsonl" "$WORK/t-$ARM-bf16/log.jsonl"
+  for f in slice-report.json slice-report.md; do [ -f "$WORK/t-$TAG-$ARM/$f" ] && cp "$WORK/t-$TAG-$ARM/$f" "$WORK/t-$ARM-bf16/"; done
+  rm -rf "$DRIVE/t-$ARM-bf16"; cp -r "$WORK/t-$ARM-bf16" "$DRIVE/t-$ARM-bf16"
   cp "$LOG" "$ARM_DRIVE/train.log"; rm -f "$ARM_DRIVE/resume.pt"; touch "$ARM_DRIVE/DONE"
-  echo "=== arm $ARM saved to Drive $(date -u +%FT%TZ) ==="
+  echo "=== arm $ARM saved to $DRIVE $(date -u +%FT%TZ) ==="
 done
 echo "done $TAG $(date -u +%FT%TZ)"
