@@ -217,9 +217,10 @@ Matchups differ between these rows except the two r7Y rows.
   owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, `data/train.jsonl`), so they stay.
 - **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
   `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). Their summaries, logs and
-  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t1` and
-  `data-t3` (the touch-up build; its `split.json` is the same file as r8's, and scripts that took r8's split or val now
-  default to data-t3's). `local-model-bench/data` was not touched.
+  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t3` (the
+  touch-up build; its `split.json` is the same file as r8's, and scripts that took r8's split or val now default to
+  data-t3's). `data-t1` followed the same day (the owner: "delete data-t1"); its sealed digests stay in
+  `r4/sealed_digests.txt` so renamed copies stay blocked.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).

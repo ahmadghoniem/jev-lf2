@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 ROOT=/c/LF2-Remastered; N=$ROOT/neon-plan
-NAME=${1:-data-t1}; S=${2:-$N/data-t3/split.json}
+NAME=${1:?usage: rebuild-touchup.sh <build name, e.g. data-t4> [split.json]}; S=${2:-$N/data-t3/split.json}
 PY=${PY:-python}
 D=$N/$NAME.building
 cd "$ROOT/jev-harness" || exit 1
