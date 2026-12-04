@@ -17,8 +17,7 @@ const SHORT = / ?You are \d+ short, and a special does not start without its MP:
 /**
  * One student copy (the owner, 2026-12-02: "just switch to our proven shown that's working reliabley i don't care about
  * the old models"): the part 2 "shown" copy, which plain-shown was trained on and won its 80 games with. Each option
- * keeps its damage and MP cost as numbers, and each fight option carries a `calc` record of exact differences
- * (`calcFor`; a model without the calc head ignores it). The old copies are gone: `legacy` (r4-r7, r7Y), `learned`
+ * keeps its damage and MP cost as numbers. The old copies are gone: `legacy` (r4-r7, r7Y), `learned`
  * (part 2's hidden-number arms, which failed the blunder gate) and the round 6 `said` text.
  * VARIANT and NUMBERS stay as constants for the builders that record them (rule-rows.mjs, build-probes-r8.mjs) and for
  * play.mjs's check against the served model.
@@ -26,7 +25,7 @@ const SHORT = / ?You are \d+ short, and a special does not start without its MP:
 export const VARIANT = 'calc';
 export const NUMBERS = 'shown';
 
-/** Three comparisons the teacher's text says that the student reads as numbers in `calc` instead (round 6). */
+/** Three comparisons the teacher's text says that the student's copy leaves out (its training text had none). */
 const SAID = [
   / ?It only works below \d+ HP\./g,
   / MP you have \d+\./g,
@@ -93,49 +92,13 @@ function studentState(state, arena) {
   return out;
 }
 
-/** "165 of 500" or 165 -> 165; anything else -> null. */
-const num = (v) => {
-  const n = typeof v === 'number' ? v : Number(/^\s*(-?\d+(?:\.\d+)?)/.exec(String(v ?? ''))?.[1]);
-  return Number.isFinite(n) ? n : null;
-};
-
-/** The calc record's keys, in the order the model reads them (vela3_encoder.py CALC_KEYS). */
-export const CALC_KEYS = ['mp', 'hp', 'gap'];
-
-/**
- * The exact differences behind three comparisons the round-5 student failed (council s1-lessons), per option of a fight
- * question, from the TEACHER's text and state (the numbers are there; the calc student's copy cuts some of them):
- *   mp:  the MP you have minus the option's MP cost (an option that "still works when MP runs out" has none);
- *   hp:  the option's "only works below N HP" minus your HP (above 0: it works);
- *   gap: the enemy's distance minus the option's "under about N away" dead zone (above 0: it does not overlap).
- * Missing = the comparison does not apply to that option. Neutral numbers, no advice: what they mean is learned.
- */
-export function calcFor(state, criteria) {
-  const mp = num(state?.me?.mp), hp = num(state?.me?.hp), dist = num(state?.threats?.[0]?.distance);
-  const out = {};
-  for (const [k, text] of Object.entries(criteria ?? {})) {
-    if (typeof text !== 'string') continue;
-    const rec = {};
-    const cost = /MP cost (\d+)\./.exec(text);
-    if (cost && mp != null && !/It still works when MP runs out/.test(text)) rec.mp = mp - Number(cost[1]);
-    const below = /It only works below (\d+) HP\./.exec(text);
-    if (below && hp != null) rec.hp = Number(below[1]) - hp;
-    const dead = /under about (\d+) away/.exec(text);
-    if (dead && dist != null) rec.gap = dist - Number(dead[1]);
-    if (Object.keys(rec).length) out[k] = rec;
-  }
-  return out;
-}
-
-/** The student's copy of one ask: `{ state, questions }`, the teacher's as built by policies.mjs. With the teacher's
- * state given and the calc variant, each fight question also carries `calc` (`calcFor`, from the uncut text). */
+/** The student's copy of one ask: `{ state, questions }`, the teacher's as built by policies.mjs. */
 export function studentCopy({ state, questions, arena }) {
   const qs = {};
   for (const [id, q] of Object.entries(questions ?? {})) {
     const cut = FIGHT.has(id) ? (v, k) => studentText(v, k) : stripShort;
     qs[id] = { ...q, ...(q.instructions != null && { instructions: FIGHT.has(id) ? studentText(q.instructions) : q.instructions }),
       ...(q.criteria && { criteria: Object.fromEntries(Object.entries(q.criteria).map(([k, v]) => [k, cut(v, k)])) }) };
-    if (FIGHT.has(id) && state && q.criteria) qs[id].calc = calcFor(state, q.criteria);
   }
   return { state: studentState(state, arena), questions: qs };
 }

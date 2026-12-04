@@ -11,8 +11,8 @@
  *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200]
  *
  * The ask is built as a game builds it (`buildAsk` in policies.mjs, council lf2-s8 D5): the local student (the
- * default provider) reads its own copy, with the calc numbers for the calc variant (STUDENT_VARIANT); a hosted
- * relabeller (DREX_PROVIDER=drex) reads the full ask. Before 2026-12-01 a student was sent the uncut state and no calc.
+ * default provider) reads its own copy; a hosted
+ * relabeller (DREX_PROVIDER=drex) reads the full ask. Before 2026-12-01 a student was sent the uncut state.
  *
  * With the code unchanged, the rebuilt state and options are the logged ones;
  * the first line says how many differ. Baseten asked twice about the same

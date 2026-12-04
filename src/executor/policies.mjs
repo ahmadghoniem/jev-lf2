@@ -8,7 +8,7 @@ import { semanticState, doing, unhittable, inSight, painWindow, fallMeter } from
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
-import { studentCopy, calcFor } from '../state/student.mjs';
+import { studentCopy } from '../state/student.mjs';
 import { meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow, windowWithin } from '../lf2data/frames.mjs';
@@ -162,24 +162,17 @@ export function forcePolicy(move) {
 /**
  * The ask a model reads, built one way for every caller (council lf2-s8 D5): live play, `replay-asks.mjs`, the data
  * builders through `drexPolicy().questions`, and a relabeller. `audience` 'student' is the student's copy (studentCopy:
- * the cuts its training had) with, for the calc variant, each fight option's exact differences (`calcFor`) from the
- * teacher's uncut text and state, as training did; anything else is the full (teacher's) ask.
+ * the cuts its training had); anything else is the full (teacher's) ask.
  */
 export function buildAsk({ arena, options, profile, audience = 'student', questions = null, questionsOnly = false }) {
   const student = audience === 'student';
   const qs = questions ?? (student ? studentCopy({ state: null, questions: questionSet(options, arena, profile), arena }).questions
     : questionSet(options, arena, profile));
-  // The questions alone (the policy's `questions`, which the loop asks ahead): the state and the calc numbers are
-  // added when the ask goes out (`decide`).
+  // The questions alone (the policy's `questions`, which the loop asks ahead): the state is added when the ask goes
+  // out (`decide`).
   if (questionsOnly) return { questions: qs };
-  if (!student) return { state: semanticState({ arena, profile }), questions: qs };
-  const teacherState = semanticState({ arena, profile });
-  const state = studentCopy({ state: teacherState, questions: {}, arena }).state;
-  const teacherQs = questionSet(options, arena, profile);
-  for (const [id, q] of Object.entries(qs)) {
-    if (id === 'action' && teacherQs[id]?.criteria) q.calc = calcFor(teacherState, teacherQs[id].criteria);
-  }
-  return { state, questions: qs };
+  const state = semanticState({ arena, profile });
+  return { state: student ? studentCopy({ state, questions: {}, arena }).state : state, questions: qs };
 }
 
 export function drexPolicy(client, startProfile) {
