@@ -7,7 +7,7 @@ if [ ! -f /content/SETUP_DONE ] && [ -f /content/colab_setup.sh ]; then
   touch /content/SETUP_DONE
 fi
 cp vela3_encoder.py vela3-fast/vela3_encoder.py
-D=${DATA:-/content/data/data-t3}
+D=${DATA:-/content/data/data-t4}
 [ -d "$D" ] || { echo "ERROR: no data build at $D" >&2; exit 1; }
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }

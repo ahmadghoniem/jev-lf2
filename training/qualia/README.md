@@ -27,7 +27,7 @@ Training mixes four streams in every step:
 | `game/AGENTS.md` | The harness's own guide |
 | `train/` | The trainer (`train_r4.py`), encoder (`vela3_encoder.py`), sealed-file guard (`sealed_lock.py`), bf16 export (`to_bf16.py`) and the Colab launcher and setup (`colab_touchup.sh`, `colab_setup.sh`), which show the exact flags of the current run |
 
-The training data is not in this repo; it comes as a separate archive (`data-t3`, without the sealed holdout).
+The training data is not in this repo; it comes as a separate archive (`data-t4`, without the sealed holdout).
 The game itself, the recorded game logs and the sealed holdout stay on the laptop.
 
 ## Rules
