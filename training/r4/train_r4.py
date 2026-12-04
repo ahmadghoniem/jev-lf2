@@ -64,6 +64,9 @@ p.add_argument("--no-step0-eval", action="store_true",
 p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
                help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
                     "pass per can't-work family and the head; score = mean of the clash and multi-fact scores, val_pos ties")
+p.add_argument("--tie-band", type=float, default=0.0,
+               help="touchup pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
+                    "among them (d9-probes.md: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
 p.add_argument("--blunder-files", default="", help="more --data files whose picks count for the hard-blunder gate (val_prior)")
 p.add_argument("--clash-probes", default="", help="clash asks with every option verified (D9): rows carry `fails`")
 p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (D9): rows carry `fails`")
@@ -779,6 +782,38 @@ def pick_key(rec):
     return (bool(rec["eligible"]), float(rec["score"]))
 
 
+def banded_pick(history, band):
+    cands = [h for h in history if h["step"] > 0]
+    pool = [h for h in cands if h["eligible"]] or cands
+    top = max(h["probe_mean"] for h in pool)
+    tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
+    return max(tied, key=lambda h: (h["val_pos_top1"], h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
+
+
+def best_meta(rec):
+    return {"step": rec["step"], "score": rec["score"], "eligible": rec["eligible"], "gates_passed": bool(rec["eligible"])}
+
+
+def promote(rec, at_step):
+    if rec["step"] == at_step:
+        save(OUT / "best", meta=best_meta(rec))
+        return
+    src = OUT / f"eval-{rec['step']}"
+    if not (src / "model.safetensors").exists() and SAVE_DIR is not None:
+        src = SAVE_DIR / f"eval-{rec['step']}"
+    if not (src / "model.safetensors").exists():
+        raise RuntimeError(f"Cannot pick step {rec['step']}: its kept checkpoint is missing ({src})")
+    dst, tmp = OUT / "best", OUT / ".best.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    shutil.copytree(src, tmp)
+    (tmp / "best_meta.json").write_text(json.dumps(best_meta(rec), indent=2), encoding="utf8")
+    if dst.exists():
+        shutil.rmtree(dst)
+    os.replace(tmp, dst)
+    sync_to_save_dir("best")
+
+
 def decide_extension(history, prev_step, cur_step, mode="auto"):
     if mode != "auto":
         msg = f"[extension] step {cur_step}: NO (mode={mode})"
@@ -1096,6 +1131,8 @@ flips_train = [x for x in flips_train if x["family"] not in HELD]
 USE_GUARDED = bool(flips_dev or clash_probes or multifact_probes or args.steps > 0 or args.pick == "touchup")
 if args.pick == "touchup" and args.steps > 0 and not (clash_probes and multifact_probes):
     sys.exit("--pick touchup needs both --clash-probes and --multifact-probes (d9-probes.md)")
+if args.tie_band > 0 and args.steps > 0 and not (args.keep_evals and args.pick == "touchup"):
+    sys.exit("--tie-band needs --pick touchup and --keep-evals: an earlier checkpoint can become the pick, so each must be kept")
 
 
 def file_digest(name):
@@ -1105,7 +1142,8 @@ def file_digest(name):
 
 RUN_SETTINGS = {k: getattr(args, k) for k in ("steps", "warmup", "batch", "lr", "head_lr", "head_mix", "head_weight",
                                               "head_per_step", "facts_schedule", "flips_per_step", "flip_weight", "brier",
-                                              "seed", "loop", "loop_ks", "blunder_files", "lr_schedule", "min_lr_ratio")}
+                                              "seed", "loop", "loop_ks", "blunder_files", "lr_schedule", "min_lr_ratio",
+                                              "tie_band")}
 RUN_SETTINGS.update({"clash_probes": file_digest(f"{args.clash_probes}.jsonl") if args.clash_probes else None,
                      "multifact_probes": file_digest(f"{args.multifact_probes}.jsonl") if args.multifact_probes else None,
                      "manifest": file_digest("manifest.json")})
@@ -1212,7 +1250,8 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
     scores = [s["score"] for s in (clash, multi) if s]
     score = round(sum(scores) / len(scores), 4) if scores else val_pos_top1
     eligible = bool(gate_blunder and gate_flips and gate_head)
-    rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "val_pos_top1": val_pos_top1,
+    rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "probe_mean": score,
+           "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi, "score_from": "probes" if scores else "val_pos (no probe files: vacuous)",
            "hard_blunders": {t: f"{b}/{k}" for t, (k, b) in hb.items()}, "blunder_support": blunder_support,
            "blunder_support_short": [t for t, k in blunder_support.items() if k < 300],
@@ -1858,9 +1897,18 @@ while step < total:
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
-            if best_ckpt is None or pick_key(pk) > pick_key(best_ckpt):
+            if args.pick == "touchup" and args.tie_band > 0:
+                win, tied_steps = banded_pick(eval_history, args.tie_band)
+                if best_ckpt is None or win["step"] != best_ckpt["step"]:
+                    best_ckpt = win
+                    promote(win, step)
+                    log(event="saved", step=win["step"], at_step=step, eligible=win["eligible"], score=win["score"],
+                        probe_mean=win["probe_mean"], val_pos_top1=win["val_pos_top1"], tied_steps=tied_steps,
+                        tie_band=args.tie_band, select_kl=round(1.0 - win["score"], 4), action_kl=win["val_kl"],
+                        action_top1=win["val_top1"])
+            elif best_ckpt is None or pick_key(pk) > pick_key(best_ckpt):
                 best_ckpt = pk
-                save(OUT / "best", meta={"step": step, "score": pk["score"], "eligible": pk["eligible"]})
+                save(OUT / "best", meta=best_meta(pk))
                 log(event="saved", step=step, eligible=pk["eligible"], score=pk["score"],
                     select_kl=res["select_kl"], action_kl=res["action"]["kl"], action_top1=res["action"]["top1"])
         else:
@@ -1900,7 +1948,7 @@ best_weights = OUT / "best" / "model.safetensors"
 if not best_weights.exists() and best_ckpt is not None:
     raise RuntimeError(f"Cannot evaluate: selected best checkpoint weights are missing: {best_weights}")
 if not best_weights.exists():
-    save(OUT / "best", meta={"step": best_ckpt["step"], "score": best_ckpt["score"], "eligible": best_ckpt["eligible"]} if best_ckpt else None)
+    save(OUT / "best", meta=best_meta(best_ckpt) if best_ckpt else None)
 _res = m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=False)
 assert not _res.unexpected_keys and all(k.split(".")[0] in HEAD_PARTS for k in _res.missing_keys), _res
 set_eval_loop()
