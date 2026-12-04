@@ -5,7 +5,12 @@ WORK=${WORK:-/content}
 SAVE_ROOT=${SAVE_ROOT:-/content/drive/MyDrive/lf2-touchup}
 mkdir -p "$WORK"; cd "$WORK"
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-if [ ! -f "$WORK/SETUP_DONE" ]; then
+TF_PIN=$(grep -o 'transformers==[0-9.]*' "$HERE/colab_setup.sh" | cut -d= -f3)
+setup_ok() {
+  [ -f "$WORK/SETUP_DONE" ] && python3 -I -c "import torch, safetensors, tokenizers, transformers as t; assert t.__version__ == '$TF_PIN', t.__version__" >/dev/null 2>&1
+}
+if ! setup_ok; then
+  rm -f "$WORK/vela3-fast/vela3_encoder.py"
   WORK="$WORK" bash "$HERE/colab_setup.sh" | tail -2
   touch "$WORK/SETUP_DONE"
 fi
