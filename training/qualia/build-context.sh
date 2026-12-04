@@ -14,7 +14,7 @@ git -C "$OUT" ls-files -z | (cd "$OUT" && xargs -0 -r rm -f --)
 
 cp "$N/qualia/README.md" "$OUT/README.md"
 mkdir -p "$OUT/docs/clashes" "$OUT/docs/reference"
-for f in AGENTS.md LEDGER.md touchup-plan.md cleanup-1204.md council-research.md \
+for f in AGENTS.md LEDGER.md touchup-plan.md d9-probes.md cleanup-1204.md council-research.md \
          clashes/open-issues.md clashes/engine-proofs.md reference/comment-facts.md; do
   cp "$N/$f" "$OUT/docs/$f"
 done
@@ -23,11 +23,12 @@ git -C "$H" archive HEAD src | tar -x -C "$OUT/game"
 cp "$H/AGENTS.md" "$OUT/game/AGENTS.md"
 mkdir -p "$OUT/game/build"; cp "$H"/build/*.json "$OUT/game/build/"
 mkdir -p "$OUT/train"
-for f in train_r4.py vela3_encoder.py sealed_lock.py to_bf16.py colab_touchup.sh colab_setup.sh; do cp "$N/r4/$f" "$OUT/train/$f"; done
+for f in train_r4.py vela3_encoder.py sealed_lock.py sealed_digests.txt to_bf16.py colab_touchup.sh colab_setup.sh; do cp "$N/r4/$f" "$OUT/train/$f"; done
 find "$OUT" -mindepth 1 -type d -empty -not -path "$OUT/.git*" -delete
 
 DATA_FILES=(train.jsonl val.jsonl val_prior.jsonl facts flips-train-all.jsonl flips-dev-all.jsonl head-train.jsonl
-            head-val.jsonl flip-families.json sealed.json manifest.json export-summary.json head-summary.json split.json)
+            head-val.jsonl clash-probes.jsonl multifact-probes.jsonl probes-d9-report.json flip-families.json sealed.json
+            manifest.json export-summary.json head-summary.json split.json)
 TGZ=$ROOT/qualia-data-$BUILD.tgz
 tar -czf "$TGZ" -C "$N" "${DATA_FILES[@]/#/$BUILD/}"
 if tar -tzf "$TGZ" | grep -E 'holdout'; then rm -f "$TGZ"; echo "a holdout file got into the archive: removed it"; exit 1; fi
