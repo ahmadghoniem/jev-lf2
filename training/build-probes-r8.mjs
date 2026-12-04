@@ -13,7 +13,7 @@ const { BOT } = await import(`${H}/state/bot.mjs`);
 if (VARIANT !== 'calc') throw new Error(`Expected STUDENT_VARIANT=calc, got ${VARIANT}`);
 if (NUMBERS !== 'shown') throw new Error(`Expected the shown copy, got ${NUMBERS}`);
 
-const SPLIT_PATH = 'C:/LF2-Remastered/neon-plan/data-r8/split.json';
+const SPLIT_PATH = 'C:/LF2-Remastered/neon-plan/data-t3/split.json';
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 const OUT_DIR = 'C:/LF2-Remastered/neon-plan/probes-r8';
 

@@ -76,7 +76,7 @@ Gap: the melee specials' own option text does not mention ball send-back. The en
 - Flip families:
   - `neon-plan/build-flips-extra.mjs`: `punch_back_vs_strong_ball` spec 232-236, builder 844-880, header line 15.
   - `neon-plan/build-flips-extra2.mjs`: `reflect_special_vs_strong_ball` spec 265-272, builder 1056-1120, header 17, `REFLECT_FIGHTERS` 466, `isReflectingMeleeSpecial` 692-693.
-  - Data: `neon-plan/data-r6-calc/flips-train-extra.jsonl` and `flips-train-extra2.jsonl` (300 each), `flips-dev-extra*.jsonl` (40 each).
+  - Data: neon-plan/data-r6-calc/flips-train-extra.jsonl (deleted 12-04) and `flips-train-extra2.jsonl` (300 each), `flips-dev-extra*.jsonl` (40 each).
 - Finding: Fact School's ball items and the flip families teach "don't reflect against strong balls". None rewards reflecting over cancelling when a normal ball is coming and reflecting wins the exchange.
 
 ## Gaps
@@ -121,7 +121,7 @@ Correction to the section above: `deep jump_sword_Da` (Da, MP 75, entry 260) doe
 
 ### Catalogue
 
-"In training?" uses the four allowed values. Counts are from `neon-plan/data-r6-calc/facts/train.jsonl` (rg -c on the move name or kind) and `neon-plan/data-r6-calc/flips-train-all.jsonl`. Family counts are rows whose text names the move, so they overcount slightly.
+"In training?" uses the four allowed values. Counts are from neon-plan/data-r6-calc/facts/train.jsonl (deleted 12-04) (rg -c on the move name or kind) and neon-plan/data-r6-calc/flips-train-all.jsonl (deleted 12-04). Family counts are rows whose text names the move, so they overcount slightly.
 
 | # | Move (input, MP) | Interaction | Data evidence | In training? |
 |---|---|---|---|---|

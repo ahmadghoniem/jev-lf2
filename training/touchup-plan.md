@@ -21,7 +21,7 @@ decisions on its own, not that we would give it optimal answers".
 | — | No push-down rows; the head weighs as much as the good-move rows (housekeeping D1) | "i wanted to move away from spoon feeding" |
 | — | Shown copy only; r7Y stays on disk and is not an arm | "just switch to our proven shown" |
 | — | Good-move rows are attacks that dealt enemy HP themselves, nothing else: 1,929 rows on part 2's logs (part 2: 12,839); no credit for a block, jump back, roll or wait, which the flips, the head and the facts teach (12-02, offered a stratum-matched defensive credit of about 1,740 rows) | chose "Strict, attacks only" |
-| — | The phase 4 data build runs on the laptop: the r8 build took 2.5 minutes there (`data-r8-shown/rebuild-r8.log`) and the scorer 30 seconds | "we can build the data locally if it woudl be faster" |
+| — | The phase 4 data build runs on the laptop: the r8 build took 2.5 minutes there (`archive/data-receipts-2026-12-04/data-r8-shown/rebuild-r8.log`) and the scorer 30 seconds | "we can build the data locally if it woudl be faster" |
 
 ## 2. The two students (owned here; locked in council lf2-s11 round 2)
 Same data, rows, order, seed (0) and optimizer updates for both; both log the sampled row and pair ids.

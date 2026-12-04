@@ -64,8 +64,8 @@ Part 2 (five students from base, 12-01): the scores, gates, the 80-game test aga
 are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
 
 **Read these with two corrections (council lf2-s8, 12-01):**
-- **The "held-out" score is not held out.** `data-r6-calc/holdout.jsonl` is a byte-for-byte copy of `val.jsonl` (check:
-  `cmp data-r6-calc/val.jsonl data-r6-calc/holdout.jsonl`; `rebuild-r5.sh:12` copies it), and val picks the
+- **The "held-out" score is not held out.** data-r6-calc's holdout.jsonl was a byte-for-byte copy of its val.jsonl (check:
+  both have one hash in `archive/data-receipts-2026-12-04/sha256-of-deleted.txt`; `rebuild-r5.sh:12` copies it), and val picks the
   checkpoint. It has no Deep or Rudolf rows. From part 2 on, `make-split.mjs` seals whole games and `export-r4.mjs`
   writes their rows to holdout.jsonl (3,838 rows over all ten fighters in the part 2 build, `data-r8-shown/`).
 - **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
@@ -153,8 +153,8 @@ Matchups differ between these rows except the two r7Y rows.
 - `score-r4.mjs` `r`: HP traded with the nearest enemy at the moment the answer applied, in full until another move
   starts, then discounted by 0.93 a tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45`
   and `r30`. On the logs it agrees in sign with `r45` on 92.6% of the moves `r45` scored non-zero
-  (`data-r8/scored-summary.json`). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
-  training games' stratum mean (`data-r8-shown/export-summary.json`).
+  (`archive/data-receipts-2026-12-04/data-r8/scored-summary.json`). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
+  training games' stratum mean (`archive/data-receipts-2026-12-04/data-r8-shown/export-summary.json`).
 - **What `pos` meant in part 2 (council lf2-s10 round 8, re-counted by all four seats of lf2-s11):** better than the
   stratum, not a good trade: 1,122 of 3,710 outcome-positive train rows have `r <= 0`, 2,362 have `rClean <= 0`, `wait`
   is the most common positive move (445), and val top-1 is 1,553 `pos` with 1,584 `prior` rows. Nothing ties the HP
@@ -197,7 +197,7 @@ Matchups differ between these rows except the two r7Y rows.
 
 - **2026-11-26, the owner:** heavy work (data builds, scans of every run, evals) goes to an instabox. The pause on games
   that day was lifted on 11-27 ("remove that rule we can run games"). Use the instabox (`instabox` CLI, signed in; `npx instabox@latest help`). Data builds have run
-  there since 11-24 (`data-r6-calc/build-info.json`: `"built_on":"instabox-lf2-r6, node v22.23.3"`). Boxes delete or pause themselves:
+  there since 11-24 (`archive/data-receipts-2026-12-04/data-r6-calc/build-info.json`: `"built_on":"instabox-lf2-r6, node v22.23.3"`). Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
   own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
@@ -215,6 +215,11 @@ Matchups differ between these rows except the two r7Y rows.
   kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
   above. The old student data `local-model-bench/data/drex-1111`, `drex-1111-s1` and `drex-F0` (411 MB) went too. The
   owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, `data/train.jsonl`), so they stay.
+- **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
+  `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). Their summaries, logs and
+  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t1` and
+  `data-t3` (the touch-up build; its `split.json` is the same file as r8's, and scripts that took r8's split or val now
+  default to data-t3's). `local-model-bench/data` was not touched.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).

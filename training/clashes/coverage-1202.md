@@ -3,7 +3,7 @@
 The owner, 12-02: "its not just about fire run clashes it's about all possible clashes and specials and moves that
 overrule each other which you said you didn't accoun for them that much in the training data".
 
-Counted in `data-r8-shown` (the shown bundle the three shown part 2 students trained on; the two learned ones used `data-r8-learned`): Fact School kinds (`data-r8-shown/facts/train.jsonl`) and
+Counted in `data-r8-shown` (the shown bundle the three shown part 2 students trained on; the two learned ones used `data-r8-learned`): Fact School kinds (data-r8-shown/facts/train.jsonl (deleted 12-04)) and
 flip families (`flips-train-all.jsonl`, a pair of moments that differ in one thing, where the right pick must change).
 The rules each row refers to are in `engine-proofs.md`.
 

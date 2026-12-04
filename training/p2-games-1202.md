@@ -76,7 +76,7 @@ attempt is in the journal as failed, then played.
 ## Departures from the registered protocol (council lf2-s10 round 8, Seat C)
 - The night script locked the challenger from the four finished students while the loop student was still training.
   The loop student's later score (69.2) left the pick unchanged.
-- `compile_check.py` ran on 400 asks from the sealed `data-r8-shown/holdout.jsonl` (it compares compiled and plain
+- `compile_check.py` ran on 400 asks from the sealed data-r8-shown/holdout.jsonl (deleted 12-04) (it compares compiled and plain
   picks, not labels). Next time it uses val inputs.
 - Found after (council lf2-s11): no flip family was held out (`--held-out louis_passive_armour`; the family is
   `louis_armour_hp`, so `held_out: {}` in every score); the score's `weakest3` term sat on prior-heavy `run_*` slices

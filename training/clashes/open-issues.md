@@ -229,7 +229,7 @@ The sections below keep their investigation as written; the status in each headi
 ## 8. Ice sword barely swung (data gap)
 
 - Freeze v Louis `23-31-40`: 72 asks holding the sword from tick 849; choices defend 25, wait 22, close_distance 12,
-  punch 2. Training (`data-r6-calc/train.jsonl`, 11,321 rows): 64 rows hold any weapon, about 32 the ice sword, 10 of
+  punch 2. Training (data-r6-calc/train.jsonl (deleted 12-04), 11,321 rows): 64 rows hold any weapon, about 32 the ice sword, 10 of
   those labelled punch.
 
 ## 9. Answers chosen while getting up (open)
@@ -271,7 +271,7 @@ The sections below keep their investigation as written; the status in each headi
   then 3000 and break against any ball (engine-proofs S1; `python -I neon-plan/scratch-r7/framechain.py freeze_column
   100`).
 - **Evidence:** our option ends "Ball-breaker." in all 461 training rows that offer `special_Down_punch`
-  (`data-r6-calc/train.jsonl`) and live (`2026-11-25T23-31-40`); `stopsBall` lets it take the keys against any ball.
+  (data-r6-calc/train.jsonl (deleted 12-04)) and live (`2026-11-25T23-31-40`); `stopsBall` lets it take the keys against any ball.
 - **Cause:** `clashOf` (`lf2data/profile.mjs:446`) reads the states of the spawned chain including box-less frames.
   The enemy side (`enemykit.mjs` `ballOf`) already filters to frames with a box and says "a row of ice columns".
 - **Proposal:** filter `clashOf` the same way; then the option tag is dropped (or reads "Ice column."). Rebuild the
