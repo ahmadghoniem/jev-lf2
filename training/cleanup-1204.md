@@ -21,5 +21,5 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Drex and relabelling removed; run label `drex` becomes `student` | "agreed" | Not started |
 | Repos: harness public; neon-plan and local-model-bench private repos; `story` private folder | "agreed" | Not started |
 | Push to GitHub, including the two private repos | "agreed" | Not started; after the split |
-| `research/calc-vs-plain.html` committed | | Not started |
+| `research/calc-vs-plain.html` committed | | Done |
 | `data-t0.building` (a half build from before 12-04) | | Ask before deleting |
