@@ -46,10 +46,10 @@ Games: the chosen student against plain-shown, 40 pairs CRAZY, the second rep re
 lower 95% bound is above zero and it wins at least as many.
 
 ## 3. Order
-1. Data `data-t4` from the merged code plus the queued R2 rows, one build (`rebuild-touchup.sh data-t4`). Owned by the
-   Round 3 review session; not built on the laptop's CPU (the owner, 12-04). Its sealed digests count only after Neon's
-   isolation check passes (lf2-s14), and it gets a fresh Colab/Drive run identity.
-2. Package for Qualia: `qualia/build-context.sh data-t4`.
+1. Data `data-t4` from the merged code, one build (`rebuild-touchup.sh data-t4`): built on the laptop 12-04 (the owner:
+   "go ahead on laptop"), harness 5e9e181, neon-plan 93cd56d, same split and row counts as data-t3. Its sealed digests
+   count only after Neon's isolation check passes (lf2-s14), and it gets a fresh run identity.
+2. The checkpoint-pick probe files (D9) built from data-t4 val, then `qualia/build-context.sh data-t4`.
 3. Smoke: `SMOKE=1` on both arms (save, resume, reload, no head in the served model, time and memory).
 4. Lock (council go/no-go): both commits, data digest, the reference numbers.
 5. The run, the offline verdict on val, the laptop speed check, the choice, the sealed holdout read once, the games.
