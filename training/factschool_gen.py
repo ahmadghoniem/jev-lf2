@@ -700,7 +700,7 @@ DROPPED_KINDS = {
     "hp_threshold", "damage_bands", "guard_cost", "reach_range", "fall_value", "keys",
     "recall_from_keys",
 }
-D13_KINDS = {"hold_components", "dizzy_impacts", "dizzy_duration", "louis_transform", "throw_landing"}
+D13_KINDS = {"hold_components", "dizzy_impacts", "dizzy_duration", "louis_transform", "louis_armour", "throw_landing"}
 
 BALL_CLASS_POOL = [
     "a non-ice normal ball",
@@ -721,7 +721,7 @@ def desc_of(m: dict) -> str:
     line = m["line"]
     body = body_of(line)
     if m["kind"] == "utility":
-        return body
+        return body.split(". Until then", 1)[0]
     cut = re.search(r", (\d+ (?:hits|each|within)|\d+[,.;]|\d+$)", body)
     d = body[: cut.start()] if cut else body
     if m["element"] == "fire" and "setting you on fire" not in d:
@@ -1979,6 +1979,36 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         f"Louis can transform at or below {hp} HP and sends only a forward wind",
         "Louis can transform at any HP and sends one live wind forward and one backward",
     ], ["S4", "R3", "R3–R6 per-fighter note", "build/_profiles.json Louis transform.hpBelow"]))
+
+    armour_evidence = ["#22 (lf2-s13, lf2-s14 D1)", "jev-harness src/state/arena.mjs louisArmoured",
+                       "jev-harness src/state/enemykit.mjs utilityText armour_off"]
+    facts.append(engine_fact("louis_armour", "Louis", "armour", [
+        "What does Louis's armour do to a hit that lands on him?",
+        "When Louis's armour is on and a hit lands, how much damage does it deal and does he stagger?",
+        "Describe the effect of Louis's armour on an ordinary hit.",
+    ], "The hit deals a tenth of its damage and does not stagger him.", [
+        "The hit deals half its damage and does not stagger him",
+        "The hit deals no damage but staggers him",
+        "The hit deals full damage but does not stagger him",
+    ], armour_evidence))
+    facts.append(engine_fact("louis_armour", "Louis", "armour_bypass", [
+        "Which hits get through Louis's armour at full effect?",
+        "What kinds of hit ignore Louis's armour?",
+        "Louis's armour is on. Which hits still land in full?",
+    ], "Fire, ice and piercing hits.", [
+        "Only ball-breakers",
+        "Every hit while he is in the air",
+        "None: the armour stops every hit until he throws it off",
+    ], armour_evidence))
+    facts.append(engine_fact("louis_armour", "Louis", "armour_off", [
+        "When is Louis's armour off before he throws it off?",
+        "Louis still has his armour. When does it not protect him?",
+        "In which moments does Louis's armour not work, short of throwing it off?",
+    ], "While he attacks, and while his guard meter is above 1.", [
+        "While he walks or runs",
+        "While his HP is below half",
+        "Only while he is lying down",
+    ], armour_evidence))
 
     landing_costs = {data["hold"]["throwDamage"] for data in fighters.values()}
     assert len(landing_costs) == 1
