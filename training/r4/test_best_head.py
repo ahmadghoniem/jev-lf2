@@ -6,7 +6,7 @@ from safetensors.torch import load_file, save_file
 
 R4 = Path(__file__).resolve().parent
 tree = ast.parse((R4 / "train_r4.py").read_text(encoding="utf8"))
-names = {"save", "pick_key", "hard_blunders", "grade_head_results", "touchup_pick", "eval_all", "save_resume_state", "head_dev_identity", "validate_resume_selection", "recover_head_results"}
+names = {"save", "save_train_head", "best_meta", "banded_pick", "promote", "pick_key", "hard_blunders", "grade_head_results", "touchup_pick", "eval_all", "save_resume_state", "head_dev_identity", "validate_resume_selection", "recover_head_results"}
 functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
 loop = next(n for n in tree.body if isinstance(n, ast.While))
 scheduled = next(n for n in loop.body if isinstance(n, ast.If) and any(
@@ -46,14 +46,16 @@ def run(case):
         opt = torch.optim.AdamW(m.parameters())
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda _: 1)
         args = types.SimpleNamespace(model=str(model), data=str(data), variant="", numbers="", head_dev="head-val", select="val",
-                                     pick="touchup", keep_evals=False, eval_every=1, sealed="off")
+                                     pick="touchup", keep_evals=False, eval_every=1, sealed="off", tie_band=0.0,
+                                     no_step0_eval=False)
         def log(**kw):
             events.append(kw)
             with (out / "log.jsonl").open("a", encoding="utf8") as f:
                 f.write(json.dumps(kw) + "\n")
         ns = dict(torch=torch, json=json, os=os, shutil=shutil, random=random, Path=Path, args=args, m=m,
                   HEAD_PARTS=("consequence",), TRAINER_DIR=root, OUT=out, RESUME_PATH=out / "resume.pt",
-                  LOOP_SERVE_K=1, RUN_SETTINGS={}, USE_GUARDED=True, flips_dev=[1], head_dev=[1], HEAD_GATE_REQUIRED=False, val=[1], fact_test=[],
+                  LOOP_SERVE_K=1, RUN_SETTINGS={}, USE_GUARDED=True, flips_dev=[1], head_dev=[1], head_dev_gate=[1],
+                  HEAD_GATED=("in_meet_ours", "in_meet_theirs"), HEAD_GATE_REQUIRED=False, val=[1], fact_test=[],
                   BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES=set(), clash_probes=[1],
                   multifact_probes=[], eval_history=[], best_ckpt=None, best_legacy=None, opt=opt, sched=sched,
                   STREAM=types.SimpleNamespace(s={}), head_pools=[], loop_rng=random.Random(0), head_order=[],
@@ -66,11 +68,16 @@ def run(case):
             res = {"action": {"top1": 1.0 if good else 0.0, "kl": 0.0 if good else 9.0}}
             preds = [{"row": {"rk": "pos"}, "hit": int(good), "blocked": [], "names": [], "pred": "wait"}]
             return (res, preds) if return_preds else res
-        def eval_head(rows, name):
+        def eval_head(rows, name, only=None, event="eval_head"):
+            # patch 0003: per checkpoint only the gated readouts (both are required for a head arm); the full pass on
+            # the pick is a separate eval_head_full line
             good = float(m.consequence.weight.item()) > 0
-            res = {"in_meet_ours": {"balanced_acc": 1.0 if good else 0.0, "majority_baseline": 0.5,
-                             "n": 20, "per_class": {"a": "10/10" if good else "0/10", "b": "10/10" if good else "0/10"}}}
-            log(event="eval_head", split=name, **res)
+            res = {k: {"balanced_acc": 1.0 if good else 0.0, "majority_baseline": 0.5,
+                       "n": 20, "per_class": {"a": "10/10" if good else "0/10", "b": "10/10" if good else "0/10"}}
+                   for k in ("in_meet_ours", "in_meet_theirs")}
+            if only is None:
+                res["out_us"] = {"balanced_acc": 0.5, "majority_baseline": 0.5, "n": 20, "per_class": {"a": "5/10", "b": "5/10"}}
+            log(event=event, split=name, **res)
             return res
         def eval_flips(rows, name):
             score = 0.99 if float(m.backbone.weight.item()) < 5 else 0.1
@@ -85,7 +92,7 @@ def run(case):
         exec(compile_nodes(functions), ns)
         if case in ("no_head_from_start", "head_added", "old_no_head_log", "old_no_head_unknown", "old_no_head_add"):
             args.head_dev = ""
-            ns["head_dev"] = []
+            ns["head_dev"] = ns["head_dev_gate"] = []
         ns["HEAD_DEV_IDENTITY"] = ns["head_dev_identity"]()
         start = {"event": "start", "args": {"pick": "touchup", "steps": 2, "data": str(data), "head_dev": args.head_dev},
                  "head_dev": len(ns["head_dev"])}
@@ -259,7 +266,14 @@ def run(case):
         assert next(e for e in events if e["event"] == "select_score") == chosen_pick
         assert ns["final_res"]["pick"]["step"] == 1
         assert ns["final_res"]["action"] == {"top1": 1.0, "kl": 0.0}
-        assert float(m.consequence.weight.item()) == -1
+        # patch 0003: the head saved at the picked step is reloaded for one full head-val pass after `final`
+        full = [e for e in events if e["event"] == "eval_head_full"]
+        if ns["head_dev"]:
+            assert len(full) == 1 and "out_us" in full[0] and full[0]["in_meet_ours"]["balanced_acc"] == 1.0
+            assert float(m.consequence.weight.item()) == 1
+        else:
+            assert not full
+            assert float(m.consequence.weight.item()) == -1
 
 
 failures = []
