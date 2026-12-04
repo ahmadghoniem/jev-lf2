@@ -1754,12 +1754,29 @@ while step < total:
                 prs.append(flips_train[flip_order[flip_next]]); flip_next += 1
             pr_recs = [flip_recs(pr, True) for pr in prs]
         got_ = 0
-        for pr, recs in zip(prs, pr_recs):
-            if not recs:
-                continue
-            lgk, _ = logits_k(recs)
-            fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
-            fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
+        live = [(pr, recs) for pr, recs in zip(prs, pr_recs) if recs]
+        if args.flip_loss == "push_down":
+            bad_i = [1 if pr["bad_side"] == "B" else 0 for pr, _ in live]
+            target_lg = {}
+            with torch.no_grad():
+                for grp in micro_batches([(recs[1 - b], j) for j, ((_, recs), b) in enumerate(zip(live, bad_i))]):
+                    lgk, _ = logits_k([g[0] for g in grp])
+                    for n_, (_, j) in enumerate(grp):
+                        target_lg[j] = [lgs[n_] for lgs in lgk]
+            for grp in micro_batches([(recs[b], j) for j, ((_, recs), b) in enumerate(zip(live, bad_i))]):
+                lgk, _ = logits_k([g[0] for g in grp])
+                fl = 0.0
+                for n_, (_, j) in enumerate(grp):
+                    pr, recs = live[j]
+                    halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
+                    fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / len(prs)
+                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
+            got_ = len(live)
+        else:
+            for pr, recs in live:
+                lgk, _ = logits_k(recs)
+                fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
+                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
     if head_train and args.head_per_step:
         hrecs = []
