@@ -15,9 +15,9 @@ done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 0 --eval-limit 200"; TAG=smoke
 else
-  STEPS="--steps 600 --warmup 60 --eval-every 150 --save-every 150 --keep-evals"; TAG=run
+  STEPS="--steps 600 --warmup 60 --eval-every 100 --save-every 100 --keep-evals"; TAG=run
 fi
-DRIVE=/content/drive/MyDrive/lf2-touchup/$TAG
+DRIVE=/content/drive/MyDrive/lf2-touchup/$(basename "$D")/$TAG
 mkdir -p "$DRIVE"
 echo "start $TAG $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader) data=$D"
 

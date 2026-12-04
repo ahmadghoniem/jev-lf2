@@ -9,7 +9,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 |---|---|
 | Two arms from base vela3-fast: `plain` and `plain-head` (consequence head, training only, removed from the served model) | lf2-s11 D1/D2; lf2-s12 |
 | The looped arm (`loop-head`) is on hold until a looped model passes the laptop's 100 ms p90 bar; if trained, one random K in {1,2,3} per step, served at K = 2 | lf2-s12 |
-| 600 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 (heads 2e-4) to a tenth, eval every 150, save every 150 with `resume.pt` on Drive, checkpoint pick, no extension | lf2-s12 |
+| 600 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 (heads 2e-4) to a tenth, eval every 100, save every 100 with `resume.pt` on Drive (one folder per data build, so a new build never resumes or skips on an old one), checkpoint pick, no extension | lf2-s12; eval/save 100: the owner, 12-04 ("agreed", Neon's R12) |
 | Good-move rows: attacks that dealt enemy HP themselves, nothing else; no push-down rows, no rule rows; 0.5 x Brier on good moments | owner 12-02 "Strict, attacks only"; lf2-s11 |
 | Flips: the can't-work families only, 16 a step at 0.5; `downed_enemy_hittable` and `incoming_piercing_vs_our_normal` left out; per-family seeds | lf2-s12 |
 | Fact School `0:20:0.40,350:10:0.10` in both arms, own denominator; dizzy, the hold, Louis's transform and Louis's armour are facts | lf2-s12; lf2-s14 D1 ("Teach it in Fact School") |
@@ -19,8 +19,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
 | Shown copy only; plain-shown (`r4/models/r8-plain-shown-bf16`) is the champion to beat | owner 12-02 |
 
-Queued by the owner on the Round 3 review session (12-04), not yet built: eval and save every 100 steps instead of 150
-(Neon's step-count review, R12); the defensive-credit rows (R2, about 1,740 blocks, rolls, jump backs and waits that
+Queued by the owner on the Round 3 review session (12-04), not yet built: the defensive-credit rows (R2, about 1,740 blocks, rolls, jump backs and waits that
 avoided damage), less the ones the reflex would have blocked a tick later anyway; the clash and multi-fact probe files
 passed to the launcher, so the checkpoint pick does not rest on val's 215 good-move rows.
 
