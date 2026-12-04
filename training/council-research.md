@@ -57,3 +57,13 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   small regression, evolved by GEPA) and Game Autoresearch Bench (11-25: agents training game bots on a fixed GPU
   budget). The owner: "let's see if they could be useful for us and recall context around what do you think they could
   help us with before rushing towards suggesting it". Council lf2-s12.
+- **R12. Step count, Neon's review (12-04, agy conversation c00c1c01).** The owner: "pass it to neon only not worth the
+  whole council"; seed averaging dropped ("nope i'm not doing that"). 600 steps at batch 32 makes 9.85 passes over the
+  1,926 good-move rows, 3.96 over Fact School (not ~5), 5.24 over flips, 2.84 and 3.53 over the head's two small
+  pools. Every r8 run picked its last step (1,200) on fight val, but no past run went past ~3.3 passes over fight
+  rows; Fact School test KL bottomed at step 450 in all five r8 runs. Neon: keep 600, eval every 100 instead of 150;
+  450 is the floor (with warmup and the Fact School taper moved); batch 16 halves good-move passes (untested). Found:
+  `colab_touchup.sh` passes no `--clash-probes`/`--multifact-probes`, so `touchup_pick` ranks on val good-move top-1
+  (`train_r4.py:1162`, 215 `pos` rows in data-t3 val, checked); a resume keeps the old total (`train_r4.py:1635`) and
+  the resume check does not guard steps, schedule, batch or head mix; `block_broken_guard` has 28 val asks, so one
+  blunder trips the 1% gate. Open: probes before the run or a re-pick after (`--keep-evals`), eval cadence, R2 timing.
