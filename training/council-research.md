@@ -14,7 +14,16 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   attacks only") or add the ~1,740 matched defensive-credit rows (defend, roll, jump back, wait that avoided damage)
   without part 2's push-down rows. Today defend has 0 good rows and 800 flips against it. The owner, 12-03: "i wasn't
   really sure when making this decision so we can revert it and look at it more throughly" and "tbh i don't think
-  that's a bad change".
+  that's a bad change". Owner, 12-04: "i'd add them tbh", less the moments the reflex would have blocked anyway
+  ("teaching the model to do smth that the harness does it on it's behalf is kind of redundant"). Against it, checked
+  twice: lf2-s12 D1 (placebo `wait` +14.3 HP, `punch` +22.5) and the Round 3 review session, 12-04, on data-t3 train
+  segment starts (`split.json` val and sealed out), threatened or danger on screen, no HP lost and no knockdown over 45
+  ticks, against the other moves in the same `coarse` stratum: defend 951 rows "saved" 26.4 HP, jump back 387 / 40.2,
+  roll 132 / 31.1, wait 86 / 15.3, and the placebos punch 27 / 34.1 and dash attack 28 / 28.5. Picking rows by "no HP
+  lost" makes any move look protective, so these are not defensive successes. What survives is the observed block
+  hold (lf2-s12 Seat A, 80 rows), and the reflex blocks every blockable swing and thrown weapon in its window itself
+  (`jev-harness/src/executor/reflex.mjs:320-336`), so by the owner's rule those are redundant too; the head's
+  block-hold asks (`--head-mix` slot 2) already show them.
 - **R3. Teaching wait and defend: facts or rows.** The owner: "wait when the enemy is down ... and defend when the ball
   could be blocked ... follow best practices so we don't cloud the model judgment"; "i'm not sure if we should train
   the model the facts and let it work it out itself or we train it with labels and rows". Options in neon's 12-03 sheet:
