@@ -592,7 +592,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
         const step = stance(aimedArena(arena, moveTarget), { down: kb.unseen, before: doingBefore });
-        if (step.abandon && source === policy.name) { released = true; lastAsk = 0; }
         if (step.short && source === policy.name) {
           counts.shortDrops = (counts.shortDrops ?? 0) + 1;
           action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'short of MP for it';

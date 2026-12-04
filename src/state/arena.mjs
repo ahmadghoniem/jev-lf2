@@ -531,11 +531,11 @@ export const louisArmoured = (t) => t?.id === 6 && (t.guard ?? 0) <= 1
   && (t.frame < 20 || [4, 5, 7].includes(framesFor(t.id)?.[t.frame]?.state));
 function louisArmour(t) {
   if (t?.id !== 6) return null;
-  if (louisArmoured(t)) return 'on: a hit now deals a tenth of its damage and does not stagger him, unless it is a fire, ice or piercing hit';
-  if (framesFor(t.id)?.[t.frame]?.state === 5 && (t.guard ?? 0) > 1) return 'off while his guard meter is above 1: a hit now deals full damage and staggers him';
-  if (ARMOUR_OFF.has(t.doing)) return 'off while he attacks: a hit now deals full damage and staggers him';
+  if (louisArmoured(t)) return 'on';
+  if (framesFor(t.id)?.[t.frame]?.state === 5 && (t.guard ?? 0) > 1) return 'off (guard above 1)';
+  if (ARMOUR_OFF.has(t.doing)) return 'off (attacking)';
   if (!ARMOUR_ON.has(t.doing)) return null;
-  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off while his guard meter is above 1: a hit now deals full damage and staggers him';
+  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off (guard above 1)';
   return null;
 }
 
