@@ -14,7 +14,7 @@ if (main) process.chdir(harness);
 
 const { markThrown } = await import('./history.mjs');
 const { offer, buildAsk } = await import('../jev-harness/src/executor/policies.mjs');
-const { doing, fallMeter, resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
+const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
 const { ballSpent, ticksToMeet } = await import('../jev-harness/src/state/enemykit.mjs');
 const { inboundWeapon, incoming, punchBack } = await import('../jev-harness/src/executor/reflex.mjs');
 const { framesFor, index, profileFor, weapons } = await import('../jev-harness/src/lf2data/tables.mjs');
@@ -218,13 +218,13 @@ function victimOf(fighter, blocking, fromBehind) {
   };
 }
 
-function fighterResult(hit, hitter, target, fighter, blocking) {
+export function fighterResult(hit, hitter, target, fighter, blocking) {
   if (!hit || !target || !finite(hit.injury, hit.fall, hit.bdefend, hit.effect, hit.dvx)) return null;
   const fromBehind = hitter.dir === target.dir && hit.dvx >= 0;
   const victim = victimOf(fighter, blocking, fromBehind);
-  const armour = fighter.name === 'Louis' && fighter.guard <= 1
-    && ['neutral', 'walking', 'running', 'in_the_air', 'blocking'].includes(fighter.doing ?? doing(fighter));
-  if (!victim || victim.frozen || (armour && (!blocking || hit.bdefend > 60 || fromBehind))) return null;
+  const armour = louisArmoured(fighter);
+  const bypass = [2, 3].includes(hit.effect) || [2, 3].includes(Math.floor(hit.effect / 10)) || [208, 214].includes(hitter.id);
+  if (!victim || victim.frozen || (armour && !bypass && (!blocking || hit.bdefend > 60 || fromBehind))) return null;
   const { result, rules } = onFighter({ ...hit, fromBehind }, victim);
   return { value: result === 'burned' || result === 'frozen' ? 'burned_or_frozen' : result, rules };
 }
@@ -359,7 +359,8 @@ function foeStrikes(arena) {
   return arena.threats.flatMap((fighter) => {
     if ((fighter.dy ?? 0) < -5 || ['in_the_air', 'dashing'].includes(fighter.doing)) return [];
     const frames = framesFor(fighter.id);
-    const estimate = nextHit(frames, fighter.frame, fighter.waiting ?? 0, HORIZON);
+    const weapon = (arena.items ?? []).find((item) => item.holder != null && item.holder === fighter.slot);
+    const estimate = nextHit(frames, fighter.frame, fighter.waiting ?? 0, HORIZON, weapon?.id);
     if (!estimate || !target || !finite(fighter.gap, fighter.zGap)) return [];
     if (fighter.gap > Math.max(estimate.reach, estimate.sweep ?? 0) + REACH_SLACK) return [];
     const first = firstFrame(frames, fighter.frame, (frame) => damagingItr(frame).length > 0, fighter.waiting ?? 0);

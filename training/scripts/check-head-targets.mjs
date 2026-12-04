@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../jev-harness/', import.meta.url)));
-const { engineTargets, groupKey, groupSplit, logTargets, observedProjection } = await import('../head-targets.mjs');
+const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection } = await import('../head-targets.mjs');
 const { profileFor } = await import('../../jev-harness/src/lf2data/tables.mjs');
 const { meet } = await import('../../jev-harness/src/lf2data/interactions.mjs');
 
@@ -33,6 +33,20 @@ function target(option, me, foe, energy = [], answerTicks = 0) {
 
 const davis = fighter(11, 'Davis', 0);
 const dennis = fighter(9, 'Dennis', 280);
+for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
+  const louis = fighter(6, 'Louis', 42, { frame, guard, doing: 'dashing' });
+  const hit = { injury: 20, fall: 20, bdefend: 0, effect: 0, dvx: 1 };
+  const result = (h, id = 11, foe = louis) => fighterResult(h, { id, dir: 1 }, { dir: -1 }, foe, false)?.value;
+  assert.equal(result(hit), guard <= 1 ? undefined : 'hit');
+  assert.equal(result({ ...hit, effect: 2 }), 'burned_or_frozen');
+  assert.equal(result({ ...hit, effect: 22 }), 'burned_or_frozen');
+  assert.equal(result({ ...hit, effect: 23 }), 'hit');
+  assert.equal(result({ ...hit, effect: 3 }), 'burned_or_frozen');
+  assert.equal(result(hit, 214), 'hit');
+  assert.equal(result(hit, 11, { ...louis, id: 50, name: 'LouisEX' }), 'hit');
+}
+assert.equal(fighterResult({ injury: 20, fall: 20, bdefend: 0, effect: 0, dvx: 1 },
+  { id: 11, dir: 1 }, { dir: -1 }, fighter(6, 'Louis', 42, { frame: 19, guard: 0, doing: 'attacking' }), false), null);
 const trade = target('special_ball1', davis, dennis, [ball(205, 190)]);
 assert.deepEqual(trade?.values, { meet_ours: 'stops', meet_theirs: 'stops' });
 
