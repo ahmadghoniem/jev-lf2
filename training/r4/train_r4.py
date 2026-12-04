@@ -1048,6 +1048,16 @@ if HELD - _dev_fams:
 SKIP = set(filter(None, args.select_skip.split(",")))
 head_train = read(args.head, args.limit) if args.head else []
 head_dev = read(args.head_dev, args.eval_limit) if args.head_dev else []
+
+
+def head_dev_identity():
+    if not head_dev:
+        return None
+    path = (Path(args.data) / f"{args.head_dev}.jsonl").resolve()
+    return {"path": str(path), "sha256": sha256_of(path)}
+
+
+HEAD_DEV_IDENTITY = head_dev_identity()
 BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
 blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
 clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
@@ -1116,6 +1126,17 @@ def probe_score(rows_, name):
     return res
 
 
+def grade_head_results(head_res):
+    gate_head, head_terms = True, {}
+    for k, v in (head_res or {}).items():
+        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
+            head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
+        held_in = k.startswith("in_")
+        ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
+        head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
+    return gate_head, head_terms
+
+
 def touchup_pick(step_num, fl, res, val_preds, head_res):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
@@ -1130,13 +1151,7 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
                if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
     fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
-    gate_head, head_terms = True, {}
-    for k, v in (head_res or {}).items():
-        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
-            head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
-        held_in = k.startswith("in_")
-        ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
-        head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
+    gate_head, head_terms = grade_head_results(head_res)
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
     pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
     val_pos_top1 = round(sum(p["hit"] for p in pos) / max(1, len(pos)), 4)
@@ -1154,13 +1169,29 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
     return rec
 
 
-def eval_all(step_num=0, final=False):
+def eval_all(step_num=0, final=False, recorded_pick=None):
     set_eval_loop()
+    if recorded_pick is not None:
+        if flips_dev:
+            eval_flips(flips_dev, "flips_dev")
+        if recorded_pick["head_results"] or recorded_pick.get("head_split"):
+            log(event="eval_head", split=recorded_pick.get("head_split") or args.head_dev or "head_dev", **recorded_pick["head_results"])
+        pick = {k: v for k, v in recorded_pick.items() if k not in ("head_results", "head_split")}
+        log(event="select_score", S=pick["score"], **pick)
+        res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
+        res["pick"] = pick; res["val_preds"] = val_preds
+        if fact_test:
+            evaluate(fact_test, "facts_test", by=lambda r: r["character"])
+            if final:
+                evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
+        return res
     if USE_GUARDED and args.pick == "touchup":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
         head_res = eval_head(head_dev, args.head_dev) if head_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         rec = touchup_pick(step_num, fl, res, val_preds, head_res)
+        rec["head_results"] = head_res
+        rec["head_split"] = args.head_dev if head_dev else ""
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
@@ -1169,8 +1200,7 @@ def eval_all(step_num=0, final=False):
         return res
     if USE_GUARDED:
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        if head_dev:
-            eval_head(head_dev, args.head_dev)
+        head_res = eval_head(head_dev, args.head_dev) if head_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         pos_preds = [p for p in val_preds if p["row"].get("rk") == "pos"]
         if pos_preds:
@@ -1260,6 +1290,8 @@ def eval_all(step_num=0, final=False):
         res["pick"] = pick_rec
         res["val_preds"] = val_preds
         log(event="select_score", S=score, **pick_rec, held_out={k: v for k, v in fl.items() if k in HELD})
+        pick_rec["head_results"] = head_res
+        pick_rec["head_split"] = args.head_dev if head_dev else ""
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
             if final:
@@ -1392,6 +1424,8 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
         "flip_order": flip_order_, "flip_next": flip_next_, "flips_seen": flips_seen_,
         "head_order": head_order, "head_next": head_next,
         "eval_history": eval_history_, "best_ckpt": best_ckpt_, "best_legacy": best_legacy_,
+        "best_sha256": sha256_of(OUT / "best" / "model.safetensors") if best_ckpt_ else None,
+        "selection_settings": {"pick": args.pick, "guarded": USE_GUARDED, "head_gate_required": bool(head_dev), "head_dev_identity": HEAD_DEV_IDENTITY},
     }
     RESUME_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = RESUME_PATH.with_name(f".{RESUME_PATH.name}.tmp")
@@ -1406,6 +1440,125 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
     log(event="saved_resume", step=step_, total=total_, path=str(RESUME_PATH),
         best_step=best_ckpt_["step"] if best_ckpt_ else None,
         best_score=best_ckpt_["score"] if best_ckpt_ else None)
+
+
+def validate_resume_selection(ckpt, log_path):
+    current = {"pick": args.pick, "guarded": USE_GUARDED, "head_gate_required": bool(head_dev)}
+    saved = ckpt.get("selection_settings")
+    old_settings = saved is None
+    legacy_identity = old_settings or (isinstance(saved, dict) and "head_dev_identity" not in saved)
+    if legacy_identity:
+        evidence = {"pick": set(), "guarded": set(), "head_gate_required": set()}
+        best = ckpt.get("best_ckpt")
+        if best is not None:
+            evidence["guarded"].add(True)
+            if "gate_head" in best:
+                evidence["pick"].add("touchup")
+            elif "gate_flip_pass" in best:
+                evidence["pick"].add("part2")
+            if "head_split" in best:
+                evidence["head_gate_required"].add(bool(best["head_split"]))
+            elif best.get("head") or best.get("head_results"):
+                evidence["head_gate_required"].add(True)
+        elif ckpt.get("best_legacy") is not None:
+            evidence["guarded"].add(False)
+        if isinstance(ckpt.get("head_gate_required"), bool):
+            evidence["head_gate_required"].add(ckpt["head_gate_required"])
+        if log_path.exists():
+            start = None
+            guarded = None
+            final = False
+            with log_path.open(encoding="utf8") as lines:
+                for line in lines:
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    kind = event.get("event")
+                    if kind == "start":
+                        start = event; guarded = None; final = False
+                    elif kind == "flips" and start is not None:
+                        steps = (start.get("args") or {}).get("steps")
+                        if isinstance(steps, int) and isinstance(event.get("dev"), int):
+                            guarded = bool(event["dev"] or steps > 0)
+                    elif kind == "final":
+                        final = True
+                    elif start is not None and not final:
+                        match = (best is not None and kind == "select_score" and event.get("step") == best.get("step")
+                                 and event.get("score") == best.get("score"))
+                        if best is None and ckpt.get("best_legacy") is not None:
+                            match = kind == "saved" and event.get("select_kl") == ckpt["best_legacy"]
+                        if best is None and ckpt.get("best_legacy") is None:
+                            match = kind == "saved_resume" and event.get("step") == ckpt.get("step")
+                        if match:
+                            settings = start.get("args") or {}
+                            if settings.get("pick") in ("touchup", "part2"):
+                                evidence["pick"].add(settings["pick"])
+                            if guarded is not None:
+                                evidence["guarded"].add(guarded)
+                            if isinstance(start.get("head_dev"), int):
+                                evidence["head_gate_required"].add(bool(start["head_dev"]))
+        if old_settings:
+            if True in evidence["head_gate_required"]:
+                raise RuntimeError("Cannot resume legacy head-dev run without recorded identity; start a fresh run")
+            if any(len(values) != 1 for values in evidence.values()):
+                raise RuntimeError("Cannot infer original resume selection settings from checkpoint and log; restore the original log")
+            saved = {key: next(iter(values)) for key, values in evidence.items()}
+        if isinstance(saved, dict) and saved.get("head_gate_required"):
+            raise RuntimeError("Cannot resume legacy head-dev run without recorded identity; start a fresh run")
+        elif isinstance(saved, dict):
+            saved = dict(saved)
+            saved["head_dev_identity"] = None
+    if (not isinstance(saved, dict) or saved.get("pick") not in ("touchup", "part2")
+            or type(saved.get("guarded")) is not bool or type(saved.get("head_gate_required")) is not bool):
+        raise RuntimeError("Cannot resume: invalid or incomplete saved selection settings")
+    mismatches = [f"{key}: saved={saved[key]!r}, current={current[key]!r}" for key in current if saved[key] != current[key]]
+    if mismatches:
+        raise RuntimeError("Cannot resume: selection settings differ (" + "; ".join(mismatches) + ")")
+    identity = saved.get("head_dev_identity")
+    if saved["head_gate_required"]:
+        if (not isinstance(identity, dict) or not isinstance(identity.get("path"), str)
+                or not isinstance(identity.get("sha256"), str)):
+            raise RuntimeError("Cannot resume: invalid or missing saved head-dev identity; start a fresh run")
+        if (HEAD_DEV_IDENTITY is None or identity["path"] != HEAD_DEV_IDENTITY["path"]
+                or identity["sha256"] != HEAD_DEV_IDENTITY["sha256"]):
+            raise RuntimeError("Cannot resume: head-dev selection split path or content differs from the saved run")
+    elif identity is not None:
+        raise RuntimeError("Cannot resume: inconsistent saved head-dev selection split")
+
+
+def recover_head_results(path, pick, split, required=True):
+    pending = None
+    found = None
+    final = False
+    if path.exists():
+        for line in path.read_text(encoding="utf8").splitlines():
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if event.get("event") == "start":
+                final = False; pending = None
+            elif event.get("event") == "final":
+                final = True; pending = None
+            elif not final and event.get("event") == "eval_head" and (not split or event.get("split") == split):
+                pending = ({k: v for k, v in event.items() if k not in ("event", "split", "time")}, event.get("split"))
+            elif not final and event.get("event") == "select_score":
+                if event.get("step") == pick["step"] and event.get("score") == pick["score"] and pending is not None:
+                    gate, terms = grade_head_results(pending[0])
+                    if ("head" not in pick or "gate_head" not in pick
+                            or json.loads(json.dumps(terms)) != json.loads(json.dumps(pick["head"]))
+                            or gate != pick["gate_head"]):
+                        raise RuntimeError("Scheduled head results do not match the selected best checkpoint head summary and gate")
+                    if found is not None and found != pending:
+                        raise RuntimeError("Ambiguous scheduled head results for the selected best checkpoint in log.jsonl")
+                    found = pending
+                pending = None
+    if found is None:
+        if required:
+            raise RuntimeError("Cannot recover the selected checkpoint's head results from log.jsonl; use its original log to resume")
+        return {}, ""
+    return found
 
 
 def resolve_resume_path():
@@ -1423,7 +1576,7 @@ log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
     val=len(val), head_train=len(head_train), head_dev=len(head_dev), steps=total, warmup=warm,
     lr_schedule=lr_schedule, min_lr_ratio=min_lr_ratio, facts_schedule=FACTS_SCHED,
     loop={"start": m.loop.start, "end": m.loop.end, "k": LOOP_SERVE_K} if m.loop is not None else None,
-    save_dir=str(SAVE_DIR) if SAVE_DIR else "", args=vars(args))
+    save_dir=str(SAVE_DIR) if SAVE_DIR else "", head_dev_identity=HEAD_DEV_IDENTITY, args=vars(args))
 
 fact_order, fact_next = list(range(len(facts))), 0
 with STREAM("fact"):
@@ -1463,6 +1616,7 @@ step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen
 resume_file = resolve_resume_path()
 if resume_file is not None:
     ckpt = torch.load(str(resume_file), map_location="cpu", weights_only=False)
+    validate_resume_selection(ckpt, OUT / "log.jsonl")
     m.load_state_dict(ckpt["model"], strict=True)
     opt.load_state_dict(ckpt["optimizer"])
     sched.load_state_dict(ckpt["scheduler"])
@@ -1487,18 +1641,25 @@ if resume_file is not None:
     head_order = list(ckpt.get("head_order") or head_order); head_next = int(ckpt.get("head_next", 0))
     eval_history = list(ckpt.get("eval_history") or [])
     best_ckpt = ckpt.get("best_ckpt"); best_legacy = ckpt.get("best_legacy")
+    if best_ckpt is not None and "head_results" not in best_ckpt:
+        best_ckpt["head_results"], best_ckpt["head_split"] = recover_head_results(
+            OUT / "log.jsonl", best_ckpt, args.head_dev, required=bool(head_dev or best_ckpt.get("head")))
+    if best_ckpt is not None and best_ckpt.get("head") and not best_ckpt["head_results"]:
+        raise RuntimeError("Cannot resume: selected best checkpoint has a head gate but no head results")
     best_dir = OUT / "best"
     best_weights_disk = best_dir / "model.safetensors"
     best_meta_path = best_dir / "best_meta.json"
     disk_meta = json.loads(best_meta_path.read_text(encoding="utf8")) if best_meta_path.exists() else None
     if best_ckpt is not None:
         if not best_weights_disk.exists():
-            log(event="resume_mismatch", reason="best_missing_on_disk",
-                resume_best_step=best_ckpt.get("step"), resume_best_score=best_ckpt.get("score"))
-        elif disk_meta is not None and (disk_meta.get("step") != best_ckpt.get("step") or disk_meta.get("score") != best_ckpt.get("score")):
-            log(event="resume_mismatch", reason="best_meta_mismatch",
-                resume_best_step=best_ckpt.get("step"), resume_best_score=best_ckpt.get("score"),
-                disk_best_step=disk_meta.get("step"), disk_best_score=disk_meta.get("score"))
+            raise RuntimeError(f"Cannot resume: selected best checkpoint weights are missing: {best_weights_disk}")
+        if disk_meta is None:
+            raise RuntimeError(f"Cannot resume: selected best checkpoint metadata is missing: {best_meta_path}")
+        if (disk_meta.get("step") != best_ckpt.get("step") or disk_meta.get("score") != best_ckpt.get("score")
+                or disk_meta.get("eligible") != best_ckpt.get("eligible")):
+            raise RuntimeError(f"Cannot resume: best checkpoint metadata does not match resume pick: {best_meta_path}")
+        if ckpt.get("best_sha256") and sha256_of(best_weights_disk) != ckpt["best_sha256"]:
+            raise RuntimeError(f"Cannot resume: best checkpoint weights do not match resume pick: {best_weights_disk}")
     elif best_weights_disk.exists() and best_legacy is None:
         log(event="resume_mismatch", reason="unexpected_best_on_disk",
             disk_best_step=disk_meta.get("step") if disk_meta else None)
@@ -1656,6 +1817,8 @@ if USE_GUARDED and best_ckpt is not None:
 
 from safetensors.torch import load_file
 best_weights = OUT / "best" / "model.safetensors"
+if not best_weights.exists() and best_ckpt is not None:
+    raise RuntimeError(f"Cannot evaluate: selected best checkpoint weights are missing: {best_weights}")
 if not best_weights.exists():
     save(OUT / "best", meta={"step": best_ckpt["step"], "score": best_ckpt["score"], "eligible": best_ckpt["eligible"]} if best_ckpt else None)
 _res = m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=False)
@@ -1664,6 +1827,6 @@ set_eval_loop()
 log(event="final",
     note="the best checkpoint, scored once on the sealed holdout" if args.sealed == "end" else "the best checkpoint, scored on val (sealed holdout off)",
     picked_step=best_ckpt["step"] if best_ckpt else None)
-final_res = eval_all(step_num=best_ckpt["step"] if best_ckpt else step, final=True)
+final_res = eval_all(step_num=best_ckpt["step"] if best_ckpt else step, final=True, recorded_pick=best_ckpt if USE_GUARDED else None)
 run_sealed_eval_and_report(val_preds=final_res.get("val_preds"), best_ckpt=best_ckpt)
 sync_to_save_dir("log.jsonl")
