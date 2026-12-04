@@ -27,7 +27,7 @@ decisions on its own, not that we would give it optimal answers".
 Same data, rows, order, seed (0) and optimizer updates for both; both log the sampled row and pair ids.
 - **Start:** base vela3-fast. 1,200 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 to 8e-7 (backbone),
   2e-4 to 2e-5 (heads), eval every 150, resumable save every 300, no extension, sealed files absent. Part 2's schedule
-  (`r4/colab_r8.sh:10-11`), kept because it is the one that produced the champion.
+  (`git show c70f47e:r4/colab_r8.sh`, lines 10-11), kept because it is the one that produced the champion.
 - **Action loss, weight 1.0:** cross-entropy on attributable good moments only (housekeeping D2); no push-down rows
   (the owner, 12-02: "move away from spoon feeding"; of part 2's 2,440 push-down rows, 1,119 had `rClean >= 0`, a
   net trade of zero or better before the next move, and 277 had `r >= 0`; round 4 recounted), so the only "cannot

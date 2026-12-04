@@ -23,16 +23,12 @@ if [ ! -f /content/SETUP_DONE ] && [ -f /content/colab_setup.sh ]; then
 fi
 cp vela3_encoder.py vela3-fast/vela3_encoder.py
 
-DRIVE=/content/drive/MyDrive/lf2-r8
+DRIVE=${DRIVE:-/content/save}
 mkdir -p "$DRIVE"
 echo "start $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader)"
 
 # Format: arm_name|data_dir_suffix|numbers|extra_flags
 ARMS=(
-  "plain-learned|plain-learned|learned|"
-  "plain-shown|plain-shown|shown|"
-  "calc-learned|calc-learned|learned|--calc"
-  "calc-shown|calc-shown|shown|--calc"
   "plain-shown-loop|plain-shown|shown|--loop 9,17"
 )
 
