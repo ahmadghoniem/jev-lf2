@@ -13,8 +13,6 @@ const ENERGY_TYPE = 3;
 export const Z_TOLERANCE = 12;
 export const Y_TOLERANCE = 30;
 
-const HELD_DX = 45;
-const HELD_DZ = 2;
 
 const FLIGHT_SLACK = 6;
 const FLIGHT_STICKY = 10;
@@ -135,6 +133,15 @@ export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? 
 export function readArena(entities, { slot, name, isLive, heldTracker, motionTracker, energyTracker,
                                       ownEnergyTracker, stageWidth = Infinity, stageDepth = null } = {}) {
   const fighters = entities.filter((e) => e.type === 0).map(readFighter);
+  const rawFighters = new Map(entities.filter((e) => e.type === 0).map((e) => [e.slot, e]));
+  const itemHolder = (e) => {
+    const holder = holderOf(e);
+    return holder != null && rawFighters.get(holder)?.[F.heldSlot] !== e.slot ? null : holder;
+  };
+  for (const fighter of fighters) {
+    const item = entities.find((e) => ITEM_TYPES.has(e.type) && itemHolder(e) === fighter.slot);
+    if (item) fighter.weaponId = item.id;
+  }
   const me = (slot !== undefined && fighters.find((f) => f.slot === slot))
     || fighters.find((f) => f.human)
     || (name && fighters.find((f) => f.name?.toLowerCase() === name.toLowerCase()));
@@ -167,7 +174,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      group: e.group, holder: holderOf(e),
+                      group: e.group, holder: itemHolder(e),
                       hurts: !!framesFor(e.id)?.[e[F.frame]]?.itr?.some((b) => b.kind === 0),
                       pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
     .map((i) => ({ ...i, ...(motionTracker
@@ -177,10 +184,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && !i.passed && i.group !== me.team
       && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
 
-  const inHand = items.filter((i) => i.gap <= HELD_DX && i.zGap <= HELD_DZ);
-  const guessed = inHand.filter((i) => i.holder === undefined);
-  const held = items.find((i) => i.holder != null && i.holder === me.slot)
-    ?? (heldTracker ? guessed.find((i) => heldTracker(me, i)) : guessed[0]) ?? null;
+  const held = items.find((i) => i.holder != null && i.holder === me.slot) ?? null;
   const ground = items.filter((i) => i !== held)
     .map((i) => ({ ...i, contested: others.some((o) => Math.hypot(o.x - i.x, o.z - i.z) < i.range) }))
     .sort((a, b) => a.range - b.range);
@@ -287,7 +291,7 @@ const CAST_STATES = new Set([500, 501, 1700, 9995, 9996]);
 const curFrame = new Map(), prevFrame = new Map();
 export function resetFrameMemory() { curFrame.clear(); prevFrame.clear(); }
 
-export function doing(f) {
+export function doing(f, held = null) {
   const frames = framesFor(f.id);
   const frame = frames?.[f.frame];
   if (!frame) return 'unknown';
@@ -301,7 +305,7 @@ export function doing(f) {
   if (frame.name === 'ice') return 'frozen';
   if (frame.state === 6) return rowingOf(frames).includes(f.frame) ? 'flipping' : 'rolling';
   if (CAST_STATES.has(frame.state)) return 'casting';
-  const hit = ticksToHit(frames, f.frame, f.waiting);
+  const hit = ticksToHit(frames, f.frame, f.waiting, 12, f.weaponId ?? held?.id);
   if (hit === 0) return 'attacking';
   if (hit !== null) return 'winding_up_attack';
   if (nextSpawn(frames, f.frame, f.waiting) !== null) return 'shooting';
@@ -496,11 +500,13 @@ function liftedBy(arena) {
   return null;
 }
 
-function groundFireUnder(arena) {
+export function groundFireUnder(arena) {
   const me = arena.me;
   for (const e of arena.energy ?? []) {
     if (framesFor(e.id)?.[e.frame]?.name !== 'ground_fire' || e.x == null || e.z == null) continue;
-    if (Math.abs(e.x - me.x) <= 18 + BODY_HALF && Math.abs(e.z - me.z) <= Z_TOLERANCE) return e;
+    const box = Object.values(framesFor(e.id) ?? {}).filter((f) => f.name === 'ground_fire')
+      .flatMap((f) => f.itr ?? []).find((it) => it.effect === 20);
+    if (box && Math.abs(e.x - me.x) <= 18 + BODY_HALF && Math.abs(e.z - me.z) < (box.zwidth ?? BOT.HIT_Z)) return e;
   }
   return null;
 }
@@ -519,14 +525,18 @@ function edgeBehind(f, other, stageWidth) {
   return Math.round(Math.max(0, other.x >= f.x ? f.x : stageWidth - f.x));
 }
 
-const ARMOUR_ON = new Set(['neutral', 'walking', 'running', 'in_the_air', 'blocking']);
+const ARMOUR_ON = new Set(['neutral', 'walking', 'running', 'in_the_air', 'blocking', 'dashing']);
 const ARMOUR_OFF = new Set(['attacking', 'winding_up_attack', 'casting', 'shooting']);
+export const louisArmoured = (t) => t?.id === 6 && (t.guard ?? 0) <= 1
+  && (t.frame < 20 || [4, 5, 7].includes(framesFor(t.id)?.[t.frame]?.state));
 function louisArmour(t) {
-  if (t?.name !== 'Louis') return null;
-  if (ARMOUR_OFF.has(t.doing)) return 'off while he attacks: a hit now deals full damage and staggers him';
+  if (t?.id !== 6) return null;
+  if (louisArmoured(t)) return 'on';
+  if (framesFor(t.id)?.[t.frame]?.state === 5 && (t.guard ?? 0) > 1) return 'off (guard above 1)';
+  if (ARMOUR_OFF.has(t.doing)) return 'off (attacking)';
   if (!ARMOUR_ON.has(t.doing)) return null;
-  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off while his guard meter is above 1: a hit now deals full damage and staggers him';
-  return 'on: a hit now deals a tenth of its damage and does not stagger him, unless it is a fire, ice or piercing hit';
+  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off (guard above 1)';
+  return null;
 }
 
 function laneSteer(t, me) {
@@ -538,7 +548,7 @@ function laneSteer(t, me) {
 
 export function semanticState({ arena, profile }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
-  const myDoing = doing(me);
+  const myDoing = doing(me, held);
   const myEdge = edgeBehind(me, threats[0], arena.stageWidth);
   const lifted = liftedBy(arena);
   const fire = groundFireUnder(arena);

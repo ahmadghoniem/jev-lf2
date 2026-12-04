@@ -48,6 +48,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
                              profile = null, homes = false, onLine = false, mp = 0, antiAir = false, meetBall = false,
                              inPlace = false }) {
   const groups = pressGroups(seq, entry);
+  const heads = headGroups(seq, entry);
   const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   const fireZ = onLine ? BOT.AIM_MIN_Z : BOT.AIM_MAX_Z;
   const gapThen = (a, t, ticks) => Math.abs(t.z + (t.zSpeed ?? 0) * ticks - a.me.z);
@@ -100,20 +101,26 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       if (level.length) return { hold: level };
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
-    if (!t.infront && !turnFirst) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+    if (!t.infront && !turnFirst) {
+      if (step > 0 && step < heads * PRESS_EVERY) step = 0;
+      return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+    }
     if (step < groups.length * PRESS_EVERY) {
       if (step % PRESS_EVERY === 0) {
         if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
-        const last = seq.length > 1 && step / PRESS_EVERY === groups.length - 1;
+        const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
+        const index = resume ? heads - 1 : step / PRESS_EVERY;
+        const last = seq.length > 1 && index === groups.length - 1;
         if (last && onLine && !homes && gapThen(a, t, startup) > BOT.ON_LINE_Z) return { hold: [] };
-        const presses = step === 0 ? resumeAt(a.me, groups[0], dirTo(a.me, t)) : groups[step / PRESS_EVERY];
+        const presses = resume ?? groups[index];
+        if (!comboOpen(a.me, seq, entry, presses)) return { hold: [] };
         const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
         if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
         const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
         if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
         if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
         if (presses.includes('jump')) jumped = true;
-        step++;
+        step = index * PRESS_EVERY + 1;
         return { hold: [], tap: codes, special: seq.length > 1 };
       }
       step++;
@@ -126,24 +133,28 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   return faced(keys, run);
 }
 
+const DIRECTIONS = new Set(['forward', 'up', 'down']);
+const twoBeat = (seq, entry) => entry === 3 && !!comboOf(seq) && DIRECTIONS.has(seq[1]);
+const headGroups = (seq, entry) => (twoBeat(seq, entry) ? 2 : 1);
+
 function pressGroups(seq, entry) {
   if (seq.length < 2) return seq.map((p) => [p]);
-  return [seq.slice(0, entry), ...seq.slice(entry).map((p) => [p])];
+  const head = twoBeat(seq, entry) ? [seq.slice(0, 2), [seq[2]]] : [seq.slice(0, entry)];
+  return [...head, ...seq.slice(entry).map((p) => [p])];
 }
 
-function aheadReader(me, group, forward) {
-  if (group.length !== 3 || group[0] !== 'defend') return false;
-  const mine = `${group[1] === 'forward' ? forward : group[1]}+${group[2]}`;
-  return Object.entries(me.readers ?? {}).some(([combo, stage]) => combo !== mine && stage >= 2);
+function resumeAt(me, seq, entry, forward) {
+  if (entry !== 3 || !comboOf(seq)) return null;
+  const dir = seq[1] === 'forward' ? forward : seq[1];
+  const stage = me.readers?.[`${dir}+${seq[2]}`] ?? 0;
+  if (stage === 2) return [seq[2]];
+  if (stage === 1) return seq.slice(1, 3);
+  return null;
 }
 
-function resumeAt(me, group, forward) {
-  if (group.length !== 3 || group[0] !== 'defend') return group;
-  const dir = group[1] === 'forward' ? forward : group[1];
-  const stage = me.readers?.[`${dir}+${group[2]}`] ?? 0;
-  if (stage === 2) return group.slice(2);
-  if (stage === 1) return group.slice(1);
-  return group;
+function comboOpen(me, seq, entry, presses) {
+  const combo = entry === 3 ? comboOf(seq) : null;
+  return !combo || !presses.includes(seq[2]) || takesCombo(framesFor(me.id), me.frame, combo);
 }
 
 function faced(keys, run) {
@@ -210,10 +221,10 @@ const JUMP_STATE = 4;
 const DIZZY_STATE = 16;
 function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
   const groups = pressGroups(seq, entry);
+  const heads = headGroups(seq, entry);
   let step = 0;
-  let primed = false;
   let fromBlock = false;
-  const prep = { stepped: false, armed: 0 };
+  const prep = { stepped: false };
   let jumped = false;
   const run = (a, { down = [] } = {}) => {
     const mine = doing(a.me);
@@ -229,25 +240,22 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
     if (step === 0) fromBlock = blockAsked && BLOCK_FRAMES.has(a.me.frame);
     if (step === 0 && startWhen && !startWhen(a, mine)) return { hold: [] };
     if (step === 0 && !fromBlock && !startWhen) {
-      const t = enemy(a);
-      const wait = comboReady(a.me, mine, seq, keys, prep, t ? dirTo(a.me, t) : a.me.facing, down);
+      const wait = heads > 1 ? (canStart(a.me, mine, seq) ? null : { hold: [] }) : comboReady(a.me, mine, seq, keys, prep, down);
       if (wait) return wait;
     }
     if (step >= groups.length * PRESS_EVERY) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const t = enemy(a);
       const forward = t ? dirTo(a.me, t) : a.me.facing;
-      if (fromBlock && step > 0 && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
-      if (fromBlock && step === 0 && !primed && aheadReader(a.me, groups[0], forward)) {
-        if (down.includes(keys.defend)) return { hold: [] };
-        primed = true;
-        return { hold: [], tap: [keys.defend], special: true };
-      }
-      const presses = step === 0 ? resumeAt(a.me, groups[0], forward) : groups[step / PRESS_EVERY];
+      if (fromBlock && step >= heads * PRESS_EVERY && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
+      const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
+      const index = resume ? heads - 1 : step / PRESS_EVERY;
+      const presses = resume ?? groups[index];
+      if (!comboOpen(a.me, seq, entry, presses)) return { hold: [] };
       const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
-      if (fromBlock && codes.some((c) => down.includes(c))) return { hold: [] };
+      if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
       if (presses.includes('jump')) jumped = true;
-      step++;
+      step = index * PRESS_EVERY + 1;
       return { hold: [], tap: codes, special: seq.length > 1 };
     }
     step++;
@@ -284,15 +292,13 @@ const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air'])
 const CAN_START = new Set(['neutral', 'walking']);
 function canStart(me, mine, seq) {
   const combo = comboOf(seq);
-  if (combo) return takesCombo(framesFor(me.id), me.frame, combo);
-  return CAN_START.has(mine);
+  if (!combo) return CAN_START.has(mine);
+  return takesCombo(framesFor(me.id), me.frame, combo) || (DIRECTIONS.has(seq[1]) && CAN_START.has(mine));
 }
 
 const WALK_FRAME = 5;
 const FRAME_LEFT = 2;
-const ARMED_WAIT = 6;
-
-function comboReady(me, mine, seq, keys, prep, forward, down = []) {
+function comboReady(me, mine, seq, keys, prep, down = []) {
   const combo = comboOf(seq);
   if (!combo) return canStart(me, mine, seq) ? null : { hold: [] };
   if (prep.stepped && down.length) return { hold: [] };
@@ -307,7 +313,6 @@ function comboReady(me, mine, seq, keys, prep, forward, down = []) {
     if (mine === 'neutral' && takes(0) && !prep.stepped) { prep.stepped = true; return step; }
     return { hold: [] };
   }
-  if (aheadReader(me, seq.slice(0, 3), forward) && prep.armed < ARMED_WAIT) { prep.armed++; return { hold: [] }; }
   if (!takes(WALK_FRAME) && mine === 'neutral' && !prep.stepped && !prep.walked) { prep.stepped = true; return step; }
   return null;
 }

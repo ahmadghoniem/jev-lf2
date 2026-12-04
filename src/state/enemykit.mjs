@@ -217,7 +217,9 @@ function utilityText(m, look, frames) {
     const into = holdTransform(frames);
     return `${into?.mp ?? m.mp} MP: throws a fighter it holds by the neck and turns into it at once, fighting with that fighter's moves until it turns back at no MP; after that it can turn into the same fighter again at no MP. Before such a catch it cannot.`;
   }
-  if (m.becomes === 'armour_off') return `${m.mp} MP: throws off its armour for the rest of the fight${m.hpBelow ? `, only below ${m.hpBelow} HP` : ''}.`;
+  if (m.becomes === 'armour_off') return `${m.mp} MP: throws off its armour for the rest of the fight${m.hpBelow ? `, only below ${m.hpBelow} HP` : ''}.`
+    + ' Until then the armour makes a hit deal a tenth of its damage and not stagger it; fire, ice and piercing hits get through,'
+    + ' and the armour is off while it attacks or while its guard meter is above 1. Its armour line each tick says which.';
   if (m.effect === 'lift' && m.lift?.boxes?.length) {
     const front = Math.max(...m.lift.boxes.map((x) => x.front));
     return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing.`;

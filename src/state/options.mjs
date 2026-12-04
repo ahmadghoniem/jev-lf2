@@ -164,7 +164,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
-      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, meterAt: shotMeter(move) }),
+      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, myDoing, myFrame, meterAt: shotMeter(move) }),
       downNote(targetDown),
       fallingFact(fallOf(move), enemyDoing, enemyLandTicks),
       frozenNote(move.onFrozen, enemyDoing),
@@ -409,7 +409,7 @@ function dashDepthText(profile, move, depth) {
     : `The enemy is ${off} off your line, more than a dash crosses (about ${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, meterAt = null, asHit = move }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, meterAt = null, asHit = move }) {
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
@@ -418,10 +418,10 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const beyond = ranged && move.falloff && Number.isFinite(distance) && !band;
   const guardMove = band?.bdefend != null ? { ...move, bdefend: band.bdefend, breaksGuard: band.bdefend > 60 } : move;
   return [
-    ranged ? reachText(move, distance) : `${describeMelee(move)}.`,
+    ranged ? reachText(move, distance, myDoing, myFrame) : `${describeMelee(move)}.`,
     fireText(move, myId, distance),
     runText(move, profile, mp, hp),
-    ranged && distance != null ? lineText(move, depth) : '',
+    ranged && distance != null ? lineText(move, depth, myDoing, myFrame) : '',
     ranged ? fanText(move, distance) : '',
     ranged ? volleyText(move) : '',
     ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
@@ -506,8 +506,10 @@ function ballClassText(move) {
     + (ICE_TURNS.has(id) ? ' An enemy ice ball flies on through it and turns it to ice, sending it back at you.' : '');
 }
 
-function reachText(move, distance) {
-  const from = move.input === 'j+a' ? 'Jump and fire from the air' : 'Attack from where you stand';
+function reachText(move, distance, myDoing, myFrame) {
+  const block = myFrame == null ? myDoing === 'blocking' : [110, 111].includes(myFrame);
+  const aims = move.category === 'special' && !move.homes && !move.shield && !block;
+  const from = move.input === 'j+a' ? 'Jump and fire from the air' : aims ? 'Cast the attack' : 'Attack from where you stand';
   const formText = FORM_TEXT[move.form]?.(move);
   if (formText) {
     const reach = move.form === 'charge' || distance === null ? ''
@@ -606,8 +608,10 @@ function painText(move, arrive, pain, profile, wait = 0) {
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
 }
-function lineText(move, depth) {
-  if (move.homes || !(depth > BOT.AIM_MAX_Z)) return '';
+function lineText(move, depth, myDoing, myFrame) {
+  if (move.homes || move.shield) return '';
+  if (move.category === 'special' && (myFrame == null ? myDoing === 'blocking' : [110, 111].includes(myFrame))) return '';
+  if (!(depth > BOT.AIM_MAX_Z)) return move.category === 'special' ? 'You may step closer to the enemy’s line before casting.' : '';
   return `The enemy is ${Math.round(depth)} off your line: you walk into line first, before it goes off.`;
 }
 

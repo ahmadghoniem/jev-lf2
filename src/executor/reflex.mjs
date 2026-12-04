@@ -1,7 +1,7 @@
 
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
-import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne } from '../state/arena.mjs';
+import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { punchReturnReason } from '../state/enemykit.mjs';
@@ -11,7 +11,8 @@ export function incoming(arena, { within = 6 } = {}) {
   let worst = null;
   for (const t of arena.threats) {
     if (t.zGap > Z_TOLERANCE || t.dy > Y_TOLERANCE) continue;
-    const hit = nextHit(framesFor(t.id), t.frame, t.waiting, within);
+    const weapon = (arena.items ?? []).find((item) => item.holder != null && item.holder === t.slot);
+    const hit = nextHit(framesFor(t.id), t.frame, t.waiting, within, weapon?.id);
     if (!hit) continue;
     const facesUs = (t.facing === 'right') === (t.dx < 0);
     const reach = facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach;
@@ -273,7 +274,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       walls.up ??= arena.stageDepth.top;
       walls.down ??= arena.stageDepth.bottom;
     }
-    const fire = fireUnder(arena);
+    const fire = groundFireUnder(arena);
     if (fire && ['neutral', 'walking', 'running'].includes(doing(arena.me))) {
       const z = arena.me.z;
       const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
@@ -340,16 +341,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   };
 }
 
-const FIRE_HALF = 18;
 const FIRE_STEP = Z_TOLERANCE + 4;
-function fireUnder(arena) {
-  const me = arena.me;
-  for (const e of arena.energy ?? []) {
-    if (framesFor(e.id)?.[e.frame]?.name !== 'ground_fire' || e.x == null || e.z == null) continue;
-    if (Math.abs(e.x - me.x) <= FIRE_HALF + BODY_HALF && Math.abs(e.z - me.z) <= Z_TOLERANCE) return e;
-  }
-  return null;
-}
 
 function grabDizzy(arena) {
   const t = arena.threats[0];

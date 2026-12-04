@@ -1,13 +1,53 @@
 
 import assert from 'node:assert/strict';
-import { buildOptions } from '../src/state/options.mjs';
+import { buildOptions, moveFacts } from '../src/state/options.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
+import { enemyMoves } from '../src/state/enemykit.mjs';
+import { offer } from '../src/executor/policies.mjs';
 import '../src/executor/loop.mjs';
 
 const profile = profileFor('davis');
+
+for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
+  const louis = { id: 6, name: 'Louis', frame, guard, x: 200, z: 0, dx: 200, dz: 0, gap: 200,
+    zGap: 0, range: 200, infront: true, facing: 'left', doing: 'dashing', hp: 400, mp: 300 };
+  const a = { me: { id: 11, frame: 0, x: 0, z: 0, hp: 400, mp: 300 }, threats: [louis],
+    allies: [], items: [], held: null, flying: [], energy: [], walls: [] };
+  const armour = semanticState({ arena: a, profile }).threats[0].armour;
+  assert.equal(armour, guard <= 1 ? 'on' : 'off (guard above 1)');
+  assert.equal(semanticState({ arena: { ...a, threats: [{ ...louis, id: 50, name: 'LouisEX' }] }, profile }).threats[0].armour, undefined);
+}
+
+{
+  const freeze = profileFor('freeze');
+  const column = freeze.moves.find((m) => m.name === 'Down_punch');
+  const homing = profileFor('dennis').moves.find((m) => m.name === 'chase_ball');
+  const field = profileFor('john').moves.find((m) => m.name === 'force_field');
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /(?:step closer|walk into line)/);
+  assert.match(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer/);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /Attack from where you stand/);
+  assert.match(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /Attack from where you stand/);
+  for (const depth of [4, 5, 9, 10, 13, 14]) {
+    assert.match(moveFacts(column, { distance: 150, depth, profile: freeze }).join(' '), /(?:step closer|walk into line)/);
+    assert.doesNotMatch(moveFacts(homing, { distance: 150, depth, profile }).join(' '), /(?:step closer|walk into line)/);
+    assert.doesNotMatch(moveFacts(field, { distance: 150, depth, profile }).join(' '), /(?:step closer|walk into line)/);
+  }
+}
+
+{
+  const louis = { id: 6, name: 'Louis', frame: 19, guard: 0, x: 200, z: 0, dx: 200, dz: 0, gap: 200,
+    zGap: 0, range: 200, infront: true, facing: 'left', doing: 'attacking', hp: 400, mp: 300 };
+  const a = { me: { id: 11, frame: 0, x: 0, z: 0, hp: 400, mp: 300 }, threats: [louis],
+    allies: [], items: [], held: null, flying: [], energy: [], walls: [] };
+  assert.equal(semanticState({ arena: a, profile }).threats[0].armour, 'on');
+  assert.equal(semanticState({ arena: { ...a, threats: [{ ...louis, frame: 60 }] }, profile }).threats[0].armour, 'off (attacking)');
+  const rule = enemyMoves(louis).join(' ');
+  assert.match(rule, /throws off its armour for the rest of the fight, only below \d+ HP\. Until then the armour makes a hit deal a tenth/);
+  assert.match(rule, /fire, ice and piercing hits get through, and the armour is off while it attacks or while its guard meter is above 1/);
+}
 const me = { id: 11, frame: 0, guard: 0, x: 0, z: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
 const foe = (x, z) => ({ slot: 1, name: 'John', x, z, facing: 'left', hp: 500, frame: 0,
   dx: x, dz: z, gap: Math.abs(x), zGap: Math.abs(z), range: Math.hypot(x, z),
@@ -15,6 +55,23 @@ const foe = (x, z) => ({ slot: 1, name: 'John', x, z, facing: 'left', hp: 500, f
   doing: 'none' });
 
 const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying: [] });
+
+{
+  const freeze = profileFor('Freeze');
+  const arena = { me: { ...me, id: 8, name: 'Freeze', frame: 0 },
+    threats: [{ ...foe(150, 7), id: 2, doing: 'neutral', y: 0, dy: 0 }],
+    items: [], held: null, flying: [], energy: [], allies: [], walls: [] };
+  const text = offer(arena, freeze).special_Down_punch;
+  assert.match(text, /step closer/);
+  assert.doesNotMatch(text, /Attack from where you stand/);
+  assert.deepEqual(planAction('special_Down_punch', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);
+  for (const frame of [110, 111]) {
+    const blocked = { ...arena, me: { ...arena.me, frame } };
+    const text = offer(blocked, freeze).special_Down_punch;
+    assert.match(text, /Attack from where you stand/);
+    assert.doesNotMatch(text, /step closer|walk into line/);
+  }
+}
 
 const off = at(120, 40);
 const plan = planAction('close_distance', { arena: off, profile });

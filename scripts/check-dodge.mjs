@@ -1,11 +1,72 @@
 
 import assert from 'node:assert/strict';
-import { createItemMotion } from '../src/state/arena.mjs';
+import { readFileSync } from 'node:fs';
+import { createItemMotion, doing, readArena, semanticState } from '../src/state/arena.mjs';
 import { planAction } from '../src/executor/actions.mjs';
-import { createReflex } from '../src/executor/reflex.mjs';
-import { profileFor } from '../src/lf2data/tables.mjs';
+import { createReflex, incoming } from '../src/executor/reflex.mjs';
+import { profileFor, framesFor } from '../src/lf2data/tables.mjs';
+import { nextHit } from '../src/lf2data/frames.mjs';
+import { buildAsk } from '../src/executor/policies.mjs';
 
 const profile = profileFor('firen');
+
+{
+  const rows = readFileSync('C:/LF2-Remastered/jev-harness/runs/2026-12-02T02-50-45/judgements.jsonl', 'utf8').trim().split('\n').map(JSON.parse);
+  const arena = rows.find((row) => row.tick === 746).arena;
+  assert.equal(arena.me.weaponId, undefined);
+  assert.equal(semanticState({ arena, profile: profileFor('Freeze') }).me.stance, 'attacking');
+  assert.equal(buildAsk({ arena, options: {}, questions: {}, profile: profileFor('Freeze') }).state.me.stance, 'attacking');
+}
+
+{
+  const raw = [
+    { slot: 0, type: 0, id: 1, name: 'Deep', x: 0, y: 0, z: 0, Ts: 0, qe: 500, je: 500, As: 0, group: 0, bo: true, _h: -1 },
+    { slot: 1, type: 0, id: 11, name: 'Davis', x: 60, y: 0, z: 0, Ts: 27, waiting: 0, qe: 500, je: 500, As: 1, group: 1, _h: 50 },
+    { slot: 50, type: 1, id: 100, name: 'weapon0', x: 60, y: 0, z: 0, Ts: 24, dh: -1, e3: 1, group: 1 },
+  ];
+  const held = readArena(raw, { slot: 0 });
+  assert.equal(held.threats[0].doing, 'attacking');
+  assert.equal(doing(held.threats[0]), 'attacking');
+  assert.equal(incoming(held)?.bdefend, 16);
+  const stale = readArena(raw.map((e) => e.slot === 1 ? { ...e, _h: -1 } : e), { slot: 0 });
+  assert.equal(stale.items[0].holder, null);
+  assert.equal(incoming(stale), null);
+  const released = readArena(raw.map((e) => e.slot === 50 ? { ...e, dh: 0 } : e), { slot: 0 });
+  assert.equal(released.items[0].holder, null);
+  assert.equal(incoming(released), null);
+}
+
+for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 12.5, 13, 15, 16]) {
+  for (const blocking of [false, true]) {
+    const a = { me: { id: 11, frame: blocking ? 110 : 0, x: 0, y: 0, z: 0, hp: 400, mp: 300 },
+      threats: [], allies: [], items: [], held: null, flying: [], walls: [],
+      energy: [{ id: 211, frame, x: 0, z: dz }] };
+    const warning = semanticState({ arena: a, profile }).danger.some((d) => d.what === "enemy's ground fire");
+    assert.equal(warning, Math.abs(dz) < 16);
+    assert.equal(createReflex()(a)?.kind === 'fire_step', !blocking && Math.abs(dz) < 16);
+  }
+}
+
+{
+  const frames = framesFor(11);
+  const bat = nextHit(frames, 27, 0, 0, 100);
+  const heavy = nextHit(frames, 27, 0, 0, 101);
+  const ice = nextHit(frames, 27, 0, 0, 213);
+  assert.equal(bat.bdefend, 16);
+  assert.equal(heavy.bdefend, 60);
+  assert.equal(ice.bdefend, 16);
+  assert.notEqual(bat.reach, heavy.reach);
+  const fighter = { id: 11, slot: 1, frame: 27, waiting: 0, facing: 'left', dx: 60, gap: 60, zGap: 0, dy: 0 };
+  const a = { me: { id: 11, frame: 0, x: 0, y: 0, z: 0, guard: 14 }, threats: [fighter],
+    items: [{ id: 100, holder: 1 }], flying: [], energy: [], walls: [] };
+  assert.equal(incoming(a).bdefend, 16);
+  assert.equal(createReflex()(a)?.kind, 'block_swing');
+  assert.equal(createReflex()({ ...a, me: { ...a.me, guard: 15 } }), null);
+  assert.equal(incoming({ ...a, items: [{ id: 100, holder: null }] }), null);
+  const between = heavy.reach + 25 + 1;
+  assert.equal(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 101, holder: 1 }] }), null);
+  assert.ok(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 100, holder: 1 }] }));
+}
 
 const motion = createItemMotion();
 const mk = (range) => ({ x: range, y: 0, z: 0, range });

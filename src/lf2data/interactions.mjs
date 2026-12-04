@@ -84,7 +84,7 @@ export function onFighter(hit, victim) {
   }
   const through = victim.blocking && !victim.guardBroken;
   const rules = through ? ['G1'] : victim.guardBroken ? ['G3'] : [];
-  if (hit.effect === 2 || hit.effect === 20 || hit.effect === 21) return { result: 'burned', damage: hit.injury ?? 0, rules: [...rules, 'R1'] };
+  if ([2, 20, 21, 22].includes(hit.effect)) return { result: 'burned', damage: hit.injury ?? 0, rules: [...rules, 'R1'] };
   if (hit.effect === 3 || hit.effect === 30) return { result: 'frozen', damage: hit.injury ?? 0, rules: [...rules, 'M2b'] };
   const meter = (victim.fallMeter ?? 0) + fall;
   return { result: through ? 'through_block' : meter > 60 ? 'knocked_down' : meter > 40 ? 'dizzied' : 'hit', damage: hit.injury ?? 0, rules: [...rules, 'LEDGER fall meter'] };
