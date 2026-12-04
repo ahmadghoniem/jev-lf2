@@ -129,6 +129,14 @@ Matchups differ between these rows except the two r7Y rows.
 - **Follow-up windows:** the first frame along `next` of the move under way whose key links start something else,
   outside standing, walking, running and the block (`jev-harness/src/lf2data/frames.mjs` `nextWindow`); a plain jump
   lands on 215 like a flip, and a block rolled on 155 of 3,376 plain-jump landings (`research/landing-roll.html`).
+- **HP refills 1 every 12 ticks, 2.5 HP a second** (not 5), only below the dark-red HP; MP refills every 3 ticks
+  (`this.Fl=(this.Fl+1)%12`, `this.yl=(this.yl+1)%3`). Check: 135 steps of +1 HP in `runs/2026-11-18T22-56-19`
+  averaged 11.95 ticks apart (Neon, 12-04). Between reading the state and a 3-key special landing (7-12 ticks), HP
+  gains at most 1 and MP up to 20 at low HP: an edited value must sit at least 5 HP or 25 MP from the line.
+- **A blocked hit freezes the blocker 5 ticks, a landed hit 3** (`t.Je[s].s3=3,t.Je[i].s3=-5`), so the guard meter
+  stops falling for 5 ticks after each blocked hit. Check: `runs/2026-11-18T22-56-19` ticks 583-607, guard 16 for 5
+  ticks, then 15..11, then 11+16 = 27 at tick 593 (Neon, 12-04). `profile.mjs`, `options.mjs` `guardText` and
+  `factschool_gen.py` `guardSequence` use 3 or 0; no shown text changes for the 10 taught fighters.
 
 ## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
 
