@@ -61,7 +61,7 @@ export function groupSplit(key) {
   return groupSplits.get(key);
 }
 
-function objectThing(sample) {
+export function objectThing(sample) {
   const { id, frame } = sample;
   const hit = frame.itr ?? [];
   const thing = { id, phase: [frame.state, sorted(hit.filter(hitBox).map((box) => JSON.stringify(hitPhase(box)))).map(JSON.parse)] };
@@ -75,7 +75,7 @@ function objectThing(sample) {
   return null;
 }
 
-function moveThing(sample, move, hit, held = null) {
+export function moveThing(sample, move, hit, held = null) {
   return { kind: 'strike', by: sample.id, entry: move?.entry ?? null, phase: hitPhase(hit), effect: hit.effect, held };
 }
 
@@ -87,7 +87,7 @@ function hitBox(box) {
   return [0, 9, 15, 16].includes(box.kind) && box.injury > 0;
 }
 
-function sampleOf(entity, frame, dir = direction(entity.facing)) {
+export function sampleOf(entity, frame, dir = direction(entity.facing)) {
   return frame && dir && finite(entity.x, entity.y, entity.z)
     ? { id: entity.id, frame, dir, x: entity.x, y: entity.y, z: entity.z }
     : null;
@@ -115,19 +115,19 @@ function overlap(hitter, hit, target, body, alongOnly = false) {
     || (a.top < b.bottom && b.top < a.bottom && Math.abs(hitter.z - target.z) <= (hit.zwidth || BOT.HIT_Z)));
 }
 
-function contacts(hitter, target, alongOnly = false) {
+export function contacts(hitter, target, alongOnly = false) {
   return (hitter.frame.itr ?? []).filter((hit) => hitBox(hit)
     && (target.frame.bdy ?? []).some((body) => overlap(hitter, hit, target, body, alongOnly)));
 }
 
-function fighterHit(hitter, target) {
+export function fighterHit(hitter, target) {
   const hits = contacts(hitter, target).filter((hit) => !(hit.kind === 0 && hit.effect === 4));
   const first = hits[0];
   return first && hits.every((hit) => ['kind', 'injury', 'fall', 'bdefend', 'effect', 'dvx']
     .every((key) => hit[key] === first[key])) ? first : null;
 }
 
-function flight(entity, start = 0, depth = 0) {
+export function flight(entity, start = 0, depth = 0) {
   const frames = framesFor(entity.id);
   const initial = frames?.[entity.frame];
   if (!initial || !finite(entity.x, entity.y, entity.z, entity.dir) || !entity.dir) return [];
@@ -169,7 +169,7 @@ function flight(entity, start = 0, depth = 0) {
   return result;
 }
 
-function spawnOf(caster, op) {
+export function spawnOf(caster, op) {
   return {
     id: op.oid, frame: op.action ?? 0,
     x: caster.x + caster.dir * (op.x - (caster.frame.centerx ?? 0)),
@@ -179,7 +179,7 @@ function spawnOf(caster, op) {
   };
 }
 
-function firstFrame(frames, entry, test, waiting = 0) {
+export function firstFrame(frames, entry, test, waiting = 0) {
   let elapsed = -waiting, x = 0, vx = 0, ground = true;
   const visited = new Set();
   for (let at = entry; frames?.[at] && !visited.has(at) && elapsed <= HORIZON;) {
@@ -229,7 +229,7 @@ export function fighterResult(hit, hitter, target, fighter, blocking) {
   return { value: result === 'burned' || result === 'frozen' ? 'burned_or_frozen' : result, rules };
 }
 
-function combatMove(option, arena, profile) {
+export function combatMove(option, arena, profile) {
   const { me, threats: [foe], held } = arena;
   const charge = option === 'dash_attack' || option === 'run_attack';
   if (charge && planAction(option, { arena, profile })?.as !== 'punch') return null;
@@ -313,7 +313,7 @@ function collision(ours, theirs) {
   return { ours: result.theirs, theirs: result.ours, rules: result.rules };
 }
 
-function contactTarget(encounter, us = null, enemy = null) {
+export function contactTarget(encounter, us = null, enemy = null) {
   const { ours, theirs, meetResult, tick } = encounter;
   const values = {};
   const rules = [...(meetResult?.rules ?? [])];
@@ -331,7 +331,7 @@ function contactTarget(encounter, us = null, enemy = null) {
 
 const noContact = { value: 'no_contact', rules: ['T1'] };
 
-function foeObjects(arena) {
+export function foeObjects(arena) {
   const { me } = arena;
   const slots = new Map();
   for (const object of [...(arena.flying ?? []), ...(arena.energy ?? []), ...(arena.items ?? [])]) {
@@ -353,7 +353,7 @@ function foeObjects(arena) {
   }).filter((track) => track.samples.length);
 }
 
-function foeStrikes(arena) {
+export function foeStrikes(arena) {
   const { me } = arena;
   const target = sampleOf(me, framesFor(me.id)?.[me.frame]);
   return arena.threats.flatMap((fighter) => {
@@ -379,7 +379,7 @@ function foeStrikes(arena) {
   });
 }
 
-function blocksAt(fighter, tick) {
+export function blocksAt(fighter, tick) {
   if ((fighter.doing ?? doing(fighter)) !== 'blocking') return false;
   const left = ticksToEnd(framesFor(fighter.id), fighter.frame, fighter.waiting ?? 0);
   return left == null || tick >= left ? null : true;
@@ -520,7 +520,7 @@ export function engineTargets(arena, profile, options, keys) {
   return result;
 }
 
-function readRows(file, accept = () => true) {
+export function readRows(file, accept = () => true) {
   const rows = new Map();
   for (const line of readFileSync(file, 'utf8').split('\n')) {
     if (!line.trim()) continue;
@@ -535,7 +535,7 @@ const reflex = (tick) => !!tick?.reflex || String(tick?.source ?? '').startsWith
 const ownedObjects = (tick) => [...(tick?.energy ?? []), ...(tick?.items ?? []).filter((item) => item.inFlight)]
   .filter((object) => object.side === 'ours');
 
-function receiptsFor(judgements, ticks, fighterId) {
+export function receiptsFor(judgements, ticks, fighterId) {
   const orderedTicks = [...ticks.values()].sort((a, b) => a.tick - b.tick);
   const timed = orderedTicks.filter((tick) => tick.t != null);
   const executions = [];
@@ -717,7 +717,7 @@ export function observedProjection(theory, row, askTick, ticks) {
   return { ...theory, values };
 }
 
-function studentAsk(row, judgement) {
+export function studentAsk(row, judgement) {
   const marked = markThrown(row.run, judgement?.arena, judgement?.tick);
   if (!marked?.me || !marked.threats?.[0]) return null;
   const character = marked.me.name || row.fighter;
