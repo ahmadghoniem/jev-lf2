@@ -182,7 +182,8 @@ function inspectMove(frames, entryId, isProjectile, maxDepth = 24) {
  * after it count as open. Nothing knocks a blocking victim down, so a one-hit
  * move whose box stays out lands twice into a block (Woody's tiger dash).
  */
-const HIT_PAUSE = 3, FALL_DOWN = 60, GUARD_BREAK = 30, BREAKS_AT_ONCE = 60;
+// A hit freezes the attacker 3 ticks; a blocked hit freezes the blocker 5, and its guard meter with it (LEDGER).
+const HIT_PAUSE = 3, BLOCK_FREEZE = 5, FALL_DOWN = 60, GUARD_BREAK = 30, BREAKS_AT_ONCE = 60;
 function strikeOf(chain) {
   const open = playStrike(chain, false);
   const blocked = playStrike(chain, true);
@@ -192,7 +193,7 @@ function strikeOf(chain) {
   // fresh block at the 3rd, not at the 60 of the last).
   let meter = 0, late = -1;
   for (let i = 0; i < each.length && late < 0; i++) {
-    if (i > 0) meter = Math.max(0, meter - Math.max(0, each[i].at - each[i - 1].at - HIT_PAUSE));
+    if (i > 0) meter = Math.max(0, meter - Math.max(0, each[i].at - each[i - 1].at - BLOCK_FREEZE));
     meter += each[i].bdefend ?? 0;
     if (meter > GUARD_BREAK || (each[i].bdefend ?? 0) > BREAKS_AT_ONCE) late = i;
   }
@@ -211,7 +212,7 @@ function strikeOf(chain) {
 }
 
 function playStrike(chain, blocked) {
-  let x = 0, y = 0, vx = 0, vy = 0, tick = 0, frozen = 0, ready = 0, armed = 0, fall = 0, guard = 0;
+  let x = 0, y = 0, vx = 0, vy = 0, tick = 0, frozen = 0, ready = 0, armed = 0, fall = 0, guard = 0, lastBlocked = null;
   let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false, broke = !blocked;
   // Each hit that lands, and its guard cost: Davis's many_punch blocks 16 a
   // punch, and its last punch costs 60, which breaks the block (agy's review,
@@ -231,20 +232,22 @@ function playStrike(chain, blocked) {
         hits++;
         damage += it.injury;
         each.push({ injury: it.injury, bdefend: it.bdefend ?? 0, fall: it.fall || 20, at: real });
-        if (!broke) {
+        // A hit over 60 is never blocked: it lands in full, with its fall (px.js `60<d.Uo`, engine-proofs G1).
+        if (!broke && (it.bdefend ?? 0) <= BREAKS_AT_ONCE) {
+          if (lastBlocked != null) guard = Math.max(0, guard - Math.max(0, real - lastBlocked - BLOCK_FREEZE));
           guard += it.bdefend ?? 0;
-          if (guard > GUARD_BREAK || (it.bdefend ?? 0) > BREAKS_AT_ONCE) broke = true;
+          lastBlocked = real;
+          if (guard > GUARD_BREAK) broke = true;
         } else {
+          broke = true;
           fall += it.fall || 20;
           if (fall > FALL_DOWN) knocksDown = true;
         }
         if (it.vrest > 0) ready = real + Math.min(12, Math.max(4, it.vrest));
         armed = !it.vrest && (it.arest ?? 0) < 4 ? 4 : Math.min(it.arest ?? 0, 12);
         frozen += HIT_PAUSE;
-        guard = Math.max(0, guard - HIT_PAUSE);
       }
       if (armed > 0) armed--;
-      guard = Math.max(0, guard - 1);
       x += vx;
       if (y < 0 || vy < 0) {
         y += vy;

@@ -1140,8 +1140,8 @@ function guardText(move) {
     let meter = 0, broke = 0, through = 0;
     for (let i = 0; i < per.length && !broke && !through; i++) {
       if (per[i] > 60) { through = i + 1; break; }
-      // It falls 1 a tick, not during the 3 ticks of hit freeze after each hit (engine-proofs G2).
-      if (i > 0) meter = Math.max(0, meter - Math.max(0, at[i] - at[i - 1] - 3));
+      // It falls 1 a tick, not during the 5 ticks the blocker is frozen after each blocked hit (LEDGER).
+      if (i > 0) meter = Math.max(0, meter - Math.max(0, at[i] - at[i - 1] - 5));
       meter += per[i];
       if (meter > GUARD_BREAK) broke = i + 1;
     }
