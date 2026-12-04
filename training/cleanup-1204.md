@@ -12,7 +12,7 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Real-game values only (HP 5 from 150, MP 25 from every cost) | "not 150 vs 149 mp difference"; "yeah remove them"; "go ahead" | Done: 1e0d845, c70f47e (after Neon's review found 113 of 340 MP pairs too close); data-t3 |
 | Louis: real low-HP moments on side B | "agreed" | Done: 66f6ea4, c70f47e; data-t3 has 27 train, 12 dev |
 | Guard meter: 5-tick freeze after a blocked hit | "go ahead" | Done: harness 805b5c4, neon-plan 1e0d845 |
-| Touch-up data rebuilt | "you do that", "yes go" | Done: data-t3 (f1e575e); data-t2 deleted. Neon's check of data-t3: running |
+| Touch-up data rebuilt | "you do that", "yes go" | Done: data-t3 (f1e575e); data-t2 deleted. Neon's check of data-t3: clean (12-04 12:14); its probe bug fixed in 759dfc8 |
 | Bench scripts: keep 3, delete 73, guard, index | "agreed" | Done: bench b376e56, dd78df1 |
 | Comments, step 1: comments that restate the code, stale ones, old run logs (~2,100 of ~2,200 blocks, all three repos) | (Neon's sweep, `archive/comment-sweep-2026-12-04/`); "leaning towards removing more commnets" | Done: 2,070 blocks + 34 embedded, 35,793 → 28,639 lines; harness 3e3002a, bench a9220b6, neon-plan d944207 |
 | Comments, step 2: what the code and docs can't show into `reference/comment-facts.md`, kept small | "then review that reference doc remove anything that already exists in the code the the docs we created already" | Done: `reference/comment-facts.md` (80 lines), open-issues #21-26 (d944207) |
