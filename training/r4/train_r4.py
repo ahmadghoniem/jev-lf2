@@ -59,6 +59,8 @@ p.add_argument("--head-mix", default="", help="lf2-s12 D5: head asks a step by k
                "contact,general' (e.g. 2,1,5,8; overrides --head-per-step); empty: one shuffled pool")
 p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
+p.add_argument("--no-step0-eval", action="store_true",
+               help="skip the eval of the untrained model at step 0 (the plain arm's step 0 is the base model's reference)")
 p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
                help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
                     "pass per can't-work family and the head; score = mean of the clash and multi-fact scores, val_pos ties")
@@ -1731,7 +1733,7 @@ if not _info.exists():
     _info = Path(args.data) / "build-info.json"
 log(event="data_version", **(json.loads(_info.read_text(encoding="utf8")) if _info.exists() else {"harness_commit": "unknown"}))
 
-if step == 0:
+if step == 0 and not args.no_step0_eval:
     init_res = eval_all(step_num=0)
     if init_res.get("pick") is not None:
         eval_history.append(init_res["pick"])
