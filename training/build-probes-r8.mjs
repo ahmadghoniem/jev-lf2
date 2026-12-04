@@ -684,9 +684,20 @@ for (const item of loggedFireRuns) {
   if (row) fireRunRows.push(row);
 }
 
+// An edited MP stays 25 from every cost that has a line (LEDGER, "Game rules"), on the same side of each cost as the
+// value it replaces; an entry with no such value nearby is dropped. `name` null: each entry names its fighter.
+function clearSweep(name, list) {
+  return list.map((e) => {
+    const costs = (profileFor(name ?? e.name).moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
+    const ok = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= 25 && (c <= v) === (c <= e.mp));
+    const mp = [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35, 40, -40].map((d) => e.mp + d).find(ok);
+    return mp == null ? null : { ...e, mp };
+  }).filter(Boolean);
+}
+
 // 5b. Synthetic sweeps on val arenas
 // Henry: 10 synthetic rows (+ 2 logged = 12 total >= 8)
-const henrySweep = [
+const henrySweep = clearSweep('Henry', [
   { gap: 220, mp: 160, f: 257 },
   { gap: 260, mp: 175, f: 258 },
   { gap: 300, mp: 170, f: 259 },
@@ -697,7 +708,7 @@ const henrySweep = [
   { gap: 310, mp: 210, f: 259 },
   { gap: 340, mp: 350, f: 260 },
   { gap: 360, mp: 240, f: 261 },
-];
+]);
 const henryArenas = pickArenas('Henry', henrySweep.length);
 for (let i = 0; i < henrySweep.length && i < henryArenas.length; i++) {
   const { gap, mp, f } = henrySweep[i];
@@ -716,7 +727,7 @@ for (let i = 0; i < henrySweep.length && i < henryArenas.length; i++) {
 
 // John: 8 synthetic rows (>= 4): 4 R5 force_field-only + 4 R3+R5 biscuit+force_field
 // (Note: gap=240 with mp>=250 is intentionally tested and rejected by text_vs_engine_mismatch on biscuit)
-const johnSweep = [
+const johnSweep = clearSweep('John', [
   { gap: 240, mp: 120, f: 257 },
   { gap: 280, mp: 150, f: 258 },
   { gap: 320, mp: 180, f: 259 },
@@ -725,7 +736,7 @@ const johnSweep = [
   { gap: 320, mp: 300, f: 257 },
   { gap: 340, mp: 340, f: 258 },
   { gap: 360, mp: 400, f: 259 },
-];
+]);
 const johnArenas = pickArenas('John', johnSweep.length);
 for (let i = 0; i < johnSweep.length && i < johnArenas.length; i++) {
   const { gap, mp, f } = johnSweep[i];
@@ -743,14 +754,14 @@ for (let i = 0; i < johnSweep.length && i < johnArenas.length; i++) {
 }
 
 // Louis: 6 synthetic rows (>= 4) + LouisEX: 4 synthetic rows = 10 total
-const louisSweep = [
+const louisSweep = clearSweep('Louis', [
   { gap: 240, mp: 160, f: 257 },
   { gap: 270, mp: 200, f: 258 },
   { gap: 300, mp: 250, f: 259 },
   { gap: 320, mp: 180, f: 260 },
   { gap: 340, mp: 300, f: 261 },
   { gap: 360, mp: 220, f: 258 },
-];
+]);
 const louisArenas = pickArenas('Louis', louisSweep.length + 4);
 for (let i = 0; i < louisSweep.length && i < louisArenas.length; i++) {
   const { gap, mp, f } = louisSweep[i];
@@ -767,12 +778,12 @@ for (let i = 0; i < louisSweep.length && i < louisArenas.length; i++) {
   if (row) fireRunRows.push(row);
 }
 
-const louisExSweep = [
+const louisExSweep = clearSweep('LouisEX', [
   { gap: 200, mp: 120, f: 257 },
   { gap: 240, mp: 160, f: 258 },
   { gap: 280, mp: 220, f: 259 },
   { gap: 330, mp: 300, f: 260 },
-];
+]);
 for (let i = 0; i < louisExSweep.length && i < louisArenas.length; i++) {
   const { gap, mp, f } = louisExSweep[i];
   const base = louisArenas[(i + louisSweep.length) % louisArenas.length];
@@ -804,7 +815,7 @@ function isR4NormalOrThrown(move) {
   return (move.spawns ?? []).some((sid) => R4_BALL_IDS.has(sid) || R4_THROWN_IDS.has(sid));
 }
 
-const R4_FIGHTERS = [
+const R4_FIGHTERS = clearSweep(null, [
   { name: 'Deep',   gaps: [190, 220, 240], mp: 150 },
   { name: 'John',   gaps: [200, 250, 300], mp: 150 },
   { name: 'Henry',  gaps: [210, 260, 310], mp: 180 },
@@ -814,7 +825,7 @@ const R4_FIGHTERS = [
   { name: 'Dennis', gaps: [200, 250, 300], mp: 160 },
   { name: 'Woody',  gaps: [200, 250, 300], mp: 180 },
   { name: 'Davis',  gaps: [200, 250, 300], mp: 150 },
-];
+]);
 
 for (const cfg of R4_FIGHTERS) {
   const arenas = pickArenas(cfg.name, cfg.gaps.length);

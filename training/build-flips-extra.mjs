@@ -983,22 +983,18 @@ for (const info of orderedCatalog) {
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
+      // MP refills up to 20 between reading the state and a special landing (LEDGER), so an edited MP stays 25 from
+      // every cost the menu can show; a move that still works when MP runs out has no line to sit near.
+      const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
+      const clear = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= 25);
+      const nearest = (from, lo, hi) => [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35, 40, -40]
+        .map((d) => from + d).find((v) => v >= lo && v <= hi && clear(v));
       const candidates = [];
       for (const spec of paidSpecials) {
-        let mpA, mpB;
-        if (spec.mp > cheapestRanged) {
-          mpA = Math.max(cheapestRanged, spec.mp - 35);
-          mpB = Math.min(500, spec.mp + 35);
-        } else if (spec.mp < cheapestRanged) {
-          mpA = Math.max(0, spec.mp - 35);
-          mpB = Math.min(cheapestRanged - 25, spec.mp + 35);
-        } else continue;
-        // MP refills up to 20 between reading the state and a special landing (LEDGER), so every cost stays 25 away.
-        const higher = paidSpecials.find((m) => m.mp > spec.mp);
-        if (higher) mpB = Math.min(mpB, higher.mp - 25);
-        const lower = [...paidSpecials].reverse().find((m) => m.mp < spec.mp);
-        if (lower && mpA < lower.mp) mpA = Math.max(mpA, lower.mp);
-        if (spec.mp - mpA >= 25 && mpB - spec.mp >= 25) candidates.push({ spec, mpA, mpB });
+        if (spec.mp === cheapestRanged) continue;
+        const mpA = nearest(spec.mp - 35, spec.mp > cheapestRanged ? cheapestRanged : 0, spec.mp - 25);
+        const mpB = nearest(spec.mp + 35, spec.mp + 25, spec.mp < cheapestRanged ? cheapestRanged : 500);
+        if (mpA != null && mpB != null) candidates.push({ spec, mpA, mpB });
       }
       if (candidates.length) {
         const { spec, mpA, mpB } = candidates[varIdx % candidates.length];

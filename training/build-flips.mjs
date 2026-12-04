@@ -940,8 +940,10 @@ function selectDiverse(candidates, limit) {
 
   // Run the diversity ladder over primary candidates (priority < 5) first, then fallback tier (priority >= 5, e.g.
   // normalized-fall Henry runs for flute_lift) so natural moments are always exhausted before any fallback is used.
+  // Real moments (priority below 0, e.g. Louis really under 150 HP) go first, past the per-run cap: they are scarce.
   const tiers = [
-    ordered.filter((c) => (c._priority ?? 0) < 5),
+    ordered.filter((c) => (c._priority ?? 0) < 0),
+    ordered.filter((c) => (c._priority ?? 0) >= 0 && (c._priority ?? 0) < 5),
     ordered.filter((c) => (c._priority ?? 0) >= 5),
   ].filter((t) => t.length > 0);
 
@@ -957,7 +959,8 @@ function selectDiverse(candidates, limit) {
   ];
 
   for (const tier of tiers) {
-    for (const [maxRun, minTickGap, maxMatchup] of passes) {
+    const real = (tier[0]._priority ?? 0) < 0;
+    for (const [maxRun, minTickGap, maxMatchup] of real ? [[Infinity, 25, limit]] : passes) {
       for (const c of tier) {
         if (picked.length >= limit) break;
         if (usedIds.has(c.id)) continue;
@@ -1005,7 +1008,7 @@ const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
   for (const [fam, list] of Object.entries(byFam)) {
     const counts = new Map();
-    for (const r of list) counts.set(r.run, (counts.get(r.run) ?? 0) + 1);
+    for (const r of list) if (!r.real_b) counts.set(r.run, (counts.get(r.run) ?? 0) + 1);
     for (const [run, n] of counts) {
       if (n > MAX_PER_RUN) perRunCapViolations.push({ split: splitName, fam, run, n });
     }

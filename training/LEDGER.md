@@ -135,8 +135,9 @@ Matchups differ between these rows except the two r7Y rows.
   gains at most 1 and MP up to 20 at low HP: an edited value must sit at least 5 HP or 25 MP from the line.
 - **A blocked hit freezes the blocker 5 ticks, a landed hit 3** (`t.Je[s].s3=3,t.Je[i].s3=-5`), so the guard meter
   stops falling for 5 ticks after each blocked hit. Check: `runs/2026-11-18T22-56-19` ticks 583-607, guard 16 for 5
-  ticks, then 15..11, then 11+16 = 27 at tick 593 (Neon, 12-04). `profile.mjs`, `options.mjs` `guardText` and
-  `factschool_gen.py` `guardSequence` use 3 or 0; no shown text changes for the 10 taught fighters.
+  ticks, then 15..11, then 11+16 = 27 at tick 593 (Neon, 12-04). `profile.mjs` `BLOCK_FREEZE`, `options.mjs`
+  `guardText` and `factschool_gen.py` `guardSequence` use 5 (jev-harness 805b5c4, neon-plan 1e0d845); no shown text
+  changed for the 10 taught fighters.
 
 ## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
 
