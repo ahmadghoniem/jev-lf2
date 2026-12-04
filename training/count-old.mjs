@@ -1,4 +1,3 @@
-// How much rare-fact evidence the 1,056 games before Oct 22 hold (ticks only; their judgements lack the raw arena).
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 const R = 'C:/LF2-Remastered/jev-harness/runs';
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);

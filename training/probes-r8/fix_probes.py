@@ -1,15 +1,4 @@
-"""Round 7 fixes to the round 6 probes (lf2-s10; all three seats checked the built rows), applied to both copies in
-probes-r8/{learned,shown}, from the files build-probes-r8.mjs and the val rule rows wrote:
-  - fire_run: John's force field is cast after walking in (actions.mjs needReach) and its student text is stripped
-    (student.mjs:106), so it is not a counter as played: rows whose only target is the field go, the field leaves the
-    others' targets (Seats A, B, C). Tied targets are scored with --tie-credit (Seats A, C).
-  - fire_run_normal_ball: rush_attack is a melee move, not a normal ball (Seat A, build-probes-r8.mjs:387): out of
-    ruled_out; a pair left with nothing ruled out goes.
-  - fire_run_counter_mp: 150 against 149 MP can refill during the reply (Seat C): the family is left out tonight.
-  - our_guard_broken stays, marked provisional in the report: the pose has 9 ticks left and whether a hit arrives
-    inside them is not checked (Seat C: 52 of 60 fail the builder's own timing test).
-  - probe_dizzy_d9 stays as the trained label's fidelity (the D9 defect), renamed so it is not read as the owner's rule.
-    python -I probes-r8/fix_probes.py   (from neon-plan)"""
+"""python -I probes-r8/fix_probes.py"""
 import json, pathlib
 
 P = pathlib.Path(__file__).resolve().parent

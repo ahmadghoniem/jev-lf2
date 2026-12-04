@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Round 4 end to end (2026-11-23), modelled on local-model-bench/scripts/f0_pipeline.sh: bundle -> Colab A100 -> train
-# variants (colab_r4.sh) -> download each variant's best 16-bit model and logs -> stop the session whatever happened.
-#   "C:/Program Files/Git/bin/bash.exe" C:/LF2-Remastered/neon-plan/r4/r4_pipeline.sh "A B C"
 set -u
 R=C:/LF2-Remastered/neon-plan/r4; D=C:/LF2-Remastered/neon-plan/data-r4; S=r4; V=${1:-"A B C"}
 LOG=$R/pipeline.log
@@ -14,8 +11,6 @@ for f in train val holdout facts/train facts/test; do [ -s "$D/$f.jsonl" ] || { 
 tar --force-local -czf "$R/bundle.tgz" -C "$D" train.jsonl val.jsonl holdout.jsonl facts || { log "bundle failed"; exit 1; }
 log "bundle $(stat -c %s "$R/bundle.tgz") bytes"
 trap 'timeout 120 colab stop -s $S >> "$LOG" 2>&1; log "session $S stopped; pipeline end"' EXIT
-# A100 when Colab has one (it answered "Service Unavailable" twice on 2026-11-23); else H100; else L4 with smaller
-# batches and gradient checkpointing
 GPU=""
 for g in A100 H100 L4; do
   if timeout 600 colab new -s $S --gpu $g --high-mem >> "$LOG" 2>&1; then GPU=$g; break; fi

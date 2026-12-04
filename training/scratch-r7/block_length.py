@@ -1,6 +1,4 @@
-"""Logged games: how long our block pose lasts. For each stretch of consecutive ticks in frame 110 entered from outside
-110/111 and left without a blocked hit (no 111 in it), its length in ticks, what frame follows, and how many ticks pass
-before the next block (110) when the keys held Defend again within 6 ticks.  python -I block_length.py [run_prefix]"""
+"""python -I block_length.py [run_prefix]"""
 import json, glob, sys
 from collections import Counter
 pre = sys.argv[1] if len(sys.argv) > 1 else "2026-11-25T2"
@@ -19,7 +17,6 @@ for man in glob.glob(f"C:/LF2-Remastered/jev-harness/runs/{pre}*/manifest.json")
             while j + 1 < len(ticks) and ticks[j + 1]["me"].get("frame") == 110 and ticks[j + 1]["tick"] == ticks[j]["tick"] + 1: j += 1
             if j + 1 < len(ticks) and ticks[j + 1]["me"].get("frame") != 111 and ticks[j + 1]["tick"] == ticks[j]["tick"] + 1:
                 lens[j - i + 1] += 1; after[ticks[j + 1]["me"].get("frame")] += 1
-                # next block within 6 ticks, with Defend among the keys meanwhile
                 for k in range(j + 1, min(j + 8, len(ticks))):
                     if ticks[k]["me"].get("frame") == 110:
                         regap[ticks[k]["tick"] - ticks[j]["tick"] - 1] += 1; break

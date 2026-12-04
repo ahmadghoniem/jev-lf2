@@ -1,5 +1,3 @@
-// On the box: open the uploadhaven page in the desktop's Chromium, wait for the free-download button, click it, and let
-// Chromium save the zip to /data/dl. Usage: node fetch-uh.mjs <page-url>
 import { spawn } from 'node:child_process';
 const url = process.argv[2];
 const chrome = spawn('chromium', ['--remote-debugging-port=9333', '--user-data-dir=/data/dl/chrome', '--no-first-run',

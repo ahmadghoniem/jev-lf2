@@ -1,9 +1,3 @@
-// Builds landing-roll.html: what the block does on the landing crouch of a plain jump (no flip before it). On the
-// crouch (frame 215) Defend is a roll, so the swing block and the block against a thrown weapon roll there instead.
-// Frames and sprites from the game; two moments replayed from the logs; numbers from jev-harness/scratch:
-//   node scratch/jump-landing-rolls.mjs > scratch/jump-landing-rolls.json
-//   node scratch/swing-block-baseline.mjs [thrown]
-//   node research/make-landing-roll.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,7 +9,6 @@ const REL = path.relative(path.dirname(OUT), `${GAME}/_res_pngs`).split(path.sep
 
 const frames = (name) => JSON.parse(fs.readFileSync(`${ROOT}/jev-harness/build/${name}.json`, 'utf8')).frames;
 
-/** Sprite rect of a pic: the sheet from the data's file() ranges, the rect from the sheet's json. */
 function spriteOf(name) {
   const txt = fs.readFileSync(`${GAME}/_res_data/${name}-r.txt`, 'utf8');
   const sheets = [...txt.matchAll(/file\((\d+)-(\d+)\)\s+sys\/(\S+)\s+w\s+(\d+)/g)].map((m) => ({ from: +m[1], to: +m[2], sheet: m[3], cell: +m[4] }));
@@ -44,7 +37,6 @@ function cell(F, sprite, id, { press, note, link, ticks } = {}) {
            press: press ?? null, note: note ?? null };
 }
 
-/** Logged ticks of one moment, both fighters, with a caption that holds until the next one. */
 function replay(run, from, to, captions, keys = {}) {
   const rows = fs.readFileSync(`${RUNS}/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean)
     .map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((o) => o?.me && o.tick >= from && o.tick <= to);
@@ -60,7 +52,6 @@ function replay(run, from, to, captions, keys = {}) {
   });
 }
 
-// The flip and the plain jump land on the same crouch (215); only the flip's landing is the model's (lf2-s7).
 const compare = [
   { label: 'After a flip: the model is asked mid-air, and picks a crouch move or anything on the normal menu', frames: [
     cell(davis, sd, 182, { ticks: 4, note: 'knocked down' }), cell(davis, sd, 100, { press: 'J (flip)' }), cell(davis, sd, 101, { ticks: 6, note: 'asked here' }),
@@ -71,7 +62,6 @@ const compare = [
     cell(davis, sd, 215, { link: 'reflex', press: 'D (block)' }), cell(davis, sd, 102, { note: 'rolls the way he faces' }), cell(davis, sd, 103), cell(davis, sd, 104), cell(davis, sd, 219), cell(davis, sd, 0, { ticks: 6 }),
   ] },
 ];
-// Where the plain jumps came from (scratch/plain-jump-sources.mjs): 4,153 plain jumps, 1,686 runs.
 const sources = { total: 4153, rows: [
   { what: 'jump_back', n: 2574 },
   { what: 'specials that leave the ground (Henry\'s teleport 192, …)', n: 452 },
@@ -118,7 +108,6 @@ const replays = [
     }, { 633: 'D' }) },
 ];
 
-// Numbers: 1,686 runs, 2026-09 to 2026-11 (scratch/jump-landing-rolls.mjs, scratch/swing-block-baseline.mjs).
 const stats = {
   landings: 3376, swing: 94, thrown: 61, recent: 14,
   hitInRoll: 5,
@@ -205,7 +194,6 @@ function spr(el, s, size) {
   el.style.backgroundSize = (s.sw * k) + 'px ' + (s.sh * k) + 'px';
   el.style.backgroundPosition = (-s.x * k + (size - s.w * k) / 2) + 'px ' + (-s.y * k + (size - s.h * k) / 2) + 'px';
 }
-// Frame strips, as on parked-links.html.
 function renderStrips(list, sroot) {
 for (const r of list) {
   const row = document.createElement('div'); row.className = 'row';
@@ -245,7 +233,6 @@ for (const r of list) {
 }
 renderStrips(COMPARE, document.getElementById('compare'));
 renderStrips(STRIPS, document.getElementById('strips'));
-// Replays: both fighters placed by their logged x and z.
 const rroot = document.getElementById('replays');
 const W = 760, H = 230, GROUND = 200;
 for (const rp of REPLAYS) {
@@ -270,8 +257,8 @@ for (const rp of REPLAYS) {
   const place = (el, tag, f, label, lift) => {
     if (!f || !f.sprite) { el.style.display = 'none'; tag.style.display = 'none'; return; }
     el.style.display = tag.style.display = '';
-    const sc = f.sprite.cell ? f.sprite.w / f.sprite.cell : 1;   // sheet px per game px
-    const size = (f.sprite.w / sc) * k;                             // the cell, in screen px
+    const sc = f.sprite.cell ? f.sprite.w / f.sprite.cell : 1;
+    const size = (f.sprite.w / sc) * k;
     const sx = (f.x - x0) * k, base = GROUND + (f.z - zMid) * 0.5;
     el.style.width = el.style.height = size + 'px';
     spr(el, f.sprite, size);
@@ -305,7 +292,6 @@ for (const rp of REPLAYS) {
     show();
   }, 110);
 }
-// Numbers as bars.
 let st = document.getElementById('sources');
 const bar = (label, part, of, color, num) => {
   const d = document.createElement('div'); d.className = 'stat';

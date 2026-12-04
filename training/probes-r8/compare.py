@@ -1,7 +1,4 @@
-"""Side by side, the five part 2 students (lf2-s10 round 6, Seat A's Tier A item 1): from each student's own log (the
-picked checkpoint's evals) and the probe runs (probes-r8/out-<arm>.log): val top-1, blunders, avoidance, the gates,
-every flip family's joint pass, Fact School overall and its weakest kinds, and each probe's top-1.
-    python -I probes-r8/compare.py   (from neon-plan) -> probes-r8/compare.md"""
+"""python -I probes-r8/compare.py"""
 import json, pathlib, re
 
 N = pathlib.Path(__file__).resolve().parent.parent

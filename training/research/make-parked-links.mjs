@@ -1,6 +1,3 @@
-// Builds parked-links.html: the three key links council lf2-s7 parked, shown with the game's own sprites and frame
-// timings. The sprites are read from the game folder at view time (relative path), nothing is copied.
-//   node research/make-parked-links.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,7 +8,6 @@ const REL = path.relative(path.dirname(OUT), `${GAME}/_res_pngs`).split(path.sep
 
 const frames = (name) => JSON.parse(fs.readFileSync(`${ROOT}/jev-harness/build/${name}.json`, 'utf8')).frames;
 
-/** Sprite rect of a frame's pic: the sheet from the data's file() ranges, the rect from the sheet's json. */
 function spriteOf(name) {
   const txt = fs.readFileSync(`${GAME}/_res_data/${name}-r.txt`, 'utf8');
   const sheets = [...txt.matchAll(/file\((\d+)-(\d+)\)\s+sys\/(\S+)/g)].map((m) => ({ from: +m[1], to: +m[2], sheet: m[3] }));
@@ -31,7 +27,6 @@ function spriteOf(name) {
   };
 }
 
-/** Frames along `next` from `start`, until the move ends or `max` frames. */
 function chain(F, start, max = 14, stop = []) {
   const out = [];
   for (let id = start, n = 0; F[id] && n < max; n++) {

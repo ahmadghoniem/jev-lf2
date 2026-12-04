@@ -1,20 +1,4 @@
 #!/usr/bin/env bash
-# The touch-up run (touchup-plan.md section 2; housekeeping phase 5; the owner's 12-03 rulings, lf2-s12): students from
-# base vela3-fast on one data build (rebuild-touchup.sh, the shown copy), the same rows, order, seed and updates:
-#   plain      : no loop, no head (the third student, to tell what the head adds)
-#   plain-head : no loop; the consequence head (training only)
-#   loop-head  : layers 9-17 looped, every loss the mean over K = 1-4 on the same rows, served at K = 2; the head
-#                (only with ARMS naming it: on hold behind the laptop's 100 ms bar)
-# All: action loss 1.0 on attributed good moments only (no push-down, prior, pair or rule rows), 0.5 x Brier on their
-# probabilities, can't-work flips 16 a step at 0.5 (push-down only, E6), Fact School on its own denominator (E7) at
-# 0.40 then 0.10 from step 350, the head at 1.0 on 16 asks a step (HEADMIX, lf2-s12 D5: "2,1,5,8").
-# 600 steps: seed 0, batch 32, token budget 16384, warmup 60, cosine 8e-6 -> 8e-7 (backbone), 2e-4 -> 2e-5 (heads),
-# eval every 150 with every eval's model kept (eval-150 ...), resumable state every 150, no extension, sealed files absent.
-#   SMOKE=1 bash /content/colab_touchup.sh   # 20 steps each, eval at 10 and 20, nothing saved to Drive as DONE
-#   ARMS="plain plain-head" nohup bash /content/colab_touchup.sh > /content/touchup.out 2>&1 &
-#   CKPT=1 adds --checkpointing (an L4, or the looped student)
-# Expects in /content: vela3-fast/ (or colab_setup.sh + bundle.tgz), data/<build>/ (DATA, default data/data-t3) with
-# the files of its bundle.txt, train_r4.py, vela3_encoder.py, sealed_lock.py, sealed_digests.txt, to_bf16.py; Drive.
 set -eo pipefail
 cd /content
 export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
@@ -69,7 +53,6 @@ for ARM in ${ARMS:-plain plain-head}; do
     --sealed off --extend never --seed 0 \
     $EXTRA ${EXTRA_ALL:-} >> "$LOG" 2>&1 || fail_arm
   if [ -n "${SMOKE:-}" ]; then
-    # the smoke run's report: each loss source, the head's coverage, memory and seconds a step
     grep -E '"event": "(start|train|eval_head|eval_flips|select_score)"' "$LOG" | cut -c1-900 > "$ARM_DRIVE/smoke.txt"
     cp "$LOG" "$ARM_DRIVE/train.log"; echo "=== smoke $ARM done ==="; continue
   fi

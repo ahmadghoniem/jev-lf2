@@ -1,4 +1,4 @@
-"""Per-pair top picks for a few flip families. python -I picks.py <model> <family,...>"""
+"""python -I picks.py <model> <family,...>"""
 import json, sys, collections
 model, fams = sys.argv[1], set(sys.argv[2].split(","))
 sys.path.insert(0, model)

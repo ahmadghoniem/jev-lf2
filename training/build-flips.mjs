@@ -1,24 +1,3 @@
-/**
- * Round 4b flipped-fact contrast builder (`council-r4.md`, converged plan item 4).
- *
- * Builds real logged moments copied with ONE fact changed through today's harness
- * (`neon/clean-vision`), rendered as the student's copy (`studentCopy` from
- * `jev-harness/src/state/student.mjs`), and writes:
- *   - C:/LF2-Remastered/neon-plan/data-r4/flips-train.jsonl
- *   - C:/LF2-Remastered/neon-plan/data-r4/flips-dev.jsonl
- *
- * Families and split targets:
- *   - our_guard_broken      : train ~500, dev 60  (defend ruled out when broken, state 8 / frame 112)
- *   - force_field_forming   : train ~500, dev 60  (affordable reaching ball specials ruled out while John casts facing us, frame 274)
- *   - downed_enemy_hittable : train ~500, dev 60  (immediate attacks ruled out while enemy lies unhittable, frame 230 / state 14)
- *   - ground_fire           : train ~300, dev 40  (staying in place — wait, defend — ruled out in Firen's ground_fire, oid 211 frame 52)
- *   - enemy_guard_worn      : train ~500, dev 60  (attacks blocked cleanly at low guard vs breaking guard at worn guard: guard + bd > 30)
- *   - flute_lift            : held out,   dev 60  (flip_up ruled out when lifted by Henry's flute, px.js A3 < 0)
- *   - louis_armour_hp       : held out,   dev 60  (special_transform ruled out at HP >= 150, px.js state 9995)
- *
- * Run from jev-harness:
- *   cd C:/LF2-Remastered/jev-harness && node ../neon-plan/build-flips.mjs
- */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
@@ -35,17 +14,13 @@ const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 const TEST_CF_PATH = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
-// Round 5 (--split data-r5/split.json, make-split.mjs): dev = that file's val games, train = every other non-test game
-// (test games stay out whole, as in round 4); flute_lift and louis_armour_hp are trained (the owner, 2026-11-25), and
-// thrown_fall is added. Without --split the round 4 build is unchanged.
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
-// FLIPS_OUT: write elsewhere (lf2-s10 round 6: a dev-only probe rebuild must not overwrite data-r5).
 const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
 const TRAIN_OUT = `${OUT_DIR}/flips-train.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev.jsonl`;
-const TRAIN_CUTOFF = '2026-11-22'; // train runs strictly before 2026-11-22
+const TRAIN_CUTOFF = '2026-11-22';
 const MAX_PER_RUN = 5;
 
 const TARGETS = {
@@ -60,7 +35,6 @@ const TARGETS = {
 };
 const FAMILIES = Object.keys(TARGETS);
 
-// Deterministic PRNG for reproducible variation of guard/HP values and run partitioning.
 let rngState = 42042;
 const rnd = () => ((rngState = (rngState * 1103515245 + 12345) % 2147483648) / 2147483648);
 const shuffle = (arr) => {
@@ -92,7 +66,6 @@ function syncThreat(t) {
   };
 }
 
-/** Max bdefend along a projectile/item's frame chain from `frame` (matches reflex.mjs). */
 function bdefendOfObject(id, frame = null) {
   const frames = framesFor(id) ?? {};
   const from = frame != null && frames[frame] ? frame : null;
@@ -109,7 +82,6 @@ function bdefendOfObject(id, frame = null) {
   return most || 16;
 }
 
-/** Map an offered option key back to its profile move object. */
 function moveForOptionKey(profile, key) {
   if (!profile) return null;
   if (key === 'rush_attack' || key === 'shoot') return profile.basicAttack ?? null;
@@ -119,18 +91,15 @@ function moveForOptionKey(profile, key) {
   return (profile.moves ?? []).find((m) => m.category !== 'special' && !m.needsWeapon && label(m) === key) ?? null;
 }
 
-/** Immediate attacks that whiff on a knocked-down enemy (state 14, bdy: 0, hittable_in_ticks: 32). */
 function isDownWhiffAttack(profile, key) {
   if (['rush_attack', 'punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch'].includes(key)) return true;
   if (!key.startsWith('special_')) return false;
   const m = moveForOptionKey(profile, key);
   if (!m) return false;
-  // Exclude long-lived shield (John's force field, 165t) and slow drifting whirlwind (Freeze's whirlwind).
   if (m.shield || m.form === 'whirlwind') return false;
   return m.kind === 'melee' || m.kind === 'ranged' || m.effect === 'lift' || m.effect === 'grab';
 }
 
-/** Any option key that options.mjs marks with `downFact` when MENU_FILTERS_OFF=targetDown. */
 function isDownNoteOption(profile, key) {
   if (['rush_attack', 'punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch'].includes(key)) return true;
   if (!key.startsWith('special_')) return false;
@@ -139,12 +108,11 @@ function isDownNoteOption(profile, key) {
   return m.kind === 'melee' || m.kind === 'ranged' || m.effect === 'lift' || m.effect === 'grab';
 }
 
-/** Build the student's copy of an ask from an arena through today's harness (`studentCopy`). */
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   setMenuFiltersOff(filtersOff);
   try {
     const profile = profileFor(character);
-    resetFrameMemory(); // Claude, after Grok's audit: no frame memory carried over from the previous half or moment
+    resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = drexPolicy({ model: 'flips-r4b', audience: 'cloud', readyInMs: () => 0 }, profile);
@@ -161,7 +129,6 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   }
 }
 
-/** Deep diff of two JSON values, returning sorted list of differing dot/bracket paths. */
 function diffObjectPaths(a, b, prefix = '') {
   const out = [];
   if (JSON.stringify(a) === JSON.stringify(b)) return out;
@@ -181,7 +148,6 @@ function diffObjectPaths(a, b, prefix = '') {
   return out;
 }
 
-/** Full ask-diff across state, instructions, and option texts (both halves must have identical option keys). */
 function computeAskDiff(A, B) {
   const paths = [];
   for (const p of diffObjectPaths(A.state, B.state, 'state')) paths.push(p);
@@ -195,14 +161,9 @@ function computeAskDiff(A, B) {
   return paths.sort();
 }
 
-// =============================================================================
-// Strict Ask-Diff Audit specification per family
-// =============================================================================
 const AUDIT_SPEC = {
   our_guard_broken: {
     required: ['state.me.guard_state', 'state.me.stance'],
-    // pose_ticks_left (6c3c77f, 11-27) is shown in the broken-guard pose too: part of the same fact. Without it the
-    // audit dropped all 3,392 candidates and the part 2 data has no pairs of this family (lf2-s10 round 6, Seat A).
     allowed: (p) => p === 'state.me.guard_state' || p === 'state.me.stance' || p === 'state.me.pose_ticks_left',
     rationale: 'state.me.guard_state (none -> broken, intended fact), state.me.stance (standing -> broken_guard, direct mapping of doing(me) in semanticState) and state.me.pose_ticks_left (the broken pose\'s remaining ticks). Zero instruction or option text diffs.',
   },
@@ -262,9 +223,6 @@ const recordDrop = (fam, reason) => {
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
 };
 
-/**
- * Audit a candidate pair. Returns `{ ok: true, diff }` or `{ ok: false }` (and logs drop reason).
- */
 function auditPair(fam, A, B, ruledOut, profile) {
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
@@ -284,12 +242,10 @@ function auditPair(fam, A, B, ruledOut, profile) {
     recordDrop(fam, 'no_keep_options_left');
     return { ok: false };
   }
-  // Never allow student-stripped special_moves back into state.
   if (A.state.threats?.some((t) => 'special_moves' in t) || B.state.threats?.some((t) => 'special_moves' in t)) {
     recordDrop(fam, 'special_moves_leaked');
     return { ok: false };
   }
-  // Extra structural check for ground_fire: B.state.danger must equal A.state.danger + 1 ground fire entry.
   if (fam === 'ground_fire') {
     const dA = A.state.danger ?? [];
     const dB = B.state.danger ?? [];
@@ -312,15 +268,11 @@ function auditPair(fam, A, B, ruledOut, profile) {
   return { ok: true, diff };
 }
 
-// =============================================================================
-// Step 1: Load forbidden test runs & catalog all eligible non-test runs
-// =============================================================================
 const testRows = readFileSync(TEST_CF_PATH, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const testRuns = new Set(testRows.map((r) => r.id.split('/')[0]));
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
 
-/** Quick metadata peek for each non-test run so we can partition runs cleanly into dev vs train. */
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   const tf = `${RUNS_DIR}/${d}/ticks.jsonl`;
@@ -385,14 +337,9 @@ for (const d of allRunDirs) {
   if (info) catalog.push(info);
 }
 
-// =============================================================================
-// Step 2: Partition runs at the run-ID level into disjoint DEV and TRAIN sets
-// =============================================================================
 const devRuns = new Set();
 const trainRuns = new Set();
 
-// Helper: pick up to `count` runs matching `pred` for dev, spreading across matchups & preferring arena runs,
-// while keeping at least half of each multi-run matchup available for train (when `leaveForTrain` is true).
 function assignToDev(pred, count, { leaveForTrain = true } = {}) {
   const cands = catalog.filter((r) => !devRuns.has(r.run) && !trainRuns.has(r.run) && pred(r));
   const srcRank = (s) => (s === 'arena' ? 0 : s === 'ticks_full' ? 1 : 2);
@@ -411,7 +358,6 @@ function assignToDev(pred, count, { leaveForTrain = true } = {}) {
       const m = `${r.me}_vs_${r.foe}`;
       const have = pickedMatchups.get(m) ?? 0;
       const tot = totalByMatchup.get(m) ?? 0;
-      // Leave at least 1 run for train whenever a matchup has >= 2 runs (and don't take > half in early passes).
       if (leaveForTrain && tot >= 2 && have >= Math.max(1, Math.floor(tot / 2)) && cap <= 3) continue;
       if (leaveForTrain && tot === 1 && cap === 1) continue;
       if (have >= cap) continue;
@@ -422,11 +368,9 @@ function assignToDev(pred, count, { leaveForTrain = true } = {}) {
   }
 }
 
-// 1. Any non-test runs dated >= TRAIN_CUTOFF (2026-11-22+) can ONLY go to dev.
 for (const r of catalog) {
   if (!r.preCutoff) devRuns.add(r.run);
 }
-// 2. Held-out families (dev only): dedicate ALL Henry-foe runs and non-John/non-Firen Louis-me runs to dev.
 for (const r of catalog) {
   if (r.foe === 'Henry') devRuns.add(r.run);
 }
@@ -437,35 +381,25 @@ const louisInDev = () => catalog.filter((r) => devRuns.has(r.run) && r.me === 'L
 if (louisInDev() < 20) {
   assignToDev((r) => r.me === 'Louis', 20 - louisInDev(), { leaveForTrain: true });
 }
-// 3. John-foe runs for force_field_forming dev (need 60 -> reserve 16 diverse John-foe runs with ball-using fighters).
 const johnInDev = () => catalog.filter((r) => devRuns.has(r.run) && r.foe === 'John' && r.me !== 'Rudolf').length;
 if (johnInDev() < 16) {
   assignToDev((r) => r.foe === 'John' && r.me !== 'Rudolf', 16 - johnInDev(), { leaveForTrain: true });
 }
-// 4. Firen-foe runs for ground_fire dev (need 40 -> reserve 14 diverse Firen-foe runs).
 const firenInDev = () => catalog.filter((r) => devRuns.has(r.run) && r.foe === 'Firen').length;
 if (firenInDev() < 14) {
   assignToDev((r) => r.foe === 'Firen', 14 - firenInDev(), { leaveForTrain: true });
 }
-// 5. Additional diverse `arena` runs for dev so our_guard_broken / downed_enemy_hittable / enemy_guard_worn
-//    have rich distinct-run & matchup diversity (add 35 more arena runs across all other matchups).
 assignToDev((r) => r.source === 'arena' && r.foe !== 'John' && r.foe !== 'Firen', 35, { leaveForTrain: true });
 
-// 6. All remaining pre-cutoff runs go to train!
 for (const r of catalog) {
   if (!devRuns.has(r.run) && r.preCutoff) trainRuns.add(r.run);
 }
-// Round 5: the shared game split replaces steps 1-6.
 if (R5) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  // the sealed test games (make-split.mjs, lf2-s10 Seat C) go to neither: they stay unseen
   const sealed = new Set(SPLIT.sealed ?? []);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 
-// =============================================================================
-// Step 3: Arena loader for `arena` runs vs clean `ticks.jsonl` runs
-// =============================================================================
 function loadArenas(info) {
   const { run, me: meChar, source, stageWidth } = info;
   const out = [];
@@ -486,7 +420,6 @@ function loadArenas(info) {
     return out;
   }
 
-  // Reconstruct clean 1v1 arenas from ticks.jsonl (only when no held weapon, no items, no energy).
   let jmpByTick = null;
   if (source === 'ticks_jmp') {
     jmpByTick = new Map();
@@ -507,7 +440,6 @@ function loadArenas(info) {
   const meId = idForName(meChar);
   if (meId == null) return out;
   const lines = text.split('\n');
-  // Build sorted judgement tick list for nearest-tick MP lookup (within +-15 ticks) on pre-Oct-18 runs.
   const jmpTicks = jmpByTick ? [...jmpByTick.keys()].sort((a, b) => a - b) : null;
   const nearestJmp = (tk) => {
     if (!jmpTicks || !jmpTicks.length) return undefined;
@@ -566,24 +498,19 @@ function loadArenas(info) {
   return out;
 }
 
-// =============================================================================
-// Step 4: Per-family pair generators
-// =============================================================================
 const GUARD_A_GRID = [0, 0, 4, 8, 12];
 const GUARD_B_GRID = [22, 24, 26, 28];
 const LOUIS_HP_A_GRID = [160, 180, 210, 250, 300];
 const LOUIS_HP_B_GRID = [60, 85, 105, 120, 140];
 
-// Pools: split -> family -> array of audited candidate rows (with helper fields `tick`, `priority`)
 const pools = {
   train: Object.fromEntries(FAMILIES.map((f) => [f, []])),
   dev:   Object.fromEntries(FAMILIES.map((f) => [f, []])),
 };
 
-// Track per-(split, family, run) tick spacing & cap during collection so scanning stays fast and diverse.
 const lastTickByKey = new Map();
 const countByKey = new Map();
-const MAX_POOL_PER_RUN = 10; // collect up to 10 spaced candidates per run, then selectDiverse enforces strict <= 5
+const MAX_POOL_PER_RUN = 10;
 
 function canCollect(split, fam, run, tick, minGap, uncapped = false) {
   if (TARGETS[fam][split] === 0) return false;
@@ -601,13 +528,11 @@ function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
   pools[split][fam].push({ ...row, _tick: tick, _priority: priority, _meta: meta });
 }
 
-// Order catalog: `arena` runs first (newest first), then `ticks_full`, then `ticks_jmp`.
 const srcOrder = { arena: 0, ticks_full: 1, ticks_jmp: 2 };
 const orderedCatalog = [...catalog].sort(
   (a, b) => srcOrder[a.source] - srcOrder[b.source] || b.run.localeCompare(a.run)
 );
 
-// Track which families still need older `ticks_*` runs so we skip unnecessary file reads while maximizing run diversity.
 const needTicksRunsFor = (split, info) => {
   if (info.foe === 'John' && TARGETS.force_field_forming[split] > 0) return true;
   if (info.foe === 'Firen' && TARGETS.ground_fire[split] > 0) return true;
@@ -619,20 +544,16 @@ const needTicksRunsFor = (split, info) => {
 let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
 
-// One grid position across all runs: reset per run, a run's 10-pair cap kept Louis at 60 and 85 HP (Neon, 12-04).
 let gridIdx = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
-  // For `ticks_*` runs (no j.arena), only scan if they belong to a family that benefits from extra run diversity.
   if (info.source !== 'arena' && !needTicksRunsFor(split, info)) continue;
 
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
 
-  // For dev Henry-foe runs, check upfront whether the run has any natural FLIP_WINDOW frames
-  // so normalized-fall fallback is ONLY used on runs with zero natural falls.
   const runHasNaturalFall = (R5 || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
 
@@ -649,9 +570,6 @@ for (const info of orderedCatalog) {
     const id = `${info.run}/${tick}`;
     const prioBase = source === 'arena' ? 0 : source === 'ticks_full' ? 1 : 2;
 
-    // -------------------------------------------------------------------------
-    // 1. our_guard_broken (arena runs only, since incoming projectiles/swings need full arena)
-    // -------------------------------------------------------------------------
     if (source === 'arena' && !a.held && !unhittable(t0)
         && (myStand || (a.me.frame >= 112 && a.me.frame <= 114))
         && canCollect(split, 'our_guard_broken', info.run, tick, 20)) {
@@ -666,14 +584,11 @@ for (const info of orderedCatalog) {
         const threatBd = Math.max(hasIncOk ? incBd : 0, hasWpnOk ? wpnBd : 0);
         const rawA = buildStudentAsk({ ...a, me: { ...a.me, frame: 0, waiting: 0, guard: 0 } }, a.me.name);
         const B = buildStudentAsk({ ...a, me: { ...a.me, frame: 112, waiting: 0, guard: 0 } }, a.me.name);
-        // Match A's menu to B's shared legal menu (frame 112 withholds jump_back & Defend-combo specials).
         const A = {
           ...rawA,
           options: Object.fromEntries(Object.keys(B.options).filter((k) => k in rawA.options).map((k) => [k, rawA.options[k]])),
         };
         const ruledOut = ['defend'];
-        // Only while the pose lasts (the owner, 12-03: "agreed!"): the ask must show the hit landing within
-        // pose_ticks_left. A later hit could meet a guard that is back, and an ask with no arrival can't be checked.
         const arrivals = [...(B.state.threats || []).map((t) => t.takes_effect_in),
           ...(B.state.danger || []).map((d) => d.arrives_in_ticks)].filter(Number.isFinite);
         const landsInPose = arrivals.length > 0 && Math.min(...arrivals) <= B.state.me.pose_ticks_left;
@@ -691,9 +606,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 2. force_field_forming (John standing frame 0 vs casting force field frame 274 facing us)
-    // -------------------------------------------------------------------------
     const JOHN_UPRIGHT = !unhittable(t0) && !['frozen', 'burning', 'caught', 'knocked_down', 'falling', 'in_the_air'].includes(tDoing);
     if (t0.id === 2 && t0.zGap <= 45 && t0.onScreen !== false
         && t0.gap >= 85 && t0.gap <= 380
@@ -721,7 +633,6 @@ for (const info of orderedCatalog) {
           && typeof B.state.threats[0]?.takes_effect_in === 'number') {
         const check = auditPair('force_field_forming', A, B, ballKeys, profile);
         if (check.ok) {
-          // Prefer aligned + neutral/walking John moments first (priority 0), then zGap <= 40 / other upright states.
           const extraPrio = (t0.aligned ? 0 : 0.25) + (tDoing === 'neutral' || tDoing === 'walking' ? 0 : 0.25);
           recordCollected(split, 'force_field_forming', info.run, tick, {
             family: 'force_field_forming', id, run: info.run, names,
@@ -733,9 +644,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 3. downed_enemy_hittable (arena runs only: standing frame 0 vs lying frame 230, bdy: 0)
-    // -------------------------------------------------------------------------
     if (source === 'arena' && (t0.frame === 230 || t0.frame === 231)
         && tDoing === 'knocked_down' && t0.aligned && t0.onScreen !== false
         && t0.gap >= 130 && t0.gap <= 240 && myStand && !a.held
@@ -766,9 +674,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 4. ground_fire (Firen foe: clean ground vs Firen's ground_fire oid 211 frame 52 under us)
-    // -------------------------------------------------------------------------
     if (t0.id === 7 && t0.onScreen !== false && !unhittable(t0)
         && myStand && !a.held
         && (source !== 'ticks_jmp' || tDoing !== 'blocking')
@@ -781,14 +686,12 @@ for (const info of orderedCatalog) {
       };
       const A = buildStudentAsk({ ...a, energy: cleanEnergy }, a.me.name);
       const B = buildStudentAsk({ ...a, energy: [...cleanEnergy, fireObj] }, a.me.name);
-      // Avoid moments where close_distance is also stationary ("Already at its stop distance").
       const closeIsStationary = typeof A.options.close_distance === 'string'
         && /Already at its stop distance/.test(A.options.close_distance);
       const ruledOut = ['wait', 'defend'].filter((k) => k in A.options);
       if (!closeIsStationary && ruledOut.length === 2) {
         const check = auditPair('ground_fire', A, B, ruledOut, profile);
         if (check.ok) {
-          // Slight priority boost for arena moments with an incoming threat so defend contrast is well represented too.
           const hasThreat = source === 'arena' && (incoming(a, { within: 10 }) || inboundWeapon(a));
           recordCollected(split, 'ground_fire', info.run, tick, {
             family: 'ground_fire', id, run: info.run, names,
@@ -800,9 +703,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 5. enemy_guard_worn (arena runs only: enemy blocking aligned, low guard vs worn guard)
-    // -------------------------------------------------------------------------
     if (source === 'arena' && tDoing === 'blocking' && t0.aligned && t0.onScreen !== false
         && t0.gap <= 180 && myStand && !a.held
         && canCollect(split, 'enemy_guard_worn', info.run, tick, 20)) {
@@ -835,13 +735,9 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 6. flute_lift (HELD OUT — dev only: falling against Henry, normal fall vs Henry's flute)
-    // -------------------------------------------------------------------------
     if ((R5 || split === 'dev') && t0.id === 4) {
       const henryOnFluteItr = !!framesFor(4)?.[t0.frame]?.itr?.some((i) => i.kind === 10 || i.kind === 11);
       const naturalFall = canFlip(framesFor(a.me.id), a.me);
-      // Priority 0: natural FLIP_WINDOW frames; Priority 5: fallback on j.arena Henry runs with no natural falls (me.frame normalized to 182 in both halves).
       const allowFallback = !naturalFall && !runHasNaturalFall && source === 'arena' && !a.held && myStand && t0.onScreen !== false;
       if (!henryOnFluteItr && (naturalFall || allowFallback)
           && canCollect(split, 'flute_lift', info.run, tick, naturalFall ? 8 : 60)) {
@@ -863,12 +759,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 6b. thrown_fall (round 5): a fall we can flip out of, not thrown vs thrown. px.js A3 = +30 on a throw is taken
-    //     on landing unless the fighter flips (scratch/throw-flip-test.mjs 2/2; logs 2026-11-25: 32 of 32 thrown falls
-    //     that stayed down lost 25 HP). Only with nothing in danger: a flip that lands in a ball costs more (the
-    //     owner, 2026-11-25), so those moments teach nothing clean.
-    // -------------------------------------------------------------------------
     if (R5 && !a.me.lifted && canFlip(framesFor(a.me.id), a.me) && !(a.flying ?? []).length
         && canCollect(split, 'thrown_fall', info.run, tick, 8)) {
       const A = buildStudentAsk({ ...a, me: { ...a.me, thrown: false } }, a.me.name);
@@ -888,11 +778,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 7. louis_armour_hp (HELD OUT — dev only: Louis HP >= 150 vs HP < 150)
-    // -------------------------------------------------------------------------
-    // Louis really at 60-145 HP keeps his own HP on side B, only A is raised (the owner, 12-04: "agreed"); these real
-    // moments are scarce, so they skip the per-run cap and rank first.
     const realLow = typeof a.me.hp === 'number' && a.me.hp >= 60 && a.me.hp <= 145;
     if ((R5 || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
         && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
@@ -918,12 +803,8 @@ for (const info of orderedCatalog) {
   }
 }
 
-// =============================================================================
-// Step 5: Diversity-maximizing selection (max 5 pairs per run per family)
-// =============================================================================
 function selectDiverse(candidates, limit) {
   if (limit <= 0) return [];
-  // Sort by priority (lower = better: natural/arena first), then shuffle ties for variety.
   const byPrio = new Map();
   for (const c of candidates) {
     const p = c._priority ?? 0;
@@ -938,9 +819,6 @@ function selectDiverse(candidates, limit) {
   const perMatchup = new Map();
   const ticksByRun = new Map();
 
-  // Run the diversity ladder over primary candidates (priority < 5) first, then fallback tier (priority >= 5, e.g.
-  // normalized-fall Henry runs for flute_lift) so natural moments are always exhausted before any fallback is used.
-  // Real moments (priority below 0, e.g. Louis really under 150 HP) go first, past the per-run cap: they are scarce.
   const tiers = [
     ordered.filter((c) => (c._priority ?? 0) < 0),
     ordered.filter((c) => (c._priority ?? 0) >= 0 && (c._priority ?? 0) < 5),
@@ -993,9 +871,6 @@ const stripMeta = ({ _tick, _priority, _meta, ...row }) => row;
 const trainOutRows = FAMILIES.flatMap((f) => selected.train[f]).map(stripMeta);
 const devOutRows = FAMILIES.flatMap((f) => selected.dev[f]).map(stripMeta);
 
-// =============================================================================
-// Step 6: Hard integrity & disjointness assertions
-// =============================================================================
 const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 
@@ -1029,9 +904,6 @@ if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
   process.exit(1);
 }
 
-// =============================================================================
-// Step 7: Write JSONL outputs & print full audit report
-// =============================================================================
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(TRAIN_OUT, trainOutRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 writeFileSync(DEV_OUT, devOutRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');

@@ -1,10 +1,3 @@
-// Lists what the docs cite that no longer exists (council lf2-s8 A; the user, 2026-11-26: "we are not looking to add
-// stale docs"): files and `file:line` cites whose file is gone or shorter than the line, run ids with no run folder, and
-// commit hashes neither repo knows. It cannot tell whether a cited line still says what the doc says; a px.js quote
-// is checked by `python -I scratch-r7/pxq.py --doc <doc>`.
-//   node check-docs.mjs [doc.md ...]      (default: LEDGER, PLAN, touchup-plan, housekeeping-1202, p2-games-1202,
-//   research/, clashes/, CLAUDE.md, AGENTS.md, docs/; the dated root notes such as neon-review-2026-11-21.md are
-//   history and left out: 21 of their cites point at files since moved, council lf2-s11 round 2)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
@@ -39,10 +32,8 @@ for (const doc of docs) {
   if (!existsSync(doc)) { console.log(`${doc}: missing`); bad++; continue; }
   const text = readFileSync(doc, 'utf8');
   const out = [];
-  // `path/file.ext` or `file.ext:12` or `file.ext:12-30`, inside backticks.
   for (const m of text.matchAll(/`([A-Za-z0-9_.()\/ -]+\.(?:mjs|js|py|sh|md|json|jsonl|txt|html))(?::(\d+)(?:-(\d+))?)?`/g)) {
     const [, rel, from, to] = m;
-    // Commands, and a bare file name with no line (a run's ticks.jsonl, a data file named in passing), are not cites.
     if (/[*<>]/.test(rel) || rel.startsWith('-') || /^(node|python|bash|cd|npx|cmp) /.test(rel) || (!rel.includes('/') && !from)) continue;
     checked++;
     const p = find(rel);
@@ -50,12 +41,10 @@ for (const doc of docs) {
     const last = Number(to ?? from ?? 0);
     if (last && /\.(mjs|js|py|sh|md|txt)$/.test(rel) && last > lengthOf(p)) out.push(`past the end: ${rel}:${from}${to ? `-${to}` : ''} (${lengthOf(p)} lines)`);
   }
-  // Run ids.
   for (const m of new Set([...text.matchAll(/\b(2026-\d\d-\d\dT\d\d-\d\d-\d\d)\b/g)].map((x) => x[1]))) {
     checked++;
     if (!existsSync(`${H}/runs/${m}`)) out.push(`no run: ${m}`);
   }
-  // Commit hashes in backticks.
   for (const m of new Set([...text.matchAll(/`([0-9a-f]{7,10})`/g)].map((x) => x[1]))) {
     if (/^\d+$/.test(m)) continue;
     checked++;

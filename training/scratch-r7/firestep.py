@@ -1,10 +1,5 @@
-"""Fire-step episodes in every logged run: ticks the fire_step reflex held the keys, what our fighter was doing when it
-started, its depth before and after, and ticks until it was burning (frames 203-206) within 30 ticks (2026-11-27).
-  python -I neon-plan/scratch-r7/firestep.py
-"""
+"""python -I neon-plan/scratch-r7/firestep.py"""
 import json,glob,sys
-# For each run: episodes of ticks where the fire_step reflex held the keys; did the fighter end up burning (frame 203-206) or
-# still in fire within 30 ticks; how far did z move.
 tot=0
 for p in sorted(glob.glob('C:/LF2-Remastered/jev-harness/runs/*/ticks.jsonl')):
     rows=[]

@@ -60,14 +60,14 @@ Counts are action changes in the tick log, not presses or contacts.
   every enemy "attacking" tick, specials included. Melee against melee is still a meeting the data does not teach
   (`clashes/coverage-1202.md`).
 - **Possible contributors to the rare picks of Firen's run and John's field, beyond the labels:** the student copy strips each melee move's
-  description before "It hits N ticks" (`jev-harness/src/state/student.mjs:55` since C1; :106 before), so the shown menu says of
+  description before "It hits N ticks" (`jev-harness/src/state/student.mjs:25` since C1; :106 before), so the shown menu says of
   the burning run only "MP cost 75. It hits 6 ticks after the keys. Damage is 45. A hit sets the enemy on fire...", and
   of the force field "Damage is 40 from the field" with the push's 4-tick timing; and a force field picked from afar
-  walks John in first (`src/executor/actions.mjs:934-943`). Firen could pay for the explosion in only 3 of 816 offers
+  walks John in first (`src/executor/actions.mjs:473`). Firen could pay for the explosion in only 3 of 816 offers
   (Seat C).
 
 ## Fixed during the night
-`jev-harness/src/executor/loop.mjs:1035`: 22b415f (11-30) removed the block strike and its `strike` variable but left
+`jev-harness/src/executor/loop.mjs:616`: 22b415f (11-30) removed the block strike and its `strike` variable but left
 `controlOf(logged, reflex, strike)`, so every game failed on its first tick (`ReferenceError: strike is not defined`).
 No game had run since. Now `controlOf(logged, reflex, false)`; an eslint no-undef pass over `src` and the play scripts
 finds nothing else. The series restarted on the same servers (a one-off script at jev-harness 1468821, removed with C2); one Henry v Rudolf

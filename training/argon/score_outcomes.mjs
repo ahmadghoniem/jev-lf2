@@ -1,28 +1,8 @@
-/**
- * Offline outcome scorer and rare-moment sampler over logged LF2 runs.
- *
- * Joins `judgements.jsonl` with 30 Hz `ticks.jsonl` across recorded games:
- *   1. Checks whether the chosen move actually took control (`source === 'drex'`)
- *      and pressed its keys within the next 15 ticks (rather than being immediately
- *      superseded or overridden by a reflex before any key went in).
- *   2. Scores each executed decision by the actual fight result over the next
- *      45 ticks (1.5 seconds):
- *        score = (enemy_hp_lost - my_hp_lost)
- *              + 15 * (enemy_guard_broken_or_dizzy)
- *              - 15 * (my_guard_broken_or_dizzy)
- *   3. Flags rare, decisive moments (John casting a force field, standing force
- *      field, incoming projectile clash, heavy guard-breaking swing, ground fire,
- *      enemy drinking, flute lift) and low-confidence asks (Laya-style uncertainty
- *      where the top two options are close in probability).
- *
- * Usage:
- *   node C:/LF2-Remastered/neon-plan/argon/score_outcomes.mjs [--prefix 2026-11-19]
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
 const prefix = process.argv.includes('--prefix') ? process.argv[process.argv.indexOf('--prefix') + 1] : '2026-11-19';
-const HORIZON = 45; // 1.5 seconds at 30 ticks/s
+const HORIZON = 45;
 
 const isAttack = (a) => a && (a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch', 'shoot'].includes(a));
 
@@ -50,7 +30,6 @@ for (const run of readdirSync(RUNS).filter((d) => d.startsWith(prefix)).sort()) 
     if (!j?.arena?.me || !j.action || j.tick == null) continue;
     totalAsks++;
 
-    // Laya-style uncertainty check: top-1 minus top-2 probability < 0.15
     const probs = Object.values(j.answers?.action?.probabilities ?? {}).map(Number).sort((a, b) => b - a);
     if (probs.length >= 2 && probs[0] - probs[1] < 0.15) rareCounts.lowConfidence++;
 
@@ -63,9 +42,6 @@ for (const run of readdirSync(RUNS).filter((d) => d.startsWith(prefix)).sort()) 
     if (t0?.doing === 'drinking') rareCounts.drinking++;
     if ((j.arena.energy ?? []).some((e) => e.name === 'firen_flame' && Math.abs((e.x ?? 0) - j.arena.me.x) <= 38)) rareCounts.groundFire++;
 
-    // Check execution in ticks.jsonl over [j.tick, j.tick + 18]:
-    // An attack counts as executed only if our fighter actually entered an attack/special animation frame
-    // (60..95 or 235..310) while that decision held control (`source === 'drex'`).
     let ranTicks = 0, attackFired = !isAttack(j.action);
     for (let k = j.tick; k <= j.tick + 18; k++) {
       const tk = ticks.get(k);
@@ -82,7 +58,6 @@ for (const run of readdirSync(RUNS).filter((d) => d.startsWith(prefix)).sort()) 
     }
     executedAsks++;
 
-    // Compute 45-tick (1.5 s) outcome score
     const startTick = ticks.get(j.tick);
     let endTick = null;
     for (let k = j.tick + HORIZON; k >= j.tick; k--) {

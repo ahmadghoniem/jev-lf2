@@ -1,24 +1,3 @@
-/**
- * Step 2 prototype: Outcome scorer & smart rare/uncertain moment sampler.
- *
- * Reads logged games in jev-harness/runs/ (ticks.jsonl, judgements.jsonl, manifest.json)
- * and grades every decision that actually ran (ignoring ticks immediately overridden by
- * reflexes or replaced before any key was pressed).
- *
- * Score per executed decision =
- *   (enemy HP lost - our HP lost over the next 45 ticks / 1.5 s)
- *   + 15 if we broke the enemy's guard or made them dizzy in the next 30 ticks
- *   - 15 if our guard broke in the next 30 ticks
- *   + (won ? +25 : lost ? -25 : 0) discounted by time left in match
- *
- * Tags rare decisive moments (forming/active force field, heavy/worn guard, drinking,
- * incoming balls, holds, low-MP trade-offs) and measures model uncertainty (gap between
- * top-1 and top-2 probabilities) so training pulls rare & uncertain spots + a 5% random
- * spot check instead of swamping training with neutral walking ticks.
- *
- * Usage:
- *   node C:/LF2-Remastered/neon-plan/score-outcomes.mjs [--prefix neon-clean-1122] [--limit 50] [--out scored.jsonl]
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
@@ -29,7 +8,7 @@ const arg = (k, d = null) => {
 const PREFIX = arg('prefix', null);
 const LIMIT = Number(arg('limit', 100));
 const OUT = arg('out', null);
-const HORIZON = 45; // 1.5 s at 30 Hz
+const HORIZON = 45;
 
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
@@ -52,7 +31,7 @@ function tagsOf(j) {
 function uncertaintyOf(j) {
   const probs = Object.values(j.answers?.action?.probabilities || {}).sort((a, b) => b - a);
   if (probs.length < 2) return 0;
-  return +(1 - (probs[0] - probs[1])).toFixed(3); // 1.0 = tied top-2, 0.0 = 100% certain
+  return +(1 - (probs[0] - probs[1])).toFixed(3);
 }
 
 const dirs = readdirSync(RUNS).filter((d) => /^2026-/.test(d)).sort().reverse();
@@ -87,7 +66,6 @@ for (const d of dirs) {
     if (!j.action || j.tick == null || !j.arena?.me) continue;
     totalJudgements++;
 
-    // Check if the chosen action actually ran in the next 10 ticks without being overridden by a reflex.
     let ran = false, hitReflex = false;
     for (let k = j.tick; k <= j.tick + 10; k++) {
       const tk = ticks.get(k);

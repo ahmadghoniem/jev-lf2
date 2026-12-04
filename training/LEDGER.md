@@ -65,7 +65,7 @@ are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
 
 **Read these with two corrections (council lf2-s8, 12-01):**
 - **The "held-out" score is not held out.** `data-r6-calc/holdout.jsonl` is a byte-for-byte copy of `val.jsonl` (check:
-  `cmp data-r6-calc/val.jsonl data-r6-calc/holdout.jsonl`; `rebuild-r5.sh:20` copies it), and val picks the
+  `cmp data-r6-calc/val.jsonl data-r6-calc/holdout.jsonl`; `rebuild-r5.sh:12` copies it), and val picks the
   checkpoint. It has no Deep or Rudolf rows. From part 2 on, `make-split.mjs` seals whole games and `export-r4.mjs`
   writes their rows to holdout.jsonl (3,838 rows over all ten fighters in the part 2 build, `data-r8-shown/`).
 - **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
@@ -145,7 +145,7 @@ Matchups differ between these rows except the two r7Y rows.
   each combat option says its damage and MP cost (movement and utility options have none) (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
   learned in part 2 (`probes-r8/compare.md`; the owner: "just switch to our proven shown").
 - The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half.
-- The shown copy still cuts each melee move's opening description and its reach (`student.mjs:52,55,80`), so the
+- The shown copy still cuts each melee move's opening description and its reach (`student.mjs:24,25,40`), so the
   force field and the burning run lose what they do; fix in `housekeeping-1202.md` A1.
 
 ## The outcome scorer's label (council lf2-s8 D3, 12-01)
@@ -181,7 +181,7 @@ Matchups differ between these rows except the two r7Y rows.
 - Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
 - Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).
 - `downed_enemy_hittable` stays out of the flips: the live menu removes attacks on a downed enemy
-  (`jev-harness/src/state/options.mjs:283`), so the student never sees those options (95fca229, Hypermark 12-03:
+  (`jev-harness/src/state/options.mjs:110`), so the student never sees those options (95fca229, Hypermark 12-03:
   "agreed").
 
 ## The owner's rules on what the ask may say

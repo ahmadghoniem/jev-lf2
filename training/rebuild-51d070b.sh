@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Rebuild every ask-bearing file through harness 51d070b (edge_behind, punch-back text), in dependency order.
 cd /c/LF2-Remastered/jev-harness || exit 1
 L=../neon-plan/data-r4/rebuild-51d070b.log; : > $L
 run() { echo "=== $(date +%T) $*" >> $L; node --max-old-space-size=12288 "$@" >> $L 2>&1 || { echo "FAILED $*" >> $L; exit 1; }; }

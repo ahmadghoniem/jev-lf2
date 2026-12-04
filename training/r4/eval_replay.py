@@ -1,15 +1,9 @@
-"""Natural replay check (Muse round 3, item c), before any games: held-out moments from games on/after Nov 22 (none in
-training rows, baselines or pairs), each in the student's copy (data-r4/val.jsonl), read by a model in two option orders.
-Reports: share of top picks per move vs the logged play; top-1 on known-bad contexts (defend with our guard broken, a
-special we cannot pay for while an affordable option exists); agreement with clearly good logged moves (rk=pos);
-pair concordance; how often the top pick changes when the option order is reversed.
-  .venv/Scripts/python.exe -I eval_replay.py <model folder> [--limit 1500]
-"""
+""".venv/Scripts/python.exe -I eval_replay.py <model folder> [--limit 1500]"""
 import json, sys, random, collections
 
 model = sys.argv[1]; limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else 1500
 sys.path.insert(0, model)
-from vela3_encoder import DecisionEncoder  # noqa: E402
+from vela3_encoder import DecisionEncoder
 
 m = DecisionEncoder.load(model)
 rows = [json.loads(l) for l in open(r"C:/LF2-Remastered/neon-plan/data-r4/val.jsonl", encoding="utf8")]

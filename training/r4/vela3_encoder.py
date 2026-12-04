@@ -1,32 +1,3 @@
-"""vela3_encoder.py: inference for vela3-fast (UltraBERT-380M encoder).
-
-Three networks on one frozen backbone:
-  DecisionEncoder  the decision backbone (UBD3 stage 1b, soup a+c) and its heads: every choice / noul decision that is not a router
-                   question. This class and model.safetensors are unchanged from the decision-only preview (8667a7bb), so these
-                   answers are the preview's, bit for bit.
-  span adapter     LoRA r64 on all 24 layers + the top 4 layers + span head (span_adapter.safetensors): every span question.
-  router adapter   LoRA r64 on all 24 layers + choice / set head (router_adapter.safetensors): choice / set questions whose
-                   instructions are one of the router texts in router_questions.json.
-
-Decision rendering (one encoder input per question, exactly as in training, ub_d3_common.to_row):
-    [BOS] [Q] instructions [O] key_1: description_1 [O] key_2 ... [SEP_SCHEMA] [SEG_user] state [EOS]
-state / instructions: strings as is, JSON objects as compact JSON; noul = the 2-option choice {no, yes}, answer = p(yes).
-Readout (both, as trained): cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean H over [SEG_user] .. state))) / tau
-+ MLP(H[O_i]); softmax over the question's options. Nothing is truncated: an input over max_len raises Unsupported.
-Span and router passes: vela3_schema.py (the Vela 2.0 layout, 8,192-token windows). Evidence questions (EV-FIX, 18 Oct 2026,
-DIAG_04B_EV_HALU.md): one window up to span.evidence.max_len (32,768) on the same span adapter, and a threshold by target length
-(span.evidence.buckets: <= 2,048 tokens the short-dev pick, longer the QASPER-validation pick).
-Task adapters (round 1, 19 Oct 2026; vela3_config.json span.task_adapters): relation questions ("Which spans are the <relation> of <head>?",
-"Which spans are related to <head> by these relations?", ...) -> the relation adapter, per-form thresholds (pair = one relation, multi =
-several); open-label entity questions (names only) stay on the span adapter.
-
-    from vela3_encoder import Vela3Encoder
-    m = Vela3Encoder.load("path/to/this/folder")              # cuda if available
-    m.system_one(state, {"q": {"type": "choice", "instructions": "...", "criteria": {"a": "...", "b": None}},
-                         "ents": {"type": "span", "instructions": "Which spans are named entities of these types?",
-                                  "criteria": {"person": None, "company": None}}})
-    m.predict(state, questions)    # decisions only, the preview's API and answers (the Decision Index engine uses it)
-"""
 import json, math
 from pathlib import Path
 
@@ -38,9 +9,6 @@ from ub_d3_common import to_row
 
 MARKERS = ["[Q]", "[O]", "[ABS]", "[SEP_SCHEMA]", "[SEG_user]", "[SEG_answer]", "[E]", "[SEG_context]"]
 
-# The touch-up's consequence head (housekeeping D6, E5): what an offered option leads to, read from its [O] token, four
-# readouts with closed classes (neon-plan/head-targets.mjs writes them). Training only: train_r4.py saves the served
-# model without it. No class names a right pick (the owner, 12-02: it describes what happens).
 HEAD_CLASSES = {
     "meet_ours": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
     "meet_theirs": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
@@ -61,11 +29,6 @@ def opt_text(name, desc):
 
 
 class _Loop:
-    """The looped add-on (research/vela-addons.md, RELOAD's damped rule; council lf2-s10): layers start..end run K times
-    on the same input, h <- h + (1/K)(G(h) - h), with G the block. K=1 delegates directly to the encoder's original
-    forward (exact parity, 0 diff). Replaces enc.forward rather than using layer hooks so gradient checkpointing
-    (UltrabertLayer wraps super().__call__ in checkpoint) and torch.compile (vela_server.py Compiled) both trace cleanly
-    with no nested checkpoints and no weight or state_dict changes."""
 
     def __init__(self, enc, start, end, k):
         import sys
@@ -75,9 +38,6 @@ class _Loop:
         if not (0 <= start <= end < n_layers):
             raise ValueError(f"invalid loop block [{start}, {end}] for {n_layers} layers")
         self.enc, self.start, self.end, self.k = enc, start, end, k
-        # Training (housekeeping E3): a tuple of K values runs layers 0..start-1 once, then the block and the layers after
-        # it for each K, and returns the K results stacked on the batch axis (K-major), so a loss can average over K on the
-        # same rows. None (serving and eval) runs self.k alone.
         self.multi = None
         self._orig_forward = enc.forward
         self._BaseModelOutput = BaseModelOutput
@@ -178,12 +138,6 @@ class DecisionEncoder(nn.Module):
         self.w_o, self.w_q, self.w_p = nn.Linear(h, proj_dim), nn.Linear(h, proj_dim), nn.Linear(h, proj_dim)
         self.log_tau = nn.Parameter(torch.tensor(math.log(0.05)))
         self.cls_mlp = nn.Sequential(nn.Linear(h, 2 * h), nn.ReLU(), nn.Dropout(0.1), nn.Linear(2 * h, 1))
-        # Round 4 (2026-11-23): per-option lookup. Each option's [O] token attends over the state's own tokens (4 heads x 64)
-        # and the result, joined with the option's own vector (so two options reading the same fact can score it in opposite
-        # directions; Neon's review), adds one more term to that option's logit. lo's last layer starts tiny (std 1e-3, not
-        # zero, so gradients reach lq/lk/lv from the first step) and train_r4.py gives the head its own, higher learning rate.
-        # On only when config.decision["lookup"] is true; the attention of the last call is kept in self.last_lookup for
-        # inspection (a hint about what each option read, not proof: test with one-fact-changed pairs).
         self.lookup = bool((getattr(cfg, "decision", None) or {}).get("lookup"))
         if self.lookup:
             self.lk_heads, d = 4, 256
@@ -194,19 +148,15 @@ class DecisionEncoder(nn.Module):
         if (getattr(cfg, "decision", None) or {}).get("calc"):
             raise ValueError("a calc-head model (r6C, r7Y, r8-calc-*): the calc head was removed on 2026-12-04; "
                              "load it with the vela3_encoder.py in its own folder")
-        # The consequence head (HEAD_CLASSES), on only when config.decision["head"] is true; it never adds to a logit.
         self.head = bool((getattr(cfg, "decision", None) or {}).get("head"))
         if self.head:
             self.head_mlp = nn.Sequential(nn.Linear(h, 256), nn.GELU())
             self.head_out = nn.ModuleDict({k: nn.Linear(256, len(v)) for k, v in HEAD_CLASSES.items()})
-        # The looped add-on (lf2-s10), on only when config.decision["loop"] = {"start", "end", "k"}.
         lp = (getattr(cfg, "decision", None) or {}).get("loop")
         self.loop = _Loop(self.encoder, int(lp["start"]), int(lp["end"]), int(lp["k"])) if lp else None
 
     @classmethod
     def load(cls, path, device=None, max_len=32768, token_budget=65536, loop=None, head=None):
-        """loop: a {"start", "end", "k"} dict switches the looped add-on on (no new weights).
-        head: True adds a fresh consequence head (training only)."""
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoTokenizer
         path = Path(path); device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -217,11 +167,9 @@ class DecisionEncoder(nn.Module):
             cfg.decision = {**cfg.decision, "head": bool(head)}
         m = cls(cfg, cfg.decision["proj_dim"])
         res = m.load_state_dict(load_file(str(path / "model.safetensors")), strict=False)
-        # only a fresh lookup or consequence head may be missing (a base model loaded with it switched on)
         assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS for k in res.missing_keys), res
         m.decision_cfg = dict(cfg.decision)
         m = m.to(device).eval()
-        # text is tokenised with the base UltraBERT tokenizer (as in training); the 8 marker tokens are the rows appended after it
         m.tok = AutoTokenizer.from_pretrained(str(path), trust_remote_code=True)
         m.mk = {t: int(cfg.decision["marker_ids"][t]) for t in MARKERS}
         assert len(m.tok) == cfg.decision["n_vocab_base"] == min(m.mk.values()), "tokenizer / marker mismatch"
@@ -232,7 +180,6 @@ class DecisionEncoder(nn.Module):
         return self.tok(s, add_special_tokens=False)["input_ids"] if s else []
 
     def encode(self, state, q, state_ids=None):
-        """-> dict(ids, q_pos, opt_pos, names, pool) for one question, or raise Unsupported."""
         qq = to_row("q", state, q)["questions"][0]; st = to_row("q", state, q)["parts"][0]["text"]
         ids = [self.tok.bos_token_id, self.mk["[Q]"]] + self._ids(qq["text"]); opt_pos, names = [], []
         for n, d in qq["options"].items():
@@ -244,12 +191,9 @@ class DecisionEncoder(nn.Module):
         return dict(ids=ids, q_pos=1, opt_pos=opt_pos, names=names, pool=(ps, pe))
 
     def hidden(self, x, msk, recs):
-        """The encoder's last hidden states for padded ids x (records recs, in row order)."""
         return self.encoder(input_ids=x, attention_mask=msk).last_hidden_state
 
     def head_logits(self, H, recs):
-        """The consequence head's class logits for every option of recs (in the order of _logits' options):
-        {readout: options x classes}."""
         H = H.float(); dev = H.device
         ob = torch.tensor([b for b, r in enumerate(recs) for _ in r["opt_pos"]], device=dev)
         op = torch.tensor([p for r in recs for p in r["opt_pos"]], device=dev)
@@ -273,11 +217,11 @@ class DecisionEncoder(nn.Module):
             L = int((pe - ps).max().clamp(min=1))
             idx = ps.unsqueeze(1) + torch.arange(L, device=dev).unsqueeze(0)
             valid = idx < pe.unsqueeze(1); idx = idx.clamp(max=H.size(1) - 1)
-            S = self.norm(H[b.unsqueeze(1), idx])                                  # records x L x h
+            S = self.norm(H[b.unsqueeze(1), idx])
             nh, d = self.lk_heads, self.lk.out_features; hd = d // nh
             k = self.lk(S).view(len(recs), L, nh, hd); vv = self.lv(S).view(len(recs), L, nh, hd)
             ho = self.norm(H[ob, op])
-            q = self.lq(ho).view(-1, nh, hd)                                       # options x heads x hd
+            q = self.lq(ho).view(-1, nh, hd)
             sc = torch.einsum("nhd,nlhd->nhl", q, k[own]) / math.sqrt(hd)
             sc = sc.masked_fill(~valid[own].unsqueeze(1), float("-inf"))
             a = sc.softmax(-1)
@@ -288,7 +232,6 @@ class DecisionEncoder(nn.Module):
 
     @torch.no_grad()
     def forward_recs(self, recs):
-        """Batched by length under a token budget (as the evaluated engine); bf16 autocast on CUDA. -> list of prob arrays."""
         out = [None] * len(recs); order = sorted(range(len(recs)), key=lambda i: len(recs[i]["ids"])); i = 0
         amp = torch.autocast("cuda", dtype=torch.bfloat16, enabled=self.device == "cuda")
         while i < len(order):
@@ -307,7 +250,6 @@ class DecisionEncoder(nn.Module):
         return out
 
     def predict(self, state, questions):
-        """questions: {key: {type: choice | noul, instructions, criteria}} -> {key: answer} (choice: choice + probabilities; noul: p(yes))."""
         recs, keys, st = [], [], None
         for k, q in questions.items():
             if q["type"] not in ("choice", "noul"):
@@ -325,9 +267,6 @@ class DecisionEncoder(nn.Module):
         return ans, sum(len(r["ids"]) for r in recs)
 
 
-# =====================================================================================================================
-# vela3-fast: decisions (the preview's DecisionEncoder, unchanged) + gated span / router adapters
-# =====================================================================================================================
 import re as _re
 
 ROLES = ("user", "context", "answer")
@@ -341,7 +280,6 @@ def _norm(s):
 
 
 def _parts(state):
-    """System One state -> [(role, text)]: a string is the user part; an object of text parts uses the roles user / context / answer."""
     if isinstance(state, str):
         return [("user", state)]
     if isinstance(state, dict) and state and all(isinstance(v, str) for v in state.values()):
@@ -353,11 +291,8 @@ def _parts(state):
 
 
 class Vela3Encoder:
-    """vela3-fast. system_one(state, questions): choice / noul (decision backbone), router choice / set (router adapter), span
-    (span adapter). predict(state, questions): the preview's decision API (decision backbone only)."""
 
     def __init__(self, path, device=None, max_len=32768, token_budget=65536, adapter_bf16=False, entity_route=None):
-        """adapter_bf16: run the span / router passes under bf16 autocast (default fp32, as evaluated). Decisions: unchanged (bf16 autocast on GPU)."""
         import vela3_schema as VS
         path = Path(path)
         self.decision = DecisionEncoder.load(path, device=device, max_len=max_len, token_budget=token_budget)
@@ -367,31 +302,24 @@ class Vela3Encoder:
         self.router_q = {_norm(t): s for t, s in rq.items()}
         span_net = VS.build_adapter(self.decision, path / "span_adapter.safetensors", dev)
         self.span = VS.SchemaEngine(path, span_net, dev, amp_bf16=adapter_bf16)
-        ev_len = int(self.cfg["span"]["evidence"].get("max_len", self.span.max_len))  # EV-FIX: evidence engine, same net (no extra weights)
-        evf = self.cfg["span"]["evidence"].get("adapter")  # EVFAST: optional dedicated evidence adapter (evidence questions only; missing file = off)
+        ev_len = int(self.cfg["span"]["evidence"].get("max_len", self.span.max_len))
+        evf = self.cfg["span"]["evidence"].get("adapter")
         ev_net = VS.build_adapter(self.decision, path / evf, dev) if evf and (path / evf).exists() else span_net
         self.span_ev = self.span if (ev_len == self.span.max_len and ev_net is span_net) else VS.SchemaEngine(path, ev_net, dev, tokenizer=self.span.tok, max_len=ev_len,
                                                                                       token_budget=max(ev_len, 32768), amp_bf16=adapter_bf16)
-        self.task = {}  # per-task span adapters (span.task_adapters: {task: file}); a missing file = route off
+        self.task = {}
         for t, f in (self.cfg["span"].get("task_adapters") or {}).items():
             if (path / f).exists():
                 self.task[t] = VS.SchemaEngine(path, VS.build_adapter(self.decision, path / f, dev), dev, tokenizer=self.span.tok, amp_bf16=adapter_bf16)
-        # entity route for names-only open-label entity questions: "ner" (the NER adapter, default) or "span" (the span adapter). The
-        # end-to-end relation pipeline (entity step, then relation questions) runs with "span" (span.entity_route_relation_pipeline):
-        # set VELA3_ENTITY_ROUTE=span, or Vela3Encoder.load(..., entity_route="span"), for that pipeline.
         import os as _os
         self.entity_route = entity_route or _os.environ.get("VELA3_ENTITY_ROUTE") or self.cfg["span"].get("entity_route", "ner")
-        # R2c: a second span adapter for the router label sets (span.set_adapter: {file, label_sets, router_set_temperature,
-        # thresholds_by_set, pii_buckets}): halu and PII questions are answered by it with its own dev-picked temperature / thresholds
         ss = self.cfg["span"].get("set_adapter"); self.span_set = None
         if ss and (path / ss["file"]).exists():
             self.span_set = VS.SchemaEngine(path, VS.build_adapter(self.decision, path / ss["file"], dev), dev, tokenizer=self.span.tok, amp_bf16=adapter_bf16)
         self.router = VS.SchemaEngine(path, VS.build_adapter(self.decision, path / "router_adapter.safetensors", dev), dev, tokenizer=self.span.tok, amp_bf16=adapter_bf16)
-        # DOM04B: optional per-task router adapters (vela3_config.json router.task_adapters: {task: {file, ids}}): a router question whose
-        # trained schema id is in ids is answered by that adapter; a missing file = route off (the shared router adapter answers)
         self.router_task = {}
         for t, ta in (self.cfg["router"].get("task_adapters") or {}).items():
-            files = ta.get("files") or [ta["file"]]  # several files = logit average of the adapters (an ensemble entry)
+            files = ta.get("files") or [ta["file"]]
             if all((path / f).exists() for f in files):
                 engs = [VS.SchemaEngine(path, VS.build_adapter(self.decision, path / f, dev), dev, tokenizer=self.span.tok, amp_bf16=adapter_bf16) for f in files]
                 for i in ta["ids"]:
@@ -403,14 +331,12 @@ class Vela3Encoder:
     def load(cls, path, **kw):
         return cls(path, **kw)
 
-    # ------------------------------------------------------------------ decisions (the preview, unchanged)
     def predict(self, state, questions):
         return self.decision.predict(state, questions)
 
-    # ------------------------------------------------------------------ router questions
     def _router_answers(self, state, qs):
         textual = isinstance(state, str) or (isinstance(state, dict) and state and all(isinstance(v, str) for v in state.values()) and set(state) <= set(ROLES))
-        parts = _parts(state) if textual else [("user", json.dumps(state, ensure_ascii=False, separators=(",", ":")))]  # JSON state: compact JSON
+        parts = _parts(state) if textual else [("user", json.dumps(state, ensure_ascii=False, separators=(",", ":")))]
         roles = [r for r, _ in parts]; rows = {}
         for k, q in qs.items():
             s = self.router_q[_norm(q.get("instructions"))]
@@ -424,7 +350,7 @@ class Vela3Encoder:
         for (over, task), gq in rows.items():
             engs = self.router_task[task][1] if task else [self.router]; head = f"router:{self.router_task[task][0]}" if task else "router"
             raws = [e.predict_raw([dict(parts=[dict(role=r, text=t) for r, t in parts], questions=gq)])[0] for e in engs]; raw = raws[0]
-            if len(raws) > 1:  # logit average over the ensemble's adapters (same questions, same option order)
+            if len(raws) > 1:
                 for qi, q in enumerate(raw["qs"]):
                     q["logits"] = list(np.mean([np.asarray(r_["qs"][qi]["logits"], np.float64) for r_ in raws], axis=0))
             n_tok += raw["n_input"]
@@ -439,7 +365,6 @@ class Vela3Encoder:
                     out[q["qid"]] = {"type": "choice", "choice": max(pr, key=pr.get), "probabilities": pr, "head": head}
         return out, n_tok
 
-    # ------------------------------------------------------------------ span questions
     def _label_set(self, names):
         sp = self.cfg["span"]
         for k, ls in sp["router_label_sets"].items():
@@ -466,29 +391,28 @@ class Vela3Encoder:
         if not names or len(set(names)) != len(names):
             raise ValueError("span labels must be distinct and at least one")
         lset = self._label_set(names); question = q.get("instructions")
-        if lset in sp["schemas"]:  # a trained router label set: its question text and label descriptions fill what the request leaves empty
+        if lset in sp["schemas"]:
             sch = sp["schemas"][lset]; labels = [(n, d or sch["labels"].get(n, "")) for n, d in labels]; question = question or sch["question"]
         if lset == "evidence":
             question = question or sp["evidence"]["question"]
         question = question or sp["default_question"]
         row = dict(parts=[dict(role=r, text=t) for r, t in parts], questions=[dict(id="q", type="span", over=target, text=question, labels=dict(labels))])
         evq = lset == "evidence" or (lset not in ("pii", "halu", "toxic") and bool(_EV_Q.search(_norm(question).lower())))
-        eng, head = (self.span_ev if evq else self.span), "span"  # EV-FIX: evidence questions in one long window
+        eng, head = (self.span_ev if evq else self.span), "span"
         nq = _norm(question).lower(); names_only = not any(d for _, d in labels)
-        if lset is None and not evq:  # task routes: relation questions -> the relation adapter; names-only entity questions -> ner (when shipped)
+        if lset is None and not evq:
             if _REL_Q.search(nq):
                 if "relation" in self.task:
                     eng, head = self.task["relation"], "relation"
             elif names_only and "ner" in self.task and self.entity_route == "ner":
                 eng, head = self.task["ner"], "ner"
         ss = sp.get("set_adapter")
-        if ss and self.span_set is not None and lset in ss["label_sets"]:  # R2c: router label sets on the set adapter, with its thresholds
+        if ss and self.span_set is not None and lset in ss["label_sets"]:
             eng, head = self.span_set, "span_set"
             sp = dict(sp, router_set_temperature=ss["router_set_temperature"], thresholds_by_set=dict(sp["thresholds_by_set"], **ss["thresholds_by_set"]), pii_buckets=ss["pii_buckets"])
         raw = eng.predict_raw([row])[0]
         n_tok = raw["n_tokens"][target]
         self.span.last = eng.last = dict(target_tokens=int(n_tok), windows=max(1, raw["windows"]), prompt_tokens=[int(raw["n_input"])])
-        # threshold and temperature: the dev picks of this checkpoint (vela3_config.json span.threshold_sources)
         if lset == "pii":
             b = next(b for b in sp["pii_buckets"] if n_tok <= b["max_tokens"]); thr0, T = b["threshold"], sp["router_set_temperature"]
             why = f"pii label set, {b['name']} bucket ({n_tok} target tokens)"
@@ -496,11 +420,11 @@ class Vela3Encoder:
             thr0, T, why = sp["thresholds_by_set"][lset], sp["router_set_temperature"], f"{lset} label set"
         elif evq:
             bs = sp["evidence"].get("buckets")
-            if bs:  # EV-FIX: threshold by target length
+            if bs:
                 b = next(b for b in bs if n_tok <= b["max_tokens"]); thr0, T, why = b["threshold"], 1.0, f"evidence question, {b['name']} bucket ({n_tok} target tokens)"
             else:
                 thr0, T, why = sp["evidence"]["threshold"], 1.0, "evidence question"
-        elif head == "relation":  # per-form dev picks: one relation (pair) / several (multi)
+        elif head == "relation":
             thr0 = sp["relation"]["threshold_pair" if len(labels) == 1 else "threshold_multi"]; T, why = 1.0, f"relation question ({'pair' if len(labels) == 1 else 'multi'})"
         elif _REL_Q.search(nq):
             thr0, T, why = sp["relation_threshold"], 1.0, "relation question"
@@ -518,11 +442,7 @@ class Vela3Encoder:
                 s["text"] = text[s["start"]:s["end"]]; s["score"] = float(p[m, k].mean()) if m.any() else 0.0
         return {"type": "span", "target": target, "spans": spans, "head": head, "head_reason": f"{head} adapter; {why}", "threshold": thr}, raw["n_input"]
 
-    # ------------------------------------------------------------------ System One
     def system_one(self, state, questions, model=None):
-        """questions {qid: question} -> {"model", "answers": {qid: answer}, "usage"}. Choice / noul: the decision backbone (the
-        preview's answers); choice / set whose instructions are a router text: the router adapter; span: the span adapter.
-        A question that cannot be answered gets {"type", "error", "message"}; the others are still answered."""
         dec, rout, span, answers, n = {}, {}, {}, {}, 0
         for k, q in questions.items():
             t = q.get("type") if isinstance(q, dict) else None

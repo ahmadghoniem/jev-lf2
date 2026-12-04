@@ -1,19 +1,5 @@
-"""Step 3 laptop speed benchmark (do NOT run overnight; run when owner is ready).
-
-Measures ONE forward pass (no text writing) on the laptop's RTX 4050 (6 GB)
-at 300, 1,000, and 1,500 input tokens for candidate local decision models:
-  - vela3-fast (380M baseline, local path)
-  - LiquidAI/d1-2B (1.92B native System One decision model, bf16 / 8-bit / 4-bit)
-  - LiquidAI/LFM2.5-Encoder-350M (355M hybrid encoder, bf16)
-  - LiquidAI/d1-omni-600M (587M decision model, bf16)
-
-Reports median ms, 90th-percentile ms, and peak GPU memory (GB) for each length.
-Target for a 30-ticks-per-second game: comfortably under 80-100 ms at 400-1,000 tokens.
-
-Usage (from local-model-bench venv, once transformers + bitsandbytes are installed):
-  python neon-plan/bench-models.py --model LiquidAI/d1-2B --quant 4bit
-  python neon-plan/bench-models.py --model LiquidAI/LFM2.5-Encoder-350M --quant bf16
-"""
+"""python neon-plan/bench-models.py --model LiquidAI/d1-2B --quant 4bit
+python neon-plan/bench-models.py --model LiquidAI/LFM2.5-Encoder-350M --quant bf16"""
 import argparse, statistics, time
 import torch
 from transformers import AutoModel, AutoTokenizer

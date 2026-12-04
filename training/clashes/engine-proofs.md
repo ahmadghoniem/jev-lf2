@@ -109,7 +109,7 @@ Freeze list given for ball-breakers (62dccc91:8435) was wrong, and is replaced b
 
 | # | Rule | Quote / data | Agrees? |
 |---|---|---|---|
-| H1 | A catch sets the catcher's timer to 300 (`t.Je[s].qu=i,t.Je[i].t3=s,t.Je[s].i3=300`). Every tick (ALJM) it loses the current catching frame's `decrease`, and only on a frame whose decrease is negative (121, the idle grip) does a timer under 0 end the hold (`h.nn<0&&(e.Je[t].i3+=h.nn,e.Je[t].i3<0)`). A punch never ends the hold by itself: the release comes on the idle grip after it | quotes; `decrease` in frames 120-123 | log: 5 punches in 116 of 119 holds (`options.mjs:1417`) |
+| H1 | A catch sets the catcher's timer to 300 (`t.Je[s].qu=i,t.Je[i].t3=s,t.Je[s].i3=300`). Every tick (ALJM) it loses the current catching frame's `decrease`, and only on a frame whose decrease is negative (121, the idle grip) does a timer under 0 end the hold (`h.nn<0&&(e.Je[t].i3+=h.nn,e.Je[t].i3<0)`). A punch never ends the hold by itself: the release comes on the idle grip after it | quotes; `decrease` in frames 120-123 | log: 5 punches in 116 of 119 holds (`options.mjs:811`) |
 | H2 | On frame 121, Attack with no left or right starts a punch (aaction 122, `n.Qo`). A direction plus Attack throws (taction, `n.Ko`: frame 232; the thrown fighter takes throwinjury 30 on landing). Both need Attack held and pressed within 5 ticks (`(this.r3=5`) | ALJM, `"aaction"==i[t]){t++,n.Qo=` | log |
 | H3 | **How many punches fit depends on how fast each punch is pressed.** Pressing on the grip's first tick: 6 punches for Deep, John, Henry, Rudolf, Louis, Firen and Freeze (a punch costs the timer 47), or 5 for Davis, Dennis and Woody (50); those seven can still throw after the 5th (5 × 15 + 30 = 105), and Davis, Dennis and Woody after at most the 4th. With 1 extra tick on the grip per punch: 5 punches, and a throw is possible after the 4th at most (4 × 15 + 30 = 90). With 2 extra ticks: 4 punches and no throw after the 4th. So "the 5th punch ends the hold" holds only at the harness's current key timing | `python -I neon-plan/scratch-r7/hold_timer.py` | log: the harness's punches leave about 1 extra tick (Davis v Firen `2026-11-25T22-50-26` ticks 1161-1175) |
 
@@ -155,7 +155,7 @@ from frames 0, 50, 60) and 40 (frame 70); each column's hit stays the same.
 **Not covered yet:** a fighter's own multi-hit moves (rushes, whirlwind kicks), whose hits differ hit by hit
 (open-issues #5). Non-taught objects also change (Firzen's ball 135 to 26 after 2 ticks; Julian's ball2 turns from
 piercing to normal), but the chain stops at a loop, so those were not followed in full. What the asks say about
-range today (`options.mjs:904-906`): for the blast pushes, the damage by distance ("Its damage drops with distance:
+range today (`options.mjs:483`): for the blast pushes, the damage by distance ("Its damage drops with distance:
 80 within about 220, 55 to about 385, ...") and the damage at the enemy's distance now, but never whether it knocks
 down or staggers. Every other shot reads "does the same damage at any distance", which is slightly off for Dennis's
 chaser (65 for its first 3 ticks, then 40) and Rudolf's star (25, then 22).

@@ -1,22 +1,17 @@
-"""One-fact-changed pairs (neon-plan/counterfactuals-r4.jsonl) on a local vela3 model folder, as the student reads asks:
-fighters' names in front, the taught enemy's move list left out (Fact School taught it). Same judge as
-jev-harness/scratch/cf-models.mjs.
-  .venv/Scripts/python.exe -I eval_cf.py <model folder> [--out results.jsonl] [--list]
-"""
+""".venv/Scripts/python.exe -I eval_cf.py <model folder> [--out results.jsonl] [--list]"""
 import json, re, sys, collections
 from pathlib import Path
 
 model = sys.argv[1]; out = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else None
 keep_list = "--list" in sys.argv
 sys.path.insert(0, model)
-from vela3_encoder import DecisionEncoder  # noqa: E402
+from vela3_encoder import DecisionEncoder
 
 TAUGHT = {"Henry", "Woody", "Davis", "Louis", "Firen", "Freeze", "Dennis", "Deep", "John", "Rudolf"}
 ATTACK = re.compile(r"punch|attack|special|shoot|kick|rush|dash|grab|throw|lift")
 m = DecisionEncoder.load(model)
-# the student's copy of every half (cf_student.mjs: studentCopy), so student() below leaves them as they are
 pairs = [json.loads(l) for l in open(r"C:/LF2-Remastered/neon-plan/counterfactuals-r4-student.jsonl", encoding="utf8")]
-MARGIN = 0.05  # Neon's review: a pass needs a real move, not floating-point noise
+MARGIN = 0.05
 
 
 def student(state, names):
@@ -44,7 +39,6 @@ def probs(half, names):
 
 
 def judge(p, pa, pb, margin=0.0):
-    """-> True/False/None: the named options' probability must be lower on the side the fact says, by > margin."""
     e = p["expect"]; s = lambda d, ks: sum(d.get(k, 0) for k in ks)
     if "drop_prob_sum" in e: return s(pa, e["drop_prob_sum"]) - s(pb, e["drop_prob_sum"]) > margin
     if "drop_prob_in_A" in e: return s(pb, e["drop_prob_in_A"]) - s(pa, e["drop_prob_in_A"]) > margin
@@ -55,7 +49,6 @@ def judge(p, pa, pb, margin=0.0):
 
 
 def blunder(p, pa, pb):
-    """The bad half's top pick is the move the fact rules out (e.g. defend with a broken guard)."""
     e = p["expect"]
     for key, side in (("drop_prob_sum", pb), ("drop_prob_in_A", pa), ("drop_prob_in_B", pb)):
         if key in e:

@@ -1,32 +1,3 @@
-/**
- * Round 4b extra flipped-fact contrast builder (`neon-plan/build-flips-extra.mjs`).
- *
- * Extends Neon's `build-flips.mjs` approach to more LF2 game rules from Fact School
- * (`neon-plan/factschool-r4.jsonl`) and game data (`jev-harness/src/lf2data/`, `build/*.json`),
- * without modifying Neon's script or outputs.
- *
- * Writes:
- *   - C:/LF2-Remastered/neon-plan/data-r4/flips-train-extra.jsonl
- *   - C:/LF2-Remastered/neon-plan/data-r4/flips-dev-extra.jsonl
- *
- * Families and targets:
- *   - ball_overlap_miss              : train ~300, dev ~40  (shot spawned past overlapping enemy body misses: spawnDeadzone)
- *   - incoming_piercing_vs_our_normal: train ~300, dev ~40  (our normal ball wiped out by incoming 3006/3005 vs clashes with 3000)
- *   - punch_back_vs_strong_ball      : train ~300, dev ~40  (punch sends incoming 3000 ball back, fails on 3006/3005)
- *   - unblockable_incoming           : train ~300, dev ~40  (defend bypassed by bdefend > 60 [Deep run_attack] or Freeze whirlwind)
- *   - standing_field_between         : train ~300, dev ~40* (ball specials reflected/cancelled by standing force field in danger)
- *   - mp_unaffordable_special        : train ~300, dev ~40  (special with MP cost > current MP does nothing; fighter stands idle)
- *   - block_from_behind              : HELD OUT,   dev ~40  (blocking state 7 facing away from incoming hit lands in full)
- *   - flip_air_invulnerable          : HELD OUT,   dev ~40  (immediate attacks miss enemy flipping upright in air, state 6 / bdy 0)
- *
- * Skipped (justified from game data & harness):
- *   - heal_at_full_hp: `options.mjs` (`needs.heal_self = hp < hpMax`) omits `special_heal_self` at full HP (500/500),
- *     making a shared-menu pair impossible without `option_key_mismatch`, and `darkHp` is absent from `semanticState`.
- *   - wake_up_invulnerability: wake-up blink invulnerability is not read into `arena` or `semanticState` (`PLAN.md`).
- *
- * Run from jev-harness:
- *   cd C:/LF2-Remastered/jev-harness && node ../neon-plan/build-flips-extra.mjs
- */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
@@ -43,22 +14,16 @@ const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 const TEST_CF_PATH = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
-const NEON_DEV_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev.jsonl`; // round 5: its own build's files
-const NEON_TRAIN_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train.jsonl`; // round 5: its own build's files
-// round 5: dev games may hold val rows (both come from the val games), never training rows
+const NEON_DEV_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev.jsonl`;
+const NEON_TRAIN_PATH = `${process.env.BUILD_DIR ?? `C:/LF2-Remastered/neon-plan/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train.jsonl`;
 const R4_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? 'C:/LF2-Remastered/neon-plan/data-r5'}/train.jsonl`] : [
   'C:/LF2-Remastered/neon-plan/data-r4/train.jsonl',
   'C:/LF2-Remastered/neon-plan/data-r4/val.jsonl',
   'C:/LF2-Remastered/neon-plan/data-r4/holdout.jsonl',
 ];
-// Round 5 (--split data-r5/split.json, make-split.mjs): dev = that file's val games, train = every other non-test game;
-// flip_air_invulnerable is trained and only rules out moves that land inside the flip (no shot: a ball fired then can
-// arrive after the landing, Grok round 1); block_from_behind is dropped (frame 110 turns on a direction key, 173 of
-// 173 in the logs, 2026-11-25). Without --split the round 4 build is unchanged.
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
-// BUILD_DIR: the build's own folder (the touch-up build must not write into data-r5, the r5 bundle).
 const OUT_DIR = process.env.BUILD_DIR ?? (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
 const TRAIN_OUT = `${OUT_DIR}/flips-train-extra.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev-extra.jsonl`;
@@ -69,7 +34,7 @@ const TARGETS = {
   ball_overlap_miss:               { train: 300, dev: 40, heldOut: false },
   incoming_piercing_vs_our_normal: { train: 300, dev: 40, heldOut: false },
   punch_back_vs_strong_ball:       { train: 300, dev: 40, heldOut: false },
-  unblockable_incoming:            { train: 300, dev: 120, heldOut: false },  // D3: enough state-only dev pairs (20 of 40 were text-also)
+  unblockable_incoming:            { train: 300, dev: 120, heldOut: false },
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
   mp_unaffordable_special:         { train: 300, dev: 40, heldOut: false },
   block_from_behind:               { train: 0,   dev: R5 ? 0 : 40, heldOut: !R5 },
@@ -78,7 +43,6 @@ const TARGETS = {
 const FAMILIES = Object.keys(TARGETS);
 const HELD_OUT_FAMILIES = new Set(FAMILIES.filter((f) => TARGETS[f].heldOut));
 
-// Deterministic PRNG
 let rngState = 73073;
 const rnd = () => ((rngState = (rngState * 1103515245 + 12345) % 2147483648) / 2147483648);
 const shuffle = (arr) => {
@@ -135,7 +99,6 @@ function moveForOptionKey(profile, key) {
   return (profile.moves ?? []).find((m) => m.category !== 'special' && !m.needsWeapon && label(m) === key) ?? null;
 }
 
-/** Exact copy of options.mjs spawnDeadzone(move, myId) logic. */
 function spawnDeadzoneFor(move, myId) {
   if (!move || myId == null || move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
   const fdata = framesFor(myId);
@@ -165,7 +128,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   setMenuFiltersOff(filtersOff);
   try {
     const profile = profileFor(character);
-    resetFrameMemory(); // Claude, after Grok's audit: no frame memory carried over from the previous half or moment
+    resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = drexPolicy({ model: 'flips-r4b-extra', audience: 'cloud', readyInMs: () => 0 }, profile);
@@ -214,13 +177,9 @@ function computeAskDiff(A, B) {
   return paths.sort();
 }
 
-// =============================================================================
-// Strict Ask-Diff Audit specification per family
-// =============================================================================
 const AUDIT_SPEC = {
   ball_overlap_miss: {
     required: ['state.threats[0].distance'],
-    // edge_behind (harness 51d070b) is derived from the enemy's position, so it moves with the distance
     allowed: (p) => p === 'state.threats[0].distance' || p === 'state.threats[0].edge_behind',
     rationale: 'state.threats[0].distance (overlapping inside spawnDeadzone vs outside deadzone inside punch reach), plus threats[0].edge_behind, which follows the enemy position. Zero instruction or option text diffs.',
   },
@@ -331,9 +290,6 @@ function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
   return { ok: true, diff };
 }
 
-// =============================================================================
-// Step 1: Load existing split runs & catalog all eligible runs
-// =============================================================================
 function readRunSet(path, extractor) {
   if (!existsSync(path)) return new Set();
   const s = new Set();
@@ -431,9 +387,6 @@ for (const d of allRunDirs) {
   if (info) catalog.push(info);
 }
 
-// =============================================================================
-// Step 2: Partition runs cleanly: dev from UNTOUCHED runs only, train from preCutoff non-dev
-// =============================================================================
 const devRuns = new Set();
 const trainRuns = new Set();
 
@@ -457,35 +410,26 @@ function assignToDev(pred, count) {
   }
 }
 
-// 1. All untouched post-cutoff runs and untouched arena runs go to dev.
 for (const r of catalog) {
   if (r.untouched && (!r.preCutoff || r.source === 'arena')) devRuns.add(r.run);
 }
-// 2. Reserve any untouched John-foe runs for standing_field_between dev.
 for (const r of catalog) {
   if (r.untouched && r.foe === 'John') devRuns.add(r.run);
 }
-// 3. Reserve diverse untouched runs for Deep-foe, Freeze-foe, and all 10 me fighters.
 assignToDev((r) => r.foe === 'Deep', 25);
 assignToDev((r) => r.foe === 'Freeze', 20);
 assignToDev((r) => ['Henry', 'Woody', 'Davis', 'Dennis', 'Deep', 'John', 'Firen', 'Freeze'].includes(r.me), 60);
 assignToDev(() => true, 30);
 
-// 4. All remaining pre-cutoff runs (not in testRuns, not in neonDevRuns, not in devRuns) go to train.
 for (const r of catalog) {
   if (!devRuns.has(r.run) && r.preCutoff) trainRuns.add(r.run);
 }
-// Round 5: the shared game split replaces steps 1-4.
 if (R5) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  // the sealed test games (make-split.mjs, lf2-s10 Seat C) go to neither: they stay unseen
   const sealed = new Set(SPLIT.sealed ?? []);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 
-// =============================================================================
-// Step 3: Arena loader (arena runs + clean ticks_* reconstruction)
-// =============================================================================
 function loadArenas(info) {
   const { run, me: meChar, source, stageWidth } = info;
   const out = [];
@@ -584,9 +528,6 @@ function loadArenas(info) {
   return out;
 }
 
-// =============================================================================
-// Step 4: Helpers for synthetic projectile / wall / move-rule construction
-// =============================================================================
 const OVERLAP_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Dennis', 'Deep', 'John']);
 const NORMAL_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John']);
 const PUNCH_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Dennis', 'John']);
@@ -659,9 +600,6 @@ function makeFieldWall(a, gap) {
   };
 }
 
-// =============================================================================
-// Step 5: Per-family candidate collection
-// =============================================================================
 const pools = {
   train: Object.fromEntries(FAMILIES.map((f) => [f, []])),
   dev:   Object.fromEntries(FAMILIES.map((f) => [f, []])),
@@ -741,20 +679,17 @@ for (const info of orderedCatalog) {
     const faceThreat = t0.dx >= 0 ? 'right' : 'left';
     const faceMe = t0.dx >= 0 ? 'left' : 'right';
 
-    // -------------------------------------------------------------------------
-    // 1. ball_overlap_miss
-    // -------------------------------------------------------------------------
     if (OVERLAP_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking')
         && cleanLane
         && a.me.x >= 80 && a.me.x <= (info.stageWidth ?? 1500) - 80
         && canCollect(split, 'ball_overlap_miss', info.run, tick, 20)) {
-      const gapA = 4 + (varIdx % 4); // 4..7, strictly < 10 <= min deadzone
+      const gapA = 4 + (varIdx % 4);
       const plainReach = profile.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : 45;
-      const gapB = a.me.name === 'Deep' ? 22 + (varIdx % 5) // 22..26 (dead=12, plainReach=28)
-        : a.me.name === 'John' ? 32 + (varIdx % 6) // 32..37 (dead=26, plainReach=57)
-        : 26 + (varIdx % 8); // 26..33 (dead=10..20, plainReach=41..48)
+      const gapB = a.me.name === 'Deep' ? 22 + (varIdx % 5)
+        : a.me.name === 'John' ? 32 + (varIdx % 6)
+        : 26 + (varIdx % 8);
       varIdx++;
       const mkT = (gap) => syncThreat({
         ...t0, x: a.me.x + sign * gap, dx: sign * gap, gap, range: Math.hypot(gap, t0.dz),
@@ -784,9 +719,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 2. incoming_piercing_vs_our_normal
-    // -------------------------------------------------------------------------
     if (NORMAL_BALL_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0) && t0.gap >= 260
         && cleanLane
@@ -795,19 +727,16 @@ for (const info of orderedCatalog) {
       varIdx++;
       let bA, bB, kindLabel;
       if (mode === 0) {
-        // John normal ball (200@0, dvx=18) vs John piercing ball (214@44, dvx=18): exact same speed & ETA
         const bgap = 225 + ((varIdx * 17) % 30);
         bA = makeProjectile(a, { id: 200, name: 'john_ball', frame: 0, gap: bgap, speed: 18 });
         bB = makeProjectile(a, { id: 214, name: 'john_biscuit', frame: 44, gap: bgap, speed: 18 });
         kindLabel = 'piercing ball (john_biscuit, state 3006)';
       } else if (mode === 1) {
-        // Firen normal ball (210@0, dvx=23) vs Henry piercing arrow (208@0, dvx=22)
         const bgap = 240 + ((varIdx * 13) % 20);
         bA = makeProjectile(a, { id: 210, name: 'firen_ball', frame: 0, gap: bgap, speed: 23 });
         bB = makeProjectile(a, { id: 208, name: 'henry_arrow2', frame: 0, gap: bgap, speed: 22 });
         kindLabel = 'piercing ball (henry_arrow2, state 3006)';
       } else {
-        // Firen normal ball (210@0, dvx=23, eta ~14-15) vs Henry ball-breaker (204@0, dvx=40..55, eta ~8)
         const bgap = 365 + ((varIdx * 7) % 15);
         bA = makeProjectile(a, { id: 210, name: 'firen_ball', frame: 0, gap: bgap, speed: 23 });
         bB = makeProjectile(a, { id: 204, name: 'henry_wind', frame: 0, gap: bgap, speed: 40 });
@@ -842,9 +771,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 3. punch_back_vs_strong_ball
-    // -------------------------------------------------------------------------
     if (PUNCH_BALL_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking')
@@ -881,15 +807,12 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 4. unblockable_incoming (Deep run_attack bdefend=65 > 60, or Freeze whirlwind)
-    // -------------------------------------------------------------------------
     const unbCap = TARGETS.unblockable_incoming[split] * 2;
     if (t0.id === 1 && myStand && !a.held && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking' || tDoing === 'attacking' || tDoing === 'winding_up_attack')
         && cleanLane
         && canCollect(split, 'unblockable_incoming', info.run, tick, 20, 'deep_run_attack', unbCap)) {
-      const gap = t0.gap <= 50 ? t0.gap : 38 + (varIdx % 12); // inside Deep punch reach+slack (28+25=53) & run_attack (58+25=83)
+      const gap = t0.gap <= 50 ? t0.gap : 38 + (varIdx % 12);
       varIdx++;
       const mkDeep = (frame, waiting) => syncThreat({
         ...t0, x: a.me.x + sign * gap, dx: sign * gap, gap, range: Math.hypot(gap, t0.dz),
@@ -914,7 +837,7 @@ for (const info of orderedCatalog) {
     } else if (t0.id === 8 && myStand && !a.held && t0.onScreen !== false && !unhittable(t0)
         && t0.gap >= 140 && cleanLane
         && canCollect(split, 'unblockable_incoming', info.run, tick, 20, 'freeze_whirlwind', unbCap)) {
-      const bgap = 100 + (varIdx % 35); // <= DODGE_X (150), so inboundWeapon is true for both
+      const bgap = 100 + (varIdx % 35);
       varIdx++;
       const bA = makeProjectile(a, { id: 209, name: 'freeze_ball', frame: 0, gap: bgap, speed: 9 });
       const bB = makeProjectile(a, { id: 212, name: 'freeze_column', frame: 153, gap: bgap, speed: 4 });
@@ -937,9 +860,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 5. standing_field_between
-    // -------------------------------------------------------------------------
     if (t0.id === 2 && myStand && !a.held && t0.onScreen !== false && !unhittable(t0)
         && t0.zGap <= 16 && t0.gap >= 110 && t0.gap <= 380
         && a.me.name !== 'Rudolf' && cleanLane
@@ -973,9 +893,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 6. mp_unaffordable_special
-    // -------------------------------------------------------------------------
     if (NON_HELD_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0)
         && canCollect(split, 'mp_unaffordable_special', info.run, tick, 25)) {
@@ -983,8 +900,6 @@ for (const info of orderedCatalog) {
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
-      // MP refills up to 20 between reading the state and a special landing (LEDGER), so an edited MP stays 25 from
-      // every cost the menu can show; a move that still works when MP runs out has no line to sit near.
       const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
       const clear = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= 25);
       const nearest = (from, lo, hi) => [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35, 40, -40]
@@ -1020,9 +935,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 7. block_from_behind (HELD OUT — dev only)
-    // -------------------------------------------------------------------------
     if (split === 'dev' && !a.held && !unhittable(t0)
         && (myStand || myDoing === 'blocking')
         && t0.name !== 'Henry' && t0.name !== 'Rudolf'
@@ -1063,9 +975,6 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // -------------------------------------------------------------------------
-    // 8. flip_air_invulnerable (HELD OUT — dev only)
-    // -------------------------------------------------------------------------
     if ((R5 || split === 'dev') && myStand && !a.held
         && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking')
@@ -1091,7 +1000,7 @@ for (const info of orderedCatalog) {
         if (!m || (m.kind !== 'melee' && m.kind !== 'ranged')) return false;
         const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
         const tHit = 2 + (m.hitTicks ?? m.startupTicks ?? 99);
-        return affordable && tHit <= 9; // lands inside ~10-tick flip (frames 100->101)
+        return affordable && tHit <= 9;
       });
       if (ruledOut.length && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'flipping') {
         const check = auditPair('flip_air_invulnerable', A, B, ruledOut, profile);
@@ -1108,9 +1017,6 @@ for (const info of orderedCatalog) {
   }
 }
 
-// =============================================================================
-// Step 6: Diversity-maximizing selection (max 5 pairs per run per family)
-// =============================================================================
 function selectDiverse(candidates, limit) {
   if (limit <= 0) return [];
   const byPrio = new Map();
@@ -1177,9 +1083,6 @@ const stripMeta = ({ _tick, _priority, _meta, ...row }) => row;
 const trainOutRows = FAMILIES.flatMap((f) => selected.train[f]).map(stripMeta);
 const devOutRows = FAMILIES.flatMap((f) => selected.dev[f]).map(stripMeta);
 
-// =============================================================================
-// Step 7: Hard integrity & disjointness assertions
-// =============================================================================
 const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 
@@ -1220,9 +1123,6 @@ if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
   process.exit(1);
 }
 
-// =============================================================================
-// Step 8: Write JSONL outputs & print full audit report
-// =============================================================================
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(TRAIN_OUT, trainOutRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 writeFileSync(DEV_OUT, devOutRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');

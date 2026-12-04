@@ -1,5 +1,3 @@
-// The one-fact-changed pairs as the student reads them (student.mjs studentCopy), for eval_cf.py (Neon's review: the
-// evaluator fed the cloud's option text).  cd jev-harness && node ../neon-plan/r4/cf_student.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 const { studentCopy } = await import('file:///C:/LF2-Remastered/jev-harness/src/state/student.mjs');
 const src = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';

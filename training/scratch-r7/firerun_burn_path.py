@@ -1,8 +1,4 @@
-"""For each block against Firen's run (as block_vs_firerun.py picks them), the ticks up to our first burning frame
-(203-204) within W ticks (argv 1, default 40): our frame on the tick before the burn, Firen's frame and side (dx sign
-against our facing), and who held the keys (source, reflexKind, action) on the 3 ticks before. Tells whether the burn
-began while the block pose was up, after it ended, or after the guard broke, and from the run's body (Firen 257-261)
-or not.   python -I firerun_burn_path.py [W]"""
+"""python -I firerun_burn_path.py [W]"""
 import json, glob, sys
 from collections import Counter
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 40

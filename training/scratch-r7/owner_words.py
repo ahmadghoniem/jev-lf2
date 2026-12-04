@@ -1,15 +1,4 @@
-"""Writes neon-plan/reviews/owner-words.md: the owner's own words on the LF2 work, verbatim, oldest first, so a reviewer
-can check every doc and change against what was asked rather than against Claude's paraphrase (the owner, 2026-11-27).
-
-Two sources, both records of what the owner typed:
-  - Hypermark annotations (~/.hypermark/feedback/*/index.jsonl): each comment with the passage of Claude's message it
-    answered. Projects jev-harness, lf2-remastered and neon-plan, plus any other whose transcript is an LF2 session.
-  - Chat messages of the LF2 sessions (read with the recall skill's `show ID --prompts`). Pasted blocks are replaced by
-    "[pasted text, N characters]", since they are mostly Claude's own earlier text or articles. Slash commands, shell
-    echoes and system notices are left out.
-Nothing is summarised or reworded; typos stay.
-  python -I neon-plan/scratch-r7/owner_words.py [--since 2026-11-21]
-"""
+"""python -I neon-plan/scratch-r7/owner_words.py [--since 2026-11-21]"""
 import glob, json, os, re, subprocess, sys
 from datetime import datetime
 
@@ -25,7 +14,6 @@ PASSAGE = 320
 
 items = []
 
-# Hypermark annotations.
 for f in glob.glob(f"{FEEDBACK}/*/index.jsonl"):
     project = os.path.basename(os.path.dirname(f))
     for line in open(f, encoding="utf8"):
@@ -42,18 +30,16 @@ for f in glob.glob(f"{FEEDBACK}/*/index.jsonl"):
             if not text:
                 continue
             passage = (a.get("originalText") or "").strip()
-            # Hypermark stamps UTC; the transcripts' times (via recall) are local, so convert to sort them together.
             local = datetime.fromisoformat(r["ts"].replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d %H:%M")
             items.append((local, "Hypermark" + (f", session {r['session'][:8]}" if r.get("session") else ""),
                           passage, text))
 
-# Chat messages.
 recent = subprocess.run([sys.executable, "-I", RECALL, "recent", "-n", "80"], capture_output=True, text=True, encoding="utf8").stdout
 sessions = []
 for m in re.finditer(r"^([0-9a-f]{8})\s+(\d{4}-\d\d-\d\d) \d\d:\d\d → (\d{4}-\d\d-\d\d)", recent, re.M):
     if m.group(3) >= SINCE:
         sessions.append(m.group(1))
-sessions.append("3bb7ae7e")  # the session that wrote this file (recall's `recent` leaves out the current one)
+sessions.append("3bb7ae7e")
 seen = set()
 for sid in dict.fromkeys(sessions):
     out = subprocess.run([sys.executable, "-I", RECALL, "show", sid, "--prompts", "--max", "1000000"],

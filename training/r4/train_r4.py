@@ -1,29 +1,4 @@
-"""Fine-tunes vela3-fast's decision encoder (UltraBERT-380M + its option-scoring head) on a teacher's answers.
-
-Data (--data): train.jsonl, holdout.jsonl and the --select split (heldout_runs.jsonl for the Drex set), from relabel_drex.mjs
-or export_train.mjs; --extra adds more training files from the same folder (mp_pairs). One encoder input per question,
-rendered exactly as vela3-fast reads it (vela3_encoder.DecisionEncoder.encode). Per question:
-  - options shuffled every time an ask is shown (the harness lists them in a fixed order, and the teacher's picks pile on slots);
-  - off by default (the user, 2026-11-03: unaffordable specials stay a real choice, as in prompt v2): --mask adds -1e4 to
-    blocked options (a special the bar cannot pay for), in training and at play, and renormalises the teacher over the rest;
-  - loss = soft cross-entropy against the teacher (+ --hard x cross-entropy on the teacher's top pick), weighted per question
-    (--weights).
-The student's copy of an ask: the ask as the harness's student copy writes it (jev-harness student.mjs, shown numbers), read
-as written. The r4-r7 copy options that stripped or dropped text here (--strip-short, --names, --drop-list, --drop-text,
---strip-taught, --price-out, --select-lean) and the recall and price rows went with housekeeping C5 (12-02).
-  - with chance --filtered-share, the action menu is cut to the options the judgement filters would have left (the row's
-    `menuOn`), when the teacher's pick is among them, the teacher renormalised over the rest.
-Fact school (--facts, data/facts/train.jsonl from factschool.py): --facts-per-step quiz rows are added to every step, on
-top of the --batch fight asks. Each eval reports the --select split and the fact test (data/facts/test.jsonl: each fact's
-held-back wording).
-Optimiser per the UltraBERT model card's classification recipe: AdamW b=(0.9, 0.98), eps 1e-6, weight decay 0.1, 5% warmup then
-linear decay; lr 8e-6 was its best for the 380M. bf16 autocast. The best checkpoint on --select (action KL, with the list:
-the form the harness plays) is saved as a drop-in vela3-fast folder; the 175 holdout asks are scored once, at the end.
-
-  python -I train_vela.py --model /content/elephant-student --data /content/data --out /content/runA --select heldout_runs \
-      --extra mp_pairs [--facts /content/data/facts --facts-per-step 8 --recall-per-step 4 --drop-list 0.5]
-  python -I train_vela.py --model ... --data ... --out ... --eval-only      # a model as it is, on the eval splits
-"""
+"""python -I train_r4.py --model <dir> --data <dir> --out <dir> [--select val] [--extra ...] [--facts ...] [--eval-only]"""
 import argparse, collections, contextlib, json, math, os, random, re, shutil, sys, time
 from pathlib import Path
 
@@ -58,9 +33,6 @@ p.add_argument("--extra", default="", help="more training files in --data, e.g. 
 p.add_argument("--extra-evals", default="heldout_mp_pairs", help="more eval files in --data, scored with the list, if present")
 p.add_argument("--select-with", default="", help="--extra-evals files whose action KL is averaged with the --select split's "
                "to pick the best checkpoint, e.g. heldout_combo (F0-combo: the combo test has a say in which step is kept)")
-# C5 (housekeeping-1202.md): the r4-r7 copy options (--strip-short, --names, --drop-list, --drop-text, --strip-taught,
-# --price-out, --price-per-step, --select-lean, --recall-per-step) are gone; four were on by default, so an eval without
-# --no-strip-taught stripped "Damage is N". Every run since part 1 passed them off; the student reads the ask as written.
 p.add_argument("--filtered-share", type=float, default=0.0, help="chance a training ask shows the judgement filters' menu")
 p.add_argument("--taught", default="Henry,Woody,Davis,Louis,Firen,Freeze,Dennis,Deep,John,Rudolf")
 p.add_argument("--facts", default="", help="folder with the fact school's train.jsonl and test.jsonl")
@@ -100,7 +72,6 @@ p.add_argument("--variant", default="", help="round 6: which student copy the da
 p.add_argument("--select-skip", default="mp_unaffordable_special",
                help="trained flip families left out of the selection score because the old student already passes them "
                     "(mp_unaffordable_special: FxC 36/40, r4/flips-dev-extra-baselines.txt)")
-# Part 2 (council lf2-s10): agreed schedule, guarded pick, resumable saves, extension rule, numbers, looped add-on.
 p.add_argument("--steps", type=int, default=0, help="optimizer steps, overriding --epochs when > 0")
 p.add_argument("--warmup", type=int, default=0, help="warmup steps (0 = 5% of total)")
 p.add_argument("--lr-schedule", choices=["", "linear", "cosine"], default="",
@@ -132,15 +103,13 @@ args = p.parse_args()
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sealed_lock import model_digest, sha256_of, is_sealed as _is_sealed, sealed_ids  # noqa: E402
+from sealed_lock import model_digest, sha256_of, is_sealed as _is_sealed, sealed_ids
 SEALED_IDS = sealed_ids(args.data)
 
 
 def is_sealed(path, holdout):
     return _is_sealed(path, holdout, SEALED_IDS)
 
-# P0.3 (housekeeping-1202.md): the sealed holdout is read once, by an eval of a locked model, never by a training run,
-# and under no other name (read() refuses it by name, path or content; muse's review, 12-02, B1).
 SEALED_LOCK = None
 HOLDOUT = Path(args.data) / "holdout.jsonl"
 if args.sealed == "end":
@@ -160,20 +129,16 @@ if args.sealed == "end":
         sys.exit(f"{args.model} does not match the lock's model_sha256; the sealed read is refused (P0.3)")
     if sha256_of(HOLDOUT) != SEALED_LOCK["holdout_sha256"]:
         sys.exit(f"{HOLDOUT} does not match the lock's holdout_sha256; the sealed read is refused (P0.3)")
-    # The model is read as its own folder says (sol's review, 12-02): no runtime override of its loop, and
-    # the encoder this trainer imports first (its own folder's) is the one locked.
     if args.loop:
         sys.exit("--loop is refused with --sealed end: the locked model's config sets it (P0.3)")
     _enc = Path(__file__).resolve().parent / "vela3_encoder.py"
     if SEALED_LOCK.get("encoder_sha256") and _enc.exists() and sha256_of(_enc) != SEALED_LOCK["encoder_sha256"]:
         sys.exit(f"{_enc} does not match the lock's encoder_sha256; the sealed read is refused (P0.3)")
-    # One read per lock: the marker is created before the read, exclusively, so two runs cannot both pass.
     try:
         with open(args.lock + ".used", "x", encoding="utf8") as _f:
             _f.write(json.dumps({**SEALED_LOCK, "started_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "out": str(args.out)}, indent=1))
     except FileExistsError:
         sys.exit(f"{args.lock}.used exists: this lock's sealed read is done (P0.3)")
-# Every other file the run names is checked before anything loads (read() checks again as it opens each).
 for _name in [args.select, *filter(None, args.extra.split(",")), *filter(None, args.extra_evals.split(",")),
               args.flips, args.flips_dev]:
     if _name and is_sealed(Path(args.data) / f"{_name}.jsonl", HOLDOUT):
@@ -181,19 +146,15 @@ for _name in [args.select, *filter(None, args.extra.split(",")), *filter(None, a
 if args.facts and is_sealed(Path(args.facts) / "test.jsonl", HOLDOUT):
     sys.exit(f"{args.facts}/test.jsonl is the sealed holdout; only --sealed end reads it (P0.3)")
 
-# Import vela3_encoder from this trainer's folder first (so --loop works on older model dirs without touching them),
-# while model-local files (ub_d3_common, modeling_ultrabert) still resolve from args.model.
 TRAINER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, args.model)
 sys.path.insert(0, str(TRAINER_DIR))
-from vela3_encoder import DecisionEncoder, Unsupported, HEAD_CLASSES, HEAD_PARTS  # noqa: E402
+from vela3_encoder import DecisionEncoder, Unsupported, HEAD_CLASSES, HEAD_PARTS
 
 random.seed(args.seed); torch.manual_seed(args.seed)
 
 
 class Streams:
-    """lf2-s12 D7: each source (fight, fact, flip, head) draws from its own random stream, so adding or dropping one does
-    not change the rows, option orders or key shuffles of the others."""
     def __init__(self, seed):
         self.s = {n: random.Random(f"{seed}:{n}").getstate() for n in ("fight", "fact", "flip", "head")}
 
@@ -224,7 +185,6 @@ LOG = open(OUT / "log.jsonl", "a", encoding="utf8")
 
 
 def sync_to_save_dir(rel_path):
-    """Mirror a file or folder from OUT to SAVE_DIR when --save-dir is set and distinct from --out."""
     if SAVE_DIR is None or SAVE_DIR.resolve() == OUT.resolve():
         return
     src, dst = OUT / rel_path, SAVE_DIR / rel_path
@@ -278,7 +238,6 @@ FACTS_SCHED = parse_facts_schedule(args.facts_schedule)
 
 
 def facts_for_step(step_idx):
-    """0-indexed optimizer step -> (facts_per_step, fact_weight). E.g. '0:20:0.75,700:10:0.35' gives 20@0.75 through step 700."""
     if not FACTS_SCHED:
         return args.facts_per_step, WEIGHTS.get("fact", 0.5)
     cur = (FACTS_SCHED[0][1], FACTS_SCHED[0][2])
@@ -314,7 +273,6 @@ FIGHT = {"action", "if_blocked", "on_landing"}
 
 
 def student_state(row, list_on):
-    """The state as the student reads it: the enemy's move list left out for a taught fighter when not list_on."""
     state, names = row["state"], row.get("names")
     if list_on or not isinstance(state, dict) or not names:
         return state
@@ -348,7 +306,6 @@ def set_eval_loop():
 
 
 def set_train_loop():
-    """-> the K of this step (part 2: one random K of 1-3), or None when every K of --loop-ks runs."""
     if m.loop is None:
         return None
     if LOOP_KS:
@@ -364,7 +321,6 @@ def n_k():
 
 
 def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opts=False, menu_only=False):
-    """-> list of (rec, target, blocked, weight, qid) for one ask; options shuffled and state keys shuffled when training."""
     state = {} if menu_only else student_state(row, list_on)
     if train and not menu_only and random.random() < args.shuffle_keys:
         state = shuffled_keys(state)
@@ -391,25 +347,21 @@ def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opt
         t = torch.tensor([q["target"].get(n, 0.0) for n in rec["names"]], dtype=torch.float32)
         b = torch.tensor([n in q["blocked"] and args.mask for n in rec["names"]])
         if b.all() or t[~b].sum() <= 0:
-            b = torch.zeros_like(b)  # nothing legal left, or the teacher put nothing on it: leave unmasked
+            b = torch.zeros_like(b)
         t = t.masked_fill(b, 0.0); t = t / t.sum()
-        rec["short"] = [n in q["blocked"] for n in rec["names"]]  # a special the bar cannot pay for, reported by evaluate
-        # round 4 row kinds (export-r4.mjs `rk`): pos/prior = weighted imitation of the executed move; unlike = push the
-        # executed move down only (-log(1 - p)); pair = the better move should score above the worse one (-log sigmoid)
+        rec["short"] = [n in q["blocked"] for n in rec["names"]]
         rec["rk"] = row.get("rk") if fight else None
         if rec["rk"] == "pair":
             if not all(n in rec["names"] for n in row["pair"]):
                 continue
             rec["pair"] = (rec["names"].index(row["pair"][0]), rec["names"].index(row["pair"][1]))
-        # a hit at an enemy that cannot be hit (the teacher's text says it would miss; the student's copy does not)
         rec["miss"] = [isinstance(q["options"][n], str) and "so this would miss" in q["options"][n] for n in rec["names"]]
         qw = fact_weight if (qid == "fact" and fact_weight is not None) else WEIGHTS[qid]
-        out.append((rec, t, b, qw * float(row.get("weight", 1.0)), qid))  # round 4: the row's outcome weight
+        out.append((rec, t, b, qw * float(row.get("weight", 1.0)), qid))
     return out
 
 
 def hidden_of(recs):
-    """Last hidden states, K x len(recs) rows (K-major) when the loop runs several K."""
     w = max(len(r["ids"]) for r in recs)
     x = torch.full((len(recs), w), m.tok.pad_token_id, dtype=torch.long); msk = torch.zeros_like(x)
     for i, r in enumerate(recs):
@@ -419,7 +371,6 @@ def hidden_of(recs):
 
 
 def logits_k(recs):
-    """-> ([per-rec logits] for each K, H). One K outside training."""
     H = hidden_of(recs); K = H.size(0) // len(recs)
     lg = m._logits(H, recs * K)
     return [lg[i * len(recs):(i + 1) * len(recs)] for i in range(K)], H
@@ -432,7 +383,6 @@ def logits_of(recs):
 
 
 def micro_batches(its):
-    """Groups items by length so that rows x longest stays under the token budget."""
     its = sorted(its, key=lambda it: len(it[0]["ids"])); groups, cur = [], []
     for it in its:
         if cur and len(it[0]["ids"]) * (len(cur) + 1) > args.token_budget:
@@ -458,7 +408,6 @@ def question_loss(lg, t, b, rec=None):
 
 @torch.no_grad()
 def evaluate(rows, name, list_on=True, by=None, return_preds=False):
-    """Top pick agreement and KL per question (non-unlike rows); unlike rows reported as avoidance; blunders over all rows."""
     set_eval_loop()
     m.eval(); stats = {}; groups = {}; preds = []
     for i in range(0, len(rows), 64):
@@ -494,7 +443,6 @@ def evaluate(rows, name, list_on=True, by=None, return_preds=False):
                         s["pairs"] += 1; s["conc"] += pair_ok
                     s["miss"] += int(rec["miss"][pred_i]); s["teacher_miss"] += int(rec["miss"][gold_i])
                     s["can_miss"] += int(any(rec["miss"]))
-                    # --tie-credit (probes, lf2-s10 round 7): any of several equally weighted targets counts as a hit.
                     hit = int(bool(t[pred_i] >= t.max() - 1e-6)) if args.tie_credit else int(pred_i == gold_i)
                     s["n"] += 1; s["top1"] += hit; s["kl"] += kl
                     s["teacher_short"] += int(rec["short"][gold_i])
@@ -523,7 +471,6 @@ def evaluate(rows, name, list_on=True, by=None, return_preds=False):
     res = {q: {"n": s["n"], "n_all": s["n_all"],
                "top1": round(s["top1"] / max(1, s["n"]), 4), "kl": round(s["kl"] / max(1, s["n"]), 4),
                "short": round(s["short"] / max(1, s["n_all"]), 4), "teacher_short": round(s["teacher_short"] / max(1, s["n"]), 4),
-               # over the asks that offered a hit that would miss
                "miss": round(s["miss"] / max(1, s["can_miss"]), 4), "teacher_miss": round(s["teacher_miss"] / max(1, s["can_miss"]), 4),
                "can_miss": s["can_miss"], "pairs": s["pairs"], "concordance": round(s["conc"] / max(1, s["pairs"]), 4),
                "unlike_n": s["unlike_n"],
@@ -540,7 +487,7 @@ def evaluate(rows, name, list_on=True, by=None, return_preds=False):
 
 
 def save(path, meta=None):
-    from safetensors.torch import save_file  # same format vela3_encoder loads (load_file, strict)
+    from safetensors.torch import save_file
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
     old = path.with_name(f".{path.name}.old")
@@ -553,10 +500,8 @@ def save(path, meta=None):
         for f in Path(args.model).iterdir():
             if f.is_file() and f.name != "model.safetensors" and f.suffix in (".py", ".json", ".txt", ".md") or f.name == "LICENSE":
                 shutil.copy2(f, tmp / f.name)
-        # Ship this trainer's updated vela3_encoder.py (with loop support) in every saved checkpoint.
         if (TRAINER_DIR / "vela3_encoder.py").exists():
             shutil.copy2(TRAINER_DIR / "vela3_encoder.py", tmp / "vela3_encoder.py")
-        # The consequence head is training only (E5): the served model is saved without its weights.
         save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] not in HEAD_PARTS},
                   str(tmp / "model.safetensors"))
         if args.variant or args.numbers or m.loop is not None or m.head:
@@ -586,7 +531,6 @@ def save(path, meta=None):
         sync_to_save_dir(path.name)
 
 
-# Sealed test (holdout.jsonl) is NEVER read before or during training; only once after training for the picked checkpoint.
 val = read(args.select, args.eval_limit)
 has_runs = (Path(args.data) / "heldout_runs.jsonl").exists()
 extra_evals = {n: read(n, args.eval_limit) for n in filter(None, args.extra_evals.split(",")) if (Path(args.data) / f"{n}.jsonl").exists()}
@@ -598,14 +542,6 @@ for n in filter(None, args.extra.split(",")):
     train += read(n)
 
 
-# ---- Round 4b: flipped-fact pairs (council-r4.md, converged plan item 4) ----------------------------------------------
-# Each pair is one real moment twice, one fact changed (built by neon-plan/build-flips.mjs through the harness, the student's
-# copy). Both halves are encoded in ONE forward pass with the SAME option order and no key shuffling, so the only
-# difference the model sees is the fact. Loss, on the ruled-out options R (their log-sum-exp as one score):
-#   rel(h) = score_R(h) - logsumexp of the other options in half h
-#   margin: softplus(rel(bad) - rel(good) + flip_margin)   R must stand lower in the bad half than in the good half
-#   below:  softplus(rel(bad) + flip_margin)               and below the best alternative in the bad half
-#   keep:   0.1 * mean squared change of the other options' log-softmax between halves (weak invariance)
 def flip_recs(pr, shuffle_opts):
     names = list(pr["A"]["options"])
     if shuffle_opts:
@@ -629,8 +565,6 @@ def flip_parts(pr, recs, lgs):
     out = {}
     for h, lg in zip(("A", "B"), lgs):
         lg = lg.float()
-        # the best ruled-out option against the best alternative (Grok: a log-sum-exp over eight ruled-out attacks asked
-        # them to fall log(8) further than a single defend)
         out[h] = (lg[idx].max() - lg[keep].max(), F.log_softmax(lg[keep], -1))
     bad, good = (out["B"], out["A"]) if pr["bad_side"] == "B" else (out["A"], out["B"])
     return bad, good
@@ -638,10 +572,6 @@ def flip_parts(pr, recs, lgs):
 
 def flip_loss(pr, recs, lgs):
     if args.flip_loss == "push_down":
-        # E6 (housekeeping-1202.md): the ruled-out moves' probability falls in the bad half, -log(1 - p(ruled out)), with
-        # the gradient on the ruled-out logits alone (the others' log-sum-exp detached), so every other option gains in
-        # the same proportion and none is named as the replacement; the others keep the shape they have in the good half,
-        # and that half is detached: the move works there, so it gets no gradient.
         idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lgs[0].device)
         keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lgs[0].device); keep[idx] = False
         bad, good = (lgs[1], lgs[0]) if pr["bad_side"] == "B" else (lgs[0], lgs[1])
@@ -654,10 +584,6 @@ def flip_loss(pr, recs, lgs):
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
 
 
-# ---- The consequence head (housekeeping D6, E5; touchup-plan.md section 2) ---------------------------------------------
-# Rows (neon-plan/head-targets.mjs): {state, instructions, options, head: {option: {meet_ours?, meet_theirs?, us?, enemy?}}};
-# a missing readout is masked. The loss averages the known readouts within an option, then the labelled options of an ask,
-# then the asks; it has no action loss (action weight 0) and adds nothing to an option's logit.
 HEAD_IDX = {k: {c: i for i, c in enumerate(v)} for k, v in HEAD_CLASSES.items()}
 
 
@@ -679,7 +605,6 @@ def head_rec(row, train):
 
 
 def head_loss(recs, H):
-    """Mean over asks of the mean over labelled options of the mean over known readouts' cross-entropy, for one K."""
     hl = m.head_logits(H, recs)
     sizes = [len(r["names"]) for r in recs]
     per_opt_sum = torch.zeros(sum(sizes), device=H.device); per_opt_n = torch.zeros(sum(sizes), device=H.device)
@@ -700,10 +625,8 @@ def head_loss(recs, H):
 
 @torch.no_grad()
 def eval_head(rows_, name):
-    """Balanced accuracy per readout over classes with 10 or more examples, held-in and held-out apart, with the
-    majority-class baseline on the same scale (touchup-plan.md section 3)."""
     set_eval_loop(); m.eval()
-    tally = {}  # (held, readout) -> {gold: [n, right]}
+    tally = {}
     recs_ = [r for r in (head_rec(row, False) for row in rows_) if r is not None]
     for grp in micro_batches([(r,) for r in recs_]):
         grecs = [g[0] for g in grp]
@@ -712,7 +635,7 @@ def eval_head(rows_, name):
         for k, lg in hl.items():
             pred = lg.argmax(-1).tolist()
             for p_, held_, g in zip(pred, held_of, (i for r in grecs for i in r["head_t"][k])):
-                if g < 0 or held_ == "sealed":  # a sealed clash group's label is never scored here
+                if g < 0 or held_ == "sealed":
                     continue
                 held = "in" if held_ == "in" else "out"
                 c = tally.setdefault((held, k), {}).setdefault(HEAD_CLASSES[k][g], [0, 0])
@@ -731,10 +654,6 @@ def eval_head(rows_, name):
 
 @torch.no_grad()
 def eval_flips(rows_, name):
-    """Per family: pass = ruled-out probability lower in bad half by > 0.05; rel_pass = at most half its good-half
-    probability and drop > 0; joint_pass = rel_pass AND bad half's top pick is not ruled out.
-    Each family is also split by whether the flip changes only the state ("state_only") or option/instruction text too
-    ("text_also"): a text_also pair can be passed by reading the menu, so the "reads facts" gate uses state_only pairs."""
     set_eval_loop()
     m.eval(); fam = {}; split = {}
     for pr in rows_:
@@ -760,7 +679,6 @@ def eval_flips(rows_, name):
                "joint_pass": round(v[5] / v[0], 4), "mean_drop": round(v[2] / v[0], 4),
                "top_ruled_out": round(v[3] / v[0], 4),
                **{kind: f"pass {s[1]}/{s[0]}, top ruled out {s[2]}/{s[0]}" for kind, s in sorted(split.get(k, {}).items())},
-               # E4: the gate reads the state-only pairs (a text-also pair can be passed by reading the menu)
                "so_n": split.get(k, {}).get("state_only", [0])[0],
                "so_joint": round(split[k]["state_only"][3] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None,
                "so_top_ruled_out": round(split[k]["state_only"][2] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None}
@@ -769,12 +687,10 @@ def eval_flips(rows_, name):
     return res
 
 
-# ---- Part 2: slice stats, guarded checkpoint pick, extension rule, and slice report (council lf2-s10) ----------------
 THIN_THRESHOLDS = {"core": 100, "rare": 40}
 
 
 def wilson_ci(k, n, z=1.959963984540054):
-    """95% Wilson score interval for k successes out of n."""
     if n <= 0:
         return [0.0, 0.0]
     p = k / n
@@ -785,7 +701,6 @@ def wilson_ci(k, n, z=1.959963984540054):
 
 
 def compute_ece(confs, hits, n_bins=10):
-    """Expected Calibration Error with n_bins equal-width bins over [0, 1]."""
     n = len(confs)
     if n == 0:
         return 0.0
@@ -801,7 +716,6 @@ def compute_ece(confs, hits, n_bins=10):
 
 
 def row_slices(row, gold):
-    """-> list of (slice_key, group, kind) for one action row."""
     names = row.get("names") or {}
     me = names.get("me") or row.get("character") or "unknown"
     threats = names.get("threats") or []
@@ -822,7 +736,6 @@ def row_slices(row, gold):
 
 
 def compute_weakest3_slices(preds):
-    """Mean top-1 of the three weakest supported slices (fighter/matchup/tag/option, non-unlike rows)."""
     sub = [p for p in preds if p["row"].get("rk") != "unlike"] or preds
     buckets = {}
     for p in sub:
@@ -848,15 +761,10 @@ def compute_weakest3_slices(preds):
 
 
 def pick_key(rec):
-    """Guarded checkpoint comparison: any eligible checkpoint beats any ineligible one; higher score wins within tier."""
     return (bool(rec["eligible"]), float(rec["score"]))
 
 
 def decide_extension(history, prev_step, cur_step, mode="auto"):
-    """Council lf2-s10 extension rule at base_total (e.g. step 1200 vs 1050):
-    extend once by --extend-steps at the LR floor iff the dev-leading checkpoint improved val top-1 by > 1 point
-    (> 0.01) AND val KL by > 0.03 between prev_step and cur_step, with no gate regression.
-    Prints its decision and returns (should_extend, reason, details)."""
     if mode != "auto":
         msg = f"[extension] step {cur_step}: NO (mode={mode})"
         print(msg, flush=True)
@@ -870,7 +778,7 @@ def decide_extension(history, prev_step, cur_step, mode="auto"):
     lead_prev = max(cands_prev, key=pick_key)
     lead_cur = max(cands_cur, key=pick_key)
     delta_top1 = round(lead_cur["val_top1"] - lead_prev["val_top1"], 4)
-    delta_kl = round(lead_prev["val_kl"] - lead_cur["val_kl"], 4)  # positive = KL decreased (improved)
+    delta_kl = round(lead_prev["val_kl"] - lead_cur["val_kl"], 4)
     gate_regressed = []
     for gk in ("eligible", "gate_blunder", "gate_flip_pass", "gate_family_ruled_out"):
         if lead_prev.get(gk) and not lead_cur.get(gk):
@@ -920,7 +828,6 @@ def compute_train_label_freq(train_rows):
 
 @torch.no_grad()
 def predict_action_variant(rows, reverse_opts=False, menu_only=False):
-    """Run action top-1 predictions on rows with reversed option order or empty state (menu-only). -> {row_idx: pred_name}."""
     set_eval_loop()
     m.eval(); out = {}
     for i in range(0, len(rows), 64):
@@ -998,7 +905,6 @@ def summarize_slice(skey, grp, kind, recs):
 
 @torch.no_grad()
 def build_slice_report(rows, split_name, train_freq, normal_preds=None):
-    """Per-slice report on one split (holdout or val): fighter, matchup, tags, cat, rk, labelled option, plus sanity baselines."""
     if normal_preds is None:
         _, normal_preds = evaluate(rows, split_name, list_on=True, return_preds=True)
     rev_preds = predict_action_variant(rows, reverse_opts=True, menu_only=False)
@@ -1028,7 +934,6 @@ def build_slice_report(rows, split_name, train_freq, normal_preds=None):
         for skey, grp, kind in row_slices(e["row"], e["gold"]):
             buckets.setdefault((skey, grp, kind), []).append(e)
     slices = [summarize_slice(skey, grp, kind, recs) for (skey, grp, kind), recs in buckets.items()]
-    # Weakest supported slices first, then weakest thin slices.
     slices.sort(key=lambda s: (s["thin"], s["top1"] if s["top1"] is not None else 1.0, -s["n"], s["slice"]))
     return {"split": split_name, "n": len(enriched), "overall": overall_all, "overall_non_unlike": overall_nu, "slices": slices}
 
@@ -1137,7 +1042,6 @@ def write_slice_report(report, out_dir):
 flips_train = read(args.flips, args.limit) if args.flips else []
 flips_dev = read(args.flips_dev, args.eval_limit) if args.flips_dev else []
 HELD = set(filter(None, args.held_out.split(",")))
-# E2: a held-out name with no dev pairs is a typo that holds nothing out (part 2 passed `louis_passive_armour`).
 _dev_fams = {x["family"] for x in flips_dev}
 if HELD - _dev_fams:
     sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
@@ -1148,7 +1052,6 @@ BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
 blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
 clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
 multifact_probes = read(args.multifact_probes, args.eval_limit) if args.multifact_probes else []
-# E4: the can't-work families the build planned (r4/select_flips.py's report); one missing from the dev pairs fails the gate
 _ff = Path(args.data) / "flip-families.json"
 PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
                     if _ff.exists() else set(_dev_fams)) - HELD
@@ -1157,7 +1060,6 @@ USE_GUARDED = bool(flips_dev or args.steps > 0)
 
 
 def validate_guarded_startup():
-    """Fail fast before training if any guarded score denominator on val/flips_dev is empty, or log vacuous gates."""
     val_actions = [r for r in val if "action" in (r.get("questions") or {})]
     assert len(val_actions) > 0, "guarded score requires >= 1 action row in val (blunder denominator)"
     val_non_unlike = [r for r in val_actions if r.get("rk") != "unlike"]
@@ -1190,8 +1092,6 @@ if USE_GUARDED and not args.eval_only:
 
 
 def hard_blunders(preds):
-    """E4: hard blunders by type, each over the asks that offer one: an unpaid special, Louis's transform at 150 HP or
-    more, a block with our guard broken."""
     out = {"unpaid_special": [0, 0], "transform_150": [0, 0], "block_broken_guard": [0, 0]}
     for p in preds:
         st = (p["row"].get("state") or {}).get("me") or {}
@@ -1206,7 +1106,6 @@ def hard_blunders(preds):
 
 
 def probe_score(rows_, name):
-    """D9's two scores: 1 minus the share of picks the engine verified to fail (`fails`), with the wait-only baseline."""
     if not rows_:
         return None
     _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
@@ -1218,14 +1117,12 @@ def probe_score(rows_, name):
 
 
 def touchup_pick(step_num, fl, res, val_preds, head_res):
-    """touchup-plan.md section 3: the gates, then the equal mean of the clash and multi-fact scores; val_pos breaks ties."""
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
     hb = hard_blunders(preds)
     gate_blunder = all(k == 0 or b / k < 0.01 for k, b in hb.values())
     blunder_support = {t: k for t, (k, _) in hb.items()}
-    # every planned can't-work family present; supported ones (40+ state-only dev pairs) gated
     fams = {k: v for k, v in fl.items() if k not in HELD}
     missing = sorted(PLANNED_FAMILIES - set(fams))
     supported = {k: v for k, v in fams.items() if (v.get("so_n") or 0) >= 40}
@@ -1233,10 +1130,9 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
                if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
     fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
-    # the head: held-in balanced accuracy 0.90+, held-out 0.70+ and 15 points over the majority baseline (per readout)
     gate_head, head_terms = True, {}
     for k, v in (head_res or {}).items():
-        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:  # fewer than two classes with 10+ examples
+        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
             head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
         held_in = k.startswith("in_")
         ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
@@ -1259,7 +1155,6 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
 
 
 def eval_all(step_num=0, final=False):
-    """Evaluate dev splits and compute guarded checkpoint pick terms (or legacy select_kl when neither flips nor --steps)."""
     set_eval_loop()
     if USE_GUARDED and args.pick == "touchup":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
@@ -1277,7 +1172,6 @@ def eval_all(step_num=0, final=False):
         if head_dev:
             eval_head(head_dev, args.head_dev)
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-        # Positive-row stats (same schema as legacy val_pos eval, computed without a redundant forward pass).
         pos_preds = [p for p in val_preds if p["row"].get("rk") == "pos"]
         if pos_preds:
             pn = len(pos_preds)
@@ -1374,8 +1268,8 @@ def eval_all(step_num=0, final=False):
     res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
     extra = {n: evaluate(rows, n, list_on=True) for n, rows in extra_evals.items()}
     kls = [res["action"]["kl"]] + [extra[n]["action"]["kl"] for n in SELECT_WITH]
-    res["select_kl"] = round(sum(kls) / len(kls), 4)  # the --select split and each --select-with file count the same
-    if res["action"].get("pairs"):  # round 4: pick by pair concordance on validation (lower is better here)
+    res["select_kl"] = round(sum(kls) / len(kls), 4)
+    if res["action"].get("pairs"):
         res["select_kl"] = round(1 - res["action"]["concordance"], 4)
     res["val_preds"] = val_preds
     if fact_test:
@@ -1386,7 +1280,6 @@ def eval_all(step_num=0, final=False):
 
 
 def run_sealed_eval_and_report(val_preds=None, best_ckpt=None):
-    """Write slice-report.json/.md; read holdout.jsonl only when --sealed end."""
     set_eval_loop()
     train_freq = compute_train_label_freq(train)
     val_rep = build_slice_report(val, args.select, train_freq, normal_preds=val_preds)
@@ -1450,7 +1343,7 @@ lr_schedule = args.lr_schedule or ("cosine" if args.steps > 0 else "linear")
 min_lr_ratio = float(args.min_lr_ratio) if lr_schedule == "cosine" else 0.0
 
 decay, no_decay = [], []
-head = []  # round 4: the new lookup head learns at --head-lr (Neon's review: at 8e-6 it would barely move)
+head = []
 for n_, p_ in m.named_parameters():
     if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS:
         head.append(p_)
@@ -1475,7 +1368,7 @@ sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_factor)
 if args.checkpointing:
     try:
         m.encoder.gradient_checkpointing_enable(); log(event="checkpointing", on=True)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         log(event="checkpointing", on=False, why=str(e)[:200])
 
 RESUME_PATH = (SAVE_DIR or OUT) / "resume.pt"
@@ -1535,8 +1428,6 @@ log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
 fact_order, fact_next = list(range(len(facts))), 0
 with STREAM("fact"):
     random.shuffle(fact_order)
-# flips go through a shuffled order too, so every pair is seen once per pass (council final round: sampling with
-# replacement left about half the pairs unseen)
 flip_order, flip_next = list(range(len(flips_train))), 0
 with STREAM("flip"):
     random.shuffle(flip_order)
@@ -1546,7 +1437,6 @@ with STREAM("head"):
 
 
 def head_kind(row):
-    """lf2-s12 D5's four kinds of head ask: a meeting label, an observed block-hold, another logged contact, the rest."""
     h = row["head"]
     if any("meet_ours" in o or "meet_theirs" in o for o in h.values()):
         return 0
@@ -1560,7 +1450,7 @@ def head_kind(row):
 
 HEAD_MIX = [int(x) for x in args.head_mix.split(",")] if args.head_mix else []
 assert not HEAD_MIX or len(HEAD_MIX) == 4, "--head-mix wants four counts"
-head_pools = [[[], 0] for _ in HEAD_MIX]  # per kind: [shuffled row indexes, next]
+head_pools = [[[], 0] for _ in HEAD_MIX]
 for i_ in (head_order if HEAD_MIX else []):
     head_pools[head_kind(head_train[i_])][0].append(i_)
 if HEAD_MIX:
@@ -1597,7 +1487,6 @@ if resume_file is not None:
     head_order = list(ckpt.get("head_order") or head_order); head_next = int(ckpt.get("head_next", 0))
     eval_history = list(ckpt.get("eval_history") or [])
     best_ckpt = ckpt.get("best_ckpt"); best_legacy = ckpt.get("best_legacy")
-    # Verify consistency between resume.pt's best_ckpt and best/ on disk.
     best_dir = OUT / "best"
     best_weights_disk = best_dir / "model.safetensors"
     best_meta_path = best_dir / "best_meta.json"
@@ -1619,7 +1508,7 @@ if resume_file is not None:
 
 log(event="flips", train=len(flips_train), dev=len(flips_dev), held_out=sorted(HELD), select_skip=sorted(SKIP),
     per_step=args.flips_per_step)
-_info = Path(args.data) / "rebuild-info.json"  # the harness commit the asks were built with
+_info = Path(args.data) / "rebuild-info.json"
 if not _info.exists():
     _info = Path(args.data) / "build-info.json"
 log(event="data_version", **(json.loads(_info.read_text(encoding="utf8")) if _info.exists() else {"harness_commit": "unknown"}))
@@ -1647,8 +1536,6 @@ while step < total:
             its += items(facts[fact_order[fact_next]], train=True, fact_weight=fact_w); fact_next += 1
     if not its:
         continue
-    # E7: each source its own denominator. Fight rows: their weight sum; Fact School: its row count, times its weight
-    # (already in the item's weight). --fact-denominator pooled is part 2's shared weight sum.
     own = args.fact_denominator == "own"
     w_fight = sum(it[3] for it in its if not (own and it[4] == "fact")) or 1.0
     n_fact = sum(1 for it in its if it[4] == "fact") or 1
@@ -1656,19 +1543,19 @@ while step < total:
     for grp in micro_batches(its):
         lgk, _ = logits_k([g[0] for g in grp])
         loss = 0.0
-        for lgs in lgk:  # E3: the mean over the K values of the loop, on the same rows
+        for lgs in lgk:
             for (rec, t, b, w, qid), lg in zip(grp, lgs):
                 ql, lp = question_loss(lg, t, b, rec)
                 if own and qid == "fact":
                     loss = loss + w * ql / n_fact; parts["fact"] += (w * ql / n_fact).item() / len(lgk)
                     continue
                 loss = loss + w * ql / w_fight; parts["action"] += (w * ql / w_fight).item() / len(lgk)
-                if args.brier and rec.get("rk") == "pos":  # E3: calibration on good moments only, both students
+                if args.brier and rec.get("rk") == "pos":
                     br = args.brier * w * ((lp.exp() - t.to(lp.device)) ** 2).sum() / w_fight
                     loss = loss + br; parts["brier"] += br.item() / len(lgk)
         loss = loss / len(lgk)
         loss.backward(); run_loss += loss.item()
-    if flips_train and args.flips_per_step:  # each pair's two halves in one forward pass (atomic)
+    if flips_train and args.flips_per_step:
         prs = []
         with STREAM("flip"):
             for _ in range(min(args.flips_per_step, len(flips_train))):
@@ -1684,7 +1571,7 @@ while step < total:
             fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
             fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
-    if head_train and args.head_per_step:  # E5: its own sample at action weight 0, its own denominator
+    if head_train and args.head_per_step:
         hrecs = []
         with STREAM("head"):
             for want, pool in zip(HEAD_MIX, head_pools):
@@ -1718,7 +1605,7 @@ while step < total:
             extra_log["loop_k"] = step_k
         elif LOOP_KS:
             extra_log["loop_ks"] = list(LOOP_KS)
-        extra_log["parts"] = {k: round(v, 4) for k, v in parts.items()}  # this step's loss by source
+        extra_log["parts"] = {k: round(v, 4) for k, v in parts.items()}
         if FACTS_SCHED:
             extra_log["facts_per_step"] = n_facts; extra_log["fact_weight"] = fact_w
         log(event="train", step=step, of=total, loss=round(run_loss / max(1, run_n), 4), lr=lrs[0],
@@ -1744,7 +1631,6 @@ while step < total:
                 save(OUT / "best", meta={"step": step, "select_kl": kl})
                 log(event="saved", step=step, select_kl=kl, action_kl=res["action"]["kl"], action_top1=res["action"]["top1"])
         sync_to_save_dir("log.jsonl")
-    # One-time extension rule decided at base_total (e.g. step 1200) from the eval log.
     if args.steps > 0 and not extended and step == base_total:
         prev_eval_step = max(1, base_total - args.eval_every)
         should_ext, ext_reason, ext_details = decide_extension(eval_history, prev_eval_step, step, mode=args.extend)
@@ -1756,7 +1642,7 @@ while step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)
 
-save(OUT / "last")  # fixed-step checkpoint, for comparing variants without checkpoint-picking noise
+save(OUT / "last")
 del opt, sched
 if DEV == "cuda":
     torch.cuda.empty_cache()
@@ -1768,12 +1654,10 @@ if USE_GUARDED and best_ckpt is not None:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=True, score=best_ckpt["score"],
             note="picked best eligible checkpoint")
 
-from safetensors.torch import load_file  # noqa: E402
+from safetensors.torch import load_file
 best_weights = OUT / "best" / "model.safetensors"
 if not best_weights.exists():
     save(OUT / "best", meta={"step": best_ckpt["step"], "score": best_ckpt["score"], "eligible": best_ckpt["eligible"]} if best_ckpt else None)
-# The served save has no consequence head (E5): only the head's weights may be missing, and the model keeps its trained
-# last-step head (the head gate of the picked step is in its select_score line).
 _res = m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=False)
 assert not _res.unexpected_keys and all(k.split(".")[0] in HEAD_PARTS for k in _res.missing_keys), _res
 set_eval_loop()

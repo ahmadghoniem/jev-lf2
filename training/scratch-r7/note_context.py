@@ -1,6 +1,4 @@
-"""For each owner note in a run: the asks in the BEFORE ticks before it (state, offered options, top choices, withheld
-options with the rule), and tick by tick who held the keys (model / reflex / idle), the action, keys and HP.
-  python note_context.py RUN_DIR [--before 120]"""
+"""python note_context.py RUN_DIR [--before 120]"""
 import json, sys, os
 run = sys.argv[1]; before = int(sys.argv[sys.argv.index('--before') + 1]) if '--before' in sys.argv else 120
 def rows(name):

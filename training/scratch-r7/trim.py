@@ -1,4 +1,3 @@
-# A prototype of the trim on already built rows (measurement only): never read by the pipeline.
 import re, sys
 R = [
  (r"(Guard cost \d+): a fresh block holds, and the blocked hit does a tenth of its damage\.", r"\1."),

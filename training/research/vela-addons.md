@@ -61,7 +61,7 @@ What this adds up to:
   9-17 is three whole local-local-global groups; on Vela the same rule gives 9-17 too (globals 11, 14, 17).
 - **The layer loop is one plain `for`** over `self.layers` (`r4/models/r7Y-bf16/modeling_ultrabert.py:534-548`); a loop is a change to
   its index schedule.
-- **Readout:** each option's `[O]` vector is scored against the mean of the state (`vela3_encoder.py:165-179`).
+- **Readout:** each option's `[O]` vector is scored against the mean of the state (`vela3_encoder.py:125-139`).
 - **Training:** r7Y = r6C + 449 steps (1.27 epochs, lr 5e-6, head lr 1e-4), about 30 min logged
   (`r4/models/r7Y-bf16/log.jsonl`). GPU type not logged (UNVERIFIED).
 - **Speed today:** 47.4 ms median, 57.5 ms slowest tenth, compiled, 400 asks
@@ -77,7 +77,7 @@ What this adds up to:
 - Check: K=1 reproduces today's logits exactly (max |delta logit| = 0).
 - Run `--eval-only` on r7Y with blocks 12-14, 9-14, 9-17 at K=2 (and layer mode 12-15 for comparison). Expect no
   gain (RELOAD, @rapp_dore_); it proves the plumbing and gives a first latency reading.
-- The server compiles the whole encoder (`vela_server.py:27-57`), so `Compiled` must see the wrapped module.
+- The server compiles the whole encoder (`vela_server.py:13-36`), so `Compiled` must see the wrapped module.
 
 ### Experiment 1: trained damped loop over a middle block (RELOAD recipe)
 - **Block:** layers 9-14 (two whole groups) or 9-17 (three, RELOAD's choice). K drawn from {1, 2, 3} each step (about
@@ -108,7 +108,7 @@ What this adds up to:
 
 ### Experiment 3: a stronger number signal for the calc head
 - Today the calc head feeds three harness-computed numbers (mp, hp, gap) through tanh scales
-  (`vela3_encoder.py:41-64`); it was not better than plain at round 6.
+  (`vela3_encoder.py:12-32`); it was not better than plain at round 6.
 - (a) Keep the head and add a small auxiliary loss: a linear probe on each `[O]` hidden state predicts the sign of
   each calc value (affordable, in range, below the HP limit). A probe loss like this gave +3.22% in EACL 2026
   (https://doi.org/10.18653/v1/2026.eacl-short.47). Nothing changes at inference.
@@ -128,13 +128,13 @@ What this adds up to:
   games; the calc model's "0 unaffordable picks" was never compared against a plain model trained the same way.
 
 ### Measuring every experiment against plain Vela
-1. From `log.jsonl`, side by side with r7Y: S on `rel_pass` (`train_r4.py:524`) and recomputed on the old `pass`
-   (same 0.4/0.3/0.3 weights; both are logged per family, `train_r4.py:477-504`); fact pass per family with the
+1. From `log.jsonl`, side by side with r7Y: S on `rel_pass` (`train_r4.py:472`) and recomputed on the old `pass`
+   (same 0.4/0.3/0.3 weights; both are logged per family, `train_r4.py:426-452`); fact pass per family with the
    `state_only` split; good-move top pick, holdout top1, Fact School test top1, the held-out family.
 2. Noise floor: top1 on `val_pos` (n=959) has a standard error of about 1.6 pp; one pair moves a flip family 1.7-2.5
    pp. Set a paired bar before the run (for example holdout top1 up 1.5 pp or more with a paired bootstrap CI above
    0, and no family's `state_only` pass down by more than one pair). Recheck any gain under 1-2 pp in fp32, since
-   evals run under bf16 autocast (`vela3_encoder.py:201`). A second seed of both arms is the clean check.
+   evals run under bf16 autocast (`vela3_encoder.py:154`). A second seed of both arms is the clean check.
 3. Speed: `scripts/compile_check.py <model> .../holdout.jsonl 400` against 47.4 / 57.5 ms.
 4. 20 CRAZY games on the `r7Y-1126` matchups (r7Y went 13-7), server started with `--bf16 --compile` (CLAUDE.md).
 

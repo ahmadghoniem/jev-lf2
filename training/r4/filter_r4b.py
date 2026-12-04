@@ -1,21 +1,4 @@
-"""Council final round (2026-11-24, reviews/council-final-data.md): row filters agreed before the round-4b run.
-
-Drops, without rebuilding anything:
-  train.jsonl  - outcome moments that are also test pairs (counterfactuals-r4) or flip dev pairs (Muse, Neon, Grok)
-               (LouisEX rows stay: LouisEX is our own Louis after his transform below 150 HP, not another fighter;
-               Neon's "non-taught" drop was wrong, owner 2026-11-24)
-               - imitation rows (pos / prior / pair) of a move a trained flip family rules out in that moment:
-                 ground melee into a burning enemy (all three); a ball into a forming field that the field_cast tag
-                 missed (Neon); a ball into a standing field on our line between us and John (Neon); a ball at an
-                 enemy inside the spawn dead zone (Neon)
-  val/holdout  - moments that are also test pairs (Neon, Grok)
-  facts        - the pre-51d070b Freeze ball line (ball_clash and recall rows quoting "if it can be") and the
-                 Dennis chase_ball punch-back rows (the harness never offers punch-back against homing balls)
-Originals are copied to data-r4/pre-council-final/ first.
-  python -I r4/filter_r4b.py [data dir, default data-r4]
-Round 5 (data-r5): also drops imitation of staying down in a thrown fall (thrown_fall) and of a punch at an enemy
-flipping upright (flip_air_invulnerable), both now trained families.
-"""
+"""python -I r4/filter_r4b.py [data dir, default data-r4]"""
 import json, re, shutil, sys
 from collections import Counter
 from pathlib import Path
@@ -48,7 +31,6 @@ dev_ids = {r["id"] for r in read(D / "flips-dev-all.jsonl")}
 
 
 def ruled_out(r):
-    """The trained flip rule this imitation row breaks, or None."""
     st, q = r["state"], r["questions"]["action"]
     act = next(iter(q["target"]))
     txt = str(q["options"].get(act, ""))
@@ -85,8 +67,6 @@ write(D / "train.jsonl", train)
 val = [r for r in read(BACKUP / "val.jsonl") if r["id"] not in test_ids]
 why["val/holdout test pair moment"] = len(read(BACKUP / "val.jsonl")) - len(val)
 write(D / "val.jsonl", val)
-# The holdout is its own sealed games since part 2 (make-split.mjs, export-r4.mjs); it was a copy of val before, which
-# this line kept writing over it (lf2-s10, Seat C). Filter it on its own; copy val only for an old build without one.
 src = BACKUP / "holdout.jsonl"
 hold = [r for r in read(src) if r["id"] not in test_ids] if src.exists() else val
 held_runs = {r.get("run") or r["id"].split("/")[0] for r in hold}
@@ -97,9 +77,6 @@ write(D / "holdout.jsonl", hold)
 
 def stale_fact(r):
     i = r["id"]
-    # The Dennis chase_ball punch-back rows and the Freeze ball1 clash rows went with this filter until 12-02/03; both are
-    # right since (engine-proofs B5: a fist sends the chaser back and it homes again; B1/B6: Firen's ball 210 is not on
-    # the ice-turn list, so it and Freeze's ice ball both stop), and factschool_gen.py writes them from the engine table.
     return "if it can be" in json.dumps(r["questions"], ensure_ascii=False)
 
 

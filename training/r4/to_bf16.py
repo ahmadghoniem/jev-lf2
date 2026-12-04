@@ -1,8 +1,4 @@
-"""Writes a 16-bit (bf16) copy of a student: every float weight rounded to bf16, the other files copied as they are.
-The 32-bit original is left in place (and the one on Drive is the copy to train from again).
-
-  python -I to_bf16.py C:/LF2-Remastered/local-model-bench/models/drex-student-1105 C:/LF2-Remastered/local-model-bench/models/drex-student-1105-bf16
-"""
+"""python -I to_bf16.py <in model dir> <out model dir>"""
 import shutil, sys
 from pathlib import Path
 

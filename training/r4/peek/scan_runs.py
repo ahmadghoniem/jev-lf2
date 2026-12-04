@@ -1,4 +1,3 @@
-"""Scan runs: games where Louis is the enemy, and our own special_transform picks (+ HP)."""
 import json, os, collections, sys
 R = "C:/LF2-Remastered/jev-harness/runs"
 vsLouis = collections.Counter(); trans = []; diag = collections.Counter(); dash = collections.Counter()

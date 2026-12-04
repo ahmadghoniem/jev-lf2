@@ -1,7 +1,3 @@
-// Builds flip-landing.html: the dash toward and the dash away from the landing crouch (frame 215) for the ten taught
-// fighters, played from their own data (dash_height, dash_distance, gravity 1.7), and every key that links out of
-// the flip, the crouch or the dash for each of them. Sprites are read from the game folder at view time.
-//   node research/make-flip-landing.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -40,7 +36,6 @@ const fighters = TEN.map((n) => {
   const F = data.frames, h = data.header, sp = spriteOf(n);
   const up = Math.abs(h.dash_height), air = Math.round((2 * up) / GRAVITY);
   const pic = (id) => sp(F[id]?.pic);
-  // Keys that start something from the flip's rowing frames, the crouch, and the two dashes, from the data.
   const links = [];
   for (const [where, ids] of [['mid-flip', [100, 101, 108, 109]], ['on the crouch', [215]], ['in the dash toward', [213, 216]], ['in the dash away', [214, 217]], ['on the crouch after a roll or dash (219)', [219]]]) {
     const seen = new Set();
@@ -112,7 +107,7 @@ The orange links below are the extras a fighter's own file adds.</p>
 
 <script>
 const FIGHTERS = ${JSON.stringify(fighters)};
-const W = 1000, GROUND = 220, K = 1.6; // screen px per game px
+const W = 1000, GROUND = 220, K = 1.6;
 function spr(el, s, size) {
   if (!s) { el.style.backgroundImage = ''; return; }
   const k = size / Math.max(s.w, s.h);
@@ -137,7 +132,6 @@ function place(el, tag, s, cx, gx, gy, left, label) {
   el.style.transform = left ? 'scaleX(-1)' : '';
   tag.style.left = gx + 'px'; tag.style.top = (GROUND - gy * K - size * 0.88 - 14) + 'px'; tag.textContent = label;
 }
-// One run: 3 ticks of crouch, the dash in the air, 3 ticks of landing, then standing.
 function at(t, dir) {
   const air = f.air;
   if (t < 3) return { x: 0, y: 0, frame: 215 };
@@ -159,7 +153,6 @@ function frame() {
   place(enemyEl, eTag, e.sprites[0], e.cx[0], xT + 90 * K, 0, true, e.name + ' (enemy)');
   place(enemy2El, e2Tag, e.sprites[0], e.cx[0], xA + 90 * K, 0, true, e.name + ' (enemy)');
   place(towardEl, tTag, f.sprites[tw.frame], f.cx[tw.frame], xT + tw.x * K, tw.y, false, f.name + ' · dash toward · frame ' + tw.frame);
-  // The dash away keeps facing the enemy (right) while it moves left.
   place(awayEl, aTag, f.sprites[aw.frame], f.cx[aw.frame], xA + aw.x * K, aw.y, false, f.name + ' · dash away · frame ' + aw.frame);
   trail.innerHTML = drawTrail(xT, 1, '#1864ab');
   trail2.innerHTML = drawTrail(xA, -1, '#2b8a3e');
@@ -174,7 +167,6 @@ for (const x of FIGHTERS) {
   picker.appendChild(b);
 }
 setInterval(frame, 100); frame();
-// The table.
 const rows = FIGHTERS.map((x) => {
   const links = x.links.length ? x.links.map((l) => '<span class="lk"><span class="thumb" data-s=\\'' + JSON.stringify(l.sprite) + '\\'></span><span>' + l.where + ': <b>' + l.key + '</b> → ' + l.name.replace(/_/g, ' ') + ' (' + l.to + ')' + (l.mp ? ', MP ' + l.mp : '') + '</span></span>').join('') : '<span class="fine">none beyond the roll and the dash attack</span>';
   return '<tr><td><span class="thumb" data-s=\\'' + JSON.stringify(x.sprites[213]) + '\\'></span> ' + x.name + '</td><td>' + x.peak + '</td><td>' + x.reach + '</td><td>' + x.air + '</td><td>' + links + '</td></tr>';

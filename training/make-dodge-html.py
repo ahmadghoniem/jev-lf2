@@ -1,5 +1,3 @@
-# Builds dodge-up-down.html: Davis's dodge_up / dodge_down, drawn from the game's own sprite sheet.
-#   python C:/LF2-Remastered/neon-plan/make-dodge-html.py
 import base64, io
 from PIL import Image
 
@@ -13,7 +11,6 @@ def pic(n):
     sheet.crop((x, y, x + 269, y + 269)).save(buf, 'PNG')
     return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
 
-# Frame id -> picture, from davis-r.txt: 0 standing (pic 0), 5-8 walking (pics 4-7).
 pics = {0: pic(0), 5: pic(4), 6: pic(5), 7: pic(6), 8: pic(7)}
 js_pics = ',\n'.join(f'  {k}: "{v}"' for k, v in pics.items())
 
@@ -73,15 +70,15 @@ __PICS__
 const imgs = {}; for (const k in PICS) { imgs[k] = new Image(); imgs[k].src = PICS[k]; }
 const CYCLE = [5, 6, 7, 8, 7, 6], RATE = 3, SPEEDZ = 2.5, HIT_Z = 16, CLEAR = 20;
 const STAND = 15, HOLD = 8, LOOP = STAND + HOLD + STAND;
-const SCALE = 2.4;          // screen pixels per game unit
-const CELL = 90, CX = 44, CY = 84;   // cell size and the foot point inside it, in game units
+const SCALE = 2.4;
+const CELL = 90, CX = 44, CY = 84;
 
 const strip = document.getElementById('strip');
 CYCLE.forEach((f, i) => { const d = document.createElement('div'); d.className = 'cell';
   d.innerHTML = `<img src="${PICS[f]}"><div>frame ${f}</div><div class="muted">ticks ${i * RATE}-${i * RATE + RATE - 1}</div>`; strip.appendChild(d); });
 
 let speed = 1, face = 1, playing = true, tick = 0, acc = 0, last = performance.now();
-const fixed = new URLSearchParams(location.search).get('tick');   // ?tick=20 opens paused on that tick
+const fixed = new URLSearchParams(location.search).get('tick');
 if (fixed != null) { tick = +fixed; playing = false; }
 function state(t, dir) {
   const k = t % LOOP;
@@ -91,9 +88,8 @@ function state(t, dir) {
 }
 function draw(id, dir) {
   const c = document.getElementById(id), g = c.getContext('2d'), W = c.width, H = c.height;
-  const lineY = dir > 0 ? 310 : 250;   // start line placed so the whole move stays in view
+  const lineY = dir > 0 ? 310 : 250;
   g.clearRect(0, 0, W, H);
-  // the old line, its hit band, and the cleared distance
   g.fillStyle = 'rgba(230,80,80,0.12)'; g.fillRect(0, lineY - HIT_Z * SCALE, W, 2 * HIT_Z * SCALE);
   g.setLineDash([8, 6]); g.strokeStyle = '#e07070'; g.beginPath(); g.moveTo(0, lineY); g.lineTo(W, lineY); g.stroke();
   g.strokeStyle = '#6fb37a'; const cy = lineY - dir * CLEAR * SCALE; g.beginPath(); g.moveTo(0, cy); g.lineTo(W, cy); g.stroke(); g.setLineDash([]);
@@ -102,17 +98,14 @@ function draw(id, dir) {
   g.fillStyle = '#6fb37a'; g.fillText('20 off the line: clear', 8, cy + (dir > 0 ? -6 : 16));
   const s = state(tick, dir);
   const footX = W / 2 - 20, footY = lineY - s.dz * SCALE;
-  // shadow, then the sprite (cells are drawn at the game's own size times SCALE)
   g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(footX, footY, 22, 6, 0, 0, Math.PI * 2); g.fill();
   const im = imgs[s.frame], size = CELL * SCALE;
   g.save(); g.translate(footX, footY); if (face < 0) g.scale(-1, 1);
   if (im.complete) g.drawImage(im, -CX * SCALE, -CY * SCALE, size, size);
   g.restore();
-  // a ball coming along the old line from the side he faces, arriving just after he leaves it
   const k = tick % LOOP, arrive = STAND + 10, bx = footX + face * (arrive - k) * 14;
   if (k <= arrive + 6) { g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.ellipse(bx, lineY, 12, 4, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#ff6a4d'; g.beginPath(); g.arc(bx, lineY - 40 * SCALE, 10, 0, Math.PI * 2); g.fill(); }
-  // labels
   g.fillStyle = '#e6e6e6'; g.font = '14px system-ui';
   g.fillText(`tick ${k}   frame ${s.frame}${s.frame ? ' (walking)' : ' (standing)'}`, 10, 22);
   g.fillText(`moved ${(Math.abs(s.dz)).toFixed(1)} units ${dir > 0 ? 'up' : 'down'}`, 10, 42);

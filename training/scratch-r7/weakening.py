@@ -1,11 +1,4 @@
-"""Moves whose hit changes with time (the owner, 11-27: "moves that go weaker by time or range or blast radius").
-For every spawned object (balls, winds, flames, columns, chasers: _res_data/*-r.txt other than fighters and weapons),
-each chain from a labelled start frame is followed along `next` (stopping at a repeat, 999 or 1000), and the ticks
-since the start are counted (a frame shows wait + 1 ticks, engine-proofs T5). It prints each stretch with the same hit:
-class (state 3000 normal, 3005 ball-breaker, 3006 piercing), injury, fall (over 60 knocks down, over 40 dizzies, less
-staggers) and bdefend. Only chains whose hit changes are printed; a distance is the ticks times dvx.
-  python -I neon-plan/scratch-r7/weakening.py [name ...]
-"""
+"""python -I neon-plan/scratch-r7/weakening.py [name ...]"""
 import re, sys, glob, os
 DATA = r"C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/_res_data"
 FIGHTERS = {"bandit","bat","davis","deep","dennis","firen","firzen","freeze","henry","hunter","jack","jan","john",

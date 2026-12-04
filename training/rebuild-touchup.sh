@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# The touch-up's data build (housekeeping-1202.md phase 4; touchup-plan.md), on the laptop (the owner, 12-02: "we can build
-# the data locally if it woudl be faster"; the r8 build took 2.5 minutes here). Shown copy only, one build for both
-# students. In dependency order:
-#   score-r4.mjs (attribution, D2/D8) -> export-r4.mjs (attacks that dealt HP only; val and holdout with blunders and
-#   their prior rows apart) -> the three flip builders -> r4/select_flips.py (can't-work families only, D3) ->
-#   factschool_gen.py (D4, D13) -> r4/filter_r4b.py -> r4/seal_build.py (sealed.json, the holdout digest, the manifest
-#   with every input's hash, D12).
-#   bash rebuild-touchup.sh [out dir name, default data-t1] [split, default data-r8/split.json]
 set -u
 ROOT=/c/LF2-Remastered; N=$ROOT/neon-plan
 NAME=${1:-data-t1}; S=${2:-$N/data-r8/split.json}

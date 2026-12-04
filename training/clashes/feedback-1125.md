@@ -37,7 +37,7 @@ tick 955: John's ball sent back, which hit for 55).
 | Rudolf | none | jump_sword (0), super punch, run, dash or jump attack (his plain Attack throws a star, M5) | none | his star and it both fall |
 
 The harness already lets a special that beats the coming ball take the keys from the block (`stopsBall`,
-`reflex.mjs:105`). But nothing tells or teaches the model that sending a ball back beats trading one (2.7, 2.8 below).
+`reflex.mjs:43`). But nothing tells or teaches the model that sending a ball back beats trading one (2.7, 2.8 below).
 
 ## Message 1: the clash reference (23:02)
 
@@ -52,11 +52,11 @@ order above.
 **1.3 "When two ball-breakers meet, both vanish ... we need to verify that".** The engine says both vanish (B4, quote
 in engine-proofs). Fact School already teaches it (`factschool_gen.py` `ball_breaker_vs_all`: "two ball-breakers
 cancel each other"). The enemy text says the opposite: "It wipes out any ball it meets and carries on"
-(`enemykit.mjs:126`). No game has tested it. **Follow-up:** a scripted test once games are allowed: Henry against
+(`enemykit.mjs:86`). No game has tested it. **Follow-up:** a scripted test once games are allowed: Henry against
 Henry, both using blastpush, with no model. Then fix the enemy text (open-issues #14).
 
 **1.4 "When two piercing balls meet, both vanish ... we need to double check that".** It is the same engine line as
-1.3 (B4). It is missing from `enemykit.mjs:127` and from Fact School (`ball_piercing_vs_normal` covers only piercing
+1.3 (B4). It is missing from `enemykit.mjs:87` and from Fact School (`ball_piercing_vs_normal` covers only piercing
 against normal). **Follow-up:** the same scripted test with the super arrow, then add the fact (open-issues #14).
 
 **1.5 "Freeze's Down-punch ice column is probably mislabelled as a ball-breaker ... agreed".** Confirmed from the
@@ -113,7 +113,7 @@ touches a ball. Only the run's body (effect 2) and the flame object (effect 21) 
 right on both counts. In the engine, Freeze's fists and his held ice sword send the 7 listed balls back as ice balls,
 and any other normal ball back as itself (M2, M3). The report's "turns them to ice instead of returning them" was
 wrong. The harness doesn't count the sword: with a weapon in hand, the punch option becomes "Swing your ...:
-damage" and drops the send-back line (`options.mjs:394-400`), and `punchBack` times the fist, not the swing.
+damage" and drops the send-back line (`options.mjs:157-163`), and `punchBack` times the fist, not the swing.
 **Follow-up:** open-issues #15.
 
 **2.5 "henry's arrows and rudolf shuriken are not reflected back through the force field? ... not sure what was the end
@@ -138,8 +138,8 @@ facts, none a verdict:
   effect other than 2 or 20 sends it back. Example: "Woody's cleg meets a normal ball: it is sent back at its
   thrower." Add one generic item: "A ball sent back hits its thrower; two normal balls that meet both vanish."
 - **Linked to the description:** a class tag on those melee specials, in the same way ranged moves already end
-  "Normal ball." or "Piercing ball." (`options.mjs:821`), e.g. "Sends a normal ball back." It is the enemy line
-  `enemykit.mjs` already builds, which is collected but never shown (`factschool_gen.py:227` `ballReturnLine`).
+  "Normal ball." or "Piercing ball." (`options.mjs:431`), e.g. "Sends a normal ball back." It is the enemy line
+  `enemykit.mjs` already builds, which is collected but never shown (`factschool_gen.py:199` `ballReturnLine`).
 - **Flip rows:** a normal ball coming and both a reflecting move and a ball in reach, with the reflect labelled better
   only when it lands in time (the `punchBack` timing).
 
@@ -191,7 +191,7 @@ fireball or not ... the special_blast i'm not sure if it cancels the arrow and d
 **4.2 "why a thrown weapon is treated differently from the arrow both are of the same class".** (Owner, 11-26: "yeah
 thats a bug on our end".) They are the same
 class: the arrow is a thrown weapon, in the engine and in the harness. My 11-25 wording made it sound otherwise. The
-real split is between thrown weapons and energy balls. `stopsBall` (`reflex.mjs:105`), the check that lets a chosen
+real split is between thrown weapons and energy balls. `stopsBall` (`reflex.mjs:43`), the check that lets a chosen
 special take the keys from the automatic block, returns false unless the incoming thing is an energy ball
 (`!ball?.energy`). So against an arrow or star, no special ever counts as stopping it. Deep's chosen blast waited
 behind the block until the guard broke, and since `ec6d3f1` it waits only until blocking the next arrow would break

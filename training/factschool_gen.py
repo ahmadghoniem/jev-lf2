@@ -1,29 +1,6 @@
 """Neon Round 4 Fact School generator.
 
-Generates `C:/LF2-Remastered/neon-plan/factschool-r4.jsonl` directly from live
-`C:/LF2-Remastered/jev-harness/src` data (strictly read-only via `node`) and
-clean rebuilt fight states from `C:/LF2-Remastered/jev-harness/runs/`.
-
-Four groups in output JSONL:
-  1. `special`       — uniform, data-driven questions for every special of all
-                       10 taught fighters, built identically from each move's
-                       `enemykit.mjs` move-list line + uniform `profile.moves`
-                       and frame/weapon fields (zero fighter-name hardcoding).
-  2. `game_rule`     — concise game-wide mechanics that belong to no single
-                       special (guard meter, unblockable hits, broken guard,
-                       fall/dizzy/knockdown/throw/flip, MP refill & short MP,
-                       overlapping ball deadzone, ball-class clashes, ground
-                       fire, basic heavy attacks, follow-ups, landings, lane
-                       steering, the fall meter, holds and ball reflection).
-  3. `state_reading` — real clean fight states rebuilt through today's
-                       `semanticState` + `offer` + `studentCopy` (no advice,
-                       no move list for taught fighters, fighters named) for
-                       MP payability (`price`) and enemy move recall (`recall`).
-  4. `never_together` — test-only pairs of concepts taught individually.
-
-Run:
-    python -I neon-plan/factschool_gen.py [--out PATH] [--split PATH]
-"""
+python -I neon-plan/factschool_gen.py [--out PATH] [--split PATH]"""
 
 from __future__ import annotations
 
@@ -58,13 +35,10 @@ CORE_DIMS = ["does", "timing", "block", "ball_class", "recall", "other"]
 
 TRAIN_VARIANTS = 3
 TEST_VARIANTS = 2
-STATE_PER_FIGHTER = 20  # 16 train + 4 test per fighter for price and for recall
+STATE_PER_FIGHTER = 20
 STATE_TRAIN_PER_FIGHTER = 16
 
 
-# ---------------------------------------------------------------------------
-# 1. Live read-only extraction from jev-harness/src
-# ---------------------------------------------------------------------------
 
 NODE_EXTRACT_FIGHTERS = r"""
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
@@ -81,7 +55,7 @@ const EFFECT_ITR = new Set([0, 1, 3, 6, 10, 11, 15, 16]);
 const EFFECT_STATES = new Set([400, 401, 500, 501, 1700, 9995, 9996]);
 const projectile = (id, cls = 'normal') => ({ kind: 'ball', cls, id });
 const strike = (effect = 0, by, held) => ({ kind: 'strike', effect, by, held });
-const ordinaryBall = projectile(FIREN_BALL); // rebounds without an ice conversion
+const ordinaryBall = projectile(FIREN_BALL);
 const piercingBall = projectile(BISCUIT, 'piercing');
 const breaker = projectile(204, 'breaker');
 const chaser = projectile(CHASER);
@@ -98,7 +72,6 @@ function guardSequence(m) {
   let guard = 0;
   const sequence = [];
   for (const [i, bdefend] of (m.hitGuard ?? []).entries()) {
-    // The blocker is frozen 5 ticks after each blocked hit, and its meter with it (LEDGER).
     if (i) guard = Math.max(0, guard - Math.max(0, m.hitAt[i] - m.hitAt[i - 1] - 5));
     const hit = onFighter({ bdefend, injury: m.hitDamages[i] }, { blocking: true, guard });
     sequence.push(hit);
@@ -109,7 +82,6 @@ function guardSequence(m) {
 }
 
 function holdData(frames) {
-  // H1–H3 and scratch-r7/hold_timer.py: action frames last wait ticks, next frames wait + 1.
   const point = (id) => frames[id].cpoint.find((c) => c.kind === 1);
   const { aaction, taction, decrease } = point(121);
   const punch = chainOf(frames, aaction).slice(0, 2);
@@ -277,14 +249,11 @@ function followUps(frames) {
         frames: path.slice(0, path.indexOf(l.endFrame) + 1) };
     });
   });
-  // nextWindow extends a continuous link along next. Starting partway through
-  // that window finds the same link again, so keep the maximal window.
   return links.filter((l) => !links.some((other) =>
     other.key === l.key && other.to === l.to && other.frames.length > l.frames.length && other.frames.includes(l.frame)));
 }
 
 function attackFacts(frames, m, chain) {
-  // A leap with a separate Attack link does its strike in that linked round.
   const strike = m.leaps && m.followUp?.includes('attack')
     ? [...chain, ...chain.flatMap(({ frame }) => frame.transitions?.a
       ? chainOf(frames, Math.abs(frame.transitions.a)) : [])]
@@ -382,7 +351,6 @@ for (const name of TAUGHT) {
     let animTicks = 0;
     for (const { frame } of chain) animTicks += (frame.wait ?? 0) + 1;
 
-    // Field spawn tick when shield present
     let fieldSpawnTick = null;
     if (m.shield) {
       let el = 0;
@@ -553,7 +521,6 @@ for (const d of dirs) {
 
   let gotP = 0;
   let gotR = 0;
-  // Start past opening ticks (20% into the fight) so states have diverse HP, MP, danger, and actions.
   const startIdx = lines.length > 10 ? Math.floor(lines.length * 0.2) : 0;
   const step = Math.max(1, Math.floor((lines.length - startIdx) / 20));
   for (let i = startIdx; i < lines.length && (gotP < MAX_PER_RUN || gotR < MAX_PER_RUN); i += step) {
@@ -576,7 +543,6 @@ for (const d of dirs) {
       st = studentCopy({ state: rawSt, questions: {}, arena }).state;
     } catch { continue; }
 
-    // Strict cleanliness check: fighters named and zero special_moves leaked
     if (!st?.me?.name || !Array.isArray(st?.threats) || !st.threats.length) continue;
     if (st.threats.some((t) => !TAUGHT_SET.has(t.name) || 'special_moves' in t)) continue;
 
@@ -623,7 +589,6 @@ for (const d of dirs) {
   }
 }
 
-// Fallback synthesis ONLY if any fighter came up short in logged runs
 function synthState(meName, enName, mp) {
   const meRow = index.find((r) => r.type === 0 && r.character?.toLowerCase() === meName.toLowerCase());
   const enRow = index.find((r) => r.type === 0 && r.character?.toLowerCase() === enName.toLowerCase());
@@ -711,9 +676,6 @@ def stable_seed(*parts: object) -> int:
     return int.from_bytes(hashlib.sha256(raw).digest()[:8], "big")
 
 
-# ---------------------------------------------------------------------------
-# 2. Uniform parsing helpers (100% data/line driven, ZERO fighter hardcoding)
-# ---------------------------------------------------------------------------
 
 BALL_CLASS_LABEL = {
     "strongest": "a ball-breaker",
@@ -756,12 +718,10 @@ def body_of(line: str) -> str:
 
 
 def desc_of(m: dict) -> str:
-    """Parse clean 'what it does' summary from the move-list line."""
     line = m["line"]
     body = body_of(line)
     if m["kind"] == "utility":
         return body
-    # Keep the core action phrase before damage numbers, then re-attach element if present
     cut = re.search(r", (\d+ (?:hits|each|within)|\d+[,.;]|\d+$)", body)
     d = body[: cut.start()] if cut else body
     if m["element"] == "fire" and "setting you on fire" not in d:
@@ -808,7 +768,6 @@ def ground_block_options(guard: int) -> list[str]:
 
 
 def duration_of(m: dict) -> str | None:
-    """Uniform duration extracted from move data or move-list line."""
     line = m["line"]
     if m.get("hiddenTicks"):
         return f"about {m['hiddenTicks']} ticks"
@@ -848,20 +807,10 @@ def no_body_label(nb: dict) -> str:
     return f"ticks {nb['startTick']} to {nb['endTick']}"
 
 
-# ---------------------------------------------------------------------------
-# 3. Uniform Per-Special Fact Generator (`group = "special"`)
-# ---------------------------------------------------------------------------
 
 def generate_special_facts(fighters: dict) -> list[dict]:
-    """Generate facts uniformly across all specials of all 10 taught fighters.
-
-    INVARIANT: Zero fighter-name or move-name conditionals. Every question is
-    triggered exclusively by uniform fields of `profile.moves` / frame data or
-    uniform clauses in `enemykit.mjs` move-list lines.
-    """
     all_specials = [m for f in TAUGHT for m in fighters[f]["specials"]]
 
-    # Build global distractor pools purely from the extracted data
     pool_duration = sorted(
         {d for m in all_specials if (d := duration_of(m)) is not None}
         | {"about 60 ticks", "about 120 ticks", "about 300 ticks"}
@@ -902,7 +851,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     }
                 )
 
-            # ---- Dimension 1: does (what it does) ----
             d_ans = desc_of(m)
             d_pool = list(dict.fromkeys(f_descs + [x for x in all_descs if x != d_ans]))
             add(
@@ -917,7 +865,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                 d_pool,
             )
 
-            # Uniform line-parsed effect clauses for special mechanics (no fighter checks!)
             if m.get("shield"):
                 sh = m["shield"]
                 walk_ans = f"{sh['damage']} damage and a knock-down" if sh.get("knocksDown") else f"{sh['damage']} damage"
@@ -1204,7 +1151,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ground_block_options(guard),
                 )
 
-            # ---- Dimension 6: ball_class (ball class, ball clash, punch vs ball, field vs ball) ----
             bc_ans = ball_class_of(m)
             if bc_ans is not None:
                 add(
@@ -1420,18 +1366,13 @@ def generate_special_facts(fighters: dict) -> list[dict]:
     return facts
 
 
-# ---------------------------------------------------------------------------
-# 4. Game-Wide Rules (`group = "game_rule"`, belonging to no single special)
-# ---------------------------------------------------------------------------
 
 def generate_game_rule_facts(fighters: dict) -> list[dict]:
-    """Concise, verified game-wide mechanics (zero advice, zero per-special picks)."""
     ground_guard = next(
         m["groundFire"]["guard"]
         for f in fighters.values() for m in f["specials"] if m["groundFire"]
     )
     rules_spec = [
-        # --- Guard & Blocking ---
         (
             "guard",
             "guard_break_threshold",
@@ -1599,7 +1540,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "30 ticks",
             ["10 ticks", "20 ticks", "24 ticks", "30 ticks", "60 ticks"],
         ),
-        # --- MP Refill & Unaffordable Specials ---
         (
             "mp",
             "mp_cap",
@@ -1651,8 +1591,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "You pick a special that costs MP to start and you cannot pay for it. What does your fighter do?",
                 "Picking a special that costs MP to start when you do not have enough MP:",
             ],
-            # The game's own rule (px.js combo check, lf2-s3 Q2), not the harness's wait (the user, 2026-11-29). Only for a
-            # special with a cost to start: one whose MP is taken as it plays (a negative cost) starts short (lf2-s4).
             "the special does not start and no MP is taken: the game starts a special only when you have its MP",
             [
                 "the special does not start and no MP is taken: the game starts a special only when you have its MP",
@@ -1661,9 +1599,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "it drains your HP instead of MP",
             ],
         ),
-        # A move whose MP is taken as it plays (a negative frame cost entered by `next`, no `hit_d`: Henry's and
-        # Hunter's arrows, Rudolf's first star; Louis's run and dash attacks, debited the same way when started) works short and leaves the bar at 0; px.js
-        # (byte ~859354) debits it when there is enough and clamps at 0 when not (the user, 2026-11-30).
         (
             "mp",
             "mp_short_still_works",
@@ -1696,7 +1631,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "it does not start until you have more MP",
             ],
         ),
-        # --- Point-blank overlapping ball rule ---
         (
             "ball_rules",
             "ball_overlap_miss",
@@ -1713,7 +1647,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "it turns into a melee punch automatically",
             ],
         ),
-        # --- Ground fire & burning ---
         (
             "ground_fire",
             "ground_fire_standing",
@@ -1745,7 +1678,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "it is frozen solid in place",
             ],
         ),
-        # --- Universal Combat States ---
         (
             "combat_states",
             "lying_unhittable",
@@ -1842,7 +1774,6 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             }
         )
 
-    # Keep the listed basics, but use distractors that describe different outcomes.
     bg_pool = [
         "Every basic attack leaves a fresh guard intact.",
         "Every basic attack goes straight through a front block and deals full damage.",
@@ -1976,7 +1907,6 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         ], ["H2", "H3"]))
 
         for extra in range(4):
-            # H3: at harness timing there is one extra tick on the grip per punch.
             timer, count = 300 - hold["catchCost"], 0
             while timer >= hold["idleCost"] * (1 + extra):
                 timer -= hold["idleCost"] * (1 + extra) + hold["punchCost"]
@@ -2065,9 +1995,6 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
     return facts
 
 
-# ---------------------------------------------------------------------------
-# Part 2 facts
-# ---------------------------------------------------------------------------
 
 FOLLOW_KEYS = {
     "a": "Attack", "j": "Jump", "d": "Defend",
@@ -2078,7 +2005,6 @@ FOLLOW_KEYS = {
 }
 
 
-# These phases identify recovery or distinguish two outcomes for the same input.
 FOLLOW_UP_PHASES = {
     ("Henry", 84): "jump attack recovery",
     ("Woody", 78): "run attack recovery after the 25-damage strike",
@@ -2277,9 +2203,6 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
     return facts
 
 
-# ---------------------------------------------------------------------------
-# 5. Row Materialization (train/test split, dedup, state_reading quizzes)
-# ---------------------------------------------------------------------------
 
 def make_option_set(ans: str, pool: list[str], seed: int) -> list[str]:
     rng = random.Random(seed)
@@ -2297,7 +2220,6 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
         assert len(qs) >= 2, f"Fact needs >= 2 wordings for train/test split: {f}"
         last_w = len(qs) - 1
 
-        # Train wordings (0 .. last_w - 1)
         seen_train: set[tuple[str, frozenset[str]]] = set()
         for w in range(0 if test_only else last_w):
             v_emitted = 0
@@ -2334,7 +2256,6 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
                 )
                 v_emitted += 1
 
-        # Held-back test wording (last_w)
         seen_test: set[tuple[str, frozenset[str]]] = set()
         v_emitted = 0
         for attempt in range(TEST_VARIANTS * 4):
@@ -2374,8 +2295,6 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
 
 
 def materialize_never_together(facts: list[dict], train_rows: list[dict]) -> list[dict]:
-    # Each source quiz teaches one concept. Cross topics whose answers are independent,
-    # then put one-correct-half options alongside the answer that gets both halves right.
     pairs = [
         (("Dennis", "chase_ball", "punch_vs_ball"), ("Louis", "blastpush", "knocks_down")),
         (("Freeze", "ice_sword_215", "ball_reflect"), ("Davis", "many_punch", "blocked_hits")),
@@ -2433,7 +2352,6 @@ RECALL_TEST = "Based on who the enemy is in the state, which of these specials i
 
 
 def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[dict], dict]:
-    """Build clean state-reading `price` and `recall` rows with held-out games & wordings."""
     rows: list[dict] = []
     stats = {
         "price_logged": 0,
@@ -2444,7 +2362,6 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         "recall_per_fighter": {},
     }
 
-    # Unique special move-list lines owned by exactly 1 fighter (for recall)
     line_owners: dict[str, set[str]] = defaultdict(set)
     for f in TAUGHT:
         for line in fighters[f]["specialLines"]:
@@ -2454,10 +2371,8 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         for f in TAUGHT
     }
 
-    # --- 1. MP payability (`price`) ---
     for f in TAUGHT:
         f_samples = samples["price"][f]
-        # Order by run so train (first 16) and test (last 4) come from distinct games where possible
         logged_n = sum(1 for s in f_samples if s["source"] == "logged")
         synth_n = len(f_samples) - logged_n
         stats["price_logged"] += logged_n
@@ -2466,7 +2381,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
 
         for i, s in enumerate(f_samples):
             split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
-            flip = (i % 2) == 1  # balanced: half positive (can pay), half negative (cannot pay)
+            flip = (i % 2) == 1
             rng = random.Random(stable_seed("price", f, s["run"], s["tick"], i))
 
             if flip:
@@ -2503,7 +2418,6 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
                 }
             )
 
-    # --- 2. Enemy move recall (`recall`) ---
     for f in TAUGHT:
         f_samples = samples["recall"][f]
         logged_n = sum(1 for s in f_samples if s["source"] == "logged")
@@ -2518,7 +2432,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         for i, s in enumerate(f_samples):
             split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
             rng = random.Random(stable_seed("recall", f, s["run"], s["tick"], i))
-            ans = own_lines[i % len(own_lines)]  # cycles evenly over all of f's specials
+            ans = own_lines[i % len(own_lines)]
             distractors = rng.sample(other_lines, 3)
             opts = [ans] + distractors
             rng.shuffle(opts)
@@ -2548,9 +2462,6 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
     return rows, stats
 
 
-# ---------------------------------------------------------------------------
-# 6. Verification & Assertions
-# ---------------------------------------------------------------------------
 
 FORBIDDEN_ADVICE_PATTERNS = [
     r"\bgood moment to\b",
@@ -2605,13 +2516,11 @@ def validate_rows(
         assert all(isinstance(k, str) and k.strip() for k in opts), f"Empty option key on {r['id']}"
         assert q["blocked"] == []
 
-        # Check forbidden advice/prescription strings
         blob = q["instructions"] + " || " + " || ".join(opts.keys())
         assert not re.search(r"\bframes?\s+\d", blob, flags=re.IGNORECASE), f"Frame number in {r['id']}: {blob}"
         for pat in FORBIDDEN_ADVICE_PATTERNS:
             assert not re.search(pat, blob, flags=re.IGNORECASE), f"Forbidden advice pattern {pat!r} in {r['id']}: {blob}"
 
-        # State cleanliness check
         if r["group"] == "state_reading":
             run_id, tick = r["id"].split("/")[3].rsplit("_t", 1)
             assert run_id not in excluded_runs, f"Excluded sample run in {r['id']}"
@@ -2640,12 +2549,10 @@ def validate_rows(
     overlap = pairs["train"] & pairs["test"]
     assert not overlap, f"Exact train/test (question, answer) overlap: {sorted(overlap)[:5]}"
 
-    # Assert zero train/test wording overlap for every fact
     for fkey, test_qs in test_instr_by_fact.items():
         overlap = test_qs & train_instr_by_fact.get(fkey, set())
         assert not overlap, f"Train/test wording overlap for {fkey}: {overlap}"
 
-    # Assert zero train/test run overlap for state_reading
     sr_train_runs: dict[tuple[str, str], set[str]] = defaultdict(set)
     sr_test_runs: dict[tuple[str, str], set[str]] = defaultdict(set)
     for r in rows:
@@ -2659,7 +2566,6 @@ def validate_rows(
         ov = te_runs & sr_train_runs.get(k, set())
         assert not ov, f"State-reading train/test run overlap for {k}: {ov}"
 
-    # Verify every special of every taught fighter has core coverage
     by_sp = defaultdict(set)
     for r in rows:
         if r["group"] == "special":
@@ -2671,20 +2577,14 @@ def validate_rows(
                 assert req in kinds, f"Missing {req} for {f}'s {m['name']} (has {kinds})"
 
 
-# ---------------------------------------------------------------------------
-# 7. Coverage Table & Thin Move-List Lines Audit
-# ---------------------------------------------------------------------------
 
 def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
-    """Return list of (dimension, status, detail) for every dimension missing or thin in enemykit.mjs's move-list line."""
     line = m["line"]
     findings: list[tuple[str, str, str]] = []
 
-    # 1. Cost check
     if m["hpCost"] > 0 and f"{m['hpCost']} HP" not in line:
         findings.append(("cost", "REAL_GAP", f"enemykit line omits hpCost={m['hpCost']} HP (covered via profile.moves.hpCost)"))
 
-    # 2. Timing check (in move-list line itself)
     has_startup_in_line = bool(re.search(r"landing \d+ ticks after it starts", line))
     has_dur_in_line = bool(re.search(r"(?:for|over) about \d+ ticks|in the next \d+ ticks", line))
     if not has_startup_in_line:
@@ -2724,7 +2624,6 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
             f"enemykit line omits held MP drain rate ({m['held']['mpPerSecond']} MP/s in profile.moves)",
         ))
 
-    # 3. Reach / range check
     has_reach_in_line = bool(
         re.search(r"reaching about|within about|up to about \d+ away|teleports to about|charges forward", line)
     )
@@ -2752,7 +2651,6 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
             f"enemykit line omits point-blank spawn deadzone (misses under ~{m['deadzone']})",
         ))
 
-    # 4. Block check
     if not m["singleBlock"]:
         if m["effect"] in ("lift", "grab"):
             findings.append((
@@ -2764,7 +2662,6 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
             extra = " (though weapon dash swing has bdefend=60)" if m.get("weapon") else ""
             findings.append(("block", "N/A", f"non-attack utility{extra}"))
 
-    # 5. Ball class check
     if ball_class_of(m) is None and not m.get("shield"):
         if m["form"] == "charge":
             findings.append((
@@ -2775,7 +2672,6 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
         else:
             findings.append(("ball_class", "N/A", f"{m['kind']} move spawns no projectile or field"))
 
-    # 6. Utility/mechanics thin-description checks (data-driven on effect/fields)
     if m["effect"] == "invisible":
         findings.append((
             "does",
@@ -2830,7 +2726,6 @@ def print_coverage_and_audit(
     rows: list[dict],
     sample_stats: dict,
 ) -> None:
-    # Index facts and rows by (F, move, dim)
     fact_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     row_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
     dim_of_kind: dict[tuple[str, str, str], str] = {}
@@ -2879,7 +2774,6 @@ def print_coverage_and_audit(
     print(f"{'TOTAL':<8} {f'{total_specials} specials':<16} {'':>4} | {tot_vals} | {grand_facts:>5} {grand_rows:>5}")
     print("=" * 114)
 
-    # Group & split summary
     by_grp_split = Counter((r["group"], r["split"]) for r in rows)
     by_kind = Counter((r["kind"], r["split"]) for r in rows)
     by_fighter = Counter((r["character"], r["split"]) for r in rows)
@@ -2936,9 +2830,6 @@ def print_coverage_and_audit(
     print(f"Audit totals across {total_specials} specials: REAL_GAP={real_gap_count}, THIN_LINE={thin_line_count}, genuine N/A={na_count}")
 
 
-# ---------------------------------------------------------------------------
-# 8. Main
-# ---------------------------------------------------------------------------
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

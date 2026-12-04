@@ -1,4 +1,3 @@
-// caught -> falling in tick logs: does the thrower's frame carry a throw cpoint, and what HP is lost at landing?
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 const { index, framesFor } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
 const idOf = (name) => index.find((r) => r.character === name && r.type === 0)?.id;

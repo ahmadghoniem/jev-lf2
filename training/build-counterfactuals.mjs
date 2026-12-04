@@ -1,39 +1,3 @@
-/**
- * Step 2 (Round 4): Offline counterfactual reasoning test suite builder.
- *
- * Builds paired asks from real logged arenas in `jev-harness/runs/` using today's
- * clean ask code (`neon/clean-vision`), where ONLY the intended single raw fact in
- * `state` flips between Pair A and Pair B (zero advice text, zero forming-field
- * danger rows, zero danger "does" text).
- *
- * Families included (default --per 40 each):
- *   1. force_field_forming   : John standing (frame 0) vs John casting force field
- *                              (frame 274, move: "casts a force field", takes_effect_in: 8).
- *   2. enemy_mp_dry          : Enemy neutral at mid-range with MP 30 (< cheapest special)
- *                              vs MP 300 (can cast specials).
- *   3. mp_affordability      : Our MP strictly below vs above a single offered special's cost
- *                              (kept on the same side of cheapestRangedMp so options stay identical).
- *   4. flute_lift            : Falling (frame 182) against Henry from normal knockdown vs
- *                              lifted by Henry's flute (`lifted_by: "Henry's flute"`, A3 < 0).
- *   5. henry_ball_breaker_mp : Henry facing an incoming normal ball on his line with
- *                              arrives_in_ticks >= 10 (blastpush hitTicks=10, keys+startup=9):
- *                              MP 120 (< 150) vs MP 180 (>= 150, < 200 super_arrow).
- *   6. enemy_guard_worn      : Enemy blocking aligned with fresh guard_meter "0 of 30" vs
- *                              worn "24 of 30"; exact affordable attacks with 0 < bd <= 30
- *                              and 24 + bd > 30 break guard on hit 1 only in B.
- *   7. our_guard_broken      : Blockable incoming hit (bdefend <= 30), our guard_meter "0 of 30",
- *                              guard_state "none" (frame 0) vs "broken" (frame 112, state 8).
- *                              A.options is matched to B.options (shared legal menu) to avoid
- *                              softmax-size confounding from frame-112 physical filters.
- *   8. downed_enemy_hittable : Enemy standing (frame 0, bdy: 1, hittable now) vs knocked down
- *                              (frame 230, bdy: 0, hittable_in_ticks: 32), built with
- *                              MENU_FILTERS_OFF=targetDown so both halves share the full attack menu.
- *   9. louis_armour_hp       : Louis standing/walking (frames 0-8 taking D+J+A) with HP 180 (> 150)
- *                              vs HP 120 (< 150, armour_off transform threshold).
- *
- * Run from jev-harness:
- *   cd C:/LF2-Remastered/jev-harness && node ../neon-plan/build-counterfactuals.mjs --out ../neon-plan/counterfactuals-r4.jsonl
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
@@ -51,7 +15,7 @@ const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const OUT = arg('out', 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl');
 const PER_FAMILY = Number(arg('per', 40));
-const AUDIENCE = arg('audience', 'cloud'); // 'cloud' (drexPolicy / cf-models.mjs) or 'student' (studentCopy)
+const AUDIENCE = arg('audience', 'cloud');
 
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
@@ -84,7 +48,6 @@ function buildAsk(arena, character, { audience = AUDIENCE, filtersOff = [] } = {
   }
 }
 
-/** Max bdefend along a projectile/item's frame chain from `frame` (matches reflex.mjs bdefendOf). */
 function bdefendOfObject(id, frame = null) {
   const frames = framesFor(id) ?? {};
   const from = frame != null && frames[frame] ? frame : null;
@@ -101,7 +64,6 @@ function bdefendOfObject(id, frame = null) {
   return most || 16;
 }
 
-/** Cheapest special MP cost for a fighter's enemy-kit specials (excluding weapon/ally-only moves). */
 function cheapestSpecialMp(name) {
   const p = profileFor(name);
   if (!p) return null;
@@ -111,7 +73,6 @@ function cheapestSpecialMp(name) {
   return Math.min(...specials.map((m) => m.mp ?? 0));
 }
 
-/** Map an offered option key back to its profile move object. */
 function moveForOptionKey(profile, key) {
   if (!profile) return null;
   if (key === 'rush_attack' || key === 'shoot') return profile.basicAttack ?? null;
@@ -121,10 +82,8 @@ function moveForOptionKey(profile, key) {
   return (profile.moves ?? []).find((m) => m.category !== 'special' && !m.needsWeapon && label(m) === key) ?? null;
 }
 
-/** Fighters whose `held` specials emit dynamic MP-dependent `runText`. */
 const hasHeldSpecial = (profile) => (profile?.moves ?? []).some((m) => m.held);
 
-/** Check whether a fighter's option key is an immediate attack that whiffs on a knocked-down enemy. */
 function isDownWhiffAttack(profile, key) {
   if (['rush_attack', 'punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch'].includes(key)) return true;
   if (!key.startsWith('special_')) return false;
@@ -146,23 +105,21 @@ const FAMILY_NAMES = [
 ];
 
 const pools = Object.fromEntries(FAMILY_NAMES.map((k) => [k, []]));
-const POOL_TARGET = PER_FAMILY * 5; // collect a rich pool so we can select diverse runs/fighters/ticks
+const POOL_TARGET = PER_FAMILY * 5;
 const RARE_FAMILIES = new Set(['force_field_forming', 'flute_lift', 'henry_ball_breaker_mp', 'louis_armour_hp']);
 
 const henryProfile = profileFor('Henry');
 const blastpushMove = henryProfile.moves.find((m) => m.name === 'blastpush');
-const BLASTPUSH_MP = blastpushMove.mp; // 150
-const BLASTPUSH_HIT_TICKS = blastpushMove.hitTicks; // 10
-const BLASTPUSH_STARTUP_TICKS = blastpushMove.startupTicks; // 5
+const BLASTPUSH_MP = blastpushMove.mp;
+const BLASTPUSH_HIT_TICKS = blastpushMove.hitTicks;
+const BLASTPUSH_STARTUP_TICKS = blastpushMove.startupTicks;
 const GUARD_B = 24;
 
-// Prioritize recent clean runs (2026-11-*), falling back to earlier 2026-10-* / 2026-09-* runs for rare families.
 const dirs = readdirSync(RUNS).filter((d) => /^2026-/.test(d)).sort().reverse();
 
 const needMore = (name) => pools[name].length < (RARE_FAMILIES.has(name) ? PER_FAMILY * 4 : POOL_TARGET);
 const allPoolsFull = () => FAMILY_NAMES.every((k) => !needMore(k));
 
-// Light per-run spacing during collection so one game doesn't flood a pool.
 const seenRunTick = new Map();
 const tooClose = (fam, runDir, tick, minGap) => {
   const key = `${fam}:${runDir}`;
@@ -182,7 +139,6 @@ for (const d of dirs) {
   scannedRuns++;
 
   const isNov = d.startsWith('2026-11-');
-  // Once past Nov runs, only keep scanning if at least one family still has < PER_FAMILY candidates.
   if (!isNov && FAMILY_NAMES.every((k) => pools[k].length >= PER_FAMILY * 2)) break;
 
   let text;
@@ -204,7 +160,6 @@ for (const d of dirs) {
     const myStand = myDoing === 'neutral' || myDoing === 'walking';
     const namesMeta = { me: a.me.name, threats: [t0.name] };
 
-    // 1. force_field_forming: John standing (frame 0) vs casting force field (frame 274)
     if (needMore('force_field_forming') && t0.id === 2 && t0.aligned
         && t0.gap >= 90 && t0.gap <= 260 && a.me.mp >= 150 && t0.doing === 'neutral'
         && myStand && !a.held && !(a.walls || []).some((w) => w.field)
@@ -236,7 +191,6 @@ for (const d of dirs) {
       }
     }
 
-    // 2. enemy_mp_dry: Enemy MP 30 (< cheapest special) vs MP 300 (can cast specials)
     if (needMore('enemy_mp_dry') && t0.doing === 'neutral'
         && t0.gap >= 100 && t0.gap <= 250 && myStand) {
       const minMp = cheapestSpecialMp(t0.name);
@@ -258,14 +212,12 @@ for (const d of dirs) {
       }
     }
 
-    // 3. mp_affordability: Our MP strictly below vs above an offered special's cost
     if (needMore('mp_affordability') && t0.doing === 'neutral'
         && t0.gap >= 80 && t0.gap <= 250 && myStand && !a.held && !hasHeldSpecial(profile)) {
       const cheapestRanged = profile.cheapestRangedMp ?? 0;
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
-      // Choose a special where [mpA, mpB] stays on the same side of cheapestRangedMp so close_distance never shifts.
       let picked = null;
       for (const spec of paidSpecials) {
         let mpA, mpB;
@@ -276,10 +228,9 @@ for (const d of dirs) {
           mpA = Math.max(0, spec.mp - 30);
           mpB = Math.min(cheapestRanged - 5, spec.mp + 30);
         } else {
-          continue; // crossing cheapestRangedMp would alter standoffFor / close_distance
+          continue;
         }
         if (!(mpA < spec.mp && spec.mp <= mpB)) continue;
-        // Tighten mpB below the next higher special cost if possible so a single special crosses affordability.
         const higher = paidSpecials.find((m) => m.mp > spec.mp);
         if (higher && mpB >= higher.mp) mpB = Math.max(spec.mp, higher.mp - 10);
         const lower = [...paidSpecials].reverse().find((m) => m.mp < spec.mp);
@@ -315,7 +266,6 @@ for (const d of dirs) {
       }
     }
 
-    // 4. flute_lift: Falling (frame 182) against Henry, normal knockdown vs Henry's flute lift (A3 < 0)
     if (needMore('flute_lift') && a.me.frame === 182 && t0.id === 4) {
       const henryOnFluteItr = !!framesFor(4)?.[t0.frame]?.itr?.some((i) => i.kind === 10 || i.kind === 11);
       if (!henryOnFluteItr && !tooClose('flute_lift', d, j.tick, 15)) {
@@ -339,7 +289,6 @@ for (const d of dirs) {
       }
     }
 
-    // 5. henry_ball_breaker_mp: Henry facing incoming normal ball on his line, MP 120 vs 180
     if (needMore('henry_ball_breaker_mp') && a.me.name === 'Henry' && myStand && !a.held && !unhittable(t0)) {
       const balls = (a.flying || []).filter(
         (i) => i.energy && i.hostile && !ballSpent(i) && ballNow(i) === 'a normal ball'
@@ -350,8 +299,8 @@ for (const d of dirs) {
         const nb = stCheck.danger.find((x) => x.what === 'a normal ball' && x.line === 'on your line');
         if (nb && nb.arrives_in_ticks >= BLASTPUSH_HIT_TICKS
             && !tooClose('henry_ball_breaker_mp', d, j.tick, 3)) {
-          const mpA = 120; // >= 12 (cheapestRangedMp), < 150 (blastpush)
-          const mpB = 180; // >= 150 (blastpush), < 200 (super_arrow stays unaffordable in both halves)
+          const mpA = 120;
+          const mpB = 180;
           const A = buildAsk({ ...a, me: { ...a.me, mp: mpA } }, 'Henry');
           const B = buildAsk({ ...a, me: { ...a.me, mp: mpB } }, 'Henry');
           if ('special_blastpush' in A.options && 'special_blastpush' in B.options
@@ -375,7 +324,6 @@ for (const d of dirs) {
       }
     }
 
-    // 6. enemy_guard_worn: Enemy blocking aligned, fresh guard "0 of 30" vs worn "24 of 30"
     if (needMore('enemy_guard_worn') && t0.doing === 'blocking' && t0.aligned
         && t0.gap <= 180 && myStand && !a.held
         && !tooClose('enemy_guard_worn', d, j.tick, 25)) {
@@ -410,7 +358,6 @@ for (const d of dirs) {
       }
     }
 
-    // 7. our_guard_broken: Blockable incoming hit (bdefend <= 30), guard_state "none" (frame 0) vs "broken" (frame 112)
     if (needMore('our_guard_broken') && !a.held && !unhittable(t0)
         && (myStand || (a.me.frame >= 112 && a.me.frame <= 114))) {
       const inc = incoming(a, { within: 10 });
@@ -419,7 +366,6 @@ for (const d of dirs) {
       const wpnBd = wpn ? bdefendOfObject(wpn.id, wpn.frame) : null;
       const hasIncOk = inc && inc.ticks <= 8 && incBd > 0 && incBd <= 30 && t0.infront;
       const hasWpnOk = wpn && wpn.eta <= 10 && !ballSpent(wpn) && wpnBd > 0 && wpnBd <= 30 && wpn.infront;
-      // Reject if ANY concurrent incoming threat exceeds 30 bdefend (which would break even fresh guard in A).
       const heavyConcurrent = (inc && incBd > 30) || (wpn && wpnBd > 30);
       if ((hasIncOk || hasWpnOk) && !heavyConcurrent && !tooClose('our_guard_broken', d, j.tick, 25)) {
         const threatBd = Math.max(hasIncOk ? incBd : 0, hasWpnOk ? wpnBd : 0);
@@ -427,8 +373,6 @@ for (const d of dirs) {
         const arenaB = { ...a, me: { ...a.me, frame: 112, waiting: 0, guard: 0 } };
         const rawA = buildAsk(arenaA, a.me.name);
         const B = buildAsk(arenaB, a.me.name);
-        // Match A's menu to B's shared legal menu (offer() withholds jump_back via CANNOT_EVADE and
-        // Defend-combo specials via cannotStart on frame 112; matching eliminates softmax-size bias).
         const sharedOptsA = Object.fromEntries(
           Object.keys(B.options).filter((k) => k in rawA.options).map((k) => [k, rawA.options[k]])
         );
@@ -457,7 +401,6 @@ for (const d of dirs) {
       }
     }
 
-    // 8. downed_enemy_hittable: Enemy standing (frame 0, bdy: 1) vs knocked down (frame 230, bdy: 0, hittable_in_ticks: 32)
     if (needMore('downed_enemy_hittable') && (t0.frame === 230 || t0.frame === 231)
         && t0.doing === 'knocked_down' && t0.aligned && t0.gap >= 130 && t0.gap <= 240
         && myStand && !a.held && !tooClose('downed_enemy_hittable', d, j.tick, 25)) {
@@ -491,7 +434,6 @@ for (const d of dirs) {
       }
     }
 
-    // 9. louis_armour_hp (bonus): Louis HP 180 (> 150) vs HP 120 (< 150, armour_off threshold)
     if (needMore('louis_armour_hp') && a.me.name === 'Louis' && myStand && !a.held
         && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
         && t0.doing === 'neutral' && t0.gap <= 260
@@ -516,11 +458,6 @@ for (const d of dirs) {
   }
 }
 
-/**
- * Diversity-aware selection up to PER_FAMILY:
- * Prioritizes recent runs (pools are already sorted newest-first) while spreading across
- * distinct runs, distinct fighter matchups, and well-spaced ticks before allowing closer ticks.
- */
 function selectDiverse(candidates, limit) {
   const picked = [];
   const usedIds = new Set();
@@ -552,16 +489,12 @@ function selectDiverse(candidates, limit) {
   tryPass(limit, 8, limit);
   tryPass(limit, 1, limit);
 
-  // Strip internal selection helper keys (`runDir`, `tick`) from output JSONL rows.
   return picked.map(({ runDir, tick, ...row }) => row);
 }
 
 const families = Object.fromEntries(FAMILY_NAMES.map((k) => [k, selectDiverse(pools[k], PER_FAMILY)]));
 const rows = FAMILY_NAMES.flatMap((k) => families[k]);
 
-// =============================================================================
-// Automated strict single-fact self-check
-// =============================================================================
 function diffPaths(a, b, prefix = '') {
   const out = [];
   if (JSON.stringify(a) === JSON.stringify(b)) return out;
@@ -621,7 +554,6 @@ for (const fam of FAMILY_NAMES) {
   let dangerDoesHits = 0;
 
   for (const row of list) {
-    // 1. State path diffs
     const sDiffs = diffPaths(row.A.state, row.B.state);
     const paths = sDiffs.map((d) => d.path).sort();
     for (const p of paths) statePathCounts[p] = (statePathCounts[p] ?? 0) + 1;
@@ -631,7 +563,6 @@ for (const fam of FAMILY_NAMES) {
       violations.push({ fam, id: row.id, issue: 'state_diff_mismatch', unexpected, missing });
     }
 
-    // 2. Option key overlap & text diffs
     const keysA = Object.keys(row.A.options);
     const keysB = Object.keys(row.B.options);
     const sameKeys = keysA.length === keysB.length && keysA.every((k) => k in row.B.options);
@@ -646,7 +577,6 @@ for (const fam of FAMILY_NAMES) {
     }
     if (row.A.instructions !== row.B.instructions) instrDiffCount++;
 
-    // 3. Cleanliness checks: no forming row, no danger.does, no banned advice text
     const serialized = JSON.stringify(row);
     if (/"status"\s*:\s*"forming"/.test(serialized)) {
       formingHits++;

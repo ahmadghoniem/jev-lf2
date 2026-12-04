@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Round 5 overnight (2026-11-25, the owner: "run this while i'm not here ... till the new model is downloaded ... play 20
-# games ... and record them"). Stages, each logged to overnight-r5.log; a failed stage stops the run:
-#   1 build   data-r5 on an instabox (rebuild-r5.sh), pulled back, box deleted
-#   2 filter  r4/filter_r4b.py on the PC, rebuild-info.json
-#   3 check   counts per family and split leakage (stops on a leak)
-#   4 train   r4/r5_pipeline.sh: Colab, best checkpoint, 16-bit download to r4/models/r5E-bf16
-#   5 games   jev-harness/scratch/r5-games.sh: 20 recorded games with r5E
-#   bash overnight-r5.sh [first stage, default 1]
 set -u
 N=C:/LF2-Remastered/neon-plan; D=$N/data-r5; T="C:/Users/Ahmed Ibrahim/tmp-rebuild"; BOX=lf2-r5; FROM=${1:-1}
 LOG=$N/overnight-r5.log
@@ -14,12 +6,12 @@ log() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 die() { log "STOPPED: $*"; exit 1; }
 export MSYS_NO_PATHCONV=1 INSTABOX_NO_UPDATE_CHECK=1
 export INSTABOX_API_KEY=$(grep -o 'ibk_[a-z0-9]*' "C:/Users/Ahmed Ibrahim/Desktop/instabox.md" | head -1)
-ib() { for i in 1 2 3; do instabox "$@" && return 0; sleep 20; done; return 1; }  # TLS timeouts on 11-24
+ib() { for i in 1 2 3; do instabox "$@" && return 0; sleep 20; done; return 1; }
 COMMIT=$(git -C C:/LF2-Remastered/jev-harness rev-parse --short HEAD)
 log "start at stage $FROM, harness $COMMIT"
 
 if [ "$FROM" -le 1 ]; then
-  instabox rm $BOX --yes >/dev/null 2>&1 || true  # a box left by an earlier try
+  instabox rm $BOX --yes >/dev/null 2>&1 || true
   ib create --name $BOX --delete-after 8h >> "$LOG" 2>&1 || die "instabox create"
   ib push $BOX "$T/lf2.tgz" /data/lf2.tgz >> "$LOG" 2>&1 || die "push"
   ib exec $BOX --timeout 600 -- "set -e; mkdir -p /data/lf2 && cd /data/lf2 && tar -xzf /data/lf2.tgz && rm /data/lf2.tgz

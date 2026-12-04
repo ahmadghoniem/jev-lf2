@@ -15,7 +15,6 @@ for (const run of readdirSync(R).filter((r) => r.startsWith('2026-11-19'))) {
   }
 }
 console.log(seen);
-// thrown smoke
 const a = JSON.parse(readFileSync(`${R}/2026-11-23T17-57-44/judgements.jsonl`, 'utf8').split('\n')[5]).arena;
 a.me.thrown = true; resetFrameMemory();
 const s = semanticState({ arena: a, profile: profileFor(a.me.name) });

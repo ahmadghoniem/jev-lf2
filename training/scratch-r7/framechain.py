@@ -1,11 +1,4 @@
-"""Print an object's frames from a start frame along `next`: state, hit box (itr kind/effect), body box, spawns.
-
-  python -I framechain.py henry_arrow2 30        the frames a super arrow plays once sent to frame 30
-  python -I framechain.py freeze_column 100      the column mother Freeze's Down_punch spawns
-  python -I framechain.py henry_wind 0 --all     every frame, not just the chain
-
-Data: _res_data/<name>-r.txt in the game folder. `next` 999 loops to 0 for an object; 1000 removes it.
-"""
+"""python -I framechain.py <name> <start_frame> [--all]"""
 import re, sys
 
 DATA = r"C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/_res_data"

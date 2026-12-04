@@ -1,10 +1,4 @@
-"""Flipped-fact dev pairs (data-r4/flips-dev*.jsonl) on a local model folder: per family, how often the ruled-out options'
-probability is lower in the bad half by more than 0.05, the mean drop, and how often the bad half's top pick is ruled out.
-Each family is also split into state_only pairs (only the state differs) and text_also pairs (option or instruction text
-differs too, so the menu alone can give the answer away).
---no-state: the shortcut baseline: the same model with the state left out, so it can only read the menu.
-  .venv/Scripts/python.exe -I eval_flips.py <model folder> [--no-state] [files...]
-"""
+""".venv/Scripts/python.exe -I eval_flips.py <model folder> [--no-state] [files...]"""
 import json, sys, collections
 args = [a for a in sys.argv[1:] if a != "--no-state"]; NO_STATE = "--no-state" in sys.argv
 model = args[0]
@@ -12,7 +6,7 @@ files = args[1:] or [r"C:/LF2-Remastered/neon-plan/data-r4/flips-dev-all.jsonl"]
 HELD = {"flute_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
         "charge_into_standing_field"}
 sys.path.insert(0, model)
-from vela3_encoder import DecisionEncoder  # noqa: E402
+from vela3_encoder import DecisionEncoder
 m = DecisionEncoder.load(model)
 
 

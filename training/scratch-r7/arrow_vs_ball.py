@@ -1,6 +1,3 @@
-"""Logged games: what happens when an energy ball and Henry's plain arrow (henry_arrow1, a flying item) meet.
-For each run with Henry in it, find ticks where a flying henry_arrow1 and an opposing energy ball are within 40 of each
-other on the same line (|dz| <= 15), then report each one's fate over the next 6 ticks: still flying / gone / lying."""
 import json, glob, sys
 from collections import Counter
 

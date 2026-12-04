@@ -46,7 +46,7 @@ Same data, rows, order, seed (0) and optimizer updates for both; both log the sa
   action weight 0), so the 32 good-move rows are not diluted. The smoke run reports its coverage and each loss's
   gradient norm. Each loss source has its own denominator (housekeeping E7).
 - **Student 1, plain:** no loop.
-- **Student 2, looped:** layers 9-17 with the damped update (`vela3_encoder.py:75-77`); every loss above is the mean
+- **Student 2, looped:** layers 9-17 with the damped update (`vela3_encoder.py:38-40`); every loss above is the mean
   over K = 1, 2, 3, 4 on the same rows (layers 0-8 computed once). If the smoke run shows that does not fit the card or
   the time, flips and Fact School run once at K = 2 instead, decided at step 8 below, before training. **Served at
   K = 2, fixed now.** K = 1 equals one pass through the block (a plumbing check, housekeeping E3); it is not the plain

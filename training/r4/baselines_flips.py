@@ -1,9 +1,4 @@
-"""Model-free baselines on the flipped-fact dev pairs, same three numbers as eval_flips.py:
-  random       - every option equally likely (the same in both halves, so it never passes; top pick drawn at random)
-  most_common  - always the move picked most often in the training rows that is on this menu
-A trained model has to clear both clearly for a family's score to mean anything.
-  python -I r4/baselines_flips.py
-"""
+"""python -I r4/baselines_flips.py"""
 import json, collections, random
 
 D = "C:/LF2-Remastered/neon-plan/data-r4"

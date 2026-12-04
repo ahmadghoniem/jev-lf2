@@ -1,5 +1,3 @@
-"""Tracks each deep_ball / davis_ball meeting with henry_arrow1: the gap (ball dx - arrow dx) tick by tick, so a sign change
-means they passed through each other, and the arrow's dx motion shows whether it was knocked back."""
 import json, glob
 for man in glob.glob("C:/LF2-Remastered/jev-harness/runs/*/manifest.json"):
     try: m = json.load(open(man, encoding="utf8"))

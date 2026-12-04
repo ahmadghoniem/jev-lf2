@@ -1,15 +1,6 @@
-"""
-Times one single-pass decision call (0 generated tokens) on the laptop's RTX 4050 6 GB
-at 300, 1000, and 1500 input tokens for local candidate models:
-  - local vela3-fast (C:/LF2-Remastered/local-model-bench/models/drex-student-Fx-bf16)
-  - LiquidAI/LFM2.5-Encoder-350M (or any Hugging Face encoder + scoring head)
-  - LiquidAI/d1-2B (or any Hugging Face causal reader, scored on the first answer token)
-
-Usage (run when the laptop is free; do not run during a light-load review session):
-  python C:/LF2-Remastered/neon-plan/argon/time_models.py --model C:/LF2-Remastered/local-model-bench/models/drex-student-Fx-bf16
-  python C:/LF2-Remastered/neon-plan/argon/time_models.py --model LiquidAI/LFM2.5-Encoder-350M
-  python C:/LF2-Remastered/neon-plan/argon/time_models.py --model LiquidAI/d1-2B --load-in-4bit
-"""
+"""python C:/LF2-Remastered/neon-plan/argon/time_models.py --model C:/LF2-Remastered/local-model-bench/models/drex-student-Fx-bf16
+python C:/LF2-Remastered/neon-plan/argon/time_models.py --model LiquidAI/LFM2.5-Encoder-350M
+python C:/LF2-Remastered/neon-plan/argon/time_models.py --model LiquidAI/d1-2B --load-in-4bit"""
 
 import argparse
 import sys

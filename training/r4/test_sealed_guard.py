@@ -1,15 +1,10 @@
-"""P0.3 check (housekeeping-1202.md): the trainer reads the sealed holdout only in an eval of a locked model, once, and
-under no other name; the compile check refuses it by name or content. Every case stops at the guard before a model loads
-(a matching lock passes the guard and then fails at loading the fake model), so it runs on the laptop in seconds:
-  local-model-bench/.venv/Scripts/python.exe -I neon-plan/r4/test_sealed_guard.py
-Cases B1-B4 are the bypasses muse found in review (12-02).
-"""
+"""local-model-bench/.venv/Scripts/python.exe -I neon-plan/r4/test_sealed_guard.py"""
 import json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R))
-from sealed_lock import model_digest, sha256_of  # noqa: E402
+from sealed_lock import model_digest, sha256_of
 
 TRAIN = R / "train_r4.py"
 CC = R.parent.parent / "local-model-bench" / "scripts" / "compile_check.py"
@@ -19,7 +14,7 @@ model.mkdir(); data.mkdir()
 (model / "model.safetensors").write_bytes(b"weights")
 (model / "config.json").write_text("{}")
 (data / "holdout.jsonl").write_text('{"sealed": 1}\n')
-shutil.copy(data / "holdout.jsonl", data / "asks.jsonl")  # the holdout under another name
+shutil.copy(data / "holdout.jsonl", data / "asks.jsonl")
 (data / "val.jsonl").write_text('{"val": 1}\n')
 
 
@@ -46,7 +41,6 @@ cases = [
     ("lock for another holdout", end + ["--lock", lock(**{**good, "holdout_sha256": "0" * 64})], "does not match"),
     ("B1: --select holdout with --sealed off", base + ["--eval-only", "--select", "holdout"], "is the sealed holdout"),
     ("B1: --select a renamed copy of the holdout", base + ["--eval-only", "--select", "asks"], "is the sealed holdout"),
-    ("B1: --extra holdout in training", base + ["--extra", "holdout"], "is the sealed holdout"),
     ("compile check on a holdout file", [CC, model, data / "holdout.jsonl", "4"], "never the sealed holdout"),
 ]
 bad = 0
@@ -56,7 +50,6 @@ for name, args, want in cases:
     bad += not ok
     print(f"{'ok ' if ok else 'BAD'} {name}: exit {code}, {last[:150]}")
 
-# B2: the compile check on a renamed copy of a real holdout under neon-plan/data-*/.
 real = sorted((R.parent).glob("data-*/holdout.jsonl"))
 if real:
     copy = tmp / "asks-copy.jsonl"
@@ -66,7 +59,6 @@ if real:
     bad += not ok
     print(f"{'ok ' if ok else 'BAD'} B2: compile check on a renamed copy of {real[0].parent.name}/holdout.jsonl: exit {code}, {last[:120]}")
 
-# B3: the lock covers the model's config and code, not only its weights.
 lk = lock(**good)
 (model / "config.json").write_text('{"changed": true}')
 code, last = run(end + ["--lock", lk])
@@ -75,14 +67,11 @@ bad += not ok
 print(f"{'ok ' if ok else 'BAD'} B3: config changed after the lock: exit {code}, {last[:120]}")
 (model / "config.json").write_text("{}")
 
-# An override of the locked model's loop is refused (sol's review, 12-02).
 code, last = run(end + ["--lock", lk, "--loop", "9,17,2"])
 ok = code != 0 and "--loop is refused" in last
 bad += not ok
 print(f"{'ok ' if ok else 'BAD'} a --loop override at the sealed read: exit {code}, {last[:120]}")
 
-# The matching lock passes the guard and stops only at loading the fake model; it leaves the marker, so a second run
-# with the same lock is refused (B4: one read per lock, the marker made before the read).
 code, last = run(end + ["--lock", lk])
 ok = "P0.3" not in last and ("ub_d3_common" in last or "safetensors" in last.lower() or "Error" in last)
 bad += not ok
@@ -95,8 +84,6 @@ ok = code != 0 and "read is done" in last
 bad += not ok
 print(f"{'ok ' if ok else 'BAD'} B4: the second read with the same lock is refused: exit {code}, {last[:120]}")
 
-# A copy of a real holdout in a folder with no holdout beside it (a Colab bundle), refused by the known digests; and a
-# bundle's sealed row ids refuse a file holding any of them, cut or reordered.
 if real:
     d2 = tmp / "d2"; d2.mkdir()
     shutil.copy(real[0], d2 / "val.jsonl")

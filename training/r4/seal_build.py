@@ -1,22 +1,13 @@
-"""D12 (housekeeping-1202.md): seals a finished build folder and writes its manifest.
-  - sealed.json: the row ids of holdout.jsonl and holdout_prior.jsonl, so train_r4.py refuses any file holding one
-    (sealed_lock.sealed_ids), and both files' sha256 appended to r4/sealed_digests.txt;
-  - manifest.json: both source commits, the hash of the split, of jev-harness's build/ tables, and of every file in the
-    folder with its row count (D10: the counts are the files'), and the source-game isolation audit: no sealed game in any
-    training or val file, flips or Fact School;
-  - bundle.txt: the files a training run uploads, every one but the sealed ones.
-Exit 1 when the audit finds a sealed game outside the sealed files.
-  python -I r4/seal_build.py <build dir> <harness commit>
-"""
+"""python -I r4/seal_build.py <build dir> <harness commit>"""
 import hashlib, json, subprocess, sys
 from pathlib import Path
 
 D, COMMIT = Path(sys.argv[1]), sys.argv[2]
 R4 = Path(__file__).resolve().parent
 sys.path.insert(0, str(R4))
-from sealed_lock import sha256_of  # noqa: E402
+from sealed_lock import sha256_of
 
-SEALED = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")  # D6: the head's sealed asks too
+SEALED = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")
 
 
 def rows(p):
@@ -39,7 +30,6 @@ sealed_runs = set(split.get("sealed", []))
 leaks = {}
 for p in sorted(D.rglob("*.jsonl")):
     rel = p.relative_to(D).as_posix()
-    # filter_r4b.py's backups of the sealed files (pre-council-final/) are sealed files too, never bundled
     if Path(rel).name in SEALED or rel == "scored.jsonl":
         continue
     bad = sum(1 for r in rows(p) if run_of(r) in sealed_runs)

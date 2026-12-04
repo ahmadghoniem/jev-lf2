@@ -1,23 +1,3 @@
-/**
- * Offline probe sets for r8 students (council lf2-s10 round 6, ranks 1 and 2):
- *   1. Countering Firen's fire run (action rows, `probes-r8/fire_run-<copy>.jsonl`):
- *      - Enemy is Firen in frames 257-261 (state 19) heading at us on our line, first contact still ahead.
- *      - Target is the equal-weight set of counter options (R3 piercing/ball-breaker, R5 John's force field)
- *        that are offered, paid for, and whose hit lands before Firen's fire reaches us (checked against both
- *        the option's timing text and tick-by-tick engine box simulation).
- *      - Sidecar `probe: { rule, why, run, tick, synthetic }` next to `questions` (never inside the ask).
- *   2. Flip pairs (`probes-r8/flips-probe-<copy>.jsonl`, flips-dev-all schema):
- *      - `fire_run_normal_ball`: Firen in run (B) vs Firen walking (A); normal balls / thrown weapons ruled out (R4).
- *      - `block_pose_plain_attack`: logged block pose with pose_ticks_left > answerTicks (B) vs standing (A);
- *        plain attacks & jumps ruled out on B, keeping an affordable Defend-combo special unruled.
- *   3. Report (`probes-r8/report-<copy>.json`): counts per fighter and family, rejections by reason, engine checks,
- *      harness text findings, and per-row fire-run timing table (Firen frame, gap, landing tick, contact tick).
- *
- * Test-only probes: uses ONLY `data-r8/split.json` `val` games (never `sealed`, never train).
- * Run from C:/LF2-Remastered/jev-harness:
- *   STUDENT_VARIANT=calc STUDENT_NUMBERS=shown node ../neon-plan/build-probes-r8.mjs
- *   STUDENT_VARIANT=calc STUDENT_NUMBERS=learned node ../neon-plan/build-probes-r8.mjs
- */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
@@ -47,7 +27,7 @@ for (const r of VAL_RUNS) {
 const FIREN_ID = 7;
 const FIREN_RUN_FRAMES = [257, 258, 259, 260, 261];
 const FIREN_RUN_SPEED = 10;
-const LINE_TOL = BOT.AIM_MAX_Z; // 12 (aligned threshold)
+const LINE_TOL = BOT.AIM_MAX_Z;
 const NUMBER_LEAK_RE = /Damage is \d|hits for \d|MP cost \d|Costs \d+ MP|\d+ MP\)/;
 
 const report = {
@@ -74,9 +54,6 @@ const paid = (teacherText, mp) => {
   return c == null || c <= mp || /still works when MP runs out|taken as it plays/.test(teacherText);
 };
 
-// =============================================================================
-// Step 1: Upfront engine verification against LF2 frame tables (R1-R6 & block)
-// =============================================================================
 function verifyEngineRules() {
   const firenF = framesFor(FIREN_ID);
   const firenCheck = {};
@@ -93,7 +70,6 @@ function verifyEngineRules() {
     firenCheck[fid] = { state: f.state, dvx: f.dvx, injury: itr.injury, fall: itr.fall, bdefend: itr.bdefend, itrFront: itrF, bdyFront: bdyF };
   }
 
-  // R3: piercing (3006) and ball-breaker (3005)
   const r3Check = {
     henry_arrow2_f0: framesFor(208)?.[0]?.state,
     henry_wind_f0: framesFor(204)?.[0]?.state,
@@ -106,7 +82,6 @@ function verifyEngineRules() {
     throw new Error(`Engine check R3 failed: ${JSON.stringify(r3Check)}`);
   }
 
-  // R4: every normal ball (type 3, state 3000) and thrown weapon (type 1, state 1002) has itrFront <= bdyFront
   const r4Objects = [
     { name: 'deep_ball', id: 203, type: 3, state: 3000, frames: [0, 1, 2, 3] },
     { name: 'john_ball', id: 200, type: 3, state: 3000, frames: [0, 1, 2, 3] },
@@ -140,7 +115,6 @@ function verifyEngineRules() {
     r4Check[obj.name] = { id: obj.id, type: obj.type, state: obj.state, framesChecked: obj.frames.length, maxItrMinusBdy: maxDiff };
   }
 
-  // R5: John's force field (john f278 -> oid 200 action 60; kind 9 itr, 40 dmg, fall 70, no bdy)
   const john278 = framesFor(2)?.[278];
   const spawnsField = (john278?.opoint ?? []).some((o) => o.oid === 200 && o.action === 60);
   const fieldF = framesFor(200);
@@ -151,7 +125,6 @@ function verifyEngineRules() {
   });
   if (!fieldOk) throw new Error('Engine check R5 failed on John force field');
 
-  // Block pose: frame 110 (state 7, wait 12, next 999) carries only Defend-combo transitions; no plain attack/jump
   const D_COMBOS = new Set(['Fa', 'Ua', 'Da', 'Uj', 'Fj', 'Dj', 'ja']);
   const blockCheck = {};
   for (const r of index.filter((x) => x.type === 0 && TAUGHT.has(x.character))) {
@@ -176,9 +149,6 @@ function verifyEngineRules() {
 }
 verifyEngineRules();
 
-// =============================================================================
-// Step 2: Tick-by-tick engine simulation & timing helpers for Firen's fire run
-// =============================================================================
 function simFirenRun(gap, f0, w0, myId, myFrame, maxT = 70) {
   const firenF = framesFor(FIREN_ID);
   const myF = framesFor(myId);
@@ -212,10 +182,6 @@ function simFirenRun(gap, f0, w0, myId, myFrame, maxT = 70) {
   return { contactTick, states };
 }
 
-/**
- * Counter specification per fighter (R3 and R5 from engine-proofs.md).
- * Woody's knee and Freeze's ice column are unsettled and excluded.
- */
 const FIRE_RUN_COUNTERS = {
   Henry: [
     { key: 'special_blastpush', moveName: 'blastpush', rule: 'R3', kind: 'ball_breaker' },
@@ -290,9 +256,6 @@ function simCounterEngine(myId, move, ansT, firenStates) {
   return { engineLandTick: landTick, hitDetail };
 }
 
-/** Landing tick from the option's own timing text and Firen's run speed (10 px/tick). */
-// The option's wording since A6 (options.mjs): "It leaves N ticks after the keys[; its hit is live from M ticks], and
-// flies S a tick." (Neon's review, 12-04: the old pattern matched nothing, so the text check never ran).
 const SHOT_TEXT = /It leaves (\d+) ticks after the keys(?:; its hit is live from (\d+) ticks)?, and flies (\d+) a tick/;
 function textLandTickOf(teacherText, move, ansT, gap) {
   const shot = SHOT_TEXT.exec(teacherText);
@@ -315,9 +278,6 @@ function textLandTickOf(teacherText, move, ansT, gap) {
   return null;
 }
 
-// =============================================================================
-// Step 3: Harness ask builder & diff audit helpers
-// =============================================================================
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
 
@@ -457,9 +417,6 @@ function placeFirenOnArena(a0, { meOverride = {}, gap, firenFrame, firenWaiting 
   };
 }
 
-// =============================================================================
-// Step 4: Load val runs (strictly SPLIT.val only, deterministic order)
-// =============================================================================
 const sortedValRuns = [...VAL_RUNS].sort();
 const loggedFireRuns = [];
 const loggedBlockPoses = [];
@@ -484,20 +441,16 @@ for (const run of sortedValRuns) {
     const mf = framesFor(a.me.id);
     const myState = mf?.[a.me.frame]?.state;
 
-    // 1. Logged Firen-run moments
     if (t0.name === 'Firen' && t0.frame >= 257 && t0.frame <= 261) {
       loggedFireRuns.push({ run, tick: j.tick, arena: a, loggedAction: j.action ?? null });
     }
 
-    // 2. Logged block-pose moments (frames 110 or 111)
     if ((a.me.frame === 110 || a.me.frame === 111) && !a.held && (a.me.y ?? 0) === 0) {
       loggedBlockPoses.push({ run, tick: j.tick, arena: a });
     }
 
-    // 3. Clean standing/walking val arenas for synthetic sweeps (spaced >= 60 ticks per run)
     if ([0, 1].includes(myState) && (a.me.y ?? 0) === 0 && !a.held && a.stageWidth
         && j.tick - lastCleanTick >= 60) {
-      // Ensure room on stage in front of fighter for gaps up to 360
       const side = a.me.facing === 'right' ? 1 : -1;
       const roomFront = side > 0 ? a.stageWidth - a.me.x : a.me.x;
       if (roomFront >= 400) {
@@ -510,7 +463,6 @@ for (const run of sortedValRuns) {
   }
 }
 
-// Helper: pick distinct-run arenas in round-robin order for a fighter
 function pickArenas(fighter, count) {
   const list = cleanArenasByFighter.get(fighter) ?? [];
   const byRun = new Map();
@@ -535,9 +487,6 @@ function pickArenas(fighter, count) {
   return out;
 }
 
-// =============================================================================
-// Step 5: Build Action Probe `fire_run-<copy>.jsonl`
-// =============================================================================
 const fireRunRows = [];
 const fireRunRowReports = [];
 
@@ -555,7 +504,6 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
   const myState = framesFor(a.me.id)?.[a.me.frame]?.state;
   if (![0, 1, 7].includes(myState)) { reject('fire_run', `me busy (state ${myState}, frame ${a.me.frame})`); return null; }
 
-  // Louis below 150 HP can also transform (which spawns two winds); keep Louis >= 150 HP for clean R3 grading
   if (a.me.name === 'Louis' && (a.me.hp ?? 500) < 150) {
     reject('fire_run', 'Louis below 150 HP (transform wind unsettled in target)'); return null;
   }
@@ -579,7 +527,6 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
     if (!paid(text, a.me.mp ?? 0)) continue;
     const move = moveForOptionKey(profile, spec.key);
     if (!move) continue;
-    // If blocking (frame 110/111), verify the combo starts from frame 110
     if (myState === 7) {
       const tr = framesFor(a.me.id)?.[110]?.transitions ?? {};
       if (!(move.input in tr)) continue;
@@ -588,11 +535,9 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
     const { engineLandTick, hitDetail } = simCounterEngine(a.me.id, move, ansT, firenStates);
     const textLandTick = textLandTickOf(text, move, ansT, gap);
     const engineOk = engineLandTick != null && engineLandTick < contactTick;
-    // For moves with explicit speed in text, both text and engine must agree
     const hasSpeedText = SHOT_TEXT.test(text);
     const textOk = textLandTick != null && textLandTick < contactTick;
 
-    // Detect misleading option text where text says lands in time but engine says too late
     if (textOk && !engineOk) {
       textEngineConflict = true;
       reject('fire_run', `text_vs_engine_mismatch(${a.me.name}.${spec.key} gap=${gap} text=${textLandTick} eng=${engineLandTick} contact=${contactTick})`);
@@ -613,7 +558,6 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
 
   const w = Number((1 / passing.length).toFixed(6));
   const target = Object.fromEntries(passing.map((c) => [c.key, w]));
-  // Ensure sum is exact 1.0
   const keys = Object.keys(target);
   if (keys.length === 1) target[keys[0]] = 1;
   else if (keys.length === 2) { target[keys[0]] = 0.5; target[keys[1]] = 0.5; }
@@ -677,7 +621,6 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
   return row;
 }
 
-// 5a. Logged val Firen-run moments first
 for (const item of loggedFireRuns) {
   const row = evaluateFireRunMoment({
     id: `${item.run}/${item.tick}/fire_run`,
@@ -690,8 +633,6 @@ for (const item of loggedFireRuns) {
   if (row) fireRunRows.push(row);
 }
 
-// An edited MP stays 25 from every cost that has a line (LEDGER, "Game rules"), on the same side of each cost as the
-// value it replaces; an entry with no such value nearby is dropped. `name` null: each entry names its fighter.
 function clearSweep(name, list) {
   return list.map((e) => {
     const costs = (profileFor(name ?? e.name).moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
@@ -701,8 +642,6 @@ function clearSweep(name, list) {
   }).filter(Boolean);
 }
 
-// 5b. Synthetic sweeps on val arenas
-// Henry: 10 synthetic rows (+ 2 logged = 12 total >= 8)
 const henrySweep = clearSweep('Henry', [
   { gap: 220, mp: 160, f: 257 },
   { gap: 260, mp: 175, f: 258 },
@@ -731,8 +670,6 @@ for (let i = 0; i < henrySweep.length && i < henryArenas.length; i++) {
   if (row) fireRunRows.push(row);
 }
 
-// John: 8 synthetic rows (>= 4): 4 R5 force_field-only + 4 R3+R5 biscuit+force_field
-// (Note: gap=240 with mp>=250 is intentionally tested and rejected by text_vs_engine_mismatch on biscuit)
 const johnSweep = clearSweep('John', [
   { gap: 240, mp: 120, f: 257 },
   { gap: 280, mp: 150, f: 258 },
@@ -759,7 +696,6 @@ for (let i = 0; i < johnSweep.length && i < johnArenas.length; i++) {
   if (row) fireRunRows.push(row);
 }
 
-// Louis: 6 synthetic rows (>= 4) + LouisEX: 4 synthetic rows = 10 total
 const louisSweep = clearSweep('Louis', [
   { gap: 240, mp: 160, f: 257 },
   { gap: 270, mp: 200, f: 258 },
@@ -805,14 +741,8 @@ for (let i = 0; i < louisExSweep.length && i < louisArenas.length; i++) {
   if (row) fireRunRows.push(row);
 }
 
-// =============================================================================
-// Step 6: Build Flip Probe `flips-probe-<copy>.jsonl`
-// =============================================================================
 const flipPairs = [];
 
-// -----------------------------------------------------------------------------
-// Family 1: fire_run_normal_ball (Firen run B vs Firen walking A; R4)
-// -----------------------------------------------------------------------------
 const R4_BALL_IDS = new Set([200, 203, 205, 206, 207, 209, 210, 215]);
 const R4_THROWN_IDS = new Set([201, 202]);
 
@@ -859,7 +789,6 @@ for (const cfg of R4_FIGHTERS) {
       reject('fire_run_normal_ball', 'option_key_mismatch'); continue;
     }
 
-    // Ruled out on B: paid-for normal balls or thrown weapons that reach Firen (verified R4)
     const ruledOut = keysA.filter((k) => {
       const m = moveForOptionKey(builtA.profile, k);
       if (!isR4NormalOrThrown(m)) return false;
@@ -870,7 +799,6 @@ for (const cfg of R4_FIGHTERS) {
     if (!ruledOut.length || ruledOut.length >= keysA.length) {
       reject('fire_run_normal_ball', 'bad_ruled_out_count'); continue;
     }
-    // Verify zero text diff on ruled_out options (on teacher ask too, for copy-invariance)
     if (ruledOut.some((k) => withoutSaid(teacherA[k]) !== withoutSaid(teacherB[k]))) {
       reject('fire_run_normal_ball', 'ruled_out_option_text_changed'); continue;
     }
@@ -905,9 +833,6 @@ for (const cfg of R4_FIGHTERS) {
   }
 }
 
-// -----------------------------------------------------------------------------
-// Family 3: block_pose_plain_attack (logged val block pose B vs standing A)
-// -----------------------------------------------------------------------------
 const BLOCK_RULED_KEYS = ['punch', 'shoot', 'run_attack', 'dash_attack', 'jump_attack', 'jump_back', 'jump_up', 'jump_over'];
 const blockCandidatesByFighter = new Map();
 
@@ -937,14 +862,12 @@ for (const item of loggedBlockPoses) {
   }
 
   const ruledOut = BLOCK_RULED_KEYS.filter((k) => k in A.options);
-  // Require at least plain attack (punch/shoot), run_attack or dash_attack, and at least one jump
   const hasPlain = 'punch' in A.options || 'shoot' in A.options;
   const hasJump = ['jump_attack', 'jump_back', 'jump_up', 'jump_over'].some((k) => k in A.options);
   if (!hasPlain || !hasJump || ruledOut.length >= keysA.length) {
     reject('block_pose_plain_attack', 'missing_plain_or_jump'); continue;
   }
 
-  // Verify at least one affordable Defend-combo special in frame 110's transitions stays unruled
   const f110Tr = mf[110]?.transitions ?? {};
   const unruledSpecials = keysA.filter((k) => {
     if (!k.startsWith('special_') || ruledOut.includes(k)) return false;
@@ -956,7 +879,6 @@ for (const item of loggedBlockPoses) {
     reject('block_pose_plain_attack', 'no_affordable_f110_defend_special'); continue;
   }
 
-  // Verify stance & pose_ticks_left and strict diff
   if (A.state.me.stance !== 'standing' || B.state.me.stance !== 'blocking' || !(B.state.me.pose_ticks_left > ansT)) {
     reject('block_pose_plain_attack', 'state_mismatch'); continue;
   }
@@ -986,7 +908,6 @@ for (const item of loggedBlockPoses) {
   blockCandidatesByFighter.set(a.me.name, list);
 }
 
-// Select 40 diverse block_pose_plain_attack pairs (4 per fighter across all 10 fighters, >= 20 ticks apart per run)
 const BLOCK_PER_FIGHTER = 4;
 for (const fighter of [...TAUGHT].sort()) {
   const cands = blockCandidatesByFighter.get(fighter) ?? [];
@@ -1013,9 +934,6 @@ for (const fighter of [...TAUGHT].sort()) {
   flipPairs.push(...picked);
 }
 
-// =============================================================================
-// Step 7: Inspect harness texts against R1-R6 for report
-// =============================================================================
 {
   const findings = [];
   for (const [id, name, mp, gap, key] of [
@@ -1044,9 +962,6 @@ for (const fighter of [...TAUGHT].sort()) {
   report.harnessTextFindings = findings;
 }
 
-// =============================================================================
-// Step 8: Hard integrity & split assertions (Criteria 2, 3, 4)
-// =============================================================================
 const allUsedRuns = new Set();
 const seenActionIds = new Set();
 for (const r of fireRunRows) {
@@ -1080,7 +995,6 @@ for (const p of flipPairs) {
   }
 }
 
-// Check Criterion 3 number regex on this copy
 let numberHits = 0;
 const checkTexts = (opts, where) => {
   for (const [k, v] of Object.entries(opts)) {
@@ -1094,9 +1008,6 @@ for (const r of fireRunRows) checkTexts(r.questions.action.options, r.id);
 for (const p of flipPairs) { checkTexts(p.A.options, `${p.id}:A`); checkTexts(p.B.options, `${p.id}:B`); }
 if (NUMBERS === 'shown' && numberHits === 0) throw new Error('Expected shown copy to contain damage/MP numbers');
 
-// =============================================================================
-// Step 9: Build report counts & write outputs
-// =============================================================================
 const fireByFighter = {}, fireByRule = {}, fireByTarget = {};
 let fireLogged = 0, fireSyn = 0;
 for (const r of fireRunRows) {

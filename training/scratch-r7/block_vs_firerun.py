@@ -1,7 +1,4 @@
-"""Logged games against Firen: every time our fighter is in the block pose (frames 110-111) with Firen in his fire run
-(frames 257-261, the frames with the run's hit box) within 60 in x and 15 in depth, what our fighter is doing over the
-next W ticks (argv 1, default 8): did the block hold (frame 111, a blocked hit, then 110 or standing) or did the hit go through (burning,
-falling)? Also HP lost.  python -I block_vs_firerun.py [W]"""
+"""python -I block_vs_firerun.py [W]"""
 import json, glob
 from collections import Counter
 import sys

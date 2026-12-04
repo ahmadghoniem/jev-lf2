@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs on the Colab VM: unpacks the data, fetches vela3-fast's core files from Hugging Face, installs what the script needs.
-# Expects /content/bundle.tgz and /content/train_vela.py uploaded first.
 set -e
 cd /content
 mkdir -p data && tar -xzf bundle.tgz -C data

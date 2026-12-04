@@ -1,7 +1,4 @@
-"""Builds neon-plan/reviews/dennis-chaser.html (the owner asked to see the move, 11-27): Dennis's chase ball (D^A) and
-Rudolf's star, played tick by tick from the game's own sprites and frame data (waits, dvx, injury, fall).
-  python -I neon-plan/scratch-r7/chaser_artifact.py
-"""
+"""python -I neon-plan/scratch-r7/chaser_artifact.py"""
 import base64, io, json, re
 from PIL import Image
 
@@ -32,7 +29,7 @@ def frames(name):
                                     dvx=int(g("dvx") or 0), injury=i and g("injury", i.group(1)), fall=i and g("fall", i.group(1)))
     return out
 
-S = 1 / 3  # the sheets are drawn at 3x the game's pixels
+S = 1 / 3
 den, cha, rud, stw = frames("dennis"), frames("dennis_chase"), frames("rudolf"), frames("rudolf_weapon")
 def chain(F, start, stop_at=None, limit=40):
     seq, n, seen = [], start, set()
@@ -50,7 +47,7 @@ data = {
   "dennis": [dict(f=f, wait=den[f]["wait"], img=crop("dennis-r_2", den[f]["pic"] - 140, S * 1.6)) for f in cast],
   "chase": [dict(f=f, wait=cha[f]["wait"], dvx=cha[f]["dvx"], injury=cha[f]["injury"], fall=cha[f]["fall"],
                  img=crop("dennis-r_chase", cha[f]["pic"], S * 1.6)) for f in fly],
-  "star": [dict(f=f, wait=stw[f]["wait"], dvx=18,  # thrown at dvx 17-19 (rudolf-r.txt opoints for oid 202)
+  "star": [dict(f=f, wait=stw[f]["wait"], dvx=18,
                 injury=stw[f]["injury"], fall=stw[f]["fall"],
                 img=crop("rudolf-r_weapon", stw[f]["pic"], S * 2)) for f in star],
   "rudolf": crop("rudolf-r_0", rud[0]["pic"], S * 1.6),

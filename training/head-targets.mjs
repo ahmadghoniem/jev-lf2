@@ -1,7 +1,3 @@
-/**
- * D6: rebuild the live student ask and attach the consequences of offered moves.
- * Run with --build <dir>. The harness tables resolve build/ relative to its cwd.
- */
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, writeFileSync, openSync, writeSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -44,8 +40,6 @@ const direction = (facing) => facing === 'right' ? 1 : facing === 'left' ? -1 : 
 const finite = (...values) => values.every(Number.isFinite);
 const increment = (record, key) => { record[key] = (record[key] ?? 0) + 1; };
 
-// Animation frames carrying the same hit values share a phase. A strike
-// additionally carries its move entry, so swapping sides preserves the key.
 const hitPhase = (hit) => [hit.kind, hit.injury, hit.fall || 20, hit.bdefend, hit.effect];
 const thingKey = (thing) => [thing.kind, thing.id ?? thing.by ?? null, thing.held ?? null, thing.entry ?? null];
 const compareThings = (a, b) => {
@@ -115,8 +109,6 @@ function bounds(sample, box) {
   return { left: Math.min(from, to), right: Math.max(from, to), top, bottom: top + box.h };
 }
 
-// T1 tests hit box against body box in both directions. For a field (F1)
-// the field's own kind-9 box does the testing; it has no body box.
 function overlap(hitter, hit, target, body, alongOnly = false) {
   const a = bounds(hitter, hit), b = bounds(target, body);
   return a.left < b.right && b.left < a.right && (alongOnly
@@ -135,15 +127,12 @@ function fighterHit(hitter, target) {
     .every((key) => hit[key] === first[key])) ? first : null;
 }
 
-// A bounded projection of the observed line. Use each live frame's boxes,
-// speed and hit values so a box-less spawn or a weakening phase stays distinct.
 function flight(entity, start = 0, depth = 0) {
   const frames = framesFor(entity.id);
   const initial = frames?.[entity.frame];
   if (!initial || !finite(entity.x, entity.y, entity.z, entity.dir) || !entity.dir) return [];
   const life = lifeTicks(frames, entity.frame, entity.hp ?? undefined);
   let remaining = Math.min(HORIZON - start, life == null ? Infinity : life - 1);
-  // A homing object only has an observed line for its immediate contact.
   if (entity.id === CHASER) remaining = Math.min(remaining, 3);
   const result = [];
   let x = entity.x, y = entity.y, z = entity.z;
@@ -161,8 +150,6 @@ function flight(entity, start = 0, depth = 0) {
       }
       spawned = true;
     }
-    // A thrown item's speed is set by its throw. For balls the current flight
-    // frame can change it. An observed chaser's velocity comes from motion.
     if ((entity.id !== CHASER || entity.frame === 0) && frame.state !== 1002
         && frame.dvx && Math.abs(frame.dvx) < 500) {
       vx = Math.abs(frame.dvx);
@@ -235,8 +222,6 @@ function fighterResult(hit, hitter, target, fighter, blocking) {
   if (!hit || !target || !finite(hit.injury, hit.fall, hit.bdefend, hit.effect, hit.dvx)) return null;
   const fromBehind = hitter.dir === target.dir && hit.dvx >= 0;
   const victim = victimOf(fighter, blocking, fromBehind);
-  // Already frozen bodies and passive armour need a fighter rule beyond
-  // onFighter. Keep the contact disposition even when the fighter is masked.
   const armour = fighter.name === 'Louis' && fighter.guard <= 1
     && ['neutral', 'walking', 'running', 'in_the_air', 'blocking'].includes(fighter.doing ?? doing(fighter));
   if (!victim || victim.frozen || (armour && (!blocking || hit.bdefend > 60 || fromBehind))) return null;
@@ -271,8 +256,6 @@ function combatMove(option, arena, profile) {
   const back = punch ? punchBack(arena, profile, { delay: arena.answerTicks ?? 10 }) : null;
   const linesUp = foe.zGap <= BOT.AIM_MAX_Z && (!fromBlock || foe.infront);
   const inReach = foe.gap <= (swing ? swing.reach + REACH_SLACK : reachGap(move));
-  // Approaches and key preparation can change both line and timing. A direct
-  // punch can instead meet an incoming ball as described by punchBack.
   if (!move.shield && !fromBlock && !linesUp && !back?.inTime) return null;
   if (move.range && foe.gap > move.range && !fromBlock) return null;
   if (move.kind === 'melee' && !move.shield && !inReach && !fromBlock
@@ -325,8 +308,6 @@ function combatMove(option, arena, profile) {
 }
 
 function collision(ours, theirs) {
-  // The table records B7 with the ice ball first. Use the canonical order for
-  // the lookup as well as the key, then restore the ask's orientation.
   if (compareThings(ours, theirs) <= 0) return meet(ours, theirs);
   const result = meet(theirs, ours);
   return { ours: result.theirs, theirs: result.ours, rules: result.rules };
@@ -344,8 +325,6 @@ function contactTarget(encounter, us = null, enemy = null) {
     values[name] = outcome.value;
     rules.push(...outcome.rules);
   }
-  // The fighter's response may add G rules without changing which two moves
-  // met. Keep those variants in the same split as the underlying clash.
   const groupRules = meetResult?.rules.length ? meetResult.rules : rules;
   return { values, rules: sorted(rules), group: groupKey(ours, theirs, groupRules), tick };
 }
@@ -361,8 +340,6 @@ function foeObjects(arena) {
     if (!slots.has(object.slot)) slots.set(object.slot, object);
   }
   const active = [...slots.values()].map((object) => ({ object, samples: objectTrack(object, me) }));
-  // A wind-up may be interrupted before it spawns its object. The ask alone
-  // does not establish that future object, so only already-live objects count.
   const body = sampleOf(me, framesFor(me.id)?.[me.frame]);
   return active.map(({ object, samples }) => {
     samples.sort((a, b) => a.tick - b.tick);
@@ -380,8 +357,6 @@ function foeStrikes(arena) {
   const { me } = arena;
   const target = sampleOf(me, framesFor(me.id)?.[me.frame]);
   return arena.threats.flatMap((fighter) => {
-    // The log does not include vertical speed. A jump attack can land and
-    // leave its hit frame before the projected contact.
     if ((fighter.dy ?? 0) < -5 || ['in_the_air', 'dashing'].includes(fighter.doing)) return [];
     const frames = framesFor(fighter.id);
     const estimate = nextHit(frames, fighter.frame, fighter.waiting ?? 0, HORIZON);
@@ -412,8 +387,6 @@ function blocksAt(fighter, tick) {
 function stanceTargets(option, arena, objects, strikes, keys) {
   const { me } = arena;
   const delay = arena.answerTicks ?? 10;
-  // Motion and later decisions can change the line before a distant threat
-  // arrives. The ask has no receipt for those future changes.
   if (!['neutral', 'blocking', 'broken_guard'].includes(doing(me))) return [];
   const base = sampleOf(me, framesFor(me.id)?.[me.frame]);
   if (!base) return [];
@@ -446,7 +419,6 @@ function stanceTargets(option, arena, objects, strikes, keys) {
     const us = hit ? fighterResult(hit, sample, target, me, blocking) : noContact;
     return [{ ...contactTarget(encounter, us), miss: !hit }];
   });
-  // A pre-answer hit can change the pose in which the option would begin.
   return affected.some(({ sample, hit }) => hit && sample.tick < delay) ? [] : candidates;
 }
 
@@ -482,8 +454,6 @@ function attackTargets(parts, arena, objects, strikes) {
         if (contactAtTick) { miss = null; break; }
       }
       if (miss) targets.push(miss);
-      // If the incoming hit arrives before this option's hit box is live,
-      // the option's continuation depends on how that hit interrupts it.
       if (arrival && arrival.tick < part.samples[0].tick && samples.length) {
         targets.push({ values: {}, rules: [], tick: arrival.tick });
       }
@@ -494,8 +464,6 @@ function attackTargets(parts, arena, objects, strikes) {
       const oursThing = part.thing(ours);
       if (!oursThing) continue;
       const enemyBody = { ...foeBody, x: strike.sample.x, frame: strike.sample.frame };
-      // A melee trade needs both confirmed contacts. Height and hit order in
-      // the unsettled T3 cases cannot be inferred from the move names.
       const hit = fighterHit(ours, enemyBody);
       const touches = hit || contacts(strike.sample, ours).length || contacts(ours, strike.sample).length;
       if (!touches) continue;
@@ -515,8 +483,6 @@ function attackTargets(parts, arena, objects, strikes) {
       const enemy = fighterResult(fighterHit(hitAt, foeBody), hitAt, foeBody, foe, true);
       if (ours && enemy) targets.push(contactTarget({ ours, theirs: fighterThing(foe, true), tick: hitAt.tick }, null, enemy));
     } else if (!hitAt && !part.partial) {
-      // A verified miss against the blocking body is observed over the whole
-      // first-hit window, including projectiles that are born past its body.
       const first = part.samples[0];
       const ours = part.thing(first);
       if (ours && blocksAt(foe, first.tick)) {
@@ -544,8 +510,6 @@ export function engineTargets(arena, profile, options, keys) {
     eligible.sort((a, b) => a.tick - b.tick);
     const first = eligible[0];
     if (!first) continue;
-    // Simultaneous distinct encounter groups cannot be resolved as a single
-    // per-option target with this table.
     if (eligible.some((candidate) => candidate.tick === first.tick && candidate.group !== first.group)) {
       result[option] = { values: {}, rules: [], ambiguous: true };
       continue;
@@ -570,9 +534,6 @@ const reflex = (tick) => !!tick?.reflex || String(tick?.source ?? '').startsWith
 const ownedObjects = (tick) => [...(tick?.energy ?? []), ...(tick?.items ?? []).filter((item) => item.inFlight)]
   .filter((object) => object.side === 'ours');
 
-// score-r4 computes ownDmg over the whole game and does not serialize the
-// receipts for individual HP drops. Recover them using its decision order,
-// first answer of the same-move segment, and melee/shot evidence.
 function receiptsFor(judgements, ticks, fighterId) {
   const orderedTicks = [...ticks.values()].sort((a, b) => a.tick - b.tick);
   const timed = orderedTicks.filter((tick) => tick.t != null);
@@ -713,10 +674,6 @@ export function logTargets(row, askTick, ticks, receipts) {
   return result;
 }
 
-// A forecast at a future tick assumes the other fighter and all objects keep
-// the projected trajectory. For the executed option, only compare a positive
-// contact when the clean log has a contact near that tick. A projection beyond
-// the clean window, or with no contact evidence, is unknown for this window.
 export function observedProjection(theory, row, askTick, ticks) {
   if (!theory || !Number.isInteger(theory.tick)) return theory;
   const start = askTick + row.appliedAfter;
@@ -850,8 +807,6 @@ function labelAsk({ result, engine, observed, scored, stats, groups, optionTypes
     increment(stats.labelledOptionsBySource, source);
     askSources.add(source);
     for (const [key, value] of Object.entries(values)) {
-      // A mixed option keeps engine provenance; this breakdown credits each
-      // individual readout to the source that supplied it.
       const readoutSource = theory?.values[key] ? 'engine' : 'log';
       increment(((stats.classes[readoutSource] ??= {})[key] ??= {}), value);
     }

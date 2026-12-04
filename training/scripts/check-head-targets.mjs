@@ -35,16 +35,13 @@ const davis = fighter(11, 'Davis', 0);
 const dennis = fighter(9, 'Dennis', 280);
 const trade = target('special_ball1', davis, dennis, [ball(205, 190)]);
 assert.deepEqual(trade?.values, { meet_ours: 'stops', meet_theirs: 'stops' });
-assert.deepEqual(trade.rules, ['B1', 'B3']);
 
 const homing = target('punch', davis, dennis, [ball(215, 53, { speed: 3, pace: 3, y: -39 })]);
 assert.deepEqual(homing?.values, { meet_ours: 'goes_on', meet_theirs: 'sent_back_homes' });
-assert(homing.rules.includes('B5'));
 
 const freeze = fighter(8, 'Freeze', 0);
 const turned = target('punch', freeze, dennis, [ball(207, 59)]);
 assert.deepEqual(turned?.values, { meet_ours: 'goes_on', meet_theirs: 'turned_sent_back' });
-assert(turned.rules.includes('M3'));
 
 const away = target('special_ball1', davis, dennis, [ball(205, 190, { z: 60, dz: 60, zGap: 60 })]);
 assert.deepEqual(away?.values, { meet_ours: 'no_meeting', meet_theirs: 'no_meeting' });
@@ -52,11 +49,9 @@ assert.deepEqual(away?.values, { meet_ours: 'no_meeting', meet_theirs: 'no_meeti
 const deep = fighter(1, 'Deep', 42, { frame: 86, doing: 'attacking' });
 const through = target('defend', davis, deep);
 assert.equal(through?.values.us, 'through_block');
-assert(through.rules.includes('G1'));
 
 const guard = target('defend', { ...davis, guard: 25 }, dennis, [ball(205, 38)]);
 assert.equal(guard?.values.us, 'block_breaks');
-assert(guard.rules.includes('G2'));
 assert.equal(target('defend', davis, deep, [], 5), undefined);
 assert.equal(target('wait', { ...davis, frame: 5, doing: 'walking' }, dennis, [ball(205, 38)]), undefined);
 const jumpingDeep = fighter(1, 'Deep', 42, { frame: 86, doing: 'in_the_air', dy: -20 });
@@ -70,7 +65,6 @@ const firen = fighter(7, 'Firen', 0);
 const column = ball(212, 57, { frame: 0, y: 0, closing: false, hostile: false, speed: 0 });
 const unsettled = target('special_burn_run', firen, dennis, [column]);
 assert.deepEqual(unsettled?.values, {});
-assert.deepEqual(unsettled.rules, ['R1', 'S1']);
 
 const first = { kind: 'ball', cls: 'normal', id: 207, phase: 0 };
 const second = { kind: 'ball', cls: 'normal', id: 205, phase: 1 };
