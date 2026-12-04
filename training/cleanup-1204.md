@@ -31,3 +31,7 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | agy update (1.5.14 to 1.5.24) | "don't update agy yet" | Held |
 | Catch-up page refresh (Woody example, statuses) | "ignore updating the catch-up page" | Dropped |
 | Louis armour text (#22 follow-up): explained once in Louis's move list; each tick only `armour: on`, `off (attacking)` or `off (guard above 1)` | the owner, 12-04 (Hypermark): "do your original approach, not this one" | Done by Claude on `fix/open-21-25` (jev-harness `bd158fc`) |
+| Delete `data-t1` (superseded by data-t3) | "delete data-t1" | Approved; council lf2-s14 reviewing first |
+| Fold local-model-bench into neon-plan; drop its stale data, results and unused models; delete the GitHub repo | "yes do so"; "i'd remove any stale or old data i don't want to bloat the context"; "delete" | Approved; council lf2-s14 reviewing first |
+| Merge `fix/open-21-25` into this run: merge, rebuild data from merged code, Neon checks, then the run (overrides lf2-s13's after-the-games order) | "i want them merged and going into the next run"; "agreed do tha" | Approved; council lf2-s14 reviewing first |
+| Docs pruning so Quadrillion's agent reads a small current set | "i'm looking to continue this from quadrillion ... i don't want to bloat the context" | Proposal from council lf2-s14, owner approves before any cut |
