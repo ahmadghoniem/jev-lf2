@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# The touch-up run (touchup-plan.md section 2; housekeeping phase 5): two students from base vela3-fast on one data
-# build (rebuild-touchup.sh, the shown copy), the same rows, order, seed and optimizer updates:
+# The touch-up run (touchup-plan.md section 2; housekeeping phase 5; the owner's 12-03 rulings, lf2-s12): students from
+# base vela3-fast on one data build (rebuild-touchup.sh, the shown copy), the same rows, order, seed and updates:
+#   plain      : no loop, no head (the third student, to tell what the head adds)
 #   plain-head : no loop; the consequence head (training only)
 #   loop-head  : layers 9-17 looped, every loss the mean over K = 1-4 on the same rows, served at K = 2; the head
-# Both: action loss 1.0 on attributed good moments only (no push-down, prior, pair or rule rows), 0.5 x Brier on their
-# probabilities, can't-work flips 12 a step at 0.5 (push-down only, E6), Fact School on its own denominator (E7) at
-# 0.40 then 0.10 (part 2's measured share), the head at 1.0 on 8 asks a step.
-# Part 2's schedule (colab_r8.sh): seed 0, batch 32, token budget 16384, 1200 steps, warmup 60, cosine 8e-6 -> 8e-7
-# (backbone), 2e-4 -> 2e-5 (heads), eval every 150, resumable state every 300, no extension, sealed files absent.
+#                (only with ARMS naming it: on hold behind the laptop's 100 ms bar)
+# All: action loss 1.0 on attributed good moments only (no push-down, prior, pair or rule rows), 0.5 x Brier on their
+# probabilities, can't-work flips 16 a step at 0.5 (push-down only, E6), Fact School on its own denominator (E7) at
+# 0.40 then 0.10 from step 350, the head at 1.0 on 16 asks a step (HEADMIX, lf2-s12 D5: "2,1,5,8").
+# 600 steps: seed 0, batch 32, token budget 16384, warmup 60, cosine 8e-6 -> 8e-7 (backbone), 2e-4 -> 2e-5 (heads),
+# eval every 150 with every eval's model kept (eval-150 ...), resumable state every 150, no extension, sealed files absent.
 #   SMOKE=1 bash /content/colab_touchup.sh   # 20 steps each, eval at 10 and 20, nothing saved to Drive as DONE
-#   nohup bash /content/colab_touchup.sh > /content/touchup.out 2>&1 &
+#   ARMS="plain plain-head" nohup bash /content/colab_touchup.sh > /content/touchup.out 2>&1 &
+#   CKPT=1 adds --checkpointing (an L4, or the looped student)
 # Expects in /content: vela3-fast/ (or colab_setup.sh + bundle.tgz), data/<build>/ (DATA, default data/data-t1) with
 # the files of its bundle.txt, train_r4.py, vela3_encoder.py, sealed_lock.py, sealed_digests.txt, to_bf16.py; Drive.
 set -eo pipefail
@@ -28,18 +31,21 @@ done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 0 --eval-limit 200"; TAG=smoke
 else
-  STEPS="--steps 1200 --warmup 60 --eval-every 150 --save-every 300"; TAG=run
+  STEPS="--steps 600 --warmup 60 --eval-every 150 --save-every 150 --keep-evals"; TAG=run
 fi
 DRIVE=/content/drive/MyDrive/lf2-touchup/$TAG
 mkdir -p "$DRIVE"
 echo "start $TAG $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader) data=$D"
 
-ARMS=(
-  "plain-head|"
-  "loop-head|--loop 9,17,2 --loop-ks 1,2,3,4"
-)
-for SPEC in "${ARMS[@]}"; do
-  IFS="|" read -r ARM EXTRA <<< "$SPEC"
+HEAD="--head head-train --head-dev head-val --head-per-step 16 --head-mix ${HEADMIX-2,1,5,8} --head-weight 1.0"
+[ -n "${CKPT:-}" ] && EXTRA_ALL="${EXTRA_ALL:-} --checkpointing"
+for ARM in ${ARMS:-plain plain-head}; do
+  case "$ARM" in
+    plain) EXTRA="" ;;
+    plain-head) EXTRA="$HEAD" ;;
+    loop-head) EXTRA="$HEAD --loop 9,17,2 --loop-ks 1,2,3,4" ;;
+    *) echo "ERROR: unknown arm $ARM" >&2; exit 1 ;;
+  esac
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
   [ -f "$ARM_DRIVE/DONE" ] && { echo "skip $ARM (DONE)"; continue; }
   LOG="/content/t-$TAG-$ARM.log"
@@ -54,10 +60,9 @@ for SPEC in "${ARMS[@]}"; do
   python3 -I train_r4.py \
     --model /content/vela3-fast --data "$D" --out "/content/t-$TAG-$ARM" --save-dir "$ARM_DRIVE" --resume \
     --select val --extra-evals "" \
-    --facts "$D/facts" --facts-schedule "0:20:0.40,700:10:0.10" --fact-denominator own \
-    --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 12 --flip-weight 0.5 --flip-loss push_down \
+    --facts "$D/facts" --facts-schedule "0:20:0.40,350:10:0.10" --fact-denominator own \
+    --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 16 --flip-weight 0.5 --flip-loss push_down \
     --held-out "" --select-skip "" \
-    --head head-train --head-dev head-val --head-per-step 8 --head-weight 1.0 \
     --brier 0.5 --numbers shown --pick touchup --blunder-files val_prior \
     $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
     --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \

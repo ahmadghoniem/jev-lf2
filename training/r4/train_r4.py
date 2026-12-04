@@ -24,7 +24,7 @@ the form the harness plays) is saved as a drop-in vela3-fast folder; the 175 hol
       --extra mp_pairs [--facts /content/data/facts --facts-per-step 8 --recall-per-step 4 --drop-list 0.5]
   python -I train_vela.py --model ... --data ... --out ... --eval-only      # a model as it is, on the eval splits
 """
-import argparse, collections, json, math, os, random, re, shutil, sys, time
+import argparse, collections, contextlib, json, math, os, random, re, shutil, sys, time
 from pathlib import Path
 
 import torch
@@ -83,6 +83,10 @@ p.add_argument("--head", default="", help="touch-up (D6, E5): consequence-head r
 p.add_argument("--head-dev", default="", help="consequence-head eval rows in --data (head-val)")
 p.add_argument("--head-per-step", type=int, default=8)
 p.add_argument("--head-weight", type=float, default=1.0)
+p.add_argument("--head-mix", default="", help="lf2-s12 D5: head asks a step by kind, 'meeting,observed block-hold,log "
+               "contact,general' (e.g. 2,1,5,8; overrides --head-per-step); empty: one shuffled pool")
+p.add_argument("--keep-evals", action="store_true",
+               help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
 p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
                help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
                     "pass per can't-work family and the head; score = mean of the clash and multi-fact scores, val_pos ties")
@@ -187,6 +191,24 @@ sys.path.insert(0, str(TRAINER_DIR))
 from vela3_encoder import DecisionEncoder, Unsupported, CALC_HEAD, HEAD_CLASSES, HEAD_PARTS  # noqa: E402
 
 random.seed(args.seed); torch.manual_seed(args.seed)
+
+
+class Streams:
+    """lf2-s12 D7: each source (fight, fact, flip, head) draws from its own random stream, so adding or dropping one does
+    not change the rows, option orders or key shuffles of the others."""
+    def __init__(self, seed):
+        self.s = {n: random.Random(f"{seed}:{n}").getstate() for n in ("fight", "fact", "flip", "head")}
+
+    @contextlib.contextmanager
+    def __call__(self, name):
+        outer = random.getstate(); random.setstate(self.s[name])
+        try:
+            yield
+        finally:
+            self.s[name] = random.getstate(); random.setstate(outer)
+
+
+STREAM = Streams(args.seed)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(args.seed)
 OUT = Path(args.out); OUT.mkdir(parents=True, exist_ok=True)
@@ -684,19 +706,19 @@ def eval_head(rows_, name):
     majority-class baseline on the same scale (touchup-plan.md section 3)."""
     set_eval_loop(); m.eval()
     tally = {}  # (held, readout) -> {gold: [n, right]}
-    for row in rows_:
-        rec = head_rec(row, False)
-        if rec is None:
-            continue
-        H = hidden_of([rec]); hl = m.head_logits(H, [rec])
+    recs_ = [r for r in (head_rec(row, False) for row in rows_) if r is not None]
+    for grp in micro_batches([(r,) for r in recs_]):
+        grecs = [g[0] for g in grp]
+        hl = m.head_logits(hidden_of(grecs), grecs)
+        held_of = [h for r in grecs for h in r["held"]]
         for k, lg in hl.items():
             pred = lg.argmax(-1).tolist()
-            for j, g in enumerate(rec["head_t"][k]):
-                if g < 0:
+            for p_, held_, g in zip(pred, held_of, (i for r in grecs for i in r["head_t"][k])):
+                if g < 0 or held_ == "sealed":  # a sealed clash group's label is never scored here
                     continue
-                held = "in" if rec["held"][j] == "in" else "out"
+                held = "in" if held_ == "in" else "out"
                 c = tally.setdefault((held, k), {}).setdefault(HEAD_CLASSES[k][g], [0, 0])
-                c[0] += 1; c[1] += int(pred[j] == g)
+                c[0] += 1; c[1] += int(p_ == g)
     res = {}
     for (held, k), cls in sorted(tally.items()):
         big = {c: v for c, v in cls.items() if v[0] >= 10}
@@ -1216,8 +1238,8 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
     # the head: held-in balanced accuracy 0.90+, held-out 0.70+ and 15 points over the majority baseline (per readout)
     gate_head, head_terms = True, {}
     for k, v in (head_res or {}).items():
-        if v["balanced_acc"] is None:
-            continue
+        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:  # fewer than two classes with 10+ examples
+            head_terms[k] = (v["balanced_acc"], "ungradeable"); continue
         held_in = k.startswith("in_")
         ok = v["balanced_acc"] >= 0.90 if held_in else (v["balanced_acc"] >= 0.70 and v["balanced_acc"] >= v["majority_baseline"] + 0.15)
         head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
@@ -1471,7 +1493,7 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
         "model": {k: v.detach().cpu() for k, v in m.state_dict().items()},
         "optimizer": opt.state_dict(),
         "scheduler": sched.state_dict(),
-        "py_rng": random.getstate(),
+        "py_rng": random.getstate(), "streams": STREAM.s, "head_pools": head_pools,
         "loop_rng": loop_rng.getstate(),
         "torch_rng": torch.get_rng_state(),
         "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
@@ -1514,13 +1536,38 @@ log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
     save_dir=str(SAVE_DIR) if SAVE_DIR else "", args=vars(args))
 
 fact_order, fact_next = list(range(len(facts))), 0
-random.shuffle(fact_order)
+with STREAM("fact"):
+    random.shuffle(fact_order)
 # flips go through a shuffled order too, so every pair is seen once per pass (council final round: sampling with
 # replacement left about half the pairs unseen)
 flip_order, flip_next = list(range(len(flips_train))), 0
-random.shuffle(flip_order)
+with STREAM("flip"):
+    random.shuffle(flip_order)
 head_order, head_next = list(range(len(head_train))), 0
-random.shuffle(head_order)
+with STREAM("head"):
+    random.shuffle(head_order)
+
+
+def head_kind(row):
+    """lf2-s12 D5's four kinds of head ask: a meeting label, an observed block-hold, another logged contact, the rest."""
+    h = row["head"]
+    if any("meet_ours" in o or "meet_theirs" in o for o in h.values()):
+        return 0
+    d = h.get("defend") or {}
+    if d.get("source") == "log" and d.get("us") == "block_holds":
+        return 1
+    if any(o.get("source") == "log" and any(o.get(k) not in (None, "no_contact") for k in ("us", "enemy")) for o in h.values()):
+        return 2
+    return 3
+
+
+HEAD_MIX = [int(x) for x in args.head_mix.split(",")] if args.head_mix else []
+assert not HEAD_MIX or len(HEAD_MIX) == 4, "--head-mix wants four counts"
+head_pools = [[[], 0] for _ in HEAD_MIX]  # per kind: [shuffled row indexes, next]
+for i_ in (head_order if HEAD_MIX else []):
+    head_pools[head_kind(head_train[i_])][0].append(i_)
+if HEAD_MIX:
+    log(event="head_mix", per_step=HEAD_MIX, pools=[len(o) for o, _ in head_pools])
 train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
@@ -1533,6 +1580,10 @@ if resume_file is not None:
     opt.load_state_dict(ckpt["optimizer"])
     sched.load_state_dict(ckpt["scheduler"])
     random.setstate(ckpt["py_rng"])
+    if ckpt.get("streams"):
+        STREAM.s = ckpt["streams"]
+    if ckpt.get("head_pools"):
+        head_pools = ckpt["head_pools"]
     if ckpt.get("loop_rng") is not None:
         loop_rng.setstate(ckpt["loop_rng"])
     torch.set_rng_state(ckpt["torch_rng"])
@@ -1583,16 +1634,20 @@ if step == 0:
 
 while step < total:
     if train_pos >= len(train_order):
-        train_order = list(range(len(train))); random.shuffle(train_order); train_pos = 0
+        train_order = list(range(len(train))); train_pos = 0
+        with STREAM("fight"):
+            random.shuffle(train_order)
     batch = [train[k] for k in train_order[train_pos:train_pos + args.batch]]
     train_pos += args.batch
     step_k = set_train_loop()
     n_facts, fact_w = facts_for_step(step)
-    its = [it for r in batch for it in items(r, train=True, menu_on=random.random() < args.filtered_share)]
-    for _ in range(n_facts if facts else 0):
-        if fact_next >= len(fact_order):
-            random.shuffle(fact_order); fact_next = 0
-        its += items(facts[fact_order[fact_next]], train=True, fact_weight=fact_w); fact_next += 1
+    with STREAM("fight"):
+        its = [it for r in batch for it in items(r, train=True, menu_on=random.random() < args.filtered_share)]
+    with STREAM("fact"):
+        for _ in range(n_facts if facts else 0):
+            if fact_next >= len(fact_order):
+                random.shuffle(fact_order); fact_next = 0
+            its += items(facts[fact_order[fact_next]], train=True, fact_weight=fact_w); fact_next += 1
     if not its:
         continue
     # E7: each source its own denominator. Fight rows: their weight sum; Fact School: its row count, times its weight
@@ -1618,13 +1673,14 @@ while step < total:
         loss.backward(); run_loss += loss.item()
     if flips_train and args.flips_per_step:  # each pair's two halves in one forward pass (atomic)
         prs = []
-        for _ in range(min(args.flips_per_step, len(flips_train))):
-            if flip_next >= len(flip_order):
-                random.shuffle(flip_order); flip_next = 0
-            prs.append(flips_train[flip_order[flip_next]]); flip_next += 1
+        with STREAM("flip"):
+            for _ in range(min(args.flips_per_step, len(flips_train))):
+                if flip_next >= len(flip_order):
+                    random.shuffle(flip_order); flip_next = 0
+                prs.append(flips_train[flip_order[flip_next]]); flip_next += 1
+            pr_recs = [flip_recs(pr, True) for pr in prs]
         got_ = 0
-        for pr in prs:
-            recs = flip_recs(pr, True)
+        for pr, recs in zip(prs, pr_recs):
             if not recs:
                 continue
             lgk, _ = logits_k(recs)
@@ -1633,12 +1689,20 @@ while step < total:
         flips_seen += got_
     if head_train and args.head_per_step:  # E5: its own sample at action weight 0, its own denominator
         hrecs = []
-        while len(hrecs) < min(args.head_per_step, len(head_train)):
-            if head_next >= len(head_order):
-                random.shuffle(head_order); head_next = 0
-            r_ = head_rec(head_train[head_order[head_next]], True); head_next += 1
-            if r_ is not None:
-                hrecs.append(r_)
+        with STREAM("head"):
+            for want, pool in zip(HEAD_MIX, head_pools):
+                while want and pool[0]:
+                    if pool[1] >= len(pool[0]):
+                        random.shuffle(pool[0]); pool[1] = 0
+                    r_ = head_rec(head_train[pool[0][pool[1]]], True); pool[1] += 1
+                    if r_ is not None:
+                        hrecs.append(r_); want -= 1
+            while not HEAD_MIX and len(hrecs) < min(args.head_per_step, len(head_train)):
+                if head_next >= len(head_order):
+                    random.shuffle(head_order); head_next = 0
+                r_ = head_rec(head_train[head_order[head_next]], True); head_next += 1
+                if r_ is not None:
+                    hrecs.append(r_)
         hl_total = 0.0
         for grp in micro_batches([(r_,) for r_ in hrecs]):
             grecs = [g[0] for g in grp]
@@ -1666,6 +1730,8 @@ while step < total:
         run_loss = run_n = 0.0
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
+        if args.keep_evals:
+            save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
