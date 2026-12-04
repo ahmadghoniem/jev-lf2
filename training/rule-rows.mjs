@@ -18,8 +18,7 @@
  * No rule rows for the jump attack, jump_up/jump_over or the landing's moves (both seats: outcome rows only).
  *
  * Only training games: not val, not sealed (data-r8/split.json), and the counterfactual test moments' windows kept out.
- * Thin fighters get synthetic dizzy moments: their own real training arenas with the enemy put into the dance of pain
- * at a swept distance and MP (lf2-s6 item 4, lf2-s10 Seat C), labelled by the same rule.
+ * No synthetic rows: the swept-MP dizzy moments were removed 12-04 (the owner: real games only).
  *
  *   cd jev-harness && STUDENT_VARIANT=calc STUDENT_NUMBERS=shown node ../neon-plan/rule-rows.mjs \
  *     --split ../neon-plan/data-r8/split.json --scored ../neon-plan/data-r8/scored.jsonl --out <data dir>
@@ -39,7 +38,7 @@ const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.ar
 const OUT = arg('out');
 const SPLIT = JSON.parse(readFileSync(arg('split'), 'utf8'));
 const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
-const PER_EPISODE = 2, THIN = 30, HOLD_PUNCH = 122, LINE = 16, WINDOW = 45;
+const PER_EPISODE = 2, HOLD_PUNCH = 122, LINE = 16, WINDOW = 45;
 const heldOut = new Set([...(SPLIT.val ?? []), ...(SPLIT.sealed ?? [])]);
 const nearTest = (run, tick) => (SPLIT.test?.[run] ?? []).some((x) => Math.abs(x - tick) <= (SPLIT.testWindow ?? 0));
 // `--from val`: the same rules over the val games only, as an offline probe of the trained students (lf2-s10 round 6:
@@ -192,8 +191,6 @@ function asRow({ id, run, a, profile, options, label, rk, rule, why, logged, syn
 const rows = [], report = { variant: VARIANT, numbers: NUMBERS, runs: runs.length, kept: {}, rejected: {}, check: {} };
 const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
 const checks = { dizzy: [], hold: [], follow: [] };
-const arenasByFighter = new Map();
-
 for (const run of runs) {
   const jf = `${RUNS_DIR}/${run}/judgements.jsonl`, tf = `${RUNS_DIR}/${run}/ticks.jsonl`;
   if (!existsSync(jf) || !existsSync(tf)) continue;
@@ -217,12 +214,6 @@ for (const run of runs) {
     const mf = framesFor(a0.me.id), tf2 = framesFor(t0.id);
     const holding = mf?.[a0.me.frame]?.state === 9;
     const dizzy = tf2?.[t0.frame]?.state === 16;
-    // Arenas for the synthetic dizzy moments: we stand or walk on the ground, free to act (lf2-s10 round 2, Seat A: 74
-    // of 255 had us knocked down, in the air, blocking, casting or recovering).
-    if (!holding && !dizzy && !(arenasByFighter.get(a0.me.name)?.length >= 40)
-      && [0, 1].includes(mf?.[a0.me.frame]?.state) && (a0.me.y ?? 0) === 0 && a0.stageWidth) {
-      const list = arenasByFighter.get(a0.me.name) ?? []; list.push({ ...j, run }); arenasByFighter.set(a0.me.name, list);
-    }
     let a;
     try {
       resetFrameMemory();
@@ -264,38 +255,6 @@ for (const run of runs) {
   }
 }
 
-// Synthetic dizzy moments for thin fighters: their own training arenas, the enemy put into the dance of pain (frame
-// 226 at the start of its 28 ticks) at swept distances and MP, on the line in front.
-const dizzyBy = {};
-for (const r of rows) if (r.rule === 'dizzy') bump(dizzyBy, r.character);
-report.synthetic = {};
-for (const [name, list] of arenasByFighter) {
-  if ((dizzyBy[name] ?? 0) >= THIN) continue;
-  let made = 0;
-  for (const [i, j] of list.slice(0, 12).entries()) {
-    for (const gap of [40, 90, 160, 260]) for (const mp of [40, 160, 320]) {
-      const a0 = j.arena, me = { ...a0.me, mp }, t = { ...a0.threats[0] };
-      const side = me.facing === 'right' ? 1 : -1;
-      // The enemy stays on the stage (Seat C: six were put off it); its side and every gap field follow the new place.
-      if (me.x + side * gap < 20 || me.x + side * gap > a0.stageWidth - 20) { bump(report.rejected, 'synthetic dizzy: off the stage'); continue; }
-      Object.assign(t, { x: me.x + side * gap, z: me.z, dx: side * gap, dz: 0, dy: 0, y: 0, gap, range: gap, zGap: 0, yGap: 0, side: 'front', infront: true, aligned: true, onScreen: true,
-        frame: 226, waiting: 0, doing: 'dizzy', vulnerable: true, helpless: true, xComing: 0, zSpeed: 0, xClosing: 0, zClosing: 0, fall: 60, vy: 0 });
-      const a = { ...a0, me, threats: [t, ...a0.threats.slice(1)], flying: [], nearest: gap };
-      try {
-        resetFrameMemory();
-        const profile = profileFor(name), options = offer(a, profile);
-        const teacher = buildAsk({ arena: a, options, profile, audience: 'teacher' }).questions.action.criteria;
-        if (!('grab' in teacher)) { bump(report.rejected, 'synthetic dizzy: no grab on menu'); continue; }
-        const lab = dizzyLabel(teacher, a);
-        if (!lab.label) { bump(report.rejected, `synthetic dizzy: ${lab.why}`); continue; }
-        const row = asRow({ id: `${j.run}/${j.tick}/dizzy-syn-${gap}-${mp}`, run: j.run, a, profile, options, label: lab.label, rk: 'pos', rule: 'dizzy', why: lab.why, logged: null, synthetic: true });
-        if (row) { rows.push(row); made++; }
-      } catch (e) { bump(report.rejected, `synthetic dizzy: error ${String(e.message).slice(0, 60)}`); }
-    }
-    if ((dizzyBy[name] ?? 0) + made >= THIN * 2) break;
-  }
-  report.synthetic[name] = made;
-}
 for (const [rule, xs] of Object.entries(checks)) {
   const part = (f) => { const ys = xs.filter(f).map((x) => x.dealt).filter((v) => v != null); return { n: ys.length, meanEnemyHpLost45: ys.length ? +(ys.reduce((s, v) => s + v, 0) / ys.length).toFixed(1) : null }; };
   report.check[rule] = { loggedSameAsLabel: part((x) => x.same), loggedOther: part((x) => !x.same) };

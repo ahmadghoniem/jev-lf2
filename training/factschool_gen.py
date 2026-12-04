@@ -98,8 +98,8 @@ function guardSequence(m) {
   let guard = 0;
   const sequence = [];
   for (const [i, bdefend] of (m.hitGuard ?? []).entries()) {
-    // G2: the profile's contact ticks include the three ticks of hit freeze.
-    if (i) guard = Math.max(0, guard - Math.max(0, m.hitAt[i] - m.hitAt[i - 1] - 3));
+    // The blocker is frozen 5 ticks after each blocked hit, and its meter with it (LEDGER).
+    if (i) guard = Math.max(0, guard - Math.max(0, m.hitAt[i] - m.hitAt[i - 1] - 5));
     const hit = onFighter({ bdefend, injury: m.hitDamages[i] }, { blocking: true, guard });
     sequence.push(hit);
     if (hit.result !== 'block_holds') break;

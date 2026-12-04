@@ -619,6 +619,8 @@ const needTicksRunsFor = (split, info) => {
 let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
 
+// One grid position across all runs: reset per run, a run's 10-pair cap kept Louis at 60 and 85 HP (Neon, 12-04).
+let gridIdx = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
@@ -634,7 +636,6 @@ for (const info of orderedCatalog) {
   const runHasNaturalFall = (R5 || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
 
-  let gridIdx = 0;
   for (const { tick, arena: a, source } of frames) {
     scannedTicks++;
     const t0 = a.threats[0];

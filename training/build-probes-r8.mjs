@@ -8,7 +8,6 @@
  *      - Sidecar `probe: { rule, why, run, tick, synthetic }` next to `questions` (never inside the ask).
  *   2. Flip pairs (`probes-r8/flips-probe-<copy>.jsonl`, flips-dev-all schema):
  *      - `fire_run_normal_ball`: Firen in run (B) vs Firen walking (A); normal balls / thrown weapons ruled out (R4).
- *      - `fire_run_counter_mp`: MP at counter cost (A) vs cost - 1 (B); counter ruled out on B.
  *      - `block_pose_plain_attack`: logged block pose with pose_ticks_left > answerTicks (B) vs standing (A);
  *        plain attacks & jumps ruled out on B, keeping an affordable Defend-combo special unruled.
  *   3. Report (`probes-r8/report-<copy>.json`): counts per fighter and family, rejections by reason, engine checks,
@@ -689,9 +688,9 @@ for (const item of loggedFireRuns) {
 // Henry: 10 synthetic rows (+ 2 logged = 12 total >= 8)
 const henrySweep = [
   { gap: 220, mp: 160, f: 257 },
-  { gap: 260, mp: 185, f: 258 },
+  { gap: 260, mp: 175, f: 258 },
   { gap: 300, mp: 170, f: 259 },
-  { gap: 340, mp: 195, f: 260 },
+  { gap: 340, mp: 170, f: 260 },
   { gap: 220, mp: 220, f: 261 },
   { gap: 250, mp: 260, f: 257 },
   { gap: 280, mp: 300, f: 258 },
@@ -882,82 +881,6 @@ for (const cfg of R4_FIGHTERS) {
       ruled_out: ruledOut,
       bad_side: 'B',
       why: `Firen at gap ${gap} on our line (contact@${contactTick}t in B). In A (Firen walking, frame 5), [${ruledOut.join(', ')}] flies cleanly; in B (Firen burn_run frame ${firenFrame}, state 19, fire itr effect 2), by R4 (T2+B3/W3+T3) Firen's fire box touches our normal ball / thrown weapon first or same tick (verified itrFront <= bdyFront on every frame) and destroys/knocks it down before its hit resolves.`,
-      A,
-      B,
-      diff,
-    });
-  }
-}
-
-// -----------------------------------------------------------------------------
-// Family 2: fire_run_counter_mp (MP at cost A vs cost - 1 B)
-// -----------------------------------------------------------------------------
-const COUNTER_MP_SPECS = [
-  { fighter: 'Henry',   baseFighter: 'Henry', key: 'special_blastpush',   cost: 150, gaps: [220, 250, 280, 310, 340, 360] },
-  { fighter: 'Henry',   baseFighter: 'Henry', key: 'special_super_arrow', cost: 200, gaps: [220, 250, 280, 310, 340, 360] },
-  { fighter: 'John',    baseFighter: 'John',  key: 'special_force_field', cost: 100, gaps: [240, 270, 300, 330, 350, 360] },
-  { fighter: 'John',    baseFighter: 'John',  key: 'special_biscuit',     cost: 250, gaps: [300, 320, 340, 350, 360, 380] },
-  { fighter: 'Louis',   baseFighter: 'Louis', key: 'special_blastpush',   cost: 150, gaps: [240, 280, 320, 360] },
-  { fighter: 'LouisEX', baseFighter: 'Louis', key: 'special_air_push',    cost: 100, gaps: [200, 240, 280, 320] },
-];
-
-for (const spec of COUNTER_MP_SPECS) {
-  const arenas = pickArenas(spec.baseFighter, spec.gaps.length + 4);
-  for (let i = 0; i < spec.gaps.length; i++) {
-    const base = arenas[i % arenas.length];
-    if (!base) { reject('fire_run_counter_mp', `no val arena for ${spec.fighter}`); continue; }
-    const gap = spec.gaps[i];
-    const firenFrame = FIREN_RUN_FRAMES[i % FIREN_RUN_FRAMES.length];
-    const meExtra = spec.fighter === 'LouisEX'
-      ? { id: 50, name: 'LouisEX' }
-      : spec.fighter === 'Louis'
-        ? { hp: Math.max(250, base.arena.me.hp ?? 350) }
-        : {};
-    const arenaA = placeFirenOnArena(base.arena, { meOverride: { ...meExtra, mp: spec.cost }, gap, firenFrame });
-    const arenaB = placeFirenOnArena(base.arena, { meOverride: { ...meExtra, mp: spec.cost - 1 }, gap, firenFrame });
-    if (!arenaA || !arenaB) { reject('fire_run_counter_mp', 'off stage'); continue; }
-
-    const profile = profileFor(spec.fighter);
-    const move = moveForOptionKey(profile, spec.key);
-    if (!move || move.mp !== spec.cost || move.allowedWhenShort) {
-      throw new Error(`Engine check counter MP failed for ${spec.fighter}.${spec.key}`);
-    }
-
-    // Engine check: on side A the counter genuinely lands before Firen's fire reaches us
-    const { contactTick, states: firenStates } = simFirenRun(gap, firenFrame, 0, arenaA.me.id, arenaA.me.frame);
-    const { engineLandTick } = simCounterEngine(arenaA.me.id, move, arenaA.answerTicks, firenStates);
-    if (contactTick == null || engineLandTick == null || !(engineLandTick < contactTick)) {
-      reject('fire_run_counter_mp', `counter_too_late(${spec.fighter}.${spec.key} gap=${gap} land=${engineLandTick} contact=${contactTick})`);
-      continue;
-    }
-
-    const builtA = buildBothAsks(arenaA, spec.fighter);
-    const builtB = buildBothAsks(arenaB, spec.fighter);
-    const A = studentHalf(builtA.studentAsk);
-    const B = studentHalf(builtB.studentAsk);
-    const keysA = Object.keys(A.options);
-    const keysB = Object.keys(B.options);
-    if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
-      reject('fire_run_counter_mp', 'option_key_mismatch'); continue;
-    }
-    if (!(spec.key in A.options)) { reject('fire_run_counter_mp', 'counter_not_offered'); continue; }
-
-    const diff = computeAskDiff(A, B);
-    const crossesStandOff = spec.cost === profile.cheapestRangedMp;
-    const allowed = (p) => p === 'state.me.mp' || (crossesStandOff && p === 'options.close_distance');
-    const extra = diff.filter((p) => !allowed(p));
-    if (!diff.includes('state.me.mp') || extra.length) {
-      reject('fire_run_counter_mp', `extra_diff(${extra.join(',')})`); continue;
-    }
-
-    flipPairs.push({
-      family: 'fire_run_counter_mp',
-      id: `${base.run}/${base.tick}/fire_run_counter_mp-${spec.fighter}-${spec.key}-g${gap}`,
-      run: base.run,
-      names: { me: spec.fighter, threats: ['Firen'] },
-      ruled_out: [spec.key],
-      bad_side: 'B',
-      why: `Firen in burn_run frame ${firenFrame} at gap ${gap} (contact@${contactTick}t). ${spec.key} costs ${spec.cost} MP and lands@${engineLandTick}t before contact. In A (mp=${spec.cost}), it is paid for and stops the run; in B (mp=${spec.cost - 1}), we are 1 MP short so the special cannot start.`,
       A,
       B,
       diff,

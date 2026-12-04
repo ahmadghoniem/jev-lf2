@@ -991,13 +991,14 @@ for (const info of orderedCatalog) {
           mpB = Math.min(500, spec.mp + 35);
         } else if (spec.mp < cheapestRanged) {
           mpA = Math.max(0, spec.mp - 35);
-          mpB = Math.min(cheapestRanged - 5, spec.mp + 35);
+          mpB = Math.min(cheapestRanged - 25, spec.mp + 35);
         } else continue;
+        // MP refills up to 20 between reading the state and a special landing (LEDGER), so every cost stays 25 away.
         const higher = paidSpecials.find((m) => m.mp > spec.mp);
-        if (higher && mpB >= higher.mp) mpB = Math.max(spec.mp, higher.mp - 10);
+        if (higher) mpB = Math.min(mpB, higher.mp - 25);
         const lower = [...paidSpecials].reverse().find((m) => m.mp < spec.mp);
         if (lower && mpA < lower.mp) mpA = Math.max(mpA, lower.mp);
-        if (mpA < spec.mp && spec.mp <= mpB) candidates.push({ spec, mpA, mpB });
+        if (spec.mp - mpA >= 25 && mpB - spec.mp >= 25) candidates.push({ spec, mpA, mpB });
       }
       if (candidates.length) {
         const { spec, mpA, mpB } = candidates[varIdx % candidates.length];
