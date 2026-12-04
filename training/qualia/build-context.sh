@@ -24,7 +24,7 @@ cp "$H/AGENTS.md" "$OUT/game/AGENTS.md"
 mkdir -p "$OUT/game/build"; cp "$H"/build/*.json "$OUT/game/build/"
 mkdir -p "$OUT/train"
 for f in train_r4.py vela3_encoder.py sealed_lock.py to_bf16.py colab_touchup.sh colab_setup.sh; do cp "$N/r4/$f" "$OUT/train/$f"; done
-find "$OUT" -path "$OUT/.git" -prune -o -type d -empty -print -delete >/dev/null
+find "$OUT" -mindepth 1 -type d -empty -not -path "$OUT/.git*" -delete
 
 DATA_FILES=(train.jsonl val.jsonl val_prior.jsonl facts flips-train-all.jsonl flips-dev-all.jsonl head-train.jsonl
             head-val.jsonl flip-families.json sealed.json manifest.json export-summary.json head-summary.json split.json)
