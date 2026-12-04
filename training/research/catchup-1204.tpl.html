@@ -187,7 +187,7 @@
 
 <h2 id="next">5. What's next</h2>
 <ul class="tight">
-  <li>sol is checking round 3 of #22-25; Terra is on round 4 of #26.</li>
+  <li>#21-25 passed and are committed on branch <code>fix/open-21-25</code>. sol is checking round 4 of #26.</li>
   <li>When sol passes #26, I commit it on main. That clears the way for the touch-up smoke run.</li>
   <li>#21-25 stay on branch <code>fix/open-21-25</code> (worktrees in <code>wt-2125/</code>) until the run's paired games are done; then compare, rebuild, re-pin.</li>
   <li>Still waiting on you: the agy update (1.5.24 vs 1.5.14) and whether to delete the old data folders.</li>
@@ -196,14 +196,14 @@
 
 <script>
 const S = /*SPRITES*/null;
-const STATUS = { 21: ['pass', 'passed'], 22: ['run', 'round 3 with sol'], 23: ['run', 'round 3 with sol'], 24: ['run', 'round 3 with sol'], 25: ['run', 'round 3 with sol'], 26: ['run', 'round 4 with Terra'] };
+const STATUS = { 21: ['pass', 'passed'], 22: ['pass', 'passed'], 23: ['pass', 'passed'], 24: ['pass', 'passed'], 25: ['pass', 'passed'], 26: ['run', 'round 4 with sol'] };
 const LOOP = {
   21: [['pass', 'Pass. Warning and step-out share the 16 rule; checked both sides of the fire.']],
-  22: [['fail', 'Missed frame 19 and the fire/ice exceptions; LouisEX check used the wrong id.'], ['fail', 'Burn rule too wide: Julian\'s explosion called burning.'], ['run', 'Terra fixed; sol checking']],
-  23: [['fail', 'Block pose told to "step closer", but it can\'t.'], ['fail', 'Standing: two sentences that contradict.'], ['run', 'Terra fixed; sol checking']],
-  24: [['fail', 'Could wait forever: both combos reset, bot never cast (40 ticks).'], ['fail', 'Gives up, but ignores the student\'s next answer for 1 tick.'], ['run', 'Terra fixed; sol checking']],
-  25: [['fail', 'A held swing stopped counting as an attack; one-way link counted as held.'], ['fail', 'Old game logs show the swing as "recovering" (no weapon id saved then).'], ['run', 'Terra fixed; sol checking']],
-  26: [['fail', 'On resume: wrong old results picked; report named one checkpoint, scored another; results dropped.'], ['fail', 'On resume: unchecked checkpoint could win; old results not checked against the saved pass/fail; flip score lost.'], ['fail', 'Fixed those; but resuming with different settings (selection mode, head test set) can still put an unchecked step in best.'], ['run', 'Terra: a resume must use the same settings, or stop']],
+  22: [['fail', 'Missed frame 19 and the fire/ice exceptions; LouisEX check used the wrong id.'], ['fail', 'Burn rule too wide: Julian\'s explosion called burning.'], ['pass', 'Pass.']],
+  23: [['fail', 'Block pose told to "step closer", but it can\'t.'], ['fail', 'Standing: two sentences that contradict.'], ['pass', 'Pass.']],
+  24: [['fail', 'Could wait forever: both combos reset, bot never cast (40 ticks).'], ['fail', 'Gives up, but ignores the student\'s next answer for 1 tick.'], ['pass', 'Pass.']],
+  25: [['fail', 'A held swing stopped counting as an attack; one-way link counted as held.'], ['fail', 'Old game logs show the swing as "recovering" (no weapon id saved then).'], ['pass', 'Pass.']],
+  26: [['fail', 'On resume: wrong old results picked; report named one checkpoint, scored another; results dropped.'], ['fail', 'On resume: unchecked checkpoint could win; old results not checked against the saved pass/fail; flip score lost.'], ['fail', 'Fixed those; but resuming with different settings (selection mode, head test set) can still put an unchecked step in best.'], ['run', 'Terra fixed (a resume must use the same settings, or stop); sol checking']],
 };
 const NAMES = { 21: 'Firen fire', 22: 'Louis armour', 23: 'Freeze text', 24: 'Woody combo', 25: 'Davis bat', 26: 'trainer report' };
 const $ = (id) => document.getElementById(id);
