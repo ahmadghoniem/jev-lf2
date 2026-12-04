@@ -35,3 +35,7 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Fold local-model-bench into neon-plan; drop its stale data, results and unused models; delete the GitHub repo | "yes do so"; "i'd remove any stale or old data i don't want to bloat the context"; "delete" | Approved; council lf2-s14 reviewing first |
 | Merge `fix/open-21-25` into this run: merge, rebuild data from merged code, Neon checks, then the run (overrides lf2-s13's after-the-games order) | "i want them merged and going into the next run"; "agreed do tha" | Approved; council lf2-s14 reviewing first |
 | Docs pruning so Quadrillion's agent reads a small current set | "i'm looking to continue this from quadrillion ... i don't want to bloat the context" | Proposal from council lf2-s14, owner approves before any cut |
+| Louis armour explanation (#22, lf2-s14 D1): short tick stays; trim `transform`'s Fact School answer; add Fact School questions on the armour | "Teach it in Fact School" | Approved |
+| lf2-s14 D2: lf2-s12 menu-text trim lands before data-t4; raise `Compiled.max_len` to about 2560 | "do all but don't run a laptop p90" | Approved; no laptop p90 run |
+| Keep data-t3 until data-t4 is accepted (lf2-s14 D3) | the chair's default, both seats | Approved |
+| History docs into `neon-plan/archive/` in git, out of the default reading set and the qualia packager | "neon-plan/archive in git (Recommended)"; Quadrillion = Qualia: "Yes, I meant Qualia" | Approved |
