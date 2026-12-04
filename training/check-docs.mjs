@@ -9,7 +9,7 @@ const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
   ...readdirSync(`${N}/clashes`).filter((f) => f.endsWith('.md')).map((f) => `${N}/clashes/${f}`),
   `${ROOT}/CLAUDE.md`, `${H}/AGENTS.md`, ...readdirSync(`${H}/docs`).filter((f) => f.endsWith('.md')).map((f) => `${H}/docs/${f}`),
 ];
-const BASES = [N, H, `${H}/src`, `${H}/src/state`, `${H}/src/executor`, `${H}/src/lf2data`, `${H}/src/drex`, `${H}/scripts`,
+const BASES = [N, H, `${H}/src`, `${H}/src/state`, `${H}/src/executor`, `${H}/src/lf2data`, `${H}/src/student`, `${H}/scripts`,
   `${H}/scratch`, `${H}/build`, ROOT, B, `${B}/scripts`, `${N}/clashes`, `${N}/r4`, `${N}/scratch-r7`,
   `${ROOT}/LF2-Remastered(The Game)/resources/app`, `${ROOT}/LF2-Remastered(The Game)/resources/app/_res_data`];
 const lines = new Map();

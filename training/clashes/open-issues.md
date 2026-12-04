@@ -9,7 +9,7 @@ Series: `r7Y-1126` (20 games, 13 won, 2026-11-25T22-21 to 22-53), `r7Y-blockworn
 
 **How to read a note:** `python -I neon-plan/scratch-r7/note_context.py jev-harness/runs/<id> --before 90` (run from
 `jev-harness`) prints every ask in the 90 ticks before each note (state, top 4 choices, withheld options and their rule)
-and tick by tick who held the keys (`drex` the model, `reflex`, `idle`), the keys, frame, HP and the foe. Check who
+and tick by tick who held the keys (`student` the model, `drex` before 12-04, `reflex`, `idle`), the keys, frame, HP and the foe. Check who
 pressed the keys before blaming the model: in the notes below the reflex, not the model, raised two of the blocks.
 
 ## Status

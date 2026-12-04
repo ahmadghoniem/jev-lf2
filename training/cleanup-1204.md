@@ -20,7 +20,7 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Who does the comment work | "neon alongside hydrogen subagents should do it after both of you agree" | Agreed with Neon 12-04 (Neon's 7 changes taken); no per-diff review by Claude ("nah not neccessary") |
 | Tests pruned with the `prune-tests` skill (Hypermark repo), leaning to removal: the 16 check/test scripts | "apply it to the harness and lean more towards pruning tests than keeping them" | Done: 4 files removed (check-interactions, check-reach, r8/check_r8.py, overnight-r8.sh), cases cut in 8; 13 checks left, all pass (3e3002a, d944207) |
 | Stale comments the sweep confirmed (~68) | | Go with step 3 |
-| Drex and relabelling removed; run label `drex` becomes `student` | "agreed" | Not started |
+| Drex and relabelling removed; run label `drex` becomes `student` | "agreed" | Done: harness 599fd93 (client now `src/student/client.mjs`, `studentPolicy`, label `student`; old runs' `drex`/`jev` still read), neon-plan builders and argon renamed |
 | Repos: harness public; neon-plan and local-model-bench private repos; `story` private folder | "agreed" | Not started |
 | Push to GitHub, including the two private repos | "agreed" | Not started; after the split |
 | `research/calc-vs-plain.html` committed | | Done |

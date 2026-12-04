@@ -46,7 +46,7 @@ for (const run of readdirSync(RUNS).filter((d) => d.startsWith(prefix)).sort()) 
     for (let k = j.tick; k <= j.tick + 18; k++) {
       const tk = ticks.get(k);
       if (!tk) continue;
-      if (tk.source === 'drex' && tk.action === j.action) {
+      if (['student', 'drex', 'jev'].includes(tk.source) && tk.action === j.action) {
         ranTicks++;
         const f = tk.me.frame;
         if ((f >= 60 && f <= 95) || (f >= 235 && f <= 310)) attackFired = true;

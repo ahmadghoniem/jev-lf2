@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { markThrown } from './history.mjs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
-const { offer, drexPolicy } = await import(`${H}/executor/policies.mjs`);
+const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, Z_TOLERANCE, Y_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
@@ -108,7 +108,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
     resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
-    const policy = drexPolicy({ model: 'flips-r4b-extra2', audience: 'cloud', readyInMs: () => 0 }, profile);
+    const policy = studentPolicy({ model: 'flips-r4b-extra2', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
     const teacherState = semanticState({ arena: a, profile });
     const copy = studentCopy({ state: teacherState, questions: { action: questions.action }, arena: a });
