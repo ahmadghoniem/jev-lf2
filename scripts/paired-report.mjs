@@ -1,18 +1,3 @@
-/**
- * Judges a paired series (paired-series.mjs; council lf2-s10; lf2-s11 fixes, housekeeping-1202.md C2): per game, HP
- * dealt and taken (from the first and last ticks), net HP (dealt - taken), both per 1,000 ticks, and the result. Per
- * fixture and repetition, the first arm's net HP minus the second's; the mean difference with a 95% interval from a
- * bootstrap that resamples whole matchups (fighter v enemy, all their repetitions together). Wins and timeouts as counts
- * and percentages, per arm and fighter.
- *
- * Fails closed: the report is `valid` only when every game the pinned series needs (runs/paired-<label>.series.json:
- * reps x 20 fixtures x 2 arms) is in the journal and passes its manifest check (src/paired.mjs validGames), and the
- * games' notes have been read: the report lists every note and their digest, and --notes-reviewed <digest> must quote
- * it (muse B13). The spec itself is checked (src/paired.mjs checkSpec), and a valid report has exactly 40 pairs and 80
- * games. Otherwise it still writes the numbers, says why it is not valid, and exits 1.
- *
- *   node scripts/paired-report.mjs --label touchup [--notes-reviewed <digest>]
- */
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
 import { readJournal, validGames, allKeys, checkSpec, notesDigest } from '../src/paired.mjs';
@@ -29,11 +14,6 @@ const { good, problems } = validGames(journal, spec, runsDir);
 const rows = [...good.values()];
 const missing = allKeys(spec).filter((k) => !good.has(k));
 
-/**
- * HP dealt and taken. A dead fighter's last ticks carry no HP and no enemies (lf2-s10 round 3, Seat A: five losses
- * read as 500 dealt), so each side's end HP comes from the last tick that has it, and the side the outcome says died
- * ends at 0.
- */
 function game(run) {
   const ticks = readFileSync(`${runsDir}/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean).map(parse).filter(Boolean);
   const first = ticks.find((t) => t.me?.hp != null && t.threats?.length);
@@ -75,8 +55,6 @@ const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o
 const fighterNet = {};
 for (const p of pairs) { const f = p.matchup.split(' v ')[0]; (fighterNet[f] ??= []).push(p.d); }
 const failed = journal.filter((r) => r.key.endsWith('#failed')).length;
-// Every game's notes: each journalled run, superseded or failed attempts included (sol's review, 12-02: a replayed
-// game's earlier note dropped out of the list and its digest).
 const everyRun = new Map();
 for (const r of journal) for (const run of [r.run, ...(r.tried ?? [])]) if (run && !everyRun.has(run)) everyRun.set(run, { key: r.key, run });
 const notes = [...everyRun.values()].flatMap((r) => {

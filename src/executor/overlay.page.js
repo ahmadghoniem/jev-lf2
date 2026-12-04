@@ -1,24 +1,3 @@
-/**
- * Runs inside the game page. Injected by src/executor/overlay.mjs, never
- * imported by the harness — it is a source file only so the CSS and markup can
- * be edited like code instead of inside a template string.
- *
- * It borrows the game's own palette, the deep blue rgb(16,32,108) panel and the
- * rgb(90,119,216) border it uses everywhere, so the panel belongs on screen.
- * Then it breaks from it deliberately: an amber edge, an amber title and a
- * monospace readout. The game uses neither anywhere, so there is no mistaking
- * this for the game's own HUD.
- *
- * The panel cannot affect the fight: no pointer events, and every update is a
- * one-way push from the executor. The one thing that talks back is the note
- * box, which only exists while the game is paused (Esc): what is typed there is
- * handed to the executor on its next update and logged against the paused tick.
- *
- * The keys held and the special combo sit in their own panel at the bottom
- * middle, larger, with the arrows as a cross (the mock the user approved on
- * 2026-10-19, scratch/overlay-mock/mock.png): in the side panel a held
- * direction was too faint to see.
- */
 
 (() => {
   const ID = 'jev-overlay';
@@ -34,7 +13,6 @@
     #jev-overlay {
       position: fixed; left: .6vmin; bottom: .6vmin; z-index: 99999;
       width: 46.7vmin; min-width: 380px; pointer-events: none;
-      /* At 75% of its size (note 2026-10-20T22-42-13: "the left overlay, make it smaller"). */
       transform: scale(.75); transform-origin: bottom left;
       font-family: Consolas, "Courier New", monospace;
       color: #fff;
@@ -81,12 +59,7 @@
       font-size: 1.5vmin; color: rgb(190, 208, 255);
     }
     #jev-overlay .jv-row.top { color: #fff; }
-    /* Everything Jev could have done is on the panel; the ones it all but ruled
-       out are dimmed rather than hidden, so the list reads as a shortlist
-       without pretending the rejected options were never offered. */
     #jev-overlay .jv-row.cold { opacity: .45; }
-    /* Options not offered this ask, fainter than a cold one, at the options'
-       size, the reason cut to the panel's width. */
     #jev-overlay .jv-off {
       display: grid; grid-template-columns: auto 1fr; gap: .9vmin; margin: .15vmin 0;
       font-size: 1.5vmin; padding-left: .45vmin;
@@ -128,9 +101,6 @@
       white-space: nowrap;
     }
     #jev-overlay .jv-meta > span { overflow: hidden; text-overflow: ellipsis; }
-    /* The keys held each tick and the special combo building up, at the
-       bottom middle. A held key is amber, lifted and outlined in white; one
-       pressed a moment ago keeps an amber edge; a finished combo turns green. */
     #jev-keys {
       position: fixed; left: 56%; bottom: .36vmin; transform: translateX(-50%); z-index: 99999;
       display: flex; align-items: flex-end; gap: 1.8vmin; padding: .54vmin 1.44vmin .72vmin;
@@ -192,8 +162,6 @@
       margin-top: .6vmin; font-family: Consolas, "Courier New", monospace;
       font-size: 1.35vmin; color: rgb(190, 208, 255);
     }
-    /* A kind of option (every special, every melee attack) is one row in the
-       list; the follow-up that picked within it opens beside that row. */
     #jev-overlay .jv-row .jv-more { color: #f0a830; margin-left: .4vmin; }
     #jev-subpick {
       position: fixed; z-index: 99999; pointer-events: none; display: none;
@@ -278,8 +246,6 @@
   `;
   document.body.appendChild(keys);
 
-  // --- the note box. It follows the game's own pause flag rather than
-  // guessing from Esc presses, so it can never be open while the fight runs.
   const note = document.createElement('div');
   note.id = 'jev-note';
   note.innerHTML = `
@@ -324,10 +290,6 @@
     }
   }, 100);
 
-  // The game reads keys from a bubbling listener on window, and while paused
-  // some letters do things (Q, N, H, Z). A capturing listener on window runs
-  // before it, so typed keys stop here and only reach the textarea. Esc goes
-  // through, because Esc is what resumes the game.
   const swallow = (e) => {
     if (document.activeElement !== box) return;
     if (e.key === 'Escape') {
@@ -349,27 +311,17 @@
   const pct = (n, d) => (d ? Math.max(0, Math.min(1, n / d)) * 100 : 0) + '%';
   let lastAction = null;
 
-  // Keys in the game's own terms: D(efend), J(ump), A(ttack) and the arrows.
   const KEY_OF = { left: '←', right: '→', up: '↑', down: '↓', defend: 'D', jump: 'J', attack: 'A' };
-  // The arrows as a cross, row by row; null is an empty cell.
   const PAD = [null, 'up', null, 'left', null, 'right', null, 'down', null];
   const BUTTONS = ['defend', 'jump', 'attack'];
   const cell = (text, cls = '') => '<span class="jv-k ' + cls + '">' + text + '</span>';
   const sep = '<span class="jv-sep">→</span>';
-  // A combo's middle press as the move lists write it: F(orward) or B(ack)
-  // by the way the fighter faces, the depth arrows, or J.
   const step = (slot, facing) => (slot === 'left' || slot === 'right'
     ? (slot === facing ? 'F' : 'B') : KEY_OF[slot] || '?');
 
   const kq = (name) => keys.querySelector('[data-' + name + ']');
   const lit = (input, s) => cell(KEY_OF[s], input.held.includes(s) ? 'on' : input.recent.includes(s) ? 'recent' : '');
 
-  /**
-   * Every key, lit while held and edged for a moment after a press; then
-   * the special reader (`comboReader` in keyboard.mjs): D lights when it is
-   * armed, the middle press when it advances, and the whole combo turns
-   * green for a second once a special fires from it, with the move named.
-   */
   function drawInput(input, action) {
     kq('pad').innerHTML = PAD.map((s) => (s ? lit(input, s) : '<span></span>')).join('');
     kq('keys').innerHTML = BUTTONS.map((s) => lit(input, s)).join('');
@@ -391,18 +343,12 @@
     badge.className = 'jv-badge'
       + (d.source === 'reflex' ? ' reflex' : d.source === 'drex' ? '' : ' other');
 
-    // The title names the model answering (drex-v1.5),
-    // so a game with another model in the seat says so.
     if (d.model) q('title').textContent = d.model.toUpperCase();
     q('sub').textContent = d.reflex ? d.reflex
       : d.latencyMs != null
         ? d.latencyMs + ' ms · ' + (d.confidence != null ? 'conf ' + d.confidence.toFixed(2) : 'no answer')
         : (d.policy || '');
 
-    // The probabilities are the point of the panel: what else was considered,
-    // and by how much it lost. All of them are drawn — a truncated list looks
-    // like a short menu, and then you cannot tell a move Jev rejected from one
-    // it was never offered.
     const probs = Object.entries(d.probabilities || {}).sort((a, b) => b[1] - a[1]);
     const offered = (d.options && d.options.length) || probs.length;
     q('count').innerHTML = '<span>' + offered + ' options offered</span><span></span>';
@@ -413,8 +359,6 @@
       + name.replace(/_/g, ' ') + (followUps[name] ? '<span class="jv-more">&#9656;</span>' : '') + '</span>'
       + '<span>' + Math.round(p * 100) + '%</span></div>';
     q('options').innerHTML = probs.map(([name, p], i) => row(name, p, i, ' data-kind="' + name + '"')).join('')
-      // Before the first answer there are no probabilities, but the options are
-      // already chosen; listing them shows what Jev is about to pick between.
       || (d.options || []).map((name) =>
         '<div class="jv-row cold"><span class="jv-name">' + name.replace(/_/g, ' ')
         + '</span><span>&middot;</span></div>').join('');
@@ -423,8 +367,6 @@
     q('withheld').innerHTML = (d.withheld || []).map((w) =>
       '<div class="jv-off"><span>' + esc(w.option.replace(/_/g, ' ')) + '</span><span>' + esc(w.because) + '</span></div>').join('');
 
-    // The sub-menu: when the chosen row is a kind, the follow-up that picked
-    // within it, beside that row, with the member actually played on top.
     const chosen = probs.length ? probs[0][0] : null;
     const sub = chosen && followUps[chosen];
     if (sub) {
@@ -436,7 +378,6 @@
       const at = anchor.getBoundingClientRect();
       subpick.style.left = (box.right + 8) + 'px';
       subpick.classList.add('open');
-      // Level with the row, kept on screen.
       subpick.style.top = Math.max(8, Math.min(at.top - 6, window.innerHeight - subpick.offsetHeight - 8)) + 'px';
     } else {
       subpick.classList.remove('open');
@@ -450,10 +391,8 @@
 
     q('near').textContent = (d.nearest
       ? d.nearest.distance + ' · ' + d.nearest.name + ' · ' + d.nearest.doing
-        // ⚡ is a window that cannot answer, ✳ one that only looks like it.
         + (d.nearest.vulnerable ? (d.nearest.helpless ? ' ⚡' : ' ✳') : '')
       : 'no enemy')
-      // The thrown weapon is the damage that arrives with no swing to see.
       + (d.threat ? '   ✈ ' + d.threat.name + ' ' + d.threat.distance : '');
     q('counts').textContent = d.counts
       ? d.counts.decisions + ' dec · ' + d.counts.misses + ' miss · ' + d.counts.stale + ' stale'

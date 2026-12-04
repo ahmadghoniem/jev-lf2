@@ -1,10 +1,3 @@
-/**
- * Lists the closure scopes of a function reached by a path through the script
- * scope, and what each scope holds.
- *
- *   node scripts/fn-scopes.mjs app _ticker _head next fn
- *   node scripts/fn-scopes.mjs DQcu
- */
 import { connect } from '../src/cdp/client.mjs';
 
 const path = process.argv.slice(2);

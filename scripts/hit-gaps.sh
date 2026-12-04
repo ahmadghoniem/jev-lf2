@@ -1,6 +1,4 @@
 #!/bin/sh
-# Every standing melee move of the base fighters against a held-still Henry (Henry's own Attack is a shot, so he
-# is not in the list). Output: scratch/hit-gaps.jsonl, a log in scratch/hit-gaps.log. See scripts/hit-gap.mjs.
 out=scratch/hit-gaps.jsonl
 : > "$out"
 setup() { node scripts/menu.mjs --setup --fighter "$1" --vs Henry --difficulty easy > /dev/null 2>&1 || echo "setup $1 failed"; }

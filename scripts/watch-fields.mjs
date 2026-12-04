@@ -1,13 +1,3 @@
-/**
- * Samples the fighters' fields over time so obfuscated names can be pinned to
- * meanings by how they behave.
- *
- *   node scripts/watch-fields.mjs [seconds] [hz]
- *
- * Prints, per fighter, every field that moved: how often, its range, and the
- * first few values. HP falls in steps, MP regenerates smoothly, a frame id
- * jumps around inside the character's own frame table.
- */
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool, fighters } from '../src/state/entities.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -18,7 +8,7 @@ const hz = Number(process.argv[3] ?? 20);
 const cdp = await connect();
 const pool = await openEntityPool(cdp);
 
-const series = new Map(); // "name#slot" -> { field -> values[] }
+const series = new Map();
 const ticks = Math.round(seconds * hz);
 for (let i = 0; i < ticks; i++) {
   for (const f of fighters(await pool.read())) {

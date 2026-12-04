@@ -1,10 +1,3 @@
-/**
- * Parses every _res_data file and writes the tables the harness runs on:
- * per-object frames, weapon damage tables, and a fighting profile for each
- * character.
- *
- *   node scripts/build-move-tables.mjs [--json]
- */
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +9,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = 'C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/_res_data';
 const OUT_DIR = join(ROOT, 'build');
 
-/** `id: 11  type: 0  file: _res_data/davis-r` — the object registry. */
 function parseRegistry(text) {
   const rows = [];
   for (const line of text.split('\n')) {
@@ -30,23 +22,13 @@ const registry = parseRegistry(readFileSync(join(DATA_DIR, '_data.txt'), 'utf8')
 const files = readdirSync(DATA_DIR).filter((f) => f.endsWith('-r.txt'));
 mkdirSync(OUT_DIR, { recursive: true });
 
-const parsed = new Map();   // file -> { header, frames }
+const parsed = new Map();
 for (const file of files) parsed.set(file, parseDataFile(readFileSync(join(DATA_DIR, file), 'utf8')));
 
-// px.js starts every frame from the file's default_centerx and zeros, and
-// every itr and opoint from zeros, before reading the fields the data gives,
-// so a field the data leaves out has that value in the game. Filled in here so
-// every reader of build/, at build time or at run time, sees the game's value
-// (centres 2026-10-16; the rest 2026-10-22, when 128 fighter frames with no
-// `wait` were read as lasting 2 ticks instead of 1). An itr's `injury` and
-// `zwidth` are left out: the code tells a missing injury from a zero one, and
-// the game reads a zwidth of 0 as 16 at hit time.
 const FRAME_ZERO = ['state', 'wait', 'next', 'dvx', 'dvy', 'dvz'];
 const ITR_ZERO = ['dvx', 'dvy', 'fall', 'arest', 'vrest', 'bdefend', 'effect'];
 const OPOINT_ZERO = ['action', 'dvx', 'dvy', 'facing'];
 const zero = (o, keys) => { for (const k of keys) o[k] ??= 0; };
-// A frame named "-" takes the name of frame id-1 if the game has read that
-// frame already (file order), as px.js does when it reads the file.
 for (const { header, frames } of parsed.values()) {
   const read = new Map();
   for (const frame of frames.values()) {
@@ -59,7 +41,6 @@ for (const { header, frames } of parsed.values()) {
   }
 }
 
-// Object ids come from the registry, not from the files, which carry no id.
 const byId = new Map();
 for (const r of registry) {
   const p = parsed.get(r.file);
@@ -98,8 +79,6 @@ writeFileSync(join(OUT_DIR, '_index.json'), JSON.stringify(index, null, 2));
 writeFileSync(join(OUT_DIR, '_profiles.json'), JSON.stringify(profiles, null, 2));
 writeFileSync(join(OUT_DIR, '_objects.json'), JSON.stringify(Object.fromEntries(objects), null, 2));
 
-// Weapon damage lives in the weapon's own <wsl> table, not in the character's
-// frames, so it is emitted separately for the executor to price at run time.
 const weapons = {};
 for (const [id, { header }] of byId) {
   if (!header.wsl?.length) continue;

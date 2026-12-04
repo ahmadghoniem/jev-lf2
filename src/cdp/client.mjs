@@ -1,11 +1,3 @@
-/**
- * Minimal Chrome DevTools Protocol client for the shipped game.
- *
- * Node 24 has a global WebSocket, so this has no dependencies. The Debugger
- * domain is never enabled — the game's obfuscator has debug protection that
- * only triggers when it is, and everything needed is reachable through
- * Runtime alone.
- */
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export async function connect({ port = 9222, waitMs = 30000, quiet = true, keepAwake = true } = {}) {
@@ -37,7 +29,6 @@ export async function connect({ port = 9222, waitMs = 30000, quiet = true, keepA
       ws.send(JSON.stringify({ id, method, params }));
     });
 
-  /** Evaluate and return a plain JS value. Throws on a page-side exception. */
   async function evaluate(expression) {
     const r = await send('Runtime.evaluate', {
       expression,
@@ -49,7 +40,6 @@ export async function connect({ port = 9222, waitMs = 30000, quiet = true, keepA
     return r.result?.result?.value;
   }
 
-  /** Evaluate and keep the remote handle, for objects that don't serialize. */
   async function evalHandle(expression) {
     const r = await send('Runtime.evaluate', { expression });
     if (r.result?.exceptionDetails) return null;
@@ -59,14 +49,6 @@ export async function connect({ port = 9222, waitMs = 30000, quiet = true, keepA
   const getProps = async (objectId, ownProperties = true) =>
     (await send('Runtime.getProperties', { objectId, ownProperties })).result ?? {};
 
-  /**
-   * The bundle's top-level script scope, reached through any function the page
-   * defined. Nothing lives on `window`, so this is the only route to game state
-   * without enabling the Debugger domain.
-   *
-   * Which global function exposes the full scope changes with load order, so
-   * candidates are probed and the widest `Script` scope wins.
-   */
   async function scriptScope(candidates = SCOPE_CANDIDATES) {
     let best = null;
     for (const name of candidates) {
@@ -86,30 +68,21 @@ export async function connect({ port = 9222, waitMs = 30000, quiet = true, keepA
     return best;
   }
 
-  /** Live variables of the script scope, as CDP property descriptors. */
   async function scopeVars() {
     const scope = await scriptScope();
     return { ...scope, vars: (await getProps(scope.objectId)).result ?? [] };
   }
 
-  /** One synthetic key event, which the game sees as isTrusted (verified in Phase 0). */
   const keyEvent = (type, code) => send('Input.dispatchKeyEvent', {
     type, code, key: KEY_OF[code] ?? code, windowsVirtualKeyCode: VK_OF[code] ?? 0,
   });
 
-  /** A press and release in one await — right for a menu, wrong for a fight. */
   async function key(code, { down = true, up = true, holdMs = 150 } = {}) {
     if (down) await keyEvent('keyDown', code);
     if (down && up) await sleep(holdMs);
     if (up) await keyEvent('keyUp', code);
   }
 
-  /**
-   * Chromium stops the frame loop for a window that is not on screen, which
-   * stops the game with it: reads come back frozen and a screenshot never
-   * returns. Emulated focus restarts it. The window still has to be visible
-   * for full speed — occluded, it is throttled to a few frames a second.
-   */
   if (keepAwake) {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Page.setWebLifecycleState', { state: 'active' });
@@ -139,13 +112,8 @@ async function waitForPage(port, waitMs) {
   throw new Error(`no CDP page on port ${port} after ${waitMs}ms (${lastErr?.message})`);
 }
 
-/**
- * Global functions worth probing for the script scope. `onerror` and friends are
- * assigned by the bundle itself, so they carry the same closure as the game code.
- */
 const SCOPE_CANDIDATES = ['onerror', 'onresize', 'onunhandledrejection', 'globalQuitGame', 'resizeApp'];
 
-/** Only the codes the harness actually sends. */
 const KEY_OF = {
   Enter: 'Enter', Escape: 'Escape', Space: ' ', Tab: 'Tab', Backquote: '`', Quote: "'",
   ShiftRight: 'Shift', Period: '.', Comma: ',',

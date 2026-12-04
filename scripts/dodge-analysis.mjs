@@ -1,11 +1,3 @@
-/**
- * How the dodge did against every thrown weapon in a run: each projectile
- * episode from first flag to last, when the dodge fired, and whether the weapon
- * hit anyway.
- *
- *   node scripts/dodge-analysis.mjs                # the newest run
- *   node scripts/dodge-analysis.mjs runs/<a> runs/<b>
- */
 import { latestRun, readJsonl } from '../src/cli.mjs';
 
 const runs = process.argv.slice(2).length ? process.argv.slice(2) : [latestRun()];
@@ -14,12 +6,9 @@ for (const run of runs) {
   const rows = readJsonl(`${run}/ticks.jsonl`);
   console.log(`\n=== ${run} ===`);
 
-  // Projectile episodes: a weapon flagged inFlight+closing, from first flag to
-  // last, with the speed measured at each read.
   const episodes = [];
   let cur = null;
   for (const r of rows) {
-    // Runs before the `hostile` flag logged our own arrows as inbound too.
     const f = (r.items ?? []).find((i) => (i.hostile ?? (i.inFlight && i.closing)) && i.range <= 200);
     if (f) {
       if (!cur || cur.slot !== f.slot) { if (cur) episodes.push(cur); cur = { slot: f.slot, name: f.name, ticks: [] }; }
@@ -32,7 +21,6 @@ for (const run of runs) {
   console.log(`projectile episodes: ${episodes.length}`);
   for (const e of episodes) {
     const first = e.ticks[0], last = e.ticks[e.ticks.length - 1];
-    // damage within the episode or the 3 ticks after
     const iEnd = rows.findIndex((r) => r.tick >= last.tick);
     const after = rows.slice(Math.max(0, iEnd - 2), iEnd + 4);
     const dmg = after.some((r, i) => i > 0 && r.me && after[i - 1].me && r.me.hp < after[i - 1].me.hp && r.me.hp > 0);

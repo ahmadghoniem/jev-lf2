@@ -1,11 +1,3 @@
-# Prints the game window's client area as "x y width height" in the coordinates ffmpeg's
-# gdigrab uses for `desktop`. Called by src/capture/recorder.mjs.
-#
-# ffmpeg is not DPI-aware, so Windows shows it each monitor scaled to 96 dpi from the monitor's
-# own origin (here the 150% monitor reads 1920 wide, not 2880). Asking the same question from a
-# DPI-unaware PowerShell gave 2560,206 one minute and 1707,137 the next for an unmoved window
-# (2026-10-14), so this reads physical pixels and scales them itself. Assumes the main monitor
-# is at 100%.
 param([string]$Title = 'Little Fighter 2')
 Add-Type @'
 using System;
@@ -23,7 +15,7 @@ public static class W {
   [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr m, int type, out uint x, out uint y);
 }
 '@
-[W]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null   # per-monitor v2: physical pixels
+[W]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
 $p = Get-Process | Where-Object { $_.MainWindowTitle -eq $Title } | Select-Object -First 1
 if (-not $p) { Write-Error "no window titled '$Title'"; exit 1 }
 $h = $p.MainWindowHandle

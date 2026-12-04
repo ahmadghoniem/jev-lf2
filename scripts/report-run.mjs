@@ -1,12 +1,3 @@
-/**
- * Offline run analysis and comparison.
- *
- * Closes the harness iteration loop: parses high-rate ticks and sparse
- * judgements to explain why a policy succeeded or failed, and compares
- * two runs. Reports metrics unavailable
- * from the game's summary screen (whiff rates, confidence vs outcome,
- * option coverage, and latency distributions).
- */
 
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -17,22 +8,11 @@ import { isAttackOption } from '../src/executor/actions.mjs';
 import { readJsonl } from '../src/cli.mjs';
 
 
-/**
- * Loads and extracts telemetry metrics from recorded run files.
- *
- * Runs write high-frequency tick records and lower-frequency judgements
- * asynchronously. This function parses the recorded streams and computes
- * the 8 core performance signals needed to judge policy quality.
- *
- * @param {string} runDir - Path to the run directory
- * @returns {object} Calculated metrics for the run
- */
 export function analyzeRun(runDir) {
   const fullDir = resolve(process.cwd(), runDir);
 
-  // --- Load manifest
   let manifest = {};
-  try { manifest = JSON.parse(readFileSync(join(fullDir, 'manifest.json'), 'utf8')); } catch { /* none */ }
+  try { manifest = JSON.parse(readFileSync(join(fullDir, 'manifest.json'), 'utf8')); } catch {   }
 
   const charName = manifest.character ?? 'Deep';
   const profile = profiles[charName.toLowerCase()] ?? null;
@@ -47,7 +27,6 @@ export function analyzeRun(runDir) {
   const ticks = readJsonl(join(fullDir, 'ticks.jsonl'));
   const judgements = readJsonl(join(fullDir, 'judgements.jsonl'));
 
-  // --- 1. Survival
   const totalTicks = ticks.length;
   let deadTicks = 0;
   const liveTicks = [];
@@ -70,7 +49,6 @@ export function analyzeRun(runDir) {
     ? 0
     : (liveTicks.length ? liveTicks[liveTicks.length - 1].me.hp : 0);
 
-  // --- 2. Damage taken
   let totalDmgTaken = 0;
   let defendDmgTaken = 0;
   let prevHp = null;
@@ -89,7 +67,6 @@ export function analyzeRun(runDir) {
   const nonDefendDmgTaken = totalDmgTaken - defendDmgTaken;
   const defendDmgPct = totalDmgTaken > 0 ? (defendDmgTaken / totalDmgTaken) * 100 : 0;
 
-  // --- 3. Damage dealt (upper bound)
   const threatLastHp = new Map();
   const slotDamage = new Map();
   const slotNames = new Map();
@@ -117,8 +94,6 @@ export function analyzeRun(runDir) {
   }
   slotDealt.sort((a, b) => a.slot - b.slot);
 
-  // --- 4. Action mix
-  // Runs before 2026-10-10 logged the model's ticks as `jev`; counted as `drex` so old and new compare.
   const sourceCounts = { drex: 0, reflex: 0, idle: 0 };
   const actionCounts = new Map();
 
@@ -136,7 +111,6 @@ export function analyzeRun(runDir) {
     pct: liveTicksCount > 0 ? (count / liveTicksCount) * 100 : 0,
   }));
 
-  // --- 5. Decision latency & Usage
   const latencies = judgements
     .map((j) => j.latencyMs)
     .filter((l) => typeof l === 'number')
@@ -158,7 +132,6 @@ export function analyzeRun(runDir) {
     ? inputTokenCounts.reduce((a, b) => a + b, 0) / inputTokenCounts.length
     : null;
 
-  // --- 6. Whiff rate
   let attacksStarted = 0;
   let attacksWhiffed = 0;
   let prevAction = null;
@@ -188,7 +161,6 @@ export function analyzeRun(runDir) {
 
   const whiffRate = attacksStarted > 0 ? (attacksWhiffed / attacksStarted) * 100 : 0;
 
-  // --- 7. Time in reach
   let insideReachCount = 0;
   let outsideReachCount = 0;
 
@@ -208,7 +180,6 @@ export function analyzeRun(runDir) {
   const insideReachPct = liveTicksCount > 0 ? (insideReachCount / liveTicksCount) * 100 : 0;
   const outsideReachPct = liveTicksCount > 0 ? (outsideReachCount / liveTicksCount) * 100 : 0;
 
-  // --- 8. Confidence against outcome
   const tickHpMap = new Map();
   for (const t of ticks) {
     tickHpMap.set(t.tick, (t.dead || !t.me) ? 0 : t.me.hp);
@@ -241,7 +212,6 @@ export function analyzeRun(runDir) {
     high: { count: confBuckets.high.length, meanHpDelta: meanDelta(confBuckets.high) },
   };
 
-  // --- 9. Options offered
   let totalOptionsOffered = 0;
   const allOfferedOptions = new Set();
   const allChosenOptions = new Set();
@@ -325,27 +295,10 @@ export function analyzeRun(runDir) {
   };
 }
 
-/**
- * Checks whether an action string represents an offensive move.
- *
- * Excludes movement, defensive stances, drops, and item interactions.
- *
- * @param {string|null|undefined} action - Action name
- * @returns {boolean} True if action is an attack
- */
 function isAttack(action) {
   return !!action && isAttackOption(action);
 }
 
-/**
- * Renders a full text report for a single recorded match.
- *
- * Emits clean, aligned text without escape codes or unicode box characters
- * for terminal reading or piping to plain files.
- *
- * @param {object} m - Analyzed run data
- * @returns {string} Formatted report text
- */
 export function formatSingleRun(m) {
   const lines = [];
   const add = (str = '') => lines.push(str);
@@ -354,7 +307,6 @@ export function formatSingleRun(m) {
   add(`Policy: ${m.policy} | Character: ${m.character} (${m.archetype})`);
   add('----------------------------------------------------------------------');
 
-  // Survival
   add('Survival');
   add(`  Ticks alive:                          ${m.survival.liveTicks} / ${m.survival.totalTicks} (${m.survival.livePct.toFixed(1)}%)`);
   add(`  Ticks dead:                           ${m.survival.deadTicks} / ${m.survival.totalTicks} (${m.survival.deadPct.toFixed(1)}%)`);
@@ -362,14 +314,12 @@ export function formatSingleRun(m) {
   add(`  HP at end:                            ${m.survival.endingHp}`);
   add();
 
-  // Damage taken
   add('Damage Taken');
   add(`  Total HP lost:                        ${m.damageTaken.total}`);
   add(`  While defending:                      ${m.damageTaken.defending} (${m.damageTaken.defendingPct.toFixed(1)}%)`);
   add(`  While not defending:                  ${m.damageTaken.nonDefending} (${m.damageTaken.nonDefendingPct.toFixed(1)}%)`);
   add();
 
-  // Damage dealt
   add('Damage Dealt (upper bound)*');
   add(`  Total damage dealt:                   ${m.damageDealt.total}`);
   for (const s of m.damageDealt.slots) {
@@ -378,7 +328,6 @@ export function formatSingleRun(m) {
   add('  *Note: Upper bound; with multiple fighters, hits from other COMs may be counted.');
   add();
 
-  // Action mix
   add('Action Mix');
   add('  Live ticks by source:');
   for (const [src, count] of Object.entries(m.actionMix.sources)) {
@@ -393,7 +342,6 @@ export function formatSingleRun(m) {
   }
   add();
 
-  // Decision latency & usage
   add('Decision Latency & Usage');
   add(`  Latency p50:                          ${m.latency.p50 !== null ? `${m.latency.p50} ms` : 'not available'}`);
   add(`  Latency p95:                          ${m.latency.p95 !== null ? `${m.latency.p95} ms` : 'not available'}`);
@@ -402,19 +350,16 @@ export function formatSingleRun(m) {
   add(`  Mean input tokens:                    ${m.latency.meanInputTokens !== null ? m.latency.meanInputTokens.toFixed(1) : 'not available'}`);
   add();
 
-  // Whiff rate
   add('Whiff Rate');
   add(`  Attacks started:                      ${m.whiff.attacksStarted}`);
   add(`  Attacks whiffed (out of reach):       ${m.whiff.attacksWhiffed} (${m.whiff.whiffRate.toFixed(1)}%)`);
   add();
 
-  // Time in reach
   add('Time in Reach');
   add(`  Inside reach (<= ${m.effectiveMeleeReach}):                 ${m.timeInReach.insideCount} (${m.timeInReach.insidePct.toFixed(1)}%)`);
   add(`  Outside reach (> ${m.effectiveMeleeReach}):                 ${m.timeInReach.outsideCount} (${m.timeInReach.outsidePct.toFixed(1)}%)`);
   add();
 
-  // Confidence vs outcome
   add('Confidence Against Outcome (mean HP change over 30 ticks)');
   if (m.confidenceOutcome.low.count === 0 && m.confidenceOutcome.medium.count === 0 && m.confidenceOutcome.high.count === 0) {
     add('  Not available (no confidence scores recorded)');
@@ -426,7 +371,6 @@ export function formatSingleRun(m) {
   }
   add();
 
-  // Options offered
   add('Options Offered');
   add(`  Mean options per decision:            ${m.optionsOffered.avgOffered !== null ? m.optionsOffered.avgOffered.toFixed(2) : 'not available'}`);
   add(`  Offered but never chosen:             ${m.optionsOffered.neverChosen.length} of ${m.optionsOffered.totalDistinctOffered} offered`);
@@ -439,16 +383,6 @@ export function formatSingleRun(m) {
   return lines.join('\n');
 }
 
-/**
- * Renders a side-by-side comparative table with deltas for two runs.
- *
- * Compares a candidate run against a baseline across all 8 metrics, placing
- * metric name, Run A, Run B, and Delta (B - A) in aligned text columns.
- *
- * @param {object} a - Analysis of Run A (baseline)
- * @param {object} b - Analysis of Run B (candidate)
- * @returns {string} Formatted four-column comparison table
- */
 export function formatComparison(a, b) {
   const lines = [];
   const add = (str = '') => lines.push(str);
@@ -479,13 +413,11 @@ export function formatComparison(a, b) {
   add(row('Metric', `Run A (${a.policy})`, `Run B (${b.policy})`, 'Delta (B - A)'));
   add('-'.repeat(100));
 
-  // Meta
   add(row('Run ID', a.manifest.id ?? a.runDir, b.manifest.id ?? b.runDir, '-'));
   add(row('Policy', a.policy, b.policy, '-'));
   add(row('Character', `${a.character} (${a.archetype})`, `${b.character} (${b.archetype})`, '-'));
   add();
 
-  // Survival
   const deathDelta = (a.survival.deathSec !== null && b.survival.deathSec !== null)
     ? numDelta(a.survival.deathSec, b.survival.deathSec, 's', 1)
     : '-';
@@ -513,7 +445,6 @@ export function formatComparison(a, b) {
   add(row('  HP at end', a.survival.endingHp, b.survival.endingHp, numDelta(a.survival.endingHp, b.survival.endingHp)));
   add();
 
-  // Damage taken
   add('Damage Taken');
   add(row('  Total HP lost', a.damageTaken.total, b.damageTaken.total, numDelta(a.damageTaken.total, b.damageTaken.total)));
   add(row(
@@ -530,7 +461,6 @@ export function formatComparison(a, b) {
   ));
   add();
 
-  // Damage dealt
   add('Damage Dealt (upper bound)*');
   add(row('  Total damage dealt', a.damageDealt.total, b.damageDealt.total, numDelta(a.damageDealt.total, b.damageDealt.total)));
 
@@ -546,7 +476,6 @@ export function formatComparison(a, b) {
   add('  *Note: Over-credits with multiple fighters; hits from other COMs may be counted.');
   add();
 
-  // Action mix - source share
   add('Action Mix (source share)');
   const allSources = new Set([
     ...Object.keys(a.actionMix.sources),
@@ -563,7 +492,6 @@ export function formatComparison(a, b) {
   }
   add();
 
-  // Action mix - top actions
   add('Action Mix (top actions by frequency)');
   const unionActions = new Set([
     ...a.actionMix.topActions.slice(0, 7).map((x) => x.action),
@@ -579,7 +507,6 @@ export function formatComparison(a, b) {
   }
   add();
 
-  // Decision latency & usage
   add('Decision Latency & Usage');
   const fmtLat = (lat) => (lat !== null ? `${lat} ms` : 'not available');
   add(row('  Latency p50', fmtLat(a.latency.p50), fmtLat(b.latency.p50), (a.latency.p50 && b.latency.p50) ? numDelta(a.latency.p50, b.latency.p50, ' ms') : '-'));
@@ -596,7 +523,6 @@ export function formatComparison(a, b) {
   add(row('  Mean input tokens', fmtTok(a.latency.meanInputTokens), fmtTok(b.latency.meanInputTokens), (a.latency.meanInputTokens && b.latency.meanInputTokens) ? numDelta(a.latency.meanInputTokens, b.latency.meanInputTokens, '', 1) : '-'));
   add();
 
-  // Whiff rate
   add('Whiff Rate');
   add(row('  Attacks started', a.whiff.attacksStarted, b.whiff.attacksStarted, numDelta(a.whiff.attacksStarted, b.whiff.attacksStarted)));
   add(row(
@@ -607,7 +533,6 @@ export function formatComparison(a, b) {
   ));
   add();
 
-  // Time in reach
   add('Time in Reach');
   add(row(
     `  Inside reach (<= ${a.effectiveMeleeReach})`,
@@ -623,7 +548,6 @@ export function formatComparison(a, b) {
   ));
   add();
 
-  // Confidence vs outcome
   add('Confidence Against Outcome (mean HP delta / +30 ticks)');
   const fmtBucket = (bkt) => (bkt.meanHpDelta !== null ? `${bkt.meanHpDelta >= 0 ? '+' : ''}${bkt.meanHpDelta.toFixed(2)} (${bkt.count} dec)` : 'not available');
   add(row('  Low (<0.3)', fmtBucket(a.confidenceOutcome.low), fmtBucket(b.confidenceOutcome.low), '-'));
@@ -631,7 +555,6 @@ export function formatComparison(a, b) {
   add(row('  High (>=0.5)', fmtBucket(a.confidenceOutcome.high), fmtBucket(b.confidenceOutcome.high), '-'));
   add();
 
-  // Options offered
   add('Options Offered');
   const fmtAvgOpts = (opts) => (opts.avgOffered !== null ? opts.avgOffered.toFixed(2) : 'not available');
   add(row(
@@ -656,14 +579,6 @@ export function formatComparison(a, b) {
   return lines.join('\n');
 }
 
-/**
- * Wraps a list of strings into indented lines fitting within a max width.
- *
- * @param {string[]} items - Items to join and wrap
- * @param {number} indent - Leading space indentation
- * @param {number} maxWidth - Target line width before wrapping
- * @returns {string[]} Formatted wrapped lines
- */
 function wrapList(items, indent = 2, maxWidth = 80) {
   if (!items.length) return [' '.repeat(indent) + 'none'];
   const prefix = ' '.repeat(indent);
@@ -686,14 +601,10 @@ function wrapList(items, indent = 2, maxWidth = 80) {
   return lines;
 }
 
-// --- CLI entrypoint
-// Guarded so the module can be imported for `analyzeRun` (as scratch tools do)
-// without printing a report as a side effect.
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 
 if (!isMain) {
-  // imported, not run
 } else if (args.length === 1) {
   const analysis = analyzeRun(args[0]);
   console.log(formatSingleRun(analysis));

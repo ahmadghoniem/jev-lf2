@@ -1,28 +1,8 @@
-/**
- * Proves the harness can actually drive a fighter, not just a menu.
- *
- * Menus accept a key and move a cursor; that says nothing about whether the
- * game's input sampler sees a synthetic key during a fight, where input is read
- * per frame rather than on an event. Worse, a wrong key fails *silently*: the
- * dispatch succeeds, nothing moves, and the telemetry still reports the action
- * the policy intended. That is exactly how a whole run was spent pressing
- * `Numpad*` at a slot bound to `KeyI`/`KeyK`.
- *
- * So each check presses a key and reads the consequence out of the entity pool —
- * position for movement, height for a jump, the current frame id for an attack.
- *
- * A fighter that is lying down, reeling or being juggled by a COM ignores input,
- * so checks that never get an actionable window come back `inconclusive` rather
- * than `fail`. Only the `attack` check is treated as decisive by callers: an
- * attack animation can be produced by our key and by nothing else, while a hit
- * from the COM can fake movement, height and a frame change.
- */
 
 import { fighters } from '../state/entities.mjs';
 import { F } from '../state/fields.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 
-/** Frames 0-15 are the standing, walking and running blocks. */
 const ACTIONABLE_MAX_FRAME = 15;
 
 export async function proveInput({ cdp, pool, name, keys, gateOnly = false }) {
@@ -32,10 +12,6 @@ export async function proveInput({ cdp, pool, name, keys, gateOnly = false }) {
   const start = await me();
   if (!start) throw new Error(`${name} is not in play — start a match with that fighter first`);
 
-  // Any frame the character's own data marks as attacking (state 3) counts. A
-  // COM hit can move us or knock us up, but it cannot put us in state 3; only
-  // our key can. Matching a move's *entry* frame instead failed a working run:
-  // Henry's second punch starts at 65, not 60, and the sampler caught 65-61-62.
   const frames = framesFor(start.id);
   if (!frames) throw new Error(`no frame data for ${name} (data id ${start.id}) — rebuild build/`);
   const attacking = (f) => frames[f[F.frame]]?.state === 3;
@@ -51,7 +27,6 @@ export async function proveInput({ cdp, pool, name, keys, gateOnly = false }) {
     return null;
   };
 
-  /** Presses a key while sampling the pool, so the reaction is caught mid-press. */
   const check = async ({ name: label, slot, holdMs, gate = false, pass, detail }) => {
     const before = await ready();
     if (!before) {
@@ -76,10 +51,6 @@ export async function proveInput({ cdp, pool, name, keys, gateOnly = false }) {
     pass: (s) => s.some(attacking),
     detail: (s) => `frames ${[...new Set(s.map((f) => f[F.frame]))].join(',')}` });
 
-  // The attack is the only decisive check, and the others take about three
-  // seconds of a live fight in which the enemy is free to hit a fighter that is
-  // walking left and right on its own. So a caller about to play runs only the
-  // gate, and the rest only when it did not pass, to say what is wrong.
   if (gateOnly) {
     const gate = await attack();
     if (gate.status === 'pass') return [gate];

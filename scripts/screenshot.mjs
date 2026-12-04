@@ -1,12 +1,3 @@
-/**
- * Look at the game: optionally send keys, then save a screenshot.
- *
- *   node scripts/screenshot.mjs                            # just look
- *   node scripts/screenshot.mjs --keys Enter               # press, then look
- *   node scripts/screenshot.mjs --keys F17 --wait 1500 --out runs/shot.png
- *
- * Needs the game running with the CDP port open (scripts/launch-game.mjs).
- */
 
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';

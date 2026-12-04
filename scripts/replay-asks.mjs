@@ -1,25 +1,3 @@
-/**
- * Replays recorded asks through today's code: rebuilds the state, the options
- * and the questions from the arena logged with each ask (logged since
- * 2026-10-22), asks the model, and reports how often it picks what was picked
- * then, how far the action probabilities moved (total variation, and the mean
- * change per option: a shift that flips no pick still shows which way a change
- * pushes), which picks moved, and which options came or went. Run it after a
- * change to an option, a note or a rule, before spending games on it: a change
- * whose picks do not move here will not move them in a game either.
- *
- *   node scripts/replay-asks.mjs runs/<id> [runs/<id>...] [--n 200]
- *
- * The ask is built as a game builds it (`buildAsk` in policies.mjs, council lf2-s8 D5): the local student (the
- * default provider) reads its own copy; a hosted
- * relabeller (DREX_PROVIDER=drex) reads the full ask. Before 2026-12-01 a student was sent the uncut state.
- *
- * With the code unchanged, the rebuilt state and options are the logged ones;
- * the first line says how many differ. Baseten asked twice about the same
- * moments differed by 0.015 on average (2026-10-22), so a mean total variation
- * near that is noise. The provider's request budget paces the calls
- * (DREX_PROVIDER, DREX_MODEL as in a game).
- */
 
 import { existsSync, readFileSync } from 'node:fs';
 import { arg, readJsonl, loadApiKey } from '../src/cli.mjs';
@@ -48,7 +26,6 @@ const shifts = {}, came = {}, went = {}, moved = {};
 let tvd = 0, tvdN = 0;
 const count = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
 await Promise.all(sample.map(async ({ j, character }) => {
-  // JSON wrote the nearest gap with no enemy (Infinity) as null.
   const arena = { ...j.arena, nearest: j.arena.threats[0]?.gap ?? Infinity };
   const profile = profileFor(character);
   const options = offer(arena, profile);
@@ -62,7 +39,6 @@ await Promise.all(sample.map(async ({ j, character }) => {
     const a = await client.replay({ state, questions });
     const pick = a.answers?.action?.choice ?? null;
     done++;
-    // Probabilities over the labels of the action question as sent .
     const then = j.answers?.action?.probabilities, now = a.answers?.action?.probabilities;
     if (then && now) {
       const labels = new Set([...Object.keys(then), ...Object.keys(now)]);

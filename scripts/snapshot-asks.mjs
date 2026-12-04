@@ -1,21 +1,3 @@
-/**
- * Before/after snapshot of what the student reads (housekeeping-1202.md P0.1; council lf2-s10 round 9). Every fix
- * renders the same pinned moments again and diffs, so a change outside the item it names shows up at once.
- *
- *   node scripts/snapshot-asks.mjs --pick              writes snapshots/moments.json: 300 val moments, pinned
- *   node scripts/snapshot-asks.mjs --out <file>        renders the pinned moments (student and teacher asks, the
- *                                                      enemy kit lines of all ten fighters) to <file> (JSONL)
- *   node scripts/snapshot-asks.mjs --diff <a> <b>      what changed, by field, with examples
- *
- * Moments come from val games only (neon-plan/data-r8-shown/val.jsonl), never the sealed holdout. --pick takes 30 per
- * fighter, greedily covering every offered option key (3 times), the states the council listed (block pose, broken
- * guard, holds, dizzy, falling, burning, ground fire, the enemy's fire run, fields, follow-up windows, landing,
- * two enemies) and gap bands, then even spacing. Our own state is read from the rendered ask (the logged arena has no
- * `doing` for us; muse's review 12-02, F2). Val games are 1v1 and have no LouisEX, so two-enemy arenas, LouisEX and
- * holds at each punch count need fixtures (P0.1b). Like export-r4.mjs, each moment starts with empty frame memory,
- * so a frame that live play read as `recovering` from the frame before (teleports) renders as the export renders it,
- * not as live play did (muse F1). The kit lines are one per index row (forms included), not one per fighter.
- */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { arg, has } from '../src/cli.mjs';
@@ -52,7 +34,6 @@ function render(run, tick) {
   return { a0, options, student, teacher };
 }
 
-/** Buckets a moment covers, from its logged arena, the rendered student state and its menu. */
 function features(a0, options, state) {
   const me = a0.me, e = a0.threats[0], f = [], sm = state?.me ?? {};
   if (me.frame === 110 || me.frame === 111) f.push('block_pose');
@@ -96,7 +77,7 @@ if (has('pick')) {
     while (chosen.size < Math.min(PER, items.length)) {
       let best = null, bestGain = 0;
       for (const it of items) if (!chosen.has(it.id)) { const g = gain(it); if (g > bestGain) { best = it; bestGain = g; } }
-      if (!best) { // even spacing over what is left
+      if (!best) {
         const left = items.filter((it) => !chosen.has(it.id));
         best = left[Math.floor(left.length / 2)];
       }
@@ -121,7 +102,6 @@ if (has('pick')) {
     const got = render(run, Number(t));
     lines.push(JSON.stringify(got ? { id, student: got.student, teacher: got.teacher } : { id, missing: true }));
   }
-  // The enemy kit lines of every taught fighter (what the student reads about an enemy's moves).
   for (const r of index.filter((x) => x.type === 0)) {
     lines.push(JSON.stringify({ id: `kit/${r.character}`, kit: enemyMoves({ id: r.id, name: r.character }) }));
   }

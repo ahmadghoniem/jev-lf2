@@ -1,12 +1,3 @@
-/**
- * Summarizes the PixiJS display list under `pixiGameScene`.
- *
- *   node scripts/scene-dump.mjs            # direct children
- *   node scripts/scene-dump.mjs 2          # two levels deep
- *
- * Unlike a scope, a display object is a real object, so the whole walk runs in
- * one page-side call.
- */
 import { connect } from '../src/cdp/client.mjs';
 
 const depth = Number(process.argv[2] ?? 1);

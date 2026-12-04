@@ -1,18 +1,8 @@
-/**
- * Parser for Little Fighter 2 Remastered data files (_res_data/*.txt).
- *
- * The game ships its complete frame data in plain text: hitboxes, damage, timing,
- * and the input -> frame transitions that make up every move. Everything the
- * reflex layer and the move repertoire need comes from here, so none of it has to
- * be learned by watching the screen.
- */
 
-/** Tags that appear inside a frame block. `bp` must precede `b` in the alternation. */
 const TAG_NAMES = ['bp', 'i', 'b', 'w', 'c', 'o'];
 const TAG_RE = new RegExp(`<(${TAG_NAMES.join('|')})\\s+([\\s\\S]*?)\\s*\\1>`, 'g');
 const FRAME_RE = /<f\s+(-?\d+)\s+(\S*)([\s\S]*?)^\s*f>/gm;
 
-/** `pic 0 state 1000 next 1 sound mp3/041` -> { pic: 0, state: 1000, ... } */
 function parseTokens(text) {
   const tokens = text.trim().split(/\s+/).filter(Boolean);
   const out = {};
@@ -39,7 +29,6 @@ function parseTags(block) {
   return tags;
 }
 
-/** Input suffixes on `hit_*` fields, in the game's own notation. */
 const MOVE_INPUTS = ['a', 'd', 'j', 'Fa', 'Ua', 'Da', 'Uj', 'Fj', 'Dj', 'ja'];
 
 function parseFrames(text) {

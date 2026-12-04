@@ -1,15 +1,3 @@
-/**
- * What was happening around each note typed during a pause.
- *
- * Pausing the game (Esc) during a run opens a note box; each note is logged
- * against the tick the pause began on. This prints, for every note, the
- * seconds before and just after it: what Jev was offered and chose, what the
- * reflex layer did, and every change in what either fighter was doing, with
- * the damage taken.
- *
- *   node scripts/notes.mjs runs/<id>
- *   node scripts/notes.mjs runs/<id> --before 120 --after 30
- */
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

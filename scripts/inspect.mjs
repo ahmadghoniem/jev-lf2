@@ -1,12 +1,3 @@
-/**
- * Walks a script-scope variable and prints what is inside it.
- *
- *   node scripts/inspect.mjs KUKH            # the variable itself
- *   node scripts/inspect.mjs KUKH 0 2        # KUKH[0][2]
- *
- * Scope variables are only reachable as CDP remote objects, so every level of
- * the path costs a getProperties round trip.
- */
 import { connect } from '../src/cdp/client.mjs';
 
 const [name, ...path] = process.argv.slice(2);

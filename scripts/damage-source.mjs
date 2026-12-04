@@ -1,11 +1,3 @@
-/**
- * Where the damage came from in a run: for every HP drop, what we were doing,
- * what the nearest enemy was doing, whether a weapon was in flight, and whether
- * we blocked or dodged in the six ticks before.
- *
- *   node scripts/damage-source.mjs                 # the newest run
- *   node scripts/damage-source.mjs runs/<run>
- */
 import { latestRun, readJsonl } from '../src/cli.mjs';
 
 const run = process.argv[2] ?? latestRun();
@@ -24,7 +16,6 @@ for (const d of drops) {
   const th = d.r.threats[0];
   const wpn = d.r.items?.filter((x) => x.inFlight)
     .map((x) => `${x.name}@${Math.round(x.range)}z${Math.round(x.dz)}`).join('+') || '-';
-  // Was a weapon in flight in the 6 ticks before, and did we block?
   const blocked = before.some((b) => b.me.doing === 'blocking');
   const dodgeStep = before.some((b) => b.action === 'dodge');
   console.log(

@@ -1,18 +1,3 @@
-/**
- * Records a match without touching it.
- *
- * Two jobs at once, both free: it produces the COM's own telemetry, which is
- * the baseline every later Jev run is measured against, and it captures every
- * numeric field on every fighter over time, which is what identifies HP, MP and
- * dark HP without having to press a single button — MP climbs on its own, dark
- * HP drifts toward HP, HP only moves when something lands.
- *
- * It also answers the question the executor's design depends on: how long does
- * one pool read actually take over CDP. If the answer is 30 ms, a 30 Hz loop is
- * a fiction and the tick rate has to come down.
- *
- *   node scripts/record-baseline.mjs --seconds 90 [--hz 30]
- */
 
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool, fighters } from '../src/state/entities.mjs';
@@ -20,15 +5,12 @@ import { openRun } from '../src/telemetry/log.mjs';
 import { arg } from '../src/cli.mjs';
 
 const seconds = Number(arg('seconds', 60));
-// A pool read costs 3 ms, so an unlimited loop samples at ~260 Hz and writes
-// 125 MB a minute to record a game that only advances 30 times a second.
-const hz = Number(arg('hz', 30)); // --hz 0 removes the cap
+const hz = Number(arg('hz', 30));
 const label = arg('label', 'com-baseline');
 
 const cdp = await connect();
 const pool = await openEntityPool(cdp);
 
-// Nothing is worth recording until a fight exists.
 process.stdout.write('waiting for fighters');
 let live = [];
 while (fighters(live).length < 2) {
@@ -44,7 +26,7 @@ const run = openRun({
 });
 
 const latencies = [];
-const track = new Map(); // "slot.field" -> { min, max, first, last, rises, falls }
+const track = new Map();
 const until = Date.now() + seconds * 1000;
 let tick = 0;
 
@@ -57,7 +39,6 @@ while (Date.now() < until) {
   run.tick({
     tick: tick++,
     fighters: fs,
-    // everything that is not a fighter, trimmed: weapons, projectiles, debris
     others: entities.filter((e) => e.type !== 0)
       .map((e) => ({ slot: e.slot, name: e.name, type: e.type, x: e.x, y: e.y, z: e.z })),
   });
@@ -66,7 +47,6 @@ while (Date.now() < until) {
   if (hz) await sleep(Math.max(0, 1000 / hz - (performance.now() - t0)));
 }
 
-/** Per-field movement, which is what tells HP from MP from dark HP. */
 function observe(f) {
   for (const [k, v] of Object.entries(f)) {
     if (typeof v !== 'number') continue;
@@ -88,7 +68,6 @@ console.log(`\n${tick} ticks in ${seconds}s → ${run.dir}`);
 console.log(`pool read: p50 ${stats(latencies).p50} ms, p95 ${stats(latencies).p95} ms, max ${stats(latencies).max} ms`);
 console.log(`sustainable tick rate: ~${Math.floor(1000 / stats(latencies).p95)} Hz\n`);
 
-// Only the fields that moved are candidates; the constant ones are caps and ids.
 const moved = [...track.values()].filter((s) => s.min !== s.max);
 console.log('fields that changed during the run:');
 console.log('  fighter        field     min      max     first     last   rises  falls');

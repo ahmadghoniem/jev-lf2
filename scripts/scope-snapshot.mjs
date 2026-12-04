@@ -1,15 +1,3 @@
-/**
- * Snapshots the game's script scope, so the fighter objects can be found by
- * diffing a menu against a live match.
- *
- *   node scripts/scope-snapshot.mjs menu            # writes runs/scope-menu.json
- *   node scripts/scope-snapshot.mjs match
- *   node scripts/scope-snapshot.mjs --diff menu match
- *   node scripts/scope-snapshot.mjs --watch NAME    # print one var every 500ms
- *
- * The whole scope is summarized in one page-side call rather than a
- * getProperties round trip per variable, which keeps a snapshot under a second.
- */
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,12 +7,6 @@ import { connect } from '../src/cdp/client.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNS = join(ROOT, 'runs');
 
-/**
- * A scope is not a real object — `callFunctionOn` against it sees almost
- * nothing, so its variables have to come from `getProperties`. That single call
- * already carries each value's type and class; only non-empty arrays and plain
- * objects need a second call to sample what is inside them.
- */
 async function snapshot(cdp, { sampleDepth = 1 } = {}) {
   const scope = await cdp.scriptScope();
   const props = (await cdp.getProps(scope.objectId)).result ?? [];
@@ -59,7 +41,6 @@ async function snapshot(cdp, { sampleDepth = 1 } = {}) {
   return { scope: `Script via ${scope.via}`, count: props.length, vars };
 }
 
-/** First few elements of an array, described by class and key names. */
 async function sampleArray(cdp, objectId, len) {
   const items = (await cdp.getProps(objectId)).result ?? [];
   const out = [];
@@ -88,7 +69,6 @@ if (args[0] === '--diff') {
     JSON.parse(readFileSync(join(RUNS, `scope-${l}.json`), 'utf8')));
   const names = [...new Set([...Object.keys(a.vars), ...Object.keys(b.vars)])].sort();
 
-  // Numbers drift every tick; what matters is a variable changing shape.
   const structural = (e) => (e ? (e.t === 'array' ? `array/${e.len}` : e.t === 'object' ? `object/${e.cls}` : e.t) : 'absent');
   const rows = [];
   for (const n of names) {

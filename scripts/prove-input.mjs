@@ -1,12 +1,3 @@
-/**
- * Proves the harness can actually drive a fighter, not just a menu.
- *
- * Needs a match already running, with the harness slot in play.
- *
- *   node scripts/prove-input.mjs --name Davis
- *
- * Exits non-zero when a decisive check fails, so it can gate a run.
- */
 
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';

@@ -1,11 +1,3 @@
-/**
- * What a video reviewer needs to know about the game and the harness before it watches a clip:
- * the rules of the game the harness plays by, how an order reaches the keys, and both fighters'
- * moves from the game data (`build/_profiles.json`). agy assumed Henry has a melee punch and
- * called a correct arrow shot at 300 px a mistake (batch 1, 2026-10-17); his plain attack fires
- * an arrow, which the move list says. Written per run to `clips/context.md` by
- * `scripts/review-clips.mjs` and sent with each clip (the user, 2026-10-18).
- */
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,14 +9,12 @@ import { REACH_SLACK } from '../lf2data/frames.mjs';
 const DIR = { F: 'forward', U: 'up', D: 'down' };
 const KEY = { a: 'A', j: 'J' };
 
-/** A move's keys as the player presses them: "D → forward → A", "run + A". */
 function keysOf(input) {
   if (/^[FUD][aj]$/.test(input)) return `D → ${DIR[input[0]]} → ${KEY[input[1]]}`;
   if (input === 'ja') return 'D → J → A';
   return input.split('+').map((k) => KEY[k] ?? k).join(' + ');
 }
 
-/** Reach for a melee move, range and damage by distance for a shot. */
 function reachOf(m) {
   if (m.kind === 'melee') return `melee, reach ${m.hitReach ?? m.reach}${m.leaps ? `, leaps forward about ${m.travel}` : ''}`;
   if (m.kind === 'utility') return m.effect ? `utility (${m.effect})` : 'utility';
@@ -34,7 +24,6 @@ function reachOf(m) {
     + `${m.homes ? ', homes in' : ''}${volleyOf(m)}`;
 }
 
-/** "5 shots at once, up to 10 while A is held (250 MP in all)": the volley's first burst and its most. */
 function volleyOf(m) {
   const shots = m.volley?.shots;
   if (!shots?.length) return '';
@@ -60,7 +49,6 @@ function moveTable(name) {
     '|---|---|---|---|---|---|---|---|', ...rows.map((r) => `| ${r} |`)].join('\n') + note;
 }
 
-/** The option-rule glossary of docs/option-rules.md: the gates and the rules, one line each. */
 function glossary(repo) {
   const md = readFileSync(join(repo, 'docs', 'option-rules.md'), 'utf8');
   const table = (head) => md.split(`## ${head}`)[1].split('\n## ')[0].split('\n')

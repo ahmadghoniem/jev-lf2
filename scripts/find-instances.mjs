@@ -1,13 +1,3 @@
-/**
- * Counts live instances of every class in the game's script scope.
- *
- *   node scripts/find-instances.mjs            # all classes with >0 instances
- *   node scripts/find-instances.mjs Kahe       # dump the instances of one class
- *
- * `Runtime.queryObjects` walks the heap for objects with a given prototype,
- * which is how the fighter objects are found without knowing where the bundle
- * stores them.
- */
 import { connect } from '../src/cdp/client.mjs';
 
 const only = process.argv[2];

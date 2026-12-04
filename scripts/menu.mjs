@@ -1,25 +1,3 @@
-/**
- * Puts the game into a fresh match, from wherever it happens to be.
- *
- *   node scripts/menu.mjs            # land on a fresh match, or confirm one
- *   node scripts/menu.mjs --setup --fighter Henry --vs Rudolf [--difficulty normal]
- *                                    # set up that exact match: Esc+Enter if the
- *                                    # last match had those fighters, else reload
- *                                    # and walk the menus (--reload forces that)
- *
- * Idempotent by design: if our fighter is already at full health facing a
- * full-health opponent, nothing is pressed and it exits 0. Otherwise it presses
- * attack, which is enough on the end-of-match summary and on the pre-fight
- * panel — every setting persists across matches, so fighter, computer count,
- * background and difficulty all carry over.
- *
- * `--setup` is the deterministic start: it reloads the page and walks every
- * menu, reading the menu state back after each press (src/executor/setup.mjs).
- * `--vs` takes a comma-separated list for more than one computer. Use it after
- * a launch, or to change fighters; plain restarts keep the settings.
- *
- * Confirmation is always the entity pool, never a screen scrape.
- */
 
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
@@ -32,7 +10,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const fighterLine = (f) => `${f.name} ${f.hp}/${f.hpMax}${f.human ? ' (human)' : ''}`;
 
-/** Our fighter at full health and a full-health opponent: a match worth running. */
 async function fresh(pool) {
   const alive = await living(pool);
   const me = alive.find((f) => f.human);
@@ -41,7 +18,6 @@ async function fresh(pool) {
   return foe ? [me, foe] : null;
 }
 
-/** Our fighter alive but not full, with an opponent alive: a round under way. */
 async function inProgress(pool) {
   const alive = await living(pool);
   const me = alive.find((f) => f.human);
@@ -53,8 +29,6 @@ async function inProgress(pool) {
 takeDriveLock('menu.mjs');
 const cdp = await connect();
 
-// The pool keeps fighters from earlier matches, so the wanted opponents need
-// only be among the ones listed.
 const same = (a, b) => a?.toLowerCase() === b?.toLowerCase();
 const sameMatch = (alive, me, foes) => {
   const ours = alive.find((f) => f.human);
@@ -66,15 +40,7 @@ const sameMatch = (alive, me, foes) => {
 if (has('setup')) {
   const me = arg('fighter', 'Henry');
   const foes = String(arg('vs', 'Rudolf')).split(',').map((s) => s.trim()).filter(Boolean);
-  // The same fighters as the last match need no menus: Esc then Enter starts
-  // the fight again with every setting kept. Only a different match reloads.
-  // A reload puts the difficulty back to Normal, and a restart keeps whatever
-  // is set: on 2026-09-27 a menu walk that died after its reload left two
-  // "difficult" series games (10-07-33, 10-11-14) on Normal.
   const difficulty = arg('difficulty', 'normal');
-  // The line-up is read from the menu before anything is pressed. A restart
-  // from a panel with the wrong computer used to press Attack on "Reset Random"
-  // until the reroll happened to give the wanted one.
   const menu = await menuState(cdp).catch(() => null);
   const lineup = (menu?.boxes ?? []).filter((b) => b.join === 3 || b.join === 13);
   const wanted = lineup.length === 1 + foes.length
@@ -99,7 +65,6 @@ if (has('setup')) {
     keys: await readBindings(cdp), me, foes, difficulty, reload: has('reload'),
     log: (m) => console.log(`setup: ${m}`),
   });
-  // The reload made a new page context, so the pool is opened only now.
   const pool = await openEntityPool(cdp);
   let alive = [];
   for (let i = 0; i < 20 && alive.length < 1 + foes.length; i++) { await sleep(250); alive = await living(pool); }

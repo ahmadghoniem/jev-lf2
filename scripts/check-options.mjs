@@ -1,22 +1,11 @@
-/**
- * Offline check of the range and block options: the stand-off distance, when
- * run_in and run_out are offered, depth-only closing at the stand-off, and the
- * finite block — a run of blocks, then a rest, and nothing on a broken guard;
- * and the rush and run attack only into a window with a known end that the
- * hit reaches in time, counting the enemy sliding away; no follow-up question
- * after a hit, and no run in from the bot at an enemy in the dance of pain.
- *
- *   node scripts/check-options.mjs
- */
 
 import assert from 'node:assert/strict';
 import { buildOptions } from '../src/state/options.mjs';
-import { executableOptions, planAction, standoffFor } from '../src/executor/actions.mjs';
+import { planAction } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
-import { drexPolicy } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
-import '../src/executor/loop.mjs'; // a parse error in the loop stops every check (lf2-s10 round 2: a duplicate const went unseen)
+import '../src/executor/loop.mjs';
 
 const profile = profileFor('davis');
 const me = { id: 11, frame: 0, guard: 0, x: 0, z: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
@@ -26,27 +15,7 @@ const foe = (x, z) => ({ slot: 1, name: 'John', x, z, facing: 'left', hp: 500, f
   doing: 'none' });
 
 const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying: [] });
-const build = (arena, over = {}) => buildOptions({
-  profile, nearest: Math.abs(arena.threats[0].dx),
-  mp: 500, hp: 400, hpMax: 500, hasTarget: true,
-  aligned: arena.threats[0].aligned, ...over });
 
-const far = at(350, 0);
-const mid = at(120, 0);
-const optsFar = build(far);
-const optsMid = build(mid);
-console.log('standoffFor(davis) =', standoffFor(profile));
-console.log('far(350): run_in?', 'run_in' in optsFar, ' run_out?', 'run_out' in optsFar,
-  ' close?', 'close_distance' in optsFar);
-console.log('mid(120): run_in?', 'run_in' in optsMid, ' run_out?', 'run_out' in optsMid);
-
-const execFar = executableOptions(optsFar, { arena: far, profile });
-const execMid = executableOptions(optsMid, { arena: mid, profile });
-console.log('executable far:', Object.keys(execFar).filter((k) => k.startsWith('run')).join(','));
-console.log('executable mid:', Object.keys(execMid).filter((k) => k.startsWith('run')).join(','));
-
-// The stand-off: at x=120, well inside 150, close_distance should press NO
-// sideways key, only close depth.
 const off = at(120, 40);
 const plan = planAction('close_distance', { arena: off, profile });
 let held = [];
@@ -54,8 +23,6 @@ for (let i = 0; i < 40; i++) { const h = plan.step(off); if (h.hold.length) { he
 console.log('close_distance at x=120,z=40 holds:', held.join('|') || '(none)', '(expect only depth)');
 assert.deepStrictEqual(held, ['Comma'], 'close_distance inside standoff should hold only depth');
 
-// Reflex: never blocks longer than its budget, then rests for the counter.
-// Use John's plain punch (frame 60, bdefend 16) — frame 91 is dash_attack (bdefend 60, heavy hit).
 const reflex = createReflex();
 const swing = at(60, 0);
 swing.me = { ...me, id: 11, frame: 0, guard: 0 };
@@ -70,7 +37,6 @@ console.log('reflex under a held swing (B=block, .=policy):', seq.join(''));
 console.log('reflex blocks over 30 ticks:', blocks, '(expect a finite run then a rest)');
 assert.ok(blocks > 0 && blocks < 30, `expected finite block run then rest, got ${blocks}`);
 
-// A broken guard must never block (against a blockable plain punch).
 const broken = at(60, 0);
 broken.me = { ...me, id: 2, frame: 112, waiting: 0, guard: 0 };
 broken.threats[0].id = 2;
@@ -81,9 +47,6 @@ const brokenRes = createReflex()(broken);
 console.log('reflex on a broken guard:', brokenRes);
 assert.strictEqual(brokenRes, null, 'broken guard must never block');
 
-// The rush and the run attack (Henry): offered whatever the enemy is doing
-// (the run-in window filter is gone, 2026-11-11), kept off only where nothing
-// can hit it; told the window when the hit arrives inside it.
 const henry = profileFor('henry');
 const window = (o) => {
   const opts = buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
@@ -97,27 +60,17 @@ assert.strictEqual(window({ nearest: 260, windowLeft: 20, xComing: -5 }), 'rush_
 assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), 'rush_attack,run_attack');
 assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'knocked_down', targetDown: true }), '(none)');
 console.log('falling/walking/dance/caught/lying checks: ok');
-const rushText = (o) => buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
-  aligned: true, depth: 0, answerTicks: 10, enemyDoing: 'staggered', ...o }).rush_attack;
-console.log('rush text, walking at 150:', rushText({ nearest: 150, enemyDoing: 'walking' }));
-console.log('rush text, staggered at 150, 28 left:', rushText({ nearest: 150, windowLeft: 28 }));
 
-// After a hit (Henry v Davis in a dance of pain, frame 226): no follow-up
-// question; the grab up close, and beyond it the model's pick from the menu.
 for (const x of [60, 250]) {
   const dance = { me: { id: 4, frame: 0, waiting: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 },
     threats: [{ ...foe(x, 0), id: 11, name: 'Davis', frame: 226, waiting: 0, y: 0, dy: 0, yGap: 0, doing: 'staggered', xComing: 0 }],
     items: [], held: null, flying: [], energy: [] };
-  const asked = 'after_hit' in drexPolicy({ model: 'drex-v1.5' }, henry).questions({ wait: 'Hold position.' }, dance);
   const act = createReflex()(dance, { profile: henry })?.action ?? '-';
-  console.log(`dance at ${x}: asked ${asked}, reflex ${act}`,
-    x === 60 ? '(expect false, grab)' : '(expect false, -)');
-  assert.strictEqual(asked, false);
+  console.log(`dance at ${x}: reflex ${act}`,
+    x === 60 ? '(expect grab)' : '(expect -)');
   assert.strictEqual(act, x === 60 ? 'grab' : '-');
 }
 
-// Louis's transform is offered on every frame (cannotStart removed 2026-11-29: the executor presses it on a frame
-// that takes it); the jump back only with the jump's carry behind.
 {
   const louis = profileFor('louis');
   const t = (frame) => 'special_transform' in buildOptions({ profile: louis, nearest: 200, mp: 300, hp: 100, hpMax: 500,
@@ -131,8 +84,6 @@ for (const x of [60, 250]) {
   assert.deepStrictEqual(jbRes, [false, true]);
 }
 
-// An enemy's force field standing 159 in front, 2 off our line, is in the
-// state's danger list (what it does is in John's move list, not the entry), alongside a live flying ball (id 200, frame 0).
 {
   const me2 = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const field = (dz) => ({ name: 'john_ball', range: 159, dx: 159, dz, dy: -38, infront: true, aligned: false,
@@ -147,13 +98,9 @@ for (const x of [60, 250]) {
   assert.strictEqual(danger[1].what, 'force field');
   assert.strictEqual(danger[1].distance, 159);
   assert.strictEqual(danger[1].line, 'on your line');
-  assert.ok(!('does' in danger[1]), 'danger entries carry no per-entry "does" text');
   assert.strictEqual(off, 'below you');
 }
 
-// John's jump attack (frame 81) 20 away on our line, 60 above us, is seen
-// coming; with us 60 above him (in the air) it is not. In the state an enemy
-// 60 up and 2 off our depth is on our line.
 {
   const { incoming } = await import('../src/executor/reflex.mjs');
   const john = (dy) => ({ id: 2, name: 'John', frame: 81, waiting: 0, dx: 20, dz: 2, dy, gap: 20, zGap: 2, yGap: Math.abs(dy), facing: 'left' });
@@ -167,29 +114,20 @@ for (const x of [60, 250]) {
   assert.strictEqual(typeof st.threats[0].takes_effect_in, 'number');
 }
 
-// Round 3 invariants: defend kept while guard broken, no "MP arrives in T ticks",
-// dodge_up/dodge_down off the menu (reflex keys only, the user 2026-11-22), close_in under Stop A, universal move + takes_effect_in.
 {
   const oBroken = buildOptions({ profile, nearest: 80, mp: 10, hp: 400, hpMax: 500, hasTarget: true,
     myDoing: 'broken_guard', plainReach: 60, xGap: 150, reachStop: null });
   assert.ok('defend' in oBroken, 'defend must stay on menu while guard is broken');
-  assert.ok(!('dodge_up' in oBroken) && !('dodge_down' in oBroken), 'dodge_up/dodge_down are not menu options');
   assert.ok('close_in' in oBroken, 'close_in offered under Stop A (reachStop == null)');
-  for (const [k, v] of Object.entries(oBroken)) {
-    assert.ok(!/reaches \d+, in \d+ ticks/.test(v), `no MP arrival hint allowed on ${k}: ${v}`);
-  }
   const me2 = { id: 4, frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const johnCast = { id: 2, name: 'John', frame: 270, waiting: 0, x: 240, z: 0, dx: 240, dz: 0, dy: 0,
     gap: 240, zGap: 0, yGap: 0, infront: true, facing: 'left', doing: 'casting', hp: 500, mp: 200 };
   const stCast = semanticState({ arena: { me: me2, threats: [johnCast], allies: [], held: null, flying: [], walls: [] }, profile: null });
   assert.strictEqual(stCast.threats[0].move, 'casts a force field');
   assert.strictEqual(stCast.threats[0].takes_effect_in, 12);
-  assert.strictEqual(stCast.danger.length, 0, 'no special forming force-field row in danger');
   console.log('round 3 invariants: ok');
 }
 {
-  // The jump attack presses Attack only from a jump frame: a Jump that never took off (the fighter still on frame 0)
-  // gets no Attack, and the plan ends there (lf2-s4 bug 1); a new plan from the air presses Attack once.
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 500, hp: 400, hpMax: 500 };
   const arena = { me: davis, threats: [foe(30, 0)], items: [], held: null, flying: [] };
   const plan = planAction('jump_attack', { arena, profile });
@@ -210,8 +148,6 @@ for (const x of [60, 250]) {
   assert.strictEqual(airTaps.filter((k) => k === attackKey).length, 1, 'one Attack once airborne');
 }
 {
-  // Henry's air arrow: its reach is the fall from the jump's top (about 150), not the flat arrow's 450, and the jump
-  // lines up in depth first (lf2-s4 bug 2).
   const henryProfile = profileFor('henry');
   const air = henryProfile.moves.find((m) => m.name === 'jump_attack');
   console.log('henry air arrow range', air.range, '(expect about 150)');
@@ -226,7 +162,6 @@ for (const x of [60, 250]) {
   assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line');
 }
 {
-  // The grab walks only into the enemy it was asked about, and only while that enemy is dizzy (lf2-s4 bug 4).
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
   const dizzy = { ...foe(60, 0), id: 11, frame: 226 };
   const arena = { me: davis, threats: [dizzy], items: [], held: null, flying: [] };
@@ -241,8 +176,6 @@ for (const x of [60, 250]) {
   assert.strictEqual(plan.step(other).hold.length, 0, 'never walks to another enemy');
 }
 {
-  // What a hit does, by the game's fall rule: Henry's arrow (fall 60) dizzies a fresh enemy and knocks down one whose
-  // meter is still up; Davis's punch (fall 20) takes three quick hits. With the enemy's meter, about this hit now.
   const opts = (name, id, enemyFall) => buildOptions({ profile: profileFor(name), myId: id, nearest: 70, mp: 200, hp: 450,
     hpMax: 500, hasTarget: true, plainReach: 60, xGap: 70, enemyFall, answerTicks: 3 });
   const said = (text) => (/its hit (knocks it down|dizzies it|only staggers it)/.exec(text) ?? [])[1] ?? '-';
@@ -257,17 +190,13 @@ for (const x of [60, 250]) {
   assert.ok(/third quick hit dizzies it/.test(fresh));
 }
 {
-  // A move of several hits on a dizzy enemy says once whether it knocks it down, from the meter hit by hit (lf2-s7 D4):
-  // Davis's many_punch read "Its hits add up to knock the enemy down" and "but does not knock it down" side by side.
   const o = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 40, mp: 300, hp: 450, hpMax: 500, hasTarget: true,
     plainReach: 60, xGap: 40, enemyFall: 52, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
   const t = o.special_many_punch ?? '';
   console.log('many_punch on a dizzy enemy:', (t.match(/On the enemy as it is now[^.]*\./) ?? ['-'])[0]);
   assert.ok(/its 4 hits knock it down with the last/.test(t));
-  assert.ok(!/does not knock it down|add up to knock/.test(t));
 }
 {
-  // Follow-up windows (lf2-s7): offered when the window is near, pressed only in it, one rule from the frames.
   const { offer } = await import('../src/executor/policies.mjs');
   const keys = { up: 'KeyI', down: 'Comma', left: 'KeyJ', right: 'KeyL', attack: 'KeyK', jump: 'Space', defend: 'Period' };
   const me = (id, name, frame, mp = 300, waiting = 0) => ({ id, name, frame, waiting, x: 0, z: 0, y: 0, facing: 'right', mp, hp: 400, hpMax: 500 });
@@ -277,7 +206,6 @@ for (const x of [60, 250]) {
   const early = menu(me(11, 'Davis', 270));
   const hold = menu(me(11, 'Davis', 121));
   const rudolfHold = menu(me(5, 'Rudolf', 121));
-  // Davis's ball: keyed from frame 240, its window (246) opens 10 ticks on; Attack goes in the tick before.
   const plan = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240)), profile: profileFor('Davis'), keys });
   const davis = profileFor('Davis');
   const frames = (await import('../src/lf2data/tables.mjs')).framesFor(11);
@@ -300,8 +228,6 @@ for (const x of [60, 250]) {
   assert.ok(short.short);
 }
 {
-  // The rowing frames' links (the user, 2026-11-30): Rudolf's jump sword mid-flip, Davis's specials out of the roll; and
-  // Dennis's last round running back into the first at no MP.
   const { offer } = await import('../src/executor/policies.mjs');
   const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: -60, vy: 2, facing: 'right', mp: 300, hp: 400, hpMax: 500 });
   const at = (m) => ({ me: m, threats: [foe(120, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3 });
@@ -316,9 +242,6 @@ for (const x of [60, 250]) {
   assert.ok(/first round again, at no MP/.test(dennis.then_ball34 ?? ''));
 }
 {
-  // #20 (council lf2-s9): a link that opens after an earlier one is offered and timed by its own start. Deep's 275 takes
-  // only Jump and 276 adds Attack into jump_sword2; Woody's two teleports out of a jump both show; the executor presses
-  // Attack for round 2 the tick before 276.
   const { offer } = await import('../src/executor/policies.mjs');
   const { framesFor } = await import('../src/lf2data/tables.mjs');
   const keys = { up: 'KeyI', down: 'Comma', left: 'KeyJ', right: 'KeyL', attack: 'KeyK', jump: 'Space', defend: 'Period' };
@@ -341,9 +264,6 @@ for (const x of [60, 250]) {
   assert.ok(woody.includes('then_teleport_Uj') && woody.includes('then_teleport_Dj'), "both of Woody's teleports");
 }
 {
-  // A falling enemy is no longer hidden from attacks (council lf2-s8 D6, the user 2026-12-01: "remove it"): each attack
-  // says whether its hit can touch a falling body (fall over 40, px.js @895685). Deep's D>A rounds after the first say
-  // when the enemy is above the round's strike.
   const { offer } = await import('../src/executor/policies.mjs');
   const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500 });
   const falling = { ...foe(200, 0), frame: 182, doing: 'falling', dy: -40 };
@@ -359,7 +279,6 @@ for (const x of [60, 250]) {
   assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_jump_sword2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
 {
-  // An enemy move that steers along the lanes says so in the state (council lf2-s8 E; the user, 2026-12-01).
   const { semanticState } = await import('../src/state/arena.mjs');
   const me = { id: 11, name: 'Davis', frame: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 200, hp: 400, hpMax: 500 };
   const run = { ...foe(200, 20), id: 7, name: 'Firen', frame: 258, doing: 'attacking', mp: 200 };

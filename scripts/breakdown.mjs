@@ -1,18 +1,3 @@
-/**
- * Match breakdown — the instrument for reviewing a run with human eyes.
- *
- * `report-run.mjs` answers "how did the policy do" with aggregates. This answers
- * "why did it do that", decision by decision. It joins the judgement stream to
- * the tick stream and reconstructs, for every decision, the situation Jev was
- * shown, the options it was offered, what it chose — and what actually happened
- * in the seconds after the answer landed.
- *
- * Outcomes are derived from `ticks.jsonl`, the only record of what happened
- * after an answer landed.
- *
- *   node scripts/breakdown.mjs runs/2026-09-19T02-11-24
- *   node scripts/breakdown.mjs runs/<a> --window 2000 --out runs/<a>/breakdown.html
- */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { label } from '../src/state/options.mjs';
@@ -21,23 +6,15 @@ import { profiles } from '../src/lf2data/tables.mjs';
 import { arg, has, readJsonl } from '../src/cli.mjs';
 import { REACH_SLACK } from '../src/lf2data/frames.mjs';
 
-/** How far after an answer lands we look for its consequences. */
 const WINDOW_MS = Number(arg('window', 1500));
 
-// ---------------------------------------------------------------- loading
 
 function readJson(path, fallback = null) {
   if (!existsSync(path)) return fallback;
   try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return fallback; }
 }
 
-// ---------------------------------------------------------------- analysis
 
-/**
- * What an option does, so a breakdown can say whether a chosen attack was
- * actually in range. Derived from the same profile the option builder used, so
- * the names line up.
- */
 function resolveAction(name, profile) {
   if (!name || !profile || !isAttackOption(name)) return { attack: false };
   if (name === 'throw_weapon') return { attack: true, ranged: true, reach: Infinity };
@@ -95,7 +72,6 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
       ? ticks.filter((t) => !t.dead && t.me && t.t >= adopt.t && t.t <= adopt.t + windowMs)
       : [];
 
-    // --- damage taken by us over the window
     let dmgTaken = 0;
     let prevHp = adopt?.me?.hp ?? null;
     for (const t of win) {
@@ -103,7 +79,6 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
       prevHp = t.me.hp;
     }
 
-    // --- damage dealt to each threat over the window
     const threatHp = new Map();
     let dmgDealt = 0;
     const dealtBy = new Map();
@@ -119,7 +94,6 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
       }
     }
 
-    // --- which layer actually held the keyboard in the window
     const sourceCounts = {};
     for (const t of win) sourceCounts[t.source ?? 'idle'] = (sourceCounts[t.source ?? 'idle'] || 0) + 1;
     const reflexTicks = sourceCounts.reflex ?? 0;
@@ -180,7 +154,6 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
     };
   });
 
-  // --- run-level roll-ups
   const sourceShare = {};
   for (const t of live) sourceShare[t.source ?? 'idle'] = (sourceShare[t.source ?? 'idle'] || 0) + 1;
 
@@ -214,7 +187,6 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
   };
 }
 
-// ---------------------------------------------------------------- rendering
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (n) => `${Math.round(n * 100)}%`;
@@ -417,7 +389,6 @@ function renderHtml(b) {
 </div></body></html>`;
 }
 
-// ---------------------------------------------------------------- cli
 
 const runDir = process.argv.slice(2).find((a) => !a.startsWith('--'));
 if (!runDir) {

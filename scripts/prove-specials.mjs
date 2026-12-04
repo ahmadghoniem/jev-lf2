@@ -1,20 +1,3 @@
-/**
- * Proves the special-move input sequences actually fire.
- *
- * Every special in Little Fighter is Defend followed by a direction and a
- * button — `hit_Fa` is Defend, Forward, Attack — and the engine reads that as
- * discrete presses inside a timing window. A window guessed wrong looks exactly
- * like a move that does not exist, so this fires each one and checks the
- * fighter's frame id against the move's own entry frame rather than trusting
- * that the keys went somewhere.
- *
- *   node scripts/prove-specials.mjs                       # every special it can afford
- *   node scripts/prove-specials.mjs --press 60 --gap 90   # try a different window
- *   node scripts/prove-specials.mjs --sweep               # search for one that works
- *   node scripts/prove-specials.mjs --only Fj,ja --wait-mp 60   # wait up to 60 s for the MP
- *
- * Needs a match running with the harness's fighter alive.
- */
 
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
@@ -55,7 +38,6 @@ const results = [];
 for (const [press, gap] of windows) {
   for (const move of specials) {
     let me = await ready();
-    // MP regenerates slowly; an expensive special can be waited for.
     for (const until = Date.now() + Number(arg('wait-mp', 0)) * 1000; me && me.mp < move.mp && Date.now() < until;) {
       await sleep(1000);
       me = await ready();
@@ -69,7 +51,6 @@ for (const [press, gap] of windows) {
     await fire(move.input, press, gap);
     await sampling;
 
-    // Either the entry frame itself or one of the few frames it chains into.
     const chain = chainFrom(move.entry, 8);
     const hit = [...seen].find((f) => chain.has(f));
     const after = (await me2())?.mp ?? mpBefore;
@@ -94,7 +75,6 @@ console.log(best.length
 
 await done(best.length ? 0 : 1);
 
-/** The frames a move can be in shortly after it starts. */
 function chainFrom(entry, depth) {
   const out = new Set();
   let id = entry;
@@ -112,7 +92,6 @@ async function fire(input, press, gap) {
   const me = await me2();
   const facing = me?.facing === 'left' ? 'left' : 'right';
   for (const step of ['defend', ...SEQUENCE[input]]) {
-    // Marked intended, or the keyboard's special guard would defuse it.
     await kb.tap(step === 'forward' ? P4_KEYS[facing] : P4_KEYS[step], press, { intended: true });
     await sleep(gap);
   }
@@ -126,7 +105,6 @@ async function sample(into, ms) {
   }
 }
 
-/** A fighter that is reeling or on the floor ignores input. */
 async function ready(timeoutMs = 8000) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {

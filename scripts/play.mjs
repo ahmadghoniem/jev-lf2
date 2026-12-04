@@ -1,18 +1,3 @@
-/**
- * Puts the harness in control of a fighter.
- *
- *   node scripts/play.mjs --name Henry --seconds 120
- *   node scripts/play.mjs --name Henry --video   # also records game.mkv (src/capture/recorder.mjs)
- *   node scripts/play.mjs --name Henry --policy force --move shoot
- *   node scripts/play.mjs --name Henry --prompt v7   # how the asks are written, v7 only (src/state/prompt.mjs)
- *
- * Drex plays by default; `--policy force` answers one move whenever it is
- * offered. The run lands in `runs/<id>/` with one tick row per
- * frame and one judgement row per decision, including the ones that missed.
- *
- * Needs a match already running with that fighter in the harness's slot, and
- * the slot's keys bound — see `scripts/bind-keys.mjs`.
- */
 
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool } from '../src/state/entities.mjs';
@@ -42,8 +27,6 @@ const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
 const staleMs = Number(arg('stale-ms', STALE_MS));
 const inFlightMax = Number(arg('in-flight', MAX_IN_FLIGHT));
 setPromptVersion(arg('prompt', 'v7'));
-// The code a run was played with, so runs are grouped by commit rather than
-// by flags; a checkout with local changes is marked "+dirty".
 const gitCommit = () => {
   try {
     const head = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
@@ -55,9 +38,6 @@ const gitCommit = () => {
 const profile = profileFor(name);
 if (!profile) throw new Error(`no profile for ${name}`);
 
-// One harness per game. A batch stopped from outside left its play.mjs
-// running, a second one started beside it, and both drove Henry at once
-// (2026-09-25T04-25-34 and 04-25-35; 04-27-43 had two writers in one run).
 takeDriveLock('play.mjs');
 
 let policy;
@@ -66,15 +46,11 @@ let servedModel = null;
 if (kind === 'drex') {
   loadApiKey();
   client = createClient(has('deadline-ms') ? { deadlineMs: Number(arg('deadline-ms')) } : {});
-  // Games are played by the local student only; a hosted model is for offline relabelling (council lf2-s8 D5).
   if (client.audience !== 'student') throw new Error(`live play is the local student only (DREX_PROVIDER=local, the default), not ${client.provider}`);
-  // The server says which model it serves on /health. Fails closed (lf2-s10, Seat C): no answer from /health, a model other than --expect-model, or a student copy other
-  // than the one the model was trained on stops the game before it starts.
   const served = await fetch(`${process.env.STUDENT_URL ?? 'http://127.0.0.1:8090'}/health`).then((r) => r.json()).catch(() => null);
   if (!served?.model) throw new Error('the student server did not say which model it serves (/health); start it or update vela_server.py');
   if (has('expect-model') && arg('expect-model') !== served.model) throw new Error(`expected model ${arg('expect-model')}, the server serves ${served.model}`);
   const { VARIANT, NUMBERS } = await import('../src/state/student.mjs');
-  // One copy now, shown (2026-12-02): a model trained on another copy cannot play.
   if (served.variant !== VARIANT || served.numbers !== NUMBERS) {
     throw new Error(`${served.model} was trained on the ${served.variant}/${served.numbers} copy; the harness has only ${VARIANT}/${NUMBERS}`);
   }
@@ -86,15 +62,10 @@ if (kind === 'drex') {
 
 const cdp = await connect();
 const pool = await openEntityPool(cdp);
-// Read the slot's real keys. Guessing them costs a whole run: the presses land
-// nowhere, the fighter never moves, and the log still reports each action.
 const keys = await readBindings(cdp, 'P4');
 console.log(`P4 keys: ${Object.entries(keys).map(([s, k]) => `${s}=${k}`).join(' ')}`);
 const kb = keyboard(cdp, keys);
 
-// Everything that can be done before the fight starts is done now: the panel
-// goes up, and the connection to Drex is opened while the match loads and the
-// input is checked, so the first decision is a warm one.
 const overlay = createOverlay(cdp, { enabled: !has('no-overlay') });
 await overlay.install();
 const warming = client?.warm().then((ms) => console.log(`drex warm in ${ms} ms`)).catch(() => {});
@@ -106,13 +77,8 @@ const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: ki
                               prompt: promptVersion(),
                               commit: gitCommit(), renderer: rendererPin(), keys } });
 
-// Started before the match and the input check: ffmpeg takes about 0.5 s to
-// start and slows the reads while its encoder comes up, which, started after
-// them, held the first tick to 1.3-2.4 s into the fight against 0.7-0.9 s
-// without video (runs 2026-10-13 to 10-16).
 const recording = has('video') ? await startRecording(run.dir, { cdp }) : null;
 
-// Opened before the checks below, so a failed check closes the run and ends ffmpeg too.
 let stopping = false;
 const stop = async (code = 0, aborted = null) => {
   if (stopping) return; stopping = true;
@@ -126,16 +92,12 @@ const stop = async (code = 0, aborted = null) => {
 };
 process.on('SIGINT', () => stop());
 
-// --fresh restarts the match first, so a run is never half a corpse.
 if (has('fresh')) {
   const alive = await startMatch(cdp, pool, { attack: keys.attack });
   if (!alive) await stop(1, 'could not start a fresh match');
   console.log(`fresh match: ${alive.map((f) => f.name).join(', ')}`);
 }
 
-// Whether the fighter is listening is proved inside the loop, from the first
-// frames our keys make (see INPUT_PROOF_TICKS); scripts/prove-input.mjs tests
-// each key on its own.
 await warming;
 
 console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
@@ -154,7 +116,6 @@ const counts = await runLoop({
 await kb.releaseAll();
 await recording?.stop();
 if (!has('keep-overlay')) await overlay.remove();
-// The newest earlier run that recorded which model answered, to say when it changed.
 const lastModels = () => {
   for (const d of readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().reverse()) {
     const f = `runs/${d}/manifest.json`;
@@ -182,11 +143,8 @@ if (models) {
     console.log(`MODEL CHANGED: ${names(before)} → ${names(models)} — compare with: node scripts/replay-asks.mjs runs/<id> --n 200`);
   }
 }
-// Anything that could hurt, moved in play, and was never read.
 const blind = counts.coverage?.blind ?? [];
 console.log(blind.length
   ? `BLIND SPOTS: ${blind.map((b) => `${b.name} (type ${b.type}, ${b.notOurs} ticks unread, first at tick ${b.firstTick})`).join('; ')}`
   : 'blind spots: none');
-// Out of credit, a refused key or a malformed request: the game stopped early
-// and a batch should stop with it.
 if (counts.error) { console.error(`stopped: ${counts.error}`); process.exit(4); }

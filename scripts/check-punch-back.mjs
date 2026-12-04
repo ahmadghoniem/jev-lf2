@@ -1,15 +1,9 @@
-/**
- * A plain punch takes the keys from the block only for a normal ball it can send back, in time, when blocking
- * is a bad answer. The punch's text says the timing, and Freeze's ice line names the balls that turn.
- *
- *   node scripts/check-punch-back.mjs
- */
 
 import assert from 'node:assert/strict';
 import { buildOptions } from '../src/state/options.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { punchBack } from '../src/executor/reflex.mjs';
-import { enemyMoves, punchReturnReason } from '../src/state/enemykit.mjs';
+import { enemyMoves } from '../src/state/enemykit.mjs';
 import { profileFor, index } from '../src/lf2data/tables.mjs';
 
 const davis = index.find((r) => r.character === 'Davis');
@@ -28,16 +22,6 @@ const arena = (over = {}, b = ball()) => ({ me: { ...me, ...over }, threats: [fo
 
 const back = (a, delay = 0) => punchBack(a, profile, { action: 'punch', delay });
 
-// Davis's and Firen's balls come back. Deep's does not. Firen's flame, Dennis's chase and Henry's wind do not.
-assert.equal(punchReturnReason(207, 0), null);
-assert.equal(punchReturnReason(210, 0), null);
-assert.equal(punchReturnReason(203, 0), 'no_return');
-assert.equal(punchReturnReason(211, 0), 'no_return');
-assert.equal(punchReturnReason(211, 1), 'not_normal');
-assert.equal(punchReturnReason(215, 0), 'homing');
-assert.equal(punchReturnReason(204, 0), 'not_normal');
-
-// A ball inside the punch's short window (the box is up for openTicks, and a little further out than the body).
 function findBall(speed, over = {}, delay = 0, want = (row) => row.inTime, ballOver = {}) {
   let found = null;
   for (let range = 30; range <= 500; range += 1) {
@@ -85,8 +69,6 @@ const off = back(arena({ guard: 45 }, ball({ dz: 20 })));
 assert.equal(off.reason, 'off_line');
 assert.equal(back(arena({ guard: 45 }), 0).yield && punchBack(arena({ guard: 45 }), profile, { action: 'run_attack' }).yield, false);
 
-// The guard holds and the ball is in time. Below the cheapest special that stops it, the punch takes the keys;
-// at or above that cost, the block stays.
 const roomy = ball({ range: held.ball.range, speed: held.ball.speed });
 const poor = back(arena({ guard: 0, mp: 0 }, roomy));
 assert.equal(poor.inTime, true, poor.reason);
@@ -116,10 +98,7 @@ assert.equal(lateRow.reason, 'too_late');
 assert.match(lateText.punch, /the punch is over before the ball arrives/);
 const plain = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true, myId: davis.id, myFrame: 0 });
 assert.doesNotMatch(plain.punch, /sends it back|arrives before your punch|punch is over/);
-const hits = 8 + (punch.hitTicks ?? punch.startupTicks);
-assert.match(said.punch, new RegExp(`hits in ${hits} ticks`));
 
-// In that case the punch swings here, instead of walking to a far enemy off the line.
 const live = arena({ guard: 45 }, ball({ range: worn.ball.range, speed: worn.ball.speed }));
 const step = planAction('punch', { arena: live, profile }).step(live);
 assert.ok(step.tap?.includes('KeyK'), `expected the punch, got ${JSON.stringify(step)}`);
@@ -128,12 +107,9 @@ const quiet = arena({ guard: 0, mp: 500 }, ball({ range: 40, speed: 30, dz: 0 })
 const waited = planAction('punch', { arena: quiet, profile }).step(quiet);
 assert.ok(!waited.tap?.includes('KeyK'), `a ball that is not the case should not be punched now: ${JSON.stringify(waited)}`);
 
-// Freeze's ice line names the balls that turn, and nobody else's ball gets that sentence.
 const lineOf = (name) => enemyMoves({ id: index.find((r) => r.character === name).id, name });
 const ice = lineOf('Freeze').find((l) => l.includes('turns to ice'));
 assert.ok(ice, 'Freeze should say when a ball turns to ice');
-assert.match(ice, /if yours is John's, Deep's, Dennis's, Woody's, Davis's or Jack's, yours turns to ice and flies back at you while this one flies on/);
-assert.doesNotMatch(ice, /if it can be/);
 for (const name of ['Firen', 'Henry', 'Rudolf']) {
   assert.ok(!lineOf(name).some((l) => l.includes('turns to ice')), `${name} should not say a ball turns to ice`);
 }

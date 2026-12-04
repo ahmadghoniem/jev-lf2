@@ -1,19 +1,3 @@
-/**
- * Reads and rewrites the game's key bindings.
- *
- * The remaster keeps them in `localStorage` as one delimited string, which is
- * better than the rebinding screen for our purposes: the harness can give its
- * player slot keys without the settings UI getting a say in whether those keys
- * are allowed.
- *
- * The format and its reader live in src/executor/keyboard.mjs, which the
- * harness also uses at start-up (`readBindings`), so it follows whatever is set
- * here. There is no second copy of the key map to keep in sync.
- *
- *   node scripts/bind-keys.mjs --show
- *   node scripts/bind-keys.mjs --assign P4 --from F13 --reload
- *   node scripts/bind-keys.mjs --restore --reload
- */
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { connect } from '../src/cdp/client.mjs';
@@ -52,7 +36,6 @@ for (const [p, keys] of Object.entries(decodeBindings(await store.read()))) {
 }
 
 if (has('reload')) {
-  // The game reads the bindings once at start-up, so nothing takes effect until it does.
   await cdp.send('Page.reload', {});
   console.log('\nreloaded — the game is back at the title screen');
 }

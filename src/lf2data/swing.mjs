@@ -1,10 +1,5 @@
 import { framesFor } from './tables.mjs';
 
-/**
- * B5 (housekeeping-1202.md, open-issues #15): a held weapon's swing from the fighter's weapon-attack frames (20 on,
- * normal_weapon_atck): the tick its wpoint starts attacking, how long it attacks, and its reach, the wpoint ahead of
- * the centre plus the weapon frame's own box. Freeze's ice sword hits on frame 22, 4 ticks after the keys, for 2.
- */
 export function swingSpan(id, weaponId, entry = 20) {
   const frames = framesFor(id), wf = framesFor(weaponId) ?? {};
   if (!frames?.[entry]) return null;

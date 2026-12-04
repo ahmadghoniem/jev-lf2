@@ -1,16 +1,8 @@
-/**
- * Classifies obfuscated numeric fields from an LF2 match recording by scoring
- * time-series signatures against expected game behaviour (HP, dark HP, MP, caps).
- */
 import * as fs from 'node:fs';
 import * as readline from 'node:readline';
 import * as path from 'node:path';
 import process from 'node:process';
 
-/**
- * Coordinates reading match telemetry, evaluating candidates against physical
- * LF2 combat mechanics, extracting concrete trace events, and writing the report.
- */
 export async function run() {
   const targetDir = process.argv[2] ?? 'runs/2026-09-18T23-55-08';
   const ticksPath = path.resolve(targetDir, 'ticks.jsonl');
@@ -33,10 +25,6 @@ export async function run() {
   printConsoleSummary(analysis, concreteExamples, reportPath);
 }
 
-/**
- * Streams the JSONL recording tick-by-tick so memory usage stays minimal and
- * avoids reading large match captures entirely into RAM.
- */
 export async function streamTicks(filePath) {
   const fileStream = fs.createReadStream(filePath, { encoding: 'utf8' });
   const rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
@@ -137,10 +125,6 @@ export async function streamTicks(filePath) {
   return { fighterStats, fightersList, events, totalTicks };
 }
 
-/**
- * Builds statistical summaries for every field across all fighters to permit
- * ranking against physical behavioral profiles.
- */
 export function evaluateFields(fighterStats, fightersList) {
   const allFieldNames = new Set();
   for (const [, fRecord] of fighterStats) {
@@ -241,10 +225,6 @@ export function evaluateFields(fighterStats, fightersList) {
   };
 }
 
-/**
- * Evaluates fields for MP: steady passive regeneration on idle fighters, discrete
- * chunk drops on active fighters when using moves, capped near 500.
- */
 function scoreMpCandidates(fieldSummaries, idleName, activeNames) {
   const list = [];
   const knownIgnored = new Set(['x', 'y', 'z', 'os', 'rs', 'ns', 'Ts', 'Lu', 'ku', '$u', 'waiting', 'f']);
@@ -296,10 +276,6 @@ function scoreMpCandidates(fieldSummaries, idleName, activeNames) {
   return list.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Evaluates fields for HP: starts at full health, drops when hits register,
- * exhibits damage steps, and plunges below zero on knockout.
- */
 function scoreHpCandidates(fieldSummaries, idleName, activeNames) {
   const list = [];
   const knownIgnored = new Set(['x', 'y', 'z', 'os', 'rs', 'ns', 'Ts', 'Lu', 'ku', '$u', 'waiting', 'f', 's3', 'ju', 'Xs', 'Cs', 'Qu']);
@@ -354,10 +330,6 @@ function scoreHpCandidates(fieldSummaries, idleName, activeNames) {
   return list.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Evaluates fields for Dark HP: upper ceiling that tracks HP, drops on damage,
- * never recovers on its own without items, and remains positive at knockout.
- */
 function scoreDarkHpCandidates(fieldSummaries, idleName, activeNames) {
   const list = [];
   const knownIgnored = new Set(['x', 'y', 'z', 'os', 'rs', 'ns', 'Ts', 'Lu', 'ku', '$u', 'waiting', 'f', 'es', 'Xo', 'h3']);
@@ -402,9 +374,6 @@ function scoreDarkHpCandidates(fieldSummaries, idleName, activeNames) {
   return list.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Evaluates constant fields that equal initial HP and bound all HP movement.
- */
 function scoreHpMaxCandidates(fieldSummaries, hpCandidates) {
   const list = [];
   const topHpField = hpCandidates[0]?.field;
@@ -435,9 +404,6 @@ function scoreHpMaxCandidates(fieldSummaries, hpCandidates) {
   return list.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Evaluates constant fields that bound observed MP regeneration.
- */
 function scoreMpMaxCandidates(fieldSummaries, mpCandidates) {
   const list = [];
   const topMpField = mpCandidates[0]?.field;
@@ -466,9 +432,6 @@ function scoreMpMaxCandidates(fieldSummaries, mpCandidates) {
   return list.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Identifies persistent facing orientation by distinguishing it from controller input flags.
- */
 function scoreFacingCandidates(fieldSummaries, idleName, activeNames) {
   const list = [];
   const buttonInputs = new Set(['left', 'right', 'attack', 'jump', 'defend']);
@@ -484,8 +447,6 @@ function scoreFacingCandidates(fieldSummaries, idleName, activeNames) {
     });
 
     if (activeFlips) {
-      // True facing direction flips when knocked back even on an idle fighter,
-      // whereas button buffers remain 0 because the idle fighter presses no buttons.
       const movesOnIdle = idle.rises > 0 || idle.falls > 0;
       list.push({
         field,
@@ -500,14 +461,9 @@ function scoreFacingCandidates(fieldSummaries, idleName, activeNames) {
   return list.sort((a, b) => (b.isPrimary ? 1 : 0) - (a.isPrimary ? 1 : 0));
 }
 
-/**
- * Extracts four concrete match moments with exact milliseconds, tick IDs,
- * frame transitions, and numeric field drops.
- */
 export function findConcreteExamples(events, fighterStats) {
   const examples = [];
 
-  // Example 1: First damage hit on idle Deep
   const deepHits = events.filter((e) => e.slot === 0 && (e.field === 'qe' || e.field === '$e'));
   if (deepHits.length > 0) {
     const firstHitTick = deepHits[0].tick;
@@ -529,7 +485,6 @@ export function findConcreteExamples(events, fighterStats) {
     }
   }
 
-  // Example 2: Heavy damage impact on Deep
   const heavyQeDrop = events
     .filter((e) => e.slot === 0 && e.field === 'qe')
     .sort((a, b) => b.drop - a.drop)[0];
@@ -547,7 +502,6 @@ export function findConcreteExamples(events, fighterStats) {
     });
   }
 
-  // Example 3: Discrete MP expenditure on special move by Davis
   const davisMpDrops = events
     .filter((e) => e.name === 'Davis' && e.field === 'je' && e.drop >= 30)
     .sort((a, b) => b.drop - a.drop);
@@ -565,7 +519,6 @@ export function findConcreteExamples(events, fighterStats) {
     });
   }
 
-  // Example 4: Knockout of Deep
   const deepFinalDrop = events
     .filter((e) => e.slot === 0 && e.field === 'qe' && e.to < 0)
     .sort((a, b) => b.tick - a.tick)[0];
@@ -587,9 +540,6 @@ export function findConcreteExamples(events, fighterStats) {
   return examples;
 }
 
-/**
- * Formats the final markdown report adhering to all project documentation conventions.
- */
 export function formatReport(analysis, concreteExamples, runDir, totalTicks) {
   const {
     fightersList,
@@ -742,9 +692,6 @@ ${facingCandidates.length > 5 ? `\n*Note: Remaining two-state fields (${facingCa
   return md;
 }
 
-/**
- * Emits a concise human-readable table to stdout satisfying the output limits.
- */
 function printConsoleSummary(analysis, concreteExamples, reportPath) {
   console.log('================================================================');
   console.log('           LITTLE FIGHTER 2 FIELD CLASSIFICATION               ');
@@ -800,7 +747,6 @@ function printConsoleSummary(analysis, concreteExamples, reportPath) {
   }
 }
 
-// Execute CLI entry point when run directly
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
   await run();
 }

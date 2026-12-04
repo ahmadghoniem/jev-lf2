@@ -1,73 +1,34 @@
-/**
- * The ask as the local student reads it, made from the teacher's ask: the same cuts that make its training copy
- * (../local-model-bench/scripts/train_vela.py: `strip_short`, `ALWAYS`, `LEARNED`, `student_state`), so the text it
- * plays on is the text it was trained on by construction. Before 2026-11-19 the student played from its own branch of
- * the harness (exp/student-1105), whose text was written apart from the teacher's and drifted from its training copy;
- * the user, 2026-11-19: "one shared harness and the adapter for local vs cloud ... i don't want copies of the same
- * things".
- *
- * As the student plays (train_vela.py's --select-lean, the split its checkpoint is picked on): the learned sentences
- * out, no move list for a taught fighter, the MP cost kept (--price-out is a training-only cut). A change to a pattern
- * here is a change to train_vela.py too.
- */
 
-/** The harness's MP-short sentence (options.mjs `mpLine` and the hold's transform line), up to its full stop. */
 const SHORT = / ?You are \d+ short, and a special does not start without its MP: picked now, [^.]*\./g;
 
-/**
- * One student copy (the owner, 2026-12-02: "just switch to our proven shown that's working reliabley i don't care about
- * the old models"): the part 2 "shown" copy, which plain-shown was trained on and won its 80 games with. Each option
- * keeps its damage and MP cost as numbers. The old copies are gone: `legacy` (r4-r7, r7Y), `learned`
- * (part 2's hidden-number arms, which failed the blunder gate) and the round 6 `said` text.
- * VARIANT and NUMBERS stay as constants for the builders that record them (rule-rows.mjs, build-probes-r8.mjs) and for
- * play.mjs's check against the served model.
- */
 export const VARIANT = 'calc';
 export const NUMBERS = 'shown';
 
-/** Three comparisons the teacher's text says that the student's copy leaves out (its training text had none). */
 const SAID = [
   / ?It only works below \d+ HP\./g,
   / MP you have \d+\./g,
   /; the enemy is \d+ away(?=\)\.)/g,
 ];
 
-/** A text without those three sentences: the flip builders compare both halves of a pair this way. */
 export const withoutSaid = (text) => (typeof text === 'string' ? SAID.reduce((t, r) => t.replace(r, ''), text) : text);
 
-/** Always out of the student's copy (train_vela.py `ALWAYS`, with its reasons there). */
-// Keep studentCopy lean and synced with the cleaned ask; compact ball-class tags stay on moves for both models.
 const ALWAYS = [
   ...SAID,
   / HP you have \d+(?:; the enemy has \d+)?\./g,
 ];
 
-/** Learned, out as the student plays (train_vela.py `LEARNED`, out of half its training asks). */
 const LEARNED = [
   [/ ?(?:Its hits add up to knock the enemy down|Knocks the enemy down in one hit), which stops its attack and buys time\./g, ''],
   [/ ?Its hits stagger a fresh enemy but do not add up to knock it down\./g, ''],
-  // The fixed sentence about a fresh enemy (learned); the one about this hit now ("On the enemy as it is now") stays.
   [/ ?(?:Dizzies a fresh enemy in one hit; another quick hit knocks it down|Staggers a fresh enemy; a (?:second|third) quick hit dizzies it|Staggers, and adds little toward a dizzy or a knock-down|Only staggers a fresh enemy; it goes down after a second quick hit)\./g, ''],
-  // A1 (housekeeping-1202.md, council lf2-s11): the cuts of each melee move's reach and of what it does ("It sets the
-  // enemy on fire", the force field's push then field) are gone, so the student reads what the burning run and the field
-  // do; the hold's totals and "the 5th punch ends the hold" went at their source (options.mjs).
 ];
 
-/** The questions about the fight, whose texts get every cut; the rest lose only the MP-short sentence. */
 const FIGHT = new Set(['action']);
 
-/** The fighters the fact school taught (train_vela.py --taught): their move list is left out of the state. */
 export const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 
 const stripShort = (text) => (typeof text === 'string' ? text.replace(SHORT, '') : text);
 
-/**
- * An option or instruction of a fight question as the student reads it (train_vela.py `student_text`, lean). Until A1 the dash
- * attack loses what it does with the learned sentences, and says it in one line instead, as on the student's branch
- * since 2026-11-18 (no student was trained on it). Against the branch's text, 7 options of 2,222 recorded asks differ:
- * the branch kept what six leaping specials and Firen's explosion do, which the lean copy cuts (training showed both
- * copies, --drop-text 0.5).
- */
 export function studentText(text, name = null) {
   let t = stripShort(text);
   if (typeof t !== 'string') return t;
@@ -76,7 +37,6 @@ export function studentText(text, name = null) {
   return t;
 }
 
-/** The state as the student reads it (train_vela.py `student_state`): names first, no list for a taught enemy. */
 function studentState(state, arena) {
   if (!state || typeof state !== 'object') return state;
   const out = { ...state };
@@ -92,7 +52,6 @@ function studentState(state, arena) {
   return out;
 }
 
-/** The student's copy of one ask: `{ state, questions }`, the teacher's as built by policies.mjs. */
 export function studentCopy({ state, questions, arena }) {
   const qs = {};
   for (const [id, q] of Object.entries(questions ?? {})) {

@@ -1,9 +1,3 @@
-/**
- * Prints every entity currently in play.
- *
- *   node scripts/entity-dump.mjs             # one line each
- *   node scripts/entity-dump.mjs --full      # every field of every fighter
- */
 import { connect } from '../src/cdp/client.mjs';
 import { openEntityPool, fighters } from '../src/state/entities.mjs';
 import { has } from '../src/cli.mjs';
