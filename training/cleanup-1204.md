@@ -22,4 +22,4 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Repos: harness public; neon-plan and local-model-bench private repos; `story` private folder | "agreed" | Not started |
 | Push to GitHub, including the two private repos | "agreed" | Not started; after the split |
 | `research/calc-vs-plain.html` committed | | Done |
-| `data-t0.building` (a half build from before 12-04) | | Ask before deleting |
+| `data-t0.building` (a half build from before 12-04) | "no point in leaving it remove" | Done: deleted |
