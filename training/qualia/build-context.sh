@@ -14,7 +14,7 @@ git -C "$OUT" ls-files -z | (cd "$OUT" && xargs -0 -r rm -f --)
 
 cp "$N/qualia/README.md" "$OUT/README.md"
 mkdir -p "$OUT/docs/clashes" "$OUT/docs/reference"
-for f in LEDGER.md touchup-plan.md cleanup-1204.md council-research.md housekeeping-1202.md PLAN.md \
+for f in AGENTS.md LEDGER.md touchup-plan.md cleanup-1204.md council-research.md \
          clashes/open-issues.md clashes/engine-proofs.md reference/comment-facts.md; do
   cp "$N/$f" "$OUT/docs/$f"
 done

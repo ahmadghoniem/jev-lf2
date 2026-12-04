@@ -21,7 +21,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 3 | A special chosen in the block held back by each incoming arrow | **Closed** by the one block rule (`ed61c4c`, 11-30): a block keeps the keys only until the model answers an ask sent after the danger came into view, arrows and stars included. `blockWorn` (`ec6d3f1`) is gone with it |
 | 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Changed 11-30: the reflex block only in the last 6 ticks before a hit (`d0bf265`), and the model's answer stands after it has seen the danger (`ed61c4c`). The run steers along the lanes at 1.58 (LEDGER, 12-01). Not seen in a game since |
 | 5 | Blocking a multi-hit rush whose last hit breaks the guard | Open. The block hands over to the model's answer (`ed61c4c`); the proposal to check the whole rush is not built |
-| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | Rule rows retired for the touch-up (the owner, 12-02): the hold is taught as facts (`housekeeping-1202.md` D7, D13); the menu should follow the timer (A11) |
+| 6 | Hold: throws after 2 punches; 4 punches then a throw is best | Rule rows retired for the touch-up (the owner, 12-02): the hold is taught as facts (`archive/docs/housekeeping-1202.md` D7, D13); the menu should follow the timer (A11) |
 | 7 | Reflecting specials are never described or taught as reflecting | **Text fixed** in jev-harness 4487357 (12-01, `options.mjs:420-425`); kept by the owner, 12-02 |
 | 8 | Ice sword in hand: swung in 2 of 72 asks | Data gap, next build |
 | 9 | Answers chosen while getting up land after the next arrow | Open. The flip is asked mid-air and timed for the landing (`0181e1f`), plain jumps too (`3fbaa15`); getting up from lying is unchanged |
@@ -44,7 +44,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 26 | `train_r4.py` final eval reloads `best` backbone (`strict=False`) over last-step `HEAD_PARTS` (`head_mlp`, `head_out`), mixing `best` backbone with last-step head weights in final `eval_head` / `select_score` (served `best/model.safetensors` unaffected) | Fixed on main 9c1dc44 (12-04) |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
-raised them: [feedback-1125.md](feedback-1125.md).
+raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
 
 ## 1. Plain attacks in the block pose (reverted 11-27; a fact instead)
 
@@ -76,69 +76,10 @@ raised them: [feedback-1125.md](feedback-1125.md).
   answer lands, nothing is withheld.
 - **The owner (11-27): "This seems like a harness intervention ... I don't like this idea."** Strictly, the attack is
   not impossible, only late: the executor presses it once the pose ends (35% did, a median 11 ticks later). House rule
-  4 (`PLAN.md`) allows physical-legality filters; this one is a timing filter, so it sits on the line. The other way
+  4 (`archive/docs/PLAN.md`) allows physical-legality filters; this one is a timing filter, so it sits on the line. The other way
   is a fact instead of a filter: the state already says `blocking`; add how many ticks the pose has left, and teach
   in Fact School that a plain attack starts only once the block pose ends (12 ticks from the press, G4). Decision for
   the owner: keep `70cbb7a`, or revert it and add the fact.
-
-## 2. Answers cancelling a chosen attack (fixed)
-
-- **Evidence:** in the 20 `r7Y-1126` games the answer changed every 4 ticks (median); a special needs about 5-15 ticks
-  from its first key to firing. Deep v Henry `22-34-42`: 5 of 38 chosen attacks pressed.
-- **Fix `f5fb099`:** no timed re-ask for up to 15 ticks while a chosen attack is set up; a real change still asks, and
-  replaces it only if the attack's probability is under half the new top choice's (`loop.mjs:23`).
-- **Result, same 14 matchups:** 9 won against 8; attacks pressed 185 of 405 (46%) against 227 of 527 (43%); answers
-  dropped for a newer one 249 against 301. Deep v Henry won for the first time (10 of 40 pressed). Recount from
-  `manifest.json` `loop.attacksChosen`, `attacksPressed`, `superseded`, labels `r7Y-1126` and `r7Y-hold-1126`.
-- **How long a set-up really takes (11-27, the owner: "the harness doesn't take 15 ticks to set up the attack unless
-  it's ... lining up"):** the owner is right. From the tick a chosen attack takes the keys to its first Attack or Defend
-  press: median 0 ticks in both series; 387 of 445 pressed within 5 ticks before the hold, 211 of 264 with it; 6-15
-  ticks for 43 and 44; over 15 for 15 and 9. The slow ones are the line-ups: 85 and 57 moved first, a median 6-7
-  ticks. So the 15-tick hold changes nothing for most attacks and only protects line-ups. Still unexplained: 142 of
-  500 attacks (28%, against 274 of 849, 32%) were replaced by another answer before any press. Next step, offline:
-  what replaced them (a change that asks at once, or a timed ask after 15 ticks) and whether the hold should end
-  with the line-up instead of at a fixed 15. `node scratch/setup-ticks.mjs r7Y-1126 r7Y-hold-1126` in `jev-harness`
-  (episodes counted per key take-up, so totals differ from `attacksChosen`).
-- **What replaced them (11-27, same script):**
-
-  | | without the hold | with it |
-  |---|---|---|
-  | another attack | 103 | 39 |
-  | wait | 78 | 39 |
-  | close in | 35 | 16 |
-  | jump back | 29 | 23 |
-  | defend | 11 | 16 |
-  | other | 18 | 9 |
-
-  The switch came a median 5-6 ticks after the attack took the keys (90th: 17-22). Most switches happened mid
-  line-up: 120 of 274, and 57 of 142 with the hold. In all, 205 attacks needed a line-up before the hold and 85 of
-  them were pressed; with the hold, 57 of 114. So the line-up is where attacks die. The hold cut swaps to another
-  attack (103 to 39) but not swaps to wait or jump back.
-  Open question for the owner: should a line-up count as part of the attack (no re-ask until it is pressed or a hit
-  is taken), rather than a fixed 15 ticks?
-
-## 3. Special held back in the block by arrows (fixed)
-
-- **Evidence:** Deep v Henry `22-34-42` ticks 681-716: `special_blast` chosen 6 times at 40-48% with 98-122 MP (cost
-  75), no key pressed, MP never spent; guard broke at 715.
-- **Cause:** the rule that waits out a star or throw before starting a special waited on every arrow (one every ~10
-  ticks). **Fix `ec6d3f1`:** it no longer waits when blocking that arrow would break the guard (`blockWorn`,
-  `reflex.mjs:250`). Both check games still lost; the bigger cause there was #2.
-- **What a ball does to Henry's plain arrow: both are stopped (engine; the owner's reading).** `henry_arrow1` is a
-  light weapon (`_res_data/_data.txt:42`, type 1) whose flight frames 40-55 (state 1002) carry a hit box and a body
-  (`henry_arrow1-r.txt`, `<f 40 throwing>`); Deep's ball is type 3 (`_data.txt:44`). In px.js `IgUc` (starts at byte
-  900219), checked both ways each tick the boxes overlap:
-  - arrow's box on the ball: a ball hit by anything but a fighter or a held weapon goes to frame 20, destroyed
-    (907323: `(0==t.Je[s].e0.type||t.Je[s].dh<0)&&2!=d.effect...` else `t.Je[i].Ts=20`); the arrow, an attacker in
-    state 1002, is knocked out of flight (906497: `1002==t.Je[s].e0.f[t.Je[s].Ts].state&&(t.Je[s].Ts=t.we(238,16)`);
-  - ball's box on the arrow: a state-3000 attacker goes to frame 10 and explodes (905319: `...||(t.Je[s].Ts=10`); a
-    type-1 victim is knocked out of flight (906497 region: `1==t.Je[i].e0.type&&(t.Je[i].w3=1,t.Je[i].Ts=t.we(239,16)`).
-  To refute: read those offsets (`node -e "s=require('fs').readFileSync('px.js','latin1');console.log(s.slice(906300,906900))"`
-  in the game's `resources/app`).
-- **Withdrawn (2026-11-26):** "they pass through each other in 71 of 103 meetings". That scan (`arrow_vs_ball.py`)
-  counted any pair within 40 in x as a meeting, ignoring height and box sizes. The logs carry no boxes and no object
-  frames, so they cannot show contact; the finer scan (`arrow_ball_cross.py`) is just as mixed (dy <= 20: 47 ball gone,
-  39 both on). A scripted in-game test (Deep's blast fired into one arrow, no model) settles it once games are allowed.
 
 ## 4. Blocking the fire run, and how long a block lasts (open)
 
@@ -198,17 +139,17 @@ raised them: [feedback-1125.md](feedback-1125.md).
   the block against 33.9 without). So the proposal to mark the block worn here is withdrawn; first count, offline,
   HP lost in the 30 ticks after blocks that ended in a guard break against hits taken unblocked, per move.
 
-## 6. The neck hold (owner chose 4 punches then a throw; superseded 12-02: facts only, no hold rows, `housekeeping-1202.md` D7, D13)
+## 6. The neck hold (owner chose 4 punches then a throw; superseded 12-02: facts only, no hold rows, `archive/docs/housekeeping-1202.md` D7, D13)
 
 - Davis v Firen `22-50-26` tick 1251: `punch_held` twice, then `throw_forward` at 84-87%. Damage: 2 punches + throw 60,
   5 punches 75, 4 punches + throw 90 (`options.mjs` hold text). The student's copy cuts the 5th-punch and damage
   sentences (`student.mjs` `LEARNED`, the last two patterns); no punches-left count; training has no 2-punch
-  moments and labels throw at 3 in 18 of 20. Details: grab.md.
+  moments and labels throw at 3 in 18 of 20. Details: `archive/clashes/grab.md`.
 - **It is every hold, not one game:** in all 36 r7Y games, with 2 punches done the answer was throw 40 of 40, and 12
   of 13 holds ended 2 punches + throw (`node scratch/hold-choices.mjs r7Y 2026-11-25T2` in `jev-harness`).
 - **For the next build (owner, 11-25: facts, not move text):** hold rules as Fact School facts; action rows labelled
   punch at 0-3 punches started and throw at 4, which is 4 punches, then the throw; relabel or drop the 18
-  throw-at-3 rows. feedback-1125.md 3.1-3.3.
+  throw-at-3 rows. `archive/clashes/feedback-1125.md` 3.1-3.3.
 - **From the code (engine-proofs H1-H3, `python -I neon-plan/scratch-r7/hold_timer.py`):** the hold is a 300 timer
   that loses 7 a tick in the idle grip and about 50 a punch, and it ends only on the idle grip. At the harness's
   current key timing (about 1 extra idle tick per punch), every fighter gets 5 punches and can throw after at most the
@@ -218,13 +159,6 @@ raised them: [feedback-1125.md](feedback-1125.md).
   punch keys first?
 
 The sections below keep their investigation as written; the status in each heading is current (12-02).
-
-## 7. Reflecting specials (text fixed 4487357, 12-01)
-
-- Woody v John `22-48-13` tick 955: `special_cleg` at 63% sent John's ball back and hit for 55. Only the plain punch's
-  text says "sends it back"; no special's does. Training has cleg and Deep's dash sword only as the move to avoid
-  (strong balls). Catalogue with "In training?" marks: reflect.md. The owner (11-25): teach it as a fact linked to the
-  move's description; three-part proposal and a per-fighter table in feedback-1125.md (2.7-2.8, preference order).
 
 ## 8. Ice sword barely swung (data gap)
 
@@ -265,58 +199,6 @@ The sections below keep their investigation as written; the status in each headi
 - Deep v Henry `23-18-08` tick 1010, "jumped into an attack in the air": the note came after Deep was down; the jump
   is not found.
 
-## 11. Freeze's ice column told as a ball-breaker (fixed 4487357, 12-01)
-
-- **Mechanic:** the 3005 frames are the column mother's (101-103), with no hit or body box; the columns are state 15
-  then 3000 and break against any ball (engine-proofs S1; `python -I neon-plan/scratch-r7/framechain.py freeze_column
-  100`).
-- **Evidence:** our option ends "Ball-breaker." in all 461 training rows that offer `special_Down_punch`
-  (data-r6-calc/train.jsonl (deleted 12-04)) and live (`2026-11-25T23-31-40`); `stopsBall` lets it take the keys against any ball.
-- **Cause:** `clashOf` (`lf2data/profile.mjs:446`) reads the states of the spawned chain including box-less frames.
-  The enemy side (`enemykit.mjs` `ballOf`) already filters to frames with a box and says "a row of ice columns".
-- **Proposal:** filter `clashOf` the same way; then the option tag is dropped (or reads "Ice column."). Rebuild the
-  options offline (`scratch/options-diff.mjs`) to see what else moves.
-
-## 12. The force field's ball text (fixed 4487357, 12-01; Dennis's chaser left, housekeeping A8)
-
-- `enemykit.mjs:226` and `options.mjs:719`: "a normal or piercing ball is sent back". Engine (F1, B5): Deep's ball and
-  Henry's super arrow have no copy at frame 31 and vanish; the biscuit comes back. Proposed: "A ball that flies into
-  it is sent back at its thrower, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker
-  vanishes; a thrown weapon is knocked out of the air and falls harmless." Fact School `field_vs_normal_piercing`
-  needs the same split.
-
-## 13. The ice ball flies on (text fixed 4487357, 12-01)
-
-- Engine B6: the 7 listed balls cannot hit an ice ball, and the ice ball is not stopped by turning one, so it flies
-  on and theirs comes back as ice. `enemykit.mjs:93` and Fact School `ball_ice_vs_normal_fire` leave out "flies on".
-- **Seen 11-27:** a scripted Freeze v Davis test, 4 of 4 clean runs, which the owner watched ("i've seen the freeze ball
-  take over"). Rerun: `node scratch/clashrig.mjs --gap 400 --pin-foe --foe-frame 240 --keys D,F,A` in `jev-harness`,
-  with a Freeze (human) v Davis match on screen. Next build: add "and flies on" to both texts.
-
-## 14. Same-class meetings (enemy text fixed 4487357, 12-01; our tag left, housekeeping A8)
-
-- Engine B4: two ball-breakers, or two piercing balls, both vanish. `enemykit.mjs:86` says a ball-breaker "carries
-  on" past any ball; `enemykit.mjs:87` and Fact School say nothing of piercing against piercing.
-- **The owner (11-27):** the code is enough ("running a deterministic check for this would be redundant"), e.g.
-  Louis's blastpush against Henry's cancels; teach it correctly.
-- **Text for the next build:** breaker line "It wipes out any ball it meets and carries on, except another
-  ball-breaker: the two vanish together; ..."; piercing line "It goes through normal balls, wiping them out; a
-  ball-breaker stops it, and against another piercing ball both vanish; ...". `factschool_gen.py:648` matches the
-  piercing line word for word, so change both together, plus a Fact School item for each same-class pair.
-
-## 15. A held weapon's swing and balls (fixed: 4487357, and the timing in jev-harness b9a11f6, housekeeping B5)
-
-- Engine M2-M3: a swing sends a normal ball back like a fist; the ice sword sends the 7 listed balls back as ice.
-  Harness: with a weapon in hand the punch option is "Swing your ...: damage" with no send-back line
-  (`options.mjs:157-163`), and `punchBack` (`reflex.mjs`) times the plain punch's frames. Proposal: the swing's own
-  frames for the timing, and the same send-back line.
-
-## 16. The wind is a gust (fixed 4487357, 12-01: Henry about 15 ticks, Louis about 19 with startup, one gust each way)
-
-- Engine S4-S5: Henry's wind lives about 15 ticks, 80/55/20/5 by frame; Louis's blastpush sends one each way. The
-  enemy line "throws a ball-breaker" reads like a ball. The owner (11-25): "a unique action of it's own like firen's
-  explosion". Keep the class facts; describe the shape; add "and one behind it" for Louis.
-
 ## 17. Specials against arrows and stars (open)
 
 - **Cause:** `stopsBall` (`reflex.mjs:43`) returns false unless the incoming thing is an energy ball (`ball.energy`,
@@ -338,46 +220,3 @@ The sections below keep their investigation as written; the status in each headi
   "everything else steps aside"). The owner's point still stands for flying things: the waits ask only whether the
   block holds, not whether our special beats what is coming (this issue).
 
-## 18. "A block does not stop the ground fire" (fixed: harness 4487357, Fact School neon-plan 28af08f)
-
-- **Code (engine-proofs G1, G5):** the ground fire's hit (firen_flame frame 52: kind 0, effect 20, dvx -1, bdefend 3)
-  is blocked like any hit on a fighter in state 7. Its bdefend is not over 60, and with dvx -1 it never counts as
-  from behind. Each blocked touch costs 3 guard.
-- **Our text says the opposite:** `enemykit.mjs` `groundFireText` ("a block does not stop it") and Fact School
-  `ground_fire_block` ("no: a block does not stop it"). Both trace back to an 11-19 log count, not to code: "8 of 10
-  burns began while it held the block", in the comment at `reflex.mjs:285` from `d18e5db`.
-- **What the logs show once read by the code (#4):** the burn comes after the guard breaks. The ground fire's chips
-  and the run's 16s add up, and the broken guard (state 8) is always hit.
-- **Proposal:** "a block takes it, 3 guard a touch, but standing in it while the run hits you breaks the guard"; the
-  same change in the Fact School item and its distractors. Keep the fire-step reflex, since standing in the fire still
-  ends in a burn.
-
-## 19. The fire step does not move a blocking fighter (fixed 12-02, jev-harness e98efac: proposal parts 1 and 2; part 3 waits with #17)
-
-- **The owner asked to check "a built-in step moves the fighter out of it" before trusting it.** The step exists:
-  `reflex.mjs:289-292` (`fire_step`) presses up or down when our fighter stands in ground fire while neutral, walking,
-  running or blocking, and `loop.mjs:285` lets a model answer that moves the fighter replace it.
-- **Logs (all runs, 26 step episodes):** free (neutral, walking, running), the fighter moved off the line in most and
-  burned within 30 ticks in 3 of 19. Blocking: 7 episodes, the depth never changed, and 6 burned within 15 ticks. The
-  block pose takes no up or down key (frame 110 has no walking transition), so the step waits for the 12-tick pose
-  to end, inside the fire. Rerun: `python -I neon-plan/scratch-r7/firestep.py`.
-- **Why the fighter stays in the block (traced 11-27, Henry v Firen `2026-11-25T23-42-18` ticks 735-766, and Deep v
-  Firen `2026-11-23T17-51-02` ticks 2230-2259):** the block against the run itself works. In all logged Firen games,
-  30 of 34 blocks against the run's hit held (`python -I neon-plan/scratch-r7/block_vs_firerun.py`). But the run lays
-  its ground fire where we stand. Each fire touch is a blocked hit, so it sends us to frame 111 and then 110 for
-  another 12 ticks. The pose never ends: the guard meter climbs 16, 27, 30 until it breaks (frame 112), and the next
-  touch burns us. In the second case the run's block came from the block reflex ("hit from slot 11"); in the first,
-  from the arrow block and then the model's own Defend answers (ticks 747-751). The fire step pressed up and down
-  inside the pose 10-12 times, and nothing moved.
-- **What can leave that pose:** only a Defend-combo special (frame 110's transitions, e.g. Davis `hit_Fa 240`). There
-  is no walk, jump or roll from it, so no reflex key can step out.
-- **Fix proposed (for the owner's go-ahead):**
-  1. Give the facts and leave the choice to the model (house rule 1): the #18 text, and "standing in the ground fire
-     in the block pose: each touch starts the pose again until the guard breaks; only a special starts from it". The
-     state already has `pose_ticks_left` (`6c3c77f`) and the fire under us.
-  2. In code, the fire step only while free (neutral, walking, running), since in the pose its keys do nothing. Then
-     a model answer in the pose (a special) is never held up by it.
-  3. Optional, a harness choice: the block reflex does not raise a block against a fire-running enemy on our line
-     when the model has chosen a special. Today that block wins over the model's counter (the owner, 11-27: pick the
-     special that counters the run). This is the same gap as #17.
-  Recommendation: 1 and 2 now, and 3 together with the #17 fix.

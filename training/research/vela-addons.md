@@ -2,7 +2,7 @@
 
 **Status 2026-12-02:** the loop ran in part 2 as plain-shown-loop (one K drawn per step, no Brier: 69.2% against
 plain-shown's 71.6%, `probes-r8/compare.md`), so it is not a verdict on the recipe below. The touch-up's looped student
-follows the RELOAD evidence here; `touchup-plan.md` owns its executable recipe (`housekeeping-1202.md` E3); the calc head is retired. The experiments
+follows the RELOAD evidence here; `touchup-plan.md` owns its executable recipe (`archive/docs/housekeeping-1202.md` E3); the calc head is retired. The experiments
 below (r6C continuation, r7Y control, compile checks on a holdout file) are history: the control is plain-shown, and
 compile checks read val. The held-out family r7 named is `louis_armour_hp` in the flip files.
 
@@ -65,7 +65,7 @@ What this adds up to:
 - **Training:** r7Y = r6C + 449 steps (1.27 epochs, lr 5e-6, head lr 1e-4), about 30 min logged
   (`r4/models/r7Y-bf16/log.jsonl`). GPU type not logged (UNVERIFIED).
 - **Speed today:** 47.4 ms median, 57.5 ms slowest tenth, compiled, 400 asks
-  (`archive/bench-results/compile-check-1127.log`). Budget: "comfortably under 80-100 ms" (`PLAN.md:111`).
+  (`archive/bench-results/compile-check-1127.log`). Budget: "comfortably under 80-100 ms" (`archive/docs/PLAN.md:111`).
   All latency figures below assume about 2 ms per layer call (estimate, not measured).
 
 ## 4. The plan (after pre-training is finalized)

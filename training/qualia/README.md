@@ -21,7 +21,7 @@ Training mixes four streams in every step:
 ## What is here
 | Folder | Holds |
 |---|---|
-| `docs/` | The settled facts and plans. Read in this order: `LEDGER.md`, `touchup-plan.md`, `cleanup-1204.md`, `council-research.md`, `clashes/open-issues.md`, `clashes/engine-proofs.md`, `reference/comment-facts.md`; `housekeeping-1202.md` holds each fix with its check, `PLAN.md` section 1 the ask house rules |
+| `docs/` | The settled facts and plans; start with `docs/AGENTS.md`. Read in this order: `LEDGER.md` (the ask house rules at its end), `touchup-plan.md`, `cleanup-1204.md`, `council-research.md`, `clashes/open-issues.md`, `clashes/engine-proofs.md`, `reference/comment-facts.md`. Cites into `archive/` point at history kept on the laptop only |
 | `game/src/` | The harness source: how the state and the menu text are written (`state/`, `executor/policies.mjs`), the move and frame data readers (`lf2data/`) |
 | `game/build/` | The frame tables parsed from the game files (every fighter's frames, moves and objects); this is all of the game the code needs |
 | `game/AGENTS.md` | The harness's own guide |

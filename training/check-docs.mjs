@@ -4,7 +4,7 @@ import { execSync } from 'node:child_process';
 const ROOT = 'C:/LF2-Remastered';
 const H = `${ROOT}/jev-harness`, N = `${ROOT}/neon-plan`, B = `${ROOT}/neon-plan/serve`;
 const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
-  `${N}/LEDGER.md`, `${N}/PLAN.md`, `${N}/touchup-plan.md`, `${N}/housekeeping-1202.md`, `${N}/p2-games-1202.md`,
+  `${N}/AGENTS.md`, `${N}/LEDGER.md`, `${N}/touchup-plan.md`, `${N}/cleanup-1204.md`, `${N}/council-research.md`,
   ...readdirSync(`${N}/research`).filter((f) => f.endsWith('.md')).map((f) => `${N}/research/${f}`),
   ...readdirSync(`${N}/clashes`).filter((f) => f.endsWith('.md')).map((f) => `${N}/clashes/${f}`),
   `${ROOT}/CLAUDE.md`, `${H}/AGENTS.md`, ...readdirSync(`${H}/docs`).filter((f) => f.endsWith('.md')).map((f) => `${H}/docs/${f}`),

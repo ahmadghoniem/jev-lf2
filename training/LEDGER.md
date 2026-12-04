@@ -4,7 +4,7 @@ Each entry: the fact, and how to check it. A check is a command, a file:line, or
 (`<session>:<line>`, open with `python "<recall.py>" show <session> --line <line>`, recall.py in the kit:recall skill).
 If a check stops holding, fix or delete the entry the same day. Game and harness mechanics from the owner's notes are
 in `clashes/open-issues.md`; what happens when two things meet (balls, arrows, fists, the field), each rule with a px.js
-check, in `clashes/engine-proofs.md`; the ask rules in `PLAN.md` section 1.
+check, in `clashes/engine-proofs.md`; the ask rules in "House rules for asks" at the end.
 
 **Order of proof (the owner, 2026-11-26):** the game code and data first, then game logs (they are sampled out of step
 with the game's tick, so one-tick details can be off), then transcripts, which can be wrong. An entry that rests only
@@ -18,7 +18,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 
 - **24 layers; 16 see only 128 tokens either side, 8 (every third) see the whole ask.** Not "18 of 24".
   Check: `config.json` of any model in `r4/models/*/`: `attention_windows` is `[128, 128, None] x 8`; `rope_theta`
-  10,000 local, 2,560,000 global. Neon raised it on 11-21 (`neon-review-2026-11-21.md:170`); argon confirmed
+  10,000 local, 2,560,000 global. Neon raised it on 11-21 (`archive/docs/neon-review-2026-11-21.md:170`); argon confirmed
   (`argon/argon-pass1-writeup.md:16`); not acted on until 11-25 (31baf90f:926).
 - **Options come first, the state last, and each option is scored against one average of the whole state.** Input:
   `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`; readout: cosine of the option's `[O]`
@@ -40,11 +40,11 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   (`results/compile-check-1127.log`; the calc-model path it measured was removed 12-04). Also found: the r7Y games ran
   without `--bf16 --compile` at all (`jev-harness/scratch/r7-games.sh`, now fixed). The rule for any new model is in
   `C:/LF2-Remastered/CLAUDE.md`.
-- **Decision-model design notes (CLEF's head, Jev's backbone, the Decision Index), 11-27:** `decision-models-notes.md`.
+- **Decision-model design notes (CLEF's head, Jev's backbone, the Decision Index), 11-27:** `archive/docs/decision-models-notes.md`.
   Main point: CLEF never averages the state into one vector; each option attends over every token. Our r4B lookup
   was a much smaller version, so its null result does not rule the design out.
 - **The per-option lookup head (round 4) bought nothing and was dropped:** r4A (none) and r4B (lookup) matched on
-  counterfactuals 212/89/134 against 208/89/137 and replay 150/456 against 154/456 (`reviews/council-r4.md:97-99`).
+  counterfactuals 212/89/134 against 208/89/137 and replay 150/456 against 154/456 (`archive/reviews/council-r4.md:97-99`).
   r4B and r4C have `"lookup": true` in `config.json`; r5E onward do not.
 - **The calc head (round 6):** per option, `mp` (MP you have minus cost), `hp` (HP limit minus your HP), `gap`
   (distance minus dead zone), each as sign/zero bits plus tanh scales, added to the `[O]` embedding and the logit
@@ -61,7 +61,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `git show 0b40e3e:r4/colab_r7.sh` |
 
 Part 2 (five students from base, 12-01): the scores, gates, the 80-game test against r7Y and the caveats found after
-are in `p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
+are in `archive/docs/p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
 
 **Read these with two corrections (council lf2-s8, 12-01):**
 - **The "held-out" score is not held out.** data-r6-calc's holdout.jsonl was a byte-for-byte copy of its val.jsonl (check:
@@ -146,7 +146,7 @@ Matchups differ between these rows except the two r7Y rows.
   learned in part 2 (`probes-r8/compare.md`; the owner: "just switch to our proven shown").
 - The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half.
 - The shown copy still cuts each melee move's opening description and its reach (`student.mjs:24,25,40`), so the
-  force field and the burning run lose what they do; fix in `housekeeping-1202.md` A1.
+  force field and the burning run lose what they do; fix in `archive/docs/housekeeping-1202.md` A1.
 
 ## The outcome scorer's label (council lf2-s8 D3, 12-01)
 
@@ -158,13 +158,13 @@ Matchups differ between these rows except the two r7Y rows.
 - **What `pos` meant in part 2 (council lf2-s10 round 8, re-counted by all four seats of lf2-s11):** better than the
   stratum, not a good trade: 1,122 of 3,710 outcome-positive train rows have `r <= 0`, 2,362 have `rClean <= 0`, `wait`
   is the most common positive move (445), and val top-1 is 1,553 `pos` with 1,584 `prior` rows. Nothing ties the HP
-  change to the chosen move's contact. The fix is `housekeeping-1202.md` D2.
+  change to the chosen move's contact. The fix is `archive/docs/housekeeping-1202.md` D2.
 
 ## The owner's rulings since 11-27 (receipts in session c20dcd73 unless named)
 
 - No live checks or games until every part 2 student, with its add-ons and variants, is trained: "i won't play live
   checks i'd test after we train all the student models with their addons and their variants" (c20dcd73:6162).
-  Done: part 2 trained, then played 80 games on 12-02 (`p2-games-1202.md`).
+  Done: part 2 trained, then played 80 games on 12-02 (`archive/docs/p2-games-1202.md`).
 - Visuals instead of walls of text, demonstrated on one fighter (c20dcd73:7224); pages in `research/`.
 - No "N ticks to afford" sentence in the asks: "tbh i think it shoudn't be added again" (c20dcd73:5855).
 - Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363). Settled 12-02: shown only.
@@ -176,7 +176,7 @@ Matchups differ between these rows except the two r7Y rows.
   c20dcd73's report: "remove it").
 - Games are the local student's; the cloud model only for relabelling, through the same ask (12-01: "agreed").
 - The scorer's label is Seat C's hybrid (12-01: "agreed"). For the touch-up, a good moment also needs a contact
-  receipt (`housekeeping-1202.md` D2).
+  receipt (`archive/docs/housekeeping-1202.md` D2).
 - r6C's weights deleted (c20dcd73:8844, "agreed we remove it").
 - Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
 - Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).
@@ -187,8 +187,8 @@ Matchups differ between these rows except the two r7Y rows.
 ## The owner's rules on what the ask may say
 
 - No answers handed over: "we shouldn't make it plain obvious in the desc of the attack type as we did before"
-  (ef13f71e:11504, 2026-10-31). Neon's line (11-21, `neon-review-2026-11-21.md` Q3, lines 124-135): raw state and game
-  rules are fine; advice and worked-out verdicts are not. House rules: `PLAN.md` section 1.
+  (ef13f71e:11504, 2026-10-31). Neon's line (11-21, `archive/docs/neon-review-2026-11-21.md` Q3, lines 124-135): raw state and game
+  rules are fine; advice and worked-out verdicts are not. House rules: the last section below.
 - A calculator is welcome: "a calculator in the model hand's is better than working those numbers out from the
   tokens" (31baf90f:928, 2026-11-25); first asked for on 11-03 (65a5618e:2364, the qwenputer link).
 - No reflex or fixed rule in place of a model decision except as a last resort (7fc923f6:502, 2026-11-25).
@@ -224,3 +224,31 @@ Matchups differ between these rows except the two r7Y rows.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
+
+## House rules for asks (moved from PLAN.md section 1, 12-04)
+
+Still in force, with later rulings: the shown copy prints each combat option's damage and MP cost (12-02), so move
+facts come from the menu as well as from Fact School; attacks on a falling enemy stay on the menu, with the facts on
+which hits can touch it (12-01). Receipts above, in the owner's rulings; the touch-up's text fixes in
+`archive/docs/housekeeping-1202.md` phase 3.
+
+Every sentence or field in an ask must pass these four rules before it is allowed into code:
+
+1. **Raw facts only — never conclusions, verdicts, or waiting hints.**
+   - *Allowed:* `hp: "228 of 500"`, `mp: "319 of 500"`, `guard_meter: "18 of 30"`, `guard_state: "none"`, `facing: "left"`, `distance: 107`, `move: "casts a force field"`, `takes_effect_in: 6`, `hittable_in_ticks: 18`, `arrives_in_ticks: 9`, `MP cost 150`, `Normal ball`, `Piercing ball`, `Ball-breaker`.
+   - *Forbidden:* `"this is the time to spend MP"`, `"get out of its reach or block first"`, `"this is the hit to use up close"`, `"an attack does more"`, `"hold and fire rather than walking in"`, `"beats blocking the ball"`, `"pick punch from where you stand"`, `"so this would miss now"`, `"picked now, nothing comes out until your MP reaches N, in T ticks"`.
+2. **No teacher-only cheat sheets.**
+   - Whatever the local model sees in play must be built from the same plain facts as any cloud model. We never slip secret advice into a bigger model's ask just to force its answers into the small model's weights.
+3. **Neutral state fields for *what is happening and when*; fighter kit & Fact School for *what each move does*.**
+   - Every enemy threat uses the **exact same neutral fields** for every move: `doing`, `move` (works for both specials and basic attacks like `super punch`, `dash attack`, `jump attack`, `run attack`), and `takes_effect_in` (ticks until the hit lands, utility triggers, or spawned projectile/field appears).
+   - **Never** add a special `danger` row for one single move (no forming force-field row), **never** add a per-ask `leaves` / "what it produces" field, and **never** add per-ask verdict tags like `"What is coming at you now is a heavy hit"` or `"Your guard is worn"` on `defend`.
+   - Standing objects already on the stage (flying projectiles, standing force fields, ground fire) stay as normal `state.danger` entries.
+   - *What each move does* (guard cost / breaks block / goes through block, force-field reflection / cancellation / disarming, flute no-flip, MP refill rate) (12-02: the shown menu now prints each move's own numbers; the rest below as written) lives in the static fighter kit (`enemykit.mjs`) for models without Fact School, and in Fact School for the local model.
+   - Guard state, guard meter, fall meter, facing, pose, move, and timing each keep their own field in `state` so one never overwrites another.
+4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
+   - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
+   - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
+   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed.
+   - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
+
+---
