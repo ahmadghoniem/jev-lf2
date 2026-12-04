@@ -585,10 +585,10 @@ const lastTickByKey = new Map();
 const countByKey = new Map();
 const MAX_POOL_PER_RUN = 10; // collect up to 10 spaced candidates per run, then selectDiverse enforces strict <= 5
 
-function canCollect(split, fam, run, tick, minGap) {
+function canCollect(split, fam, run, tick, minGap, uncapped = false) {
   if (TARGETS[fam][split] === 0) return false;
   const k = `${split}:${fam}:${run}`;
-  if ((countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
+  if (!uncapped && (countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
   const prev = lastTickByKey.get(k);
   if (prev != null && Math.abs(tick - prev) < minGap) return false;
   return true;
@@ -891,24 +891,27 @@ for (const info of orderedCatalog) {
     // -------------------------------------------------------------------------
     // 7. louis_armour_hp (HELD OUT — dev only: Louis HP >= 150 vs HP < 150)
     // -------------------------------------------------------------------------
+    // Louis really at 60-145 HP keeps his own HP on side B, only A is raised (the owner, 12-04: "agreed"); these real
+    // moments are scarce, so they skip the per-run cap and rank first.
+    const realLow = typeof a.me.hp === 'number' && a.me.hp >= 60 && a.me.hp <= 145;
     if ((R5 || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
         && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
-        && canCollect(split, 'louis_armour_hp', info.run, tick, 25)) {
+        && canCollect(split, 'louis_armour_hp', info.run, tick, 25, realLow)) {
       const hpA = LOUIS_HP_A_GRID[gridIdx % LOUIS_HP_A_GRID.length];
-      const hpB = LOUIS_HP_B_GRID[Math.floor(gridIdx / LOUIS_HP_A_GRID.length) % LOUIS_HP_B_GRID.length];
+      const hpB = realLow ? a.me.hp : LOUIS_HP_B_GRID[Math.floor(gridIdx / LOUIS_HP_A_GRID.length) % LOUIS_HP_B_GRID.length];
       gridIdx++;
       const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, 'Louis');
-      const B = buildStudentAsk({ ...a, me: { ...a.me, hp: hpB } }, 'Louis');
+      const B = buildStudentAsk(realLow ? a : { ...a, me: { ...a.me, hp: hpB } }, 'Louis');
       const ruledOut = ['special_transform'];
       if ('special_transform' in A.options && 'special_transform' in B.options) {
         const check = auditPair('louis_armour_hp', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'louis_armour_hp', info.run, tick, {
             family: 'louis_armour_hp', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'A',
+            ruled_out: ruledOut, bad_side: 'A', real_b: realLow,
             why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at ${hpA} HP in A it does nothing, while at ${hpB} HP in B it transforms Louis into LouisEX.`,
             A, B, diff: check.diff,
-          }, prioBase, { source });
+          }, realLow ? -1 : prioBase, { source });
         }
       }
     }
