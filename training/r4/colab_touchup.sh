@@ -13,7 +13,7 @@
 #   SMOKE=1 bash /content/colab_touchup.sh   # 20 steps each, eval at 10 and 20, nothing saved to Drive as DONE
 #   ARMS="plain plain-head" nohup bash /content/colab_touchup.sh > /content/touchup.out 2>&1 &
 #   CKPT=1 adds --checkpointing (an L4, or the looped student)
-# Expects in /content: vela3-fast/ (or colab_setup.sh + bundle.tgz), data/<build>/ (DATA, default data/data-t1) with
+# Expects in /content: vela3-fast/ (or colab_setup.sh + bundle.tgz), data/<build>/ (DATA, default data/data-t2) with
 # the files of its bundle.txt, train_r4.py, vela3_encoder.py, sealed_lock.py, sealed_digests.txt, to_bf16.py; Drive.
 set -eo pipefail
 cd /content
@@ -23,7 +23,7 @@ if [ ! -f /content/SETUP_DONE ] && [ -f /content/colab_setup.sh ]; then
   touch /content/SETUP_DONE
 fi
 cp vela3_encoder.py vela3-fast/vela3_encoder.py
-D=${DATA:-/content/data/data-t1}
+D=${DATA:-/content/data/data-t2}
 [ -d "$D" ] || { echo "ERROR: no data build at $D" >&2; exit 1; }
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
