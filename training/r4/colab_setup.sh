@@ -4,10 +4,11 @@ WORK=${WORK:-/content}
 cd "$WORK"
 BUNDLE=${BUNDLE:-$(ls qualia-data-*.tgz bundle.tgz 2>/dev/null | head -1)}
 if [ -n "$BUNDLE" ]; then mkdir -p data && tar -xzf "$BUNDLE" -C data; fi
+REV=fa60e3aa41132c60bf05a84cabfdced39cb6d4f7
 mkdir -p vela3-fast && cd vela3-fast
 for f in config.json configuration_ultrabert.py modeling_ultrabert.py tokenizer.json tokenizer_config.json ub_d3_common.py \
          vela3_config.json vela3_encoder.py vela3_schema.py LICENSE SHA256SUMS model.safetensors; do
-  [ -s "$f" ] || curl -sSfL -o "$f" "https://huggingface.co/vllm-sr/vela3-fast/resolve/main/$f"
+  [ -s "$f" ] || curl -sSfL -o "$f" "https://huggingface.co/vllm-sr/vela3-fast/resolve/$REV/$f"
 done
 grep -E "[ *](model.safetensors|vela3_encoder.py|modeling_ultrabert.py)$" SHA256SUMS | sha256sum -c -
 cd "$WORK"
