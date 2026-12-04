@@ -27,7 +27,8 @@ Training mixes four streams in every step:
 | `game/AGENTS.md` | The harness's own guide |
 | `train/` | The trainer (`train_r4.py`), encoder (`vela3_encoder.py`), sealed-file guard (`sealed_lock.py` with `sealed_digests.txt`), bf16 export (`to_bf16.py`) and the launcher and setup (`colab_touchup.sh`, `colab_setup.sh`), which hold the exact flags of the current run |
 
-The training data is not in this repo; it comes as a separate archive (`data-t4`, without the sealed holdout).
+The training data is not in this repo; it comes as a separate archive (`data-t5`, without the sealed holdout). data-t5
+replaced data-t4 on 12-04 after the hit-credit fix (`docs/LEDGER.md`, "The outcome scorer's label").
 The game itself, the recorded game logs and the sealed holdout stay on the laptop.
 
 ## Rules
@@ -46,7 +47,7 @@ The game itself, the recorded game logs and the sealed holdout stay on the lapto
 `plain-head`, 600 steps, eval and save every 100, head mix 2/1/5/8, checkpoint pick on the clash and multi-fact probe
 files described in `docs/d9-probes.md`).
 
-To run it here: put `qualia-data-data-t4.tgz` in a work folder, then
+To run it here: put `qualia-data-data-t5.tgz` in a work folder, then
 `WORK=<work folder> SAVE_ROOT=<persistent folder> SMOKE=1 bash train/colab_touchup.sh` (20 steps, stops at 10 and
 resumes, exports bf16 and checks the served model has no head), then the same without `SMOKE=1` for the run. Saves go
 to `$SAVE_ROOT/<build>-<manifest hash>/<smoke|run>/<arm>`; a rerun resumes from `resume.pt` there and refuses if any

@@ -10,7 +10,7 @@ if [ ! -f "$WORK/SETUP_DONE" ]; then
   touch "$WORK/SETUP_DONE"
 fi
 cp "$HERE/vela3_encoder.py" "$WORK/vela3-fast/vela3_encoder.py"
-D=${DATA:-$WORK/data/data-t4}
+D=${DATA:-$WORK/data/data-t5}
 [ -d "$D" ] || { echo "ERROR: no data build at $D" >&2; exit 1; }
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }

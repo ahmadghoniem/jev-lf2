@@ -88,19 +88,40 @@ for (const d of dirs) {
     const castBy = new Map();
     let cur = -1;
     const sorted = [...ticks.keys()].sort((a, b) => a - b);
+    // Credit a hit (or a cast) to the pick whose keys started the move, not to the pick that is current when it lands:
+    // walk back from the striking tick while each frame follows from the one before by `next` (or is held), so the move
+    // began at the first frame of that chain. The starter is the pick named on that tick's log line (`applied`, from the
+    // clock, can land a tick or two after the keys went in); a reflex tick there means no pick started it.
+    const pickAt = (t) => { let i = -1; while (i + 1 < ex.length && ex[i + 1].applied <= t) i++; return i; };
+    const moveStart = (s) => {
+      for (let n = 0; n < 90; n++) {
+        const f = ticks.get(s)?.me?.frame, pf = ticks.get(s - 1)?.me?.frame;
+        if (f == null || pf == null) return s;
+        if (pf !== f && Math.abs(myFrames?.[pf]?.next ?? -1) !== f) return s;
+        s--;
+      }
+      return s;
+    };
+    const starter = (s) => {
+      const st = moveStart(s), tk = ticks.get(st);
+      if (!tk || isReflex(tk)) return -1;
+      for (let i = pickAt(st + 3); i >= 0 && ex[i].applied >= st - 30; i--) if (ex[i].action === tk.action) return i;
+      return -1;
+    };
     for (const k of sorted) {
       while (cur + 1 < ex.length && ex[cur + 1].applied <= k) cur++;
       const tk = ticks.get(k), pk = ticks.get(k - 1);
       const ours = (t) => [...(t?.energy ?? []), ...(t?.items ?? []).filter((x) => x.inFlight)].filter((e) => e.side === 'ours');
-      for (const e of ours(tk)) if (!castBy.has(e.slot) && cur >= 0) castBy.set(e.slot, cur);
+      for (const e of ours(tk)) if (!castBy.has(e.slot)) { const by = starter(k); if (by >= 0) castBy.set(e.slot, by); }
       if (!tk?.threats?.[0] || !pk?.threats?.[0] || !pk.me) continue;
       const slot = pk.threats[0].slot, th = tk.threats.find((x) => x.slot === slot), ph = pk.threats[0];
       const lost = th ? ph.hp - th.hp : 0;
       if (!(lost > 0)) continue;
       const shot = ours(pk).filter((e) => Math.abs(e.dx - ph.dx) <= NEAR_X && Math.abs(e.dz - ph.dz) <= NEAR_Z)
         .sort((a, b) => Math.abs(a.dx - ph.dx) - Math.abs(b.dx - ph.dx))[0];
-      const struck = Array.from({ length: HIT_LAG + 1 }, (_, d) => ticks.get(k - d)?.me?.frame).some((f) => hitsFrom(myFrames, f));
-      const by = shot && castBy.has(shot.slot) ? castBy.get(shot.slot) : struck && cur >= 0 ? cur : null;
+      const strikeD = Array.from({ length: HIT_LAG + 1 }, (_, d) => ticks.get(k - d)?.me?.frame).findIndex((f) => hitsFrom(myFrames, f));
+      const melee = strikeD >= 0 ? starter(k - strikeD) : -1;
+      const by = shot && castBy.has(shot.slot) ? castBy.get(shot.slot) : melee >= 0 ? melee : null;
       if (by == null) { unattributed.n++; continue; }
       own.set(runStart[by], (own.get(runStart[by]) ?? 0) + lost);
     }

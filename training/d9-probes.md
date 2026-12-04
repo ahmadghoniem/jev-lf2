@@ -59,6 +59,8 @@ Clash 70 (static share 0.24, `wait_only` 0.31, 30 without a reflex), multi-fact 
 estimate: 110 of the 173 val runs have judgements from before the arena was logged, so only 63 runs give natural asks
 and clean arenas. The paired noise between checkpoints is therefore about twice the 1.6 points above; treat a probe
 difference under about 5 points as a tie. Recovering arenas for the 110 old runs is the way to more rows.
+Rebuilt from data-t5 (12-04): both files and the report's counts are byte-identical to data-t4's; the probes grade by
+the engine, not by the scorer's hit credit.
 
 ## Before the lock
 `--eval-only` on plain-shown and base vela3-fast with both files: neither file above 0.95 at baseline, `wait_only`

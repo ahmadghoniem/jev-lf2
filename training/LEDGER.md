@@ -159,6 +159,17 @@ Matchups differ between these rows except the two r7Y rows.
   stratum, not a good trade: 1,122 of 3,710 outcome-positive train rows have `r <= 0`, 2,362 have `rClean <= 0`, `wait`
   is the most common positive move (445), and val top-1 is 1,553 `pos` with 1,584 `prior` rows. Nothing ties the HP
   change to the chosen move's contact. The fix is `archive/docs/housekeeping-1202.md` D2.
+- **Hit credit goes to the move's starter (12-04, the owner: "go"; data-t5).** Until data-t4, a hit was credited to
+  whichever pick was current when the HP dropped, so a pick made while an earlier move was still landing took its hit
+  (Deep `jump_up` at `2026-12-02T02-35-10/617` got `special_jump_sword_Uj`'s, frames 266-271). Now the scorer walks back
+  from the striking frame while each frame follows the one before by `next` (or is held), and credits the pick named
+  on the log line of the move's first frame; a reflex there credits nobody. Casts use the same walk from the tick the
+  object appears. The tick log's label is used, not `applied`: `applied` comes from the clock and can land 1-2 ticks
+  after the keys (Henry's run attack at `2026-10-30T16-11-18/764`: label `shoot` at 771, `applied` 773). Check:
+  `data-t5/scored.jsonl` against `data-t4/scored.jsonl`: 830 picks lose credit and 913 gain it (of 126,500);
+  data-t5 train 1,513 rows (493 of data-t4's 1,926 dropped, 80 added), val `pos` 174 (was 215), 874 of 88,570
+  head-train rows lose or change the enemy outcome; flips, facts, split and both D9 probe files are byte-identical.
+  Unattributed HP drops 855 (was 249): hits from moves a reflex or a non-row pick started.
 
 ## The owner's rulings since 11-27 (receipts in session c20dcd73 unless named)
 

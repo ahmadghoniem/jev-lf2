@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=/c/LF2-Remastered; N=$ROOT/neon-plan; H=$ROOT/jev-harness; OUT=$ROOT/qualia-context
-BUILD=${1:-data-t4}; D=$N/$BUILD
+BUILD=${1:-data-t5}; D=$N/$BUILD
 
 for repo in "$H" "$N"; do
   if [ -n "$(git -C "$repo" status --porcelain)" ]; then echo "$repo has uncommitted changes: commit them first"; exit 1; fi
