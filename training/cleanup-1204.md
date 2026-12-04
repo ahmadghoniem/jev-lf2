@@ -25,3 +25,4 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Push to GitHub, including the two private repos | "agreed" | Not started; after the split |
 | `research/calc-vs-plain.html` committed | | Done |
 | `data-t0.building` (a half build from before 12-04) | "no point in leaving it remove" | Done: deleted |
+| Open issues #21-26 (found by the comment sweep): council lf2-s13 (Neon, sol, Claude) to consensus; Terra workers (codex gpt-6.1-terra) fix, sol and Claude verify | "do a council review neon on high, you, chatgpt sol 6.2 on high all 3 reach a consensus"; "get terra workers to do the work while you and sol verify their work" | Round 1 (sol; Neon out of quota): all six real, #23 as a wording fix; round 2 with Neon at 15:45 on when each fix lands |
