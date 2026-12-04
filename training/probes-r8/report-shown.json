@@ -12,7 +12,7 @@
     "usedRunsCount": 48,
     "allInVal": true,
     "zeroInSealed": true,
-    "numberRegexHits": 1182
+    "numberRegexHits": 1174
   },
   "engineChecks": {
     "R1_firenRun": {
@@ -254,21 +254,21 @@
   },
   "counts": {
     "fire_run": {
-      "total": 30,
-      "logged": 2,
+      "total": 29,
+      "logged": 1,
       "synthetic": 28,
       "byFighter": {
-        "Henry": 12,
+        "Henry": 11,
         "John": 8,
         "Louis": 6,
         "LouisEX": 4
       },
       "byRule": {
-        "R3": 26,
+        "R3": 25,
         "R5": 4
       },
       "byTarget": {
-        "Henry: special_blastpush": 6,
+        "Henry: special_blastpush": 5,
         "Henry: special_blastpush+special_super_arrow": 6,
         "John: special_force_field": 4,
         "John: special_biscuit+special_force_field": 4,
@@ -321,33 +321,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 15,
-          "textLandTick": null,
-          "hitFrame": 0,
-          "dmg": 80,
-          "fall": 70
-        }
-      },
-      "target": {
-        "special_blastpush": 1
-      },
-      "rule": "R3"
-    },
-    {
-      "id": "2026-11-25T23-42-18/1437/fire_run",
-      "run": "2026-11-25T23-42-18",
-      "tick": 1437,
-      "character": "Henry",
-      "synthetic": false,
-      "mp": 196,
-      "firenFrame": 258,
-      "gap": 210,
-      "answerTicks": 5,
-      "contactTick": 16,
-      "counters": {
-        "special_blastpush": {
-          "rule": "R3",
-          "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -373,7 +347,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 12,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -399,7 +373,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 13,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -425,7 +399,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 13,
-          "textLandTick": null,
+          "textLandTick": 16,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -451,7 +425,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -477,7 +451,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 12,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -485,7 +459,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 12,
-          "textLandTick": null,
+          "textLandTick": 16,
           "hitFrame": 0,
           "dmg": 50,
           "fall": 70
@@ -512,7 +486,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 13,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -520,7 +494,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 13,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 0,
           "dmg": 50,
           "fall": 70
@@ -547,7 +521,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 13,
-          "textLandTick": null,
+          "textLandTick": 16,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -555,7 +529,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 18,
           "hitFrame": 1,
           "dmg": 50,
           "fall": 70
@@ -582,7 +556,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 16,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -590,7 +564,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 15,
-          "textLandTick": null,
+          "textLandTick": 19,
           "hitFrame": 1,
           "dmg": 50,
           "fall": 70
@@ -617,7 +591,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -625,7 +599,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 16,
-          "textLandTick": null,
+          "textLandTick": 20,
           "hitFrame": 2,
           "dmg": 50,
           "fall": 70
@@ -652,7 +626,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 14,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -660,7 +634,7 @@
         "special_super_arrow": {
           "rule": "R3",
           "engineLandTick": 16,
-          "textLandTick": null,
+          "textLandTick": 21,
           "hitFrame": 2,
           "dmg": 50,
           "fall": 70
@@ -687,7 +661,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 15,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 60,
           "dmg": 40,
           "fall": 70
@@ -713,7 +687,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 18,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 61,
           "dmg": 40,
           "fall": 70
@@ -739,7 +713,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 22,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 63,
           "dmg": 40,
           "fall": 70
@@ -765,7 +739,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 25,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 64,
           "dmg": 40,
           "fall": 70
@@ -791,7 +765,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 20,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 62,
           "dmg": 40,
           "fall": 70
@@ -799,7 +773,7 @@
         "special_biscuit": {
           "rule": "R3",
           "engineLandTick": 22,
-          "textLandTick": null,
+          "textLandTick": 21,
           "hitFrame": 0,
           "dmg": 50,
           "fall": 70
@@ -826,7 +800,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 22,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 63,
           "dmg": 40,
           "fall": 70
@@ -834,7 +808,7 @@
         "special_biscuit": {
           "rule": "R3",
           "engineLandTick": 22,
-          "textLandTick": null,
+          "textLandTick": 21,
           "hitFrame": 0,
           "dmg": 50,
           "fall": 70
@@ -861,7 +835,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 24,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 64,
           "dmg": 40,
           "fall": 70
@@ -869,7 +843,7 @@
         "special_biscuit": {
           "rule": "R3",
           "engineLandTick": 23,
-          "textLandTick": null,
+          "textLandTick": 21,
           "hitFrame": 0,
           "dmg": 50,
           "fall": 70
@@ -896,7 +870,7 @@
         "special_force_field": {
           "rule": "R5",
           "engineLandTick": 26,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 62,
           "dmg": 40,
           "fall": 70
@@ -904,7 +878,7 @@
         "special_biscuit": {
           "rule": "R3",
           "engineLandTick": 24,
-          "textLandTick": null,
+          "textLandTick": 21,
           "hitFrame": 1,
           "dmg": 50,
           "fall": 70
@@ -931,7 +905,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 16,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -957,7 +931,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 17,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -983,7 +957,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 17,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -1009,7 +983,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 17,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -1035,7 +1009,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 18,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -1061,7 +1035,7 @@
         "special_blastpush": {
           "rule": "R3",
           "engineLandTick": 18,
-          "textLandTick": null,
+          "textLandTick": 17,
           "hitFrame": 53,
           "dmg": 60,
           "fall": 70
@@ -1087,7 +1061,7 @@
         "special_air_push": {
           "rule": "R3",
           "engineLandTick": 10,
-          "textLandTick": null,
+          "textLandTick": 13,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -1113,7 +1087,7 @@
         "special_air_push": {
           "rule": "R3",
           "engineLandTick": 11,
-          "textLandTick": null,
+          "textLandTick": 13,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -1139,7 +1113,7 @@
         "special_air_push": {
           "rule": "R3",
           "engineLandTick": 12,
-          "textLandTick": null,
+          "textLandTick": 14,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -1165,7 +1139,7 @@
         "special_air_push": {
           "rule": "R3",
           "engineLandTick": 12,
-          "textLandTick": null,
+          "textLandTick": 15,
           "hitFrame": 0,
           "dmg": 80,
           "fall": 70
@@ -1181,7 +1155,7 @@
     "fire_run: unaffordable (Henry)": 11,
     "fire_run: first contact not ahead": 2,
     "fire_run: Firen not heading at us in front": 2,
-    "fire_run: counter_too_late (Henry)": 2,
+    "fire_run: counter_too_late (Henry)": 3,
     "fire_run: me busy (state 18, frame 203)": 1,
     "fire_run: me busy (state 18, frame 204)": 1,
     "fire_run: me busy (state 18, frame 206)": 1,

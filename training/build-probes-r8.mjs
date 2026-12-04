@@ -291,20 +291,26 @@ function simCounterEngine(myId, move, ansT, firenStates) {
 }
 
 /** Landing tick from the option's own timing text and Firen's run speed (10 px/tick). */
+// The option's wording since A6 (options.mjs): "It leaves N ticks after the keys[; its hit is live from M ticks], and
+// flies S a tick." (Neon's review, 12-04: the old pattern matched nothing, so the text check never ran).
+const SHOT_TEXT = /It leaves (\d+) ticks after the keys(?:; its hit is live from (\d+) ticks)?, and flies (\d+) a tick/;
 function textLandTickOf(teacherText, move, ansT, gap) {
-  const shot = /It leaves (\d+) ticks after the keys and flies (\d+) a tick/.exec(teacherText);
+  const shot = SHOT_TEXT.exec(teacherText);
   if (shot) {
     const leave = ansT + Number(shot[1]);
-    const speed = Number(shot[2]);
+    const live = shot[2] != null ? ansT + Number(shot[2]) : leave;
+    const speed = Number(shot[3]);
     const remGap = gap - FIREN_RUN_SPEED * leave;
     if (remGap <= 0) return null;
     const dead = num(/under about (\d+) away/, teacherText);
     if (dead != null && remGap < dead) return null;
     const flight = Math.ceil(remGap / (speed + FIREN_RUN_SPEED));
     if (move.range != null && flight * speed > move.range) return null;
-    return leave + flight;
+    return Math.max(leave + flight, live);
   }
-  const hits = num(/It hits (\d+) ticks after the keys/, teacherText);
+  const hits = num(/It hits (\d+) ticks after the keys/, teacherText)
+    ?? num(/(\d+) ticks after the keys a force field forms/, teacherText)
+    ?? num(/its hit is live from (\d+) ticks/, teacherText);
   if (hits != null) return ansT + hits;
   return null;
 }
@@ -583,7 +589,7 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
     const textLandTick = textLandTickOf(text, move, ansT, gap);
     const engineOk = engineLandTick != null && engineLandTick < contactTick;
     // For moves with explicit speed in text, both text and engine must agree
-    const hasSpeedText = /It leaves (\d+) ticks after the keys and flies (\d+) a tick/.test(text);
+    const hasSpeedText = SHOT_TEXT.test(text);
     const textOk = textLandTick != null && textLandTick < contactTick;
 
     // Detect misleading option text where text says lands in time but engine says too late
