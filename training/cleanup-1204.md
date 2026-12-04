@@ -17,6 +17,7 @@ owner approves goes here the same turn, and leaves only as done (with its commit
 | Comments, step 1: comments that restate the code (~100) | (Neon's sweep, `archive/comment-sweep-2026-12-04/`) | Not started |
 | Comments, step 2: measurements and px.js sources (~230) checked against LEDGER and the clash docs; the rest into a reference doc | "then review that reference doc remove anything that already exists in the code the the docs we created already" | Not started |
 | Comments, step 3: strip every comment, parser-checked | (approved with the plan) | Not started |
+| Who does the comment work | "neon alongside hydrogen subagents should do it after both of you agree" | Plan sent to Neon for agreement (12-04) |
 | Stale comments the sweep confirmed (~68) | | Go with step 3 |
 | Drex and relabelling removed; run label `drex` becomes `student` | "agreed" | Not started |
 | Repos: harness public; neon-plan and local-model-bench private repos; `story` private folder | "agreed" | Not started |
