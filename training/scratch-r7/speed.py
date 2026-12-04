@@ -2,7 +2,7 @@ import json, sys, time, random
 from pathlib import Path
 import torch
 md = sys.argv[1]; files = sys.argv[2:]
-sys.path.insert(0, md); sys.path.insert(0, "C:/LF2-Remastered/local-model-bench/scripts")
+sys.path.insert(0, md); sys.path.insert(0, "C:/LF2-Remastered/neon-plan/serve/scripts")
 import vela3_encoder as VE
 from vela_server import Compiled
 m = VE.DecisionEncoder.load(md); m.encoder.to(torch.bfloat16); m.eval()

@@ -47,7 +47,7 @@ Only three categories belong here: `px.js` internals the code cannot show (verif
   - `ffmpeg` is DPI-unaware (Windows reports monitors scaled to 96 dpi from their origin, e.g. 1920 not 2880 on a 150% monitor), and DPI-unaware PowerShell returned inconsistent coordinates for an unmoved window (`2560,206` then `1707,137`, 2026-10-14); `window-rect.ps1` assumes the primary monitor is at 100%.
   - `ffmpeg` encoder init slows CDP pool reads for ~0.5 s (first tick delayed to 1.3–2.4 s vs 0.7–0.9 s without video, 2026-10-13 to 10-16).
   - `ffmpeg`'s `concat` demuxer drops the last frame's duration unless the final `file '...'` line is repeated in `list.txt`.
-- **PyTorch / CUDA graphs / Inductor quirks** (`local-model-bench/scripts/vela_server.py` `Compiled` / `gpu_worker`, `neon-plan/r4/vela3_encoder.py` `_Loop`, `neon-plan/r4/colab_touchup.sh`):
+- **PyTorch / CUDA graphs / Inductor quirks** (`neon-plan/serve/scripts/vela_server.py` `Compiled` / `gpu_worker`, `neon-plan/r4/vela3_encoder.py` `_Loop`, `neon-plan/r4/colab_touchup.sh`):
   - `TORCHINDUCTOR_CACHE_DIR` is kept out of `%TEMP%` because Windows Disk Cleanup can wipe `%TEMP%`.
   - `Compiled._run` creates `position_ids` on GPU because `UltrabertModel.forward` otherwise builds them on CPU and transfers `.to(device)`, breaking CUDA graphs under `torch.compile(..., mode="reduce-overhead")`.
   - `Compiled.forward` clones `self._run(...)[:, :w]` because CUDA graph output buffers are overwritten in place on the next replay (and `[:, :w]` is a view when padded width equals `w`).

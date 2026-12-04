@@ -28,7 +28,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   comparing "MP cost 200" in an option with "mp: 165" in the state, hundreds of tokens apart, rests on the 8 global
   layers. This is why sentences that put both numbers inside the option ("MP cost 200. MP you have 165.") help.
 - **Inputs are padded to a multiple of 128 tokens only on the compiled server path, which every model uses.** In
-  `local-model-bench/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`)
+  `serve/scripts/vela_server.py`, the `Compiled` wrapper (`--compile`)
   rounds each ask up to a multiple of 128 (`W = -(-w // self.bucket) * self.bucket`). r7Y's 11-25/26 games ran
   uncompiled, at their own length. The padding is masked and doesn't
   change the answer. The model itself pads to 128-token blocks only on its blocked path, for inputs of 4096 tokens or
@@ -91,8 +91,8 @@ CRAZY games (count wins with `outcome` in each run's `manifest.json` by `label`)
 |---|---|---|
 | r7Y | 13-7 (65%) | label `r7Y-1126`, 2026-11-25T22-21 to 22-53 |
 | r7Y + setup hold (`f5fb099`) | 9-5 after 14 of 20 | label `r7Y-hold-1126`; the same 14 in `r7Y-1126`: 8-6 |
-| elephant (Baseten 9B teacher), two nights of 10 | 11-9 (55%) | `local-model-bench/results/morning-1119.md:11` |
-| old students Fx / FxC | 7-13 / 8-12 | `local-model-bench/results/morning-1119.md:9-26` |
+| elephant (Baseten 9B teacher), two nights of 10 | 11-9 (55%) | `archive/bench-results/morning-1119.md:11` |
+| old students Fx / FxC | 7-13 / 8-12 | `archive/bench-results/morning-1119.md:9-26` |
 
 Matchups differ between these rows except the two r7Y rows.
 
@@ -202,9 +202,9 @@ Matchups differ between these rows except the two r7Y rows.
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
   own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
 - **Looped model, compiled (12-02):** plain-shown's weights with `"loop": {9, 17, k 2}` in the config
-  (`local-model-bench/models/plain-shown-as-loop`; the trained loop's weights are on Drive only), 400 data-r8-shown val
+  (`plain-shown-as-loop`, deleted 12-04; the trained loop's weights are on Drive only), 400 data-r8-shown val
   asks one at a time: compiled against plain bf16, top pick differs on 2 of 400, largest probability change 0.0092;
-  median 90.7 ms, slowest tenth 123.3 (`local-model-bench/results/compile-check-loop-1202.log`). Plain-shown without the
+  median 90.7 ms, slowest tenth 123.3 (`archive/bench-results/compile-check-loop-1202.log`). Plain-shown without the
   loop on the same asks: median 68.4, slowest tenth 90.9 (`compile-check-plain-1202.log`): K=2 costs a third more, as
   its 37 layer passes against 28 predict. First compile about 14 minutes.
 - **Model weights on the laptop (12-02):** `r4/models/r8-plain-shown-bf16/` (the champion, 761 MB) and
@@ -214,7 +214,7 @@ Matchups differ between these rows except the two r7Y rows.
 - **11-27, the owner: delete old models:** r4A-D, r5E and r6S, and `local-model-bench`'s drex-student Fx, FxC and F0 (archive),
   kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
   above. The old student data `local-model-bench/data/drex-1111`, `drex-1111-s1` and `drex-F0` (411 MB) went too. The
-  owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, `data/train.jsonl`), so they stay.
+  owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, local-model-bench's data/train.jsonl), so they stayed (all deleted 12-04).
 - **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
   `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). Their summaries, logs and
   split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t3` (the

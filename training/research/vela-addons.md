@@ -65,7 +65,7 @@ What this adds up to:
 - **Training:** r7Y = r6C + 449 steps (1.27 epochs, lr 5e-6, head lr 1e-4), about 30 min logged
   (`r4/models/r7Y-bf16/log.jsonl`). GPU type not logged (UNVERIFIED).
 - **Speed today:** 47.4 ms median, 57.5 ms slowest tenth, compiled, 400 asks
-  (`local-model-bench/results/compile-check-1127.log`). Budget: "comfortably under 80-100 ms" (`PLAN.md:111`).
+  (`archive/bench-results/compile-check-1127.log`). Budget: "comfortably under 80-100 ms" (`PLAN.md:111`).
   All latency figures below assume about 2 ms per layer call (estimate, not measured).
 
 ## 4. The plan (after pre-training is finalized)

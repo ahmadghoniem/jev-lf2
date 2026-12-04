@@ -103,10 +103,10 @@ One ask, cut short: Deep at 165 MP, Firen 210 away and charging in his fire run.
   rest are only logged (`confidence`, `probabilities` on each judgement row).
 - "Calibrated" means that when the model says 70%, its pick is right about 70% of the time. If r7Y says 90% when it is
   right 55% of the time, the 0.5 rule seldom keeps an attack; if its numbers are flat, the rule keeps nearly all.
-  The check is `local-model-bench/scripts/calibration_check.py`: on held-out asks, it bins the top pick's
+  The check is `serve/scripts/calibration_check.py`: on held-out asks, it bins the top pick's
   probability and counts how often that pick is one of the row's good moves (the Brier score sums it up). It is not
   the Fact School pass or the good-move share, which say nothing about the probabilities.
-- **Result, r7Y on the 2,699 held-out asks of `data-r6-calc` (11-27, `local-model-bench/results/calibration-r7Y-1127.txt`):**
+- **Result, r7Y on the 2,699 held-out asks of `data-r6-calc` (11-27, `archive/bench-results/calibration-r7Y-1127.txt`):**
   its confidence is close to honest. Said 0.36 → right 0.34; 0.45 → 0.40; 0.55 → 0.50; 0.65 → 0.62; 0.75 → 0.75;
   0.85 → 0.83; 0.94 → 0.88 (right = the top pick is one of the row's good moves, 57.1% overall). The Brier score of
   the top pick is 0.211. It is slightly overconfident in the middle, by 3-5 points. The second choice is at least

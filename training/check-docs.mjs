@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const ROOT = 'C:/LF2-Remastered';
-const H = `${ROOT}/jev-harness`, N = `${ROOT}/neon-plan`, B = `${ROOT}/local-model-bench`;
+const H = `${ROOT}/jev-harness`, N = `${ROOT}/neon-plan`, B = `${ROOT}/neon-plan/serve`;
 const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
   `${N}/LEDGER.md`, `${N}/PLAN.md`, `${N}/touchup-plan.md`, `${N}/housekeeping-1202.md`, `${N}/p2-games-1202.md`,
   ...readdirSync(`${N}/research`).filter((f) => f.endsWith('.md')).map((f) => `${N}/research/${f}`),
