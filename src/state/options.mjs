@@ -124,8 +124,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  const meetsJump = (m) => (m.leaps || m.name === 'jump_attack') && enemyDoing === 'in_the_air';
-  const down = (m) => targetDown && !meetsJump(m);
+  const down = () => targetDown;
   const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
     : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon

@@ -7,6 +7,9 @@ import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './refle
 import { studentCopy } from '../state/student.mjs';
 import { meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
+// The menu hides attacks only while the enemy lies knocked down (the owner, 12-05: "if it ain't saving much we could
+// remove it"): the jumping-enemy part hid moves on 1.6% of the 25 games' asks, about 84 ms each.
+const lyingDown = (t) => !!t && t.doing === 'knocked_down';
 import { ticksToEnd, nextWindow, windowWithin } from '../lf2data/frames.mjs';
 
 function windowLeft(t) {
@@ -57,7 +60,7 @@ export function offer(arena, profile, explain = null) {
     enemyAirTicks: near?.airTicks ?? null,
     enemyLandTicks: near ? landsIn(near) : null,
     aligned: near?.aligned ?? true,
-    targetDown: unhittable(near),
+    targetDown: lyingDown(near),
     enemyLaysFire: !!near && framesFor(near.id)?.[near.frame]?.state === 19,
     hasTarget: !!near,
     targetOnScreen: near ? inSight(near, profile) : true,
@@ -95,7 +98,7 @@ export function offer(arena, profile, explain = null) {
     explain.gates = { mp: arena.me.mp, cheapestRangedMp: profile?.cheapestRangedMp ?? null, canShoot: shoots,
       upperHand: upper, enemyDoing: near?.doing ?? null,
       nearest: near ? Math.round(near.gap ?? Math.abs(near.dx)) : null, threatened: !!incoming(arena, { within: 12 }),
-      weaponInbound: !!inboundWeapon(arena), targetDown: unhittable(near), ...explain.gates };
+      weaponInbound: !!inboundWeapon(arena), targetDown: lyingDown(near), ...explain.gates };
   }
   const more = executableOptions(followUpOptions(frames, soon, { profile, ...followUpEnemy(arena) }), { arena, profile });
   return { ...(landing ?? {}), ...more, ...out };

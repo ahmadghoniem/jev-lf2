@@ -27,7 +27,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 
 | rule | options | withheld when |
 |---|---|---|
-| targetDown | melee, shots, rush_attack, lift, grab | speed filter (~11.3 options hidden in 25% of asks): the foe cannot be hit now (leaps stay offered at a foe in a jump; teleport stays offered) |
+| targetDown | melee, shots, rush_attack, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
 | cap | plain melee, plain shots | the same move (name and keys) is listed already: the punch's second frame (65) |
 | offScreen | shots | the foe is off the screen |
