@@ -98,6 +98,11 @@ Matchups differ between these rows except the two r7Y rows.
 
 ## Game rules we kept working out (px.js offsets: `python -I scratch-r7/pxq.py "<quote>"`)
 
+- **John's standing force field:** it sends Firen's fireball back at him, but his flame breath goes through it
+  (`clashes/engine-proofs.md` F1, F4). Seen in the game on 12-05 (`jev-harness/scratch/clashrig.mjs`, gap 150, John
+  into frame 270, keys at 700 ms; `scratch/clashrig.jsonl`, videos in `scratch/clashrig-video/`): fireball D,F,A cost
+  Firen 45 HP and John nothing; flame D,N,J took John 500 to 415 and set him on fire, and the field stayed up. The owner,
+  12-05: "the fire ball is fired back at us so good to know".
 - **MP:** a frame's positive MP is charged only when a key leads into it (`ug`, around @859354); a negative MP is taken
   as the frame plays, entered by `next` (@861133): with enough it is taken, short it clamps at 0, or the frame's
   `hit_d` is followed if it has one. So a round that runs back into a paid frame by `next` comes free (Dennis's last
