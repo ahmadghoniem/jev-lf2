@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
+import { engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight } from './engine-targets.mjs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -40,6 +41,7 @@ const TARGETS = {
   burning_enemy_melee:            { train: 300, dev: 40, heldOut: false },
   louis_passive_armour:           { train: 0,   dev: 40, heldOut: true },
   reflect_special_vs_strong_ball: { train: 300, dev: 40, heldOut: false },
+  normal_ball_into_reflecting_strike: { train: 300, dev: 40, heldOut: false },
   ...(R5 && { ball_into_flame: { train: 150, dev: 30, heldOut: false } }),
 };
 const FAMILIES = Object.keys(TARGETS);
@@ -62,6 +64,17 @@ const ID_BY_NAME = Object.fromEntries(
     .map((r) => [r.file.replace(/.*\//, '').replace(/-r\.txt$|\.txt$/, '').toLowerCase(), r.id])
 );
 const idForName = (name) => ID_BY_NAME[String(name || '').toLowerCase()] ?? null;
+
+// Injected enemy objects must be spawned by the enemy shown in that particular ask.
+const OWNERS = new Map();
+for (const row of index.filter((r) => r.type === 0)) {
+  for (const f of Object.values(framesFor(row.id) ?? {})) {
+    for (const o of [].concat(f?.opoint ?? [])) {
+      if (o?.oid != null) (OWNERS.get(o.oid) ?? OWNERS.set(o.oid, new Set()).get(o.oid)).add(row.id);
+    }
+  }
+}
+const INJECTED = new WeakSet(), FOREIGN_ASKS = new WeakSet();
 
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
@@ -112,11 +125,15 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
     const questions = policy.questions(rawOptions, a);
     const teacherState = semanticState({ arena: a, profile });
     const copy = studentCopy({ state: teacherState, questions: { action: questions.action }, arena: a });
-    return {
+    const ask = {
       state: copy.state,
       instructions: copy.questions.action.instructions,
       options: copy.questions.action.criteria,
     };
+    const enemyId = arena.threats?.[0]?.id;
+    if ([...(arena.energy ?? []), ...(arena.flying ?? []), ...(arena.walls ?? [])]
+      .some((o) => INJECTED.has(o) && !OWNERS.get(o.id)?.has(enemyId))) FOREIGN_ASKS.add(ask);
+    return ask;
   } finally {
     setMenuFiltersOff([]);
   }
@@ -155,6 +172,11 @@ function computeAskDiff(A, B) {
 }
 
 const AUDIT_SPEC = {
+  normal_ball_into_reflecting_strike: {
+    required: ['state.threats[0].doing'],
+    allowed: (p) => p.startsWith('state.threats[0].') || p === 'instructions' || p.startsWith('options.'),
+    rationale: 'Same recorded fight and same enemy; only its actual strike versus standing and the resulting menu facts differ.',
+  },
   our_guard_near_break: {
     requiredAny: [['state.me.guard_meter'], ['state.threats[0].move']],
     allowed: (p, _profile, meta) => {
@@ -242,6 +264,10 @@ const recordDrop = (fam, reason) => {
 };
 
 function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
+  if (FOREIGN_ASKS.has(A) || FOREIGN_ASKS.has(B)) {
+    recordDrop(fam, 'foe_does_not_own_object');
+    return { ok: false };
+  }
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
   if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
@@ -546,7 +572,7 @@ function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
   const sign = t0.dx >= 0 ? 1 : -1;
   const dx = sign * gap;
-  return {
+  const projectile = {
     slot: 50,
     id,
     name,
@@ -576,6 +602,8 @@ function makeProjectile(a, { id, name, frame, gap, speed }) {
     pace: speed,
     vz: 0,
   };
+  INJECTED.add(projectile);
+  return projectile;
 }
 
 function makeFieldWall(a, gap) {
@@ -583,8 +611,9 @@ function makeFieldWall(a, gap) {
   const sign = t0.dx >= 0 ? 1 : -1;
   const dx = sign * gap;
   const dz = t0.dz;
-  return {
+  const wall = {
     slot: 98,
+    id: 200,
     name: 'john_ball',
     x: a.me.x + dx,
     y: 0,
@@ -607,6 +636,8 @@ function makeFieldWall(a, gap) {
     damage: 40,
     knocksDown: true,
   };
+  INJECTED.add(wall);
+  return wall;
 }
 
 const GUARD_SWING_PAIRS = {
@@ -633,6 +664,27 @@ const CHARGING_SPECIAL_CHECK = (profile, m, tGap, fGap) => {
 const isReflectingMeleeSpecial = (m) => (
   m && m.category === 'special' && m.kind === 'melee' && !m.needsWeapon && (m.damage ?? 0) > 0 && !m.shield
 );
+
+// Only these named special chains are part of this family. Follow-ups are
+// included, but every emitted example still requires a simulated box contact.
+const REFLECT_MOVES = {
+  Woody: ['cleg'], Davis: ['many_punch', 'singlong'], Dennis: ['many_foot', 'c_foot'],
+  Deep: ['jump_sword_Da', 'jump_sword_Uj', 'dash_sword'], Louis: ['1000foot'], Rudolf: ['jump_sword'],
+};
+function namedReflectFrame(foe) {
+  const p = profileFor(foe.name), frames = framesFor(foe.id);
+  for (const move of p?.moves ?? []) {
+    if (!REFLECT_MOVES[foe.name]?.includes(move.name)) continue;
+    const queue = [move.entry], seen = new Set();
+    while (queue.length && seen.size < 80) {
+      const id = queue.shift(), f = frames?.[id];
+      if (!f || seen.has(id) || id <= 0 || id >= 999) continue;
+      if (id === foe.frame) return move.name;
+      seen.add(id); queue.push(f.next, ...Object.values(f.transitions ?? {}));
+    }
+  }
+  return null;
+}
 
 const pools = {
   train: Object.fromEntries(FAMILIES.map((f) => [f, []])),
@@ -682,6 +734,7 @@ const needRunFor = (split, info) => {
   if (REFLECT_FIGHTERS.has(info.me) && pools.train.reflect_special_vs_strong_ball.length < TARGETS.reflect_special_vs_strong_ball.train * 4) return true;
   if (pools.train.our_guard_near_break.length < TARGETS.our_guard_near_break.train * 4) return true;
   if (pools.train.burning_enemy_melee.length < TARGETS.burning_enemy_melee.train * 4) return true;
+  if (REFLECT_MOVES[info.foe] && pools.train.normal_ball_into_reflecting_strike.length < TARGETS.normal_ball_into_reflecting_strike.train * 4) return true;
   return false;
 };
 
@@ -714,6 +767,37 @@ for (const info of orderedCatalog) {
     const sign = t0.dx >= 0 ? 1 : -1;
     const faceThreat = t0.dx >= 0 ? 'right' : 'left';
     const faceMe = t0.dx >= 0 ? 'left' : 'right';
+
+    const reflectMove = REFLECT_MOVES[t0.name] && ['attacking', 'winding_up_attack', 'casting'].includes(tDoing)
+      && namedReflectFrame(t0);
+    if (reflectMove && myStand && !a.held && t0.onScreen !== false && t0.aligned && cleanLane
+        && canCollect(split, 'normal_ball_into_reflecting_strike', info.run, tick, 15)) {
+      const still = syncThreat({ ...t0, frame: 0, waiting: 0 });
+      const arenaA = { ...a, threats: [still] }, arenaB = { ...a, threats: [t0] };
+      const A = buildStudentAsk(arenaA, a.me.name), B = buildStudentAsk(arenaB, a.me.name);
+      const foeBody = sampleOf(still, framesFor(still.id)?.[still.frame]);
+      const candidates = Object.keys(A.options).filter((k) => k in B.options && /Normal ball\./.test(A.options[k]));
+      const outcomes = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((k) => [k, B.options[k]])), []);
+      const ruledOut = candidates.filter((k) => {
+        const parts = combatMove(k, arenaA, profile) ?? [];
+        const reaches = foeBody && parts.some((p) => p.samples.some((s) => p.thing(s)?.cls === 'normal' && fighterHit(s, foeBody)));
+        const v = outcomes[k]?.values;
+        if (!reaches) recordDrop('normal_ball_into_reflecting_strike', 'standing_body_not_hit');
+        else if (v?.meet_ours !== 'sent_back' || v?.meet_theirs !== 'goes_on') {
+          recordDrop('normal_ball_into_reflecting_strike', 'reflection_contact_not_confirmed');
+        }
+        return reaches && v?.meet_ours === 'sent_back' && v?.meet_theirs === 'goes_on';
+      });
+      if (ruledOut.length) {
+        const check = auditPair('normal_ball_into_reflecting_strike', A, B, ruledOut, profile);
+        if (check.ok) recordCollected(split, 'normal_ball_into_reflecting_strike', info.run, tick, {
+          family: 'normal_ball_into_reflecting_strike', id, run: info.run, names, ruled_out: ruledOut, bad_side: 'B',
+          verification: 'frame_simulator', enemy_move: reflectMove,
+          why: `The simulated normal ball reaches the standing body in A; in B ${t0.name}'s ${reflectMove} strike meets and sends it back.`,
+          A, B, diff: check.diff,
+        }, prioBase, { source });
+      }
+    }
 
     const guardCap = TARGETS.our_guard_near_break[split] * 2;
     if (myStand && !a.held && !unhittable(t0)
@@ -798,17 +882,37 @@ for (const info of orderedCatalog) {
         && cleanLane
         && canCollect(split, 'icicle_on_frozen', info.run, tick, 12)) {
       const standT = syncThreat({ ...t0, frame: 0, waiting: 0 });
-      const frozenT = syncThreat({ ...t0, frame: 200, waiting: 0 });
+      // Frame 200 is the ice-entry animation (state 15); the effect-30 immunity
+      // is gated on state 13. Use the sustained frozen frame, not the entry frame.
+      const frozenT = syncThreat({ ...t0, frame: 201, waiting: 0 });
       const A = buildStudentAsk({ ...a, threats: [standT] }, 'Freeze');
       const B = buildStudentAsk({ ...a, threats: [frozenT] }, 'Freeze');
       const ruledOut = ['special_Down_punch'];
-      if ('special_Down_punch' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
+      const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
+      const frozenBody = sampleOf(frozenT, framesFor(frozenT.id)?.[201]);
+      const move = moveForOptionKey(profile, 'special_Down_punch');
+      const first = move && firstFrame(framesFor(a.me.id), move.entry,
+        (f) => f.opoint.some((o) => o.oid === 212 && o.action === 100));
+      const dir = Math.sign(standT.x - a.me.x) || (a.me.facing === 'right' ? 1 : -1);
+      const caster = first?.ground && sampleOf({ ...a.me, x: a.me.x + dir * first.x }, first.frame, dir);
+      const mother = caster && spawnOf(caster, first.frame.opoint.find((o) => o.oid === 212 && o.action === 100));
+      // The generic attack simulator marks this boxless mother as spent; follow
+      // its real opoints into the three columns before checking their hit boxes.
+      const samples = mother ? flight(mother, (a.answerTicks ?? 2) + first.tick) : [];
+      const hitsBoth = standBody && frozenBody && samples.some((s) => {
+        const hitA = fighterHit(s, standBody), hitB = fighterHit(s, frozenBody);
+        return s.tick < (framesFor(frozenT.id)?.[201]?.wait ?? 0)
+          && hitA?.effect === 30 && hitB?.effect === 30;
+      });
+      if (!hitsBoth) recordDrop('icicle_on_frozen', 'icicle_contact_not_confirmed');
+      if (hitsBoth && 'special_Down_punch' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
         const check = auditPair('icicle_on_frozen', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'icicle_on_frozen', info.run, tick, {
             family: 'icicle_on_frozen', id, run: info.run, names,
+            verification: 'frame_simulator',
             ruled_out: ruledOut, bad_side: 'B',
-            why: `Enemy is within Freeze's icicle reach (${Math.round(t0.gap)} <= 218). In A (standing), special_Down_punch freezes and deals 60; in B (state 13 frozen, frames 200-202), px.js (effect 30) skips frozen bodies completely so icicle misses. Ice ball (effect 3) and ice sword still hit without refreezing.`,
+            why: `Enemy is within Freeze's icicle reach (${Math.round(t0.gap)} <= 218). In A (standing), special_Down_punch freezes and deals 60; in B (state 13 frozen, frame 201), px.js (effect 30) skips frozen bodies completely so icicle misses. Ice ball (effect 3) and ice sword still hit without refreezing.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }

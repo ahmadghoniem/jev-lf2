@@ -789,6 +789,8 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
             family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
+            // Homing changes contact timing, not whether the biscuit stops our normal ball.
+            // More recorded John games provide more distinct situations for this family.
             verification: 'frame_simulator_candidate',
             ruled_out: ruledOut, bad_side: 'B',
             why: `John's normal ball and biscuit arrive in ${etaA}/${etaB} ticks. The offline frame simulator predicts that [${ruledOut.join(', ')}] stops both normal balls in A, while the biscuit continues in B.`,

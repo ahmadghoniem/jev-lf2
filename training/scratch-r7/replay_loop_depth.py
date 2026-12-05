@@ -24,7 +24,7 @@ def attacks(action):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("depth", type=int, choices=(1, 2))
+    parser.add_argument("depth", type=int, choices=(1, 2, 3))
     parser.add_argument("--port", type=int, default=8092)
     args = parser.parse_args()
     results = []

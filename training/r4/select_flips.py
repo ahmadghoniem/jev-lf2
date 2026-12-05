@@ -6,8 +6,10 @@ from pathlib import Path
 # louis_armour_hp (really Louis's transform below 150 HP) and flute_lift left on 12-05: one fighter's rule each, taught
 # by Fact School's louis_transform and lift_no_flip (the owner: "i want that gone and only noted in the fact school").
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss", "flip_air_invulnerable",
-        "unblockable_incoming", "our_guard_broken", "downed_enemy_hittable", "icicle_on_frozen"]
-STATE_ONLY_ONLY = {"downed_enemy_hittable", "icicle_on_frozen"}
+        "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
+        "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike"]
+STATE_ONLY_ONLY = set()
+ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike"}
 MIN_DEV = 40
 D = Path(sys.argv[1])
 
@@ -22,7 +24,8 @@ for split in ("train", "dev"):
     keep, retired = [], []
     for r in rows:
         fam = r.get("family")
-        if fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also"):
+        if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
+                and (fam not in ENGINE_VERIFIED or r.get("verification") == "frame_simulator")):
             keep.append(r)
         else:
             retired.append(r)

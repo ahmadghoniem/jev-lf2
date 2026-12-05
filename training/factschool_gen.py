@@ -702,17 +702,6 @@ DROPPED_KINDS = {
 }
 D13_KINDS = {"hold_components", "dizzy_impacts", "dizzy_duration", "louis_transform", "louis_armour", "throw_landing"}
 
-BALL_CLASS_POOL = [
-    "a non-ice normal ball",
-    "an ice ball (a normal ball that freezes)",
-    "a piercing ball",
-    "a ball-breaker",
-    "a flame",
-    "an ice column",
-    "a whirlwind",
-    "a thrown projectile",
-]
-
 def body_of(line: str) -> str:
     return (line.split(": ", 1)[1] if ": " in line else line).rstrip(".")
 
@@ -1149,20 +1138,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ],
                     ground_block_of(guard),
                     ground_block_options(guard),
-                )
-
-            bc_ans = ball_class_of(m)
-            if bc_ans is not None:
-                add(
-                    "ball_class",
-                    "ball_class",
-                    [
-                        f"What class of projectile or object does {nm} produce?",
-                        f"{nm}: projectile class?",
-                        f"In the game's ball classes, what is {nm}?",
-                    ],
-                    bc_ans,
-                    BALL_CLASS_POOL,
                 )
 
             clashes = m["clashes"]
@@ -1893,6 +1868,14 @@ def generate_collision_facts(rules: dict) -> list[dict]:
 
 def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
     facts = []
+    facts.append(engine_fact("on_frozen", "Freeze", "whirlwind", [
+        "What happens when Freeze's whirlwind hits an already frozen enemy?",
+        "Freeze's whirlwind against a frozen fighter: what happens?",
+    ], "it deals damage and starts the freeze again", [
+        "it misses an enemy that is already frozen",
+        "it hits, but does not freeze again",
+        "it does no damage but frees the enemy",
+    ], ["kind 16 damages the fighter and sets frame 200"]))
     facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
         "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
