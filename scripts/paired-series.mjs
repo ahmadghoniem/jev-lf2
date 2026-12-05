@@ -1,7 +1,8 @@
 import { spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
-import { FIXTURES, checkArms, seriesSpec, sameSpec, mergePins, checkSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
+import { FIXTURES, checkArms, seriesSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
+import { sameSeries, mergePins, checkStarted } from './series-pins.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
@@ -32,10 +33,10 @@ const other = arms.find((a) => a !== current);
 if (other.url && serves(await health(other.url), other)) throw new Error(`${other.name} is also being served at ${other.url}: one student at a time, stop its server first`);
 Object.assign(current, { sha256: h0.sha256, bf16: h0.bf16 ?? null, compile: h0.compile ?? null });
 let spec = seriesSpec({ arms, reps, seconds, commit, renderer });
-const specWhy = checkSpec(spec, { partial: true });
+const specWhy = checkStarted(spec);
 if (specWhy.length) throw new Error(`not a valid series: ${specWhy.join('; ')}`);
 if (pinnedSpec) {
-  if (!sameSpec(pinnedSpec, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds or model digests); start a new --label`);
+  if (!sameSeries(pinnedSpec, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds or model digests); start a new --label`);
   spec = mergePins(pinnedSpec, spec);
 }
 writeFileSync(specFile, JSON.stringify(spec, null, 1));

@@ -1,7 +1,8 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { FIXTURES, checkArms, seriesSpec, sameSpec, mergePins, checkSpec, validGames, allKeys, readJournal } from '../src/paired.mjs';
+import { FIXTURES, checkArms, seriesSpec, sameSpec, checkSpec, validGames, allKeys, readJournal } from '../src/paired.mjs';
+import { sameSeries, mergePins, checkStarted } from './series-pins.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 let bad = 0;
@@ -23,9 +24,10 @@ ok(checkSpec({ ...spec, reps: 1 }).length > 0, 'B6: a spec with 1 rep fails its 
 ok(checkSpec({ ...spec, fixtures: FIXTURES.slice(0, 10) }).length > 0, 'B6: a spec with fewer fixtures fails its check');
 ok(checkSpec(seriesSpec({ arms: [arms[0], { ...arms[1], compile: false }], seconds: 300, renderer: 'tree1' })).length > 0, 'an arm served without --compile fails the check');
 const half = seriesSpec({ arms: [arms[0], { name: 'control', model: 'r8-plain-shown-bf16' }], seconds: 300, renderer: 'tree1' });
-ok(checkSpec(half, { partial: true }).length === 0 && checkSpec(half).length > 0, 'one student at a time: the series starts with one arm served, the report needs both');
-ok(sameSpec(half, spec) && mergePins(half, spec).arms[1].sha256 === 'bbb', 'the second arm is pinned when its turn comes');
-ok(!sameSpec(spec, { ...half, arms: [{ ...arms[0], sha256: 'zzz' }, half.arms[1]] }), 'a served arm with other weights refused');
+ok(checkStarted(half).length === 0 && checkSpec(half).length > 0, 'one student at a time: the series starts with one arm served, the report needs both');
+ok(sameSeries(half, spec) && mergePins(half, spec).arms[1].sha256 === 'bbb', 'the second arm is pinned when its turn comes');
+ok(!sameSeries(spec, { ...half, arms: [{ ...arms[0], sha256: 'zzz' }, half.arms[1]] }), 'a served arm with other weights refused');
+ok(!sameSeries(spec, seriesSpec({ arms, seconds: 300, renderer: 'tree2' })), 'a changed renderer refused on resume');
 
 const label = 'mock';
 const dir = mkdtempSync(`${tmpdir()}/paired-`);

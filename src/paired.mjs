@@ -20,6 +20,10 @@ export const FIXTURES = RING.flatMap((f, i) => [[f, RING[(i + 1) % RING.length]]
 export const REPS = 2, DIFFICULTY = 'crazy';
 export const MIN_TICKS = 60;
 
+export function armOrder(arms, i, rep) {
+  return (Math.floor(i / 5) + (rep - 1)) % 2 === 0 ? arms : [...arms].reverse();
+}
+
 export function checkArms(arms) {
   if (!Array.isArray(arms) || arms.length !== 2) throw new Error('arms: exactly two');
   const names = new Set();
@@ -38,26 +42,14 @@ export function seriesSpec({ arms, reps = REPS, seconds, commit = null, renderer
     seconds: String(seconds), difficulty: DIFFICULTY, copy: `${VARIANT}/${NUMBERS}`, renderer, commit };
 }
 
-const PINS = ['sha256', 'bf16', 'compile'];
 export function sameSpec(a, b) {
-  const pick = ({ arms, fixtures, reps, seconds, difficulty, copy, renderer }) => JSON.stringify({ arms: arms.map(({ name, model }) => ({ name, model })), fixtures, reps, seconds, difficulty, copy, renderer });
-  if (pick(a) !== pick(b)) return false;
-  return a.arms.every((x, i) => PINS.every((k) => x[k] == null || b.arms[i][k] == null || x[k] === b.arms[i][k]));
+  const pick = ({ arms, fixtures, reps, seconds, difficulty, copy, renderer }) => JSON.stringify({ arms, fixtures, reps, seconds, difficulty, copy, renderer });
+  return pick(a) === pick(b);
 }
 
-export function mergePins(pinned, spec) {
-  return { ...pinned, arms: pinned.arms.map((x, i) => (x.sha256 ? x : { ...x, ...Object.fromEntries(PINS.map((k) => [k, spec.arms[i][k]])) })) };
-}
-
-export function checkSpec(spec, { partial = false } = {}) {
+export function checkSpec(spec) {
   checkArms(spec.arms);
   const why = [];
-  if (partial) {
-    const served = spec.arms.filter((a) => a.sha256);
-    if (!served.length) why.push('no arm served yet');
-    if (served.some((a) => !(a.bf16 && a.compile))) why.push('an arm is not served with bf16 and compile');
-    spec = { ...spec, arms: spec.arms.map((a) => (a.sha256 ? a : { ...a, sha256: 'later', bf16: true, compile: true })) };
-  }
   if (JSON.stringify(spec.fixtures) !== JSON.stringify(FIXTURES)) why.push('fixtures are not the 20 of the ring');
   if (spec.reps !== REPS) why.push(`reps ${spec.reps}, not ${REPS}`);
   if (spec.difficulty !== DIFFICULTY) why.push(`difficulty ${spec.difficulty}`);
