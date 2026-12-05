@@ -66,8 +66,7 @@ Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `
 call had no answer; `withheld` lists the options left off with the rule and reason, and `gates`
 the tests behind the menu, explained in `docs/option-rules.md`), `notes.jsonl` (the user's
 in-game notes), `manifest.json`. Each module's
-header comment is its documentation. Before writing a script over `runs/`, read
-`docs/analysis-scripts.md` and `scratch/INDEX.md`.
+header comment is its documentation. Before writing a script over `runs/`, read `scratch/INDEX.md`.
 
 ## Rules
 
