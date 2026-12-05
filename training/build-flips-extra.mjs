@@ -124,7 +124,27 @@ function spawnDeadzoneFor(move, myId) {
   return null;
 }
 
+// Data check (the owner, 12-05: "i'd want some data checks so we don't run into problems like these"): an injected
+// projectile must be one the enemy can fire, from his own frames' opoints. The retired piercing family put John's and
+// Henry's balls into any fight; auditPair now drops such a pair (`foe_does_not_own_object` in the summary).
+const OWNERS = new Map();
+for (const row of index.filter((r) => r.type === 0)) {
+  for (const f of Object.values(framesFor(row.id) ?? {})) {
+    for (const o of [].concat(f?.opoint ?? [])) {
+      if (o?.oid != null) (OWNERS.get(o.oid) ?? OWNERS.set(o.oid, new Set()).get(o.oid)).add(row.id);
+    }
+  }
+}
+const FOREIGN = new WeakSet(), FOREIGN_ASKS = new WeakSet();
+
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
+  const foreign = [...(arena.energy ?? []), ...(arena.flying ?? [])].some((o) => FOREIGN.has(o));
+  const ask = buildStudentAskInner(arena, character, { filtersOff });
+  if (foreign) FOREIGN_ASKS.add(ask);
+  return ask;
+}
+
+function buildStudentAskInner(arena, character, { filtersOff = [] } = {}) {
   setMenuFiltersOff(filtersOff);
   try {
     const profile = profileFor(character);
@@ -240,6 +260,10 @@ const recordDrop = (fam, reason) => {
 };
 
 function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
+  if (FOREIGN_ASKS.has(A) || FOREIGN_ASKS.has(B)) {
+    recordDrop(fam, 'foe_does_not_own_object');
+    return { ok: false };
+  }
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
   if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
@@ -537,7 +561,7 @@ function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
   const sign = t0.dx >= 0 ? 1 : -1;
   const dx = sign * gap;
-  return {
+  const ball = {
     slot: 50,
     id,
     name,
@@ -567,6 +591,8 @@ function makeProjectile(a, { id, name, frame, gap, speed }) {
     pace: speed,
     vz: 0,
   };
+  if (!OWNERS.get(id)?.has(t0.id)) FOREIGN.add(ball);
+  return ball;
 }
 
 function makeFieldWall(a, gap) {
