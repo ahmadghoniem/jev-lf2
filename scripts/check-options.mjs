@@ -1,6 +1,6 @@
 
 import assert from 'node:assert/strict';
-import { buildOptions, moveFacts } from '../src/state/options.mjs';
+import { buildOptions, moveFacts, fallFacts } from '../src/state/options.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
@@ -10,6 +10,23 @@ import { offer } from '../src/executor/policies.mjs';
 import '../src/executor/loop.mjs';
 
 const profile = profileFor('davis');
+
+{
+  const text = (me) => fallFacts({ flip_up: 'flip', stay_down: 'stay' }, {
+    frames: { 215: { bdy: [{}] } }, arena: { me, threats: [] },
+  }).stay_down;
+  assert.match(text({ thrown: true, landingLoss: 30 }), /30 base HP/);
+  assert.match(text({ thrown: true, landingLoss: 50 }), /50 base HP/);
+  assert.doesNotMatch(text({ thrown: false, landingLoss: 0 }), /base HP/);
+  assert.doesNotMatch(text({ thrown: true, lifted: true, landingLoss: 30 }), /base HP/);
+}
+
+{
+  const base = profileFor('freeze');
+  const profile = { ...base, moves: base.moves.map((m) => m.name === 'Whirlwind' ? { ...m, onFrozen: 'refreezes' } : m) };
+  const options = buildOptions({ profile, nearest: 100, mp: 500, hasTarget: true, enemyDoing: 'frozen', myId: 8 });
+  assert.ok(Object.values(options).some((text) => text.includes('deals damage and starts its freeze again')));
+}
 
 for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
   const louis = { id: 6, name: 'Louis', frame, guard, x: 200, z: 0, dx: 200, dz: 0, gap: 200,

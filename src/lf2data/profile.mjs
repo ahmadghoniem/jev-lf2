@@ -599,7 +599,7 @@ function frozenHitOf(frames, action, self) {
   const laid = chain.flatMap((f) => (f.opoint ?? []).filter((o) => o.oid === self && o.action !== action && frames.has(o.action)))
     .flatMap((o) => chainFrom(frames, o.action));
   const itrs = [...chain, ...laid].flatMap((f) => f.itr ?? []);
-  if (itrs.some((it) => it.kind === 16)) return null;
+  if (itrs.some((it) => it.kind === 16 && it.injury > 0)) return 'refreezes';
   if (itrs.some((it) => (it.kind ?? 0) === 0 && it.effect === 30 && it.injury > 0)) return 'misses';
   if (itrs.some((it) => it.effect === 3 && it.injury > 0)) return 'plain';
   return null;

@@ -798,7 +798,8 @@ const UTILITY_TEXT = {
 
 function frozenNote(onFrozen, enemyDoing) {
   if (enemyDoing !== 'frozen') return '';
-  return onFrozen === 'plain' ? 'The enemy is frozen already: a hit from this lands but does not freeze it again.'
+  return onFrozen === 'refreezes' ? 'The enemy is frozen already: this deals damage and starts its freeze again.'
+    : onFrozen === 'plain' ? 'The enemy is frozen already: a hit from this lands but does not freeze it again.'
     : onFrozen === 'misses' ? 'The enemy is frozen already, and this does not hit a frozen enemy.'
     : '';
 }
@@ -998,6 +999,9 @@ export function fallFacts(options, { frames, arena }) {
   const crouch = frames?.[FLIP_LANDING]?.bdy?.length ? ' You land in a crouch that can be hit.' : '';
   options.flip_up = `${options.flip_up}${crouch}${edge ? ` ${edge} you land no more than ${most} from the enemy${inside}.` : ''}`;
   if ('stay_down' in options) {
+    if (arena.me?.thrown && !arena.me?.lifted && arena.me.landingLoss > 0) {
+      options.stay_down += ` The throw charges ${arena.me.landingLoss} base HP when you land; flipping upright avoids that landing charge.`;
+    }
     options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`;
   }
   return options;

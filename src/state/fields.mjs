@@ -55,6 +55,7 @@ export const readFighter = (e) => ({
   keyHistory: e[F.keyHistory] ?? null,
   lifted: (e[F.landingLoss] ?? 0) < 0,
   thrown: (e[F.landingLoss] ?? 0) > 0,
+  landingLoss: e[F.landingLoss] ?? null,
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
   readers: Object.fromEntries(Object.entries(READERS).map(([k, combo]) => [combo, e[k] ?? 0])),
