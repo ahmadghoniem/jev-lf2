@@ -186,6 +186,10 @@ Matchups differ between these rows except the two r7Y rows.
   (no flag: "i don't wnat a flag for it as i always want it done"); bf16, compile, one question per batch and no request
   log are `vela_server.py`'s defaults ("bake them in as the defaults"). Check: `node scripts/check-paired.mjs` in
   `jev-harness`; `vela_server.py` argparse.
+- `incoming_piercing_vs_our_normal` comes back for the next run (the owner, 12-05: "i think we should bring the first
+  because it's what teaches clashes"), rebuilt on foes who own that ball: lf2-s12 dropped it only as built (17 of 340
+  pairs had a foe who owns the ball; `~/.mngr/council/lf2-s12/disputes.md`). It is a can't-work pair (a normal shot is
+  wiped out by a piercing one), so lf2-s10 D10's "no winner-action flips" allows it.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
   `loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
