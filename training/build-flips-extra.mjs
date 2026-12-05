@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
+import { engineTargets } from './engine-targets.mjs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -206,7 +207,7 @@ const AUDIT_SPEC = {
   incoming_piercing_vs_our_normal: {
     required: ['state.danger[0].what'],
     allowed: (p) => p === 'state.danger[0].what' || p === 'state.danger[0].arrives_in_ticks',
-    rationale: 'state.danger[0].what ("a normal ball" vs "a piercing ball" / "a ball-breaker") and optional arrives_in_ticks when ball velocities differ (henry_arrow2/henry_wind). Zero instruction or option text diffs.',
+    rationale: 'John normal ball versus his biscuit changes state.danger[0].what and, when their speeds differ, arrives_in_ticks. Zero instruction or option text diffs.',
   },
   punch_back_vs_strong_ball: {
     required: ['state.danger[0].what'],
@@ -745,36 +746,26 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if (NORMAL_BALL_FIGHTERS.has(a.me.name) && myStand && !a.held
+    if (NORMAL_BALL_FIGHTERS.has(a.me.name) && t0.name === 'John' && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0) && t0.gap >= 260
         && cleanLane
         && canCollect(split, 'incoming_piercing_vs_our_normal', info.run, tick, 20)) {
-      const mode = t0.gap >= 380 && (varIdx % 3 === 2) ? 2 : (varIdx % 2);
       varIdx++;
-      let bA, bB, kindLabel;
-      if (mode === 0) {
-        const bgap = 225 + ((varIdx * 17) % 30);
-        bA = makeProjectile(a, { id: 200, name: 'john_ball', frame: 0, gap: bgap, speed: 18 });
-        bB = makeProjectile(a, { id: 214, name: 'john_biscuit', frame: 44, gap: bgap, speed: 18 });
-        kindLabel = 'piercing ball (john_biscuit, state 3006)';
-      } else if (mode === 1) {
-        const bgap = 240 + ((varIdx * 13) % 20);
-        bA = makeProjectile(a, { id: 210, name: 'firen_ball', frame: 0, gap: bgap, speed: 23 });
-        bB = makeProjectile(a, { id: 208, name: 'henry_arrow2', frame: 0, gap: bgap, speed: 22 });
-        kindLabel = 'piercing ball (henry_arrow2, state 3006)';
-      } else {
-        const bgap = 365 + ((varIdx * 7) % 15);
-        bA = makeProjectile(a, { id: 210, name: 'firen_ball', frame: 0, gap: bgap, speed: 23 });
-        bB = makeProjectile(a, { id: 204, name: 'henry_wind', frame: 0, gap: bgap, speed: 40 });
-        kindLabel = 'ball-breaker (henry_wind, state 3005)';
-      }
+      const bgap = 160 + ((varIdx * 17) % 120);
+      const bA = makeProjectile(a, { id: 200, name: 'john_ball', frame: 0, gap: bgap, speed: 18 });
+      const bB = makeProjectile(a, { id: 214, name: 'john_biscuit', frame: 1, gap: bgap, speed: 13 });
+      // Heights and initial speeds observed in John games; the collision audit below rejects non-contact cases.
+      Object.assign(bA, { y: -31, dy: -31 - a.me.y, yGap: Math.abs(-31 - a.me.y) });
+      Object.assign(bB, { y: -29, dy: -29 - a.me.y, yGap: Math.abs(-29 - a.me.y) });
       const meFace = { ...a.me, facing: faceThreat };
       const tFace = syncThreat({ ...t0, infront: true });
-      const A = buildStudentAsk({ ...a, me: meFace, threats: [tFace], energy: [bA], flying: [bA] }, a.me.name);
-      const B = buildStudentAsk({ ...a, me: meFace, threats: [tFace], energy: [bB], flying: [bB] }, a.me.name);
+      const arenaA = { ...a, me: meFace, threats: [tFace], energy: [bA], flying: [bA] };
+      const arenaB = { ...a, me: meFace, threats: [tFace], energy: [bB], flying: [bB] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
       const etaA = A.state.danger?.[0]?.arrives_in_ticks ?? 0;
       const etaB = B.state.danger?.[0]?.arrives_in_ticks ?? 0;
-      const ruledOut = Object.entries(A.options)
+      const candidates = Object.entries(A.options)
         .filter(([k, txt]) => {
           if (!/Normal ball\./.test(txt)) return false;
           const m = moveForOptionKey(profile, k);
@@ -784,13 +775,23 @@ for (const info of orderedCatalog) {
           return affordable && inTime;
         })
         .map(([k]) => k);
+      const targetA = engineTargets(arenaA, profile, Object.fromEntries(candidates.map((key) => [key, A.options[key]])), []);
+      const targetB = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((key) => [key, B.options[key]])), []);
+      const ruledOut = candidates.filter((key) => {
+        const first = targetA[key]?.values, second = targetB[key]?.values;
+        const ok = first?.meet_ours === 'stops' && first?.meet_theirs === 'stops'
+          && second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
+        if (!ok) recordDrop('incoming_piercing_vs_our_normal', 'collision_not_confirmed');
+        return ok;
+      });
       if (ruledOut.length && etaA >= 6 && etaB >= 6) {
         const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
             family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
+            verification: 'frame_simulator_candidate',
             ruled_out: ruledOut, bad_side: 'B',
-            why: `Incoming ball arrives in ${etaA}/${etaB} ticks. In A (${A.state.danger[0].what}, state 3000), our normal ball [${ruledOut.join(', ')}] clashes and wipes both out; in B (${kindLabel}), the incoming shot wipes out our normal ball and carries on.`,
+            why: `John's normal ball and biscuit arrive in ${etaA}/${etaB} ticks. The offline frame simulator predicts that [${ruledOut.join(', ')}] stops both normal balls in A, while the biscuit continues in B.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }

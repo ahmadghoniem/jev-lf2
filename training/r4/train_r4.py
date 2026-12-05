@@ -1,6 +1,8 @@
 """python -I train_r4.py --model <dir> --data <dir> --out <dir> [--select val] [--extra ...] [--facts ...] [--eval-only]"""
 import argparse, collections, contextlib, json, math, os, random, re, shutil, sys, time
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from exposure import enforce as enforce_exposure
 
 import torch
 import torch.nn.functional as F
@@ -1487,6 +1489,14 @@ if resume_file is not None:
         best_step=best_ckpt["step"] if best_ckpt else None,
         best_score=best_ckpt["score"] if best_ckpt else None)
 
+try:
+    planned_total = total
+    if args.steps > 0 and args.extend == "auto" and not extended:
+        planned_total = max(planned_total, base_total + args.extend_steps)
+    enforce_exposure(train, planned_total, args.batch)
+except ValueError as error:
+    sys.exit(str(error))
+
 log(event="flips", train=len(flips_train), dev=len(flips_dev), held_out=sorted(HELD), select_skip=sorted(SKIP),
     per_step=args.flips_per_step)
 _info = Path(args.data) / "rebuild-info.json"
@@ -1620,7 +1630,12 @@ while step < total:
         log(event="extension_decision", extend=should_ext, reason=ext_reason, **ext_details)
         extended = True
         if should_ext:
-            total = base_total + args.extend_steps
+            proposed_total = base_total + args.extend_steps
+            try:
+                enforce_exposure(train, proposed_total, args.batch)
+            except ValueError as error:
+                sys.exit(str(error))
+            total = proposed_total
     if args.save_every > 0 and step % args.save_every == 0 and step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)

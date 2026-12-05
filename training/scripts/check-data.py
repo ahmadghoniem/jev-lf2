@@ -1,4 +1,4 @@
-"""python -I scripts/check-data.py <build dir> [--steps 600 --batch 32]: data checks on a built bundle, run by
+"""python -I scripts/check-data.py <build dir> [--steps N --batch N]: data checks on a built bundle, run by
 rebuild-touchup.sh after the build (the owner, 12-05: "i'd want some data checks so we don't run into problems like
 these"; the problem was a pair family showing the enemy throwing a ball he doesn't own, 326 of 340 pairs).
 
@@ -19,8 +19,12 @@ from pathlib import Path
 
 args = sys.argv[1:]
 D = Path(args[0])
-steps = int(args[args.index("--steps") + 1]) if "--steps" in args else 600
-batch = int(args[args.index("--batch") + 1]) if "--batch" in args else 32
+steps = int(args[args.index("--steps") + 1]) if "--steps" in args else None
+batch = int(args[args.index("--batch") + 1]) if "--batch" in args else None
+if (steps is None) != (batch is None):
+    sys.exit("provide both --steps and --batch")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "r4"))
+from exposure import exposure
 problems = Counter()
 examples = {}
 
@@ -122,10 +126,13 @@ for k in ("grab", "defence or backing off"):
     if not kinds[k]:
         print(f"  note: no good-move row credits {k}; the model can only learn it from facts")
 print(f"pairs {len(pairs)}; most pushed down: {dict(pushed.most_common(5))}")
-if good:
-    shows = steps * batch / len(good)
-    print(f"each good-move row shown about {shows:.1f} times in {steps} steps at batch {batch}"
-          + ("  <- over the 3-4 agreed (12-05)" if shows > 4 else ""))
+if good and steps is not None:
+    per_pass, draws, maximum = exposure(good, steps, batch)
+    print(f"good-move exposure: {draws / len(good):.2f} average, at most {maximum} per row "
+          f"in {steps} steps at batch {batch} ({per_pass} steps per pass)"
+          + ("  <- over 4" if maximum > 4 else ""))
+elif good:
+    print("good-move exposure: supply --steps and --batch for the planned run")
 
 if problems:
     print("\nFAIL")

@@ -1,0 +1,392 @@
+{
+  "counts": {
+    "paired": 5386,
+    "different": 464,
+    "logged_answer": 5335,
+    "k2_agrees_logged": 5335,
+    "setup_candidates": 269,
+    "setup_old_move_top": 21,
+    "setup_old_move_absent": 106,
+    "close_call_comparable": 135,
+    "close_call_different": 18,
+    "setup_k2_changed_from_log": 7
+  },
+  "changed_picks": [
+    {
+      "k1": "jump_back",
+      "k2": "close_distance",
+      "count": 54
+    },
+    {
+      "k1": "run_attack",
+      "k2": "punch",
+      "count": 54
+    },
+    {
+      "k1": "close_in",
+      "k2": "wait",
+      "count": 32
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "shoot",
+      "count": 20
+    },
+    {
+      "k1": "run_attack",
+      "k2": "dash_attack",
+      "count": 20
+    },
+    {
+      "k1": "close_in",
+      "k2": "close_distance",
+      "count": 19
+    },
+    {
+      "k1": "close_distance",
+      "k2": "wait",
+      "count": 17
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "punch",
+      "count": 16
+    },
+    {
+      "k1": "punch",
+      "k2": "special_super_punch_Ua",
+      "count": 15
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "run_attack",
+      "count": 15
+    },
+    {
+      "k1": "wait",
+      "k2": "close_distance",
+      "count": 11
+    },
+    {
+      "k1": "punch",
+      "k2": "special_jump_sword_Da",
+      "count": 10
+    },
+    {
+      "k1": "land_dash_away",
+      "k2": "land_dash_toward",
+      "count": 10
+    },
+    {
+      "k1": "special_heal_self",
+      "k2": "wait",
+      "count": 9
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "run_attack",
+      "count": 9
+    },
+    {
+      "k1": "shoot",
+      "k2": "special_blastpush",
+      "count": 8
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "dash_attack",
+      "count": 8
+    },
+    {
+      "k1": "punch",
+      "k2": "run_attack",
+      "count": 7
+    },
+    {
+      "k1": "jump_back",
+      "k2": "wait",
+      "count": 7
+    },
+    {
+      "k1": "run_attack",
+      "k2": "shoot",
+      "count": 6
+    },
+    {
+      "k1": "jump_back",
+      "k2": "then_super_punch",
+      "count": 6
+    },
+    {
+      "k1": "special_Down_punch",
+      "k2": "punch",
+      "count": 6
+    },
+    {
+      "k1": "close_in",
+      "k2": "jump_back",
+      "count": 5
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "punch",
+      "count": 5
+    },
+    {
+      "k1": "special_1000foot",
+      "k2": "dash_attack",
+      "count": 5
+    },
+    {
+      "k1": "special_blast",
+      "k2": "special_jump_sword_Da",
+      "count": 4
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_many_punch",
+      "count": 4
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "special_Down_punch",
+      "count": 4
+    },
+    {
+      "k1": "run_attack",
+      "k2": "special_Down_punch",
+      "count": 4
+    },
+    {
+      "k1": "land_dash_toward",
+      "k2": "close_distance",
+      "count": 3
+    },
+    {
+      "k1": "jump_back",
+      "k2": "close_in",
+      "count": 3
+    },
+    {
+      "k1": "special_cleg",
+      "k2": "special_super_punch_Ua",
+      "count": 3
+    },
+    {
+      "k1": "punch_held",
+      "k2": "then_singlong",
+      "count": 3
+    },
+    {
+      "k1": "special_many_punch",
+      "k2": "special_ball1",
+      "count": 3
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_ball1",
+      "count": 3
+    },
+    {
+      "k1": "special_Sword",
+      "k2": "jump_back",
+      "count": 3
+    },
+    {
+      "k1": "special_1000foot",
+      "k2": "special_blastpush",
+      "count": 3
+    },
+    {
+      "k1": "run_in",
+      "k2": "wait",
+      "count": 2
+    },
+    {
+      "k1": "close_in",
+      "k2": "land_dash_toward",
+      "count": 2
+    },
+    {
+      "k1": "shoot",
+      "k2": "dash_attack",
+      "count": 2
+    },
+    {
+      "k1": "jump_back",
+      "k2": "special_heal_self",
+      "count": 2
+    },
+    {
+      "k1": "jump_back",
+      "k2": "land_dash_toward",
+      "count": 2
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_jump_sword_Da",
+      "count": 2
+    },
+    {
+      "k1": "punch",
+      "k2": "dash_attack",
+      "count": 2
+    },
+    {
+      "k1": "special_many_punch",
+      "k2": "punch",
+      "count": 2
+    },
+    {
+      "k1": "run_attack",
+      "k2": "special_many_punch",
+      "count": 2
+    },
+    {
+      "k1": "special_many_foot",
+      "k2": "punch",
+      "count": 2
+    },
+    {
+      "k1": "special_Down_punch",
+      "k2": "run_attack",
+      "count": 2
+    },
+    {
+      "k1": "close_distance",
+      "k2": "special_disappear",
+      "count": 2
+    },
+    {
+      "k1": "run_in",
+      "k2": "close_distance",
+      "count": 1
+    },
+    {
+      "k1": "special_fly_crash",
+      "k2": "dash_attack",
+      "count": 1
+    },
+    {
+      "k1": "special_fly_crash",
+      "k2": "special_cleg",
+      "count": 1
+    },
+    {
+      "k1": "special_blast",
+      "k2": "dash_attack",
+      "count": 1
+    },
+    {
+      "k1": "special_blast",
+      "k2": "then_jump_sword",
+      "count": 1
+    },
+    {
+      "k1": "then_jump_sword",
+      "k2": "then_dash_sword",
+      "count": 1
+    },
+    {
+      "k1": "special_dash_sword",
+      "k2": "special_jump_sword_Da",
+      "count": 1
+    },
+    {
+      "k1": "jump_back",
+      "k2": "then_jump_sword",
+      "count": 1
+    },
+    {
+      "k1": "jump_attack",
+      "k2": "special_jump_sword_Uj",
+      "count": 1
+    },
+    {
+      "k1": "then_jumphit",
+      "k2": "special_jumphit",
+      "count": 1
+    },
+    {
+      "k1": "special_many_punch",
+      "k2": "dash_attack",
+      "count": 1
+    },
+    {
+      "k1": "special_c_foot",
+      "k2": "special_many_foot",
+      "count": 1
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "special_many_foot",
+      "count": 1
+    },
+    {
+      "k1": "special_many_foot",
+      "k2": "special_ball1",
+      "count": 1
+    },
+    {
+      "k1": "special_ball1",
+      "k2": "special_chase_ball",
+      "count": 1
+    },
+    {
+      "k1": "land_dash_toward",
+      "k2": "wait",
+      "count": 1
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_many_foot",
+      "count": 1
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_Down_punch",
+      "count": 1
+    },
+    {
+      "k1": "special_Sword",
+      "k2": "dash_attack",
+      "count": 1
+    },
+    {
+      "k1": "special_Down_punch",
+      "k2": "dash_attack",
+      "count": 1
+    },
+    {
+      "k1": "special_1000foot",
+      "k2": "punch",
+      "count": 1
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_blastpush",
+      "count": 1
+    },
+    {
+      "k1": "land_dash_toward",
+      "k2": "jump_back",
+      "count": 1
+    },
+    {
+      "k1": "special_jump_sword",
+      "k2": "shoot",
+      "count": 1
+    },
+    {
+      "k1": "dash_attack",
+      "k2": "special_jump_sword",
+      "count": 1
+    },
+    {
+      "k1": "run_attack",
+      "k2": "special_DA_action",
+      "count": 1
+    }
+  ],
+  "limits": "Setup candidates use saved tick actions and key edges. These do not record setup state or change reason. They are an approximation and cannot reconstruct the change-triggered hold."
+}

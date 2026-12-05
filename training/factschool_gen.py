@@ -1893,6 +1893,29 @@ def generate_collision_facts(rules: dict) -> list[dict]:
 
 def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
     facts = []
+    facts.append(engine_fact("grab_dizzy", "rules", "walk_catch", [
+        "What can happen when a fighter walks into a dizzy enemy within the ordinary catch box?",
+        "What can the ordinary walking catch do when its catch box reaches a dizzy opponent?",
+        "When the walking catch box reaches a dizzy opponent, what can the fighter start?",
+    ], "The fighter can catch the dizzy opponent in a neck hold.", [
+        "The catch box deals an automatic projectile hit.",
+        "The opponent is automatically thrown without a hold.",
+        "The fighter can catch the opponent only after the dizzy state ends.",
+    ], ["jev-harness/src/state/options.mjs:237-245", "catching frames H1-H3"]))
+    for arrival, remaining, answer in (
+        (8, 12, "The enemy is still dizzy, with about 4 ticks remaining."),
+        (14, 12, "The enemy has recovered from the dizzy state before the catch reaches it."),
+    ):
+        facts.append(engine_fact("grab_dizzy_timing", "rules", f"arrival_{arrival}", [
+            f"The walking catch reaches an enemy in {arrival} ticks. Its uninterrupted dizzy lasts {remaining} more ticks. What is its state on arrival?",
+            f"With {remaining} ticks of uninterrupted dizzy left and the catch arriving in {arrival}, is the enemy still dizzy on arrival?",
+            f"An enemy stays dizzy for another {remaining} ticks, while the walking catch takes {arrival} ticks to arrive. What happens first?",
+        ], answer, [
+            "The enemy is still dizzy, with about 6 ticks remaining." if arrival > remaining
+            else "The enemy has recovered from the dizzy state before the catch reaches it.",
+            "The enemy stays dizzy until it takes another hit.",
+            "The catch reaches the enemy immediately, regardless of distance.",
+        ], ["jev-harness/src/state/options.mjs:237-245", "dizzy_duration"]))
     for fighter, data in fighters.items():
         hold = data["hold"]
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
