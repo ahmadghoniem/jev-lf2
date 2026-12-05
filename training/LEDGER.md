@@ -181,6 +181,14 @@ Matchups differ between these rows except the two r7Y rows.
 - Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363). Settled 12-02: shown only.
 - The touch-up run's rulings (12-02: two students, from scratch, no rule rows, can't-work flips only, the head):
   `touchup-plan.md` section 1.
+- 12-05 (session dacaaa54): the laptop's 100 ms p90 bar is dropped ("i'd drop this rule"); the "no games if none
+  passes" rule too ("ignore that rule"); one student served at a time, baked into `jev-harness/scripts/paired-series.mjs`
+  (no flag: "i don't wnat a flag for it as i always want it done"); bf16, compile, one question per batch and no request
+  log are `vela_server.py`'s defaults ("bake them in as the defaults"). Check: `node scripts/check-paired.mjs` in
+  `jev-harness`; `vela_server.py` argparse.
+- The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
+  `loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
+  run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
 - Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on

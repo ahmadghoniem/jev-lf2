@@ -1,4 +1,7 @@
-"""python -I vela_server.py [--model PATH] [--port 8090] [--bf16] [--compile] [--max-batch N] [--token-budget N] [--record PATH]"""
+"""python -I vela_server.py --model PATH [--port 8090] [--no-bf16] [--no-compile] [--max-batch N] [--token-budget N] [--record PATH]
+
+bf16 and compile are on, one question per batch and no request log, unless told otherwise (the owner, 12-05: "i want
+to bake them in as the defaults")."""
 import argparse, json, os, queue, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -158,15 +161,15 @@ def make_handler(q, record):
 def main():
     global VE
     p = argparse.ArgumentParser()
-    p.add_argument("--model", default="C:/d1-bench/models/vela3-fast")
+    p.add_argument("--model", required=True)
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8090)
-    p.add_argument("--max-batch", type=int, default=16)
+    p.add_argument("--max-batch", type=int, default=1)
     p.add_argument("--max-wait-ms", type=float, default=3.0)
     p.add_argument("--token-budget", type=int, default=16384)
-    p.add_argument("--record", default="C:/d1-bench/vela-asks.jsonl")
-    p.add_argument("--bf16", action="store_true")
-    p.add_argument("--compile", action="store_true")
+    p.add_argument("--record", default="")
+    p.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     a = p.parse_args()
     sys.path.insert(0, a.model)
     import vela3_encoder as VE

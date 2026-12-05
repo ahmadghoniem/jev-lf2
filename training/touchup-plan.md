@@ -8,7 +8,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | Decision | Source |
 |---|---|
 | Two arms from base vela3-fast: `plain` and `plain-head` (consequence head, training only, removed from the served model) | lf2-s11 D1/D2; lf2-s12 |
-| The looped arm (`loop-head`) is on hold until a looped model passes the laptop's 100 ms p90 bar; if trained, one random K in {1,2,3} per step, served at K = 2 | lf2-s12 |
+| The looped arm (`loop-head`): one random K in {1,2,3} per step (the trainer's draw, `r4/train_r4.py:323`), served at K = 2. The laptop's 100 ms p90 bar is dropped (the owner, 12-05: "variance does occur according to what's running on the gpu ... i'd drop this rule") | lf2-s12; owner 12-05 |
 | 600 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 (heads 2e-4) to a tenth, eval every 100, save every 100 with `resume.pt` on Drive (one folder per data build, so a new build never resumes or skips on an old one), checkpoint pick, no extension | lf2-s12; eval/save 100: the owner, 12-04 ("agreed", Neon's R12) |
 | Good-move rows: attacks that dealt enemy HP themselves, nothing else; no push-down rows, no rule rows; 0.5 x Brier on good moments | owner 12-02 "Strict, attacks only"; lf2-s11 |
 | Flips: the can't-work families only, 16 a step at 0.5; `downed_enemy_hittable` and `incoming_piercing_vs_our_normal` left out; per-family seeds | lf2-s12 |
@@ -40,10 +40,11 @@ Gates for either arm:
 Scores (from ordinary picks, so plain-shown takes them too): the clash score (1 minus the verified failure rate on the
 clash probes) and the multi-fact score (the same on probes needing two or more facts), both from `d9-probes.md`. Checkpoint pick: their
 equal mean, `val_pos` breaks ties. Against plain-shown: better on both, no drop over 2 points on supported unchanged
-slices (movement, wait, defend). If both arms pass, the better mean goes on; if none passes, plain-shown stays and no
-games are played.
+slices (movement, wait, defend). If both arms pass, the better mean goes on. ~~If none passes, plain-shown stays and no
+games are played~~ (dropped by the owner, 12-05: "ignore that rule").
 
-Games: the chosen student against plain-shown, 40 pairs CRAZY, the second rep reversed. Promoted if the paired net HP's
+Games: the chosen student against plain-shown, 40 pairs CRAZY, one student served at a time (its 40 games, then the
+other's; the owner, 12-05). Promoted if the paired net HP's
 lower 95% bound is above zero and it wins at least as many.
 
 ## 3. Order

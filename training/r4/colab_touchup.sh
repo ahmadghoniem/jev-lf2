@@ -39,7 +39,7 @@ for ARM in ${ARMS:-plain plain-head}; do
   case "$ARM" in
     plain) EXTRA="" ;;
     plain-head) EXTRA="$HEAD --no-step0-eval" ;;
-    loop-head) EXTRA="$HEAD --no-step0-eval --loop 9,17,2 --loop-ks 1,2,3,4" ;;
+    loop-head) EXTRA="$HEAD --no-step0-eval --loop 9,17,2" ;;
     *) echo "ERROR: unknown arm $ARM" >&2; exit 1 ;;
   esac
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
