@@ -189,15 +189,26 @@ Matchups differ between these rows except the two r7Y rows.
   Check: `node scripts/check-paired.mjs` in `jev-harness`; `vela_server.py` argparse.
 - `incoming_piercing_vs_our_normal` comes back for the next run (the owner, 12-05: "i think we should bring the first
   because it's what teaches clashes"), rebuilt on foes who own that ball: lf2-s12 dropped it only as built (17 of 340
-  pairs had a foe who owns the ball; `~/.mngr/council/lf2-s12/disputes.md`). It is a can't-work pair (a normal shot is
-  wiped out by a piercing one), so lf2-s10 D10's "no winner-action flips" allows it.
+  pairs had a foe who owns the ball, `~/.mngr/council/lf2-s12/disputes.md`; sol's 12-05 recount of data-t5: 14, all
+  John). It is a can't-work pair (a normal shot is wiped out by a piercing one), so lf2-s10 D10's "no winner-action
+  flips" allows it. Since 12-05 `build-flips-extra.mjs` drops any pair whose injected ball the enemy cannot fire
+  (`foe_does_not_own_object`); on data-t5's split that leaves 33 train and 2 dev pairs, all John, so the family needs
+  more John material or a rebuilt generator. Check: `BUILD_DIR=<copy> node build-flips-extra.mjs --split <split>`.
+- Bundle data checks (the owner, 12-05: "i'd want some data checks"): `python -I scripts/check-data.py <build>`, run by
+  `rebuild-touchup.sh` before sealing; data-t5 passes. It also prints that no good-move row credits a grab or a
+  defensive move, and that 600 steps at batch 32 show each good-move row about 12.7 times.
+- `stay_down` over `flip_up` (99% in the 25 games): no natural training row offers either, and the only pairs that
+  touch `flip_up` are the 88 `flute_lift` pairs, which all push it down. `flute_lift` leaves the pairs for the next run.
+  Check: `flips-train-all.jsonl` `ruled_out`, `train.jsonl` options, data-t5.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
   `qualia-results/x/lf2-save-loop/data-t5-a7f5b81c/run/loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
 - 12-05 (session dacaaa54, Hypermark): no head from now on ("in essence i won't be training a with head variant
   again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `flute_lift` leave the pairs, taught by
   Fact School's `louis_transform` and `lift_no_flip` (`r4/select_flips.py` KEEP); the dizzy grab is the model's menu
-  option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files.
+  option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files. The head was
+  then removed end to end ("do it"): trainer, encoder, the head-train/val/holdout build (`head-targets.mjs` is now
+  `engine-targets.mjs`, kept for the probes); neon-plan cf85f3a. Check: `r4/test_best_pick.py`.
 - Every can't-work pair family has its Fact School fact (12-05 audit of data-t5): `mp_unaffordable_special`: `price`,
   `rule_mp`; `ball_overlap_miss`: `rule_ball_rules`; `flip_air_invulnerable`: `rule_fall`; `unblockable_incoming` and
   `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `flute_lift`: `lift_no_flip`. Three of
