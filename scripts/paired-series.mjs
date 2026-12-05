@@ -8,6 +8,8 @@ const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
 const label = arg('label', 'paired');
 const reps = Number(arg('reps', 2));
 const seconds = arg('seconds', '300');
+const only = arg('only', null);
+if (only && !arms.some((a) => a.name === only)) throw new Error(`--only ${only}: no such arm`);
 mkdirSync('runs', { recursive: true });
 const journal = `runs/paired-${label}.jsonl`, specFile = `runs/paired-${label}.series.json`;
 const git = (cmd) => { try { return execSync(`git ${cmd}`, { encoding: 'utf8' }).trim(); } catch { return null; } };
@@ -16,7 +18,14 @@ const renderer = rendererPin();
 if (!renderer) throw new Error('src/ has uncommitted changes (or no git): commit them before a series (the renderer is pinned)');
 const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
 const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS && (!a.sha256 || h?.sha256 === a.sha256);
+const pinnedArms = existsSync(specFile) ? JSON.parse(readFileSync(specFile, 'utf8')).arms : [];
 for (const a of arms) {
+  const p = pinnedArms.find((x) => x.name === a.name);
+  if (only && a.name !== only) {
+    if (!p) throw new Error(`--only ${only}: ${a.name} is not pinned yet; start the series with both arms served`);
+    a.sha256 = p.sha256; a.bf16 = p.bf16; a.compile = p.compile;
+    continue;
+  }
   const h = await health(a.url);
   if (!serves(h, a) || !h?.sha256) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}, digest ${h?.sha256 ?? 'none'}), not ${a.model} (${VARIANT}/${NUMBERS})`);
   a.sha256 = h.sha256; a.bf16 = h.bf16 ?? null; a.compile = h.compile ?? null;
@@ -43,7 +52,7 @@ for (let rep = 1; rep <= reps; rep++) {
   for (const [i, [fighter, vs]] of FIXTURES.entries()) {
     for (const a of armOrder(arms, i, rep)) {
       const key = `${rep}|${fighter}|${vs}|${a.name}`;
-      if (done.has(key)) continue;
+      if (done.has(key) || (only && a.name !== only)) continue;
       if (existsSync('runs/STOP')) { console.error('runs/STOP found; stopping'); process.exit(2); }
       const h = await health(a.url);
       if (!serves(h, a)) { console.error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'}, not ${a.model}; stopping`); process.exit(1); }
