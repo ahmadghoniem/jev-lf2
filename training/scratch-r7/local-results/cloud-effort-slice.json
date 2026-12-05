@@ -1,0 +1,338 @@
+[
+ {
+  "id": "2026-10-22T00-51-39/245/field_counters",
+  "student": "special_DA_action",
+  "student_fail": false,
+  "none": {
+   "pick": "special_force_field",
+   "grade": "pass",
+   "ms": 1080,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.0080112
+  },
+  "low": {
+   "pick": "special_force_field",
+   "grade": "pass",
+   "ms": 3673,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 2022,
+   "cost": 0.0177528
+  }
+ },
+ {
+  "id": "2026-10-30T21-25-49/167",
+  "student": "special_ball1",
+  "student_fail": false,
+  "none": {
+   "pick": "wait",
+   "grade": "pass",
+   "ms": 5943,
+   "model": "glm-5p3",
+   "reasoning": 375,
+   "cost": 0.016477799999999997
+  },
+  "low": {
+   "pick": "roll_away",
+   "grade": "pass",
+   "ms": 2095,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 927,
+   "cost": 0.0173976
+  }
+ },
+ {
+  "id": "2026-10-30T21-25-49/1438",
+  "student": "special_ball1",
+  "student_fail": true,
+  "none": {
+   "pick": "special_ball1",
+   "grade": "fail",
+   "ms": 1141,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.011576112
+  },
+  "low": {
+   "pick": "special_ball1",
+   "grade": "fail",
+   "ms": 5571,
+   "model": "glm-5p3",
+   "reasoning": 293,
+   "cost": 0.016200199999999998
+  }
+ },
+ {
+  "id": "2026-10-31T14-16-41/323",
+  "student": "dash_attack",
+  "student_fail": true,
+  "none": {
+   "pick": "special_flame",
+   "grade": "fail",
+   "ms": 1522,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.0129996
+  },
+  "low": {
+   "pick": "jump_over",
+   "grade": "pass",
+   "ms": 6802,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 5574,
+   "cost": 0.0397908
+  }
+ },
+ {
+  "id": "2026-11-01T21-06-59/1531/fire_run",
+  "student": "special_blastpush",
+  "student_fail": false,
+  "none": {
+   "pick": "special_blastpush",
+   "grade": "pass",
+   "ms": 1151,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.007265519999999999
+  },
+  "low": {
+   "pick": "special_blastpush",
+   "grade": "pass",
+   "ms": 4534,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 3509,
+   "cost": 0.024114143999999997
+  }
+ },
+ {
+  "id": "2026-11-04T10-37-39/366/melee_against_strong_ball",
+  "student": "special_cleg",
+  "student_fail": false,
+  "none": {
+   "pick": "roll_away",
+   "grade": "fail",
+   "ms": 2069,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.011442911999999998
+  },
+  "low": {
+   "pick": "defend",
+   "grade": "pass",
+   "ms": 6710,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 3673,
+   "cost": 0.029073935999999995
+  }
+ },
+ {
+  "id": "2026-11-06T11-02-52/1/ball_classes",
+  "student": "special_ball1",
+  "student_fail": true,
+  "none": {
+   "pick": "jump_up",
+   "grade": "ungraded",
+   "ms": 3524,
+   "model": "glm-5p3",
+   "reasoning": 154,
+   "cost": 0.00947926
+  },
+  "low": {
+   "pick": "special_burn_run",
+   "grade": "fail",
+   "ms": 4218,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 2683,
+   "cost": 0.015014448
+  }
+ },
+ {
+  "id": "2026-11-07T13-17-19/614/ball_classes",
+  "student": "special_ball1",
+  "student_fail": false,
+  "none": {
+   "pick": "defend",
+   "grade": "pass",
+   "ms": 2436,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.011693711999999998
+  },
+  "low": {
+   "pick": "defend",
+   "grade": "pass",
+   "ms": 4248,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 2126,
+   "cost": 0.021903936
+  }
+ },
+ {
+  "id": "2026-11-12T10-05-58/632/ball_classes",
+  "student": "special_ball1",
+  "student_fail": true,
+  "none": {
+   "pick": "special_ball1",
+   "grade": "fail",
+   "ms": 1520,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.0021306240000000002
+  },
+  "low": {
+   "pick": "jump_up",
+   "grade": "ungraded",
+   "ms": 5214,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 4104,
+   "cost": 0.021811631999999997
+  }
+ },
+ {
+  "id": "2026-11-19T01-55-25/75",
+  "student": "special_ball1",
+  "student_fail": true,
+  "none": {
+   "pick": "defend",
+   "grade": "ungraded",
+   "ms": 1327,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.011657711999999997
+  },
+  "low": {
+   "pick": "defend",
+   "grade": "ungraded",
+   "ms": 2352,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 906,
+   "cost": 0.016011935999999997
+  }
+ },
+ {
+  "id": "2026-11-25T22-30-29/533",
+  "student": "shoot",
+  "student_fail": false,
+  "none": {
+   "pick": "special_punch_Fa",
+   "grade": "ungraded",
+   "ms": 4215,
+   "model": "glm-5p3",
+   "reasoning": 158,
+   "cost": 0.013424239999999997
+  },
+  "low": {
+   "pick": "special_punch_Fa",
+   "grade": "ungraded",
+   "ms": 3046,
+   "model": "glm-5p3",
+   "reasoning": 130,
+   "cost": 0.00317898
+  }
+ },
+ {
+  "id": "2026-11-25T23-42-18/1/fire_run",
+  "student": "special_blastpush",
+  "student_fail": false,
+  "none": {
+   "pick": "special_blastpush",
+   "grade": "pass",
+   "ms": 2050,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.002606208
+  },
+  "low": {
+   "pick": "special_blastpush",
+   "grade": "pass",
+   "ms": 3166,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 1396,
+   "cost": 0.009312431999999999
+  }
+ },
+ {
+  "id": "2026-11-04T20-10-35/508/freeze_convertible",
+  "student": "special_many_punch",
+  "student_fail": false,
+  "none": {
+   "pick": "special_ball1",
+   "grade": "fail",
+   "ms": 1748,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.0070370879999999995
+  },
+  "low": {
+   "pick": "roll_away",
+   "grade": "pass",
+   "ms": 5799,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 3621,
+   "cost": 0.024418511999999996
+  }
+ },
+ {
+  "id": "2026-11-05T00-42-40/85/field_between_behind_mp",
+  "student": "shoot",
+  "student_fail": true,
+  "none": {
+   "pick": "special_punch_Fa",
+   "grade": "pass",
+   "ms": 1963,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.006035279999999999
+  },
+  "low": {
+   "pick": null,
+   "grade": null,
+   "ms": 14685,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 12000,
+   "cost": 0.063607104
+  }
+ },
+ {
+  "id": "2026-11-07T19-56-34/383/freeze_convertible",
+  "student": "special_many_foot",
+  "student_fail": false,
+  "none": {
+   "pick": "defend",
+   "grade": "ungraded",
+   "ms": 3349,
+   "model": "glm-5p3",
+   "reasoning": 113,
+   "cost": 0.014397719999999998
+  },
+  "low": {
+   "pick": "special_c_foot",
+   "grade": "fail",
+   "ms": 5203,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 2785,
+   "cost": 0.025542336
+  }
+ },
+ {
+  "id": "2026-11-12T10-09-39/338",
+  "student": "dash_attack",
+  "student_fail": true,
+  "none": {
+   "pick": "special_c_foot",
+   "grade": "fail",
+   "ms": 2537,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 0,
+   "cost": 0.012168911999999999
+  },
+  "low": {
+   "pick": "jump_over",
+   "grade": "ungraded",
+   "ms": 7408,
+   "model": "deepseek-v4p1-flash-1017-ultrafast",
+   "reasoning": 3679,
+   "cost": 0.0199668
+  }
+ }
+]

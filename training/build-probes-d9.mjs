@@ -1215,6 +1215,16 @@ function auditSamples(rows) {
   return examples;
 }
 
+// `--reasons <file>`: write every kept row's per-option verdict (value, reason, rules, tick) there and stop, leaving the
+// probe files and the report untouched (the owner's quiz page shows why each option fails or passes, 12-05).
+const reasonsAt = process.argv.indexOf('--reasons');
+if (reasonsAt > 2) {
+  writeFileSync(resolve(process.argv[reasonsAt + 1]), JSON.stringify(Object.fromEntries(allRows.map((c) => [c.row.id,
+    Object.fromEntries(Object.entries(c.verdicts).map(([option, { value, reason, rules = [], tick }]) =>
+      [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }) }]))])), null, 1) + '\n', 'utf8');
+  console.error(`reasons for ${allRows.length} rows -> ${process.argv[reasonsAt + 1]}`);
+  process.exit(0);
+}
 verification.rate = verification.compared ? verification.disagreements / verification.compared : null;
 verification.max_rate = 0.05;
 const report = {

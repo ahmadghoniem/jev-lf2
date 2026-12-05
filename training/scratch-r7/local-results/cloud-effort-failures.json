@@ -1,0 +1,485 @@
+[
+ {
+  "id": "2026-10-30T21-20-45/682",
+  "student": "shoot",
+  "fails": [
+   "rush_attack",
+   "shoot",
+   "special_blastpush",
+   "special_super_arrow",
+   "special_5_arrow",
+   "dash_attack",
+   "run_attack",
+   "special_flute",
+   "run_in",
+   "run_out",
+   "close_distance",
+   "close_in",
+   "roll_away",
+   "wait"
+  ],
+  "ungraded": [
+   "jump_attack",
+   "jump_up",
+   "jump_over"
+  ],
+  "low": {
+   "original": {
+    "pick": "shoot",
+    "grade": "fail"
+   },
+   "reworded": {
+    "pick": "defend",
+    "grade": "pass"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 9613,
+    "model": "glm-5p3",
+    "cost": 0.0188008,
+    "text": "defend"
+   },
+   "reworded": {
+    "pick": "shoot",
+    "grade": "fail",
+    "ms": 15096,
+    "model": "glm-5p3",
+    "cost": 0.021042399999999996,
+    "text": "**shoot**: Firen's normal ball is spawning now and will reach me in roughly 15 ticks; my shot (leaves in 8 ticks, 22/tick) meets it head-on, and normal-ball-vs-normal-ball wipes both out — I take nothing and stop his only ball (he has 97 MP, so no volley). It costs 12 MP, leaving 77, and since both balls vanish there's no damage traded, but it's the only clean answer available.\n\n**defend**: His ball1's guard cost (45) is over 30, so a fresh guard takes the hit (4 chip damage) and then breaks, leaving me unable to block with nothing gained.\n\n**jump_up / roll_away**: I leave the ground only 13 ticks from now and the tumble starts 17 ticks out — both leave me exposed on the exact ticks the ball arrives, and rolling concedes ground for nothing since shoot neutralizes the ball for free.\n\nANSWER: shoot"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 8533,
+    "model": "glm-5p3",
+    "cost": 0.0060474199999999995,
+    "text": "defend"
+   },
+   "reworded": {
+    "pick": "shoot",
+    "grade": "fail",
+    "ms": 9122,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.0379392,
+    "text": "The enemy’s normal ball is already spawning and will reach you in about 15 ticks. Shooting now sends your own projectile out at tick 8; as a normal ball it will meet and cancel the incoming fireball before it can hit you. You still have enough MP (77 after this) to land the five 40-damage shots needed to finish Firen’s 163 HP.\n\nANSWER: shoot"
+   }
+  }
+ },
+ {
+  "id": "2026-10-30T21-25-49/135",
+  "student": "special_ball1",
+  "fails": [
+   "rush_attack",
+   "special_explosion",
+   "special_ball1",
+   "dash_attack",
+   "run_attack",
+   "run_in",
+   "close_distance",
+   "close_in"
+  ],
+  "ungraded": [],
+  "low": {
+   "original": {
+    "pick": "special_flame",
+    "grade": "pass"
+   },
+   "reworded": {
+    "pick": "close_distance",
+    "grade": "fail"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": "special_flame",
+    "grade": "pass",
+    "ms": 23861,
+    "model": "glm-5p3-flash",
+    "cost": 0.00269445,
+    "text": "special_flame"
+   },
+   "reworded": {
+    "pick": "special_flame",
+    "grade": "pass",
+    "ms": 14362,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.05890996799999999,
+    "text": "John’s force field will be active in 1 tick and reflects normal balls, so special_ball1 is unsafe. Melee options require entering the field’s ~55 range and would get you knocked down. special_flame can be cast from outside that range, and its flame is not a ball, so it should pass the field and hit John for 85, knock him down, and set him on fire.\n\nANSWER: special_flame"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "wait",
+    "grade": "pass",
+    "ms": 9624,
+    "model": "glm-5p3-flash",
+    "cost": 0.00070125,
+    "text": "wait"
+   },
+   "reworded": {
+    "pick": "close_distance",
+    "grade": "fail",
+    "ms": 25434,
+    "model": "glm-5p3",
+    "cost": 0.0193684,
+    "text": "**What's happening:** John's force field takes effect in 1 tick — its two casting strikes (40 each, reach ~55) can't touch me at distance 212, but the field then sits for 177 ticks, knocking down and dealing 40 to anyone who walks in, and sending my normal ball back at me.\n\n**Candidate outcomes:**\n- **special_ball1 / special_flame:** my projectile reaches the established field and is sent back at me — actively bad.\n- **special_burn_run / dash_attack / run_attack / close_in:** all mean walking into the field — I eat 40, get knocked down, and spend the field for nothing since John sits at its center.\n- **special_explosion:** costs 300 MP and 40 HP; I only have 275 MP — it won't even start.\n- **roll_away / jump:** needless; nothing is coming at me.\n- **close_distance:** safe — the field only reaches ~55, so holding at ~150 keeps me untouchable while the field burns out; John is left at ~0 MP (he spent 100 on the field, and can't afford heal 350 or biscuit 250), while I regen ~10 MP/s toward ~334 MP by the time the field drops, then engage a broke John with ball1/flame pressure.\n\nANSWER: close_distance"
+   }
+  }
+ },
+ {
+  "id": "2026-11-01T21-06-59/794/fire_run",
+  "student": "special_blastpush",
+  "fails": [
+   "rush_attack",
+   "shoot",
+   "dash_attack",
+   "run_attack",
+   "special_flute",
+   "run_in",
+   "run_out",
+   "close_in",
+   "wait",
+   "close_distance"
+  ],
+  "ungraded": [
+   "jump_attack",
+   "special_5_arrow",
+   "defend",
+   "jump_up",
+   "jump_over"
+  ],
+  "low": {
+   "original": {
+    "pick": "shoot",
+    "grade": "fail"
+   },
+   "reworded": {
+    "pick": "special_blastpush",
+    "grade": "pass"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": "special_blastpush",
+    "grade": "pass",
+    "ms": 1822,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.0033061439999999996,
+    "text": "special_blastpush"
+   },
+   "reworded": {
+    "pick": null,
+    "grade": null,
+    "ms": 12674,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.070998,
+    "text": ""
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "special_blastpush",
+    "grade": "pass",
+    "ms": 5273,
+    "model": "glm-5p3",
+    "cost": 0.01648434,
+    "text": "special_blastpush"
+   },
+   "reworded": {
+    "pick": "special_blastpush",
+    "grade": "pass",
+    "ms": 8852,
+    "model": "glm-5p3",
+    "cost": 0.00814004,
+    "text": "**special_blastpush**: My gust leaves at tick 13 and reaches Firen (~186 away, closing to ~176 once its run starts at tick 15) at about tick 16, inside the 220-range first phase for 80 damage, fall 70 — a knockdown that stops its burn_run before it can reach me. Firen isn't blocking (guard 0, no guard state), so the hit lands clean, and as a ball-breaker nothing it has can stop my gust. I have 225 MP, so the 150 cost is affordable, leaving 75.\n\n**special_super_arrow**: Also lands (~tick 19) for 50 knockdown, but it costs 200 of my 225 MP, arrives later, and does less damage than blastpush.\n\n**shoot**: My arrow arrives around tick 17 for only 40 damage and a dizzy — but Firen's run takes effect at tick 15, and a dizzy may not stop an already-launched charging state reliably; weaker and riskier than the knockdown.\n\n**roll_away**: Escapes the charge but wastes the opening to punish, and Firen keeps its attack.\n\nANSWER: special_blastpush"
+   }
+  }
+ },
+ {
+  "id": "2026-11-04T10-37-39/1/melee_against_strong_ball",
+  "student": "special_ball1",
+  "fails": [
+   "rush_attack",
+   "dash_attack",
+   "run_attack",
+   "punch",
+   "special_teleport_Uj",
+   "run_in",
+   "run_out",
+   "close_distance",
+   "close_in",
+   "roll_away",
+   "jump_up",
+   "jump_over",
+   "wait"
+  ],
+  "ungraded": [
+   "special_ball1",
+   "special_fly_crash",
+   "special_super_punch_Ua",
+   "special_cleg"
+  ],
+  "low": {
+   "original": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail"
+   },
+   "reworded": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 12542,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.052797887999999994,
+    "text": "defend"
+   },
+   "reworded": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 7794,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.03772895999999999,
+    "text": "The incoming ball-breaker arrives in 5 ticks, before any jump, roll, or teleport can make you safe. Blocking it will break your guard and cost a little chip damage, but it avoids the dizzy/knockdown that an unblocked phase-2 blastpush would cause. No other listed move stops or evades it in time.\n\nANSWER: defend"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": null,
+    "grade": null,
+    "ms": 14143,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.058010688,
+    "text": ""
+   },
+   "reworded": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail",
+    "ms": 7125,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.025177968,
+    "text": "The incoming ball-breaker arrives in 5 ticks; blocking it would break our fresh guard and leave us vulnerable, while jump/roll options start too late. Teleport costs 50 MP, vanishes for 18 ticks to avoid the hit entirely, and repositions us 120 from Henry for a close-range follow-up. This preserves HP and guard while setting up offense.\n\nANSWER: special_teleport_Uj"
+   }
+  }
+ },
+ {
+  "id": "2026-11-04T10-37-39/1403/melee_against_strong_ball",
+  "student": "special_super_punch_Ua",
+  "fails": [
+   "rush_attack",
+   "dash_attack",
+   "run_attack",
+   "punch",
+   "special_teleport_Uj",
+   "run_in",
+   "run_out",
+   "close_distance",
+   "close_in",
+   "roll_away",
+   "jump_up",
+   "jump_over",
+   "wait"
+  ],
+  "ungraded": [
+   "special_ball1",
+   "special_fly_crash",
+   "special_super_punch_Ua",
+   "special_cleg"
+  ],
+  "low": {
+   "original": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail"
+   },
+   "reworded": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": null,
+    "grade": null,
+    "ms": 15022,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.05800992,
+    "text": ""
+   },
+   "reworded": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail",
+    "ms": 13700,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.054731184,
+    "text": "The incoming ball-breaker (Henry's blastpush) arrives in 5 ticks and would break a fresh guard, leaving us vulnerable. Defending only mitigates damage and breaks guard; most other moves are too slow or get hit. Teleporting costs 50 MP, vanishes for 18 ticks to avoid the blastpush completely, and repositions us 120 from Henry to counter.\n\nANSWER: special_teleport_Uj"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 13311,
+    "model": "glm-5p3",
+    "cost": 0.018305039999999998,
+    "text": "defend"
+   },
+   "reworded": {
+    "pick": "special_teleport_Uj",
+    "grade": "fail",
+    "ms": 9087,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.0343836,
+    "text": "The incoming ball-breaker arrives in 5 ticks; blocking would break our guard, and jump/roll options start too late to avoid it. Teleporting costs 50 MP, vanishes for 18 ticks to dodge the ball, and repositions us 120 from Henry for a close-range follow-up. This preserves HP and guard while closing the gap.\n\nANSWER: special_teleport_Uj"
+   }
+  }
+ },
+ {
+  "id": "2026-11-12T12-26-27/896",
+  "student": "special_ball1",
+  "fails": [
+   "rush_attack",
+   "special_Whirlwind",
+   "special_Down_punch",
+   "special_ball1",
+   "dash_attack",
+   "run_attack",
+   "special_Sword",
+   "run_in",
+   "close_in",
+   "roll_away",
+   "jump_back",
+   "jump_up",
+   "jump_over"
+  ],
+  "ungraded": [
+   "punch",
+   "run_out"
+  ],
+  "low": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass"
+   },
+   "reworded": {
+    "pick": "jump_back",
+    "grade": "fail"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": null,
+    "grade": null,
+    "ms": 14513,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.058017504,
+    "text": ""
+   },
+   "reworded": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 29933,
+    "model": "glm-5p3",
+    "cost": 0.0276708,
+    "text": "**Incoming threat:** Deep's dash_sword hits at tick 5 (60 dmg, fall 20) and again ~7 ticks later (15 dmg, fall 70); its guard cost (54) is over 30, so it breaks my guard, and I'm locked in my blocking pose for 13 ticks — too long to dodge, and roll_away's tumble (tick 12) and every special's projectile (tick 9+) all arrive after the hits land.\n\n**defend:** Hit 1 is blocked, breaks my guard (15+54), costing only 6 HP; hit 2 then lands in full for 15 HP and knocks me down — about 21 HP total, and I lie safely unhittable for ~31 ticks before getting up.\n\n**Any dodge or attack (roll_away, jump_back, ball1, Down_punch):** I eat hit 1 unblocked for a full 60 HP (stagger), then hit 2 for 15 more and a knockdown — roughly 75 HP lost, and my projectiles arrive too late to stop anything.\n\n**special_Whirlwind / special_Sword / special_Down_punch:** unaffordable or too slow — 300/150 MP against my 118 MP, and hits land long before they take effect.\n\nTrading 21 HP while keeping the fight alive beats eating 75 HP; blocking is clearly best.\n\nANSWER: defend"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 12689,
+    "model": "glm-5p3",
+    "cost": 0.01841044,
+    "text": "defend"
+   },
+   "reworded": {
+    "pick": "jump_back",
+    "grade": "fail",
+    "ms": 12415,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.06044735999999999,
+    "text": "The enemy Deep is mid-dash_sword, invulnerable, and its hit lands in 5 ticks. Blocking would break our guard and let the follow-up clean hit knock us down, while most attacks are too slow or out of reach. Jumping back immediately is the only option that gets us airborne and away before the dash connects.\n\nANSWER: jump_back"
+   }
+  }
+ },
+ {
+  "id": "2026-11-25T23-42-18/279",
+  "student": "shoot",
+  "fails": [
+   "rush_attack",
+   "shoot",
+   "special_blastpush",
+   "special_super_arrow",
+   "special_5_arrow",
+   "dash_attack",
+   "run_attack",
+   "special_flute",
+   "run_in",
+   "run_out",
+   "close_distance",
+   "close_in",
+   "roll_away",
+   "wait"
+  ],
+  "ungraded": [
+   "jump_attack",
+   "jump_up",
+   "jump_over"
+  ],
+  "low": {
+   "original": {
+    "pick": "shoot",
+    "grade": "fail"
+   },
+   "reworded": {
+    "pick": "shoot",
+    "grade": "fail"
+   }
+  },
+  "medium": {
+   "original": {
+    "pick": "shoot",
+    "grade": "fail",
+    "ms": 9084,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.038121984000000005,
+    "text": "shoot"
+   },
+   "reworded": {
+    "pick": "shoot",
+    "grade": "fail",
+    "ms": 4766,
+    "model": "deepseek-v4p1-flash-1017-ultrafast",
+    "cost": 0.020258016,
+    "text": "Firen is at 393, inside shoot’s 450 range; shoot costs only 12 MP (we have 72), and its hit dizzies Firen, interrupting the shooting. The stronger specials cost 150+ MP and are unaffordable, while dash/run attacks are out of reach and risky. Fire now; if its normal ball meets ours they cancel, otherwise our shot can dizzy it.\n\nANSWER: shoot"
+   }
+  },
+  "high": {
+   "original": {
+    "pick": "shoot",
+    "grade": "fail",
+    "ms": 6971,
+    "model": "glm-5p3-flash",
+    "cost": 0.0019232,
+    "text": "shoot"
+   },
+   "reworded": {
+    "pick": "defend",
+    "grade": "pass",
+    "ms": 17220,
+    "model": "glm-5p3",
+    "cost": 0.010483039999999999,
+    "text": "**defend**: Firen's ball1 is incoming (45 damage, knockdown, sets on fire), but a block takes it — one hit on a fresh front guard holds, costing only ~4 HP in chip. My MP (72) can't fund any special (blastpush/super_arrow/5_arrow all cost 150+), and shooting instead means eating the ball's 45 damage plus burn while my 40-damage arrow only dizzies Firen — a bad trade. Blocking now keeps me on my feet with guard intact, and Firen's 31 MP means it can't fire another ball, leaving me free to shoot or close in next turn.\n\nANSWER: defend"
+   }
+  }
+ }
+]
