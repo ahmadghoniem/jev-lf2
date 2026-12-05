@@ -121,7 +121,8 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
         if (presses.includes('jump')) jumped = true;
         step = index * PRESS_EVERY + 1;
-        return { hold: [], tap: codes, special: seq.length > 1 };
+        return { hold: [], tap: codes, special: seq.length > 1,
+                 trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
       }
       step++;
       return { hold: [] };
@@ -210,7 +211,7 @@ function throwHeld(keys, forward) {
     if (!cp) return { hold: [] };
     if (!thrown) way ??= forward ? a.me.facing : opposite(a.me.facing);
     if (!way) return { hold: [] };
-    if (cp.taction && !thrown) { thrown = true; return { hold: [keys[way]], tap: [keys.attack] }; }
+    if (cp.taction && !thrown) { thrown = true; return { hold: [keys[way]], tap: [keys.attack], entry: Math.abs(cp.taction) }; }
     return { hold: thrown ? [keys[way]] : [] };
   };
   run.busy = () => thrown;
@@ -256,7 +257,8 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
       if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
       if (presses.includes('jump')) jumped = true;
       step = index * PRESS_EVERY + 1;
-      return { hold: [], tap: codes, special: seq.length > 1 };
+      return { hold: [], tap: codes, special: seq.length > 1,
+               trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
     }
     step++;
     return { hold: [] };
@@ -279,8 +281,10 @@ function followUp(want, keys) {
     if (step === 0 && link.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
     if (step % PRESS_EVERY === 0) {
       const key = seq[step / PRESS_EVERY];
+      const code = key === 'forward' ? keys[a.me.facing] : keys[key];
+      const trigger = step / PRESS_EVERY === seq.length - 1 ? code : null;
       step++;
-      return { hold: [], tap: [key === 'forward' ? keys[a.me.facing] : keys[key]], special: seq.length > 1 };
+      return { hold: [], tap: [code], special: seq.length > 1, trigger, entry: link.to };
     }
     step++;
     return { hold: [] };

@@ -13,3 +13,61 @@ export function createReceipts() {
     },
   };
 }
+
+// Attempts are separate from execution ownership: an accepted answer can wait, be interrupted, or never start.
+export function createAttackReceipts() {
+  let sequence = 0, active = null, events = [];
+  const counts = { attempts: 0, triggers: 0, starts: 0, terminal: {} };
+  const emit = (event) => events.push(event);
+  const close = (reason, tick) => {
+    if (!active) return;
+    counts.terminal[reason] = (counts.terminal[reason] ?? 0) + 1;
+    emit({ id: active.id, event: 'end', tick, reason });
+    active = null;
+  };
+  return {
+    counts,
+    begin({ action, judgementTick, tick, entry, frames }) {
+      close('replaced', tick);
+      active = { id: ++sequence, action, judgementTick, entry, frames, triggered: false };
+      counts.attempts++;
+      emit({ id: active.id, event: 'attempt', tick, action, judgementTick });
+    },
+    observe({ tick, frame, previousFrame }) {
+      const chain = new Set();
+      let at = active?.entry;
+      while (at > 0 && at < 999 && active?.frames?.[at] && !chain.has(at) && chain.size < 32) {
+        chain.add(at);
+        at = Math.abs(active.frames[at].next ?? 0);
+      }
+      if (active?.entry != null && !chain.size) chain.add(active.entry);
+      if (active?.triggered && chain.has(frame) && !chain.has(previousFrame)) {
+        counts.starts++;
+        emit({ id: active.id, event: 'started', tick, frame });
+        close('started', tick);
+      }
+    },
+    trigger({ tick, key, entry }) {
+      if (!active || active.triggered) return;
+      if (entry != null) active.entry = entry;
+      active.triggered = true;
+      counts.triggers++;
+      emit({ id: active.id, event: 'trigger', tick, key });
+    },
+    close,
+    drain() { const result = events; events = []; return result; },
+  };
+}
+
+export function observeBurstKeys(keyboard, triggerKey, onTrigger) {
+  const monitored = Object.create(keyboard);
+  for (const method of ['tap', 'hold', 'quickDouble', 'doubleTap']) {
+    monitored[method] = async (...args) => {
+      const before = keyboard.dispatchCount(triggerKey);
+      const result = await keyboard[method](...args);
+      if (keyboard.dispatchCount(triggerKey) > before) onTrigger(triggerKey);
+      return result;
+    };
+  }
+  return monitored;
+}

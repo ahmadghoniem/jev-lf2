@@ -95,6 +95,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
   const combo = comboReader();
   const releasedAt = new Map();
   let dispatched = 0;
+  const keyDownCounts = new Map();
   let defused = 0;
   let heldBack = 0;
   let facing = null;
@@ -141,6 +142,7 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       if (presses.length > 8) presses.shift();
     }
     down.add(code); dispatched++;
+    keyDownCounts.set(code, (keyDownCounts.get(code) ?? 0) + 1);
     pressedAt = Date.now();
     await cdp.keyEvent('keyDown', code);
   }
@@ -168,6 +170,8 @@ export function keyboard(cdp, bindings = P4_KEYS) {
       releasing.set(code, setTimeout(() => { releasing.delete(code); release(code); }, ms));
       return down.has(code);
     },
+
+    dispatchCount(code) { return keyDownCounts.get(code) ?? 0; },
 
     async quickDouble(code) {
       if (!allowed.has(code)) return;

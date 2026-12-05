@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { planAction } from '../src/executor/actions.mjs';
+import { keyboard, P4_KEYS as keys } from '../src/executor/keyboard.mjs';
+import { profileFor } from '../src/lf2data/tables.mjs';
+import { createAttackReceipts, observeBurstKeys } from '../src/executor/receipts.mjs';
+import { runLoop } from '../src/executor/loop.mjs';
+
+const profile = profileFor('woody');
+const at = (frame, readers = {}) => ({
+  me: { id: 10, name: 'Woody', frame, waiting: 0, x: 0, y: 0, z: 0, facing: 'right', hp: 500, mp: 500, readers },
+  threats: [{ slot: 11, x: 200, y: 0, z: 0, dx: 200, dz: 0, gap: 200, zGap: 0, range: 200, infront: true, aligned: true }],
+  items: [], flying: [], held: null, nearest: 200,
+});
+const plan = planAction('special_teleport_Uj', { arena: at(0), profile, keys });
+const prep = plan.step(at(0), { down: [] });
+assert.equal(prep.trigger, null);
+for (let i = 0; i < 12; i++) plan.step(at(110, { 'up+jump': 2 }), { down: [] });
+const final = plan.step(at(0, { 'up+jump': 2 }), { down: [] });
+assert.equal(final.trigger, keys.jump);
+const holdPunch = planAction('punch_held', { arena: at(121), profile, keys }).step(at(121));
+assert.deepEqual(holdPunch.tap, [keys.attack]);
+const holdThrow = planAction('throw_forward', { arena: at(121), profile, keys }).step(at(121));
+assert.deepEqual(holdThrow.tap, [keys.attack]);
+assert.equal(holdThrow.entry, 232);
+const events = [];
+const kb = keyboard({ keyEvent: async (...event) => events.push(event) }, keys);
+assert.equal(await kb.tap(keys.jump, 1000, { intended: true }), true);
+assert.equal(await kb.tap(keys.jump, 1000, { intended: true }), false);
+assert.equal(kb.dispatchCount(keys.jump), 1);
+assert.equal(events.filter(([kind]) => kind === 'keyDown').length, 1);
+await kb.releaseAll();
+const held = keyboard({ keyEvent: async () => {} }, keys);
+await held.hold([keys.attack]);
+const before = held.dispatchCount(keys.attack);
+assert.equal(await held.tap(keys.attack, 1000, { intended: true }), true);
+assert.equal(held.dispatchCount(keys.attack), before, 'an already held key has no new keyDown');
+await held.releaseAll();
+const burstKb = keyboard({ keyEvent: async () => {} }, keys);
+const burstEvents = [];
+const burst = observeBurstKeys(burstKb, keys.attack, (key) => burstEvents.push(key));
+await burst.tap(keys.up, 1000, { intended: true });
+assert.deepEqual(burstEvents, []);
+await burst.tap(keys.attack, 1000, { intended: true });
+assert.deepEqual(burstEvents, [keys.attack]);
+await burst.tap(keys.attack, 1000, { intended: true });
+assert.deepEqual(burstEvents, [keys.attack]);
+await burstKb.releaseAll();
+const receipts = createAttackReceipts();
+receipts.begin({ action: 'special_teleport_Uj', judgementTick: 7, tick: 10, entry: 282 });
+receipts.observe({ tick: 11, previousFrame: 0, frame: 282 });
+assert.equal(receipts.counts.starts, 0, 'a frame before the trigger is not a receipt');
+receipts.trigger({ tick: 12, key: keys.jump });
+receipts.observe({ tick: 13, previousFrame: 0, frame: 282 });
+assert.deepEqual(receipts.drain().map((event) => event.event), ['attempt', 'trigger', 'started', 'end']);
+assert.equal(receipts.counts.starts, 1);
+receipts.begin({ action: 'shoot', judgementTick: 13, tick: 14, entry: 60,
+  frames: { 60: { next: 61 }, 61: { next: 0 } } });
+receipts.trigger({ tick: 14, key: keys.attack });
+receipts.observe({ tick: 15, previousFrame: 0, frame: 61 });
+assert.equal(receipts.counts.starts, 2, 'a sampled successor confirms a skipped entry frame');
+receipts.drain();
+receipts.begin({ action: 'shoot', judgementTick: 14, tick: 15, entry: 60 });
+receipts.close('reflex', 16);
+assert.equal(receipts.drain().at(-1).reason, 'reflex');
+assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, terminal: { started: 2, reflex: 1 } });
+{
+  let tick = 0, fired = false, asks = 0;
+  const logs = [];
+  const clock = Date.now, base = clock();
+  Date.now = () => base + tick * 33;
+  const policy = { name: 'student', questions: () => ({}), readyInMs: () => asks ? 100000 : 0,
+    decide: () => { asks++; return Promise.resolve({ action: 'shoot' }); } };
+  const pool = { next: async () => {
+    tick++;
+    return [
+      { slot: 0, type: 0, id: 4, name: 'Henry', x: 100, y: 0, z: 300, Ts: fired ? 60 : 0, waiting: 0,
+        qe: 500, je: 500, Ke: 500, As: 0, group: 0, bo: true, Eh: 2, Fh: 2, _h: -1 },
+      { slot: 1, type: 0, id: 11, name: 'Davis', x: 300, y: 0, z: 300, Ts: 0, waiting: 0,
+        qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1 },
+    ];
+  } };
+  const fakeKeys = { unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
+    hold: async () => {}, tap: async (key) => { if (key === keys.attack) fired = true; return true; },
+    quickDouble: async () => {}, releaseAll: async () => {} };
+  const run = { useSchema: () => ({}), judgement: () => {}, tick: (row) => logs.push(row) };
+  let counts;
+  try {
+    counts = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool,
+      kb: fakeKeys, policy, run, name: 'Henry', seconds: 0.5, decideEveryMs: 0, verifyInput: false });
+  } finally { Date.now = clock; }
+  const events = logs.flatMap((row) => row.attackEvents ?? []);
+  assert.equal(events.find((event) => event.event === 'attempt')?.judgementTick, 1);
+  assert.ok(events.some((event) => event.event === 'trigger' && event.key === keys.attack));
+  assert.ok(events.some((event) => event.event === 'started' && event.frame === 60));
+  assert.equal(counts.attackReceipts.starts, 1);
+}
+console.log('attack trigger: final Jump and actual keyboard dispatch verified');

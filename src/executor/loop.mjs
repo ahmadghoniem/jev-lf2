@@ -4,7 +4,7 @@ import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
-import { createReceipts } from './receipts.mjs';
+import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -20,6 +20,11 @@ export const DECIDE_EVERY_MS = 33;
 // One question at a time, end to end (CLAUDE.md, the owner 12-05): never raise it or make it a flag without the
 // owner's go; scripts/check-one-question.mjs fails if it changes.
 export const MAX_IN_FLIGHT = 1;
+export function supersedeRequest(inFlight) {
+  const request = inFlight.find((r) => !r.settled && !r.onChange && !r.superseded);
+  if (request) request.superseded = true;
+  return request;
+}
 const REPLY_GUESS_MS = 55;
 const IDLE_REASK_TICKS = 4;
 const SETUP_HOLD_TICKS = 15;
@@ -94,6 +99,8 @@ function inMpLoop(frames, id, frame) {
 }
 
 const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(a);
+const isTrackedAttack = (a) => isAttack(a) || ['shoot', 'punch_held', 'throw_forward', 'throw_backward'].includes(a)
+  || a.startsWith('then_');
 const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
@@ -194,10 +201,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let standing = null;
   let deferred = null;
   let answered = null;
+  let actionAskedAt = null;
   let gripSince = 0, wasHolding = false;
   let holdPunches = 0, holdFrame = null;
   let moveTarget = null;
   const receipts = createReceipts();
+  const attackReceipts = createAttackReceipts();
+  counts.attackReceipts = attackReceipts.counts;
+  let previousAttackFrame = null;
+  let trackedAction = null;
   let freshExec = false;
   let attackOf = null;
   let attackTick = 0;
@@ -229,7 +241,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (paused) {
       if (!pausedAtMs) {
         pausedAtMs = Date.now();
-        inFlight = [];
+        for (const request of inFlight) request.superseded = true;
         await kb.releaseAll();
       }
       fromPage(await overlay?.update({ ...shown, paused: true }, { force: true }));
@@ -293,8 +305,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     const landed = inFlight.filter((r) => r.settled);
     if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
-    let newest = landed.findLast((r) => r.result?.action) ?? landed.at(-1);
+    const usable = landed.filter((r) => !r.superseded);
+    let newest = usable.findLast((r) => r.result?.action) ?? usable.at(-1);
     for (const r of landed) {
+      if (r.superseded) continue;
       if (r === newest && r.askedAtMs > appliedMs) continue;
       if (r.result?.action) counts.overtaken = (counts.overtaken ?? 0) + 1;
       else counts.misses++;
@@ -303,7 +317,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (newest?.result?.action) {
       const { result, askedAtMs } = newest;
       appliedMs = askedAtMs;
-      answered = { action: result.action, askedAtMs };
+      answered = { action: result.action, askedAtMs, askedAt: newest.askedAt };
       idleTicks = 0;
     }
     if (LANDINGS.has(newest?.result?.action)) landing = { choice: newest.result.action, askedAtMs: newest.askedAtMs };
@@ -368,7 +382,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     if (newest) {
-      const { result, askedAtMs, rolling } = newest;
+      const { result, askedAtMs, askedAt, rolling } = newest;
       const tookMs = Date.now() - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
       if (Date.now() - askedAtMs > staleMs) counts.stale++;
@@ -379,11 +393,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                && (result.answers?.action?.probabilities?.[action] ?? 0)
                  >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
         counts.keptSetup = (counts.keptSetup ?? 0) + 1;
-        standing = { action, askedAtMs }; deferred = null;
+        standing = { action, askedAtMs, askedAt: actionAskedAt }; deferred = null;
       }
       else if (result?.action && result.action !== action && source === policy.name
                && planned?.committed?.()) {
-        deferred = standing = { action: result.action, askedAtMs };
+        deferred = standing = { action: result.action, askedAtMs, askedAt };
         counts.deferred = (counts.deferred ?? 0) + 1;
       }
       // A block still standing here was not handed over above, so its answer was asked before the danger showed: the
@@ -394,12 +408,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));
         action = result.action; source = policy.name; stance = null;
+        if (!finishing) actionAskedAt = askedAt;
         if (!finishing) { plannedFor = null; freshExec = true; }
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
-        standing = { action, askedAtMs }; deferred = null;
+        standing = { action, askedAtMs, askedAt: actionAskedAt }; deferred = null;
       } else if (result?.action) {
-        standing = { action: result.action, askedAtMs }; deferred = null;
+        standing = { action: result.action, askedAtMs, askedAt }; deferred = null;
       } else counts.misses++;
       shown = {
         ...shown,
@@ -417,6 +432,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (deferred && source === policy.name && !planned?.committed?.()) {
       if (Date.now() - deferred.askedAtMs <= staleMs) {
         action = deferred.action; stance = null;
+        actionAskedAt = deferred.askedAt;
         plannedFor = null;
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
@@ -435,6 +451,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
       action = standing.action; source = policy.name; stance = null;
+      actionAskedAt = standing.askedAt;
       plannedFor = null; freshExec = true;
       if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
       standing = null;
@@ -449,6 +466,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     const myDoing = doing(arena.me);
+    attackReceipts.observe({ tick, frame: arena.me.frame, previousFrame: previousAttackFrame });
+    previousAttackFrame = arena.me.frame;
+    if (trackedAction && (source !== policy.name || action !== trackedAction)) {
+      const reason = source === 'reflex' ? `reflex:${reflex?.kind ?? 'unknown'}`
+        : DOWN.has(myDoing) ? 'interrupted_by_hit'
+          : over ? 'opponents_down' : source === 'idle' ? `idle:${idleWhy}` : 'new_answer';
+      attackReceipts.close(reason, tick);
+      trackedAction = null;
+    }
     const doingBefore = lastDoing;
     lastDoing = myDoing;
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
@@ -484,10 +510,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const ownOk = ownFor <= lead || (win?.links ?? []).some((l) => l.startsIn <= linkLead(l));
     const dropped = changeNow && inFlight.length >= inFlightMax && !burst
       && downFor <= lead && ownOk && budgetOk
-      ? inFlight.find((r) => !r.settled && !r.onChange) : null;
+      ? supersedeRequest(inFlight) : null;
     if (dropped) {
-      dropped.superseded = true;
-      inFlight = inFlight.filter((r) => r !== dropped);
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
@@ -581,6 +605,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
       if (plannedFor !== action) {
         planned = planAction(action, { arena, profile, keys });
+        if (source === policy.name && isTrackedAttack(action)) {
+          const move = action.startsWith('special_') ? findSpecial(profile, action)
+            : action === 'punch_held' ? { entry: HOLD_PUNCH_FRAME }
+              : ['shoot', 'punch', 'rush_attack'].includes(action) || planned?.as === 'punch' ? profile.basicAttack
+                : profile.moves?.find((m) => m.name === action);
+          attackReceipts.begin({ action, judgementTick: actionAskedAt, tick, entry: move?.entry, frames: myFrames });
+          trackedAction = action;
+          if (!planned) { attackReceipts.close('no_plan', tick); trackedAction = null; }
+        }
         moveTarget = arena.threats?.[0]?.slot ?? null;
         plannedFor = action;
         idleTicks = 0;
@@ -589,24 +622,37 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (plan?.kind === 'burst') {
         counts.bursts++;
         plannedFor = null;
-        pressed();
-        burst = kb.hold([]).then(() => plan.run(kb)).finally(() => { burst = null; });
+        const move = findSpecial(profile, action);
+        const triggerKey = move?.input?.endsWith('j') ? (keys ?? P4_KEYS).jump : attackCode;
+        const burstKeys = observeBurstKeys(kb, triggerKey, (key) => {
+          attackReceipts.trigger({ tick, key });
+          pressed();
+        });
+        burst = kb.hold([]).then(() => plan.run(burstKeys)).finally(() => { burst = null; });
       } else if (plan?.kind === 'stance') {
         stance = plan.step;
         const step = stance(aimedArena(arena, moveTarget), { down: kb.unseen, before: doingBefore });
         if (step.short && source === policy.name) {
+          attackReceipts.close('short_mp', tick); trackedAction = null;
           counts.shortDrops = (counts.shortDrops ?? 0) + 1;
           action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'short of MP for it';
           lastAsk = 0; released = true;
         }
         if (step.run) await kb.quickDouble(step.run);
         await kb.hold(steerLane(steadyShot(step.hold ?? [], arena, myDoing), arena), { again: !!plan.runs });
+        let triggerSent = false;
         for (const code of step.tap ?? []) {
+          const beforeDispatch = kb.dispatchCount?.(code);
           const sent = await kb.tap(code, undefined, { intended: !!step.special, again: !!plan.runs || !!step.special });
+          const dispatched = beforeDispatch == null ? sent : kb.dispatchCount(code) > beforeDispatch;
+          if (dispatched && (step.trigger === code || (!step.special && code === attackCode))) triggerSent = true;
+          if (dispatched && (step.trigger === code || (!step.special && code === attackCode))) {
+            attackReceipts.trigger({ tick, key: code, entry: step.entry });
+          }
           if (!sent && step.turn) break;
         }
         const empty = !step.hold?.length && !step.tap?.length;
-        if (step.tap?.includes(attackCode) || step.hold?.includes(attackCode)) pressed();
+        if (triggerSent) pressed();
         if (empty && source === policy.name && action !== 'wait' && !plan.busy?.()
             && !DOWN.has(myDoing) && !OWN_MOVE.has(myDoing)) {
           if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; released = true; }
@@ -626,6 +672,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const receipt = receipts.step({ action, by: control, fresh: freshExec, target: moveTarget, keys: keysNow,
       ownSlots: (arena.ownEnergy ?? []).map((e) => e.slot) });
     freshExec = false;
+    const attackEvents = attackReceipts.drain();
     run?.tick({
       tick,
       ...observed(arena),
@@ -641,6 +688,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(reflex?.kind && { reflexKind: reflex.kind }),
       keys: kb.stats.down,
       exec: receipt.exec, pressed: receipt.pressed,
+      ...(attackEvents.length && { attackEvents }),
       ...(Object.keys(receipt.owners).length && { cast: receipt.owners }),
     });
     if (!inputProven) {
@@ -666,6 +714,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!sync) await pace(t0, period);
   }
   const most = Math.max(0, ...Object.values(counts.foes));
+  attackReceipts.close('run_ended', tick);
+  const finalAttackEvents = attackReceipts.drain();
+  if (finalAttackEvents.length) counts.attackReceipts.finalEvents = finalAttackEvents;
   counts.vs = Object.keys(counts.foes).filter((n) => counts.foes[n] >= 0.2 * most).join(', ') || null;
   counts.timing = summarise(timing);
   counts.coverage = coverage.report();

@@ -3,7 +3,8 @@
 // ask, or offers a flag for either, or if the server batches asks or compiles more than one row per width.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { MAX_IN_FLIGHT } from '../src/executor/loop.mjs';
+import { MAX_IN_FLIGHT, runLoop, supersedeRequest } from '../src/executor/loop.mjs';
+import { createClient } from '../src/student/client.mjs';
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const loop = read('../src/executor/loop.mjs');
@@ -12,6 +13,18 @@ const policies = read('../src/executor/policies.mjs');
 const server = fs.readFileSync('C:/LF2-Remastered/neon-plan/serve/scripts/vela_server.py', 'utf8');
 
 assert.equal(MAX_IN_FLIGHT, 1, 'MAX_IN_FLIGHT must stay 1');
+let finish;
+const pending = { settled: false, onChange: false };
+const inFlight = [pending];
+const answer = new Promise((resolve) => { finish = resolve; }).then(() => { pending.settled = true; });
+assert.equal(supersedeRequest(inFlight), pending);
+assert.equal(inFlight.length, 1, 'superseded request occupies the slot until it settles');
+assert.equal(supersedeRequest(inFlight), undefined);
+finish();
+await answer;
+assert.equal(inFlight.filter((r) => !r.settled).length, 0);
+assert.match(loop, /const usable = landed\.filter\(\(r\) => !r\.superseded\)/);
+assert.doesNotMatch(loop, /inFlight\s*=\s*inFlight\.filter\(\(r\) => r !== dropped\)/);
 assert.match(loop, /const inFlightMax = MAX_IN_FLIGHT;/, 'runLoop must not take inFlightMax from its caller');
 assert.doesNotMatch(play, /arg\('in-flight'/, 'play.mjs must not offer --in-flight');
 assert.match(play, /const inFlightMax = MAX_IN_FLIGHT;/, 'play.mjs records the fixed value');
@@ -25,4 +38,55 @@ assert.match(server, /max_rows=1\)/, 'Compiled must default to max_rows=1');
 assert.doesNotMatch(server, /max_rows=[2-9]/, 'no other row count may be compiled');
 assert.doesNotMatch(server, /--max-batch|max_batch|max_wait/, 'the server must not batch asks or offer a flag for it');
 assert.match(server, /jobs = \[q\.get\(\)\]\n\s+t0 = time\.perf_counter\(\)/, 'gpu_worker must take one ask at a time');
+{
+  let finish;
+  const client = createClient({ deadlineMs: 1, budget: { take: () => true },
+    fetchImpl: () => new Promise((resolve) => { finish = () => resolve({ ok: true, headers: new Headers(),
+      text: async () => JSON.stringify({ answers: { action: { choice: 'wait' } } }) }); }) });
+  const promise = client.ask({ state: {}, questions: { action: { type: 'choice', instructions: 'Choose', criteria: { wait: 'Wait' } } } });
+  let settled = false;
+  promise.then(() => { settled = true; });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(settled, false, 'deadline must not release a request while server work remains');
+  finish();
+  assert.equal(await promise, null, 'a late reply remains a deadline miss');
+  const disconnected = createClient({ budget: { take: () => true }, fetchImpl: async () => { throw new Error('disconnected'); } });
+  await assert.rejects(disconnected.ask({ state: {}, questions: { action: { type: 'choice', instructions: 'Choose',
+    criteria: { wait: 'Wait' } } } }), /disconnected/, 'an unknown server state must stop the run');
+}
+{
+  let tick = 0, finishFirst, outstanding = 0, peak = 0;
+  const calls = [];
+  const realNow = Date.now;
+  const base = realNow();
+  Date.now = () => base + tick * 33;
+  const policy = {
+    name: 'student', questions: () => ({}), readyInMs: () => 0,
+    decide: () => {
+      calls.push(tick); outstanding++; peak = Math.max(peak, outstanding);
+      if (calls.length === 1) return new Promise((resolve) => { finishFirst = () => { outstanding--; resolve({ action: 'wait' }); }; });
+      outstanding--; return Promise.resolve({ action: 'wait' });
+    },
+  };
+  const pool = { next: async () => {
+    tick++;
+    return [
+      { slot: 0, type: 0, id: 10, name: 'Woody', x: 100, y: 0, z: 300, Ts: 0, waiting: 0,
+        qe: 500, je: 500, Ke: 500, As: 0, group: 0, bo: true, Eh: 2, Fh: 2, _h: -1 },
+      { slot: 1, type: 0, id: 11, name: 'Davis', x: 400, y: 0, z: 300, Ts: tick >= 3 ? 60 : 0,
+        waiting: 0, qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1 },
+    ];
+  } };
+  const kb = { unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
+    hold: async () => {}, tap: async () => true, releaseAll: async () => {}, quickDouble: async () => {} };
+  let result;
+  try {
+    result = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb, policy,
+      name: 'Woody', seconds: 0.6, decideEveryMs: 0, verifyInput: false,
+      onTick: ({ tick: current }) => { if (current === 8) finishFirst(); } });
+  } finally { Date.now = realNow; }
+  assert.equal(result.superseded, 1, 'the fixture must exercise change-triggered supersession');
+  assert.equal(peak, 1, `overlapping requests at ticks ${calls}`);
+  assert.ok(calls.length > 1 && calls[1] >= 9, `change ask did not wait for settlement: ${calls}`);
+}
 console.log('one question at a time, end to end: ok');

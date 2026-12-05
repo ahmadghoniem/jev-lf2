@@ -148,15 +148,15 @@ export function createClient({
   const usage = { calls: 0, misses: 0, errors: 0, budgetWaits: 0, models: {} };
 
   async function post(body, ms, signal) {
-    const timeout = AbortSignal.timeout(ms);
-    const abort = signal ? AbortSignal.any([timeout, signal]) : timeout;
+    const timeout = ms == null ? null : AbortSignal.timeout(ms);
+    const abort = timeout && signal ? AbortSignal.any([timeout, signal]) : (timeout ?? signal);
     const started = performance.now();
 
     let res;
     try {
       res = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), signal: abort, keepalive: true });
     } catch (err) {
-      if (timeout.aborted) throw new DeadlineExceeded(ms);
+      if (timeout?.aborted) throw new DeadlineExceeded(ms);
       throw err;
     }
 
@@ -207,15 +207,19 @@ export function createClient({
         return null;
       }
       try {
-        return await post({ model, state, questions }, ms, signal);
+        // Wait for the local server to finish even after the deadline. Aborting the HTTP request does not stop its GPU
+        // job, and releasing the slot then would allow a second question to reach the server before that job completes.
+        const answer = await post({ model, state, questions }, null, signal);
+        if (answer.latencyMs > ms) throw new DeadlineExceeded(ms);
+        return answer;
       } catch (err) {
         if (err instanceof DeadlineExceeded) { usage.misses++; onMiss?.({ kind: 'deadline', deadlineMs: ms }); return null; }
         if (err instanceof APIError && err.retryable) { usage.errors++; onMiss?.(describeMiss(err)); return null; }
-        if (err?.name === 'AbortError') { onMiss?.({ kind: 'aborted' }); return null; }
+        if (err?.name === 'AbortError') throw err;
         if (err instanceof APIError) throw err;
         usage.errors++;
-        onMiss?.({ kind: 'network', message: String(err?.cause?.code ?? err?.message ?? err).slice(0, 200) });
-        return null;
+        // Without a response the local server may still be processing the job. Stop instead of sending another ask.
+        throw err;
       }
     },
 
