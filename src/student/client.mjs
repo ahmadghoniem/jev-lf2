@@ -215,11 +215,13 @@ export function createClient({
       } catch (err) {
         if (err instanceof DeadlineExceeded) { usage.misses++; onMiss?.({ kind: 'deadline', deadlineMs: ms }); return null; }
         if (err instanceof APIError && err.retryable) { usage.errors++; onMiss?.(describeMiss(err)); return null; }
-        if (err?.name === 'AbortError') throw err;
+        if (err?.name === 'AbortError') { onMiss?.({ kind: 'aborted' }); return null; }
         if (err instanceof APIError) throw err;
+        // A lost connection is a miss and the game plays on (the owner, 12-05: "go back to counting it as a miss and
+        // keep playing").
         usage.errors++;
-        // Without a response the local server may still be processing the job. Stop instead of sending another ask.
-        throw err;
+        onMiss?.({ kind: 'network', message: String(err?.cause?.code ?? err?.message ?? err).slice(0, 200) });
+        return null;
       }
     },
 

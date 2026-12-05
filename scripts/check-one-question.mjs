@@ -51,8 +51,8 @@ assert.match(server, /jobs = \[q\.get\(\)\]\n\s+t0 = time\.perf_counter\(\)/, 'g
   finish();
   assert.equal(await promise, null, 'a late reply remains a deadline miss');
   const disconnected = createClient({ budget: { take: () => true }, fetchImpl: async () => { throw new Error('disconnected'); } });
-  await assert.rejects(disconnected.ask({ state: {}, questions: { action: { type: 'choice', instructions: 'Choose',
-    criteria: { wait: 'Wait' } } } }), /disconnected/, 'an unknown server state must stop the run');
+  assert.equal(await disconnected.ask({ state: {}, questions: { action: { type: 'choice', instructions: 'Choose',
+    criteria: { wait: 'Wait' } } } }), null, 'a lost connection is a miss and the game plays on (the owner, 12-05)');
 }
 {
   let tick = 0, finishFirst, outstanding = 0, peak = 0;
