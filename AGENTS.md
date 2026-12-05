@@ -159,8 +159,3 @@ header comment is its documentation. Before writing a script over `runs/`, read 
   proposal or code actually does.
 - Credit a move's outcome to whatever pressed its keys: a reflex can start a swing and hand the
   keys back to the model's answer.
-
-## To do
-
-- Look into `docs/robustness-proposals.md` (2026-10-22: a dead game hanging a batch). Propose it to the user;
-  remove its section once built or turned down.
