@@ -7,9 +7,9 @@ The calculator half of this file went with the calc head (removed end to end 12-
 
 ## What we found
 - Part 2 (12-02): plain-shown-loop, one K per step, 69.2% against plain-shown's 71.6% (`probes-r8/compare.md`).
-- Touch-up (12-05): loop-head step 100 failed 60 of the 98 D9 quiz rows, plain step 100 failed 64 (`qualia-results/
+- Touch-up (12-05): loop-head step 100 failed 60 of the 98 D9 quiz rows, plain step 100 failed 64 (`scratch-r7/local-results/
   cheap-check-*.json`): inside the noise.
-- The owner's cheap test (12-05, `scratch-r7/loop_k_check.py`, `qualia-results/loop-k-check.log`): the same
+- The owner's cheap test (12-05, `scratch-r7/loop_k_check.py`, `scratch-r7/local-results/loop-k-check.log`): the same
   loop-head run at 1, 2, 3 and 4 trips fails 61, 60, 59 and 61 of the 98 rows; 1 and 2 trips pick the same move on
   92 of 98. Each extra trip lowers the median confidence (0.84, 0.75, 0.56, 0.42) without changing the picks. So at
   this data size the extra trips buy nothing at play time. Whether training with the loop helped is a separate

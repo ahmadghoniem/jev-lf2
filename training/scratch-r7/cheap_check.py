@@ -1,6 +1,7 @@
 """python -I cheap_check.py <port> <label> [probe files...]: asks a running student the D9 quiz rows and sorts its
 failing picks (the owner, 12-05: are the step-100 models' failed picks attacks where waiting was right?)."""
 import json, sys, urllib.request, collections
+from pathlib import Path
 
 port, label = sys.argv[1], sys.argv[2]
 files = sys.argv[3:] or ["C:/LF2-Remastered/neon-plan/data-t5/clash-probes.jsonl",
@@ -36,4 +37,7 @@ for f in files:
         out.append({"file": f.rsplit("/", 1)[-1], "id": r["id"], "pred": pred, "conf": round(a.get("confidence", 0), 3),
                     "fail": pred in fails, "attack": is_attack(pred), "wait_ok": wait_ok})
     print(label, f.rsplit("/", 1)[-1], dict(c), "failing picks:", picks.most_common(8))
-json.dump(out, open(f"C:/LF2-Remastered/qualia-results/cheap-check-{label}.json", "w"), indent=0)
+output = Path(__file__).resolve().parent / "local-results" / f"cheap-check-{label}.json"
+output.parent.mkdir(parents=True, exist_ok=True)
+with output.open("w", encoding="utf8") as file:
+    json.dump(out, file, indent=0)

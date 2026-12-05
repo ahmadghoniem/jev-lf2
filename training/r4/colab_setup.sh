@@ -2,7 +2,8 @@
 set -e
 WORK=${WORK:-/content}
 cd "$WORK"
-BUNDLE=${BUNDLE:-$(ls qualia-data-*.tgz bundle.tgz 2>/dev/null | head -1)}
+BUNDLE=${BUNDLE:-}
+if [ -z "$BUNDLE" ] && [ -f bundle.tgz ]; then BUNDLE=bundle.tgz; fi
 if [ -n "$BUNDLE" ]; then mkdir -p data && tar -xzf "$BUNDLE" -C data; fi
 REV=fa60e3aa41132c60bf05a84cabfdced39cb6d4f7
 mkdir -p vela3-fast && cd vela3-fast

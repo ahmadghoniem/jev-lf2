@@ -2,6 +2,7 @@
 Loads the looped student once (bf16, uncompiled), then scores the 98 D9 quiz rows with the loop run k times.
 k=2 is how it is served, so its scores must match cheap-check-loop (29 of 70 clash, 9 of 28 several-facts)."""
 import json, sys, collections
+from pathlib import Path
 import torch
 
 model_dir = sys.argv[1]
@@ -39,4 +40,7 @@ for a in ks:
     for b in ks:
         if a < b:
             print(f"k={a} vs k={b}: same pick on {sum(x == y for x, y in zip(out[a], out[b]))} of {len(rows)}")
-json.dump({str(k): v for k, v in out.items()}, open("C:/LF2-Remastered/qualia-results/loop-k-check.json", "w"))
+output = Path(__file__).resolve().parent / "local-results" / "loop-k-check.json"
+output.parent.mkdir(parents=True, exist_ok=True)
+with output.open("w", encoding="utf8") as file:
+    json.dump({str(k): v for k, v in out.items()}, file)

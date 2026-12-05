@@ -262,7 +262,7 @@ Data and training:
 - Version pick: `neon-plan/r4/train_r4.py:785-794`; checks `:1214-1261`; loss `:402-414`; pairs `:674-702`.
 - Loop: `train_r4.py:323`; override `qualia-results/x/REVIEW.md:185`; served config
   `neon-plan/r4/models/t5-loop-head-bf16/config.json` (layers 9-17, 2 trips); 68.4 vs 90.7 ms `neon-plan/LEDGER.md`
-  "Looped model, compiled"; 119.1/136.4 ms `qualia-results/compile-check-t5-loop-head.log`.
+  "Looped model, compiled"; 119.1/136.4 ms `neon-plan/scratch-r7/local-results/compile-check-t5-loop-head.log`.
 - GATES_FAILED: `neon-plan/r4/colab_touchup.sh:80-107`. Rules: `neon-plan/touchup-plan.md` section 2,
   `neon-plan/build-probes-d9.mjs` (header), `jev-harness/src/paired.mjs`, `jev-harness/scripts/paired-report.mjs:32-50`.
 - Harness: asking `jev-harness/src/executor/loop.mjs:17-24,370-526`; reactions `src/executor/reflex.mjs:265-354`;

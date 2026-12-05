@@ -1893,6 +1893,33 @@ def generate_collision_facts(rules: dict) -> list[dict]:
 
 def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
     facts = []
+    facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
+        "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
+        "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
+        "What does Rudolf's first transform from a neck hold do, and how much MP does it require?",
+    ], "Rudolf throws the held enemy and turns into that fighter; the first transform costs 150 MP.", [
+        "Rudolf keeps holding the enemy and transforms for free.",
+        "The held enemy turns into Rudolf and Rudolf spends 150 MP.",
+        "Rudolf turns into a random fighter without throwing the enemy.",
+    ], ["jev-harness/src/state/options.mjs:944-950", "Rudolf frame 235 MP and catching transition"]))
+    facts.append(engine_fact("flip_body_window", "rules", "projectile", [
+        "How can a projectile interact with a fighter during a bodyless flip and after a hittable body box returns?",
+        "Compare projectile contact during bodyless somersault frames and after the fighter has a body box again.",
+        "What changes for a projectile when a flipping fighter's hittable body box returns?",
+    ], "Bodyless somersault frames have no body for the projectile to hit; after a body box returns, a projectile whose hit box overlaps it can hit.", [
+        "The fighter has a body throughout the somersault but loses it after the somersault ends.",
+        "The flip makes the fighter invulnerable until the next attack, regardless of body boxes.",
+        "A projectile can hit the bodyless somersault but cannot hit the landing crouch.",
+    ], ["jev-harness/src/state/options.mjs:956-998", "neon-plan/clashes/engine-proofs.md T1-T2"]))
+    facts.append(engine_fact("flip_recovery", "rules", "ordinary_fall", [
+        "After an ordinary knockdown, what are the landing HP charge and recovery difference for an upright flip versus staying down?",
+        "Compare an upright flip with staying down after an ordinary knockdown, in landing damage and recovery.",
+        "What landing HP does an ordinary knockdown charge, and which fall choice reaches an upright state sooner?",
+    ], "An ordinary knockdown charges 0 HP on landing either way; an upright flip can return to an actionable state sooner.", [
+        "Both choices charge 30 HP on landing and recover at the same time.",
+        "Flipping charges 30 HP and staying down charges 0 HP.",
+        "Staying down always returns to an actionable state before a flip lands.",
+    ], ["rule_fall knockdown_landing_damage", "jev-harness/src/state/options.mjs:977-1001"]))
     facts.append(engine_fact("grab_dizzy", "rules", "walk_catch", [
         "What can happen when a fighter walks into a dizzy enemy within the ordinary catch box?",
         "What can the ordinary walking catch do when its catch box reaches a dizzy opponent?",

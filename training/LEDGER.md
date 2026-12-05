@@ -201,7 +201,7 @@ Matchups differ between these rows except the two r7Y rows.
   touch `flip_up` are the 88 `flute_lift` pairs, which all push it down. `flute_lift` leaves the pairs for the next run.
   Check: `flips-train-all.jsonl` `ruled_out`, `train.jsonl` options, data-t5.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
-  `qualia-results/x/lf2-save-loop/data-t5-a7f5b81c/run/loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
+  `r4/models/t5-loop-head-bf16/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
 - 12-05 (session dacaaa54, Hypermark): no head from now on ("in essence i won't be training a with head variant
   again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `flute_lift` leave the pairs, taught by
