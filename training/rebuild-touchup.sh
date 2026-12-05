@@ -33,6 +33,7 @@ PYEOF
 run node ../neon-plan/scripts/check-landing-parity.mjs "$S" 100000
 run node ../neon-plan/scripts/check-engine-targets.mjs
 run $PY -I ../neon-plan/r4/filter_r4b.py "$D"
+run $PY -I ../neon-plan/scripts/check-data.py "$D"
 run $PY -I ../neon-plan/r4/seal_build.py "$D" "$COMMIT"
 echo "=== $(date +%T) BUILD DONE" >> "$L"
 mv "$D" "$N/$NAME"
