@@ -191,7 +191,7 @@ Matchups differ between these rows except the two r7Y rows.
   pairs had a foe who owns the ball; `~/.mngr/council/lf2-s12/disputes.md`). It is a can't-work pair (a normal shot is
   wiped out by a piercing one), so lf2-s10 D10's "no winner-action flips" allows it.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
-  `loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
+  `qualia-results/x/lf2-save-loop/data-t5-a7f5b81c/run/loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
