@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>When a new answer arrives mid-move: the close-call rule and the fresh-answer rule</title>
+<style>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --a:#1c7ed6; --b:#e8590c; --ok:#2b8a3e; --blk:#2f9e44; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 1000px; margin: 28px auto; padding: 0 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 6px; } h3 { font-size: 15px; margin: 18px 0 4px; }
+  .blurb, .fine { color: var(--muted); } .fine { font-size: 13px; }
+  .tl { position: relative; height: 120px; border: 1px solid var(--line); border-radius: 10px; background: #fafbfc; margin: 8px 0; }
+  .axis { position: absolute; left: 20px; right: 20px; bottom: 18px; border-top: 1px solid #c9c9cf; }
+  .tick { position: absolute; bottom: 2px; font-size: 11px; color: var(--muted); transform: translateX(-50%); }
+  .span { position: absolute; height: 24px; border-radius: 6px; font-size: 12px; line-height: 24px; padding: 0 8px; color: #fff; white-space: nowrap; overflow: hidden; }
+  .span { z-index: 1; }
+  .pin { position: absolute; width: 2px; background: var(--ink); z-index: 0; }
+  .pinlab { position: absolute; font-size: 12px; transform: translateX(-50%); white-space: nowrap; background: #fafbfc; padding: 0 3px; }
+  .A { background: var(--a); } .B { background: var(--b); } .S { background: #adb5bd; } .K { background: var(--blk); } .X { background: #c92a2a; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 10px 0; }
+  .verdict { font-weight: 700; } .muted { color: var(--muted); }
+  input[type=range] { width: 260px; vertical-align: middle; }
+  .row { display: flex; gap: 28px; flex-wrap: wrap; align-items: center; }
+  .meter { display: inline-block; height: 14px; border-radius: 3px; vertical-align: middle; }
+  table { border-collapse: collapse; margin-top: 8px; } td, th { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; font-size: 14px; }
+  th { color: var(--muted); font-weight: 600; }
+  button { font: inherit; padding: 3px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  button.on { background: var(--ink); color: #fff; }
+</style></head><body>
+<h1>When a new answer arrives while a move is under way</h1>
+<p class="blurb">The model is asked about every 4 ticks and each answer takes about 4 ticks (the game runs 30 ticks a
+second). A move takes longer than that: a special can need 10 to 15 ticks of key presses before it starts. So a new
+answer often arrives while the last one is still being carried out. Two rules decide what happens then.</p>
+
+<h2>1. The close-call rule: a new answer while an attack is being set up</h2>
+<p class="blurb">Answer A said "fireball". The harness is walking into line and about to press the keys (that is
+"setting up", up to 15 ticks). Then answer B arrives and says "dash attack". Every answer gives a chance to <b>every</b>
+move on the menu, so B's answer also says how much it still likes the fireball.</p>
+
+<div class="row" style="margin:6px 0 2px">
+  <span>Scenario:</span>
+  <button id="s1" onclick="scen(1)">B barely prefers its move</button>
+  <button id="s2" onclick="scen(2)">B clearly prefers its move</button>
+  <button id="s3" onclick="scen(3)">A's keys already pressed</button>
+</div>
+<div class="tl" id="tl"></div>
+<div class="card" id="explain"></div>
+
+<h3>Try it: the new answer's chances</h3>
+<div class="card">
+  <div class="row">
+    <label>Fireball (A, the move being set up): <b id="pa">30</b>%<br><input type="range" id="ra" min="0" max="100" value="30" oninput="calc()"></label>
+    <label>Dash attack (B, the new top pick): <b id="pb">45</b>%<br><input type="range" id="rb" min="0" max="100" value="45" oninput="calc()"></label>
+  </div>
+  <p id="calcout" style="margin:10px 0 0"></p>
+  <p class="fine">The rule (<code>jev-harness/src/executor/loop.mjs</code>, <code>CLOSE_CALL = 0.5</code>): while A is being
+  set up, A is kept if the new answer gives A at least half of what it gives B. Once A's keys are in and the move
+  cannot be interrupted, B never cancels it: B is held and carried out when A ends.</p>
+</div>
+
+<h3>Why it exists</h3>
+<p>Before it (11-26, Deep v Henry), every new top pick replaced the old one at once. Answers flip-flopped between two
+attacks the model rated about the same, so the harness kept starting one, dropping it, and starting the other: only
+<b>5 of 38</b> chosen attacks were ever pressed. Your idea that day ("maybe we can make the ask period variable") led to
+the 15-tick setup hold plus this rule (commit <code>f5fb099</code>). The next set of games went 9 wins to 8, and Deep beat
+Henry for the first time.</p>
+<table>
+  <tr><th>In the 25 loop-head games (12-05)</th><th>Count</th></tr>
+  <tr><td>Attacks chosen</td><td>928</td></tr>
+  <tr><td>Attacks whose keys were pressed</td><td>348 (37%)</td></tr>
+  <tr><td>New answer arrived during setup and A was kept (close call)</td><td>36</td></tr>
+  <tr><td>New answer arrived after A's keys were in, so B waited for A to end</td><td>486</td></tr>
+</table>
+<p class="fine">37% pressed is still low: most dropped attacks are replaced by answers that clearly prefer something
+else (they pass the rule), or go stale. The rule only stops near-ties from cancelling each other.</p>
+
+<h2>2. The fresh-answer rule: the model's answer against an automatic block</h2>
+<p class="blurb">When a hit is 6 ticks away or less, the harness blocks by itself, because an answer takes about 4 ticks
+and could not arrive in time. But sometimes an answer <b>does</b> arrive in that window. If that answer was asked
+<b>after</b> the danger appeared, the model saw the danger when it chose, so its choice wins over the automatic block.
+If it was asked before, it chose without knowing, so the block wins.</p>
+<div class="row" style="margin:6px 0 2px">
+  <span>Scenario:</span>
+  <button id="f1" onclick="fresh(1)">Answer asked before the swing</button>
+  <button id="f2" onclick="fresh(2)">Answer asked after the swing</button>
+  <button id="f3" onclick="fresh(3)">Asked after, but too old</button>
+</div>
+<div class="tl" id="ftl"></div>
+<div class="card" id="fexplain"></div>
+<p class="fine">"Too old" is 250 ms, about 7.5 ticks (<code>STALE_MS</code>). In the 25 games a fresh answer took over
+from an automatic block 177 times. The swing and the flying ball are the two blocks in <code>reflex-blocks.html</code>.</p>
+
+<script>
+const W = 960 - 40, T0 = -2, T1 = 26;
+const x = (t) => 20 + (t - T0) / (T1 - T0) * W;
+function axis(el) {
+  let h = '<div class="axis"></div>';
+  for (let t = 0; t <= 24; t += 4) h += `<div class="tick" style="left:${x(t)}px">tick ${t}</div>`;
+  el.innerHTML = h;
+}
+function span(el, t0, t1, top, cls, text) {
+  el.insertAdjacentHTML('beforeend', `<div class="span ${cls}" style="left:${x(t0)}px;width:${x(t1) - x(t0)}px;top:${top}px">${text}</div>`);
+}
+function pin(el, t, label, top = 4) {
+  el.insertAdjacentHTML('beforeend', `<div class="pin" style="left:${x(t)}px;top:${top + 18}px;height:${86 - top}px"></div><div class="pinlab" style="left:${x(t)}px;top:${top}px">${label}</div>`);
+}
+const SC = {
+  1: { a: 30, b: 45, pressed: false },
+  2: { a: 10, b: 60, pressed: false },
+  3: { a: 10, b: 60, pressed: true },
+};
+function scen(n) {
+  for (const i of [1, 2, 3]) document.getElementById('s' + i).classList.toggle('on', i === n);
+  const s = SC[n], el = document.getElementById('tl');
+  axis(el);
+  const keep = !s.pressed && s.a >= 0.5 * s.b;
+  if (s.pressed) {
+    span(el, 0, 6, 30, 'S', 'A: setting up');
+    span(el, 6, 18, 30, 'A', 'A: fireball keys in, cannot be stopped');
+    span(el, 18, 26, 62, 'B', 'B: dash attack (held, then done)');
+    pin(el, 9, 'answer B arrives');
+  } else if (keep) {
+    span(el, 0, 9, 30, 'S', 'A: setting up the fireball');
+    span(el, 9, 21, 30, 'A', 'A kept: fireball goes out');
+    pin(el, 9, 'answer B arrives');
+  } else {
+    span(el, 0, 9, 30, 'S', 'A: setting up the fireball');
+    span(el, 9, 20, 62, 'B', 'B replaces A: dash attack');
+    pin(el, 9, 'answer B arrives');
+  }
+  document.getElementById('explain').innerHTML = s.pressed
+    ? `<span class="verdict">B waits.</span> A's keys went in at tick 6 and a special cannot be interrupted, so B (dash attack)
+       is held and carried out when the fireball ends, if B is still fresh then. The chances do not matter here.`
+    : `B's answer: dash attack <b>${s.b}%</b>, fireball <b>${s.a}%</b>. Half of B is ${(s.b / 2).toFixed(1)}%.
+       ${keep ? `The fireball's ${s.a}% is at least that, so it is a close call: <span class="verdict">A is kept</span> and the fireball goes out.
+                 Switching would throw away 9 ticks of setup for a move the model barely prefers.`
+              : `The fireball's ${s.a}% is under that, so the model has clearly changed its mind: <span class="verdict">B replaces A</span>.`}`;
+  document.getElementById('ra').value = s.a; document.getElementById('rb').value = s.b; calc();
+}
+function calc() {
+  const a = +document.getElementById('ra').value, b = +document.getElementById('rb').value;
+  document.getElementById('pa').textContent = a; document.getElementById('pb').textContent = b;
+  const out = document.getElementById('calcout');
+  if (b <= a) { out.innerHTML = `The fireball is still the top pick (${a}% against ${b}%), so nothing changes: <b>A goes on</b>.`; return; }
+  const keep = a >= 0.5 * b;
+  out.innerHTML = `Half of ${b}% is ${(b / 2).toFixed(1)}%. Fireball ${a}% ${keep ? '≥' : '<'} ${(b / 2).toFixed(1)}% → `
+    + (keep ? '<b style="color:var(--a)">keep the fireball (close call)</b>' : '<b style="color:var(--b)">switch to the dash attack</b>')
+    + '<span class="muted"> (while setting up; once its keys are in, the dash attack waits instead)</span>';
+}
+function fresh(n) {
+  for (const i of [1, 2, 3]) document.getElementById('f' + i).classList.toggle('on', i === n);
+  const el = document.getElementById('ftl');
+  axis(el);
+  span(el, 0, 7, 62, 'X', 'Dennis swings: hit lands at tick 7');
+  if (n === 1) {
+    pin(el, -1, 'asked (no swing yet)', 4);
+    span(el, 1, 7, 30, 'K', 'automatic block');
+    pin(el, 3, 'answer: punch', 4);
+  } else if (n === 2) {
+    pin(el, 1, 'asked (swing seen)', 4);
+    pin(el, 5, 'answer: roll away', 4);
+    span(el, 1, 5, 30, 'K', 'block');
+    span(el, 5, 12, 30, 'A', 'roll away (the model\'s call)');
+  } else {
+    pin(el, 1, 'asked (swing seen)', 4);
+    span(el, 1, 7, 30, 'K', 'automatic block');
+    pin(el, 10, 'answer: 9 ticks old', 4);
+  }
+  document.getElementById('fexplain').innerHTML = n === 1
+    ? `<span class="verdict">The block wins.</span> The question went out at tick −1, before Dennis started. Its answer
+       ("punch") was chosen without knowing about the swing, so the harness keeps blocking.`
+    : n === 2
+    ? `<span class="verdict">The model wins.</span> The question went out at tick 1, after the harness saw the swing start, and
+       its answer arrived at tick 5, 4 ticks (about 130 ms) after asking. The model chose knowing the hit was coming,
+       so its "roll away" replaces the automatic block.`
+    : `<span class="verdict">The block wins.</span> The question was asked after the swing, but the answer took 9 ticks
+       (about 300 ms). Past 250 ms an answer is too old to trust, so the block stays.`;
+}
+scen(1); fresh(2);
+</script>
+</body></html>

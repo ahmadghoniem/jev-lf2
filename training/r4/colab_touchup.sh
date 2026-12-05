@@ -33,13 +33,12 @@ DRIVE=$SAVE_ROOT/$RUN_ID/$TAG
 mkdir -p "$DRIVE"
 echo "start $TAG $(date -u +%FT%TZ) $(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader) data=$D save=$DRIVE"
 
-HEAD="--head head-train --head-dev head-val --head-per-step 16 --head-mix ${HEADMIX-2,1,5,8} --head-weight 1.0"
+# No head arm from 12-05 on (the owner: "in essence i won't be training a with head variant again").
 [ -n "${CKPT:-}" ] && EXTRA_ALL="${EXTRA_ALL:-} --checkpointing"
-for ARM in ${ARMS:-plain plain-head}; do
+for ARM in ${ARMS:-plain}; do
   case "$ARM" in
     plain) EXTRA="" ;;
-    plain-head) EXTRA="$HEAD --no-step0-eval" ;;
-    loop-head) EXTRA="$HEAD --no-step0-eval --loop 9,17,2" ;;
+    loop) EXTRA="--loop 9,17,2" ;;
     *) echo "ERROR: unknown arm $ARM" >&2; exit 1 ;;
   esac
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
@@ -91,7 +90,7 @@ assert not dec.get("head") and dec.get("numbers") == "shown", f"{arm}: {dec}"
 with safe_open(str(d / "model.safetensors"), "pt") as f:
     assert not [k for k in f.keys() if k.split(".")[0] in HEAD_PARTS], f"{arm}: head weights in the served model"
 lp = dec.get("loop")
-if arm == "loop-head":
+if arm == "loop":
     assert lp == {"start": 9, "end": 17, "k": 2}, f"{arm}: loop {lp}"
 else:
     assert not lp, f"{arm}: loop {lp}"

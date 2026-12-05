@@ -1,7 +1,8 @@
-"""python -I vela_server.py --model PATH [--port 8090] [--no-bf16] [--no-compile] [--max-batch N] [--token-budget N] [--record PATH]
+"""python -I vela_server.py --model PATH [--port 8090] [--no-bf16] [--no-compile] [--token-budget N]
 
-bf16 and compile are on, one question per batch and no request log, unless told otherwise (the owner, 12-05: "i want
-to bake them in as the defaults")."""
+bf16 and compile are on (the owner, 12-05: "i want to bake them in as the defaults"). One ask is answered at a time and
+nothing is logged, with no flag for either (the owner, 12-05: "don't make it behind a flag"): the harness sends one
+question per ask, and each game's judgements.jsonl already keeps every question with its answer."""
 import argparse, json, os, queue, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,7 +15,7 @@ STATS = {"batches": 0, "requests": 0, "gpu_s": 0.0}
 
 
 class Compiled(torch.nn.Module):
-    def __init__(self, enc, pad_id, bucket=128, max_len=2560, max_rows=3):
+    def __init__(self, enc, pad_id, bucket=128, max_len=2560, max_rows=1):
         super().__init__()
         torch._dynamo.config.recompile_limit = torch._dynamo.config.cache_size_limit = 128
         self.enc, self.pad_id, self.bucket, self.max_len, self.max_rows = enc, pad_id, bucket, max_len, max_rows
@@ -79,7 +80,7 @@ def answer_batch(m, jobs):
     return out
 
 
-def gpu_worker(m, q, max_batch, max_wait, ready):
+def gpu_worker(m, q, ready):
     if isinstance(m.encoder, Compiled):
         m.encoder.warm_up(m.device)
     for _ in range(3):
@@ -88,15 +89,6 @@ def gpu_worker(m, q, max_batch, max_wait, ready):
     ready.set()
     while True:
         jobs = [q.get()]
-        deadline = time.perf_counter() + max_wait
-        while len(jobs) < max_batch:
-            left = deadline - time.perf_counter()
-            if left <= 0:
-                break
-            try:
-                jobs.append(q.get(timeout=left))
-            except queue.Empty:
-                break
         t0 = time.perf_counter()
         try:
             with torch.inference_mode():
@@ -113,9 +105,7 @@ def gpu_worker(m, q, max_batch, max_wait, ready):
             j.done.set()
 
 
-def make_handler(q, record):
-    lock = threading.Lock()
-
+def make_handler(q):
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -145,9 +135,6 @@ def make_handler(q, record):
                     raise ValueError("questions must be a non-empty object")
             except Exception as e:
                 return self._send(400, {"error": f"bad request: {e}"})
-            if record:
-                with lock, open(record, "a", encoding="utf-8") as f:
-                    f.write(json.dumps(req) + "\n")
             job = Job(req.get("state"), questions)
             q.put(job)
             job.done.wait()
@@ -164,10 +151,7 @@ def main():
     p.add_argument("--model", required=True)
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8090)
-    p.add_argument("--max-batch", type=int, default=1)
-    p.add_argument("--max-wait-ms", type=float, default=3.0)
     p.add_argument("--token-budget", type=int, default=16384)
-    p.add_argument("--record", default="")
     p.add_argument("--bf16", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--compile", action=argparse.BooleanOptionalAction, default=True)
     a = p.parse_args()
@@ -194,10 +178,10 @@ def main():
         m.encoder = Compiled(m.encoder, m.tok.pad_token_id)
     q = queue.Queue()
     ready = threading.Event()
-    threading.Thread(target=gpu_worker, args=(m, q, a.max_batch, a.max_wait_ms / 1000, ready), daemon=True).start()
+    threading.Thread(target=gpu_worker, args=(m, q, ready), daemon=True).start()
     ready.wait()
     ThreadingHTTPServer.request_queue_size = 128
-    srv = ThreadingHTTPServer((a.host, a.port), make_handler(q, a.record))
+    srv = ThreadingHTTPServer((a.host, a.port), make_handler(q))
     srv.daemon_threads = True
     print(f"listening on http://{a.host}:{a.port}/v1/systemone", flush=True)
     srv.serve_forever()

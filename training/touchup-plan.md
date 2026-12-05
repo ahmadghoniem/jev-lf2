@@ -7,13 +7,13 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 ## 1. Decisions
 | Decision | Source |
 |---|---|
-| Two arms from base vela3-fast: `plain` and `plain-head` (consequence head, training only, removed from the served model) | lf2-s11 D1/D2; lf2-s12 |
+| Two arms from base vela3-fast: `plain` and `plain-head` (consequence head, training only, removed from the served model). **12-05: the head is dropped for good** (the owner: "i'd remove it and we can work out the next training run with no nudging"; "in essence i won't be training a with head variant again"); the next run is one no-head model, compared only offline or against plain-shown | lf2-s11 D1/D2; lf2-s12; owner 12-05 |
 | The looped arm (`loop-head`): one random K in {1,2,3} per step (the trainer's draw, `r4/train_r4.py:323`), served at K = 2. The laptop's 100 ms p90 bar is dropped (the owner, 12-05: "variance does occur according to what's running on the gpu ... i'd drop this rule") | lf2-s12; owner 12-05 |
 | 600 steps, batch 32, token budget 16,384, warmup 60, cosine 8e-6 (heads 2e-4) to a tenth, eval every 100, save every 100 with `resume.pt` on Drive (one folder per data build, so a new build never resumes or skips on an old one), checkpoint pick, no extension | lf2-s12; eval/save 100: the owner, 12-04 ("agreed", Neon's R12) |
 | Good-move rows: attacks that dealt enemy HP themselves, nothing else; no push-down rows, no rule rows; 0.5 x Brier on good moments | owner 12-02 "Strict, attacks only"; lf2-s11 |
-| Flips: the can't-work families only, 16 a step at 0.5; `downed_enemy_hittable` and `incoming_piercing_vs_our_normal` left out; per-family seeds | lf2-s12 |
+| Flips: the can't-work families only, 16 a step at 0.5; `downed_enemy_hittable` and `incoming_piercing_vs_our_normal` left out; per-family seeds. 12-05 for the next build: `louis_armour_hp` and `flute_lift` out (Fact School's `louis_transform` and `lift_no_flip` teach them; the owner: "i want that gone and only noted in the fact school"), `r4/select_flips.py` | lf2-s12; owner 12-05 |
 | Fact School `0:20:0.40,350:10:0.10` in both arms, own denominator; dizzy, the hold, Louis's transform and Louis's armour are facts | lf2-s12; lf2-s14 D1 ("Teach it in Fact School") |
-| Head: weight 1.0, 16 asks a step by kind `--head-mix 2,1,5,8` (meeting, observed block-hold, other logged contact, general) | lf2-s12 D5 (as built in 0b40e3e) |
+| ~~Head: weight 1.0, 16 asks a step by kind `--head-mix 2,1,5,8`~~ dropped 12-05 (above); `colab_touchup.sh` arms are `plain` and `loop` | lf2-s12 D5; owner 12-05 |
 | Where: Qualia H100 (or Colab), Drive for checkpoints; the smoke run decides `--checkpointing` | lf2-s12 |
 | Menu text: repeated guard, clash and force-field prose trimmed, per-move numbers kept; `Compiled.max_len` 2,560 | lf2-s12 D3; lf2-s14 D2 |
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
@@ -54,7 +54,7 @@ lower 95% bound is above zero and it wins at least as many.
    **Replaced by `data-t5` (12-04, `rebuild-touchup.sh data-t5`)** after the hit-credit fix in `score-r4.mjs` (LEDGER,
    "The outcome scorer's label"): same split, same games, flips and facts; 1,513 train rows instead of 1,926.
 2. The checkpoint-pick probe files (D9) built from data-t5 val (byte-identical to data-t4's), then
-   `qualia/build-context.sh data-t5`.
+   `qualia/build-context.sh data-t5` (Qualia's context bundle; removed 12-05 with the handover notes).
 3. Smoke: `SMOKE=1` on both arms (save, resume, reload, no head in the served model, time and memory).
 4. Lock (council go/no-go): both commits, data digest, the reference numbers.
 5. The run, the offline verdict on val, the laptop speed check, the choice, the sealed holdout read once, the games.

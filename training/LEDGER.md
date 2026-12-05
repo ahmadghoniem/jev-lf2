@@ -19,7 +19,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 - **24 layers; 16 see only 128 tokens either side, 8 (every third) see the whole ask.** Not "18 of 24".
   Check: `config.json` of any model in `r4/models/*/`: `attention_windows` is `[128, 128, None] x 8`; `rope_theta`
   10,000 local, 2,560,000 global. Neon raised it on 11-21 (`archive/docs/neon-review-2026-11-21.md:170`); argon confirmed
-  (`argon/argon-pass1-writeup.md:16`); not acted on until 11-25 (31baf90f:926).
+  (`archive/argon/argon-pass1-writeup.md:16`); not acted on until 11-25 (31baf90f:926).
 - **Options come first, the state last, and each option is scored against one average of the whole state.** Input:
   `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`; readout: cosine of the option's `[O]`
   vector (plus the `[Q]` vector) with the mean over the state's tokens, plus an MLP on `[O]`
@@ -183,9 +183,10 @@ Matchups differ between these rows except the two r7Y rows.
   `touchup-plan.md` section 1.
 - 12-05 (session dacaaa54): the laptop's 100 ms p90 bar is dropped ("i'd drop this rule"); the "no games if none
   passes" rule too ("ignore that rule"); one student served at a time, baked into `jev-harness/scripts/paired-series.mjs`
-  (no flag: "i don't wnat a flag for it as i always want it done"); bf16, compile, one question per batch and no request
-  log are `vela_server.py`'s defaults ("bake them in as the defaults"). Check: `node scripts/check-paired.mjs` in
-  `jev-harness`; `vela_server.py` argparse.
+  (no flag: "i don't wnat a flag for it as i always want it done"); bf16 and compile are `vela_server.py`'s defaults
+  ("bake them in as the defaults"); one ask at a time and no request log are fixed, the `--max-batch` and `--record`
+  flags removed ("don't make it behind a flag"; every game's `judgements.jsonl` keeps each question with its answer).
+  Check: `node scripts/check-paired.mjs` in `jev-harness`; `vela_server.py` argparse.
 - `incoming_piercing_vs_our_normal` comes back for the next run (the owner, 12-05: "i think we should bring the first
   because it's what teaches clashes"), rebuilt on foes who own that ball: lf2-s12 dropped it only as built (17 of 340
   pairs had a foe who owns the ball; `~/.mngr/council/lf2-s12/disputes.md`). It is a can't-work pair (a normal shot is
@@ -193,6 +194,15 @@ Matchups differ between these rows except the two r7Y rows.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
   `qualia-results/x/lf2-save-loop/data-t5-a7f5b81c/run/loop-head/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
+- 12-05 (session dacaaa54, Hypermark): no head from now on ("in essence i won't be training a with head variant
+  again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `flute_lift` leave the pairs, taught by
+  Fact School's `louis_transform` and `lift_no_flip` (`r4/select_flips.py` KEEP); the dizzy grab is the model's menu
+  option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files.
+- Every can't-work pair family has its Fact School fact (12-05 audit of data-t5): `mp_unaffordable_special`: `price`,
+  `rule_mp`; `ball_overlap_miss`: `rule_ball_rules`; `flip_air_invulnerable`: `rule_fall`; `unblockable_incoming` and
+  `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `flute_lift`: `lift_no_flip`. Three of
+  them have only 2 training rows (`lift_no_flip`, `rule_ball_rules`, `louis_transform`). Check: `kind` in
+  `data-t5/facts/train.jsonl`.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
 - Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
@@ -279,7 +289,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
 4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
    - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
-   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed.
+   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `neon-plan/scratch-r7/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
    - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
 
 ---

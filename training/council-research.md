@@ -22,7 +22,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
 - **R4. The looped student's recipe.** K averaged over 1-4 costs ~5x plain per step (123 layer passes against 24) and
   needs checkpointing; 1-3 averaged is 81 (34% less); one random K in 1-3 per step (part 2's way) is ~33 on average and
   may fit 80 GB without checkpointing (neon's estimate, not measured). Which still trains the served K=2 well. On hold
-  behind R5. Where each recipe comes from: random K in 1-3 is our cheap version of RELOAD (`research/vela-addons.md:83-84`,
+  behind R5. Where each recipe comes from: random K in 1-3 is our cheap version of RELOAD (`research/vela-addons.md:24`,
   11-30: "RELOAD's all-K loss is about 4x"); part 2 trained it and it scored 69.2 against plain's 71.6. Council lf2-s10
   named one K per step as a departure from RELOAD and asked for the joint loss (its `report.md:97,131`), so
   touchup-plan.md:49 locked the mean over 1-4. lf2-s12 went back to random 1-3 on cost alone; its brief did not carry
