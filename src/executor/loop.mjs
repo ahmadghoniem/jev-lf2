@@ -379,7 +379,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                && (result.answers?.action?.probabilities?.[action] ?? 0)
                  >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
         counts.keptSetup = (counts.keptSetup ?? 0) + 1;
-        standing = { action, askedAtMs };
+        standing = { action, askedAtMs }; deferred = null;
       }
       else if (result?.action && result.action !== action && source === policy.name
                && planned?.committed?.()) {
@@ -395,9 +395,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (!finishing) { plannedFor = null; freshExec = true; }
         if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
 
-        standing = { action, askedAtMs };
+        standing = { action, askedAtMs }; deferred = null;
       } else if (result?.action) {
-        standing = { action: result.action, askedAtMs };
+        standing = { action: result.action, askedAtMs }; deferred = null;
       } else counts.misses++;
       shown = {
         ...shown,
