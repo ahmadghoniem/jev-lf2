@@ -1,15 +1,13 @@
 import { spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { arg } from '../src/cli.mjs';
-import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, checkSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
+import { FIXTURES, checkArms, seriesSpec, sameSpec, mergePins, checkSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 const arms = checkArms(JSON.parse(readFileSync(arg('arms'), 'utf8')));
 const label = arg('label', 'paired');
 const reps = Number(arg('reps', 2));
 const seconds = arg('seconds', '300');
-const only = arg('only', null);
-if (only && !arms.some((a) => a.name === only)) throw new Error(`--only ${only}: no such arm`);
 mkdirSync('runs', { recursive: true });
 const journal = `runs/paired-${label}.jsonl`, specFile = `runs/paired-${label}.series.json`;
 const git = (cmd) => { try { return execSync(`git ${cmd}`, { encoding: 'utf8' }).trim(); } catch { return null; } };
@@ -18,29 +16,32 @@ const renderer = rendererPin();
 if (!renderer) throw new Error('src/ has uncommitted changes (or no git): commit them before a series (the renderer is pinned)');
 const health = async (url) => { try { const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(5000) }); return r.ok ? await r.json() : null; } catch { return null; } };
 const serves = (h, a) => h?.model === a.model && h?.variant === VARIANT && h?.numbers === NUMBERS && (!a.sha256 || h?.sha256 === a.sha256);
-const pinnedArms = existsSync(specFile) ? JSON.parse(readFileSync(specFile, 'utf8')).arms : [];
-for (const a of arms) {
-  const p = pinnedArms.find((x) => x.name === a.name);
-  if (only && a.name !== only) {
-    if (!p) throw new Error(`--only ${only}: ${a.name} is not pinned yet; start the series with both arms served`);
-    a.sha256 = p.sha256; a.bf16 = p.bf16; a.compile = p.compile;
-    continue;
-  }
-  const h = await health(a.url);
-  if (!serves(h, a) || !h?.sha256) throw new Error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'} (${h?.variant}/${h?.numbers}, digest ${h?.sha256 ?? 'none'}), not ${a.model} (${VARIANT}/${NUMBERS})`);
-  a.sha256 = h.sha256; a.bf16 = h.bf16 ?? null; a.compile = h.compile ?? null;
-}
-const spec = seriesSpec({ arms, reps, seconds, commit, renderer });
-const specWhy = checkSpec(spec);
+const pinnedSpec = existsSync(specFile) ? JSON.parse(readFileSync(specFile, 'utf8')) : null;
+for (const a of arms) Object.assign(a, Object.fromEntries(['sha256', 'bf16', 'compile'].map((k) => [k, pinnedSpec?.arms.find((x) => x.name === a.name)?.[k] ?? null])));
+const keysOf = (a) => Array.from({ length: reps }, (_, r) => FIXTURES.map(([f, vs]) => `${r + 1}|${f}|${vs}|${a.name}`)).flat();
+const doneNow = (s) => {
+  const { good, problems } = validGames(readJournal(journal), s);
+  return { done: new Set(good.keys()), problems };
+};
+const { done: doneBefore } = doneNow(seriesSpec({ arms, reps, seconds, commit, renderer }));
+const current = arms.find((a) => keysOf(a).some((k) => !doneBefore.has(k)));
+if (!current) { console.log(`all ${arms.length * keysOf(arms[0]).length} games are in ${journal}; run paired-report.mjs`); process.exit(0); }
+const h0 = await health(current.url);
+if (!serves(h0, current) || !h0?.sha256) throw new Error(`${current.name}'s turn: ${current.url} serves ${h0?.model ?? 'nothing'} (${h0?.variant}/${h0?.numbers}, digest ${h0?.sha256 ?? 'none'}), not ${current.model} (${VARIANT}/${NUMBERS}). One student plays at a time: serve ${current.model} alone`);
+const other = arms.find((a) => a !== current);
+if (other.url && serves(await health(other.url), other)) throw new Error(`${other.name} is also being served at ${other.url}: one student at a time, stop its server first`);
+Object.assign(current, { sha256: h0.sha256, bf16: h0.bf16 ?? null, compile: h0.compile ?? null });
+let spec = seriesSpec({ arms, reps, seconds, commit, renderer });
+const specWhy = checkSpec(spec, { partial: true });
 if (specWhy.length) throw new Error(`not a valid series: ${specWhy.join('; ')}`);
-if (existsSync(specFile)) {
-  const pinned = JSON.parse(readFileSync(specFile, 'utf8'));
-  if (!sameSpec(pinned, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds); start a new --label`);
-} else writeFileSync(specFile, JSON.stringify(spec, null, 1));
+if (pinnedSpec) {
+  if (!sameSpec(pinnedSpec, spec)) throw new Error(`${specFile} pins other settings (arms, fixtures, reps, seconds or model digests); start a new --label`);
+  spec = mergePins(pinnedSpec, spec);
+}
+writeFileSync(specFile, JSON.stringify(spec, null, 1));
 
-const { good, problems } = validGames(readJournal(journal), spec);
+const { done, problems } = doneNow(spec);
 for (const p of problems) console.error(`journal ${p.key} (run ${p.run}): ${p.why}; played again`);
-const done = new Set(good.keys());
 const latestRun = () => readdirSync('runs').filter((d) => /^\d{4}-/.test(d)).sort().at(-1);
 const node = (script, args, env = {}, timeoutMs = 300000) => {
   const r = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit', env: { ...process.env, ...env }, timeout: timeoutMs, killSignal: 'SIGKILL' });
@@ -48,11 +49,12 @@ const node = (script, args, env = {}, timeoutMs = 300000) => {
 };
 
 let n = 0;
+console.log(`${current.name} plays its games now (one student at a time); ${other.name} plays after it`);
 for (let rep = 1; rep <= reps; rep++) {
-  for (const [i, [fighter, vs]] of FIXTURES.entries()) {
-    for (const a of armOrder(arms, i, rep)) {
+  for (const [fighter, vs] of FIXTURES) {
+    for (const a of [current]) {
       const key = `${rep}|${fighter}|${vs}|${a.name}`;
-      if (done.has(key) || (only && a.name !== only)) continue;
+      if (done.has(key)) continue;
       if (existsSync('runs/STOP')) { console.error('runs/STOP found; stopping'); process.exit(2); }
       const h = await health(a.url);
       if (!serves(h, a)) { console.error(`${a.name}: ${a.url} serves ${h?.model ?? 'nothing'}, not ${a.model}; stopping`); process.exit(1); }
@@ -76,4 +78,8 @@ for (let rep = 1; rep <= reps; rep++) {
     }
   }
 }
+const { done: after } = doneNow(spec);
+const mine = keysOf(current).filter((k) => !after.has(k)).length, left = keysOf(other).filter((k) => !after.has(k)).length;
 console.log(`\n${n} games played this session; journal ${journal}`);
+if (mine) console.log(`${current.name} still has ${mine} games without a good run; run the same command again to retry them.`);
+else if (left) console.log(`${current.name} is done. Stop its server, serve ${other.model} at ${other.url}, and run the same command again for ${other.name}'s ${left} games.`);

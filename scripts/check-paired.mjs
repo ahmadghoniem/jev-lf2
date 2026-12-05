@@ -1,7 +1,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { FIXTURES, armOrder, checkArms, seriesSpec, sameSpec, checkSpec, validGames, allKeys, readJournal } from '../src/paired.mjs';
+import { FIXTURES, checkArms, seriesSpec, sameSpec, mergePins, checkSpec, validGames, allKeys, readJournal } from '../src/paired.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
 
 let bad = 0;
@@ -9,10 +9,6 @@ const ok = (cond, what) => { console.log(`${cond ? 'ok ' : 'BAD'} ${what}`); if 
 const throws = (f) => { try { f(); return false; } catch { return true; } };
 const arms = [{ name: 'challenger', url: 'u1', model: 'new-a', sha256: 'aaa', bf16: true, compile: true },
   { name: 'control', url: 'u2', model: 'r8-plain-shown-bf16', sha256: 'bbb', bf16: true, compile: true }];
-
-const first = (i, rep) => armOrder(arms, i, rep)[0].name;
-ok(FIXTURES.every((_, i) => first(i, 1) !== first(i, 2)), 'rep 2 reverses the arm order on all 20 fixtures');
-ok(FIXTURES.filter((_, i) => first(i, 1) === 'challenger').length === 10, 'rep 1: each arm first on 10 fixtures');
 
 ok(throws(() => checkArms([arms[0]])), 'one arm refused');
 ok(throws(() => checkArms([arms[0], { ...arms[1], model: 'new-a' }])), 'two arms on one model refused');
@@ -26,6 +22,10 @@ ok(!sameSpec(spec, seriesSpec({ arms, reps: 3, seconds: 300, renderer: 'tree1' }
 ok(checkSpec({ ...spec, reps: 1 }).length > 0, 'B6: a spec with 1 rep fails its check');
 ok(checkSpec({ ...spec, fixtures: FIXTURES.slice(0, 10) }).length > 0, 'B6: a spec with fewer fixtures fails its check');
 ok(checkSpec(seriesSpec({ arms: [arms[0], { ...arms[1], compile: false }], seconds: 300, renderer: 'tree1' })).length > 0, 'an arm served without --compile fails the check');
+const half = seriesSpec({ arms: [arms[0], { name: 'control', model: 'r8-plain-shown-bf16' }], seconds: 300, renderer: 'tree1' });
+ok(checkSpec(half, { partial: true }).length === 0 && checkSpec(half).length > 0, 'one student at a time: the series starts with one arm served, the report needs both');
+ok(sameSpec(half, spec) && mergePins(half, spec).arms[1].sha256 === 'bbb', 'the second arm is pinned when its turn comes');
+ok(!sameSpec(spec, { ...half, arms: [{ ...arms[0], sha256: 'zzz' }, half.arms[1]] }), 'a served arm with other weights refused');
 
 const label = 'mock';
 const dir = mkdtempSync(`${tmpdir()}/paired-`);
