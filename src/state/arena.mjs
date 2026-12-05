@@ -546,7 +546,7 @@ function laneSteer(t, me) {
   return `can be steered up or down the lanes at ${Math.round(speed * 100) / 100} a tick${mine ? `; you walk up or down at ${mine}` : ''}`;
 }
 
-export function semanticState({ arena, profile }) {
+export function semanticState({ arena }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me, held);
   const myEdge = edgeBehind(me, threats[0], arena.stageWidth);
@@ -554,7 +554,6 @@ export function semanticState({ arena, profile }) {
   const fire = groundFireUnder(arena);
   return {
     me: {
-      archetype: profile?.archetype ?? 'unknown',
       hp: health(me),
       mp: mana(me),
       guard_meter: guardMeter(me),
