@@ -386,8 +386,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         deferred = standing = { action: result.action, askedAtMs };
         counts.deferred = (counts.deferred ?? 0) + 1;
       }
-      else if (result?.action && (!reflex?.thrown
-               || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))) {
+      // A block still standing here was not handed over above, so its answer was asked before the danger showed: the
+      // block keeps the keys (ed61c4c, the owner 11-30), for a swing as for a ball; only a roll with time to start wins
+      else if (result?.action && (!(reflex?.thrown || reflex?.kind === 'block_swing')
+               || (result.action === 'roll_away' && reflex.thrown && reflex.eta >= ROLL_START_TICKS))) {
         const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
         const finishing = result.action === action && source === policy.name
           && (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));
