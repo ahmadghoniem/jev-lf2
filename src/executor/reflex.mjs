@@ -337,24 +337,11 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     }
     blocked = 0;
     if (rest > 0) rest--;
-    return grabDizzy(arena);
+    return null;
   };
 }
 
 const FIRE_STEP = Z_TOLERANCE + 4;
-
-function grabDizzy(arena) {
-  const t = arena.threats[0];
-  if (!t || t.gap > GRAB_WALK_GAP) return null;
-  if (framesFor(t.id)?.[t.frame]?.state !== 16) return null;
-  if (!framesFor(arena.me.id)?.[WALK_FRAME]?.itr?.some((i) => i.kind === 1)) return null;
-  if (laneDanger(arena)) return null;
-  if (!['neutral', 'walking'].includes(doing(arena.me))) return null;
-  if (t.zGap > BOT.AIM_MAX_Z) return null;
-  return { action: 'grab', owns: true, kind: 'grab_dizzy', reason: `${t.name ?? 'the enemy'} is dizzy ${Math.round(t.gap)} away — walk into it and grab it` };
-}
-const WALK_FRAME = 5;
-const GRAB_WALK_GAP = 80;
 
 const PUNCH_FRAME = 60;
 const halfWidth = (item) => {

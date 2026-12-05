@@ -212,7 +212,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const attackCode = (keys ?? P4_KEYS).attack;
   const airSince = new Map();
   const swingSince = new Map();
-  const PUNISHES = new Set(['grab']);
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
@@ -331,8 +330,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     if (reflex?.kind === 'fire_step' && answered && Date.now() - answered.askedAtMs <= staleMs
         && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
-    if (PUNISHES.has(reflex?.action) && source === policy.name
-        && (planned?.busy?.() || planned?.committed?.())) reflex = null;
     if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
     if (Date.now() < rollUntil) {
       const running = doing(arena.me) === 'running';
@@ -386,7 +383,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         deferred = standing = { action: result.action, askedAtMs };
         counts.deferred = (counts.deferred ?? 0) + 1;
       }
-      else if (result?.action && (!(reflex?.thrown || reflex?.owns)
+      else if (result?.action && (!reflex?.thrown
                || (result.action === 'roll_away' && reflex.eta >= ROLL_START_TICKS))) {
         const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
         const finishing = result.action === action && source === policy.name

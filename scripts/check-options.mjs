@@ -123,9 +123,8 @@ for (const x of [60, 250]) {
     threats: [{ ...foe(x, 0), id: 11, name: 'Davis', frame: 226, waiting: 0, y: 0, dy: 0, yGap: 0, doing: 'staggered', xComing: 0 }],
     items: [], held: null, flying: [], energy: [] };
   const act = createReflex()(dance, { profile: henry })?.action ?? '-';
-  console.log(`dance at ${x}: reflex ${act}`,
-    x === 60 ? '(expect grab)' : '(expect -)');
-  assert.strictEqual(act, x === 60 ? 'grab' : '-');
+  console.log(`dance at ${x}: reflex ${act} (expect -: the dizzy grab is the model's menu option since 12-05)`);
+  assert.strictEqual(act, '-');
 }
 
 {
