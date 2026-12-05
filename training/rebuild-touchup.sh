@@ -31,8 +31,7 @@ for s in ("train", "test"):
 print("facts", {s: sum(r["split"] == s for r in rows) for s in ("train", "test")})
 PYEOF
 run node ../neon-plan/scripts/check-landing-parity.mjs "$S" 100000
-run node ../neon-plan/scripts/check-head-targets.mjs
-run node --max-old-space-size=10240 ../neon-plan/head-targets.mjs --build "$D"
+run node ../neon-plan/scripts/check-engine-targets.mjs
 run $PY -I ../neon-plan/r4/filter_r4b.py "$D"
 run $PY -I ../neon-plan/r4/seal_build.py "$D" "$COMMIT"
 echo "=== $(date +%T) BUILD DONE" >> "$L"

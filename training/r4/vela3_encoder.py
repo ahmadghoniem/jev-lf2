@@ -9,16 +9,6 @@ from ub_d3_common import to_row
 
 MARKERS = ["[Q]", "[O]", "[ABS]", "[SEP_SCHEMA]", "[SEG_user]", "[SEG_answer]", "[E]", "[SEG_context]"]
 
-HEAD_CLASSES = {
-    "meet_ours": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
-    "meet_theirs": ("no_meeting", "goes_on", "stops", "sent_back", "turned_sent_back", "sent_back_homes"),
-    "us": ("no_contact", "block_holds", "block_breaks", "through_block", "hit", "dizzied", "knocked_down",
-           "burned_or_frozen", "missed"),
-    "enemy": ("no_contact", "block_holds", "block_breaks", "through_block", "hit", "dizzied", "knocked_down",
-              "burned_or_frozen", "missed"),
-}
-HEAD_PARTS = ("head_mlp", "head_out")
-
 
 class Unsupported(ValueError):
     pass
@@ -148,26 +138,22 @@ class DecisionEncoder(nn.Module):
         if (getattr(cfg, "decision", None) or {}).get("calc"):
             raise ValueError("a calc-head model (r6C, r7Y, r8-calc-*): the calc head was removed on 2026-12-04; "
                              "load it with the vela3_encoder.py in its own folder")
-        self.head = bool((getattr(cfg, "decision", None) or {}).get("head"))
-        if self.head:
-            self.head_mlp = nn.Sequential(nn.Linear(h, 256), nn.GELU())
-            self.head_out = nn.ModuleDict({k: nn.Linear(256, len(v)) for k, v in HEAD_CLASSES.items()})
+        if (getattr(cfg, "decision", None) or {}).get("head"):
+            raise ValueError("a consequence-head config: the head was removed on 2026-12-05 (served models never had it)")
         lp = (getattr(cfg, "decision", None) or {}).get("loop")
         self.loop = _Loop(self.encoder, int(lp["start"]), int(lp["end"]), int(lp["k"])) if lp else None
 
     @classmethod
-    def load(cls, path, device=None, max_len=32768, token_budget=65536, loop=None, head=None):
+    def load(cls, path, device=None, max_len=32768, token_budget=65536, loop=None):
         from safetensors.torch import load_file
         from transformers import AutoConfig, AutoTokenizer
         path = Path(path); device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         cfg = AutoConfig.from_pretrained(str(path), trust_remote_code=True)
         if loop is not None:
             cfg.decision = {**cfg.decision, "loop": dict(loop) if loop else None}
-        if head is not None:
-            cfg.decision = {**cfg.decision, "head": bool(head)}
         m = cls(cfg, cfg.decision["proj_dim"])
         res = m.load_state_dict(load_file(str(path / "model.safetensors")), strict=False)
-        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS for k in res.missing_keys), res
+        assert not res.unexpected_keys and all(k.split(".")[0] in ("lq", "lk", "lv", "lo") for k in res.missing_keys), res
         m.decision_cfg = dict(cfg.decision)
         m = m.to(device).eval()
         m.tok = AutoTokenizer.from_pretrained(str(path), trust_remote_code=True)
@@ -192,13 +178,6 @@ class DecisionEncoder(nn.Module):
 
     def hidden(self, x, msk, recs):
         return self.encoder(input_ids=x, attention_mask=msk).last_hidden_state
-
-    def head_logits(self, H, recs):
-        H = H.float(); dev = H.device
-        ob = torch.tensor([b for b, r in enumerate(recs) for _ in r["opt_pos"]], device=dev)
-        op = torch.tensor([p for r in recs for p in r["opt_pos"]], device=dev)
-        z = self.head_mlp(self.norm(H[ob, op]))
-        return {k: o(z) for k, o in self.head_out.items()}
 
     def _logits(self, H, recs):
         H = H.float(); dev = H.device

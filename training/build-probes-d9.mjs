@@ -1,3 +1,25 @@
+// node build-probes-d9.mjs <build dir>: the two checkpoint-pick probe files, clash-probes.jsonl and
+// multifact-probes.jsonl (D9, agreed 12-04 by the chair and Neon; the owner: "PICK THE RECOMMENDED AND LETS GET THIS
+// OVER WITH"). The trainer takes them as --clash-probes/--multifact-probes and `touchup_pick` ranks checkpoints on the
+// equal mean of the two scores (r4/train_r4.py `probe_score`, `touchup_pick`). Folded in from d9-probes.md on 12-05.
+//
+// Both files:
+// - Material: split.json `val` runs only; never a sealed run, never a sealed clash group (`groupSplit(key) ===
+//   'sealed'` on any decisive option drops the ask), never a holdout file.
+// - Rows are val rows (`state`, `questions.action` with `target` uniform over the passing options) plus `id`, `run`,
+//   `fails` (options verified to lose), `ungraded` (offered with no verdict; picking one counts as a pass), `kind`,
+//   `reflex_kind` and `clash_split`. Kept only with at least one verified fail and one verified pass.
+// - At least 30 ticks between kept asks of one run; no id in both files; at most 3 rows of one game per lesson.
+// - Option text that states the verdict outright does not make a probe.
+// Clash probes: verdicts from the engine table only (`engineTargets`, interactions.mjs `meet`/`onFighter`); the
+// logged outcome is a build check (at most 5% disagreement), never a label. Natural asks are real incoming threats or
+// fields/flames between us and the foe; synthetic ones inject foe-owned moves into clean val arenas at real-game
+// margins. The per-option grading rules are the code below (`judge`, `gradeActive`, `gradeAttack`, `gradeStance`, `staticVerdict`).
+// Multi-fact probes: asks that need two or more facts at once (two non-MP families, or a threat plus an unpaid
+// counter), natural or from the same synthetic generator.
+// Counts on data-t4 and data-t5 (byte-identical): clash 70, multi-fact 28, far under the estimate of 250-300 each,
+// because 110 of 173 val runs predate the logged arena. The paired noise between checkpoints is then about 3 points,
+// so treat a probe difference under about 5 points as a tie. More rows need arenas recovered for those old runs.
 import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -20,7 +42,7 @@ const {
   blocksAt, combatMove, contactTarget, contacts, engineTargets, fighterHit, fighterResult, firstFrame,
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
   receiptsFor, sampleOf, spawnOf, studentAsk,
-} = await import('./head-targets.mjs');
+} = await import('./engine-targets.mjs');
 const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
 const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
 const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');

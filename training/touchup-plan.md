@@ -20,7 +20,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | Shown copy only; plain-shown (`r4/models/r8-plain-shown-bf16`) is the champion to beat | owner 12-02 |
 
 The clash and multi-fact probe files (D9) are built on the laptop and passed to the launcher, so the checkpoint pick
-does not rest on val's 215 good-move rows: recipe and the bar changes that came with it in `d9-probes.md` (agreed with
+does not rest on val's 215 good-move rows: recipe and the bar changes that came with it in `build-probes-d9.mjs`'s header (agreed with
 Neon 12-04; the owner: "PICK THE RECOMMENDED"). The defensive-credit rows (R2) are left out (`LEDGER.md` "The owner's
 rulings").
 
@@ -34,11 +34,10 @@ Gates for either arm:
   (135 asks); a block with a broken guard logged (28 asks), gated through the `our_guard_broken` flip family.
 - Every can't-work family with at least 25 state-only dev pairs (all seven on data-t4); in each, joint pass 0.70 or
   more and `top_ruled_out` 0.08 or less; family mean 0.85 or more.
-- The head (plain-head): balanced accuracy 0.85 or more held-in on the engine readouts `meet_ours` and `meet_theirs`;
-  the logged-outcome readouts and held-out groups (none gradeable on data-t4's head-val) are logged, not gated.
+- ~~The head gate~~: gone with the head (12-05); the trainer refuses to resume a run that had it.
 
 Scores (from ordinary picks, so plain-shown takes them too): the clash score (1 minus the verified failure rate on the
-clash probes) and the multi-fact score (the same on probes needing two or more facts), both from `d9-probes.md`. Checkpoint pick: their
+clash probes) and the multi-fact score (the same on probes needing two or more facts), both from `build-probes-d9.mjs`. Checkpoint pick: their
 equal mean, `val_pos` breaks ties. Against plain-shown: better on both, no drop over 2 points on supported unchanged
 slices (movement, wait, defend). If both arms pass, the better mean goes on. ~~If none passes, plain-shown stays and no
 games are played~~ (dropped by the owner, 12-05: "ignore that rule").

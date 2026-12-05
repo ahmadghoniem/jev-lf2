@@ -1,16 +1,12 @@
+// The engine's verdict on what each offered move meets (clashes, blocks, hits), and the clash groups' split. Read by
+// build-probes-d9.mjs and scripts/check-engine-targets.mjs. The consequence head these once labelled was removed on
+// 2026-12-05, and with it the head-train/val/holdout build.
 import { createHash } from 'node:crypto';
-import { createReadStream, readFileSync, writeFileSync, openSync, writeSync, closeSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const harness = fileURLToPath(new URL('../jev-harness/', import.meta.url));
-const main = process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
-const buildArg = process.argv.indexOf('--build');
-const buildDir = main && buildArg >= 0 && process.argv[buildArg + 1]
-  ? resolve(process.argv[buildArg + 1]) : null;
-if (main && !buildDir) throw new Error('Usage: node head-targets.mjs --build <dir>');
-if (main) process.chdir(harness);
 
 const { markThrown } = await import('./history.mjs');
 const { offer, buildAsk } = await import('../jev-harness/src/executor/policies.mjs');
@@ -27,7 +23,6 @@ const { label } = await import('../jev-harness/src/state/options.mjs');
 const { swingSpan } = await import('../jev-harness/src/lf2data/swing.mjs');
 const { CHASER, meet, onFighter } = await import('../jev-harness/src/lf2data/interactions.mjs');
 
-const READOUTS = ['meet_ours', 'meet_theirs', 'us', 'enemy'];
 const DISPOSITIONS = new Set(['no_meeting', 'goes_on', 'stops', 'sent_back', 'turned_sent_back', 'sent_back_homes']);
 const BALL = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
 const HORIZON = 90;
@@ -38,7 +33,6 @@ const defaultCenters = new Map();
 const sorted = (values) => [...new Set(values)].sort();
 const direction = (facing) => facing === 'right' ? 1 : facing === 'left' ? -1 : null;
 const finite = (...values) => values.every(Number.isFinite);
-const increment = (record, key) => { record[key] = (record[key] ?? 0) + 1; };
 
 const hitPhase = (hit) => [hit.kind, hit.injury, hit.fall || 20, hit.bdefend, hit.effect];
 const thingKey = (thing) => [thing.kind, thing.id ?? thing.by ?? null, thing.held ?? null, thing.entry ?? null];
@@ -735,183 +729,3 @@ export function studentAsk(row, judgement) {
     options: qa.criteria || teacher.criteria || offered,
   };
 }
-
-const SPLITS = ['train', 'val', 'holdout'];
-function splitStats() {
-  return {
-    scoredAsks: 0, rebuiltAsks: 0, asks: 0, offeredOptions: 0, labelledOptions: 0,
-    asksBySource: {}, labelledOptionsBySource: {}, classes: {},
-    readouts: Object.fromEntries(READOUTS.map((key) => [key, { labelled: 0, masked: 0, maskedShare: 0 }])),
-    disagreements: {}, compared: {}, rawDisagreements: {}, rawCompared: {}, projectionMasked: {}, heldOutOptionsMasked: 0,
-    heldOutOptionsInOutput: 0, heldOutGroupsInOutput: 0,
-  };
-}
-
-function recordGroup(groups, group, split, kept) {
-  if (!group) return;
-  const entry = groups[group] ??= { split: groupSplit(group), counts: {}, written: {} };
-  increment(entry.counts, split);
-  if (kept) increment(entry.written, split);
-}
-
-function labelAsk({ result, engine, observed, scored, stats, groups, optionTypes, ticks, askTick }) {
-  const { split, options } = result;
-  const askSources = new Set();
-  for (const option of Object.keys(options)) {
-    const prediction = engine[option];
-    const theory = option === scored.action ? observedProjection(prediction, scored, askTick, ticks) : prediction;
-    if (option === scored.action) {
-      for (const key of ['us', 'enemy']) {
-        if (prediction?.values?.[key] && !theory?.values?.[key]) increment(stats.projectionMasked, key);
-      }
-    }
-    const log = option === scored.action ? observed : {};
-    for (const key of ['us', 'enemy']) {
-      if (prediction?.values?.[key] && log[key]) {
-        increment(stats.rawCompared, key);
-        if (prediction.values[key] !== log[key]) increment(stats.rawDisagreements, key);
-      }
-    }
-    const values = { ...log, ...theory?.values };
-    const source = Object.keys(theory?.values ?? {}).length ? 'engine' : 'log';
-    const hasValue = Object.keys(values).length > 0;
-    const group = theory?.group;
-    const clashSplit = group ? groupSplit(group) : 'train';
-    const masked = split === 'train' && clashSplit !== 'train';
-    const count = optionTypes[option] ??= { offered: 0, engine: 0, log: 0, maskedByGroup: 0 };
-    stats.offeredOptions++;
-    count.offered++;
-    for (const key of READOUTS) {
-      if (log[key] && theory?.values[key]) {
-        increment(stats.compared, key);
-        if (log[key] !== theory.values[key]) increment(stats.disagreements, key);
-      }
-      if (masked || !values[key]) stats.readouts[key].masked++;
-      else stats.readouts[key].labelled++;
-    }
-    if (!hasValue) continue;
-    recordGroup(groups, group, split, !masked);
-    if (masked) {
-      stats.heldOutOptionsMasked++;
-      count.maskedByGroup++;
-      continue;
-    }
-    result.head[option] = {
-      ...values, source,
-      rules: source === 'engine' ? theory.rules : [],
-      groups: group ? [group] : [],
-      ...(split !== 'train' && { held: clashSplit === 'train' ? 'in' : clashSplit }),
-    };
-    if (clashSplit !== 'train') stats.heldOutOptionsInOutput++;
-    count[source]++;
-    stats.labelledOptions++;
-    increment(stats.labelledOptionsBySource, source);
-    askSources.add(source);
-    for (const [key, value] of Object.entries(values)) {
-      const readoutSource = theory?.values[key] ? 'engine' : 'log';
-      increment(((stats.classes[readoutSource] ??= {})[key] ??= {}), value);
-    }
-  }
-  for (const source of askSources) increment(stats.asksBySource, source);
-  if (askSources.size) stats.asks++;
-  return askSources.size > 0;
-}
-
-async function* scoredRuns(file) {
-  const lines = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
-  let batch = [], run;
-  for await (const line of lines) {
-    if (!line.trim()) continue;
-    const row = JSON.parse(line);
-    if (row.run !== run && batch.length) {
-      yield [run, batch];
-      batch = [];
-    }
-    run = row.run;
-    batch.push(row);
-  }
-  if (batch.length) yield [run, batch];
-}
-
-async function build(dir) {
-  const manifest = JSON.parse(readFileSync(join(dir, 'split.json'), 'utf8'));
-  if (![manifest.val, manifest.sealed].every((runs) =>
-    Array.isArray(runs) && runs.every((run) => typeof run === 'string'))) {
-    throw new Error('split.json must contain val and sealed run lists');
-  }
-  const val = new Set(manifest.val), sealed = new Set(manifest.sealed);
-  if (manifest.val.some((run) => sealed.has(run))) throw new Error('val and sealed runs overlap');
-  const started = Date.now();
-  const summary = {
-    splits: Object.fromEntries(SPLITS.map((split) => [split, splitStats()])),
-    optionTypes: {},
-    skipped: {},
-  };
-  const groups = {};
-  const files = {};
-  try {
-    for (const split of SPLITS) files[split] = openSync(join(dir, `head-${split}.jsonl`), 'w');
-    for await (const [run, rows] of scoredRuns(join(dir, 'scored.jsonl'))) {
-      const split = sealed.has(run) ? 'holdout' : val.has(run) ? 'val' : 'train';
-      const stats = summary.splits[split];
-      stats.scoredAsks += rows.length;
-      const runDir = join(harness, 'runs', run);
-      const judgements = readRows(join(runDir, 'judgements.jsonl'));
-      const ticks = readRows(join(runDir, 'ticks.jsonl'));
-      const receipts = receiptsFor(judgements, ticks, FIGHTERS.get(rows[0].fighter));
-      const written = [];
-      const seen = new Set();
-      for (const scored of rows) {
-        if (seen.has(scored.id)) {
-          increment(summary.skipped, 'duplicateId');
-          continue;
-        }
-        seen.add(scored.id);
-        const askTick = Number(scored.id.slice(run.length + 1));
-        const judgement = judgements.get(askTick);
-        const ask = studentAsk(scored, judgement);
-        if (!ask) {
-          increment(summary.skipped, 'missingArenaOrProfile');
-          continue;
-        }
-        stats.rebuiltAsks++;
-        const { arena, profile, character, state, instructions, options } = ask;
-        const result = { id: scored.id, run, character, split, state, instructions, options, head: {} };
-        const engine = engineTargets(arena, profile, options, ticks.get(askTick)?.keys);
-        const observed = Object.hasOwn(options, scored.action) ? logTargets(scored, askTick, ticks, receipts) : {};
-        if (labelAsk({ result, engine, observed, scored, stats, groups, optionTypes: summary.optionTypes, ticks, askTick })) {
-          written.push(JSON.stringify(result));
-        }
-      }
-      if (written.length) writeSync(files[split], written.join('\n') + '\n');
-    }
-  } finally {
-    for (const fd of Object.values(files)) closeSync(fd);
-  }
-  for (const stats of Object.values(summary.splits)) {
-    for (const readout of Object.values(stats.readouts)) {
-      const total = readout.labelled + readout.masked;
-      readout.maskedShare = total ? readout.masked / total : null;
-    }
-  }
-  summary.heldOutGroupsInTraining = Object.values(groups)
-    .filter((group) => group.split !== 'train' && group.written.train).length;
-  if (summary.heldOutGroupsInTraining) throw new Error('Held-out clash group leaked into head-train.jsonl');
-  summary.groupsBySplit = {};
-  for (const group of Object.values(groups)) {
-    increment(summary.groupsBySplit, group.split);
-    if (group.split !== 'train') {
-      for (const split of SPLITS) {
-        if (group.written[split]) summary.splits[split].heldOutGroupsInOutput++;
-      }
-    }
-  }
-  summary.heldOutGroupsSeenInTrainingAsks = Object.values(groups)
-    .filter((group) => group.split !== 'train' && group.counts.train).length;
-  summary.elapsedSeconds = (Date.now() - started) / 1000;
-  writeFileSync(join(dir, 'clash-groups.json'), JSON.stringify(groups, null, 2) + '\n');
-  writeFileSync(join(dir, 'head-summary.json'), JSON.stringify(summary, null, 2) + '\n');
-  console.log(`Built ${Object.values(summary.splits).reduce((sum, stats) => sum + stats.asks, 0)} head asks in ${summary.elapsedSeconds} s`);
-}
-
-if (main) await build(buildDir);

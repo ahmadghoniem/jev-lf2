@@ -50,23 +50,16 @@ p.add_argument("--flip-loss", choices=["push_down", "legacy"], default="push_dow
 p.add_argument("--brier", type=float, default=0.0, help="touch-up (E3): weight of the Brier term on good moments' action probabilities")
 p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
                help="own (E7): Fact School's loss is its own mean times its weight; pooled: part 2's shared weight sum")
-p.add_argument("--head", default="", help="touch-up (D6, E5): consequence-head rows, file stem in --data (head-train); "
-                                          "switches the training-only head on")
-p.add_argument("--head-dev", default="", help="consequence-head eval rows in --data (head-val)")
-p.add_argument("--head-per-step", type=int, default=8)
-p.add_argument("--head-weight", type=float, default=1.0)
-p.add_argument("--head-mix", default="", help="lf2-s12 D5: head asks a step by kind, 'meeting,observed block-hold,log "
-               "contact,general' (e.g. 2,1,5,8; overrides --head-per-step); empty: one shuffled pool")
 p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
 p.add_argument("--no-step0-eval", action="store_true",
                help="skip the eval of the untrained model at step 0 (the plain arm's step 0 is the base model's reference)")
 p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
                help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
-                    "pass per can't-work family and the head; score = mean of the clash and multi-fact scores, val_pos ties")
+                    "pass per can't-work family; score = mean of the clash and multi-fact scores, val_pos ties")
 p.add_argument("--tie-band", type=float, default=0.0,
                help="touchup pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
-                    "among them (d9-probes.md: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
+                    "among them (build-probes-d9.mjs header: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
 p.add_argument("--blunder-files", default="", help="more --data files whose picks count for the hard-blunder gate (val_prior)")
 p.add_argument("--clash-probes", default="", help="clash asks with every option verified (D9): rows carry `fails`")
 p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (D9): rows carry `fails`")
@@ -155,14 +148,14 @@ if args.facts and is_sealed(Path(args.facts) / "test.jsonl", HOLDOUT):
 TRAINER_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, args.model)
 sys.path.insert(0, str(TRAINER_DIR))
-from vela3_encoder import DecisionEncoder, Unsupported, HEAD_CLASSES, HEAD_PARTS
+from vela3_encoder import DecisionEncoder, Unsupported
 
 random.seed(args.seed); torch.manual_seed(args.seed)
 
 
 class Streams:
     def __init__(self, seed):
-        self.s = {n: random.Random(f"{seed}:{n}").getstate() for n in ("fight", "fact", "flip", "head")}
+        self.s = {n: random.Random(f"{seed}:{n}").getstate() for n in ("fight", "fact", "flip")}
 
     @contextlib.contextmanager
     def __call__(self, name):
@@ -185,8 +178,6 @@ if SAVE_DIR is not None:
             shutil.copy2(SAVE_DIR / "log.jsonl", OUT / "log.jsonl")
         if not (OUT / "best").exists() and (SAVE_DIR / "best").exists():
             shutil.copytree(SAVE_DIR / "best", OUT / "best")
-        if not (OUT / "train-heads").exists() and (SAVE_DIR / "train-heads").exists():
-            shutil.copytree(SAVE_DIR / "train-heads", OUT / "train-heads")
 WEIGHTS = {k: float(v) for k, v in (kv.split("=") for kv in args.weights.split(","))}
 TAUGHT = set(filter(None, args.taught.split(",")))
 LOG = open(OUT / "log.jsonl", "a", encoding="utf8")
@@ -299,7 +290,7 @@ def student_state(row, list_on):
 
 LOOP_CFG = parse_loop(args.loop)
 m = DecisionEncoder.load(args.model, device="cuda" if torch.cuda.is_available() else "cpu",
-                         loop=LOOP_CFG, head=True if args.head else None)
+                         loop=LOOP_CFG)
 m.max_len = args.max_len
 DEV = m.device
 LOOP_SERVE_K = int(m.loop.k) if m.loop is not None else None
@@ -510,11 +501,10 @@ def save(path, meta=None):
                 shutil.copy2(f, tmp / f.name)
         if (TRAINER_DIR / "vela3_encoder.py").exists():
             shutil.copy2(TRAINER_DIR / "vela3_encoder.py", tmp / "vela3_encoder.py")
-        save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] not in HEAD_PARTS},
-                  str(tmp / "model.safetensors"))
-        if args.variant or args.numbers or m.loop is not None or m.head:
+        save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items()}, str(tmp / "model.safetensors"))
+        if args.variant or args.numbers or m.loop is not None:
             cfg = json.loads((tmp / "config.json").read_text(encoding="utf8"))
-            dec = {**cfg.get("decision", {}), "head": False}
+            dec = {k: v for k, v in cfg.get("decision", {}).items() if k != "head"}
             dec.pop("calc", None)
             if args.variant:
                 dec["variant"] = args.variant
@@ -537,14 +527,6 @@ def save(path, meta=None):
         raise
     if path.parent.resolve() == OUT.resolve():
         sync_to_save_dir(path.name)
-
-
-def save_train_head(step_):
-    from safetensors.torch import save_file
-    d = OUT / "train-heads"; d.mkdir(parents=True, exist_ok=True)
-    save_file({k: v.detach().contiguous().cpu() for k, v in m.state_dict().items() if k.split(".")[0] in HEAD_PARTS},
-              str(d / f"step-{step_}.safetensors"))
-    sync_to_save_dir("train-heads")
 
 
 val = read(args.select, args.eval_limit)
@@ -598,76 +580,6 @@ def flip_loss(pr, recs, lgs):
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
-
-
-HEAD_IDX = {k: {c: i for i, c in enumerate(v)} for k, v in HEAD_CLASSES.items()}
-
-
-def head_rec(row, train):
-    names = list(row["options"])
-    if train:
-        random.shuffle(names)
-    state = student_state(row, True)
-    if train and random.random() < args.shuffle_keys:
-        state = shuffled_keys(state)
-    try:
-        rec = m.encode(state, {"type": "choice", "instructions": row["instructions"],
-                               "criteria": {n: row["options"][n] for n in names}})
-    except Unsupported:
-        return None
-    rec["head_t"] = {k: [HEAD_IDX[k].get((row["head"].get(n) or {}).get(k), -1) for n in rec["names"]] for k in HEAD_CLASSES}
-    rec["held"] = [(row["head"].get(n) or {}).get("held", "in") for n in rec["names"]]
-    return rec if any(i >= 0 for v in rec["head_t"].values() for i in v) else None
-
-
-def head_loss(recs, H):
-    hl = m.head_logits(H, recs)
-    sizes = [len(r["names"]) for r in recs]
-    per_opt_sum = torch.zeros(sum(sizes), device=H.device); per_opt_n = torch.zeros(sum(sizes), device=H.device)
-    for k, lg in hl.items():
-        t = torch.tensor([i for r in recs for i in r["head_t"][k]], device=H.device)
-        known = t >= 0
-        if known.any():
-            ce = F.cross_entropy(lg.float()[known], t[known], reduction="none")
-            per_opt_sum = per_opt_sum.index_add(0, known.nonzero().squeeze(1), ce)
-            per_opt_n = per_opt_n + known.float()
-    total, asks = 0.0, 0
-    for s, n in zip(torch.split(per_opt_sum, sizes), torch.split(per_opt_n, sizes)):
-        lab = n > 0
-        if lab.any():
-            total = total + (s[lab] / n[lab]).mean(); asks += 1
-    return total / max(1, asks)
-
-
-@torch.no_grad()
-def eval_head(rows_, name, only=None, event="eval_head"):
-    set_eval_loop(); m.eval()
-    tally = {}
-    recs_ = [r for r in (head_rec(row, False) for row in rows_) if r is not None]
-    for grp in micro_batches([(r,) for r in recs_]):
-        grecs = [g[0] for g in grp]
-        hl = m.head_logits(hidden_of(grecs), grecs)
-        held_of = [h for r in grecs for h in r["held"]]
-        for k, lg in hl.items():
-            pred = lg.argmax(-1).tolist()
-            for p_, held_, g in zip(pred, held_of, (i for r in grecs for i in r["head_t"][k])):
-                if g < 0 or held_ == "sealed":
-                    continue
-                held = "in" if held_ == "in" else "out"
-                c = tally.setdefault((held, k), {}).setdefault(HEAD_CLASSES[k][g], [0, 0])
-                c[0] += 1; c[1] += int(p_ == g)
-    res = {}
-    for (held, k), cls in sorted(tally.items()):
-        if only is not None and f"{held}_{k}" not in only:
-            continue
-        big = {c: v for c, v in cls.items() if v[0] >= 10}
-        bal = sum(v[1] / v[0] for v in big.values()) / len(big) if big else None
-        res[f"{held}_{k}"] = {"balanced_acc": round(bal, 4) if bal is not None else None,
-                              "majority_baseline": round(1 / len(big), 4) if big else None,
-                              "n": sum(v[0] for v in cls.values()),
-                              "per_class": {c: f"{v[1]}/{v[0]}" for c, v in sorted(cls.items())}}
-    log(event=event, split=name, **res); m.train()
-    return res
 
 
 @torch.no_grad()
@@ -1096,30 +1008,6 @@ _dev_fams = {x["family"] for x in flips_dev}
 if HELD - _dev_fams:
     sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
 SKIP = set(filter(None, args.select_skip.split(",")))
-head_train = read(args.head, args.limit) if args.head else []
-head_dev_all = read(args.head_dev) if args.head_dev else []
-HEAD_GATED = ("in_meet_ours", "in_meet_theirs")
-
-
-def gates_head(row):
-    return any(lab.get("held", "in") == "in" and (lab.get("meet_ours") is not None or lab.get("meet_theirs") is not None)
-               for lab in row["head"].values())
-
-
-head_dev = head_dev_all[:args.eval_limit] if args.eval_limit else head_dev_all
-head_dev_gate = [r for r in head_dev_all if gates_head(r)]
-if args.eval_limit:
-    head_dev_gate = head_dev_gate[:args.eval_limit]
-
-
-def head_dev_identity():
-    if not head_dev:
-        return None
-    path = (Path(args.data) / f"{args.head_dev}.jsonl").resolve()
-    return {"path": str(path), "sha256": sha256_of(path)}
-
-
-HEAD_DEV_IDENTITY = head_dev_identity()
 BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
 blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
 clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
@@ -1130,7 +1018,7 @@ PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["d
 flips_train = [x for x in flips_train if x["family"] not in HELD]
 USE_GUARDED = bool(flips_dev or clash_probes or multifact_probes or args.steps > 0 or args.pick == "touchup")
 if args.pick == "touchup" and args.steps > 0 and not (clash_probes and multifact_probes):
-    sys.exit("--pick touchup needs both --clash-probes and --multifact-probes (d9-probes.md)")
+    sys.exit("--pick touchup needs both --clash-probes and --multifact-probes (build-probes-d9.mjs)")
 if args.tie_band > 0 and args.steps > 0 and not (args.keep_evals and args.pick == "touchup"):
     sys.exit("--tie-band needs --pick touchup and --keep-evals: an earlier checkpoint can become the pick, so each must be kept")
 
@@ -1140,8 +1028,7 @@ def file_digest(name):
     return sha256_of(path) if path.exists() else None
 
 
-RUN_SETTINGS = {k: getattr(args, k) for k in ("steps", "warmup", "batch", "lr", "head_lr", "head_mix", "head_weight",
-                                              "head_per_step", "facts_schedule", "flips_per_step", "flip_weight", "brier",
+RUN_SETTINGS = {k: getattr(args, k) for k in ("steps", "warmup", "batch", "lr", "head_lr", "facts_schedule", "flips_per_step", "flip_weight", "brier",
                                               "seed", "loop", "loop_ks", "blunder_files", "lr_schedule", "min_lr_ratio",
                                               "tie_band")}
 RUN_SETTINGS.update({"clash_probes": file_digest(f"{args.clash_probes}.jsonl") if args.clash_probes else None,
@@ -1211,24 +1098,7 @@ def probe_score(rows_, name):
     return res
 
 
-def grade_head_results(head_res, required=False):
-    gate_head, head_terms = True, {}
-    for k in HEAD_GATED if required else ():
-        if k not in (head_res or {}):
-            head_terms[k] = (None, "missing"); gate_head = False
-    for k, v in (head_res or {}).items():
-        if v["majority_baseline"] is None or v["majority_baseline"] >= 1:
-            head_terms[k] = (v["balanced_acc"], "ungradeable")
-            gate_head = gate_head and not (required and k in HEAD_GATED)
-            continue
-        if k not in HEAD_GATED:
-            head_terms[k] = (v["balanced_acc"], "logged"); continue
-        ok = v["balanced_acc"] >= 0.85
-        head_terms[k] = (v["balanced_acc"], ok); gate_head = gate_head and ok
-    return gate_head, head_terms
-
-
-def touchup_pick(step_num, fl, res, val_preds, head_res):
+def touchup_pick(step_num, fl, res, val_preds):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
@@ -1243,13 +1113,12 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
                if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
     fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
-    gate_head, head_terms = grade_head_results(head_res, required=bool(head_dev))
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
     pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
     val_pos_top1 = round(sum(p["hit"] for p in pos) / max(1, len(pos)), 4)
     scores = [s["score"] for s in (clash, multi) if s]
     score = round(sum(scores) / len(scores), 4) if scores else val_pos_top1
-    eligible = bool(gate_blunder and gate_flips and gate_head)
+    eligible = bool(gate_blunder and gate_flips)
     rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "probe_mean": score,
            "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi, "score_from": "probes" if scores else "val_pos (no probe files: vacuous)",
@@ -1257,7 +1126,7 @@ def touchup_pick(step_num, fl, res, val_preds, head_res):
            "blunder_support_short": [t for t, k in blunder_support.items() if k < 300],
            "gate_blunder": gate_blunder, "gate_flips": gate_flips, "missing_families": missing, "failing_families": failing,
            "unsupported_families": sorted(set(fams) - set(supported)), "family_mean": fam_mean,
-           "gate_head": gate_head, "head": head_terms, "val_top1": res["action"]["top1"], "val_kl": res["action"]["kl"]}
+           "val_top1": res["action"]["top1"], "val_kl": res["action"]["kl"]}
     log(event="select_score", S=rec["score"], **rec)
     return rec
 
@@ -1267,9 +1136,7 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
     if recorded_pick is not None:
         if flips_dev:
             eval_flips(flips_dev, "flips_dev")
-        if recorded_pick["head_results"] or recorded_pick.get("head_split"):
-            log(event="eval_head", split=recorded_pick.get("head_split") or args.head_dev or "head_dev", **recorded_pick["head_results"])
-        pick = {k: v for k, v in recorded_pick.items() if k not in ("head_results", "head_split")}
+        pick = dict(recorded_pick)
         log(event="select_score", S=pick["score"], **pick)
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         res["pick"] = pick; res["val_preds"] = val_preds
@@ -1280,11 +1147,8 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         return res
     if USE_GUARDED and args.pick == "touchup":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        head_res = eval_head(head_dev_gate, args.head_dev, only=HEAD_GATED) if head_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-        rec = touchup_pick(step_num, fl, res, val_preds, head_res)
-        rec["head_results"] = head_res
-        rec["head_split"] = args.head_dev if head_dev else ""
+        rec = touchup_pick(step_num, fl, res, val_preds)
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
@@ -1293,7 +1157,6 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         return res
     if USE_GUARDED:
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        head_res = eval_head(head_dev, args.head_dev) if head_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
         pos_preds = [p for p in val_preds if p["row"].get("rk") == "pos"]
         if pos_preds:
@@ -1383,8 +1246,6 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         res["pick"] = pick_rec
         res["val_preds"] = val_preds
         log(event="select_score", S=score, **pick_rec, held_out={k: v for k, v in fl.items() if k in HELD})
-        pick_rec["head_results"] = head_res
-        pick_rec["head_split"] = args.head_dev if head_dev else ""
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
             if final:
@@ -1470,7 +1331,7 @@ min_lr_ratio = float(args.min_lr_ratio) if lr_schedule == "cosine" else 0.0
 decay, no_decay = [], []
 head = []
 for n_, p_ in m.named_parameters():
-    if n_.split(".")[0] in ("lq", "lk", "lv", "lo") + HEAD_PARTS:
+    if n_.split(".")[0] in ("lq", "lk", "lv", "lo"):
         head.append(p_)
     else:
         (no_decay if p_.ndim < 2 else decay).append(p_)
@@ -1508,17 +1369,16 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
         "model": {k: v.detach().cpu() for k, v in m.state_dict().items()},
         "optimizer": opt.state_dict(),
         "scheduler": sched.state_dict(),
-        "py_rng": random.getstate(), "streams": STREAM.s, "head_pools": head_pools,
+        "py_rng": random.getstate(), "streams": STREAM.s,
         "loop_rng": loop_rng.getstate(),
         "torch_rng": torch.get_rng_state(),
         "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
         "train_order": train_order_, "train_pos": train_pos_,
         "fact_order": fact_order_, "fact_next": fact_next_,
         "flip_order": flip_order_, "flip_next": flip_next_, "flips_seen": flips_seen_,
-        "head_order": head_order, "head_next": head_next,
         "eval_history": eval_history_, "best_ckpt": best_ckpt_, "best_legacy": best_legacy_,
         "best_sha256": sha256_of(OUT / "best" / "model.safetensors") if best_ckpt_ else None,
-        "selection_settings": {"pick": args.pick, "guarded": USE_GUARDED, "head_gate_required": bool(head_dev), "head_dev_identity": HEAD_DEV_IDENTITY},
+        "selection_settings": {"pick": args.pick, "guarded": USE_GUARDED},
         "run_settings": RUN_SETTINGS,
     }
     RESUME_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -1537,122 +1397,16 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
 
 
 def validate_resume_selection(ckpt, log_path):
-    current = {"pick": args.pick, "guarded": USE_GUARDED, "head_gate_required": bool(head_dev)}
+    current = {"pick": args.pick, "guarded": USE_GUARDED}
     saved = ckpt.get("selection_settings")
-    old_settings = saved is None
-    legacy_identity = old_settings or (isinstance(saved, dict) and "head_dev_identity" not in saved)
-    if legacy_identity:
-        evidence = {"pick": set(), "guarded": set(), "head_gate_required": set()}
-        best = ckpt.get("best_ckpt")
-        if best is not None:
-            evidence["guarded"].add(True)
-            if "gate_head" in best:
-                evidence["pick"].add("touchup")
-            elif "gate_flip_pass" in best:
-                evidence["pick"].add("part2")
-            if "head_split" in best:
-                evidence["head_gate_required"].add(bool(best["head_split"]))
-            elif best.get("head") or best.get("head_results"):
-                evidence["head_gate_required"].add(True)
-        elif ckpt.get("best_legacy") is not None:
-            evidence["guarded"].add(False)
-        if isinstance(ckpt.get("head_gate_required"), bool):
-            evidence["head_gate_required"].add(ckpt["head_gate_required"])
-        if log_path.exists():
-            start = None
-            guarded = None
-            final = False
-            with log_path.open(encoding="utf8") as lines:
-                for line in lines:
-                    try:
-                        event = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    kind = event.get("event")
-                    if kind == "start":
-                        start = event; guarded = None; final = False
-                    elif kind == "flips" and start is not None:
-                        steps = (start.get("args") or {}).get("steps")
-                        if isinstance(steps, int) and isinstance(event.get("dev"), int):
-                            guarded = bool(event["dev"] or steps > 0)
-                    elif kind == "final":
-                        final = True
-                    elif start is not None and not final:
-                        match = (best is not None and kind == "select_score" and event.get("step") == best.get("step")
-                                 and event.get("score") == best.get("score"))
-                        if best is None and ckpt.get("best_legacy") is not None:
-                            match = kind == "saved" and event.get("select_kl") == ckpt["best_legacy"]
-                        if best is None and ckpt.get("best_legacy") is None:
-                            match = kind == "saved_resume" and event.get("step") == ckpt.get("step")
-                        if match:
-                            settings = start.get("args") or {}
-                            if settings.get("pick") in ("touchup", "part2"):
-                                evidence["pick"].add(settings["pick"])
-                            if guarded is not None:
-                                evidence["guarded"].add(guarded)
-                            if isinstance(start.get("head_dev"), int):
-                                evidence["head_gate_required"].add(bool(start["head_dev"]))
-        if old_settings:
-            if True in evidence["head_gate_required"]:
-                raise RuntimeError("Cannot resume legacy head-dev run without recorded identity; start a fresh run")
-            if any(len(values) != 1 for values in evidence.values()):
-                raise RuntimeError("Cannot infer original resume selection settings from checkpoint and log; restore the original log")
-            saved = {key: next(iter(values)) for key, values in evidence.items()}
-        if isinstance(saved, dict) and saved.get("head_gate_required"):
-            raise RuntimeError("Cannot resume legacy head-dev run without recorded identity; start a fresh run")
-        elif isinstance(saved, dict):
-            saved = dict(saved)
-            saved["head_dev_identity"] = None
     if (not isinstance(saved, dict) or saved.get("pick") not in ("touchup", "part2")
-            or type(saved.get("guarded")) is not bool or type(saved.get("head_gate_required")) is not bool):
-        raise RuntimeError("Cannot resume: invalid or incomplete saved selection settings")
+            or type(saved.get("guarded")) is not bool):
+        raise RuntimeError("Cannot resume: invalid or incomplete saved selection settings; start a fresh run")
+    if saved.get("head_gate_required"):
+        raise RuntimeError("Cannot resume a head run: the head was removed on 2026-12-05; start a fresh run")
     mismatches = [f"{key}: saved={saved[key]!r}, current={current[key]!r}" for key in current if saved[key] != current[key]]
     if mismatches:
         raise RuntimeError("Cannot resume: selection settings differ (" + "; ".join(mismatches) + ")")
-    identity = saved.get("head_dev_identity")
-    if saved["head_gate_required"]:
-        if (not isinstance(identity, dict) or not isinstance(identity.get("path"), str)
-                or not isinstance(identity.get("sha256"), str)):
-            raise RuntimeError("Cannot resume: invalid or missing saved head-dev identity; start a fresh run")
-        if (HEAD_DEV_IDENTITY is None or identity["path"] != HEAD_DEV_IDENTITY["path"]
-                or identity["sha256"] != HEAD_DEV_IDENTITY["sha256"]):
-            raise RuntimeError("Cannot resume: head-dev selection split path or content differs from the saved run")
-    elif identity is not None:
-        raise RuntimeError("Cannot resume: inconsistent saved head-dev selection split")
-
-
-def recover_head_results(path, pick, split, required=True):
-    pending = None
-    found = None
-    final = False
-    if path.exists():
-        for line in path.read_text(encoding="utf8").splitlines():
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if event.get("event") == "start":
-                final = False; pending = None
-            elif event.get("event") == "final":
-                final = True; pending = None
-            elif not final and event.get("event") == "eval_head" and (not split or event.get("split") == split):
-                pending = ({k: v for k, v in event.items() if k not in ("event", "split", "time")}, event.get("split"))
-            elif not final and event.get("event") == "select_score":
-                if event.get("step") == pick["step"] and event.get("score") == pick["score"] and pending is not None:
-                    gate, terms = grade_head_results(pending[0], required=bool(head_dev))
-                    if ("head" not in pick or "gate_head" not in pick
-                            or json.loads(json.dumps(terms)) != json.loads(json.dumps(pick["head"]))
-                            or gate != pick["gate_head"]):
-                        raise RuntimeError("Scheduled head results do not match the selected best checkpoint head summary and gate")
-                    if found is not None and found != pending:
-                        raise RuntimeError("Ambiguous scheduled head results for the selected best checkpoint in log.jsonl")
-                    found = pending
-                pending = None
-    if found is None:
-        if required:
-            raise RuntimeError("Cannot recover the selected checkpoint's head results from log.jsonl; use its original log to resume")
-        return {}, ""
-    return found
 
 
 def resolve_resume_path():
@@ -1667,10 +1421,10 @@ def resolve_resume_path():
 
 
 log(event="start", train=len(train), facts=len(facts), fact_test=len(fact_test),
-    val=len(val), head_train=len(head_train), head_dev=len(head_dev), head_dev_gate=len(head_dev_gate), steps=total, warmup=warm,
+    val=len(val), steps=total, warmup=warm,
     lr_schedule=lr_schedule, min_lr_ratio=min_lr_ratio, facts_schedule=FACTS_SCHED,
     loop={"start": m.loop.start, "end": m.loop.end, "k": LOOP_SERVE_K} if m.loop is not None else None,
-    save_dir=str(SAVE_DIR) if SAVE_DIR else "", head_dev_identity=HEAD_DEV_IDENTITY, args=vars(args))
+    save_dir=str(SAVE_DIR) if SAVE_DIR else "", args=vars(args))
 
 fact_order, fact_next = list(range(len(facts))), 0
 with STREAM("fact"):
@@ -1678,30 +1432,6 @@ with STREAM("fact"):
 flip_order, flip_next = list(range(len(flips_train))), 0
 with STREAM("flip"):
     random.shuffle(flip_order)
-head_order, head_next = list(range(len(head_train))), 0
-with STREAM("head"):
-    random.shuffle(head_order)
-
-
-def head_kind(row):
-    h = row["head"]
-    if any("meet_ours" in o or "meet_theirs" in o for o in h.values()):
-        return 0
-    d = h.get("defend") or {}
-    if d.get("source") == "log" and d.get("us") == "block_holds":
-        return 1
-    if any(o.get("source") == "log" and any(o.get(k) not in (None, "no_contact") for k in ("us", "enemy")) for o in h.values()):
-        return 2
-    return 3
-
-
-HEAD_MIX = [int(x) for x in args.head_mix.split(",")] if args.head_mix else []
-assert not HEAD_MIX or len(HEAD_MIX) == 4, "--head-mix wants four counts"
-head_pools = [[[], 0] for _ in HEAD_MIX]
-for i_ in (head_order if HEAD_MIX else []):
-    head_pools[head_kind(head_train[i_])][0].append(i_)
-if HEAD_MIX:
-    log(event="head_mix", per_step=HEAD_MIX, pools=[len(o) for o, _ in head_pools])
 train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
@@ -1720,9 +1450,7 @@ if resume_file is not None:
     sched.load_state_dict(ckpt["scheduler"])
     random.setstate(ckpt["py_rng"])
     if ckpt.get("streams"):
-        STREAM.s = ckpt["streams"]
-    if ckpt.get("head_pools"):
-        head_pools = ckpt["head_pools"]
+        STREAM.s = {k: v for k, v in ckpt["streams"].items() if k in STREAM.s}
     if ckpt.get("loop_rng") is not None:
         loop_rng.setstate(ckpt["loop_rng"])
     torch.set_rng_state(ckpt["torch_rng"])
@@ -1736,14 +1464,8 @@ if resume_file is not None:
     fact_order = list(ckpt.get("fact_order") or fact_order); fact_next = int(ckpt.get("fact_next", 0))
     flip_order = list(ckpt.get("flip_order") or flip_order); flip_next = int(ckpt.get("flip_next", 0))
     flips_seen = int(ckpt.get("flips_seen", 0))
-    head_order = list(ckpt.get("head_order") or head_order); head_next = int(ckpt.get("head_next", 0))
     eval_history = list(ckpt.get("eval_history") or [])
     best_ckpt = ckpt.get("best_ckpt"); best_legacy = ckpt.get("best_legacy")
-    if best_ckpt is not None and "head_results" not in best_ckpt:
-        best_ckpt["head_results"], best_ckpt["head_split"] = recover_head_results(
-            OUT / "log.jsonl", best_ckpt, args.head_dev, required=bool(head_dev or best_ckpt.get("head")))
-    if best_ckpt is not None and best_ckpt.get("head") and not best_ckpt["head_results"]:
-        raise RuntimeError("Cannot resume: selected best checkpoint has a head gate but no head results")
     best_dir = OUT / "best"
     best_weights_disk = best_dir / "model.safetensors"
     best_meta_path = best_dir / "best_meta.json"
@@ -1798,7 +1520,7 @@ while step < total:
     own = args.fact_denominator == "own"
     w_fight = sum(it[3] for it in its if not (own and it[4] == "fact")) or 1.0
     n_fact = sum(1 for it in its if it[4] == "fact") or 1
-    parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0, "head": 0.0}
+    parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
     for grp in micro_batches(its):
         lgk, _ = logits_k([g[0] for g in grp])
         loss = 0.0
@@ -1847,30 +1569,6 @@ while step < total:
                 fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
                 fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
-    if head_train and args.head_per_step:
-        hrecs = []
-        with STREAM("head"):
-            for want, pool in zip(HEAD_MIX, head_pools):
-                while want and pool[0]:
-                    if pool[1] >= len(pool[0]):
-                        random.shuffle(pool[0]); pool[1] = 0
-                    r_ = head_rec(head_train[pool[0][pool[1]]], True); pool[1] += 1
-                    if r_ is not None:
-                        hrecs.append(r_); want -= 1
-            while not HEAD_MIX and len(hrecs) < min(args.head_per_step, len(head_train)):
-                if head_next >= len(head_order):
-                    random.shuffle(head_order); head_next = 0
-                r_ = head_rec(head_train[head_order[head_next]], True); head_next += 1
-                if r_ is not None:
-                    hrecs.append(r_)
-        hl_total = 0.0
-        for grp in micro_batches([(r_,) for r_ in hrecs]):
-            grecs = [g[0] for g in grp]
-            H = hidden_of(grecs); K = H.size(0) // len(grecs)
-            hl = sum(head_loss(grecs, H[i * len(grecs):(i + 1) * len(grecs)]) for i in range(K)) / K
-            hl = args.head_weight * hl * len(grecs) / len(hrecs)
-            hl.backward(); hl_total += hl.item()
-        run_loss += hl_total; parts["head"] += hl_total
     run_n += 1
     torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
     opt.step(); sched.step(); opt.zero_grad(set_to_none=True); step += 1; steps_this_run += 1
@@ -1890,8 +1588,6 @@ while step < total:
         run_loss = run_n = 0.0
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
-        if head_dev and args.pick == "touchup":
-            save_train_head(step)
         if args.keep_evals:
             save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
@@ -1950,18 +1646,11 @@ if not best_weights.exists() and best_ckpt is not None:
 if not best_weights.exists():
     save(OUT / "best", meta=best_meta(best_ckpt) if best_ckpt else None)
 _res = m.load_state_dict(load_file(str(best_weights), device=str(DEV)), strict=False)
-assert not _res.unexpected_keys and all(k.split(".")[0] in HEAD_PARTS for k in _res.missing_keys), _res
+assert not _res.unexpected_keys and not _res.missing_keys, _res
 set_eval_loop()
 log(event="final",
     note="the best checkpoint, scored once on the sealed holdout" if args.sealed == "end" else "the best checkpoint, scored on val (sealed holdout off)",
     picked_step=best_ckpt["step"] if best_ckpt else None)
 final_res = eval_all(step_num=best_ckpt["step"] if best_ckpt else step, final=True, recorded_pick=best_ckpt if USE_GUARDED else None)
-if head_dev and args.pick == "touchup" and best_ckpt is not None:
-    _head_file = OUT / "train-heads" / f"step-{best_ckpt['step']}.safetensors"
-    if _head_file.exists():
-        m.load_state_dict(load_file(str(_head_file), device=str(DEV)), strict=False)
-        eval_head(head_dev, args.head_dev, event="eval_head_full")
-    else:
-        log(event="eval_head_full", split=args.head_dev, skipped=f"no saved head for step {best_ckpt['step']}")
 run_sealed_eval_and_report(val_preds=final_res.get("val_preds"), best_ckpt=best_ckpt)
 sync_to_save_dir("log.jsonl")

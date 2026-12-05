@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../jev-harness/', import.meta.url)));
-const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection } = await import('../head-targets.mjs');
+const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection } = await import('../engine-targets.mjs');
 const { profileFor } = await import('../../jev-harness/src/lf2data/tables.mjs');
 const { meet } = await import('../../jev-harness/src/lf2data/interactions.mjs');
 
@@ -130,4 +130,4 @@ const guardTicks = new Map([
   [22, { me: { frame: 112, hp: 497, guard: 69 } }],
 ]);
 assert.deepEqual(observedProjection(predictedGuard, unattributed, 20, guardTicks).values, {});
-console.log('D6 consequence-head fixtures passed');
+console.log('engine-target fixtures passed');

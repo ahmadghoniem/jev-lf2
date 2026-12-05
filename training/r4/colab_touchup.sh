@@ -21,7 +21,7 @@ for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done
 for f in clash-probes.jsonl multifact-probes.jsonl manifest.json; do
-  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: d9-probes.md)" >&2; exit 1; }
+  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: build-probes-d9.mjs)" >&2; exit 1; }
 done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke
@@ -83,12 +83,12 @@ import json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[3]); sys.path.insert(0, sys.argv[1])
 from safetensors import safe_open
-from vela3_encoder import DecisionEncoder, HEAD_PARTS
+from vela3_encoder import DecisionEncoder
 d, arm = Path(sys.argv[1]), sys.argv[2]
 dec = json.loads((d / "config.json").read_text(encoding="utf8")).get("decision") or {}
 assert not dec.get("head") and dec.get("numbers") == "shown", f"{arm}: {dec}"
 with safe_open(str(d / "model.safetensors"), "pt") as f:
-    assert not [k for k in f.keys() if k.split(".")[0] in HEAD_PARTS], f"{arm}: head weights in the served model"
+    assert not [k for k in f.keys() if k.split(".")[0] in ("head_mlp", "head_out")], f"{arm}: head weights in the served model"
 lp = dec.get("loop")
 if arm == "loop":
     assert lp == {"start": 9, "end": 17, "k": 2}, f"{arm}: loop {lp}"
