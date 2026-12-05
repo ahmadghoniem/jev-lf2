@@ -15,6 +15,8 @@ STATS = {"batches": 0, "requests": 0, "gpu_s": 0.0}
 
 
 class Compiled(torch.nn.Module):
+    # max_rows=1: one question at a time, end to end (CLAUDE.md, the owner 12-05); no batching without the owner's go.
+    # jev-harness/scripts/check-one-question.mjs fails if this or gpu_worker's one-job loop changes.
     def __init__(self, enc, pad_id, bucket=128, max_len=2560, max_rows=1):
         super().__init__()
         torch._dynamo.config.recompile_limit = torch._dynamo.config.cache_size_limit = 128
