@@ -17,6 +17,8 @@ import { bucketRange } from '../lf2data/profile.mjs';
 export const STALE_MS = 250;
 const LAST_ASKS_MS = 350;
 export const DECIDE_EVERY_MS = 33;
+// One question at a time, end to end (CLAUDE.md, the owner 12-05): never raise it or make it a flag without the
+// owner's go; scripts/check-one-question.mjs fails if it changes.
 export const MAX_IN_FLIGHT = 1;
 const REPLY_GUESS_MS = 55;
 const IDLE_REASK_TICKS = 4;
@@ -124,7 +126,8 @@ async function gameHeldKeys(cdp) {
 
 export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 30, noSync = false,
                                decideEveryMs = DECIDE_EVERY_MS, seconds = 120, onTick, keys,
-                               staleMs = STALE_MS, inFlightMax = MAX_IN_FLIGHT, verifyInput = true } = {}) {
+                               staleMs = STALE_MS, verifyInput = true } = {}) {
+  const inFlightMax = MAX_IN_FLIGHT;
   const period = 1000 / hz;
   const sync = typeof pool.next === 'function' && !noSync;
   const timing = { gap: [], wait: [], work: [] };

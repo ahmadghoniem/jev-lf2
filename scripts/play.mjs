@@ -25,7 +25,7 @@ const seconds = Number(arg('seconds', 60));
 const hz = Number(arg('hz', 30));
 const decideEveryMs = Number(arg('decide-ms', DECIDE_EVERY_MS));
 const staleMs = Number(arg('stale-ms', STALE_MS));
-const inFlightMax = Number(arg('in-flight', MAX_IN_FLIGHT));
+const inFlightMax = MAX_IN_FLIGHT;
 setPromptVersion(arg('prompt', 'v7'));
 const gitCommit = () => {
   try {
@@ -103,7 +103,7 @@ console.log('ctrl-c releases the keys and closes the run\n');
 
 let lastShown = '';
 const counts = await runLoop({
-  cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, inFlightMax, keys,
+  cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, keys,
   noSync: has('no-sync'), verifyInput: !has('no-verify'),
   onTick: ({ arena, action, source }) => {
     const line = `${source.padEnd(9)} ${action.padEnd(24)} hp ${String(arena.me.hp).padStart(4)}  mp ${String(arena.me.mp).padStart(4)}  nearest ${Math.round(arena.nearest)}`;

@@ -209,13 +209,5 @@ function questionSet(options, arena, profile) {
       criteria: options,
     },
   };
-  if (arena.threats.length > 1) {
-    questions.target = {
-      type: 'choice',
-      instructions: 'Which enemy should be the focus right now?',
-      criteria: Object.fromEntries(arena.threats.slice(0, 3).map((t) => [`e${t.slot}`,
-        `${t.name}, ${t.infront ? 'in front of you' : 'behind you'}.`])),
-    };
-  }
   return questions;
 }
