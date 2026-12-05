@@ -239,6 +239,12 @@ Matchups differ between these rows except the two r7Y rows.
   dash attack 28 / 28.5: picking by "no HP lost" makes any move look protective (lf2-s12 D1 found the same: placebo
   `wait` +14.3, `punch` +22.5). The real saves, observed block holds (lf2-s12 Seat A, 80), are blocks the reflex makes
   itself (`jev-harness/src/executor/reflex.mjs:320-336`); the head's block-hold asks show them (`--head-mix` slot 2).
+- No mirror matches anywhere: no fighter against itself in games, fight rows, pairs, probes or Fact School examples
+  (dacaaa54:3589, 12-05: "all the possible combination we could do except character facing the same character";
+  repeated in the quiz dictation, `~/.mngr/codex/briefs/lf2-1205b/quiz-feedback.md` part 3: "remove that please").
+  Check, 12-05: data-t5 still holds 5 of 70 clash probes (synthetic John-John `field_counters`), 23 of 2,680 train
+  and 4 of 380 dev flips, and 9 of 1,513 good-move rows that are mirrors (sol, quiz review round 1).
+- `archetype` is out of the state (harness `5c83ac0`, 12-05); older rows still carry `me.archetype`.
 
 ## The owner's rules on what the ask may say
 
