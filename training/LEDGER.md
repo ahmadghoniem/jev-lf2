@@ -197,6 +197,10 @@ Matchups differ between these rows except the two r7Y rows.
 - Bundle data checks (the owner, 12-05: "i'd want some data checks"): `python -I scripts/check-data.py <build>`, run by
   `rebuild-touchup.sh` before sealing; data-t5 passes. It also prints that no good-move row credits a grab or a
   defensive move, and that 600 steps at batch 32 show each good-move row about 12.7 times.
+- Training rows come from the game engine and the logs, never written by a model (the owner, 12-05: "agreed", on
+  sthiti's finding that a model writing its own study questions learned answers tied to the question type, not the
+  subject). Check: the builders (`build-flips-extra*.mjs`, `factschool_gen.py`, `build-probes-d9.mjs`) read engine
+  tables and run logs only.
 - `stay_down` over `flip_up` (99% in the 25 games): no natural training row offers either, and the only pairs that
   touch `flip_up` are the 88 `flute_lift` pairs, which all push it down. `flute_lift` leaves the pairs for the next run.
   Check: `flips-train-all.jsonl` `ruled_out`, `train.jsonl` options, data-t5.
