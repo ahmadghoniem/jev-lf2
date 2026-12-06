@@ -178,6 +178,11 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
             bad("probe fail not offered", where)
         if not set(q["options"]) - set(r["fails"]):
             bad("probe has no passing option", where)
+        wasteful = set(r.get("wasteful") or [])
+        if wasteful - set(q["options"]):
+            bad("probe wasteful not offered", where)
+        if wasteful & set(r["fails"]):
+            bad("probe wasteful overlaps fails", where)
 
 # Fact School
 for name in ("factschool.jsonl",):

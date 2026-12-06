@@ -1084,17 +1084,34 @@ def hard_blunders(preds):
     return out
 
 
+WASTEFUL_CREDIT = 0.5
+
+
+def probe_credit(pred, row):
+    if pred in (row.get("fails") or ()):
+        return 0.0
+    if pred in (row.get("wasteful") or ()):
+        return WASTEFUL_CREDIT
+    return 1.0
+
+
 def probe_score(rows_, name):
     if not rows_:
         return None
     _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
-    n = len(preds); bad = sum(int(p["pred"] in (p["row"].get("fails") or [])) for p in preds)
-    wait_bad = sum(int("wait" in (p["row"].get("fails") or [])) for p in preds)
-    res = {"n": n, "score": round(1 - bad / max(1, n), 4), "wait_only": round(1 - wait_bad / max(1, n), 4),
-           "ungraded_rate": round(sum(int(p["pred"] in (p["row"].get("ungraded") or [])) for p in preds) / max(1, n), 4)}
+    n = len(preds)
+    bad = sum(int(p["pred"] in (p["row"].get("fails") or ())) for p in preds)
+    wasteful = sum(int(p["pred"] in (p["row"].get("wasteful") or ())
+                       and p["pred"] not in (p["row"].get("fails") or ())) for p in preds)
+    credit = sum(probe_credit(p["pred"], p["row"]) for p in preds)
+    wait_credit = sum(probe_credit("wait", p["row"]) for p in preds)
+    res = {"n": n, "score": round(credit / max(1, n), 4), "wait_only": round(wait_credit / max(1, n), 4),
+           "fail_rate": round(bad / max(1, n), 4),
+           "wasteful_rate": round(wasteful / max(1, n), 4),
+           "ungraded_rate": round(sum(int(p["pred"] in (p["row"].get("ungraded") or ())) for p in preds) / max(1, n), 4)}
     for tag, key, want in (("held_val", "clash_split", "val"), ("reflex_none", "reflex_kind", "none")):
         sub = [p for p in preds if p["row"].get(key) == want]
-        res[f"{tag}_score"] = round(1 - sum(int(p["pred"] in (p["row"].get("fails") or [])) for p in sub) / len(sub), 4) if sub else None
+        res[f"{tag}_score"] = round(sum(probe_credit(p["pred"], p["row"]) for p in sub) / len(sub), 4) if sub else None
         res[f"{tag}_n"] = len(sub)
     log(event="probe_score", split=name, **res)
     return res

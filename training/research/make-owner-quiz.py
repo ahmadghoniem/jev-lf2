@@ -176,22 +176,36 @@ for r in rows:
         left = [k for k in left if k not in keys]
         if keys:
             groups.append({"name": name, "options": keys})
+    FREE_LABEL = {
+        "block_holds": "block holds",
+        "block_thrown": "reflex block holds",
+        "lane_dodge": "reflex steps off the line",
+        "invulnerable_roll": "roll clears it",
+        "running_track_clear": "run out clears it",
+    }
     e = effort.get(rid, {})
-    free_block = why.get("defend", {}).get("reason") == "block_holds" and len(r["state"].get("danger", [])) <= 1
+    row_wasteful = set(r.get("wasteful") or [])
     verdicts = {}
     for k, v in why.items():
-        detail = {"value": v["value"], "why": SAY.get(v["reason"], v["reason"].replace("_", " ")),
+        is_wasteful = bool(v.get("wasteful") or (k in row_wasteful and v["value"] == "pass"))
+        detail = {"value": "wasteful" if is_wasteful else v["value"],
+                  "why": SAY.get(v["reason"], v["reason"].replace("_", " ")),
                   **({"tick": v["tick"]} if "tick" in v else {})}
         meeting = v.get("meeting") or {}
         if meeting:
             detail["meeting"] = meeting
             detail["why"] += f"; your attack {meeting.get('ours', 'unknown')}, the incoming attack {meeting.get('theirs', 'unknown')}"
-        cost = re.search(r"MP cost (\d+)", q["options"].get(k, ""))
-        if v["value"] == "pass" and meeting.get("ours") == "stops" and meeting.get("theirs") == "stops" and cost and int(cost.group(1)) > 0:
-            detail["tier"] = "wasteful paid cancel" if free_block else "paid cancel"
+        free_defs = v.get("free_defence") or []
+        if is_wasteful:
+            detail["tier"] = "works but wasteful"
+            if free_defs:
+                detail["free_defence"] = free_defs
+                detail["why"] += "; free defence available (" + ", ".join(FREE_LABEL.get(f, f.replace("_", " ")) for f in free_defs) + ")"
         elif v["value"] == "pass" and meeting.get("theirs") in ("sent_back", "turned_sent_back", "sent_back_homes"):
             detail["tier"] = "returns the incoming attack"
-        elif v["reason"] == "block_holds":
+        elif v["value"] == "pass" and meeting.get("ours") == "goes_on" and meeting.get("theirs") == "stops":
+            detail["tier"] = "goes through and keeps flying"
+        elif v["reason"] in ("block_holds", "invulnerable_roll", "running_track_clear"):
             detail["tier"] = "free defence"
         verdicts[k] = detail
     qs.append({"id": rid, "kind": r.get("kind"), "state": strip(r["state"]), "bold": bold,
@@ -207,7 +221,7 @@ here = Path(__file__).parent
 
 page = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Your turn: the 40 quiz questions</title><style>
-:root{color-scheme:dark;--bg:#10151e;--panel:#192230;--line:#334254;--muted:#aab9c9;--ink:#eff5fa;--accent:#8cddcb;--bad:#ff8a80;--warn:#ffcc85;--good:#9be29b}
+:root{color-scheme:dark;--bg:#10151e;--panel:#192230;--line:#334254;--muted:#aab9c9;--ink:#eff5fa;--accent:#8cddcb;--bad:#ff8a80;--warn:#ffcc85;--waste:#d3a4ff;--good:#9be29b}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;margin:0}main{max-width:1180px;margin:auto;padding:22px 20px 60px}
 h1{font-size:24px;margin:0 0 4px}p{color:var(--muted);margin:6px 0}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0}
 .cols{display:grid;grid-template-columns:minmax(300px,5fr) 7fr;gap:14px;align-items:start}@media(max-width:860px){.cols{grid-template-columns:1fr}}
@@ -216,9 +230,9 @@ pre.state{margin:0;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pr
 .grp>summary::before{content:'\\25B8  ';color:var(--accent)}.grp[open]>summary::before{content:'\\25BE  '}.grp .cnt{color:var(--muted);font-weight:400;font-size:13px}
 .opt{border-top:1px solid #26334a;padding:6px 10px}.opt .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pick{background:#1f2a3a;border:1px solid #3c4b5e;color:var(--accent);border-radius:7px;padding:4px 10px;font:600 14px ui-monospace,Consolas,monospace;cursor:pointer}
-.pick:hover{border-color:var(--accent)}.opt.mine .pick{outline:2px solid var(--accent)}.opt.fail .pick{border-color:var(--bad)}.opt.pass .pick{border-color:var(--good)}.opt.ungraded .pick{border-color:var(--warn)}
-.tag{font-size:12px;padding:1px 6px;border-radius:5px;background:#2a3648}.tag.fail{color:var(--bad)}.tag.pass{color:var(--good)}.tag.ungraded{color:var(--warn)}
-.who{font-size:12px;color:var(--accent)}.reason{font-size:13px;color:var(--muted);margin:3px 0 0 2px}.reason.fail{color:#f3b3ad}
+.pick:hover{border-color:var(--accent)}.opt.mine .pick{outline:2px solid var(--accent)}.opt.fail .pick{border-color:var(--bad)}.opt.pass .pick{border-color:var(--good)}.opt.wasteful .pick{border-color:var(--waste)}.opt.ungraded .pick{border-color:var(--warn)}
+.tag{font-size:12px;padding:1px 6px;border-radius:5px;background:#2a3648}.tag.fail{color:var(--bad)}.tag.pass{color:var(--good)}.tag.wasteful{color:var(--waste)}.tag.ungraded{color:var(--warn)}
+.who{font-size:12px;color:var(--accent)}.reason{font-size:13px;color:var(--muted);margin:3px 0 0 2px}.reason.fail{color:#f3b3ad}.reason.wasteful{color:#dfc2ff}
 details.txt>summary{cursor:pointer;font-size:12px;color:var(--muted);list-style:none;display:inline}details.txt>summary::before{content:'text \\25B8'}details.txt[open]>summary::before{content:'text \\25BE'}
 details.txt div{font-size:13px;color:var(--muted);margin:4px 0 2px}
 .nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button.n{background:#222f40;border:1px solid #49596b;color:var(--ink);border-radius:7px;padding:6px 11px;font:inherit;cursor:pointer}
@@ -227,7 +241,7 @@ textarea{width:100%;min-height:54px;background:#0d1219;color:var(--ink);border:1
 </style></head><body><main>
 <h1>Your turn: the 40 quiz questions</h1>
 <p>Pick the move you'd make. <b>Bold</b> state fields are the ones the checker's verdicts depend on. Groups fold open and shut (remembered); each move's text is under its <i>text</i> toggle.
-After you pick, every move shows the checker's verdict (<span style="color:var(--bad)">fails</span>, <span style="color:var(--warn)">can't grade</span>, counted as a pass, or <span style="color:var(--good)">passes</span>) and why, in ticks from now (30 a second).
+After you pick, every move shows the checker's verdict (<span style="color:var(--bad)">fails</span>, <span style="color:var(--waste)">works but wasteful</span>, <span style="color:var(--warn)">can't grade</span>, counted as a pass, or <span style="color:var(--good)">passes</span>) and why, in ticks from now (30 a second).
 If a verdict looks wrong, tick the box and say why, then <b>Copy my answers</b> and paste them to me.</p>
 <div class="nav"><button class="n" id="prev">Previous</button><span id="pos"></span><button class="n" id="next">Next</button>
 <button class="n" id="openall">Open all groups</button><button class="n" id="closeall">Close all groups</button><button class="n" id="texts">Show all texts</button>
@@ -237,11 +251,11 @@ If a verdict looks wrong, tick the box and say why, then <b>Copy my answers</b> 
 <div class="card reveal" id="reveal"><div id="hand"></div><div id="picks"></div>
 <label><input type="checkbox" id="flag"> The checker's verdict here looks wrong to me</label><textarea id="note" placeholder="Why (optional)"></textarea></div></div></div>
 </main><script>
-const Q=__DATA__; const KEY='owner-quiz-round5', GK='owner-quiz-groups'; const A=JSON.parse(localStorage.getItem(KEY)||'{}');
+const Q=__DATA__; const KEY='owner-quiz-round8', GK='owner-quiz-groups'; const A=JSON.parse(localStorage.getItem(KEY)||'{}');
 const G=JSON.parse(localStorage.getItem(GK)||'{}'); let i=0, allTexts=false;
 const $=id=>document.getElementById(id); const save=()=>localStorage.setItem(KEY,JSON.stringify(A));
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
-const word={fail:'fails',ungraded:"can't grade",pass:'passes'};
+const word={fail:'fails',wasteful:'works but wasteful',ungraded:"can't grade",pass:'passes'};
 const vOf=(q,k)=>q.verdicts[k]||{value:'pass',why:''};
 function isBold(q,path){return q.bold.some(b=>b===path||(b.endsWith('.*')&&path.startsWith(b.slice(0,-1))))}
 function tree(q,v,path,ind,pre){
@@ -275,7 +289,8 @@ function render(){const q=Q[i],a=A[q.id]||{};$('pos').textContent=(i+1)+' / '+Q.
     line('You',a.pick);line('Our model (loop-head)',q.student);for(const [w,c] of Object.entries(q.cloud))line('Cloud, '+w+' wording',c.pick,c.why)}
   $('flag').checked=!!a.flag;$('note').value=a.note||'';score()}
 function score(){const done=Q.filter(q=>A[q.id]?.pick);const f=done.filter(q=>vOf(q,A[q.id].pick).value==='fail').length;
-  $('score').textContent=done.length+' answered, '+f+' on a move the checker fails, '+done.filter(q=>A[q.id].flag).length+' flagged'}
+  const w=done.filter(q=>vOf(q,A[q.id].pick).value==='wasteful').length;
+  $('score').textContent=done.length+' answered, '+f+' fail, '+w+' wasteful, '+done.filter(q=>A[q.id].flag).length+' flagged'}
 const setAll=open=>{for(const q of Q)for(const g of q.groups)G[g.name]=open;localStorage.setItem(GK,JSON.stringify(G));render()};
 $('openall').onclick=()=>setAll(true);$('closeall').onclick=()=>setAll(false);
 $('texts').onclick=()=>{allTexts=!allTexts;$('texts').textContent=allTexts?'Hide all texts':'Show all texts';render()};

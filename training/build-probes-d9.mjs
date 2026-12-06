@@ -44,6 +44,7 @@ const {
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
 const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
+const { freeDefencesFor, isPurePaidCancel } = await import('./paid-cancel.mjs');
 const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
 const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
 const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
@@ -771,7 +772,21 @@ function finishCandidate(context, ask, tracks, grade, extra = {}) {
   const { state, instructions, options, blocked } = ask;
   if (Object.values(options).some((text) => VERDICT_TEXT.test(text))) return { reason: 'option_states_verdict' };
   if (!instructions || Object.keys(options).length <= fails.length) return { reason: 'invalid_rendered_ask' };
-  const target = Object.fromEntries(passes.map((option) => [option, 1 / passes.length]));
+  const activeObj = tracks.active[0];
+  const freeDef = activeObj && FOE_OBJECTS.has(activeObj.type)
+    ? freeDefencesFor(ask.arena, ask.profile, activeObj.entity, verdicts) : [];
+  const wasteful = [];
+  if (freeDef.length) {
+    for (const option of passes) {
+      if (isPurePaidCancel(option, moveFor(ask.profile, option), verdicts[option])) {
+        wasteful.push(option);
+        verdicts[option] = { ...verdicts[option], wasteful: true, free_defence: freeDef };
+      }
+    }
+  }
+  const cleanPasses = passes.filter((option) => !wasteful.includes(option));
+  const targetPool = cleanPasses.length ? cleanPasses : passes;
+  const target = Object.fromEntries(targetPool.map((option) => [option, 1 / targetPool.length]));
   const candidate = {
     run, tick, tier, tag, verdicts, groups, facts: [...facts.keys()], counters: extra.counters ?? [],
     active: tracks.active[0], delay: ask.arena.answerTicks, static: tracks.staticTracks.length > 0,
@@ -780,7 +795,7 @@ function finishCandidate(context, ask, tracks, grade, extra = {}) {
     rules: [...new Set([...decisive.flatMap(([, v]) => v.rules), ...(extra.counters ?? []).flatMap((v) => v.rules)])],
     row: {
       id: tag ? `${idOf(run, tick)}/${tag}` : idOf(run, tick), run, state,
-      questions: { action: { instructions, options, blocked, target } }, fails, ungraded,
+      questions: { action: { instructions, options, blocked, target } }, fails, wasteful, ungraded,
       kind, reflex_kind: reflexKind, clash_split: groups.some((key) => groupSplit(key) === 'val') ? 'val' : 'in',
     },
   };
@@ -1323,11 +1338,14 @@ for (const [suite, list] of Object.entries(output)) {
 for (const { row, groups, tick, tag } of allRows) {
   const { options, blocked, target } = row.questions.action;
   const names = Object.keys(options), passes = Object.keys(target);
+  const wasteful = row.wasteful ?? [];
+  const allPass = [...new Set([...passes, ...wasteful])];
   if (!valRuns.has(row.run) || sealedRuns.has(row.run) || groups.some((key) => groupSplit(key) === 'sealed')
       || row.fails.length <= 0 || row.fails.length >= names.length || !passes.length
-      || [...row.fails, ...row.ungraded, ...blocked, ...passes].some((name) => !Object.hasOwn(options, name))
-      || new Set([...row.fails, ...row.ungraded, ...passes]).size !== names.length
-      || row.fails.length + row.ungraded.length + passes.length !== names.length
+      || [...row.fails, ...wasteful, ...row.ungraded, ...blocked, ...passes].some((name) => !Object.hasOwn(options, name))
+      || wasteful.some((name) => row.fails.includes(name) || row.ungraded.includes(name))
+      || new Set([...row.fails, ...row.ungraded, ...allPass]).size !== names.length
+      || row.fails.length + row.ungraded.length + allPass.length !== names.length
       || Math.abs(1 - Object.values(target).reduce((sum, mass) => sum + mass, 0)) > 1e-9
       || tag && !distanceOK([...(reserved.get(row.run) ?? [])], tick, 30)) {
     throw new Error(`Invalid probe ${row.id}`);
@@ -1369,8 +1387,9 @@ function auditSamples(rows) {
 
 // `--reasons <file>`: write every kept row's per-option verdict (value, reason, rules, tick) there and stop, leaving the
 // probe files and the report untouched (the owner's quiz page shows why each option fails or passes, 12-05).
-const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
-  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
+const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy, wasteful, free_defence }]) =>
+  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }),
+    ...(wasteful && { wasteful: true, free_defence }) }]));
 
 const inspectAt = process.argv.indexOf('--inspect');
 if (inspectAt > 2) {
@@ -1412,6 +1431,14 @@ const report = {
   natural_candidates_before_spacing: Object.fromEntries(Object.entries(natural).map(([suite, rows]) => [suite, rows.length])),
   synthetic_bases: { eligible_ticks: clean.length, max_at_60_tick_spacing_before_probe_selection: spacedCleanBases },
   synthetic_generation: generation,
+  wasteful_summary: {
+    rows_with_wasteful: allRows.filter((c) => (c.row.wasteful?.length ?? 0) > 0).length,
+    total_wasteful_options: allRows.reduce((s, c) => s + (c.row.wasteful?.length ?? 0), 0),
+    by_suite: Object.fromEntries(Object.entries(output).map(([suite, list]) => [suite, {
+      rows: list.filter((c) => (c.row.wasteful?.length ?? 0) > 0).length,
+      options: list.reduce((s, c) => s + (c.row.wasteful?.length ?? 0), 0),
+    }])),
+  },
   rule_coverage: Object.fromEntries(RULE_IDS.map((rule) => [rule, coveredRules[rule]
     ? { rows: coveredRules[rule] } : { rows: 0, reason: missingRules[rule] }])),
   render_parity: parity, engine_vs_log: verification,

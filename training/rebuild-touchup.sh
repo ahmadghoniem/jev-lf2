@@ -18,8 +18,9 @@ export BUILD_DIR=$D
 run node --max-old-space-size=10240 ../neon-plan/build-flips.mjs --split "$S"
 run node --max-old-space-size=10240 ../neon-plan/build-flips-extra.mjs --split "$S"
 run node --max-old-space-size=10240 ../neon-plan/build-flips-extra2.mjs --split "$S"
-cat "$D/flips-train.jsonl" "$D/flips-train-extra.jsonl" "$D/flips-train-extra2.jsonl" > "$D/flips-train-all.jsonl"
-cat "$D/flips-dev.jsonl" "$D/flips-dev-extra.jsonl" "$D/flips-dev-extra2.jsonl" > "$D/flips-dev-all.jsonl"
+run node --max-old-space-size=10240 ../neon-plan/build-flips-paid-cancel.mjs --split "$S"
+cat "$D/flips-train.jsonl" "$D/flips-train-extra.jsonl" "$D/flips-train-extra2.jsonl" "$D/flips-train-paid-cancel.jsonl" > "$D/flips-train-all.jsonl"
+cat "$D/flips-dev.jsonl" "$D/flips-dev-extra.jsonl" "$D/flips-dev-extra2.jsonl" "$D/flips-dev-paid-cancel.jsonl" > "$D/flips-dev-all.jsonl"
 run $PY -I ../neon-plan/r4/select_flips.py "$D"
 run $PY -I ../neon-plan/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
 run $PY -I - "$D" <<'PYEOF'
