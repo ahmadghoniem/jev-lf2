@@ -3,18 +3,21 @@
 // block_holds, invulnerable_roll, or running_track_clear) while strictly excluding emergencies (broken guard, guard
 // that would break, unblockable, homing, too late / helpless, cornered).
 import { createReflex } from '../jev-harness/src/executor/reflex.mjs';
+import { ROLL_START_TICKS } from '../jev-harness/src/executor/actions.mjs';
 import { framesFor, headerFor } from '../jev-harness/src/lf2data/tables.mjs';
 import { meet, ICE_BALL } from '../jev-harness/src/lf2data/interactions.mjs';
 import { steers } from '../jev-harness/src/lf2data/profile.mjs';
 import { doing, resetFrameMemory } from '../jev-harness/src/state/arena.mjs';
+import { MP_CAP, mpRegenPerSecond } from '../jev-harness/src/state/fields.mjs';
 import { label } from '../jev-harness/src/state/options.mjs';
-import { BOT } from '../jev-harness/src/state/bot.mjs';
-import { combatMove, contacts, firstFrame, flight, objectThing, sampleOf } from './engine-targets.mjs';
+import { BOT, PRESS_EVERY } from '../jev-harness/src/state/bot.mjs';
+import { combatMove, contacts, fighterHit, firstFrame, flight, foeStrikes, objectThing, sampleOf } from './engine-targets.mjs';
 
 const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
 const FREE_DOING = new Set(['neutral', 'walking', 'running', 'blocking']);
 const GUARD_BREAK = 30;
 const UNBLOCKABLE = 60;
+const ROLL_ROOM = 180;
 
 export function classAt(id, frame) {
   return BALL_CLASS[framesFor(id)?.[frame]?.state] ?? null;
@@ -189,6 +192,12 @@ export function rollAvoidsProjectile(arena, P) {
   if (isEmergencyProjectile(arena, P)) return false;
   const mine = doing(arena.me, arena.held ?? null);
   if (!['neutral', 'walking', 'running'].includes(mine)) return false;
+  if (arena.stageWidth != null) {
+    const near = arena.threats?.[0];
+    const awayFromX = near ? near.x : P.x;
+    const roomBehind = awayFromX >= arena.me.x ? arena.me.x : arena.stageWidth - arena.me.x;
+    if (roomBehind < ROLL_ROOM) return false;
+  }
   const frames = framesFor(arena.me.id);
   const rollStart = frames?.[102];
   if (!rollStart) return false;
@@ -199,7 +208,7 @@ export function rollAvoidsProjectile(arena, P) {
   const hitTicks = track.filter((s) => contacts(s, meBody).length > 0).map((s) => s.tick);
   if (!hitTicks.length) return false;
   const firstHit = hitTicks[0], lastHit = hitTicks[hitTicks.length - 1];
-  const delay = arena.answerTicks ?? 3;
+  const delay = (arena.answerTicks ?? 3) + (mine === 'running' ? 0 : ROLL_START_TICKS);
   // Walk roll frames (102..109) to check invulnerability span (!bdy.length)
   let elapsed = delay;
   let invStart = null, invEnd = null;
@@ -253,8 +262,123 @@ export function optionKeyForMove(profile, move) {
   return label(move);
 }
 
+const directionOf = (facing) => (facing === 'right' ? 1 : facing === 'left' ? -1 : null);
+
+// T2 (clashes/engine-proofs.md): fighters (type 0, 'strike') resolve before all other objects (type > 0).
+// Two spawned objects (type > 0) resolve in slot order, which is unknown before our shot spawns.
+export function resolvesFirstSameTick(oursKind, theirsKind) {
+  return oursKind === 'strike' && theirsKind !== 'strike';
+}
+
+function projectileContact(arena, P) {
+  const meBody = sampleOf(arena.me, framesFor(arena.me.id)?.[arena.me.frame]);
+  const pDir = directionOf(P.facing) ?? (P.x > arena.me.x ? -1 : 1);
+  const foeTrack = flight({ ...P, dir: pDir, speed: P.speed }, 0);
+  const arrivalSample = meBody ? foeTrack.find((s) => fighterHit(s, meBody)) ?? null : null;
+  const arrivalHit = arrivalSample && meBody ? fighterHit(arrivalSample, meBody) : null;
+  return {
+    meBody,
+    pDir,
+    foeTrack,
+    arrivalSample,
+    arrivalHit,
+    pArrival: arrivalSample ? arrivalSample.tick : Infinity,
+  };
+}
+
+function guardCanTakeFollowUps(arena, P, pArrival, meBody) {
+  const guard0 = arena.me.guard ?? 0;
+  const hits = [{ tick: pArrival, bd: bdefendOf(P.id, P.frame) }];
+  for (const q of liveClosingProjectiles(arena)) {
+    if (q.slot === P.slot) continue;
+    if (isHoming(q)) return false;
+    const qDir = directionOf(q.facing) ?? (q.x > arena.me.x ? -1 : 1);
+    const qTrack = flight({ ...q, dir: qDir, speed: q.speed }, 0);
+    const qArr = meBody ? qTrack.find((s) => fighterHit(s, meBody)) : null;
+    if (qArr) {
+      hits.push({ tick: qArr.tick, bd: bdefendOf(q.id, q.frame) });
+    }
+  }
+  for (const strike of foeStrikes(arena)) {
+    if (!strike.hit || strike.sample.tick < pArrival) continue;
+    if (framesFor(strike.fighter.id)?.[strike.fighter.frame]?.state === 19) return false;
+    hits.push({ tick: strike.sample.tick, bd: strike.hit.bdefend ?? 0 });
+  }
+  for (const foe of arena.threats ?? []) {
+    if (framesFor(foe.id)?.[foe.frame]?.state === 19 && (foe.zGap ?? Infinity) <= BOT.AIM_MAX_Z + 4) {
+      return false;
+    }
+  }
+  hits.sort((a, b) => a.tick - b.tick);
+  let g = 0;
+  let prevTick = 0;
+  for (let i = 0; i < hits.length; i++) {
+    const { tick, bd } = hits[i];
+    if (bd > UNBLOCKABLE) return false;
+    const dt = Math.max(0, tick - prevTick);
+    const decay = i === 0 ? dt : Math.max(0, dt - 5);
+    g = Math.max(0, g + (i === 0 ? guard0 : 0) - decay) + bd;
+    if (g > GUARD_BREAK) return false;
+    prevTick = tick;
+  }
+  return true;
+}
+
+function castTimingTicks(move, delay) {
+  if (!move) return delay;
+  const twoBeat = move.category === 'special' && /^[FUD][aj]$/.test(move.input ?? '');
+  const presses = (twoBeat ? 2 : 1) + (move.followUp?.length ?? 0);
+  return delay + Math.max(0, presses - 1) * PRESS_EVERY;
+}
+
+// D8 ruling: wasteful only when a proven free defence leaves HP >= the cast path, guard able to take every known
+// follow-up, and strictly more MP at contact (MP refill counted, capped at 500); otherwise ungraded.
+export function classifyPaidCancelWaste(arena, profile, P, move, freeDef) {
+  if (!freeDef?.length) return { wasteful: false, winningDefences: [], reason: 'no_free_defence' };
+  if (!move || !(move.mp > 0)) return { wasteful: false, winningDefences: [], reason: 'not_paid_move' };
+  const { meBody, arrivalHit, pArrival } = projectileContact(arena, P);
+  if (!Number.isFinite(pArrival) || !arrivalHit) {
+    return { wasteful: false, winningDefences: [], reason: 'projectile_contact_unproven' };
+  }
+  const hp0 = arena.me.hp ?? 0;
+  const mp0 = arena.me.mp ?? 0;
+  const hpCast = hp0 - (move.hpCost ?? 0);
+  if (hpCast <= 0) return { wasteful: false, winningDefences: [], reason: 'cast_lethal_hp_cost' };
+  const refillPerTick = mpRegenPerSecond(hp0) / 30;
+  const delay = arena.answerTicks ?? 3;
+  const castTick = Math.min(pArrival, castTimingTicks(move, delay));
+  const mpBeforeCast = Math.min(MP_CAP, mp0 + refillPerTick * castTick);
+  const mpAfterCast = Math.max(0, mpBeforeCast - move.mp);
+  const mpCast = Math.min(MP_CAP, mpAfterCast + refillPerTick * Math.max(0, pArrival - castTick));
+  const mpDef = Math.min(MP_CAP, mp0 + refillPerTick * pArrival);
+
+  const winning = [];
+  let sawHpLoss = false, sawGuardRisk = false, sawMpTie = false;
+  for (const def of freeDef) {
+    let hpDef = hp0;
+    let guardOk = true;
+    if (def === 'block_thrown' || def === 'block_holds') {
+      const chip = Math.floor((arrivalHit.injury ?? 0) / 10);
+      hpDef = Math.max(0, hp0 - chip);
+      guardOk = guardCanTakeFollowUps(arena, P, pArrival, meBody);
+    }
+    if (hpDef < hpCast) { sawHpLoss = true; continue; }
+    if (!guardOk) { sawGuardRisk = true; continue; }
+    if (!(mpDef > mpCast + 1e-9)) { sawMpTie = true; continue; }
+    winning.push(def);
+  }
+  if (winning.length) {
+    return { wasteful: true, winningDefences: winning, mpDef, mpCast, hpCast, pArrival };
+  }
+  const reason = sawHpLoss ? 'free_defence_costs_hp'
+    : sawGuardRisk ? 'free_defence_guard_risk'
+    : sawMpTie ? 'free_defence_no_mp_gain'
+    : 'paid_cancel_unproven_waste';
+  return { wasteful: false, winningDefences: [], reason, mpDef, mpCast, hpCast, pArrival };
+}
+
 // Returns all offered affordable paid options on `arena` whose meet(ours, P) is a pure cancel ({ stops, stops })
-// and which do NOT hit the enemy before colliding with P (strictly excludes group b, group c, melee, damage-dealing).
+// with a proven finite meeting before P hits us (same-tick order per engine T2), and which do NOT hit the enemy first.
 export function purePaidCancelOptions(arena, profile, offeredKeys, P) {
   const th = theirsDescriptor(P);
   if (!th.live || (th.kind !== 'ball' && th.kind !== 'weapon')) return [];
@@ -262,17 +386,14 @@ export function purePaidCancelOptions(arena, profile, offeredKeys, P) {
   if (!foe) return [];
   // Projectile must sit between us and the enemy (not behind the enemy where our shot would hit the enemy first).
   if ((P.gap ?? Infinity) > (foe.gap ?? Infinity) + 20) return [];
-  const pDir = P.x > arena.me.x ? -1 : 1;
-  const foeTrack = flight({ ...P, dir: pDir, speed: P.speed }, 0);
-  const meBody = sampleOf(arena.me, framesFor(arena.me.id)?.[arena.me.frame]);
+  const { meBody, foeTrack, pArrival } = projectileContact(arena, P);
+  if (!meBody || !Number.isFinite(pArrival)) return [];
   const foeBody = sampleOf(foe, framesFor(foe.id)?.[foe.frame]);
-  const pArrival = (meBody && foeTrack.find((s) => contacts(s, meBody).length > 0)?.tick)
-    ?? (P.pace > 0 ? Math.ceil(P.gap / P.pace) : Infinity);
   const out = [];
   for (const move of profile?.moves ?? []) {
     const key = optionKeyForMove(profile, move);
     if (!key || !offeredKeys.includes(key)) continue;
-    if (key === 'jump_attack' || move.input === 'j+a' || move.fan) continue;
+    if (key === 'jump_attack' || move.input === 'j+a' || move.fan || move.drifts) continue;
     if (!(move.mp > 0)) continue;
     if (!move.allowedWhenShort && move.mp > (arena.me.mp ?? 0)) continue;
     const ours = oursDescriptor(move);
@@ -281,22 +402,22 @@ export function purePaidCancelOptions(arena, profile, offeredKeys, P) {
     if (res.ours !== 'stops' || res.theirs !== 'stops') continue;
     // Clear-lane sanity: do not rule out a move that would miss in clear lane due to spawn deadzone overlap
     if (foe.gap < (move.spawnDeadzone ?? 0) + 15) continue;
-    // Frame-simulator check when trajectory is available: never include a move that hits the enemy before P arrives/meets
     const parts = combatMove(key, arena, profile);
-    if (parts) {
-      let enemyTick = Infinity, meetTick = Infinity;
-      for (const part of parts) {
-        for (const own of part.samples) {
-          if (foeBody && own.tick < enemyTick && contacts(own, foeBody).length > 0) enemyTick = own.tick;
-          const f = foeTrack.find((s) => s.tick === own.tick);
-          if (f && (contacts(own, f).length > 0 || contacts(f, own).length > 0)) {
-            if (own.tick < meetTick) meetTick = own.tick;
-          }
+    if (!parts) continue;
+    let enemyTick = Infinity, meetTick = Infinity;
+    for (const part of parts) {
+      for (const own of part.samples) {
+        if (foeBody && own.tick < enemyTick && contacts(own, foeBody).length > 0) enemyTick = own.tick;
+        const f = foeTrack.find((s) => s.tick === own.tick);
+        if (f && (contacts(own, f).length > 0 || contacts(f, own).length > 0)) {
+          if (own.tick < meetTick) meetTick = own.tick;
         }
       }
-      if (enemyTick < meetTick && enemyTick < pArrival) continue;
     }
-    out.push({ key, mp: move.mp, rules: res.rules, meet: { ours: res.ours, theirs: res.theirs } });
+    if (!Number.isFinite(meetTick) || meetTick > pArrival) continue;
+    if (meetTick === pArrival && !resolvesFirstSameTick(ours.kind, th.kind)) continue;
+    if (enemyTick < meetTick) continue;
+    out.push({ key, mp: move.mp, hpCost: move.hpCost ?? 0, meetTick, pArrival, rules: res.rules, meet: { ours: res.ours, theirs: res.theirs } });
   }
   return out;
 }

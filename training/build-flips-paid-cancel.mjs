@@ -26,7 +26,8 @@ const { profileFor } = await import('../jev-harness/src/lf2data/tables.mjs');
 const { resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
 const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
 const {
-  freeDefencesFor, isEmergencyProjectile, liveClosingProjectiles, probeReflexFor, purePaidCancelOptions,
+  classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, liveClosingProjectiles,
+  optionKeyForMove, probeReflexFor, purePaidCancelOptions,
 } = await import('./paid-cancel.mjs');
 
 const arg = (k, d = null) => {
@@ -193,7 +194,19 @@ for (const run of runDirs) {
     if (!(sB.state.danger?.length)) { bump('not_in_state_danger'); continue; }
     const pure = purePaidCancelOptions(aB, prof, Object.keys(sB.options), P);
     if (!pure.length) { bump('no_pure_paid_cancel'); continue; }
-    const ruledOut = pure.map((x) => x.key);
+    const moveFor = (opt) => (prof.moves ?? []).find((m) => optionKeyForMove(prof, m) === opt) ?? null;
+    const wasteful = [];
+    const winDefSet = new Set();
+    for (const p of pure) {
+      const waste = classifyPaidCancelWaste(aB, prof, P, moveFor(p.key), freeDef);
+      if (waste.wasteful) {
+        wasteful.push({ ...p, winningDefences: waste.winningDefences });
+        for (const d of waste.winningDefences) winDefSet.add(d);
+      }
+    }
+    if (!wasteful.length) { bump('not_wasteful_under_d8'); continue; }
+    const winningDef = [...winDefSet];
+    const ruledOut = wasteful.map((x) => x.key);
 
     // Track coverage of the 79 and 13 from paid-cancel-scan.json
     const scanHit = SCAN_79.get(id);
@@ -202,7 +215,7 @@ for (const run of runDirs) {
 
     // Variant 1: guard_worn_vs_free_block (100% state_only)
     let addedGuard = false;
-    if (freeDef.includes('block_thrown') && !freeDef.includes('lane_dodge') && (aB.me.guard ?? 0) <= 14) {
+    if (winningDef.includes('block_thrown') && !winningDef.includes('lane_dodge') && (aB.me.guard ?? 0) <= 14) {
       const aGuard = { ...aB, me: { ...aB.me, guard: 26 } };
       const refHi = probeReflexFor(aGuard, P);
       if (!refHi || refHi.worn) {
@@ -223,11 +236,11 @@ for (const run of runDirs) {
                 verification: 'reflex_and_meet',
                 id, run,
                 names: { me: meName, threats: [foeName] },
-                free_defence: freeDef,
+                free_defence: winningDef,
                 ruled_out: ruledOut,
                 bad_side: 'B',
-                meet_audit: pure,
-                why: `Incoming ${P.name} (gap ${Math.round(P.gap)}) is handled by an intact-guard reflex block (${freeDef.join(', ')}). In A guard_meter is worn (26/30, block breaks and no lane dodge clears it: emergency); in B guard_meter is intact (${aB.me.guard ?? 0}/30) so firing [${ruledOut.join(', ')}] only cancels the shot and wastes MP.`,
+                meet_audit: wasteful,
+                why: `Incoming ${P.name} (gap ${Math.round(P.gap)}) is handled by an intact-guard reflex block (${winningDef.join(', ')}). In A guard_meter is worn (26/30, block breaks and no lane dodge clears it: emergency); in B guard_meter is intact (${aB.me.guard ?? 0}/30) so firing [${ruledOut.join(', ')}] only cancels the shot and wastes MP.`,
                 A: sA, B: sB, diff: check.diff,
               },
             });
@@ -253,7 +266,7 @@ for (const run of runDirs) {
         if (isScan79) scanAudit.eligible_79.add(id);
         if (isScan13) scanAudit.eligible_13.add(id);
         pools[splitName].clear_lane_vs_free_defence.push({
-          prio: (isScan13 ? 0 : isScan79 ? 1 : freeDef.includes('lane_dodge') ? 2 : freeDef.includes('invulnerable_roll') ? 3 : 4),
+          prio: (isScan13 ? 0 : isScan79 ? 1 : winningDef.includes('lane_dodge') ? 2 : winningDef.includes('invulnerable_roll') ? 3 : 4),
           run, tick: j.tick, fighter: meName, vs: foeName, isScan79, isScan13, hasGuardTwin: addedGuard,
           row: {
             family: 'paid_cancel_vs_free_defence',
@@ -261,11 +274,11 @@ for (const run of runDirs) {
             verification: 'reflex_and_meet',
             id, run,
             names: { me: meName, threats: [foeName] },
-            free_defence: freeDef,
+            free_defence: winningDef,
             ruled_out: ruledOut,
             bad_side: 'B',
-            meet_audit: pure,
-            why: `Incoming ${P.name} (gap ${Math.round(P.gap)}) is proven handled for free (${freeDef.join(', ')}). In A the lane is clear so [${ruledOut.join(', ')}] attacks ${foeName}; in B firing [${ruledOut.join(', ')}] only cancels the incoming shot (meet: stops/stops) and wastes MP.`,
+            meet_audit: wasteful,
+            why: `Incoming ${P.name} (gap ${Math.round(P.gap)}) is proven handled for free (${winningDef.join(', ')}). In A the lane is clear so [${ruledOut.join(', ')}] attacks ${foeName}; in B firing [${ruledOut.join(', ')}] only cancels the incoming shot (meet: stops/stops) and wastes MP.`,
             A: sAClear, B: sB, diff: check.diff,
           },
         });

@@ -80,7 +80,7 @@ const loadRun = (run) => {
   if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = JSON.parse(l); if (j.tick != null) m.set(j.tick, j); } catch {} }
   judgements.set(run, m); return m;
 };
-const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0 };
+const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0, rushAttackRetired: 0 };
 const out = { train: [], val: [], holdout: [] };
 const goodMove = (r) => !!r.attributed && r.rClean > 0 && r.r > 0;
 const build = (r, split) => {
@@ -101,6 +101,7 @@ const build = (r, split) => {
     let target, weight, rk;
     const hp = a0.me.hp ?? 0;
     const act = aliasAction(name, r.action);
+    if (act === 'rush_attack') { drop.rushAttackRetired++; return; }
     if (!(act in opts)) { drop.notOnMenu[act] = (drop.notOnMenu[act] || 0) + 1; return; }
     const cost = costOf(act);
     if (cost && a0.me.mp < cost && r.day < VAL_FROM) { drop.shortOld++; return; }

@@ -309,6 +309,12 @@ Matchups differ between these rows except the two r7Y rows.
   keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Built in Neon round 5
   (neon-plan `21cb0c4`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in
   `scratch-r7/round9-build/flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
+- Council lf2-r7 (12-06, sol and Neon, three rounds; `~/.mngr/council/lf2-r7/report.md`) settled C1-C14 except two
+  the owner picked (Capy thread, 12-06): John's energy_shield reads "casts a force field in front that reflects most
+  balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)", the same in the menu and
+  Fact School `what_it_does`; a paid cancel is wasteful only when it meets the ball at or before the incoming hit and
+  a proven free defence keeps HP and guard and ends with strictly more MP through the threat window, otherwise it is
+  ungraded (no fixed MP or HP cutoffs).
 
 ## The owner's rules on what the ask may say
 

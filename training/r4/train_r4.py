@@ -1090,6 +1090,8 @@ WASTEFUL_CREDIT = 0.5
 def probe_credit(pred, row):
     if pred in (row.get("fails") or ()):
         return 0.0
+    if pred in (row.get("ungraded") or ()):
+        return None
     if pred in (row.get("wasteful") or ()):
         return WASTEFUL_CREDIT
     return 1.0
@@ -1101,18 +1103,27 @@ def probe_score(rows_, name):
     _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
     n = len(preds)
     bad = sum(int(p["pred"] in (p["row"].get("fails") or ())) for p in preds)
+    ungraded = sum(int(p["pred"] not in (p["row"].get("fails") or ())
+                       and p["pred"] in (p["row"].get("ungraded") or ())) for p in preds)
     wasteful = sum(int(p["pred"] in (p["row"].get("wasteful") or ())
-                       and p["pred"] not in (p["row"].get("fails") or ())) for p in preds)
-    credit = sum(probe_credit(p["pred"], p["row"]) for p in preds)
-    wait_credit = sum(probe_credit("wait", p["row"]) for p in preds)
-    res = {"n": n, "score": round(credit / max(1, n), 4), "wait_only": round(wait_credit / max(1, n), 4),
+                       and p["pred"] not in (p["row"].get("fails") or ())
+                       and p["pred"] not in (p["row"].get("ungraded") or ())) for p in preds)
+    credits = [c for p in preds if (c := probe_credit(p["pred"], p["row"])) is not None]
+    graded_n = len(credits)
+    wait_credits = [c for p in preds if (c := probe_credit("wait", p["row"])) is not None]
+    res = {"n": n, "graded_n": graded_n,
+           "score": round(sum(credits) / graded_n, 4) if graded_n else None,
+           "wait_only": round(sum(wait_credits) / len(wait_credits), 4) if wait_credits else None,
+           "wait_graded_n": len(wait_credits),
            "fail_rate": round(bad / max(1, n), 4),
            "wasteful_rate": round(wasteful / max(1, n), 4),
-           "ungraded_rate": round(sum(int(p["pred"] in (p["row"].get("ungraded") or ())) for p in preds) / max(1, n), 4)}
+           "ungraded_rate": round(ungraded / max(1, n), 4)}
     for tag, key, want in (("held_val", "clash_split", "val"), ("reflex_none", "reflex_kind", "none")):
         sub = [p for p in preds if p["row"].get(key) == want]
-        res[f"{tag}_score"] = round(sum(probe_credit(p["pred"], p["row"]) for p in sub) / len(sub), 4) if sub else None
+        sub_credits = [c for p in sub if (c := probe_credit(p["pred"], p["row"])) is not None]
+        res[f"{tag}_score"] = round(sum(sub_credits) / len(sub_credits), 4) if sub_credits else None
         res[f"{tag}_n"] = len(sub)
+        res[f"{tag}_graded_n"] = len(sub_credits)
     log(event="probe_score", split=name, **res)
     return res
 
@@ -1135,15 +1146,22 @@ def touchup_pick(step_num, fl, res, val_preds):
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
     pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
     val_pos_top1 = round(sum(p["hit"] for p in pos) / max(1, len(pos)), 4)
-    scores = [s["score"] for s in (clash, multi) if s]
-    score = round(sum(scores) / len(scores), 4) if scores else val_pos_top1
-    eligible = bool(gate_blunder and gate_flips)
+    probe_suites = [(nm, s) for nm, s in (("clash", clash), ("multifact", multi)) if s is not None]
+    failing_probes = {nm: {"graded_n": s.get("graded_n"), "ungraded_rate": s.get("ungraded_rate")}
+                      for nm, s in probe_suites
+                      if s.get("score") is None or s.get("graded_n") == 0 or (s.get("ungraded_rate") or 0.0) > 0.15}
+    gate_probes = len(failing_probes) == 0
+    scores = [s["score"] for _, s in probe_suites if s.get("score") is not None]
+    score = round(sum(scores) / len(probe_suites), 4) if probe_suites else val_pos_top1
+    eligible = bool(gate_blunder and gate_flips and gate_probes)
     rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "probe_mean": score,
            "val_pos_top1": val_pos_top1,
-           "clash": clash, "multifact": multi, "score_from": "probes" if scores else "val_pos (no probe files: vacuous)",
+           "clash": clash, "multifact": multi,
+           "score_from": "probes" if probe_suites else "val_pos (no probe files: vacuous)",
            "hard_blunders": {t: f"{b}/{k}" for t, (k, b) in hb.items()}, "blunder_support": blunder_support,
            "blunder_support_short": [t for t, k in blunder_support.items() if k < 300],
-           "gate_blunder": gate_blunder, "gate_flips": gate_flips, "missing_families": missing, "failing_families": failing,
+           "gate_blunder": gate_blunder, "gate_flips": gate_flips, "gate_probes": gate_probes,
+           "failing_probes": failing_probes, "missing_families": missing, "failing_families": failing,
            "unsupported_families": sorted(set(fams) - set(supported)), "family_mean": fam_mean,
            "val_top1": res["action"]["top1"], "val_kl": res["action"]["kl"]}
     log(event="select_score", S=rec["score"], **rec)

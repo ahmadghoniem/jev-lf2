@@ -7,7 +7,7 @@
 // - Material: split.json `val` runs only; never a sealed run, never a sealed clash group (`groupSplit(key) ===
 //   'sealed'` on any decisive option drops the ask), never a holdout file.
 // - Rows are val rows (`state`, `questions.action` with `target` uniform over the passing options) plus `id`, `run`,
-//   `fails` (options verified to lose), `ungraded` (offered with no verdict; picking one counts as a pass), `kind`,
+//   `fails` (options verified to lose), `ungraded` (offered with no verdict; excluded from probe score and denominator), `kind`,
 //   `reflex_kind` and `clash_split`. Kept only with at least one verified fail and one verified pass.
 // - At least 30 ticks between kept asks of one run; no id in both files; at most 3 rows of one game per lesson.
 // - Option text that states the verdict outright does not make a probe.
@@ -44,7 +44,7 @@ const {
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
 const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
-const { freeDefencesFor, isPurePaidCancel } = await import('./paid-cancel.mjs');
+const { classifyPaidCancelWaste, freeDefencesFor, isPurePaidCancel, resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
 const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
 const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
@@ -235,12 +235,8 @@ const unknown = (reason) => verdict('ungraded', reason);
 const pass = (reason, rules, group, tick) => verdict('pass', reason, rules, group, tick);
 const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, group, tick);
 
-function approach(option, arena, profile) {
-  if (MOVING_IN.has(option)) return true;
-  if (['run_attack', 'dash_attack', 'rush_attack'].includes(option)) {
-    return planAction(option, { arena, profile })?.as !== 'punch';
-  }
-  return false;
+function approach(option) {
+  return MOVING_IN.has(option) || option === 'run_attack' || option === 'dash_attack';
 }
 
 function runOut(arena, track, body) {
@@ -397,7 +393,9 @@ function objectMeeting(parts, track) {
         if (!target) continue;
         const result = meet(attack, target);
         if (result.theirs === 'unsettled') candidates.push(verdict('unsettled', 'unsettled_engine_meeting', [], null, own.tick));
-        else candidates.push(fromMeeting(attack, target, result, own.tick, STOPPED.has(result.theirs),
+        else if (own.tick === arrival && STOPPED.has(result.theirs) && !resolvesFirstSameTick(attack.kind, target.kind)) {
+          candidates.push(verdict('ungraded', 'same_tick_object_order', [], null, own.tick));
+        } else candidates.push(fromMeeting(attack, target, result, own.tick, STOPPED.has(result.theirs),
           STOPPED.has(result.theirs) ? 'incoming_stopped_or_returned' : 'incoming_continues'));
       }
     }
@@ -405,6 +403,7 @@ function objectMeeting(parts, track) {
   candidates.sort((a, b) => a.tick - b.tick);
   const first = candidates[0];
   if (first && candidates.some((v) => v.tick === first.tick && v.value === 'unsettled')) return verdict('unsettled', 'unsettled_engine_meeting');
+  if (first && candidates.some((v) => v.tick === first.tick && v.value === 'ungraded')) return unknown('same_tick_object_order');
   if (first && candidates.some((v) => v.tick === first.tick && v.group !== first.group)) return unknown('ambiguous_engine_contact');
   return first;
 }
@@ -426,8 +425,14 @@ function gradeAttack(option, ask, track, engine, body) {
     const { values, tick, group, rules } = engine;
     if (values.us && !['no_contact', 'missed'].includes(values.us)) return fail('fighter_hit', rules, group, tick);
     if (FOE_OBJECTS.has(track.type)) {
-      if (STOPPED.has(values.meet_theirs)) return { ...pass('incoming_stopped_or_returned', rules, group, tick),
-        meeting: { ours: values.meet_ours, theirs: values.meet_theirs } };
+      if (STOPPED.has(values.meet_theirs)) {
+        const oursKind = move?.kind === 'melee' && !move?.shield ? 'strike' : 'object';
+        if (tick === track.arrival.tick && !resolvesFirstSameTick(oursKind, track.type)) {
+          return unknown('same_tick_object_order');
+        }
+        return { ...pass('incoming_stopped_or_returned', rules, group, tick),
+          meeting: { ours: values.meet_ours, theirs: values.meet_theirs } };
+      }
       if (values.meet_theirs === 'goes_on' || rules.includes('M1')) return fail('incoming_continues', rules, group, tick);
     }
   }
@@ -502,7 +507,6 @@ function approachSpec(option, arena, profile, move) {
   if (option === 'close_in') return walk ? { stopGap: attackReach(profile, foe), speed: walk, runDelay: 0, travel: 0 } : null;
   if (option === 'run_in') return run ? { stopGap: Math.max(standoff, meleeReach(profile)) + 40, speed: run, runDelay: 2, travel: 0 } : null;
   if (option === 'grab') return walk ? { stopGap: 0, speed: walk, runDelay: 0, travel: 0 } : null;
-  if (option === 'rush_attack') return walk ? { stopGap: attackReach(profile, foe) + REACH_SLACK, speed: walk, runDelay: 0, travel: 0 } : null;
   if (option === 'run_attack') return run ? { stopGap: meleeReach(profile) + (foe.helpless ? 20 : 40), speed: run, runDelay: 2, travel: 0 } : null;
   if (option === 'dash_attack') {
     const dashMove = profile.moves?.find((m) => m.name === 'dash_attack');
@@ -620,8 +624,11 @@ function gradeActive(option, ask, track, engine, keys, body) {
   if (option === 'run_out') return runOut(arena, track, body);
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
-  if (option.startsWith('special_teleport') || option === 'special_invisibility') {
-    const startup = move?.hitTicks ?? move?.startupTicks;
+  if (option.startsWith('special_teleport') || option === 'special_invisibility' || option === 'special_shadow_clones') {
+    const spawnTick = option === 'special_shadow_clones'
+      ? firstFrame(fields(me), move?.entry, (f) => f.opoint?.some((op) => op.oid === me.id))?.tick
+      : null;
+    const startup = spawnTick ?? move?.hitTicks ?? move?.startupTicks;
     return Number.isFinite(startup) && delay + startup + (move.followUp?.length ?? 0) * PRESS_EVERY > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
   }
@@ -757,7 +764,26 @@ function naturalReflex(ticks, tick, window) {
 
 function finishCandidate(context, ask, tracks, grade, extra = {}) {
   const { run, tick, kind, tier, tag, reflexKind } = context;
-  const { verdicts, facts } = grade;
+  const { verdicts: rawVerdicts, facts } = grade;
+  const verdicts = { ...rawVerdicts };
+  const activeObj = tracks.active[0];
+  const freeDef = activeObj && FOE_OBJECTS.has(activeObj.type)
+    ? freeDefencesFor(ask.arena, ask.profile, activeObj.entity, verdicts) : [];
+  const wasteful = [];
+  if (freeDef.length) {
+    for (const [option, v] of Object.entries(verdicts)) {
+      if (v.value !== 'pass') continue;
+      const move = moveFor(ask.profile, option);
+      if (!isPurePaidCancel(option, move, v)) continue;
+      const d8 = classifyPaidCancelWaste(ask.arena, ask.profile, activeObj.entity, move, freeDef);
+      if (d8.wasteful) {
+        wasteful.push(option);
+        verdicts[option] = { ...v, wasteful: true, free_defence: d8.winningDefences };
+      } else {
+        verdicts[option] = unknown(d8.reason);
+      }
+    }
+  }
   const decisive = Object.entries(verdicts).filter(([, v]) => v.value === 'pass' || v.value === 'fail');
   const fails = decisive.filter(([, v]) => v.value === 'fail').map(([option]) => option);
   const passes = decisive.filter(([, v]) => v.value === 'pass').map(([option]) => option);
@@ -772,18 +798,6 @@ function finishCandidate(context, ask, tracks, grade, extra = {}) {
   const { state, instructions, options, blocked } = ask;
   if (Object.values(options).some((text) => VERDICT_TEXT.test(text))) return { reason: 'option_states_verdict' };
   if (!instructions || Object.keys(options).length <= fails.length) return { reason: 'invalid_rendered_ask' };
-  const activeObj = tracks.active[0];
-  const freeDef = activeObj && FOE_OBJECTS.has(activeObj.type)
-    ? freeDefencesFor(ask.arena, ask.profile, activeObj.entity, verdicts) : [];
-  const wasteful = [];
-  if (freeDef.length) {
-    for (const option of passes) {
-      if (isPurePaidCancel(option, moveFor(ask.profile, option), verdicts[option])) {
-        wasteful.push(option);
-        verdicts[option] = { ...verdicts[option], wasteful: true, free_defence: freeDef };
-      }
-    }
-  }
   const cleanPasses = passes.filter((option) => !wasteful.includes(option));
   const targetPool = cleanPasses.length ? cleanPasses : passes;
   const target = Object.fromEntries(targetPool.map((option) => [option, 1 / targetPool.length]));

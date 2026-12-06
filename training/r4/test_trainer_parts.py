@@ -17,7 +17,7 @@ def check(name, ok, detail=""):
 
 src = (R4 / "train_r4.py").read_text(encoding="utf8")
 tree = ast.parse(src)
-want = {"flip_loss", "flip_parts", "probe_credit", "probe_score"}
+want = {"flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "touchup_pick"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
@@ -66,6 +66,61 @@ ns["evaluate"] = lambda rows_, name, **kw: ({}, [
 s_compat = ns["probe_score"]([{"id": "old"}, {"id": "both"}], "compat")
 check("3a backward compat + fail overrides wasteful", s_compat["score"] == 0.5 and s_compat["wasteful_rate"] == 0.0 and s_compat["fail_rate"] == 0.5,
       f"{s_compat}")
+
+# C13: mixed fixture (one pass, one wasteful, one fail, one ungraded) -> 0.50 over 3 graded picks, 25% ungraded
+mixed_rows = [
+    {"id": "m1", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": ["special_shadow_clones"], "clash_split": "val", "reflex_kind": "none"},
+    {"id": "m2", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": ["special_shadow_clones"], "clash_split": "val", "reflex_kind": "none"},
+    {"id": "m3", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": ["special_shadow_clones"], "clash_split": "in", "reflex_kind": "block_thrown"},
+    {"id": "m4", "fails": ["punch"], "wasteful": [], "ungraded": ["wait", "special_shadow_clones"], "clash_split": "in", "reflex_kind": "none"},
+]
+ns["evaluate"] = lambda rows_, name, **kw: ({}, [
+    {"row": mixed_rows[0], "pred": "defend"},                 # pass (1.0)
+    {"row": mixed_rows[1], "pred": "special_energy_blast"},   # wasteful (0.5)
+    {"row": mixed_rows[2], "pred": "wait"},                   # fail (0.0)
+    {"row": mixed_rows[3], "pred": "special_shadow_clones"},  # ungraded (excluded)
+])
+s_mix = ns["probe_score"](mixed_rows, "mixed")
+check("C13 mixed fixture scores 0.50 over 3 graded picks with 25% ungraded",
+      s_mix["score"] == 0.5 and s_mix["graded_n"] == 3 and s_mix["n"] == 4 and s_mix["ungraded_rate"] == 0.25,
+      f"{s_mix}")
+check("C13 ungraded leaves wait_only and slice denominators",
+      s_mix["wait_only"] == 0.0 and s_mix["wait_graded_n"] == 3
+      and s_mix["held_val_score"] == 0.75 and s_mix["held_val_graded_n"] == 2
+      and s_mix["reflex_none_score"] == 0.75 and s_mix["reflex_none_graded_n"] == 2 and s_mix["reflex_none_n"] == 3,
+      f"{s_mix}")
+
+# C13: all-ungraded suite gives no score
+ns["evaluate"] = lambda rows_, name, **kw: ({}, [
+    {"row": r, "pred": "special_shadow_clones"} for r in mixed_rows
+])
+s_all_ungraded = ns["probe_score"](mixed_rows, "all_ungraded")
+check("C13 all-ungraded suite gives no score",
+      s_all_ungraded["score"] is None and s_all_ungraded["graded_n"] == 0 and s_all_ungraded["ungraded_rate"] == 1.0,
+      f"{s_all_ungraded}")
+
+# C13: checkpoint selection rejects suite with ungraded_rate > 0.15 or zero graded picks
+def run_touchup(pred_by_suite):
+    ns.update(BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES=set(),
+              clash_probes=mixed_rows, multifact_probes=mixed_rows[:1])
+    def fake_eval(rows_, name, **kw):
+        if name == "clash_probes":
+            return {}, [{"row": r, "pred": pr} for r, pr in zip(rows_, pred_by_suite["clash"])]
+        if name == "multifact_probes":
+            return {}, [{"row": r, "pred": pr} for r, pr in zip(rows_, pred_by_suite["multi"])]
+        return {"action": {"top1": 1.0, "kl": 0.0}}, [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}}, "hit": 1, "blocked": [], "names": [], "pred": "defend"}]
+    ns["evaluate"] = fake_eval
+    return ns["touchup_pick"](10, {}, {"action": {"top1": 1.0, "kl": 0.0}},
+                              [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}}, "hit": 1, "blocked": [], "names": [], "pred": "defend"}])
+
+pk_ok = run_touchup({"clash": ["defend", "defend", "defend", "defend"], "multi": ["defend"]})
+pk_high_ungraded = run_touchup({"clash": ["defend", "defend", "defend", "special_shadow_clones"], "multi": ["defend"]})
+pk_zero_graded = run_touchup({"clash": ["special_shadow_clones"] * 4, "multi": ["defend"]})
+check("C13 touchup_pick accepts <=0.15 ungraded and rejects >0.15 or 0 graded",
+      pk_ok["eligible"] is True and pk_ok["gate_probes"] is True
+      and pk_high_ungraded["eligible"] is False and pk_high_ungraded["gate_probes"] is False
+      and pk_zero_graded["eligible"] is False and pk_zero_graded["gate_probes"] is False,
+      f"ok={pk_ok['eligible']} high={pk_high_ungraded['eligible']} zero={pk_zero_graded['eligible']}")
 
 
 print(f"\n{len(fails)} failed" if fails else "\nall ok")

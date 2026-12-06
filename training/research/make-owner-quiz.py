@@ -116,6 +116,11 @@ SAY = {
     "run_start_from_current_pose": "a run from this pose isn't simulated",
     "swing_track_incomplete": "the swing's path isn't fully known",
     "utility_effect": "a utility move; its effect isn't graded",
+    "same_tick_object_order": "both projectiles meet on the arrival tick; slot order isn't settled before spawn",
+    "free_defence_costs_hp": "a free block takes chip HP while the cast saves it",
+    "free_defence_guard_risk": "a free block risks guard on known follow-ups",
+    "free_defence_no_mp_gain": "refill up to contact leaves no extra MP for the free defence",
+    "paid_cancel_unproven_waste": "paid cancel vs free defence isn't proven strictly wasteful",
 }
 # State fields each reason depends on, bolded on the page. `danger.*` is every incoming thing, all its fields.
 THREAT = ["danger.*", "threats.0.distance", "threats.0.doing", "threats.0.move", "threats.0.takes_effect_in",
@@ -146,10 +151,10 @@ HAND = {
 }
 
 GROUPS = [("Specials", lambda k: k.startswith("special_")),
-          ("Attacks", lambda k: k in ("punch", "shoot", "jump_attack", "dash_attack", "run_attack", "rush_attack")),
+          ("Attacks", lambda k: k in ("punch", "shoot", "jump_attack", "dash_attack", "run_attack")),
           ("Hold ground", lambda k: k in ("defend", "wait")),
           ("Get away", lambda k: k in ("roll_away", "run_out") or k.startswith(("jump_", "land_"))),
-          ("Move in", lambda k: k in ("close_distance", "close_in", "run_in")),
+          ("Move in", lambda k: k in ("close_distance", "close_in", "run_in", "line_up")),
           ("Other", lambda k: True)]
 
 
@@ -241,7 +246,7 @@ textarea{width:100%;min-height:54px;background:#0d1219;color:var(--ink);border:1
 </style></head><body><main>
 <h1>Your turn: the 40 quiz questions</h1>
 <p>Pick the move you'd make. <b>Bold</b> state fields are the ones the checker's verdicts depend on. Groups fold open and shut (remembered); each move's text is under its <i>text</i> toggle.
-After you pick, every move shows the checker's verdict (<span style="color:var(--bad)">fails</span>, <span style="color:var(--waste)">works but wasteful</span>, <span style="color:var(--warn)">can't grade</span>, counted as a pass, or <span style="color:var(--good)">passes</span>) and why, in ticks from now (30 a second).
+After you pick, every move shows the checker's verdict (<span style="color:var(--bad)">fails</span>, <span style="color:var(--waste)">works but wasteful</span>, <span style="color:var(--warn)">can't grade</span>, left out of the score, or <span style="color:var(--good)">passes</span>) and why, in ticks from now (30 a second).
 If a verdict looks wrong, tick the box and say why, then <b>Copy my answers</b> and paste them to me.</p>
 <div class="nav"><button class="n" id="prev">Previous</button><span id="pos"></span><button class="n" id="next">Next</button>
 <button class="n" id="openall">Open all groups</button><button class="n" id="closeall">Close all groups</button><button class="n" id="texts">Show all texts</button>

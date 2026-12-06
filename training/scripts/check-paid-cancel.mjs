@@ -1,6 +1,7 @@
 // Unit checks for neon-plan/paid-cancel.mjs: verifies reflex/roll free-defence proofs, pure-cancel meet() checks,
 // and strict negative-control exclusions (group b, emergencies, broken/worn guard, homing, unblockable, damage-dealing).
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../jev-harness/', import.meta.url)));
@@ -8,7 +9,8 @@ const { profileFor } = await import('../../jev-harness/src/lf2data/tables.mjs');
 const { offer } = await import('../../jev-harness/src/executor/policies.mjs');
 const { resetFrameMemory } = await import('../../jev-harness/src/state/arena.mjs');
 const {
-  freeDefencesFor, isEmergencyProjectile, isPurePaidCancel, probeReflexFor, purePaidCancelOptions,
+  classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, isPurePaidCancel,
+  optionKeyForMove, probeReflexFor, purePaidCancelOptions, resolvesFirstSameTick, rollAvoidsProjectile,
 } = await import('../paid-cancel.mjs');
 
 function fighter(id, name, x, fields = {}) {
@@ -138,5 +140,109 @@ assert.equal(isPurePaidCancel('special_energy_blast', { mp: 75 }, { value: 'pass
 assert.equal(isPurePaidCancel('punch', { mp: 0 }, { value: 'pass', reason: 'incoming_stopped_or_returned', meeting: { ours: 'stops', theirs: 'stops' } }), false);
 assert.equal(isPurePaidCancel('special_blastpush', { mp: 150 }, { value: 'pass', reason: 'incoming_stopped_or_returned', meeting: { ours: 'goes_on', theirs: 'stops' } }), false);
 assert.equal(isPurePaidCancel('special_ice_blast', { mp: 100 }, { value: 'pass', reason: 'incoming_stopped_or_returned', meeting: { ours: 'goes_on', theirs: 'turned_sent_back' } }), false);
+
+// 7. Off-lane and too-close John-vs-Davis balls are not paid cancels
+{
+  const me = fighter(2, 'John', 0, { mp: 500, guard: 0 });
+  const foe = fighter(11, 'Davis', 320);
+  const prof = profileFor('John');
+
+  const offLane = proj(207, 'davis_ball', 160, { z: 395, dz: 35, zGap: 35, speed: 10, pace: 10 });
+  const aOff = arenaOf(me, foe, [offLane]);
+  resetFrameMemory();
+  assert.deepEqual(purePaidCancelOptions(aOff, prof, Object.keys(offer(aOff, prof)), offLane), [],
+    'off-lane John-vs-Davis ball must not be a paid cancel');
+
+  const tooClose = proj(207, 'davis_ball', 45, { speed: 14, pace: 14 });
+  const aClose = arenaOf(me, foe, [tooClose]);
+  resetFrameMemory();
+  assert.deepEqual(purePaidCancelOptions(aClose, prof, Object.keys(offer(aClose, prof)), tooClose), [],
+    'too-close John-vs-Davis ball must not be a paid cancel');
+}
+
+// 8. Same-tick order per engine order (T2): fighter strike resolves before object; object vs object is ungraded/unproven
+assert.equal(resolvesFirstSameTick('strike', 'ball'), true);
+assert.equal(resolvesFirstSameTick('ball', 'ball'), false);
+
+// 9. Two Rudolf-John high-MP cases (2026-12-05T09-13-14 ticks 1005 and 1019) stay wasteful under D8
+{
+  const jLines = readFileSync('runs/2026-12-05T09-13-14/judgements.jsonl', 'utf8').trim().split('\n');
+  const arenas = new Map();
+  for (const line of jLines) {
+    const j = JSON.parse(line);
+    if (j.tick === 1005 || j.tick === 1019) arenas.set(j.tick, j.arena);
+  }
+  const prof = profileFor('Rudolf');
+  const shootMove = prof.moves.find((m) => optionKeyForMove(prof, m) === 'shoot');
+  for (const tick of [1005, 1019]) {
+    const a0 = arenas.get(tick);
+    assert.ok(a0, `missing 2026-12-05T09-13-14 tick ${tick}`);
+    const a = { ...a0, nearest: a0.threats[0].gap ?? Infinity };
+    const P = { ...a.energy[0], energy: true };
+    resetFrameMemory();
+    const opts = Object.keys(offer(a, prof));
+    const freeDef = freeDefencesFor(a, prof, P, null);
+    assert.ok(freeDef.includes('lane_dodge'), `expected lane_dodge on tick ${tick}, got ${freeDef}`);
+    const pure = purePaidCancelOptions(a, prof, opts, P);
+    assert.ok(pure.some((x) => x.key === 'shoot'), `expected shoot pure cancel on tick ${tick}`);
+    const d8 = classifyPaidCancelWaste(a, prof, P, shootMove, freeDef);
+    assert.equal(d8.wasteful, true, `tick ${tick} must stay wasteful under D8, got ${JSON.stringify(d8)}`);
+    assert.ok(d8.winningDefences.includes('lane_dodge'));
+  }
+
+  // Contrast: if MP refills back to the 500 cap on both paths before contact, not strictly more MP -> ungraded
+  const a1005 = arenas.get(1005);
+  const aCap = { ...a1005, nearest: a1005.threats[0].gap, me: { ...a1005.me, hp: 100, mp: 498 } };
+  const pCap = { ...aCap.energy[0], energy: true };
+  const d8Cap = classifyPaidCancelWaste(aCap, prof, pCap, shootMove, ['lane_dodge']);
+  assert.equal(d8Cap.wasteful, false, `refill-to-500 tie must not be wasteful: ${JSON.stringify(d8Cap)}`);
+  assert.equal(d8Cap.reason, 'free_defence_no_mp_gain');
+}
+
+// 10. Non-lethal block that costs HP while the cast saves it is ungraded (not wasteful)
+{
+  const me = fighter(2, 'John', 0, { frame: 110, doing: 'blocking', hp: 500, mp: 200, guard: 0 });
+  const foe = fighter(11, 'Davis', 320);
+  const ball = proj(207, 'davis_ball', 160, { speed: 10, pace: 10 });
+  const a = arenaOf(me, foe, [ball]);
+  const prof = profileFor('John');
+  const blastMove = prof.moves.find((m) => optionKeyForMove(prof, m) === 'special_energy_blast');
+  resetFrameMemory();
+  const freeDef = freeDefencesFor(a, prof, ball, null);
+  assert.deepEqual(freeDef, ['block_thrown'], `expected only block_thrown from blocking pose, got ${freeDef}`);
+  const d8 = classifyPaidCancelWaste(a, prof, ball, blastMove, freeDef);
+  assert.equal(d8.wasteful, false, `non-lethal chip block must not mark cast wasteful: ${JSON.stringify(d8)}`);
+  assert.equal(d8.reason, 'free_defence_costs_hp');
+}
+
+// 11. Two-beat Fj/Uj/Dj specials count PRESS_EVERY in D8 castTimingTicks (Henry super_arrow input='Fj')
+{
+  const me = fighter(4, 'Henry', 0, { hp: 100, mp: 498, guard: 0 });
+  const foe = fighter(4, 'Henry', 400);
+  const arrow2 = proj(208, 'henry_arrow2', 300, { speed: 25, pace: 25 });
+  const a = arenaOf(me, foe, [arrow2]);
+  const prof = profileFor('Henry');
+  const superArrow = prof.moves.find((m) => optionKeyForMove(prof, m) === 'special_super_arrow');
+  assert.equal(superArrow?.input, 'Fj');
+  // With pArrival = 12, delay = 3, PRESS_EVERY = 2, refillPerTick = 50/30 = 5/3:
+  // If castTick were wrongly 3 instead of 5, mpCast at 15 MP cost would refill to 500 and tie mpDef=500.
+  // With Fj two-beat castTick = 5, mpCast = 485 + 7 * (5/3) = 496.6667 < 500 -> strictly less MP.
+  const d8 = classifyPaidCancelWaste(a, prof, arrow2, { ...superArrow, mp: 15 }, ['lane_dodge']);
+  assert.equal(d8.wasteful, true, `Fj two-beat special must deduct MP at delay+PRESS_EVERY: ${JSON.stringify(d8)}`);
+  assert.ok(Math.abs(d8.mpCast - (485 + (7 * 50) / 30)) < 1e-6 && Math.abs(d8.mpDef - 500) < 1e-6, `got ${JSON.stringify(d8)}`);
+}
+
+// 12. rollAvoidsProjectile must not credit a roll when roomBehind < 180 and stageWidth is known
+{
+  const foe = fighter(11, 'Davis', 500);
+  const ball = proj(207, 'davis_ball', 180, { speed: 10, pace: 10 });
+  const roomOkMe = fighter(2, 'John', 200, { mp: 500, guard: 0 });
+  const aOk = { ...arenaOf(roomOkMe, { ...foe, x: 700 }, [ { ...ball, x: 380 } ]), stageWidth: 1000 };
+  assert.equal(rollAvoidsProjectile(aOk, { ...ball, x: 380 }), true, 'rollAvoidsProjectile should pass with roomBehind=200 >= 180');
+
+  const cornerMe = fighter(2, 'John', 100, { mp: 500, guard: 0 });
+  const aCorner = { ...arenaOf(cornerMe, { ...foe, x: 600 }, [ { ...ball, x: 280 } ]), stageWidth: 1000 };
+  assert.equal(rollAvoidsProjectile(aCorner, { ...ball, x: 280 }), false, 'rollAvoidsProjectile must reject when roomBehind=100 < 180');
+}
 
 console.log('paid-cancel checks: ok');
