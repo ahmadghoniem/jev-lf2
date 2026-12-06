@@ -1,0 +1,1105 @@
+[
+ {
+  "clause": "MP cost N.",
+  "option_names": [
+   "special_1000foot",
+   "special_ball1",
+   "special_blastpush",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame",
+   "special_r_catch"
+  ],
+  "count": 1935,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (whether we can afford the cast: compare against live MP in state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:368 mpLine",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/12/special_r_catch"
+  ]
+ },
+ {
+  "clause": "A hit sets the enemy on fire.",
+  "option_names": [
+   "special_ball1",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 1368,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "element special/Firen/explosion/element/w0/v0 (also flame/ball1/burn_run element ids)",
+  "source_file_line": "jev-harness/src/state/options.mjs:717 effects",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/25/special_ball1"
+  ]
+ },
+ {
+  "clause": "You may step closer to the enemy\u2019s line before casting.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 1293,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (aligned case; line_gap is in state; the misaligned case keeps its own clause)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:606 lineText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/54/special_blastpush",
+   "2026-12-05T09-04-21/55/special_blastpush",
+   "2026-12-05T09-04-21/64/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Guard cost N.",
+  "option_names": [
+   "special_blastpush",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 1191,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (block/break math against the live enemy guard meter in state; facts teach only fresh-guard outcomes)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:619 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Damage is N.",
+  "option_names": [
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 1026,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (compare damage across options)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426 moveFacts",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/25/special_burn_run"
+  ]
+ },
+ {
+  "clause": "it keeps going until your MP runs out.",
+  "option_names": [
+   "special_burn_run",
+   "special_flame"
+  ],
+  "count": 684,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "duration special/Firen/flame/duration/w0/v0 (also burn_run)",
+  "source_file_line": "jev-harness/src/state/options.mjs:537 heldText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/25/special_burn_run",
+   "2026-12-05T09-07-06/38/special_flame"
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its hit knocks it down, which stops its attack and buys time.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush",
+   "special_flame"
+  ],
+  "count": 617,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (knockdown / follow-up window against the live fall meter)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:698 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "It leaves N ticks after the keys",
+  "option_names": [
+   "special_blastpush",
+   "special_flame"
+  ],
+  "count": 507,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (startup timing against the threat; first half of one sentence, kept with its other half)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:472 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "its hit is live from N ticks, and flies N a tick.",
+  "option_names": [
+   "special_blastpush",
+   "special_flame"
+  ],
+  "count": 507,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (projectile speed timing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:474 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "At the enemy's distance now it gets there about N ticks after the keys.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush"
+  ],
+  "count": 507,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (arrival timing at the current distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:475 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Cast the attack.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush"
+  ],
+  "count": 455,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (owner: redundant)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/54/special_blastpush",
+   "2026-12-05T09-04-21/55/special_blastpush"
+  ]
+ },
+ {
+  "clause": "The enemy is out of its reach now, so you walk in first.",
+  "option_names": [
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 380,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (a walk-in precedes the cast, so arrival is later; shown only when out of reach)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:508 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/38/special_explosion",
+   "2026-12-05T09-07-06/54/special_explosion"
+  ]
+ },
+ {
+  "clause": "HP cost N.",
+  "option_names": [
+   "special_explosion"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (affordability against live HP in state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:371 mpLine",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/38/special_explosion",
+   "2026-12-05T09-07-06/45/special_explosion"
+  ]
+ },
+ {
+  "clause": "Set off a blast around you: it hits anyone within about N in front of you and N behind, then dies out.",
+  "option_names": [
+   "special_explosion"
+  ],
+  "count": 342,
+  "verdict": "shorten",
+  "shorter_wording": "Set off a blast around you: it hits anyone within about N in front of you and N behind.",
+  "reason": "needed (front/behind reach decides it; tail cut: no decision depends on it)",
+  "fact_kind_and_id": "what_it_does special/Firen/explosion/what_it_does/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:564 FORM_TEXT.burst",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/38/special_explosion",
+   "2026-12-05T09-07-06/45/special_explosion"
+  ]
+ },
+ {
+  "clause": "It appears N ticks after the keys",
+  "option_names": [
+   "special_explosion"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (startup timing; first half of one sentence, kept with its other half)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:479 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/38/special_explosion",
+   "2026-12-05T09-07-06/45/special_explosion"
+  ]
+ },
+ {
+  "clause": "its hit is live from N ticks.",
+  "option_names": [
+   "special_explosion"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (when the blast goes live)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:479 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_explosion",
+   "2026-12-05T09-07-06/38/special_explosion",
+   "2026-12-05T09-07-06/45/special_explosion"
+  ]
+ },
+ {
+  "clause": "Pour fire out in front of you, reaching about N",
+  "option_names": [
+   "special_flame"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (reach number decides it)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:565 FORM_TEXT.stream",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/38/special_flame",
+   "2026-12-05T09-07-06/45/special_flame"
+  ]
+ },
+ {
+  "clause": "It flies until it hits and does the same damage at any distance.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (flat damage profile: this is the damage-at-this-distance fact for the move; picks it at long range over falloff moves)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:521 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "It leaves N ticks after the keys, and flies N a tick.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (startup + speed timing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:478 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "Pressing Attack again while it fires keeps it going: N shots of N in all (N), over N ticks, for N MP (the first shot alone N).",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "volley special/Firen/ball1/volley/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:672 volleyText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "Damage is N per shot.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-shot damage; the multi-shot cue that stays)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:627 volleyDamage",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "Normal ball.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_class special/Firen/ball1/ball_class/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:498 ballClassText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "Guard cost N a shot.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-shot block math against the live guard meter)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:619 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_ball1",
+   "2026-12-05T09-07-06/38/special_ball1",
+   "2026-12-05T09-07-06/45/special_ball1"
+  ]
+ },
+ {
+  "clause": "Charge forward on fire, hitting anything in your way and leaving fire on the ground behind you",
+  "option_names": [
+   "special_burn_run"
+  ],
+  "count": 342,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "what_it_does special/Firen/burn_run/what_it_does/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:566 FORM_TEXT.charge",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_burn_run",
+   "2026-12-05T09-07-06/38/special_burn_run",
+   "2026-12-05T09-07-06/45/special_burn_run"
+  ]
+ },
+ {
+  "clause": "Its hit is live from N ticks after the keys.",
+  "option_names": [
+   "special_burn_run"
+  ],
+  "count": 342,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (when the charge goes live)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:476 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_burn_run",
+   "2026-12-05T09-07-06/38/special_burn_run",
+   "2026-12-05T09-07-06/45/special_burn_run"
+  ]
+ },
+ {
+  "clause": "The enemy is inside its reach now.",
+  "option_names": [
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 304,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it (distance in state + reach N in the sibling clause; the conclusion is derivable)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:508 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/38/special_flame",
+   "2026-12-05T09-07-06/45/special_explosion"
+  ]
+ },
+ {
+  "clause": "Throw off your armour and fight on without it for the rest of the fight.",
+  "option_names": [
+   "special_transform"
+  ],
+  "count": 253,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "what_it_does special/Louis/transform/what_it_does/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:769 UTILITY_TEXT.transform",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_transform",
+   "2026-12-05T09-04-21/23/special_transform",
+   "2026-12-05T09-04-21/29/special_transform"
+  ]
+ },
+ {
+  "clause": "Without it you walk, run and dash faster than now.",
+  "option_names": [
+   "special_transform"
+  ],
+  "count": 253,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (the lasting benefit that decides the irreversible transform; taught nowhere in Fact School)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:745 formText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_transform",
+   "2026-12-05T09-04-21/23/special_transform",
+   "2026-12-05T09-04-21/29/special_transform"
+  ]
+ },
+ {
+  "clause": "Your moves become: dash attack (N, knocks down, N MP), air push (a shot, N up close, knocks down, breaks any enemy ball, N MP), run attack (N, knocks down, N MP), super punch (N, knocks down), jump attack (N, knocks down), up spear (N hits, N in all, knocks down, no MP), punch (N).",
+  "option_names": [
+   "special_transform"
+  ],
+  "count": 253,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (the replacement moveset decides the irreversible transform; shown nowhere else before it happens)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:745 formText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_transform",
+   "2026-12-05T09-04-21/23/special_transform",
+   "2026-12-05T09-04-21/29/special_transform"
+  ]
+ },
+ {
+  "clause": "Costs no MP.",
+  "option_names": [
+   "special_transform"
+  ],
+  "count": 253,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (zero cost never blocks; MP is in state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:722 mpCost",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_transform",
+   "2026-12-05T09-04-21/23/special_transform",
+   "2026-12-05T09-04-21/29/special_transform"
+  ]
+ },
+ {
+  "clause": "With your MP now it runs about N ticks and takes you about N across.",
+  "option_names": [
+   "special_burn_run"
+  ],
+  "count": 220,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-ask held duration + displacement at current MP)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:560 runText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_burn_run",
+   "2026-12-05T09-07-06/38/special_burn_run",
+   "2026-12-05T09-07-06/45/special_burn_run"
+  ]
+ },
+ {
+  "clause": "The enemy is out of its reach, so this means closing in first.",
+  "option_names": [
+   "special_1000foot",
+   "special_r_catch"
+  ],
+  "count": 206,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (melee walk-in precedes the hit, so arrival is later; shown only when out of reach)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:197 melee / :231 grab",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_r_catch",
+   "2026-12-05T09-04-21/115/special_r_catch",
+   "2026-12-05T09-04-21/146/special_r_catch"
+  ]
+ },
+ {
+  "clause": "Rush forward about N while striking, reaching about N, hitting up to N times if each connects: N at ticks N, N, N and N (fall N each), then N at tick N (fall N), counted from the keys.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 201,
+  "verdict": "shorten",
+  "shorter_wording": "Rush forward about N while striking, reaching about N, hitting up to N times.",
+  "reason": "needed (movement + reach + hit count); per-hit tick/fall schedule cut: outcome covered per-ask by the hitOutcome clause, fall-40 rule in Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/Louis/1000foot/falling_body_hit/w0/v0; dizzy_impacts game_rule/Louis/1000foot/dizzy_impacts/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:851 describeMelee + :869 impactsText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Damage is N in all.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 201,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (total damage)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:429 moveFacts",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Its strike sends a normal ball it touches back at the thrower.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 201,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_reflect game_rule/Louis/1000foot/ball_reflect/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:490 ballBackText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Guard cost per hit N, N, N, N and N (N in all).",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 201,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (multi-hit block math against the live guard meter; facts teach only the fresh-guard outcome)",
+  "fact_kind_and_id": "blocked_hits special/Louis/1000foot/blocked_hits/w0/v0 teaches fresh-guard case only",
+  "source_file_line": "jev-harness/src/state/options.mjs:617 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Grab an enemy within reach and throw it.",
+  "option_names": [
+   "special_r_catch"
+  ],
+  "count": 201,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "what_it_does special/Louis/r-catch/what_it_does/w0/v0; grab_damage special/Louis/r-catch/grab_damage/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:787 UTILITY_TEXT.grab",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_r_catch",
+   "2026-12-05T09-04-21/23/special_r_catch",
+   "2026-12-05T09-04-21/29/special_r_catch"
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its N hits knock it down with the last, which stops its attack and buys time.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 196,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-ask multi-hit outcome / follow-up window)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:693 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "The enemy is already inside its reach.",
+  "option_names": [
+   "special_1000foot",
+   "special_r_catch"
+  ],
+  "count": 170,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it (distance in state + reach N in the sibling clause)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:194 melee / :231 grab",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/23/special_1000foot",
+   "2026-12-05T09-04-21/23/special_r_catch",
+   "2026-12-05T09-04-21/29/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Its damage drops with distance: N (fall N) within about N, N (fall N) to about N, N (fall N) to about N, N (fall N) to about N, and nothing past that.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 165,
+  "verdict": "shorten",
+  "shorter_wording": "Its damage drops with distance: N within about N, N to about N, N to about N, N to about N, and nothing past that.",
+  "reason": "needed (damage bands decide the ranged pick at distance); per-band fall annotations cut: knockdown resolved per-ask by hitOutcome, per-phase reactions in Fact School",
+  "fact_kind_and_id": "knocks_down special/Louis/blastpush/knocks_down/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:529 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Damage is N up close.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 165,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "it repeats another clause of the same option (the first band already says N within about N)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426 moveFacts + :638 peakAt",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Ball-breaker.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 165,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_class special/Louis/blastpush/ball_class/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:483 CLASH_TEXT",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "It wipes out any ball or thrown weapon it meets and flies on, except another ball-breaker, which vanishes with it",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 165,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_clash special/Louis/blastpush/ball_clash/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:483 CLASH_TEXT",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "it breaks an ice column and flies on.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 165,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_clash special/Louis/blastpush/ball_clash/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:483 CLASH_TEXT",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush"
+  ]
+ },
+ {
+  "clause": "With your MP now it runs about N ticks.",
+  "option_names": [
+   "special_flame"
+  ],
+  "count": 149,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-ask held duration at current MP)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:560 runText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/25/special_flame",
+   "2026-12-05T09-07-06/38/special_flame",
+   "2026-12-05T09-07-06/45/special_flame"
+  ]
+ },
+ {
+  "clause": "The enemy is N off your line: you walk into line first, before it goes off.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 116,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (the only statement of the line-up-before-cast rule for aimed shots; shown only when off-line)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:607 lineText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_blastpush",
+   "2026-12-05T09-04-21/115/special_blastpush",
+   "2026-12-05T09-04-21/609/special_blastpush"
+  ]
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N), until it lands in N ticks.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 96,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body, until it lands in N ticks.",
+  "reason": "needed (connectivity + lands-in timing); fall-number parenthetical cut: fall-40 rule in Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/Louis/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:30 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/151/special_blastpush",
+   "2026-12-05T09-04-21/157/special_blastpush",
+   "2026-12-05T09-04-21/248/special_blastpush"
+  ]
+ },
+ {
+  "clause": "At the enemy's distance now it hits for N.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 91,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (damage at this distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:531 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/115/special_blastpush",
+   "2026-12-05T09-04-21/146/special_blastpush",
+   "2026-12-05T09-04-21/151/special_blastpush"
+  ]
+ },
+ {
+  "clause": "The enemy cannot move or block before this arrives.",
+  "option_names": [
+   "special_ball1",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 74,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (arrival-vs-recovery timing; windowLeft is not in state; not a nudge: timing arithmetic, no matchup advice)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:172 buildOptions shotInTime",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-07-06/172/special_explosion",
+   "2026-12-05T09-07-06/172/special_burn_run",
+   "2026-12-05T09-07-06/265/special_explosion"
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its hit dizzies it.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 62,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-ask outcome / follow-up window)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:698 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/115/special_blastpush",
+   "2026-12-05T09-04-21/146/special_blastpush",
+   "2026-12-05T09-04-21/151/special_blastpush"
+  ]
+ },
+ {
+  "clause": "Attack from where you stand.",
+  "option_names": [
+   "special_ball1",
+   "special_blastpush"
+  ],
+  "count": 52,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (owner: redundant)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/23/special_blastpush",
+   "2026-12-05T09-04-21/29/special_blastpush",
+   "2026-12-05T09-04-21/34/special_blastpush"
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its hit only staggers it.",
+  "option_names": [
+   "special_blastpush"
+  ],
+  "count": 29,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-ask outcome)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:698 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/157/special_blastpush",
+   "2026-12-05T09-04-21/219/special_blastpush",
+   "2026-12-05T09-04-21/224/special_blastpush"
+  ]
+ },
+ {
+  "clause": "You are not level with the enemy, so this needs you to line up first.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 26,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (melee line-up rule; shown only when misaligned)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:196 melee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/12/special_1000foot",
+   "2026-12-05T09-04-21/115/special_1000foot",
+   "2026-12-05T09-04-21/609/special_1000foot"
+  ]
+ },
+ {
+  "clause": "The enemy is falling: only this move's hits with fall N can touch a falling body, until it lands in N ticks",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 21,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (which hits connect right now + lands-in timing; the fall numbers are load-bearing here)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:32 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/151/special_1000foot",
+   "2026-12-05T09-04-21/157/special_1000foot",
+   "2026-12-05T09-04-21/248/special_1000foot"
+  ]
+ },
+ {
+  "clause": "its hits with fall N pass through it.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 21,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (second half of the same sentence: which hits miss right now)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:32 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/151/special_1000foot",
+   "2026-12-05T09-04-21/157/special_1000foot",
+   "2026-12-05T09-04-21/248/special_1000foot"
+  ]
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N).",
+  "option_names": [
+   "special_ball1",
+   "special_burn_run",
+   "special_explosion",
+   "special_flame"
+  ],
+  "count": 4,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body.",
+  "reason": "needed (connectivity verdict); fall-number parenthetical cut: fall-40 rule in Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/Louis/blastpush/falling_body_hit/w0/v0 (and per-move ids)",
+  "source_file_line": "jev-harness/src/state/options.mjs:30 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-08-54/751/special_explosion",
+   "2026-12-05T09-08-54/751/special_flame",
+   "2026-12-05T09-08-54/751/special_ball1"
+  ]
+ },
+ {
+  "clause": "The enemy is in the dance of pain for N more ticks: it cannot act or block.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 2,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (punish-window timing; pain.left is not in state; shown only in pain)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:600 painText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/659/special_1000foot",
+   "2026-12-05T09-04-21/666/special_1000foot"
+  ]
+ },
+ {
+  "clause": "Your keys go in N ticks from now and this lands N ticks after them, before it recovers.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 2,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (landing-vs-recovery timing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:599 painText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-04-21/659/special_1000foot",
+   "2026-12-05T09-04-21/666/special_1000foot"
+  ]
+ },
+ {
+  "clause": "The enemy is helpless right now, so this cannot be answered or blocked.",
+  "option_names": [
+   "special_1000foot"
+  ],
+  "count": 2,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (arrival before recovery; windowLeft is not in state; not a nudge: timing arithmetic, no matchup advice; shown only in-window)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:198 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-05-39/370/special_1000foot",
+   "2026-12-05T09-05-39/548/special_1000foot"
+  ]
+ }
+]
