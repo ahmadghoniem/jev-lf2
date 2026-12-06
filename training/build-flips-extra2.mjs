@@ -355,11 +355,15 @@ function peekRun(d) {
   let hasJmp = false;
   let me = null;
   let foe = null;
+  let assignedMe = null;
+  let assignedFoe = null;
   let stageWidth = 1500;
 
   if (existsSync(mf)) {
     try {
       const m = JSON.parse(readFileSync(mf, 'utf8'));
+      assignedMe = m.character ?? null;
+      assignedFoe = m.vs ?? null;
       if (m.character) me = m.character;
       if (m.loop?.stageWidth) stageWidth = m.loop.stageWidth;
     } catch {}
@@ -401,11 +405,17 @@ function peekRun(d) {
   }
 
   if (!TAUGHT.has(me) || !TAUGHT.has(foe)) return null;
+  const isMirrorRun = assignedMe && assignedFoe
+    ? assignedMe.toLowerCase() === assignedFoe.toLowerCase()
+    : me.toLowerCase() === foe.toLowerCase();
   const source = hasArena ? 'arena' : (d >= '2026-10-18T14-55-34' ? 'ticks_full' : 'ticks_jmp');
   return {
     run: d,
     me,
     foe,
+    assignedMe,
+    assignedFoe,
+    isMirrorRun,
     source,
     stageWidth,
     preCutoff: d < TRAIN_CUTOFF,
@@ -744,6 +754,7 @@ let scannedTicks = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  if (info.isMirrorRun) continue;
   if (!needRunFor(split, info)) continue;
 
   const frames = loadArenas(info);
@@ -955,12 +966,13 @@ for (const info of orderedCatalog) {
         && cleanLane
         && canCollect(split, 'ice_ball_converts_ours', info.run, tick, 20)) {
       const bgap = 115 + ((varIdx * 11) % 35);
-      const nonFreezeCast = [
+      const otherCasters = [
         { id: 5, name: 'Woody', ballId: 206, ballName: 'woody_ball', speed: 17 },
         { id: 9, name: 'Dennis', ballId: 205, ballName: 'dennis_ball', speed: 15 },
         { id: 2, name: 'John', ballId: 200, ballName: 'john_ball', speed: 18 },
         { id: 11, name: 'Davis', ballId: 207, ballName: 'davis_ball', speed: 4 },
-      ][varIdx % 4];
+      ].filter((caster) => caster.name !== a.me.name);
+      const nonFreezeCast = otherCasters[varIdx % otherCasters.length];
       varIdx++;
       const bA = makeProjectile(a, { id: nonFreezeCast.ballId, name: nonFreezeCast.ballName, frame: 0, gap: bgap, speed: nonFreezeCast.speed });
       const bB = makeProjectile(a, { id: 209, name: 'freeze_ball', frame: 0, gap: bgap, speed: 9 });
@@ -998,7 +1010,11 @@ for (const info of orderedCatalog) {
       const between = (a.flying || []).filter((f) => isFlame(f) && f.infront && (f.zGap ?? 99) <= 20 && (f.gap ?? 1e9) < t0.gap);
       if (between.length) {
         const nearest = Math.min(...between.map((f) => f.gap));
-        const A = buildStudentAsk({ ...a, flying: (a.flying || []).filter((f) => !isFlame(f)) }, a.me.name);
+        const A = buildStudentAsk({
+          ...a,
+          flying: (a.flying || []).filter((f) => !isFlame(f)),
+          energy: (a.energy || []).filter((f) => !isFlame(f)),
+        }, a.me.name);
         const B = buildStudentAsk(a, a.me.name);
         const ballKeys = Object.entries(A.options).filter(([k, txt]) => {
           if (!/Normal ball\./.test(txt)) return false;

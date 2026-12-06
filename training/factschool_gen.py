@@ -503,10 +503,12 @@ for (const d of dirs) {
   const mf = path.join(RUNS, d, 'manifest.json');
   const jf = path.join(RUNS, d, 'judgements.jsonl');
   if (!fs.existsSync(mf) || !fs.existsSync(jf)) continue;
+  let meta;
   try {
-    const meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
+    meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
     if (!meta?.endedAt) continue;
   } catch { continue; }
+  if (meta.character && meta.vs && meta.character.toLowerCase() === meta.vs.toLowerCase()) continue;
   const raw = fs.readFileSync(jf, 'utf8');
   const lines = raw.split('\n').filter(Boolean);
   if (!lines.length) continue;
@@ -515,6 +517,7 @@ for (const d of dirs) {
   try { first = JSON.parse(lines[0]); } catch { continue; }
   const meName0 = first?.arena?.me?.name;
   const enName0 = first?.arena?.threats?.[0]?.name;
+  if (!meta.vs && meName0 && enName0 && meName0.toLowerCase() === enName0.toLowerCase()) continue;
   const wantPrice = TAUGHT_SET.has(meName0) && priceSamples[meName0].length < NEED;
   const wantRecall = TAUGHT_SET.has(enName0) && recallSamples[enName0].length < NEED;
   if (!wantPrice && !wantRecall) continue;
@@ -532,7 +535,7 @@ for (const d of dirs) {
     if (a.me.turnedFrom != null) continue;
     const mn = a.me.name;
     const en = a.threats[0].name;
-    if (!TAUGHT_SET.has(mn) || !TAUGHT_SET.has(en)) continue;
+    if (!TAUGHT_SET.has(mn) || !TAUGHT_SET.has(en) || mn.toLowerCase() === en.toLowerCase()) continue;
     const prof = profileFor(mn);
     if (!prof) continue;
     const arena = { ...a, nearest: a.threats[0]?.gap ?? Infinity };
@@ -618,7 +621,7 @@ for (const f of TAUGHT) {
   const posMps = [...new Set(prof.moves.filter((m) => m.category === 'special' && m.mp > 0 && !m.allowedWhenShort).map((m) => m.mp))].sort((a, b) => a - b);
   let k = 0;
   while (priceSamples[f].length < NEED && posMps.length >= 2) {
-    const en = TAUGHT[(TAUGHT.indexOf(f) + 1 + k) % TAUGHT.length];
+    const en = TAUGHT[(TAUGHT.indexOf(f) + 1 + k % (TAUGHT.length - 1)) % TAUGHT.length];
     const mp = Math.floor((posMps[0] + posMps[posMps.length - 1]) / 2);
     const { st, opts } = synthState(f, en, mp);
     const costs = {};
@@ -637,7 +640,7 @@ for (const f of TAUGHT) {
   }
   k = 0;
   while (recallSamples[f].length < NEED) {
-    const me = TAUGHT[(TAUGHT.indexOf(f) + 1 + k) % TAUGHT.length];
+    const me = TAUGHT[(TAUGHT.indexOf(f) + 1 + k % (TAUGHT.length - 1)) % TAUGHT.length];
     const { st } = synthState(me, f, 200);
     recallSamples[f].push({ run: `synth_${k}`, tick: 100 + k, me, enemy: f, source: 'synthesized', state: st });
     k++;
@@ -766,7 +769,7 @@ def duration_of(m: dict) -> str | None:
         return f"{m['goneTicks']} ticks vanished"
     if m.get("lift") and m["lift"].get("busyTicks"):
         return f"{m['lift']['busyTicks']} ticks"
-    over_m = re.search(r"over about (\d+) ticks", line)
+    over_m = re.search(r"over (?:about )?(\d+) ticks", line)
     if over_m:
         return f"about {over_m.group(1)} ticks"
     if m.get("held"):
@@ -993,7 +996,7 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ],
                 )
 
-            heal_m = re.search(r"heals itself up to about (\d+) HP", line)
+            heal_m = re.search(r"heals itself up to (?:about )?(\d+) HP", line)
             if heal_m:
                 cap_clause = " (never past regrowable HP)" if "never past the HP that can still grow back" in line else ""
                 add(
@@ -1073,7 +1076,7 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ],
                 )
 
-            grab_dmg = re.search(r": (\d+) if you are close, about (\d+) from a spin and throw if farther", line)
+            grab_dmg = re.search(r": (\d+) if you are close, (?:about )?(\d+) from a spin and throw if farther", line)
             if grab_dmg:
                 g_ans = f"{grab_dmg.group(1)} up close, about {grab_dmg.group(2)} from a spin and throw if farther"
                 add(
@@ -2649,7 +2652,7 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
         findings.append(("cost", "REAL_GAP", f"enemykit line omits hpCost={m['hpCost']} HP (covered via profile.moves.hpCost)"))
 
     has_startup_in_line = bool(re.search(r"landing \d+ ticks after it starts", line))
-    has_dur_in_line = bool(re.search(r"(?:for|over) about \d+ ticks|in the next \d+ ticks", line))
+    has_dur_in_line = bool(re.search(r"(?:for|over) (?:about )?\d+ ticks|in the next \d+ ticks", line))
     if not has_startup_in_line:
         if m["kind"] == "ranged":
             findings.append((
@@ -2688,7 +2691,7 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
         ))
 
     has_reach_in_line = bool(
-        re.search(r"reaching about|within about|up to about \d+ away|teleports to about|charges forward", line)
+        re.search(r"reaching (?:about )?\d+|within (?:about )?\d+|up to (?:about )?\d+ away|teleports to (?:about )?\d+|charges forward", line)
     )
     if not has_reach_in_line:
         if m["kind"] == "utility" and m["effect"] in ("transform", "weapon", "heal_self", "invisible", "clone"):

@@ -281,11 +281,15 @@ function peekRun(d) {
   let hasJmp = false;
   let me = null;
   let foe = null;
+  let assignedMe = null;
+  let assignedFoe = null;
   let stageWidth = 1500;
 
   if (existsSync(mf)) {
     try {
       const m = JSON.parse(readFileSync(mf, 'utf8'));
+      assignedMe = m.character ?? null;
+      assignedFoe = m.vs ?? null;
       if (m.character) me = m.character;
       if (m.loop?.stageWidth) stageWidth = m.loop.stageWidth;
     } catch {}
@@ -327,8 +331,11 @@ function peekRun(d) {
   }
 
   if (!TAUGHT.has(me) || !TAUGHT.has(foe)) return null;
+  const isMirrorRun = assignedMe && assignedFoe
+    ? assignedMe.toLowerCase() === assignedFoe.toLowerCase()
+    : me.toLowerCase() === foe.toLowerCase();
   const source = hasArena ? 'arena' : (d >= '2026-10-18T14-55-34' ? 'ticks_full' : 'ticks_jmp');
-  return { run: d, me, foe, source, stageWidth, preCutoff: d < TRAIN_CUTOFF };
+  return { run: d, me, foe, assignedMe, assignedFoe, isMirrorRun, source, stageWidth, preCutoff: d < TRAIN_CUTOFF };
 }
 
 const catalog = [];
@@ -548,6 +555,7 @@ let gridIdx = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  if (info.isMirrorRun) continue;
   if (info.source !== 'arena' && !needTicksRunsFor(split, info)) continue;
 
   const frames = loadArenas(info);
@@ -635,9 +643,9 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           const extraPrio = (t0.aligned ? 0 : 0.25) + (tDoing === 'neutral' || tDoing === 'walking' ? 0 : 0.25);
           recordCollected(split, 'force_field_forming', info.run, tick, {
-            family: 'force_field_forming', id, run: info.run, names,
+            family: 'force_field_forming', id, run: info.run, names, policy: 'owner_field_shot',
             ruled_out: ballKeys, bad_side: 'B',
-            why: `John is casting a force field facing us (john-r.txt frame 274 -> spawns oid 200 action 60 on frame 278, takes_effect_in: ${B.state.threats[0].takes_effect_in} ticks). In px.js (itr kind 9), normal (3000) and piercing (3006) balls reflect back at us and ball-breakers (3005) are cancelled.`,
+            why: `John is casting a field in the shot's lane. The owner rules out shooting into a forming field regardless of the spawn window. On contact, the field returns ordinary reflectable balls and John's biscuit; Deep's ball, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
             A, B, diff: check.diff,
           }, prioBase + extraPrio, { source });
         }

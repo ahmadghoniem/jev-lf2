@@ -44,14 +44,14 @@ const {
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
 const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
-const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
+const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
 const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
 const { createReflex, inboundWeapon, incoming } = await import('../jev-harness/src/executor/reflex.mjs');
 const { doing, resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
 const { label } = await import('../jev-harness/src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../jev-harness/src/state/student.mjs');
-const { BOT, PRESS_EVERY } = await import('../jev-harness/src/state/bot.mjs');
-const { damagingItr, ticksToEnd } = await import('../jev-harness/src/lf2data/frames.mjs');
+const { attackReach, BOT, meleeReach, PRESS_EVERY, standoffOf } = await import('../jev-harness/src/state/bot.mjs');
+const { damagingItr, REACH_SLACK, reachGap, ticksToEnd } = await import('../jev-harness/src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../jev-harness/src/lf2data/interactions.mjs');
 const { framesFor, headerFor, index, profileFor } = await import('../jev-harness/src/lf2data/tables.mjs');
 
@@ -319,7 +319,8 @@ function gradeStance(option, ask, track, keys, body) {
 
 function fromMeeting(ours, theirs, result, tick, ok, reason, extraRules = []) {
   const group = contactTarget({ ours, theirs, meetResult: result, tick }).group;
-  return verdict(ok ? 'pass' : 'fail', reason, [...new Set([...result.rules, ...extraRules])], group, tick);
+  return { ...verdict(ok ? 'pass' : 'fail', reason, [...new Set([...result.rules, ...extraRules])], group, tick),
+    meeting: { ours: result.ours, theirs: result.theirs } };
 }
 
 function raceStrike(parts, track, body) {
@@ -423,7 +424,8 @@ function gradeAttack(option, ask, track, engine, body) {
     const { values, tick, group, rules } = engine;
     if (values.us && !['no_contact', 'missed'].includes(values.us)) return fail('fighter_hit', rules, group, tick);
     if (FOE_OBJECTS.has(track.type)) {
-      if (STOPPED.has(values.meet_theirs)) return pass('incoming_stopped_or_returned', rules, group, tick);
+      if (STOPPED.has(values.meet_theirs)) return { ...pass('incoming_stopped_or_returned', rules, group, tick),
+        meeting: { ours: values.meet_ours, theirs: values.meet_theirs } };
       if (values.meet_theirs === 'goes_on' || rules.includes('M1')) return fail('incoming_continues', rules, group, tick);
     }
   }
@@ -436,43 +438,163 @@ function gradeAttack(option, ask, track, engine, body) {
     engine?.miss ? engine.group : null, track.arrival.tick);
 }
 
+const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'run_out', 'roll_away', 'jump_back', 'jump_up']);
+const IN_PLACE_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'invisible', 'clone', 'transform']);
+const RECOVERABLE_STATIC = new Set(['blocking', 'shooting', 'attacking', 'recovering', 'landing', 'casting']);
+const GRAVITY = 1.7;
+
+function staticReadyAt(me, delay) {
+  const stance = doing(me);
+  if (FREE.has(stance)) return delay;
+  if (!RECOVERABLE_STATIC.has(stance)) return null;
+  const left = ticksToEnd(fields(me), me.frame, me.waiting ?? 0);
+  return Number.isFinite(left) && left <= 20 ? Math.max(delay, left) : null;
+}
+
+function staticJumpOver(arena, tracks, body) {
+  const { me, threats: [foe], answerTicks: delay } = arena;
+  const header = headerFor(me.name);
+  const start = staticReadyAt(me, delay);
+  if (start == null || !header?.jump_height || !header?.jump_distance) {
+    return unknown('static_action_path_unavailable');
+  }
+  const dir = Math.sign(foe.x - me.x) || body.dir;
+  const standFrame = fields(me)?.[0] ?? body.frame;
+  const airFrame = fields(me)?.[212] ?? standFrame;
+  const landFrame = fields(me)?.[215] ?? standFrame;
+  let x = me.x, y = 0, vy = header.jump_height;
+  let landed = false, landTicks = 0;
+  for (let tick = start; tick <= 65; tick++) {
+    let frame = standFrame;
+    if (tick >= start + 4) {
+      if (!landed) {
+        x += dir * header.jump_distance;
+        y += vy;
+        vy += GRAVITY;
+        if (y >= 0) { y = 0; landed = true; frame = landFrame; }
+        else frame = airFrame;
+      } else {
+        if (++landTicks > 3) break;
+        frame = landFrame;
+      }
+    }
+    const at = { ...body, dir, x, y, frame };
+    for (const track of tracks) {
+      const hazard = objectThing(track.samples[0]);
+      if (!hazard || hazard.kind === 'groundfire') continue;
+      const sample = track.samples.find((s) => s.tick === tick);
+      if (sample && fighterHit(sample, at)) {
+        return { ...fail('melee_into_static_danger', [hazard.kind === 'field' ? 'F3' : 'M4'], null, tick), track };
+      }
+    }
+  }
+  return pass('static_danger_not_engaged');
+}
+
+function approachSpec(option, arena, profile, move) {
+  const { me, threats: [foe] } = arena;
+  const header = headerFor(me.name);
+  const walk = header?.walking_speed, run = header?.running_speed;
+  const standoff = profile?.hasRanged && me.mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0;
+  if (option === 'close_distance') return walk ? { stopGap: closeStopAt(profile, me, foe), speed: walk, runDelay: 0, travel: 0 } : null;
+  if (option === 'close_in') return walk ? { stopGap: attackReach(profile, foe), speed: walk, runDelay: 0, travel: 0 } : null;
+  if (option === 'run_in') return run ? { stopGap: Math.max(standoff, meleeReach(profile)) + 40, speed: run, runDelay: 2, travel: 0 } : null;
+  if (option === 'grab') return walk ? { stopGap: 0, speed: walk, runDelay: 0, travel: 0 } : null;
+  if (option === 'rush_attack') return walk ? { stopGap: attackReach(profile, foe) + REACH_SLACK, speed: walk, runDelay: 0, travel: 0 } : null;
+  if (option === 'run_attack') return run ? { stopGap: meleeReach(profile) + (foe.helpless ? 20 : 40), speed: run, runDelay: 2, travel: 0 } : null;
+  if (option === 'dash_attack') {
+    const dashMove = profile.moves?.find((m) => m.name === 'dash_attack');
+    return run ? { stopGap: (dashMove?.reach ?? meleeReach(profile)) + REACH_SLACK, speed: run, runDelay: 2, travel: 0 } : null;
+  }
+  if (!move) return null;
+  if (move.shield) return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
+  if (move.form === 'charge') {
+    const chargeSpeed = Math.max(10, run ?? 10);
+    return { stopGap: foe.gap, speed: walk ?? chargeSpeed, runDelay: 0, travel: Math.max(foe.gap, move.travel ?? 400),
+      moveSpeed: chargeSpeed, startup: move.startupTicks ?? 6 };
+  }
+  if (move.kind === 'melee') {
+    return walk ? { stopGap: reachGap(move), speed: walk, runDelay: 0, travel: move.travel ?? 0,
+      moveSpeed: Math.max(walk, run ?? walk), startup: move.startupTicks ?? 3 } : null;
+  }
+  if (move.kind === 'ranged' && move.range) {
+    return walk ? { stopGap: move.range, speed: walk, runDelay: 0, travel: 0 } : null;
+  }
+  if (move.kind === 'ranged') return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
+  if (move.kind === 'utility' && (move.effect === 'grab' || move.effect === 'lift')) {
+    return walk ? { stopGap: move.reach ?? 0, speed: walk, runDelay: 0, travel: 0 } : null;
+  }
+  return null;
+}
+
 function staticVerdict(option, ask, tracks) {
   const { arena, profile } = ask;
-  if (!isAttackOption(option) && !MOVING_IN.has(option)) return pass('static_danger_not_engaged');
+  const { me, threats: [foe], answerTicks: delay } = arena;
   const move = moveFor(profile, option);
-  const parts = combatMove(option, arena, profile);
+  const body = sampleOf(me, pose(me));
+  if (STATIC_SAFE_AWAY.has(option) || (move?.kind === 'utility' && IN_PLACE_UTILITY.has(move.effect))) {
+    return pass('static_danger_not_engaged');
+  }
+  if (option === 'jump_over') return body ? staticJumpOver(arena, tracks, body) : unknown('static_action_path_unavailable');
+  if (!isAttackOption(option) && !MOVING_IN.has(option)) return unknown('static_action_path_unavailable');
+  const parts = isAttackOption(option) ? attackTracks(option, arena, profile) : null;
+  const field = tracks.find((track) => objectThing(track.samples[0])?.kind === 'field');
+  const shootsBall = move?.kind === 'ranged' && !move.form && (move.spawns ?? []).some((id) =>
+    Object.values(framesFor(id) ?? {}).some((frame) => [3000, 3005, 3006].includes(frame.state)
+      && frame.itr?.some((hit) => hit.kind === 0)));
   for (const track of tracks) {
     const hazard = objectThing(track.samples[0]);
-    if (!hazard) continue;
-    if (parts) {
-      for (const part of parts) {
-        for (const ours of part.samples) {
-          const theirs = track.samples.find((sample) => sample.tick === ours.tick && contacts(sample, ours).length > 0);
-          const attack = theirs && part.thing(ours);
-          if (!attack) continue;
-          const thing = objectThing(theirs);
-          const result = meet(attack, thing);
-          if (result.ours === 'unsettled' && attack.kind !== 'strike') return verdict('unsettled', 'unsettled_engine_meeting');
-          if (STOPPED.has(result.ours)) return { ...fromMeeting(attack, thing, result, ours.tick, false, 'static_stops_attack'), track };
+    if (!hazard || !parts) continue;
+    for (const part of parts) {
+      for (const ours of part.samples) {
+        const theirs = track.samples.find((sample) => sample.tick === ours.tick && contacts(sample, ours).length > 0);
+        const attack = theirs && part.thing(ours);
+        if (!attack) continue;
+        const thing = objectThing(theirs);
+        const result = meet(attack, thing);
+        if (result.ours === 'unsettled' && attack.kind !== 'strike') return verdict('unsettled', 'unsettled_engine_meeting');
+        if (STOPPED.has(result.ours)) {
+          return { ...fromMeeting(attack, thing, result, ours.tick, false, 'static_stops_attack'),
+            ...(hazard.kind === 'field' && shootsBall ? { policy: 'owner_field_shot' } : {}), track };
         }
       }
     }
-    if (hazard.kind === 'groundfire') continue;
-    const melee = (move?.kind === 'melee' && !move.shield) || (approach(option, arena, profile) && profile.basicAttack?.kind === 'melee');
-    if (!melee) continue;
-    const body = sampleOf(arena.me, pose(arena.me));
-    const danger = track.samples.find((sample) => sample.tick >= arena.answerTicks && fighterHit(sample, { ...body, x: sample.x }));
-    if (!danger) continue;
-    const startsIntoField = hazard.kind === 'field' && option.startsWith('special_') && move && !move.shield
-      && (parts?.length || (move.leaps || move.form === 'charge') && arena.threats[0].gap <= (move.hitGap ?? move.reach ?? 0));
-    const canCross = approach(option, arena, profile) || startsIntoField && move.form === 'charge'
-      || parts?.some((p) => p.samples.some((s) => fighterHit(danger, { ...body, x: s.x })));
-    if (!canCross) continue;
-    const rules = hazard.kind === 'field' ? ['F3'] : ['M4'];
-    const part = parts?.find((p) => p.samples.length);
-    const attack = part?.thing(part.samples[0]);
-    const group = attack ? groupKey(attack, hazard, rules) : null;
-    return { ...fail('melee_into_static_danger', rules, group, danger.tick), track };
+  }
+  if (field && shootsBall) return { ...fail('field_shot_policy'), policy: 'owner_field_shot', track: field };
+  const spec = approachSpec(option, arena, profile, move);
+  if (!spec || !body) return unknown('static_action_path_unavailable');
+  const needsMove = foe.gap > spec.stopGap + 0.5 || spec.travel > 0;
+  const start = needsMove ? staticReadyAt(me, delay) : delay;
+  if (start == null) return unknown('static_action_path_unavailable');
+  const dir = Math.sign(foe.x - me.x) || body.dir;
+  const walkBody = sampleOf(me, fields(me)?.[0] ?? body.frame, dir) ?? body;
+  let x = me.x, arrivedAt = foe.gap <= spec.stopGap + 0.5 ? start : null, moved = 0;
+  for (let tick = start; tick <= 65; tick++) {
+    if (arrivedAt == null) {
+      if (tick >= start + spec.runDelay) {
+        const rem = (foe.x - x) * dir - spec.stopGap;
+        if (rem <= 0.5) arrivedAt = tick;
+        else x += dir * Math.min(spec.speed, rem);
+      }
+    } else if (spec.travel > 0 && tick >= arrivedAt + (spec.startup ?? 0) && moved < spec.travel) {
+      const step = Math.min(spec.moveSpeed ?? spec.speed, spec.travel - moved);
+      x += dir * step;
+      moved += step;
+    }
+    const at = { ...walkBody, dir, x };
+    for (const track of tracks) {
+      const hazard = objectThing(track.samples[0]);
+      if (!hazard || hazard.kind === 'groundfire') continue;
+      const sample = track.samples.find((s) => s.tick === tick);
+      if (!sample || !fighterHit(sample, at)) continue;
+      const part = arrivedAt != null ? parts?.find((p) => p.samples.length) : null;
+      const attack = part?.thing(part.samples[0]);
+      const met = attack && hazard.kind === 'field' && move?.form === 'charge' ? meet(attack, hazard) : null;
+      const rules = met?.rules?.length ? met.rules : [hazard.kind === 'field' ? 'F3' : 'M4'];
+      const group = attack ? groupKey(attack, hazard, rules) : null;
+      return { ...fail('melee_into_static_danger', rules, group, tick), track };
+    }
+    if (arrivedAt != null && moved >= spec.travel && tick >= start + 10) break;
   }
   return pass('static_danger_does_not_stop_option');
 }
@@ -560,7 +682,13 @@ function judge(ask, tracks, keys) {
     }
     if (tracks.staticTracks.length) {
       const result = staticVerdict(option, ask, tracks.staticTracks);
+      if (result.value === 'ungraded' && verdicts[option].value === 'pass') {
+        verdicts[option] = result;
+      }
       if (result.value === 'fail' || result.value === 'unsettled') {
+        if (result.reason === 'field_shot_policy') {
+          recordFact(result.track.forming ? 'field_forming_vs_shot' : 'field_between_vs_shot', option);
+        }
         if (result.rules.some((rule) => ['F1', 'F2'].includes(rule))) {
           recordFact(result.track.forming ? 'field_forming_vs_shot' : 'field_between_vs_shot', option);
         }
@@ -757,6 +885,20 @@ for (const run of [...valRuns].sort()) {
   }
   runCounts.with_logs++;
   const ticks = readRows(ticksPath);
+  let assignedMirror = false;
+  const manifestPath = join(runDir, 'manifest.json');
+  if (existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    if (typeof manifest.character === 'string' && typeof manifest.vs === 'string') {
+      assignedMirror = manifest.character.toLowerCase() === manifest.vs.toLowerCase();
+    } else {
+      const firstTick = ticks.values().next().value;
+      const firstJudge = judgements.values().next().value?.arena;
+      const m0 = manifest.character ?? firstJudge?.me?.name ?? firstTick?.me?.name;
+      const f0 = firstJudge?.threats?.[0]?.name ?? firstTick?.threats?.[0]?.name;
+      assignedMirror = typeof m0 === 'string' && typeof f0 === 'string' && m0.toLowerCase() === f0.toLowerCase();
+    }
+  }
   const receipts = receiptsFor(judgements, ticks, judgements.values().next().value.arena.me.id);
   const reservedTicks = [...(reserved.get(run) ?? [])];
   for (const [tick, j] of judgements) {
@@ -781,6 +923,10 @@ for (const run of [...valRuns].sort()) {
         && !arena.energy?.some((object) => object.inFlight && !object.passed && object.gap < 180 && object.zGap <= BOT.AIM_MAX_Z)) {
       if (distanceOK(reservedTicks, tick, 30)) clean.push({ run, tick, arena });
       else drop('synthetic_base', 'within_30_of_reserved_tick');
+    }
+    if (assignedMirror) {
+      drop('natural', 'mirror_match');
+      continue;
     }
     const delay = arena.answerTicks;
     if (!Number.isInteger(delay) || delay < 0 || delay > 10) {
@@ -872,6 +1018,7 @@ function geo(me, x, z) {
 
 function inject(base, { owner, gap, spec, objectGap, mp, fireFrame, brokenGuard, behind }) {
   const { arena } = base, { stageWidth } = arena;
+  if (arena.me.name.toLowerCase() === owner.toLowerCase()) return null;
   const ownerId = fighterIds.get(owner);
   const me = { ...arena.me, frame: 0, waiting: 0, mp, thrown: false };
   if (Math.abs(me.hp - 150) < 5) me.hp = me.hp < 150 ? 145 : 155;
@@ -952,7 +1099,7 @@ function* configurations(base, scenario, profile) {
   if (scenario === 'field_counters') {
     costs = optionsFor(profile, fieldMove);
     if (!costs.length) return;
-    specs = [projectile(204), projectile(208), projectile(200), projectile(214, 44)];
+    specs = [projectile(207), projectile(210), projectile(204), projectile(208), projectile(203), projectile(ICE_BALL), projectile(200), projectile(214, 44)];
   } else if (scenario === 'freeze_convertible') {
     costs = optionsFor(profile, convertibleMove);
     if (!costs.length) return;
@@ -988,6 +1135,7 @@ function* configurations(base, scenario, profile) {
 }
 
 function trySynthetic(base, scenario, config) {
+  if (base.arena.me.name.toLowerCase() === config.owner.toLowerCase()) return { reason: 'mirror_match' };
   const arena = inject(base, config);
   if (!arena) return { reason: 'injected_foe_or_object_off_stage' };
   const tracks = threatsFor(arena);
@@ -1217,11 +1365,39 @@ function auditSamples(rows) {
 
 // `--reasons <file>`: write every kept row's per-option verdict (value, reason, rules, tick) there and stop, leaving the
 // probe files and the report untouched (the owner's quiz page shows why each option fails or passes, 12-05).
+const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
+  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
+
+const inspectAt = process.argv.indexOf('--inspect');
+if (inspectAt > 2) {
+  const outPath = resolve(process.argv[inspectAt + 1]);
+  const want = String(process.argv[inspectAt + 2] ?? '').split(',').filter(Boolean);
+  const byNatural = new Map([...allRows, ...natural.clash, ...natural.multifact].map((c) => [c.row.id, c]));
+  const result = {};
+  for (const id of want) {
+    let c = byNatural.get(id);
+    if (!c && id.split('/').length === 3) {
+      const [run, tickStr, scenario] = id.split('/');
+      const base = clean.find((b) => b.run === run && b.tick === Number(tickStr));
+      if (base && scenarios[scenario]) {
+        const profile = profileFor(base.arena.me.name);
+        for (const config of configurations(base, scenario, profile)) {
+          if (config.mp == null) continue;
+          const got = trySynthetic(base, scenario, config);
+          if (got.candidate) { c = got.candidate; break; }
+        }
+      }
+    }
+    if (c) result[id] = { state: c.row.state, verdicts: packVerdicts(c.verdicts) };
+  }
+  writeFileSync(outPath, JSON.stringify(result, null, 1) + '\n', 'utf8');
+  console.error(`inspected ${Object.keys(result).length}/${want.length} rows -> ${outPath}`);
+}
+
 const reasonsAt = process.argv.indexOf('--reasons');
 if (reasonsAt > 2) {
-  writeFileSync(resolve(process.argv[reasonsAt + 1]), JSON.stringify(Object.fromEntries(allRows.map((c) => [c.row.id,
-    Object.fromEntries(Object.entries(c.verdicts).map(([option, { value, reason, rules = [], tick }]) =>
-      [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }) }]))])), null, 1) + '\n', 'utf8');
+  const byId = Object.fromEntries(allRows.map((c) => [c.row.id, packVerdicts(c.verdicts)]));
+  writeFileSync(resolve(process.argv[reasonsAt + 1]), JSON.stringify(byId, null, 1) + '\n', 'utf8');
   console.error(`reasons for ${allRows.length} rows -> ${process.argv[reasonsAt + 1]}`);
   process.exit(0);
 }

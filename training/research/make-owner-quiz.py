@@ -8,16 +8,67 @@ folding open and shut and each move's text under its own toggle (the owner, 12-0
 pick it shows every move's verdict with the checker's reason in plain words, the picks of loop-head and the cloud model
 (low effort, and medium/high where re-asked), and the hand-check note on the questions the cloud model failed. The
 reasons come from `build-probes-d9.mjs <build> --reasons <file>`; owner-quiz.json holds everything the page shows."""
+import argparse
 import json
+import re
+from collections import defaultdict, deque
 from pathlib import Path
 
 ROOT = Path("C:/LF2-Remastered")
 LOCAL = ROOT / "neon-plan/scratch-r7/local-results"
-rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl")
-        for l in open(ROOT / "neon-plan/data-t5" / f, encoding="utf8")]
-rows = rows[1::max(1, len(rows) // 40)][:40]
-student = {r["id"]: r for r in json.load(open(LOCAL / "cheap-check-loop-head-s100.json"))}
-reasons = json.loads((LOCAL / "probe-reasons.json").read_text(encoding="utf8"))
+parser = argparse.ArgumentParser()
+parser.add_argument("--build", type=Path, default=ROOT / "neon-plan/data-t5")
+parser.add_argument("--reasons", type=Path, default=LOCAL / "probe-reasons.json")
+args = parser.parse_args()
+all_rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl")
+            for l in open(args.build / f, encoding="utf8") if l.strip()]
+
+
+def mechanic(row):
+    state = row["state"]
+    threat = (state.get("threats") or [{}])[0]
+    danger = " ".join(d.get("what", "") for d in state.get("danger", []))
+    if "force field" in danger or threat.get("move") in ("force field", "casts a force field"):
+        return "enemy field"
+    if row["id"].endswith("field_counters"):
+        return "own field"
+    if row["id"].endswith("fire_run") or threat.get("move") in ("charges forward on fire", "fire run"):
+        return "fire run"
+    if "piercing" in danger:
+        return "piercing ball"
+    if "ball-breaker" in danger:
+        return "ball-breaker"
+    if row["id"].endswith("freeze_convertible") or threat.get("name") == "Freeze":
+        return "ice"
+    return "other threat"
+
+
+buckets = defaultdict(deque)
+seen = set()
+for row in all_rows:
+    state = row["state"]
+    threat = (state.get("threats") or [{}])[0]
+    danger = tuple(d.get("what") for d in state.get("danger", []))
+    signature = (mechanic(row), state["me"].get("name"), threat.get("name"), threat.get("doing"),
+                 threat.get("move"), danger, round(threat.get("distance", 0) / 50))
+    if signature in seen:
+        continue
+    seen.add(signature)
+    buckets[mechanic(row)].append(row)
+rows = []
+chosen = defaultdict(int)
+while len(rows) < 40 and any(buckets.values()):
+    for name, bucket in buckets.items():
+        if name == "enemy field" and chosen[name] >= 8:
+            bucket.clear()
+        if bucket and len(rows) < 40:
+            rows.append(bucket.popleft())
+            chosen[name] += 1
+if len(rows) < 40:
+    raise RuntimeError(f"Only {len(rows)} distinct quiz situations are available")
+old_build = args.build.resolve() == (ROOT / "neon-plan/data-t5").resolve()
+student = {r["id"]: r for r in json.load(open(LOCAL / "cheap-check-loop-head-s100.json"))} if old_build else {}
+reasons = json.loads(args.reasons.read_text(encoding="utf8"))
 
 
 def load(name):
@@ -25,7 +76,7 @@ def load(name):
     return {x["id"]: x for x in json.loads(p.read_text(encoding="utf8"))} if p.exists() else {}
 
 
-cloud, effort = load("cloud-reword-slice.json"), load("cloud-effort-failures.json")
+cloud, effort = (load("cloud-reword-slice.json"), load("cloud-effort-failures.json")) if old_build else ({}, {})
 
 # The checker's reason codes (build-probes-d9.mjs `judge` and the functions it calls) in plain words.
 SAY = {
@@ -43,6 +94,8 @@ SAY = {
     "run_destroys_counter": "the fire run destroys your attack and keeps coming",
     "running_track_intersects": "the run's path crosses the threat",
     "static_stops_attack": "the field or flame in between stops your attack",
+    "field_shot_policy": "the owner rules out shooting into the field's lane, including while it forms",
+    "static_action_path_unavailable": "the checker has not traced this path around the field or flame",
     "transform_above_hp_gate": "your HP is too high for this move",
     "unaffordable": "not enough MP",
     "block_breaks": "the block takes the hit and breaks (counts as a pass)",
@@ -124,14 +177,30 @@ for r in rows:
         if keys:
             groups.append({"name": name, "options": keys})
     e = effort.get(rid, {})
+    free_block = why.get("defend", {}).get("reason") == "block_holds" and len(r["state"].get("danger", [])) <= 1
+    verdicts = {}
+    for k, v in why.items():
+        detail = {"value": v["value"], "why": SAY.get(v["reason"], v["reason"].replace("_", " ")),
+                  **({"tick": v["tick"]} if "tick" in v else {})}
+        meeting = v.get("meeting") or {}
+        if meeting:
+            detail["meeting"] = meeting
+            detail["why"] += f"; your attack {meeting.get('ours', 'unknown')}, the incoming attack {meeting.get('theirs', 'unknown')}"
+        cost = re.search(r"MP cost (\d+)", q["options"].get(k, ""))
+        if v["value"] == "pass" and meeting.get("ours") == "stops" and meeting.get("theirs") == "stops" and cost and int(cost.group(1)) > 0:
+            detail["tier"] = "wasteful paid cancel" if free_block else "paid cancel"
+        elif v["value"] == "pass" and meeting.get("theirs") in ("sent_back", "turned_sent_back", "sent_back_homes"):
+            detail["tier"] = "returns the incoming attack"
+        elif v["reason"] == "block_holds":
+            detail["tier"] = "free defence"
+        verdicts[k] = detail
     qs.append({"id": rid, "kind": r.get("kind"), "state": strip(r["state"]), "bold": bold,
                "instructions": q["instructions"], "options": q["options"], "groups": groups,
-               "verdicts": {k: {"value": v["value"], "why": SAY.get(v["reason"], v["reason"].replace("_", " ")),
-                                **({"tick": v["tick"]} if "tick" in v else {})} for k, v in why.items()},
+               "verdicts": verdicts,
                "student": student.get(rid, {}).get("pred"),
                "cloud": {f"low, {k}": v for k, v in picks(cloud.get(rid, {})).items()}
                | {f"{lvl}, {k}": v for lvl in ("medium", "high") for k, v in picks(e.get(lvl, {})).items()},
-               "hand": HAND.get(rid)})
+               "hand": HAND.get(rid) if old_build else None})
 
 here = Path(__file__).parent
 (here / "owner-quiz.json").write_text(json.dumps(qs, indent=1, ensure_ascii=False), encoding="utf8")
@@ -168,7 +237,7 @@ If a verdict looks wrong, tick the box and say why, then <b>Copy my answers</b> 
 <div class="card reveal" id="reveal"><div id="hand"></div><div id="picks"></div>
 <label><input type="checkbox" id="flag"> The checker's verdict here looks wrong to me</label><textarea id="note" placeholder="Why (optional)"></textarea></div></div></div>
 </main><script>
-const Q=__DATA__; const KEY='owner-quiz-1205', GK='owner-quiz-groups'; const A=JSON.parse(localStorage.getItem(KEY)||'{}');
+const Q=__DATA__; const KEY='owner-quiz-round5', GK='owner-quiz-groups'; const A=JSON.parse(localStorage.getItem(KEY)||'{}');
 const G=JSON.parse(localStorage.getItem(GK)||'{}'); let i=0, allTexts=false;
 const $=id=>document.getElementById(id); const save=()=>localStorage.setItem(KEY,JSON.stringify(A));
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
@@ -196,7 +265,7 @@ function render(){const q=Q[i],a=A[q.id]||{};$('pos').textContent=(i+1)+' / '+Q.
         if(k===a.pick)row.append(el('span','who','you'));if(k===q.student)row.append(el('span','who','our model'));
         for(const [w,c] of Object.entries(q.cloud))if(c.pick===k)row.append(el('span','who','cloud '+w))}
       const t=el('details','txt');t.open=allTexts;t.append(el('summary'));t.append(el('div',null,q.options[k]));row.append(t);o.append(row);
-      if(a.pick&&v.why)o.append(el('div','reason '+v.value,v.why+(v.tick!=null?' (tick '+v.tick+')':'')+'.'));
+      if(a.pick&&v.why)o.append(el('div','reason '+v.value,(v.tier?v.tier+': ':'')+v.why+(v.tick!=null?' (tick '+v.tick+')':'')+'.'));
       d.append(o)}
     box.append(d)}
   $('reveal').style.display=a.pick?'block':'none';

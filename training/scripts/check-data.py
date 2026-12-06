@@ -25,13 +25,79 @@ if (steps is None) != (batch is None):
     sys.exit("provide both --steps and --batch")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "r4"))
 from exposure import exposure
+RUNS_DIR = Path(__file__).resolve().parents[2] / "jev-harness" / "runs"
 problems = Counter()
 examples = {}
+_run_matchup_cache = {}
 
 
 def bad(kind, where):
     problems[kind] += 1
     examples.setdefault(kind, where)
+
+
+def run_matchup(run):
+    if not run:
+        return (None, None)
+    if run in _run_matchup_cache:
+        return _run_matchup_cache[run]
+    rdir = RUNS_DIR / run
+    me = vs = None
+    mf = rdir / "manifest.json"
+    if mf.exists():
+        try:
+            m = json.loads(mf.read_text(encoding="utf8"))
+            me = m.get("character")
+            vs = m.get("vs")
+        except Exception:
+            pass
+    if not me or not vs:
+        for fname in ("judgements.jsonl", "ticks.jsonl"):
+            p = rdir / fname
+            if not p.exists():
+                continue
+            try:
+                with p.open(encoding="utf8") as f:
+                    for line in f:
+                        if not line.strip():
+                            continue
+                        row = json.loads(line)
+                        a = row.get("arena") if fname == "judgements.jsonl" else row
+                        if not a:
+                            continue
+                        ths = a.get("threats") or []
+                        mname = (a.get("me") or {}).get("name")
+                        if not me and mname:
+                            me = mname
+                        if not vs and ths and ths[0].get("name"):
+                            vs = ths[0]["name"]
+                        if me and vs:
+                            break
+            except Exception:
+                pass
+            if me and vs:
+                break
+    res = (me, vs)
+    _run_matchup_cache[run] = res
+    return res
+
+
+def check_mirror(state, where, run=None):
+    me_name = (state.get("me") or {}).get("name")
+    threats = [t.get("name") for t in (state.get("threats") or []) if t.get("name")]
+    assigned_me, assigned_vs = run_matchup(run)
+    if assigned_me and assigned_vs and assigned_me.lower() == assigned_vs.lower():
+        bad("mirror match", f"{where}: run {run} ({assigned_me} vs {assigned_vs})")
+        return
+    if me_name and any(me_name.lower() == t.lower() for t in threats):
+        rudolf_transform = (
+            run is not None
+            and assigned_me and assigned_vs
+            and assigned_me.lower() != assigned_vs.lower()
+            and ("rudolf" in (assigned_me.lower(), assigned_vs.lower()))
+        )
+        if not rudolf_transform:
+            bad("mirror match", f"{where}: {me_name} vs {threats}")
 
 
 def rows(name):
@@ -77,6 +143,7 @@ split = json.loads((D / "split.json").read_text(encoding="utf8"))
 for name in ("train.jsonl", "val.jsonl"):
     for r in rows(name):
         check_state(r["state"], f"{name} {r['id']}")
+        check_mirror(r["state"], f"{name} {r['id']}", r.get("run"))
         check_question(r["questions"]["action"], f"{name} {r['id']}")
 train_runs = {r["run"] for r in rows("train.jsonl")}
 for other in ("val", "sealed"):
@@ -91,6 +158,7 @@ for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
         A, B = r["A"], r["B"]
         for side in (A, B):
             check_state(side["state"], where)
+            check_mirror(side["state"], where, r.get("run"))
         if set(A["options"]) != set(B["options"]):
             bad("pair sides offer different moves", where)
         if set(r["ruled_out"]) - set(A["options"]):
@@ -103,12 +171,21 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
     for r in rows(name):
         where = f"{name} {r['id']}"
         check_state(r["state"], where)
+        check_mirror(r["state"], where, r.get("run"))
         q = r["questions"]["action"]
         check_question(q, where)
         if set(r["fails"]) - set(q["options"]):
             bad("probe fail not offered", where)
         if not set(q["options"]) - set(r["fails"]):
             bad("probe has no passing option", where)
+
+# Fact School
+for name in ("factschool.jsonl",):
+    for r in rows(name):
+        st = r.get("state")
+        if st:
+            check_state(st, f"{name} {r.get('id')}")
+            check_mirror(st, f"{name} {r.get('id')}", r.get("run"))
 
 # What the training leans on (printed, never a failure)
 good = rows("train.jsonl")

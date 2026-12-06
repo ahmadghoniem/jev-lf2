@@ -201,8 +201,8 @@ function computeAskDiff(A, B) {
 const AUDIT_SPEC = {
   ball_overlap_miss: {
     required: ['state.threats[0].distance'],
-    allowed: (p) => p === 'state.threats[0].distance' || p === 'state.threats[0].edge_behind',
-    rationale: 'state.threats[0].distance (overlapping inside spawnDeadzone vs outside deadzone inside punch reach), plus threats[0].edge_behind, which follows the enemy position. Zero instruction or option text diffs.',
+    allowed: (p) => p === 'state.threats[0].distance',
+    rationale: 'state.threats[0].distance (overlapping inside spawnDeadzone vs outside deadzone inside punch reach). Zero instruction or option text diffs.',
   },
   incoming_piercing_vs_our_normal: {
     required: ['state.danger[0].what'],
@@ -348,11 +348,15 @@ function peekRun(d) {
   let hasJmp = false;
   let me = null;
   let foe = null;
+  let assignedMe = null;
+  let assignedFoe = null;
   let stageWidth = 1500;
 
   if (existsSync(mf)) {
     try {
       const m = JSON.parse(readFileSync(mf, 'utf8'));
+      assignedMe = m.character ?? null;
+      assignedFoe = m.vs ?? null;
       if (m.character) me = m.character;
       if (m.loop?.stageWidth) stageWidth = m.loop.stageWidth;
     } catch {}
@@ -394,11 +398,17 @@ function peekRun(d) {
   }
 
   if (!TAUGHT.has(me) || !TAUGHT.has(foe)) return null;
+  const isMirrorRun = assignedMe && assignedFoe
+    ? assignedMe.toLowerCase() === assignedFoe.toLowerCase()
+    : me.toLowerCase() === foe.toLowerCase();
   const source = hasArena ? 'arena' : (d >= '2026-10-18T14-55-34' ? 'ticks_full' : 'ticks_jmp');
   return {
     run: d,
     me,
     foe,
+    assignedMe,
+    assignedFoe,
+    isMirrorRun,
     source,
     stageWidth,
     preCutoff: d < TRAIN_CUTOFF,
@@ -681,6 +691,7 @@ let scannedTicks = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  if (info.isMirrorRun) continue;
   if (!needRunFor(split, info)) continue;
 
   const frames = loadArenas(info);
@@ -913,9 +924,9 @@ for (const info of orderedCatalog) {
         const check = auditPair('standing_field_between', A, B, ballKeys, profile);
         if (check.ok) {
           recordCollected(split, 'standing_field_between', info.run, tick, {
-            family: 'standing_field_between', id, run: info.run, names,
+            family: 'standing_field_between', id, run: info.run, names, policy: 'owner_field_shot',
             ruled_out: ballKeys, bad_side: 'B',
-            why: `A standing John force field (itr kind 9) sits in state.danger at distance ${fGap} between us and John (${Math.round(t0.gap)}). Normal/piercing balls fired into it are reflected back at us and ball-breakers are cancelled.`,
+            why: `A standing John force field sits at distance ${fGap} between us and John (${Math.round(t0.gap)}). The owner rules out shooting into its lane. On contact it returns ordinary reflectable balls and John's biscuit; Deep's ball, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }
