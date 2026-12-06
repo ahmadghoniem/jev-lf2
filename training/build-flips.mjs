@@ -6,6 +6,7 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label, canFlip } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
+const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
@@ -627,10 +628,9 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk({ ...a, threats: [baseT] }, a.me.name);
       const B = buildStudentAsk({ ...a, threats: [castT] }, a.me.name);
       const ballKeys = Object.entries(A.options)
-        .filter(([k, txt]) => {
-          if (!/Normal ball\.|Piercing ball\.|Ball-breaker\./.test(txt)) return false;
+        .filter(([k]) => {
           const m = moveForOptionKey(profile, k);
-          if (!m) return false;
+          if (!m || !isBallShotMove(m)) return false;
           const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
           const reaches = !m.range || m.range >= t0.gap;
           return affordable && reaches;

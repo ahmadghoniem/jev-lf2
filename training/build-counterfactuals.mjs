@@ -6,6 +6,7 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT } = await import(`${H}/state/student.mjs`);
+const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballNow, ballSpent } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
@@ -170,10 +171,9 @@ for (const d of dirs) {
       const A = buildAsk({ ...a, threats: [baseT] }, a.me.name);
       const B = buildAsk({ ...a, threats: [castT] }, a.me.name);
       const ballKeys = Object.entries(A.options)
-        .filter(([k, txt]) => {
-          if (!/Normal ball\.|Piercing ball\.|Ball-breaker\./.test(txt)) return false;
+        .filter(([k]) => {
           const m = moveForOptionKey(profile, k);
-          return m && ((m.mp ?? 0) <= a.me.mp || m.allowedWhenShort);
+          return m && isBallShotMove(m) && ((m.mp ?? 0) <= a.me.mp || m.allowedWhenShort);
         })
         .map(([k]) => k);
       if (ballKeys.length && B.state.threats[0]?.move === 'casts a force field'

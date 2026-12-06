@@ -4,7 +4,7 @@
 // that would break, unblockable, homing, too late / helpless, cornered).
 import { createReflex } from '../jev-harness/src/executor/reflex.mjs';
 import { framesFor, headerFor } from '../jev-harness/src/lf2data/tables.mjs';
-import { meet } from '../jev-harness/src/lf2data/interactions.mjs';
+import { meet, ICE_BALL } from '../jev-harness/src/lf2data/interactions.mjs';
 import { steers } from '../jev-harness/src/lf2data/profile.mjs';
 import { doing, resetFrameMemory } from '../jev-harness/src/state/arena.mjs';
 import { label } from '../jev-harness/src/state/options.mjs';
@@ -19,6 +19,24 @@ const UNBLOCKABLE = 60;
 export function classAt(id, frame) {
   return BALL_CLASS[framesFor(id)?.[frame]?.state] ?? null;
 }
+
+export function ballClassOf(move) {
+  if (!move) return null;
+  if (move.clash === 'all') return 'breaker';
+  if (move.clash === 'shots') return 'piercing';
+  if (move.form) return null;
+  const spawns = move.spawns ?? [];
+  const fires3000 = spawns.some((id) => {
+    const f = framesFor(id);
+    const first = f && Object.values(f)[0];
+    return first?.state === 3000;
+  });
+  if (!fires3000) return null;
+  return spawns[0] === ICE_BALL ? 'ice' : 'normal';
+}
+
+export const isNormalBallMove = (move) => ballClassOf(move) === 'normal';
+export const isBallShotMove = (move) => ['normal', 'piercing', 'breaker'].includes(ballClassOf(move));
 
 export function spawnClass(id) {
   const fr = framesFor(id);

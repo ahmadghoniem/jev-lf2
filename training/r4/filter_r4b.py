@@ -5,7 +5,11 @@ from pathlib import Path
 
 D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/LF2-Remastered/neon-plan/data-r4")
 BACKUP = D / "pre-council-final"
-BALL = re.compile(r"Normal ball\.|Piercing ball\.|Ball-breaker\.")
+BALL_ACTIONS = {
+    "special_energy_blast", "special_fire_ball", "special_chasing_blast",
+    "special_energy_disk", "special_super_arrow", "special_blastpush",
+    "special_phoenix_palm", "special_air_push",
+}
 MELEE = {"punch", "rush_attack", "run_attack", "run_in"}
 IMITATE = {"pos", "prior", "pair"}
 
@@ -37,13 +41,13 @@ def ruled_out(r):
     t0 = (st.get("threats") or [{}])[0]
     if any(t.get("doing") == "burning" for t in st.get("threats") or []) and act in MELEE:
         return "burning_enemy_melee"
-    if BALL.search(txt) and "force field" in str(t0.get("move", "")):
+    if act in BALL_ACTIONS and "force field" in str(t0.get("move", "")):
         return "energy_shield_forming"
-    if BALL.search(txt) and t0.get("name") == "John" and any(
+    if act in BALL_ACTIONS and t0.get("name") == "John" and any(
             d.get("what") == "force field" and d.get("side") == "front" and d.get("line") == "on your line"
             and d.get("distance", 1e9) < t0.get("distance", 0) for d in st.get("danger") or []):
         return "standing_field_between"
-    if BALL.search(txt) and t0.get("distance", 99) < 10:
+    if act in BALL_ACTIONS and t0.get("distance", 99) < 10:
         return "ball_overlap_miss"
     if st.get("me", {}).get("thrown") is True and act == "stay_down":
         return "thrown_fall"

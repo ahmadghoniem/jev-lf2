@@ -7,6 +7,7 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, Z_TOLERANCE, Y_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
+const { isNormalBallMove } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
@@ -787,7 +788,7 @@ for (const info of orderedCatalog) {
       const arenaA = { ...a, threats: [still] }, arenaB = { ...a, threats: [t0] };
       const A = buildStudentAsk(arenaA, a.me.name), B = buildStudentAsk(arenaB, a.me.name);
       const foeBody = sampleOf(still, framesFor(still.id)?.[still.frame]);
-      const candidates = Object.keys(A.options).filter((k) => k in B.options && /Normal ball\./.test(A.options[k]));
+      const candidates = Object.keys(A.options).filter((k) => k in B.options && isNormalBallMove(moveForOptionKey(profile, k)));
       const outcomes = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((k) => [k, B.options[k]])), []);
       const ruledOut = candidates.filter((k) => {
         const parts = combatMove(k, arenaA, profile) ?? [];
@@ -1016,10 +1017,9 @@ for (const info of orderedCatalog) {
           energy: (a.energy || []).filter((f) => !isFlame(f)),
         }, a.me.name);
         const B = buildStudentAsk(a, a.me.name);
-        const ballKeys = Object.entries(A.options).filter(([k, txt]) => {
-          if (!/Normal ball\./.test(txt)) return false;
+        const ballKeys = Object.entries(A.options).filter(([k]) => {
           const m = moveForOptionKey(profile, k);
-          if (!m) return false;
+          if (!m || !isNormalBallMove(m)) return false;
           return ((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort) && (!m.range || m.range >= nearest);
         }).map(([k]) => k);
         if (ballKeys.length && (B.state.danger ?? []).some((d) => d.what === 'a flame')) {

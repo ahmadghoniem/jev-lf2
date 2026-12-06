@@ -6,7 +6,13 @@ const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
 const { aliasAction } = await import(`${H}/lf2data/move-names.mjs`);
+const { label } = await import(`${H}/state/options.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
+const { isBallShotMove } = await import('./paid-cancel.mjs');
+const moveForKey = (profile, k) => {
+  if (k === 'shoot') return profile?.basicAttack ?? null;
+  return (profile?.moves ?? []).find((m) => (m.category === 'special' ? `special_${label(m)}` : label(m)) === k) ?? null;
+};
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const OUTDIR = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4');
@@ -103,7 +109,7 @@ const build = (r, split) => {
     const st = copy.state || {};
     const cannotWork = (cost && a0.me.mp < cost) || (act === 'special_transform' && hp >= TRANSFORM_HP);
     const ruledOut = (st.me?.guard_state === 'broken' && act === 'defend')
-      || (r.tags.includes('field_cast') && /Normal ball\.|Piercing ball\.|Ball-breaker\./.test(String(opts[act])))
+      || (r.tags.includes('field_cast') && isBallShotMove(moveForKey(profile, act)))
       || ((st.danger || []).some((x) => x.under_you) && ['wait', 'defend'].includes(act));
     const heldOut = split === 'val' || split === 'holdout';
     if (cannotWork || ruledOut) {

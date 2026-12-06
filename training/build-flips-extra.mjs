@@ -7,6 +7,7 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, Z_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
+const { isNormalBallMove, isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
@@ -777,10 +778,9 @@ for (const info of orderedCatalog) {
       const etaA = A.state.danger?.[0]?.arrives_in_ticks ?? 0;
       const etaB = B.state.danger?.[0]?.arrives_in_ticks ?? 0;
       const candidates = Object.entries(A.options)
-        .filter(([k, txt]) => {
-          if (!/Normal ball\./.test(txt)) return false;
+        .filter(([k]) => {
           const m = moveForOptionKey(profile, k);
-          if (!m) return false;
+          if (!m || !isNormalBallMove(m)) return false;
           const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
           const inTime = 2 + (m.startupTicks ?? 5) <= Math.min(etaA, etaB);
           return affordable && inTime;
@@ -911,10 +911,9 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk({ ...a, me: meFace, threats: [tFace], walls: [] }, a.me.name);
       const B = buildStudentAsk({ ...a, me: meFace, threats: [tFace], walls: [fieldWall] }, a.me.name);
       const ballKeys = Object.entries(A.options)
-        .filter(([k, txt]) => {
-          if (!/Normal ball\.|Piercing ball\.|Ball-breaker\./.test(txt)) return false;
+        .filter(([k]) => {
           const m = moveForOptionKey(profile, k);
-          if (!m) return false;
+          if (!m || !isBallShotMove(m)) return false;
           const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
           const reaches = !m.range || m.range >= t0.gap;
           return affordable && reaches;
