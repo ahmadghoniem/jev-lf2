@@ -18,7 +18,7 @@ const ALWAYS = [
 ];
 
 const LEARNED = [
-  [/ ?(?:Its hits add up to knock the enemy down|Knocks the enemy down in one hit), which stops its attack and buys time\./g, ''],
+  [/ ?(?:Its hits add up to knock the enemy down|Knocks the enemy down in one hit)\./g, ''],
   [/ ?Its hits stagger a fresh enemy but do not add up to knock it down\./g, ''],
   [/ ?(?:Dizzies a fresh enemy in one hit; another quick hit knocks it down|Staggers a fresh enemy; a (?:second|third) quick hit dizzies it|Staggers, and adds little toward a dizzy or a knock-down|Only staggers a fresh enemy; it goes down after a second quick hit)\./g, ''],
 ];

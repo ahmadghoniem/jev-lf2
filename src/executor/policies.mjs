@@ -207,10 +207,12 @@ function situationNotes(options, arena, profile) {
 }
 
 function questionSet(options, arena, profile) {
+  const wait = arena?.answerTicks ?? 10;
+  const keyLead = Number.isFinite(wait) ? ` Your keys go in ${wait} tick${wait === 1 ? '' : 's'} from now.` : '';
   const questions = {
     action: {
       type: 'choice',
-      instructions: 'Choose what to do next in this fight.' + situationNotes(options, arena, profile),
+      instructions: 'Choose what to do next in this fight.' + keyLead + situationNotes(options, arena, profile),
       criteria: options,
     },
   };

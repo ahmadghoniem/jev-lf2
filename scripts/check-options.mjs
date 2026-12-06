@@ -62,7 +62,8 @@ const profile = profileFor('davis');
 {
   const profile = profileFor('freeze');
   const options = buildOptions({ profile, nearest: 100, mp: 500, hasTarget: true, enemyDoing: 'frozen', myId: 8 });
-  assert.ok(Object.values(options).some((text) => text.includes('deals damage and starts its freeze again')));
+  assert.ok(options.special_icicle.includes('does not hit a frozen enemy'));
+  assert.ok(!Object.values(options).some((text) => text.includes('starts its freeze again')));
 }
 
 for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
@@ -80,14 +81,14 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
   const column = freeze.moves.find((m) => m.name === 'icicle');
   const homing = profileFor('dennis').moves.find((m) => m.name === 'chasing_blast');
   const field = profileFor('john').moves.find((m) => m.name === 'energy_shield');
-  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /(?:step closer|walk into line)/);
-  assert.match(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer/);
-  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /Attack from where you stand/);
-  assert.match(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /Attack from where you stand/);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer|Cast the attack|Attack from where you stand/);
+  assert.match(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /walk into line/);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
   for (const depth of [4, 5, 9, 10, 13, 14]) {
-    assert.match(moveFacts(column, { distance: 150, depth, profile: freeze }).join(' '), /(?:step closer|walk into line)/);
-    assert.doesNotMatch(moveFacts(homing, { distance: 150, depth, profile }).join(' '), /(?:step closer|walk into line)/);
-    assert.doesNotMatch(moveFacts(field, { distance: 150, depth, profile }).join(' '), /(?:step closer|walk into line)/);
+    assert.doesNotMatch(moveFacts(column, { distance: 150, depth, profile: freeze }).join(' '), /step closer/);
+    assert.doesNotMatch(moveFacts(homing, { distance: 150, depth, profile }).join(' '), /walk into line/);
+    assert.doesNotMatch(moveFacts(field, { distance: 150, depth, profile }).join(' '), /walk into line/);
   }
 }
 
@@ -116,14 +117,12 @@ const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying:
     threats: [{ ...foe(150, 7), id: 2, doing: 'neutral', y: 0, dy: 0 }],
     items: [], held: null, flying: [], energy: [], allies: [], walls: [] };
   const text = offer(arena, freeze).special_icicle;
-  assert.match(text, /step closer/);
-  assert.doesNotMatch(text, /Attack from where you stand/);
+  assert.doesNotMatch(text, /step closer|Cast the attack|Attack from where you stand/);
   assert.deepEqual(planAction('special_icicle', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);
   for (const frame of [110, 111]) {
     const blocked = { ...arena, me: { ...arena.me, frame } };
     const text = offer(blocked, freeze).special_icicle;
-    assert.match(text, /Attack from where you stand/);
-    assert.doesNotMatch(text, /step closer|walk into line/);
+    assert.doesNotMatch(text, /step closer|walk into line|Attack from where you stand/);
   }
 }
 
@@ -393,7 +392,7 @@ for (const x of [60, 250]) {
   const davisBall = davisUnfiltered.special_energy_blast ?? '';
   const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
   console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball (hidden by default, unfiltered): "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
-  assert.ok(/strong enough to touch a falling body/.test(firenBall), 'a fall-70 ball can hit a falling body');
+  assert.ok(!/strong enough to touch a falling body/.test(firenBall), 'moot falling-body sentence omitted when targetDown filter is on');
   assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through when filter is off');
   assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
