@@ -250,6 +250,19 @@ Matchups differ between these rows except the two r7Y rows.
   Check, 12-05: data-t5 still holds 5 of 70 clash probes (synthetic John-John `field_counters`), 23 of 2,680 train
   and 4 of 380 dev flips, and 9 of 1,513 good-move rows that are mirrors (sol, quiz review round 1).
 - `archetype` is out of the state (harness `5c83ac0`, 12-05); older rows still carry `me.archetype`.
+- Special-move names, one rename everywhere before the final training run (836eb6b2:2844, 12-06; names from the
+  remaster guide he shared 11-11, session 20f1ef6a, keeping game names that read well): John energy_blast,
+  energy_shield, energy_disk, heal_self/heal_other; Davis energy_blast, dragon_punch, leap_attack, many_punch; Deep
+  energy_blast, strike, leap_attack, dash_sword; Dennis energy_blast, whirlwind_kick, chasing_blast, many_foot; Firen
+  fire_ball, fire_run, flame, explosion; Freeze ice_blast, icicle, summon_sword, whirlwind; Henry blastpush,
+  super_arrow, multiple_shot, sonata_of_the_death; Louis phoenix_palm, shadowless_kick, whirlwind_throw, transform;
+  Rudolf ninja_stars, leap_attack, invisibility, shadow_clones (his "ninja clones", or the Naruto name), transform;
+  Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Check: not applied
+  yet; old names in saved runs need a per-fighter alias (`neon-plan/export-r4.mjs:96` drops picks no longer on the
+  menu), mapped in `scratch-r7/rename-map/map.json`.
+- MP spent for nothing is taught by a checked pair family, "a free defence beats a paid cancel", where the reflex is
+  proven to handle the threat in time (836eb6b2:2844, 12-06: "B"), not by push-down rows or the scorer alone: training
+  keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Check: not built yet.
 
 ## The owner's rules on what the ask may say
 
