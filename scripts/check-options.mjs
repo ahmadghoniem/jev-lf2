@@ -378,15 +378,23 @@ for (const x of [60, 250]) {
   const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500 });
   const falling = { ...foe(200, 0), frame: 182, doing: 'falling', dy: -40 };
   const at = (m, t) => ({ me: m, threats: [t], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3, nearest: t.gap });
+  const { setMenuFiltersOff } = await import('../src/state/options.mjs');
   const firen = offer(at(me(7, 'Firen', 0), falling), profileFor('Firen'));
   assert.ok(Object.values(firen).every((text) => !/\babout \d/.test(text)), 'menu numbers omit about');
-  const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
+  const davisExplain = {};
+  const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'), davisExplain);
+  assert.ok(!('special_ball1' in davis), 'a fall-20 ball is hidden against a falling body');
+  assert.ok(davisExplain.withheld.some((w) => w.option === 'special_ball1' && w.rule === 'targetDown' && /too weak/.test(w.because)),
+    'fall-20 ball withheld reason cites weak fall');
+  setMenuFiltersOff(['targetDown']);
+  const davisUnfiltered = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
+  setMenuFiltersOff([]);
   const firenBall = Object.entries(firen).find(([k]) => /ball/.test(k))?.[1] ?? '';
-  const davisBall = Object.entries(davis).find(([k]) => /ball/.test(k))?.[1] ?? '';
+  const davisBall = Object.entries(davisUnfiltered).find(([k]) => /ball/.test(k))?.[1] ?? '';
   const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
-  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_jump_sword2 ?? '-'}`);
+  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball (hidden by default, unfiltered): "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_jump_sword2 ?? '-'}`);
   assert.ok(/strong enough to touch a falling body/.test(firenBall), 'a fall-70 ball can hit a falling body');
-  assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through');
+  assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through when filter is off');
   assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_jump_sword2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
 {

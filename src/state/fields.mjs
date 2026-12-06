@@ -20,6 +20,7 @@ export const F = {
   landingLoss: 'A3',
   turnedFrom: 'Mu',
   lastForm: 'ts',
+  blink: 'es',
 };
 
 export const holderOf = (e) => (typeof e[F.held] !== 'number' ? undefined : e[F.held] < 0 ? e[F.holder] : null);
@@ -58,5 +59,6 @@ export const readFighter = (e) => ({
   landingLoss: e[F.landingLoss] ?? null,
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
+  blink: e[F.blink] ?? 0,
   readers: Object.fromEntries(Object.entries(READERS).map(([k, combo]) => [combo, e[k] ?? 0])),
 });

@@ -61,9 +61,51 @@ const ROLL_ROOM = 180;
 
 const RUN_OUT_ROOM = 150;
 
+function shotArrival(move, nearest, depth, profile, answerTicks) {
+  const at = fireTicks(move);
+  const lead = move.form === 'charge' ? 0 : (move.boxlessTicks ?? 0);
+  const header = headerFor(profile.name);
+  const zWalk = !move.homes && !move.shield && depth > BOT.AIM_MAX_Z && header?.walking_speedz
+    ? Math.ceil((depth - BOT.AIM_MAX_Z) / header.walking_speedz) : 0;
+  if (move.form === 'burst' || move.form === 'stream' || move.form === 'whirlwind') {
+    const reach = move.area?.front ?? move.range ?? 0;
+    const gap = Number.isFinite(nearest) ? Math.max(0, nearest - reach) : 0;
+    const xWalk = gap > 0 && header?.walking_speed ? Math.ceil(gap / header.walking_speed) : 0;
+    return answerTicks + Math.max(xWalk, zWalk) + at + lead;
+  }
+  if (move.form === 'charge') {
+    const gap = Number.isFinite(nearest) ? Math.max(0, nearest - (move.reach ?? 0)) : 0;
+    const spd = move.speed || header?.running_speed || 8;
+    return answerTicks + Math.max(zWalk, Math.ceil(gap / spd)) + at;
+  }
+  const flight = move.speed && Number.isFinite(nearest)
+    ? Math.max(lead, Math.ceil(Math.max(0, nearest - (move.spawnAhead ?? 0)) / move.speed))
+    : (move.flightTicks ?? lead);
+  return answerTicks + zWalk + at + flight;
+}
+
+function hitBarFor({ targetDown, enemyFalling, enemyLandTicks, hittableIn, arrivalTicks, strongArrivalTicks = arrivalTicks, falls, exemptWeak = false }) {
+  if (!filterOn('targetDown')) return null;
+  if (targetDown) return ['targetDown', 'the enemy cannot be hit now'];
+  if (enemyFalling) {
+    const list = (Array.isArray(falls) ? falls : [falls]).filter((f) => f != null);
+    if (!exemptWeak && list.length && Math.max(...list) <= 40) {
+      return ['targetDown', `too weak (fall ${Math.max(...list)}) to hit a falling body`];
+    }
+    const checkAt = strongArrivalTicks ?? arrivalTicks;
+    if (enemyLandTicks != null && checkAt != null && Number.isFinite(checkAt) && checkAt > enemyLandTicks) {
+      return ['targetDown', `arrives in ${Math.round(checkAt)} ticks, after the falling enemy lands in ${enemyLandTicks}`];
+    }
+  }
+  if (hittableIn > 0 && arrivalTicks != null && Number.isFinite(arrivalTicks) && arrivalTicks < hittableIn) {
+    return ['targetDown', `arrives in ${Math.round(arrivalTicks)} ticks, before the enemy can be hit in ${hittableIn}`];
+  }
+  return null;
+}
+
 export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
-                               enemyDoing = null, aligned = true, targetDown = false,
+                               enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false,
                                roomBehind = Infinity, allies = 0, pain = null, enemyFall = null, enemyLaysFire = false,
@@ -105,10 +147,27 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     return (!FREE_DOING.has(enemyDoing) && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + `${keysIn(answerTicks, true)}; ${verb.toLowerCase()} in and hitting takes ${at - answerTicks} ticks after them.`;
   };
-  const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, enemyLandTicks) : '');
+  const isLying = enemyWindow ? enemyWindow.lying : targetDown;
+  const enemyFalling = enemyWindow ? enemyWindow.falling : enemyDoing === 'falling';
+  const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
+  const landTicks = enemyWindow ? enemyWindow.landsIn : enemyLandTicks;
+  const strongArrivalOf = (move, baseAt) => {
+    if (baseAt == null || !Number.isFinite(baseAt)) return baseAt;
+    const hf = move?.hitFalls, ha = move?.hitAt;
+    if (!hf?.length || !ha?.length || hf.length !== ha.length) return baseAt;
+    const idx = hf.findIndex((f) => f > 40);
+    if (idx <= 0) return baseAt;
+    return baseAt + (ha[idx] - ha[0]);
+  };
+  const attackBar = ({ arrivalTicks, strongArrivalTicks = arrivalTicks, falls, exemptWeak = false }) => (
+    hasTarget ? hitBarFor({ targetDown: isLying, enemyFalling, enemyLandTicks: landTicks, hittableIn, arrivalTicks, strongArrivalTicks, falls, exemptWeak }) : null
+  );
+  const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, landTicks) : '');
   const shotRush = hasTarget && basic?.kind === 'ranged' && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
-  if (hasTarget && targetDown && filterOn('targetDown')) {
-    skip('rush_attack', 'targetDown', 'the enemy cannot be hit now');
+  const rushAt = shotRush ? shotArrival(basic, nearest, depth, profile, answerTicks) : arrival(walkIn);
+  const rushBar = attackBar({ arrivalTicks: rushAt, strongArrivalTicks: strongArrivalOf(basic, rushAt), falls: fallOf(basic) });
+  if (hasTarget && rushBar) {
+    skip('rush_attack', ...rushBar);
   } else if (shotRush) {
     options.rush_attack = `In reach: no walk, your plain attack (your shot) from where you stand. ${fireText(basic, myId, nearest)}`.trim();
   } else if (hasTarget && runWindow && inTime(walkIn) && pain) {
@@ -124,9 +183,29 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  const down = () => targetDown;
-  const meleeBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
-    : !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null);
+  const down = () => isLying;
+  const meleeArrivalOf = (m) => {
+    if (m.name === 'punch' && held) {
+      const swung = swing(held.id, myId);
+      const sw = swingSpan(myId, held.id);
+      if (swung?.hitTicks != null) {
+        const reach = sw?.reach ?? m.reach;
+        return arrival({ ...m, reach, hitTicks: swung.hitTicks });
+      }
+    }
+    if (m.name === 'jump_attack') return answerTicks + fireTicks(m);
+    return arrival(m);
+  };
+  const meleeBar = (m) => {
+    if (!m.shield) {
+      const swung = m.name === 'punch' && held ? swing(held.id, myId) : null;
+      const at = meleeArrivalOf(m);
+      const falls = swung ? [swung.fall] : fallOf(m);
+      const bar = attackBar({ arrivalTicks: at, strongArrivalTicks: swung ? at : strongArrivalOf(m, at), falls });
+      if (bar) return bar;
+    }
+    return !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null;
+  };
   const melee = profile.moves.filter((m) => m.kind === 'melee' && !m.needsWeapon
     && kept(meleeName(m), meleeBar(m)));
   const plain = melee.filter((m) => m.category !== 'special');
@@ -136,9 +215,13 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const rangedName = (m) => (basic && m.entry === basic.entry ? 'shoot'
     : m.category === 'special' ? `special_${label(m)}` : label(m));
   const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
-  const rangedBar = (m) => (filterOn('targetDown') && down(m) ? ['targetDown', 'the enemy cannot be hit now']
-    : hasTarget && !targetOnScreen ? ['offScreen', 'the enemy is off the screen']
-    : !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null);
+  const rangedBar = (m) => {
+    const at = shotArrival(m, nearest, depth, profile, answerTicks);
+    const bar = attackBar({ arrivalTicks: at, falls: fallOf(m), exemptWeak: m.form === 'whirlwind' });
+    if (bar) return bar;
+    if (hasTarget && !targetOnScreen) return ['offScreen', 'the enemy is off the screen'];
+    return !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null;
+  };
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
     && kept(rangedName(m), rangedBar(m)));
   const rangedList = [...dedupe(ranged.filter((m) => m.category !== 'special'), basic?.entry),
@@ -221,8 +304,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     }[move.effect] ?? true;
     const name = `special_${label(move)}`;
     if (!needs) { skip(name, 'needs', `nothing for its ${move.effect} to act on`); continue; }
-    if ((move.effect === 'lift' || move.effect === 'grab') && filterOn('targetDown') && targetDown) {
-      skip(name, 'targetDown', 'the enemy cannot be hit now'); continue;
+    if (move.effect === 'lift' || move.effect === 'grab') {
+      const at = move.effect === 'lift' ? arrival({ ...move, reach: move.reach ?? move.lift?.boxes?.[0]?.front ?? 0 }) : arrival(move);
+      const bar = attackBar({ arrivalTicks: at, falls: move.effect === 'grab' ? [20] : null, exemptWeak: move.effect === 'lift' });
+      if (bar) { skip(name, ...bar); continue; }
     }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
@@ -1043,35 +1128,62 @@ export const plainName = (...names) => {
 const family = (name) => String(name ?? '').replace(/\d+$/, '');
 function roundStrike(frames, to, centery) {
   const hits = [];
-  for (let id = to, n = 0; frames[id] && n < 12; n++) {
+  let elapsed = 0;
+  for (let id = to, n = 0; frames[id] && n < 16; n++) {
     const f = frames[id];
-    const boxes = (f.itr ?? []).filter((it) => it.kind === 0);
-    if (boxes.length) hits.push({ fall: Math.max(...boxes.map((it) => it.fall ?? 20)), top: Math.max(...boxes.map((it) => centery - (it.y ?? 0))) });
+    const boxes = (f.itr ?? []).filter((it) => it.kind === 0 || it.kind === 10 || it.kind === 11);
+    if (boxes.length) {
+      hits.push({
+        fall: Math.max(...boxes.map((it) => it.fall ?? 20)),
+        top: Math.max(...boxes.map((it) => centery - (it.y ?? 0))),
+        at: elapsed,
+        exemptWeak: boxes.some((it) => it.kind === 10 || it.kind === 11),
+      });
+    }
     if (f.opoint?.length) {
       const falls = [];
+      let speed = 0;
+      let exemptWeak = false;
       for (const o of f.opoint) {
+        if (Math.abs(o.dvx ?? 0) > speed && Math.abs(o.dvx ?? 0) < 500) speed = Math.abs(o.dvx);
         const of = framesFor(o.oid);
-        for (let a = o.action ?? 0, n = 0; of?.[a] && n < 20; n++) {
-          for (const it of of[a].itr ?? []) if (it.kind === 0) falls.push(it.fall ?? 20);
-          const next = of[a].next;
+        for (let a = o.action ?? 0, k = 0; of?.[a] && k < 20; k++) {
+          const cur = of[a];
+          if (Math.abs(cur.dvx ?? 0) > speed && Math.abs(cur.dvx ?? 0) < 500) speed = Math.abs(cur.dvx);
+          for (const it of cur.itr ?? []) {
+            if (it.kind === 0 && (it.injury ?? 0) > 0) falls.push(it.fall ?? 20);
+            if (it.kind === 10 || it.kind === 11) { falls.push(it.fall ?? 70); exemptWeak = true; }
+          }
+          const next = cur.next;
           if (typeof next !== 'number' || next <= 0 || next >= 999 || next === a) break;
           a = next;
         }
       }
-      return falls.length ? { falls: [Math.max(...falls)], fall: Math.max(...falls), top: null, ball: true } : null;
+      return falls.length
+        ? { falls: [Math.max(...falls)], fall: Math.max(...falls), top: null, ball: true, hitTicks: elapsed, speed, exemptWeak }
+        : null;
     }
+    elapsed += (f.wait ?? 0) + 1;
     if (f.next === 999 || f.next <= 0) break;
     id = Math.abs(f.next);
   }
   if (!hits.length) return null;
   const strong = hits.filter((h) => h.fall > 40);
-  return { falls: hits.map((h) => h.fall), fall: Math.max(...hits.map((h) => h.fall)),
-    top: Math.max(...(strong.length ? strong : hits).map((h) => h.top)) };
+  return {
+    falls: hits.map((h) => h.fall),
+    fall: Math.max(...hits.map((h) => h.fall)),
+    top: Math.max(...(strong.length ? strong : hits).map((h) => h.top)),
+    hitTicks: hits[0].at,
+    strongHitTicks: (strong[0] ?? hits[0]).at,
+    exemptWeak: hits.some((h) => h.exemptWeak),
+  };
 }
 
-export function followUpOptions(frames, win, { profile = null, skip = new Set(), enemy = null, centery = 79 } = {}) {
+export function followUpOptions(frames, win, { profile = null, skip = new Set(), enemy = null, centery = 79,
+                                               enemyWindow = null, nearest = Infinity, answerTicks = 0, explain = null } = {}) {
   const options = {};
   if (!win) return options;
+  const withheld = explain ? (explain.withheld ??= []) : null;
   for (const link of win.links) {
     const { key, to } = link;
     const here = frames[link.frame ?? win.frame];
@@ -1081,6 +1193,27 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     if (!target || skip.has(key)) continue;
     const name = `then_${linkName(frames, link, win.all ?? win.links)}`;
     if (name in options) continue;
+    const strike = roundStrike(frames, to, centery);
+    if (strike && enemy && !hold) {
+      const targetDown = enemyWindow ? enemyWindow.lying : enemy.doing === 'knocked_down';
+      const enemyFalling = enemyWindow ? enemyWindow.falling : enemy.doing === 'falling';
+      const enemyLandTicks = enemyWindow ? enemyWindow.landsIn : enemy.landsIn;
+      const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
+      const startAt = Math.max(answerTicks, startsIn);
+      const flight = strike.ball && strike.speed > 0 && Number.isFinite(nearest)
+        ? Math.ceil(Math.max(0, nearest - BODY_HALF) / strike.speed) : 0;
+      const arr = startAt + (strike.hitTicks ?? 0) + flight;
+      const strongArr = startAt + (strike.strongHitTicks ?? strike.hitTicks ?? 0) + flight;
+      const bar = hitBarFor({
+        targetDown, enemyFalling, enemyLandTicks, hittableIn,
+        arrivalTicks: arr, strongArrivalTicks: strongArr,
+        falls: strike.falls, exemptWeak: strike.exemptWeak,
+      });
+      if (bar) {
+        withheld?.push({ option: name, rule: bar[0], because: bar[1] });
+        continue;
+      }
+    }
     const again = family(target.name) === family(here.name);
     const move = profile?.moves?.find((m) => m.entry === to);
     const what = again ? `Another round of ${plainMove(family(here.name))}` : `Go on into ${plainMove(target.name)}`;
@@ -1089,12 +1222,12 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
         : `while its follow-up frames are up, ${lasts} more tick${lasts === 1 ? '' : 's'}`;
     const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : 'Costs no MP.';
     const loops = runsIntoPaid(frames, to);
-    const strike = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? roundStrike(frames, to, centery) : null;
-    const above = strike && strike.top != null && enemy.height != null && enemy.height > strike.top
-      ? `The enemy is ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
+    const fallInfo = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? strike : null;
+    const above = fallInfo && fallInfo.top != null && enemy.height != null && enemy.height > fallInfo.top
+      ? `The enemy is ${Math.round(enemy.height)} up, above the ${Math.round(fallInfo.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',
-      strike ? fallingFact(strike.falls, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
+      fallInfo ? fallingFact(fallInfo.falls, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
   }
   return options;
 }

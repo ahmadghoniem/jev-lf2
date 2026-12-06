@@ -2,7 +2,7 @@
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
-import { plainName, rowingOf } from './options.mjs';
+import { plainName, rowingOf, landsIn } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 
@@ -174,8 +174,9 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                      facing: e[F.facing] === 0 ? 'right' : 'left',
                       group: e.group, holder: itemHolder(e),
-                      hurts: !!framesFor(e.id)?.[e[F.frame]]?.itr?.some((b) => b.kind === 0),
+                      hurts: itemHurts({ id: e.id, frame: e[F.frame] }),
                       pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
     .map((i) => ({ ...i, ...(motionTracker
       ? motionTracker(i, [me, ...others])
@@ -191,7 +192,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const energy = entities.filter((e) => e.type === ENERGY_TYPE && e.group !== me.team)
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      hp: e[F.hp], group: e.group }))
+                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
     .map((i) => ({ ...i, energy: true, ...((energyTracker ?? motionTracker)
       ? (energyTracker ?? motionTracker)(i, [])
       : { inFlight: false, closing: false, carried: false }) }))
@@ -199,7 +200,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .sort((a, b) => a.range - b.range);
   const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      hp: e[F.hp], group: e.group }))
+                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
     .map((i) => ({ ...i, energy: true, hostile: false, ...(ownEnergyTracker
       ? ownEnergyTracker(i, [])
       : { inFlight: false, closing: false, carried: false }) }))
@@ -373,51 +374,191 @@ export function fallMeter(t) {
   const set = HURT_METER[t.frame];
   return set != null ? Math.max(0, set - (t.waiting ?? 0)) : 0;
 }
-const LAND_LOOKAHEAD = 90;
-function landing(shot, t, me, theirs) {
-  const f = framesFor(shot.id)?.[shot.frame];
-  const hit = f?.itr?.find((b) => b.kind === 0);
-  if (!hit || ballSpent(shot) || Math.abs((shot.z ?? 0) - (t.z ?? 0)) > BOT.AIM_MAX_Z) return null;
-  const dir = Math.sign(shot.x - me.x) || (me.facing === 'right' ? 1 : -1);
-  if (Math.sign(t.x - shot.x) !== dir) return null;
-  const state = framesFor(t.id)?.[t.frame]?.state;
-  const fall = hit.fall || 20;
-  if (state === 14 || state === 12 || (t.y ?? 0) < -10) return null;
-  const meets = theirs.some((b) => Math.abs((b.z ?? 0) - (shot.z ?? 0)) <= BOT.AIM_MAX_Z && (b.x - shot.x) * dir > 0 && (t.x - b.x) * dir > 0);
-  if (meets) return null;
-  if (!framesFor(t.id)?.[t.frame]?.bdy?.[0]) return null;
-  const ticks = ticksToMeet(shot, t, dir, LAND_LOOKAHEAD);
-  if (ticks == null) return null;
-  const meter = Math.max(0, fallMeter(t) - ticks) + fall;
-  const does = state === 13 || meter > 60 ? 'knocks down' : meter > 40 ? 'dizzies' : 'staggers';
-  const blocks = [0, 1, 7].includes(state) && (t.facing === 'left') === (dir > 0);
-  return { ticks, does: blocks ? `${does}, unless blocked` : does };
-}
-function aboutToLand({ me, threats, ownEnergy = [], items = [], flying = [] }) {
-  const theirs = flying.filter((b) => b.energy && b.hostile);
-  const shots = [...ownEnergy.filter((i) => i.inFlight), ...items.filter((i) => i.group === me.team && i.inFlight && !i.carried && i.hurts)];
-  let best = null;
-  for (const shot of shots) for (const t of threats.slice(0, 3)) {
-    const l = landing(shot, t, me, theirs);
-    if (l && (!best || l.ticks < best.ticks)) best = { ...l, shot, t };
-  }
-  if (!best) return null;
-  const what = best.shot.energy ? (ballNow(best.shot) ?? plainName(best.shot.name)) : plainName(best.shot.name);
-  const name = `your ${String(what).replace(/^(an?|the) /, '').replace(/^[A-Z][a-z]*'s /, '')}`;
-  return `${name}${threats.length > 1 ? `, at e${best.t.slot}` : ''}, ${best.ticks} tick${best.ticks === 1 ? '' : 's'}, ${best.does}`;
-}
+const GET_UP_BLINK = 15;
+const THAW_BLINK = 20;
 const GUARD_CAP = 30;
 const FALL_CAP = 70;
 const guardMeter = (f) => `${Math.max(0, Math.round(f.guard ?? 0))} of ${GUARD_CAP}`;
 const fallMeterStr = (f) => `${Math.max(0, Math.round(fallMeter(f)))} of ${FALL_CAP}`;
 const guardStateOf = (d) => (d === 'blocking' ? 'blocking' : d === 'broken_guard' ? 'broken' : 'none');
 
-function hittableInTicks(t) {
-  if (t?.doing !== 'knocked_down') return null;
+// Engine-grounded hittability window for an enemy fighter, derived from real frame boxes (bdy),
+// state (14 lying, 12 falling), and blink invulnerability (es !== 0: 15 ticks on state 14 -> 219,
+// 20 ticks on thaw frame 202, -180..0 on Rudolf invisibility; px.js ZLbB skips all attack itrs when es !== 0).
+export function enemyHitWindow(t) {
+  if (!t) return { lying: false, falling: false, rising: false, hittableIn: 0, landsIn: null, hasBdy: true };
   const frames = framesFor(t.id);
-  if (!frames?.[t.frame]) return null;
-  const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
-  return Number.isFinite(left) ? left : null;
+  const fr = frames?.[t.frame];
+  if (!fr) {
+    const lying = t.doing === 'knocked_down';
+    const falling = t.doing === 'falling';
+    const lands = falling && Number.isFinite(t.y) && Number.isFinite(t.vy)
+      ? (t.y >= 0 && t.vy >= 0 ? 0 : landsIn(t)) : null;
+    return { lying, falling, rising: false, hittableIn: 0, landsIn: lands, hasBdy: !lying };
+  }
+  const hasBdy = (fr.bdy?.length ?? 0) > 0;
+  let blinkLeft = 0;
+  if (Number.isFinite(t.blink)) {
+    blinkLeft = Math.abs(t.blink);
+  } else if (t.frame === 219) {
+    // Legacy saved arenas predate reading `blink` (`es`). On frame 219 (crouch2, wait 2)
+    // rising from lying (230/231 -> 219), es starts at 15 and decrements each tick.
+    blinkLeft = Math.max(1, GET_UP_BLINK - (t.waiting ?? 0));
+  } else if (t.frame === 202) {
+    blinkLeft = Math.max(1, THAW_BLINK - (t.waiting ?? 0));
+  }
+
+  let firstBdyAt = hasBdy ? 0 : null;
+  let blinkAt = blinkLeft;
+  let entersLying = fr.state === 14 || (fr.state === 12 && !hasBdy);
+  if (!hasBdy && fr.state === 12) {
+    // Boxless falling frames (184/185/190/191) have next=0 in LF2 data; engine physics advances
+    // them straight into lying (230/231, wait 30) and then 219 with es=15 get-up blink.
+    const rem = Math.max(0, (fr.wait ?? 0) + 1 - (t.waiting ?? 0));
+    const lyingTicks = (frames[230]?.wait ?? frames[231]?.wait ?? 30) + 1;
+    blinkAt = Math.max(blinkAt, rem + lyingTicks + GET_UP_BLINK);
+    firstBdyAt = rem + lyingTicks;
+  } else if (!hasBdy) {
+    let id = t.frame;
+    let elapsed = -(t.waiting ?? 0);
+    let sawLying = fr.state === 14;
+    const seen = new Set();
+    for (let hop = 0; hop < 30 && frames[id] && !seen.has(id); hop++) {
+      seen.add(id);
+      const cur = frames[id];
+      if (cur.state === 14) { sawLying = true; entersLying = true; }
+      elapsed += (cur.wait ?? 0) + 1;
+      const next = cur.next;
+      if (typeof next !== 'number' || next <= 0 || next >= 999) {
+        if (firstBdyAt == null) firstBdyAt = Math.max(0, elapsed);
+        if (sawLying) blinkAt = Math.max(blinkAt, Math.max(0, elapsed) + GET_UP_BLINK);
+        break;
+      }
+      const nfr = frames[next];
+      if (!nfr) break;
+      if (sawLying && nfr.state !== 14 && nfr.state !== 13) {
+        blinkAt = Math.max(blinkAt, Math.max(0, elapsed) + GET_UP_BLINK);
+        sawLying = false;
+      }
+      if (next === 202) blinkAt = Math.max(blinkAt, Math.max(0, elapsed) + THAW_BLINK);
+      if (firstBdyAt == null && (nfr.bdy?.length ?? 0) > 0) firstBdyAt = Math.max(0, elapsed);
+      id = next;
+    }
+  }
+  const hittableIn = Math.max(firstBdyAt ?? 0, blinkAt);
+  const lying = fr.state === 14 || (!hasBdy && fr.state === 12 && entersLying);
+  const falling = fr.state === 12 && hasBdy;
+  const rising = !lying && !falling && hittableIn > 0;
+  const lands = falling && Number.isFinite(t.y) && Number.isFinite(t.vy)
+    ? (t.y >= 0 && t.vy >= 0 ? 0 : landsIn(t)) : null;
+  return { lying, falling, rising, hittableIn, landsIn: lands, hasBdy };
+}
+
+function hittableInTicks(t) {
+  const win = enemyHitWindow(t);
+  return win.hittableIn > 0 ? win.hittableIn : null;
+}
+
+const spawnSpeedCache = new Map();
+function spawnSpeedOf(projId, casterId) {
+  const key = `${casterId ?? ''}:${projId}`;
+  if (spawnSpeedCache.has(key)) return spawnSpeedCache.get(key);
+  let speed = 0;
+  if (casterId != null) {
+    const cf = framesFor(casterId);
+    for (const f of Object.values(cf ?? {})) {
+      for (const op of f.opoint ?? []) {
+        if (op.oid === projId && Math.abs(op.dvx ?? 0) > speed && Math.abs(op.dvx ?? 0) < 500) {
+          speed = Math.abs(op.dvx);
+        }
+      }
+    }
+  }
+  if (!speed) {
+    const pf = framesFor(projId);
+    for (const f of Object.values(pf ?? {})) {
+      if (Math.abs(f.dvx ?? 0) > speed && Math.abs(f.dvx ?? 0) < 500) speed = Math.abs(f.dvx);
+    }
+  }
+  spawnSpeedCache.set(key, speed);
+  return speed;
+}
+
+const liveEnergyCache = new Map();
+function isLiveOwnEnergy(i) {
+  if (ballSpent(i)) return false;
+  const frames = framesFor(i.id);
+  const fr = frames?.[i.frame];
+  if (!fr) return !!i.inFlight;
+  if (fr.name === 'ground_fire' || (fr.itr ?? []).some((b) => b.kind === 9)) return false;
+  const key = `${i.id}:${i.frame}`;
+  if (liveEnergyCache.has(key)) return liveEnergyCache.get(key);
+  let live = false;
+  let id = i.frame;
+  const seen = new Set();
+  for (let hop = 0; hop < 12 && frames[id] && !seen.has(id); hop++) {
+    seen.add(id);
+    const cur = frames[id];
+    if ((cur.itr ?? []).some((b) => (b.kind === 0 && (b.injury ?? 0) > 0) || [10, 11, 15, 16].includes(b.kind))) {
+      live = true;
+      break;
+    }
+    const next = cur.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  liveEnergyCache.set(key, live);
+  return live;
+}
+
+const HOMING_IDS = new Set([214, 215, 220, 221, 222, 225]);
+const OWN_LOOKAHEAD = 120;
+
+// Shared helper used by live play and data builders replaying saved asks: returns our own
+// live projectiles (energy balls/winds/flames and thrown weapons) heading toward an enemy,
+// as raw facts (what, arrives_in_ticks) with no verdict text.
+export function ownProjectiles(arena) {
+  const { me, threats = [], ownEnergy = [], items = [] } = arena ?? {};
+  if (!me || !threats.length) return [];
+  const shots = [
+    ...ownEnergy.filter((i) => isLiveOwnEnergy(i)).map((i) => ({ ...i, energy: true })),
+    ...items.filter((i) => i.group === me.team && !i.carried && i.holder == null && itemHurts(i)),
+  ];
+  const out = [];
+  for (const shot of shots) {
+    const homes = HOMING_IDS.has(shot.id);
+    const dir = shot.facing ? (shot.facing === 'right' ? 1 : -1)
+      : (Math.abs((shot.x ?? 0) - (me.x ?? 0)) > 1 ? Math.sign(shot.x - me.x) : (me.facing === 'right' ? 1 : -1));
+    let best = null;
+    for (const t of threats.slice(0, 3)) {
+      if (!homes) {
+        if ((t.x - shot.x) * dir < -BODY_HALF) continue;
+        if (Math.abs((shot.z ?? 0) - (t.z ?? 0)) > BOT.AIM_MAX_Z) continue;
+      }
+      let eta = shot.energy ? ticksToMeet(shot, t, dir, OWN_LOOKAHEAD) : null;
+      if (eta == null) {
+        const moved = Math.abs(shot.speed ?? 0);
+        const spd = moved >= 2 ? moved : spawnSpeedOf(shot.id, me.id);
+        if (spd > 0) {
+          const gap = homes
+            ? Math.max(0, Math.hypot(t.x - shot.x, (t.z ?? 0) - (shot.z ?? 0)) - BODY_HALF)
+            : Math.max(0, (t.x - shot.x) * dir - BODY_HALF);
+          eta = Math.max(1, Math.round(gap / spd));
+        }
+      }
+      if (eta != null && eta <= OWN_LOOKAHEAD && (!best || eta < best.eta)) {
+        best = { eta, t };
+      }
+    }
+    if (!best) continue;
+    const what = shot.energy ? (ballNow(shot) ?? plainName(shot.name)) : plainName(shot.name);
+    out.push({
+      what,
+      ...(threats.length > 1 ? { target: `e${best.t.slot}` } : {}),
+      arrives_in_ticks: best.eta,
+    });
+  }
+  return out.sort((a, b) => a.arrives_in_ticks - b.arrives_in_ticks);
 }
 
 const spawnLiveCache = new Map();
@@ -521,7 +662,9 @@ function projectileEta(i, me) {
 
 const itemHurts = (i) => {
   const fr = framesFor(i.id)?.[i.frame];
-  return fr ? !!(fr.itr ?? []).some((b) => b.kind === 0) : !!i.hurts;
+  return fr
+    ? fr.state !== 1003 && fr.state !== 9998 && !!(fr.itr ?? []).some((b) => b.kind === 0 && (b.injury ?? 0) > 0)
+    : !!i.hurts;
 };
 
 export function relevantFlying(list, me) {
@@ -561,6 +704,7 @@ export function semanticState({ arena }) {
   const myDoing = doing(me, held);
   const lifted = liftedBy(arena);
   const fire = groundFireUnder(arena);
+  const ownShots = ownProjectiles(arena);
   return {
     me: {
       hp: health(me),
@@ -602,7 +746,7 @@ export function semanticState({ arena }) {
         ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
       };
     }),
-    ...(aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
+    ...(ownShots.length && { own_projectiles: ownShots }),
     danger: [
       ...dangerFlying(arena).slice(0, 2).map((i) => {
         const eta = projectileEta(i, me);
