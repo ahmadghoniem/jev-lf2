@@ -207,7 +207,7 @@ const AUDIT_SPEC = {
   incoming_piercing_vs_our_normal: {
     required: ['state.danger[0].what'],
     allowed: (p) => p === 'state.danger[0].what' || p === 'state.danger[0].arrives_in_ticks',
-    rationale: 'John normal ball versus his biscuit changes state.danger[0].what and, when their speeds differ, arrives_in_ticks. Zero instruction or option text diffs.',
+    rationale: "John's energy blast versus his energy disk changes state.danger[0].what and, when their speeds differ, arrives_in_ticks. Zero instruction or option text diffs.",
   },
   punch_back_vs_strong_ball: {
     required: ['state.danger[0].what'],
@@ -800,11 +800,11 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
             family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
-            // Homing changes contact timing, not whether the biscuit stops our normal ball.
+            // Homing changes contact timing, not whether the energy disk stops our normal ball.
             // More recorded John games provide more distinct situations for this family.
             verification: 'frame_simulator_candidate',
             ruled_out: ruledOut, bad_side: 'B',
-            why: `John's normal ball and biscuit arrive in ${etaA}/${etaB} ticks. The offline frame simulator predicts that [${ruledOut.join(', ')}] stops both normal balls in A, while the biscuit continues in B.`,
+            why: `John's energy blast and energy disk arrive in ${etaA}/${etaB} ticks. The offline frame simulator predicts that [${ruledOut.join(', ')}] stops both normal balls in A, while the energy disk continues in B.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }
@@ -926,7 +926,7 @@ for (const info of orderedCatalog) {
           recordCollected(split, 'standing_field_between', info.run, tick, {
             family: 'standing_field_between', id, run: info.run, names, policy: 'owner_field_shot',
             ruled_out: ballKeys, bad_side: 'B',
-            why: `A standing John force field sits at distance ${fGap} between us and John (${Math.round(t0.gap)}). The owner rules out shooting into its lane. On contact it returns ordinary reflectable balls and John's biscuit; Deep's ball, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
+            why: `A standing John force field sits at distance ${fGap} between us and John (${Math.round(t0.gap)}). The owner rules out shooting into its lane. On contact it returns ordinary reflectable balls and John's energy disk; Deep's energy blast, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }

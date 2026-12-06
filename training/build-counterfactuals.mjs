@@ -93,10 +93,10 @@ function isDownWhiffAttack(profile, key) {
 }
 
 const FAMILY_NAMES = [
-  'force_field_forming',
+  'energy_shield_forming',
   'enemy_mp_dry',
   'mp_affordability',
-  'flute_lift',
+  'sonata_lift',
   'henry_ball_breaker_mp',
   'enemy_guard_worn',
   'our_guard_broken',
@@ -106,7 +106,7 @@ const FAMILY_NAMES = [
 
 const pools = Object.fromEntries(FAMILY_NAMES.map((k) => [k, []]));
 const POOL_TARGET = PER_FAMILY * 5;
-const RARE_FAMILIES = new Set(['force_field_forming', 'flute_lift', 'henry_ball_breaker_mp', 'louis_armour_hp']);
+const RARE_FAMILIES = new Set(['energy_shield_forming', 'sonata_lift', 'henry_ball_breaker_mp', 'louis_armour_hp']);
 
 const henryProfile = profileFor('Henry');
 const blastpushMove = henryProfile.moves.find((m) => m.name === 'blastpush');
@@ -160,10 +160,10 @@ for (const d of dirs) {
     const myStand = myDoing === 'neutral' || myDoing === 'walking';
     const namesMeta = { me: a.me.name, threats: [t0.name] };
 
-    if (needMore('force_field_forming') && t0.id === 2 && t0.aligned
+    if (needMore('energy_shield_forming') && t0.id === 2 && t0.aligned
         && t0.gap >= 90 && t0.gap <= 260 && a.me.mp >= 150 && t0.doing === 'neutral'
         && myStand && !a.held && !(a.walls || []).some((w) => w.field)
-        && !tooClose('force_field_forming', d, j.tick, 12)) {
+        && !tooClose('energy_shield_forming', d, j.tick, 12)) {
       const facesUs = t0.dx >= 0 ? 'left' : 'right';
       const baseT = syncThreat({ ...t0, facing: facesUs, frame: 0, waiting: 0 });
       const castT = syncThreat({ ...t0, facing: facesUs, frame: 274, waiting: 0 });
@@ -179,8 +179,8 @@ for (const d of dirs) {
       if (ballKeys.length && B.state.threats[0]?.move === 'casts a force field'
           && typeof B.state.threats[0]?.takes_effect_in === 'number'
           && A.instructions === B.instructions) {
-        pools.force_field_forming.push({
-          family: 'force_field_forming', id: `${d}/${j.tick}`, runDir: d, tick: j.tick,
+        pools.energy_shield_forming.push({
+          family: 'energy_shield_forming', id: `${d}/${j.tick}`, runDir: d, tick: j.tick,
           me: a.me.name, foe: 'John', names: namesMeta,
           expect: {
             drop_prob_sum: ballKeys,
@@ -266,22 +266,22 @@ for (const d of dirs) {
       }
     }
 
-    if (needMore('flute_lift') && a.me.frame === 182 && t0.id === 4) {
+    if (needMore('sonata_lift') && a.me.frame === 182 && t0.id === 4) {
       const henryOnFluteItr = !!framesFor(4)?.[t0.frame]?.itr?.some((i) => i.kind === 10 || i.kind === 11);
-      if (!henryOnFluteItr && !tooClose('flute_lift', d, j.tick, 15)) {
+      if (!henryOnFluteItr && !tooClose('sonata_lift', d, j.tick, 15)) {
         const A = buildAsk({ ...a, me: { ...a.me, lifted: false } }, a.me.name);
         const B = buildAsk({ ...a, me: { ...a.me, lifted: true } }, a.me.name);
         if ('flip_up' in A.options && 'flip_up' in B.options
             && A.state.me.lifted_by === undefined
-            && B.state.me.lifted_by === "Henry's flute"
+            && B.state.me.lifted_by === "Henry's sonata of the death"
             && JSON.stringify(A.options) === JSON.stringify(B.options)
             && A.instructions === B.instructions) {
-          pools.flute_lift.push({
-            family: 'flute_lift', id: `${d}/${j.tick}`, runDir: d, tick: j.tick,
+          pools.sonata_lift.push({
+            family: 'sonata_lift', id: `${d}/${j.tick}`, runDir: d, tick: j.tick,
             me: a.me.name, foe: 'Henry', names: namesMeta,
             expect: {
               drop_prob_in_B: ['flip_up'],
-              why: "In B me.lifted_by is \"Henry's flute\" (px.js landingLoss/A3 = -20 < 0), which prevents flipping upright before landing and deals 20 HP landing damage.",
+              why: "In B me.lifted_by is \"Henry's sonata of the death\" (px.js landingLoss/A3 = -20 < 0), which prevents flipping upright before landing and deals 20 HP landing damage.",
             },
             A, B,
           });
@@ -515,10 +515,10 @@ function diffPaths(a, b, prefix = '') {
 }
 
 const EXPECTED_STATE_PATHS = {
-  force_field_forming: ['threats[0].doing', 'threats[0].move', 'threats[0].takes_effect_in'],
+  energy_shield_forming: ['threats[0].doing', 'threats[0].move', 'threats[0].takes_effect_in'],
   enemy_mp_dry: ['threats[0].mp'],
   mp_affordability: ['me.mp'],
-  flute_lift: ['me.lifted_by'],
+  sonata_lift: ['me.lifted_by'],
   henry_ball_breaker_mp: ['me.mp'],
   enemy_guard_worn: ['threats[0].guard_meter'],
   our_guard_broken: ['me.guard_state', 'me.stance'],

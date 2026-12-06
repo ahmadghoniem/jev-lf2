@@ -10,7 +10,7 @@ check, in `clashes/engine-proofs.md`; the ask rules in "House rules for asks" at
 with the game's tick, so one-tick details can be off), then transcripts, which can be wrong. An entry that rests only
 on a transcript says so.
 
-**Words:** "piercing ball" is state 3006 (Henry's super arrow, John's biscuit); "ball-breaker" is 3005 (the blastpush
+**Words:** "piercing ball" is state 3006 (Henry's super arrow, John's energy disk); "ball-breaker" is 3005 (Henry's blastpush / Louis's phoenix palm
 wind). The owner has used "ball-breaker" for the super arrow (11-25); read it as piercing. Henry's plain arrow and
 Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`, Words).
 
@@ -166,7 +166,7 @@ Matchups differ between these rows except the two r7Y rows.
   change to the chosen move's contact. The fix is `archive/docs/housekeeping-1202.md` D2.
 - **Hit credit goes to the move's starter (12-04, the owner: "go"; data-t5).** Until data-t4, a hit was credited to
   whichever pick was current when the HP dropped, so a pick made while an earlier move was still landing took its hit
-  (Deep `jump_up` at `2026-12-02T02-35-10/617` got `special_jump_sword_Uj`'s, frames 266-271). Now the scorer walks back
+  (Deep `jump_up` at `2026-12-02T02-35-10/617` got `special_leap_attack`'s, frames 266-271). Now the scorer walks back
   from the striking frame while each frame follows the one before by `next` (or is held), and credits the pick named
   on the log line of the move's first frame; a reflex there credits nobody. Casts use the same walk from the tick the
   object appears. The tick log's label is used, not `applied`: `applied` comes from the clock and can land 1-2 ticks
@@ -207,20 +207,20 @@ Matchups differ between these rows except the two r7Y rows.
   subject). Check: the builders (`build-flips-extra*.mjs`, `factschool_gen.py`, `build-probes-d9.mjs`) read engine
   tables and run logs only.
 - `stay_down` over `flip_up` (99% in the 25 games): no natural training row offers either, and the only pairs that
-  touch `flip_up` are the 88 `flute_lift` pairs, which all push it down. `flute_lift` leaves the pairs for the next run.
+  touch `flip_up` are the 88 `sonata_lift` pairs, which all push it down. `sonata_lift` leaves the pairs for the next run.
   Check: `flips-train-all.jsonl` `ruled_out`, `train.jsonl` options, data-t5.
 - The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
   `r4/models/t5-loop-head-bf16/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
   run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
 - 12-05 (session dacaaa54, Hypermark): no head from now on ("in essence i won't be training a with head variant
-  again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `flute_lift` leave the pairs, taught by
+  again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `sonata_lift` leave the pairs, taught by
   Fact School's `louis_transform` and `lift_no_flip` (`r4/select_flips.py` KEEP); the dizzy grab is the model's menu
   option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files. The head was
   then removed end to end ("do it"): trainer, encoder, the head-train/val/holdout build (`head-targets.mjs` is now
   `engine-targets.mjs`, kept for the probes); neon-plan cf85f3a. Check: `r4/test_best_pick.py`.
 - Every can't-work pair family has its Fact School fact (12-05 audit of data-t5): `mp_unaffordable_special`: `price`,
   `rule_mp`; `ball_overlap_miss`: `rule_ball_rules`; `flip_air_invulnerable`: `rule_fall`; `unblockable_incoming` and
-  `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `flute_lift`: `lift_no_flip`. Three of
+  `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `sonata_lift`: `lift_no_flip`. Three of
   them have only 2 training rows (`lift_no_flip`, `rule_ball_rules`, `louis_transform`). Check: `kind` in
   `data-t5/facts/train.jsonl`.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
@@ -323,7 +323,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
    - Every enemy threat uses the **exact same neutral fields** for every move: `doing`, `move` (works for both specials and basic attacks like `super punch`, `dash attack`, `jump attack`, `run attack`), and `takes_effect_in` (ticks until the hit lands, utility triggers, or spawned projectile/field appears).
    - **Never** add a special `danger` row for one single move (no forming force-field row), **never** add a per-ask `leaves` / "what it produces" field, and **never** add per-ask verdict tags like `"What is coming at you now is a heavy hit"` or `"Your guard is worn"` on `defend`.
    - Standing objects already on the stage (flying projectiles, standing force fields, ground fire) stay as normal `state.danger` entries.
-   - *What each move does* (guard cost / breaks block / goes through block, force-field reflection / cancellation / disarming, flute no-flip, MP refill rate) (12-02: the shown menu now prints each move's own numbers; the rest below as written) lives in the static fighter kit (`enemykit.mjs`) for models without Fact School, and in Fact School for the local model.
+   - *What each move does* (guard cost / breaks block / goes through block, force-field reflection / cancellation / disarming, sonata no-flip, MP refill rate) (12-02: the shown menu now prints each move's own numbers; the rest below as written) lives in the static fighter kit (`enemykit.mjs`) for models without Fact School, and in Fact School for the local model.
    - Guard state, guard meter, fall meter, facing, pose, move, and timing each keep their own field in `state` so one never overwrites another.
 4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).

@@ -54,7 +54,7 @@ const sd = spriteOf('davis'), sr = spriteOf('rudolf'), sn = spriteOf('dennis');
 const sections = [
   {
     title: 'Davis: a special out of the roll',
-    blurb: 'The ground roll (frames 102–107) takes D ↑ A on every frame. Pressed during the roll, Davis goes straight into his singlong instead of finishing it. Most of the roll can\'t be hit.',
+    blurb: 'The ground roll (frames 102–107) takes D ↑ A on every frame. Pressed during the roll, Davis goes straight into his dragon punch instead of finishing it. Most of the roll can\'t be hit.',
     rows: [
       { label: 'The roll on its own', frames: row('davis', davis, sd, chain(davis, 102)) },
       { label: 'D ↑ A during the roll', frames: [...row('davis', davis, sd, [102, 103], { press: { 103: 'D ↑ A' } }), ...row('davis', davis, sd, chain(davis, 300, 10))] },

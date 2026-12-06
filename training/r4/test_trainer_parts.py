@@ -21,9 +21,9 @@ want = {"flip_loss", "flip_parts"}
 ns = {"torch": torch, "F": F, "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0)}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train_r4", "exec"), ns)
 
-names = ["punch", "defend", "special_ball1", "wait"]
+names = ["punch", "defend", "special_energy_blast", "wait"]
 recs = [{"names": names}, {"names": names}]
-pr = {"ruled_out": ["special_ball1"], "bad_side": "B"}
+pr = {"ruled_out": ["special_energy_blast"], "bad_side": "B"}
 good = torch.tensor([0.5, 0.2, 2.0, -0.3], requires_grad=True)
 bad = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
 loss = ns["flip_loss"](pr, recs, [good, bad])

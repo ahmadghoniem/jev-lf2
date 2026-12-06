@@ -188,11 +188,11 @@ const FIRE_RUN_COUNTERS = {
     { key: 'special_super_arrow', moveName: 'super_arrow', rule: 'R3', kind: 'piercing' },
   ],
   John: [
-    { key: 'special_force_field', moveName: 'force_field', rule: 'R5', kind: 'force_field' },
-    { key: 'special_biscuit', moveName: 'biscuit', rule: 'R3', kind: 'piercing' },
+    { key: 'special_energy_shield', moveName: 'energy_shield', rule: 'R5', kind: 'energy_shield' },
+    { key: 'special_energy_disk', moveName: 'energy_disk', rule: 'R3', kind: 'piercing' },
   ],
   Louis: [
-    { key: 'special_blastpush', moveName: 'blastpush', rule: 'R3', kind: 'ball_breaker' },
+    { key: 'special_phoenix_palm', moveName: 'phoenix_palm', rule: 'R3', kind: 'ball_breaker' },
   ],
   LouisEX: [
     { key: 'special_air_push', moveName: 'air_push', rule: 'R3', kind: 'ball_breaker' },
@@ -566,7 +566,7 @@ function evaluateFireRunMoment({ id, run, tick, a, synthetic, loggedAction = nul
   const rules = [...new Set(passing.map((c) => c.rule))];
   const primaryRule = rules.includes('R3') ? 'R3' : 'R5';
   const counterSummary = passing.map((c) => `${c.key} (${c.rule}, lands@${c.engineLandTick}t)`).join(', ');
-  const why = `Firen in burn_run frame ${t0.frame} at gap ${gap} (speed ${FIREN_RUN_SPEED}/t, contact@${contactTick}t, ansT=${ansT}). Paid counter(s) landing before contact: ${counterSummary}.`;
+  const why = `Firen in fire_run frame ${t0.frame} at gap ${gap} (speed ${FIREN_RUN_SPEED}/t, contact@${contactTick}t, ansT=${ansT}). Paid counter(s) landing before contact: ${counterSummary}.`;
 
   const row = {
     id,
@@ -825,7 +825,7 @@ for (const cfg of R4_FIGHTERS) {
       names: { me: cfg.name, threats: ['Firen'] },
       ruled_out: ruledOut,
       bad_side: 'B',
-      why: `Firen at gap ${gap} on our line (contact@${contactTick}t in B). In A (Firen walking, frame 5), [${ruledOut.join(', ')}] flies cleanly; in B (Firen burn_run frame ${firenFrame}, state 19, fire itr effect 2), by R4 (T2+B3/W3+T3) Firen's fire box touches our normal ball / thrown weapon first or same tick (verified itrFront <= bdyFront on every frame) and destroys/knocks it down before its hit resolves.`,
+      why: `Firen at gap ${gap} on our line (contact@${contactTick}t in B). In A (Firen walking, frame 5), [${ruledOut.join(', ')}] flies cleanly; in B (Firen fire_run frame ${firenFrame}, state 19, fire itr effect 2), by R4 (T2+B3/W3+T3) Firen's fire box touches our normal ball / thrown weapon first or same tick (verified itrFront <= bdyFront on every frame) and destroys/knocks it down before its hit resolves.`,
       A,
       B,
       diff,
@@ -939,9 +939,9 @@ for (const fighter of [...TAUGHT].sort()) {
   for (const [id, name, mp, gap, key] of [
     [4, 'Henry', 250, 260, 'special_super_arrow'],
     [4, 'Henry', 250, 260, 'special_blastpush'],
-    [2, 'John', 300, 320, 'special_force_field'],
-    [2, 'John', 300, 320, 'special_biscuit'],
-    [6, 'Louis', 250, 280, 'special_blastpush'],
+    [2, 'John', 300, 320, 'special_energy_shield'],
+    [2, 'John', 300, 320, 'special_energy_disk'],
+    [6, 'Louis', 250, 280, 'special_phoenix_palm'],
     [50, 'LouisEX', 200, 260, 'special_air_push'],
   ]) {
     const base = pickArenas(name === 'LouisEX' ? 'Louis' : name, 1)[0];
@@ -956,7 +956,7 @@ for (const fighter of [...TAUGHT].sort()) {
       option: key,
       mentionsFireRunOrFire: /\bfire\b|\bburn/i.test(sTxt),
       studentText: sTxt,
-      teacherTextDiffersSubstantially: tTxt !== sTxt && key === 'special_force_field',
+      teacherTextDiffersSubstantially: tTxt !== sTxt && key === 'special_energy_shield',
     });
   }
   report.harnessTextFindings = findings;

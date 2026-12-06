@@ -43,6 +43,7 @@ const {
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
+const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
 const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
 const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
 const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
@@ -618,7 +619,7 @@ function gradeActive(option, ask, track, engine, keys, body) {
   if (option === 'run_out') return runOut(arena, track, body);
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
-  if (option.startsWith('special_teleport') || option === 'special_disappear') {
+  if (option.startsWith('special_teleport') || option === 'special_invisibility') {
     const startup = move?.hitTicks ?? move?.startupTicks;
     return Number.isFinite(startup) && delay + startup + (move.followUp?.length ?? 0) * PRESS_EVERY > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
@@ -801,7 +802,7 @@ function executionFor(judgement, ticks) {
     }
     if (start != null) end = tick;
   }
-  return start == null ? null : { action: judgement.action, appliedAfter: start - judgement.tick,
+  return start == null ? null : { action: aliasAction(judgement.arena?.me?.name, judgement.action), appliedAfter: start - judgement.tick,
     cleanTicks: end - start, cleanEnd: 'cap' };
 }
 
@@ -816,8 +817,11 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
   for (let tick = candidate.tick; tick <= candidate.tick + candidate.active.arrival.tick; tick++) {
     if (executedReflex(ticks.get(tick))) return skip('reflex');
   }
-  const execution = scored && ['cap', 'move'].includes(scored.cleanEnd) && scored.action === judgement.action
-    ? scored : executionFor(judgement, ticks);
+  const fighter = judgement.arena?.me?.name;
+  const jAction = aliasAction(fighter, judgement.action);
+  const scoredAction = scored ? aliasAction(fighter, scored.action) : null;
+  const execution = scored && ['cap', 'move'].includes(scored.cleanEnd) && scoredAction === jAction
+    ? { ...scored, action: scoredAction } : executionFor(judgement, ticks);
   if (!execution) return skip('no_clean_execution');
   const check = candidate.verdicts[execution.action];
   if ([...(check?.groups ?? []), check?.group].some((group) => group && groupSplit(group) === 'sealed')) return skip('sealed_chosen_group');

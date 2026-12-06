@@ -10,6 +10,7 @@ const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Den
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
 const { framesFor, index } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
+const { aliasAction } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/move-names.mjs');
 const idOf = (name) => index.find((r) => r.type === 0 && r.character === name)?.id;
 const DAMAGING = new Set([0, 15, 16]);
 const hitsFrom = (frames, f) => !!frames?.[f] && ((frames[f].itr ?? []).some((i) => DAMAGING.has(i.kind ?? 0) && (i.injury ?? 0) > 0)
@@ -17,7 +18,7 @@ const hitsFrom = (frames, f) => !!frames?.[f] && ((frames[f].itr ?? []).some((i)
   || (frames[f].cpoint ?? []).some((c) => (c.injury ?? 0) > 0));
 const NEAR_X = 130, NEAR_Z = 24;
 const HIT_LAG = 4;
-const PREVENTS = /^(wait|defend|close_distance|close_in|run_in|run_out|jump_back|roll_away|stay_down|flip_|dodge_|special_teleport|special_heal_self|special_disappear|special__man)/;
+const PREVENTS = /^(wait|defend|close_distance|close_in|run_in|run_out|jump_back|roll_away|stay_down|flip_|dodge_|special_teleport|special_heal_self|special_invisibility|special_shadow_clones)/;
 const isReflex = (tk) => !!tk.reflex || String(tk.source || '').startsWith('reflex');
 const broken = (s) => s?.doing === 'broken_guard' || s?.doing === 'dizzy';
 const down = (s) => /lying|fall|down/.test(String(s?.doing || ''));
@@ -129,9 +130,10 @@ for (const d of dirs) {
   skip.unattributedHpDrops = (skip.unattributedHpDrops || 0) + unattributed.n;
   for (let i = 0; i < ex.length; i++) {
     const j = ex[i], t0 = ticks.get(j.applied); if (!t0?.me || !t0.threats?.[0]) continue;
+    const act = aliasAction(j.arena?.me?.name || mf.character, j.action);
     const day = d.slice(0, 10);
-    if ((j.action === 'dash_attack' && day < '2026-11-18') || (j.action === 'special_teleport_Uj' && day < '2026-11-16')
-      || (['special_burn_run', 'special_flame', 'special_c_foot'].includes(j.action) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }
+    if ((act === 'dash_attack' && day < '2026-11-18') || (act === 'special_teleport_to_enemy' && day < '2026-11-16')
+      || (['special_fire_run', 'special_flame', 'special_whirlwind_kick'].includes(act) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }
     const end = Math.min(maxTick, j.applied + CAP);
     const seg = i === 0 || ex[i - 1].action !== j.action || j.tick - ex[i - 1].tick > 15;
     const score = (endTick) => {
@@ -165,7 +167,7 @@ for (const d of dirs) {
     const ta = ticks.get(j.tick); if (!ta?.me || !ta.threats?.[0]) continue;
     const cast = (t) => t.threats[0].name === 'John' && JOHN_CAST.has(t.threats[0].frame);
     if (broken(ta.me) !== broken(t0.me) || cast(ta) !== cast(t0) || down(ta.threats[0]) !== down(t0.threats[0])) {
-      skip.factChanged = (skip.factChanged || 0) + 1; changed[j.action] = (changed[j.action] || 0) + 1; continue;
+      skip.factChanged = (skip.factChanged || 0) + 1; changed[act] = (changed[act] || 0) + 1; continue;
     }
     const tApplied = t0;
     { const t0 = ta;
@@ -175,13 +177,13 @@ for (const d of dirs) {
     rows.push({
       id: `${d}/${j.tick}`, run: d, day: d.slice(0, 10), label: mf.label, commit: mf.commit, prompt: mf.prompt,
       difficulty: mf.difficulty, policy: mf.policy, model: j.model || j.source, fighter: mf.character, vs: mf.vs,
-      action: j.action, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s,
+      action: act, seg, menu: Object.keys(j.criteria?.action || {}).length, window: end - j.tick, ...s,
       r: +rHyb.toFixed(1), rClean: +rClean.toFixed(1), cleanTicks: Math.min(end, nextOther) - j.applied, mpOwn,
       ownDmg: own.get(i) ?? 0, cleanEnd: reflexAt <= Math.min(end, nextOther) ? 'reflex' : nextOther <= end ? 'move' : 'cap',
-      attributed: (own.get(i) ?? 0) > 0 && !PREVENTS.test(j.action)
-        && !(j.action === 'special_force_field' && day < '2026-12-02'),
+      attributed: (own.get(i) ?? 0) > 0 && !PREVENTS.test(act)
+        && !(act === 'special_energy_shield' && day < '2026-12-02'),
       r45: s.r, r30: s30?.r ?? null,
-      p: j.answers?.action?.probabilities?.[j.action] ?? null, margin: probs.length > 1 ? +(probs[0] - probs[1]).toFixed(3) : null,
+      p: j.answers?.action?.probabilities?.[j.action] ?? j.answers?.action?.probabilities?.[act] ?? null, margin: probs.length > 1 ? +(probs[0] - probs[1]).toFixed(3) : null,
       key: [mf.character, mf.vs, band(dist, [80, 200, 400]), band(t0.me.mp, [50, 150, 300]), th.doing, t0.me.doing,
         band(t0.me.hp - th.hp, [-150, 0, 150]), band(t0.me.guard ?? 0, [15, 30]), band(th.guard ?? 0, [15, 30]),
         j.gates?.threatened ? 'T' : '-', [...new Set((j.state?.danger || []).map((x) => (/force field/.test(x.what || '') ? 'field' : x.under_you ? 'fire' : 'shot')))].sort().join('+') || '-'].join('|'),

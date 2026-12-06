@@ -6,6 +6,7 @@ const { resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
 const { VARIANT, NUMBERS } = await import(`${H}/state/student.mjs`);
 const { nextWindow, linkName } = await import(`${H}/lf2data/frames.mjs`);
+const { aliasAction } = await import(`${H}/lf2data/move-names.mjs`);
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const OUT = arg('out');
@@ -57,7 +58,7 @@ function landsIn(name, text, a) {
 const knocksDown = (text) => /On the enemy as it is now,[^.]*knocks? it down/.test(text);
 
 const NOT_ATTACKS = new Set(['wait', 'defend', 'close_in', 'close_distance', 'run_in', 'run_out', 'roll_away', 'jump_back',
-  'jump_up', 'jump_over', 'rush_attack', 'special_flute']);
+  'jump_up', 'jump_over', 'rush_attack', 'special_sonata_of_the_death']);
 const GRAB_HOLD = 60;
 function dizzyLabel(teacher, a) {
   const t = a.threats[0];
@@ -106,7 +107,7 @@ function followLabel(teacher, a, state) {
     : Math.abs(t.dz ?? 0) > LINE || t.infront === false ? 'enemy off our line'
     : (t.gap ?? 0) < 40 ? 'inside the dead zone' : null;
   for (const [name, text] of rounds) {
-    const link = links.find((l) => `then_${linkName(frames, l, links)}` === name);
+    const link = links.find((l) => `then_${linkName(frames, l, links, a.me.name)}` === name);
     if (!link || !throwsAt(frames, link.to)) continue;
     if (blocked) return { why: blocked };
     if (!paid(text, a.me.mp ?? 0) || /too weak to touch a falling body/.test(text)) continue;
@@ -180,10 +181,11 @@ for (const run of runs) {
       episodes.set(ep, { tick: j.tick, n });
       if (!lab?.label) { bump(report.rejected, `${rule}: ${lab?.why ?? 'no label'}`); continue; }
       if (n > (rule === 'hold' ? 1 : PER_EPISODE)) continue;
-      const row = asRow({ id: `${run}/${j.tick}/${rule}`, run, a, profile, options, label: lab.label, rk: lab.rk, rule, why: lab.why, logged: j.action });
+      const logged = aliasAction(a.me.name, j.action);
+      const row = asRow({ id: `${run}/${j.tick}/${rule}`, run, a, profile, options, label: lab.label, rk: lab.rk, rule, why: lab.why, logged });
       if (!row) { bump(report.rejected, `${rule}: label not on the student menu`); continue; }
       rows.push(row); bump(report.kept, `${rule} ${a.me.name}${lab.rk === 'unlike' ? ' (unlike)' : ''}`);
-      if (lab.rk === 'pos') checks[rule].push({ same: j.action === lab.label, dealt: hpAfter(j.tick, t0.slot, rule === 'follow' ? WINDOW : 90), action: j.action, label: lab.label });
+      if (lab.rk === 'pos') checks[rule].push({ same: logged === lab.label, dealt: hpAfter(j.tick, t0.slot, rule === 'follow' ? WINDOW : 90), action: logged, label: lab.label });
     } catch (e) { bump(report.rejected, `${rule ?? 'any'}: error ${String(e.message).slice(0, 60)}`); }
   }
 }

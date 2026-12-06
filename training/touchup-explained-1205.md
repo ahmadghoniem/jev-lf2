@@ -88,7 +88,7 @@ the same moves on both menus. Example: the same Firen at the same distance, but 
 To pass, the model must give the specials he can no longer afford at most half the chance it gave them before and
 keep them out of first place. There are seven kinds: not enough MP, a broken guard, an enemy who can't be hit
 mid-flip, Louis's transform (it only works under 150 HP; the family is misnamed `louis_armour_hp`), an incoming attack that can't be blocked, point-blank spacing where a ball starts past the
-target, and the flute lift. The bar was 70% of pairs in each kind.
+target, and the sonata lift. The bar was 70% of pairs in each kind.
 
 At step 100, loop-head passed only "not enough MP" (33 of 40); the other six were at zero, and in "can't be hit
 mid-flip" it picked the forbidden attack first on 39 of 40 pairs. Later versions learned some: loop-head passed

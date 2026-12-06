@@ -194,12 +194,12 @@ const AUDIT_SPEC = {
     rationale: 'Two variants: (1) worn meter vs normal hit (<=30 bdefend): state.me.guard_meter only; (2) fresh meter (0 of 30) vs 31-60 bdefend swing: state.threats[0].move (+ optional takes_effect_in / instructions swing-arrival tick / options.rush_attack). Zero defend or other option diffs.',
   },
   icicle_on_frozen: {
-    required: ['state.threats[0].doing', 'options.special_Down_punch'],
+    required: ['state.threats[0].doing', 'options.special_icicle'],
     allowed: (p, profile) => {
       if (p === 'state.threats[0].doing' || p === 'state.threats[0].vulnerable' || p === 'instructions') return true;
       if (p.startsWith('options.')) {
         const k = p.slice('options.'.length);
-        if (['special_Down_punch', 'special_ball1', 'special_Whirlwind', 'punch', 'rush_attack', 'run_attack', 'dash_attack'].includes(k)) {
+        if (['special_icicle', 'special_ice_blast', 'special_whirlwind', 'punch', 'rush_attack', 'run_attack', 'dash_attack'].includes(k)) {
           return true;
         }
         const m = moveForOptionKey(profile, k);
@@ -207,7 +207,7 @@ const AUDIT_SPEC = {
       }
       return false;
     },
-    rationale: 'state.threats[0].doing ("standing" -> "frozen"), vulnerable, instructions ("The enemy cannot move or block right now."), frozenNote/helpless timing on Freeze attacks (special_Down_punch ruled out only; special_ball1/special_Sword stay legal). Zero diffs on defend/wait/movement/Sword.',
+    rationale: 'state.threats[0].doing ("standing" -> "frozen"), vulnerable, instructions ("The enemy cannot move or block right now."), frozenNote/helpless timing on Freeze attacks (special_icicle ruled out only; special_ice_blast/special_summon_sword stay legal). Zero diffs on defend/wait/movement/summon_sword.',
   },
   charge_into_standing_field: {
     required: ['state.danger'],
@@ -678,8 +678,8 @@ const isReflectingMeleeSpecial = (m) => (
 // Only these named special chains are part of this family. Follow-ups are
 // included, but every emitted example still requires a simulated box contact.
 const REFLECT_MOVES = {
-  Woody: ['cleg'], Davis: ['many_punch', 'singlong'], Dennis: ['many_foot', 'c_foot'],
-  Deep: ['jump_sword_Da', 'jump_sword_Uj', 'dash_sword'], Louis: ['1000foot'], Rudolf: ['jump_sword'],
+  Woody: ['turning_kick'], Davis: ['many_punch', 'dragon_punch'], Dennis: ['many_foot', 'whirlwind_kick'],
+  Deep: ['strike', 'leap_attack', 'dash_sword'], Louis: ['shadowless_kick'], Rudolf: ['leap_attack'],
 };
 function namedReflectFrame(foe) {
   const p = profileFor(foe.name), frames = framesFor(foe.id);
@@ -898,10 +898,10 @@ for (const info of orderedCatalog) {
       const frozenT = syncThreat({ ...t0, frame: 201, waiting: 0 });
       const A = buildStudentAsk({ ...a, threats: [standT] }, 'Freeze');
       const B = buildStudentAsk({ ...a, threats: [frozenT] }, 'Freeze');
-      const ruledOut = ['special_Down_punch'];
+      const ruledOut = ['special_icicle'];
       const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
       const frozenBody = sampleOf(frozenT, framesFor(frozenT.id)?.[201]);
-      const move = moveForOptionKey(profile, 'special_Down_punch');
+      const move = moveForOptionKey(profile, 'special_icicle');
       const first = move && firstFrame(framesFor(a.me.id), move.entry,
         (f) => f.opoint.some((o) => o.oid === 212 && o.action === 100));
       const dir = Math.sign(standT.x - a.me.x) || (a.me.facing === 'right' ? 1 : -1);
@@ -916,14 +916,14 @@ for (const info of orderedCatalog) {
           && hitA?.effect === 30 && hitB?.effect === 30;
       });
       if (!hitsBoth) recordDrop('icicle_on_frozen', 'icicle_contact_not_confirmed');
-      if (hitsBoth && 'special_Down_punch' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
+      if (hitsBoth && 'special_icicle' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
         const check = auditPair('icicle_on_frozen', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'icicle_on_frozen', info.run, tick, {
             family: 'icicle_on_frozen', id, run: info.run, names,
             verification: 'frame_simulator',
             ruled_out: ruledOut, bad_side: 'B',
-            why: `Enemy is within Freeze's icicle reach (${Math.round(t0.gap)} <= 218). In A (standing), special_Down_punch freezes and deals 60; in B (state 13 frozen, frame 201), px.js (effect 30) skips frozen bodies completely so icicle misses. Ice ball (effect 3) and ice sword still hit without refreezing.`,
+            why: `Enemy is within Freeze's icicle reach (${Math.round(t0.gap)} <= 218). In A (standing), special_icicle freezes and deals 60; in B (state 13 frozen, frame 201), px.js (effect 30) skips frozen bodies completely so icicle misses. Ice blast (effect 3) and ice sword still hit without refreezing.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }

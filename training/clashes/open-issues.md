@@ -26,8 +26,8 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 8 | Ice sword in hand: swung in 2 of 72 asks | Data gap, next build |
 | 9 | Answers chosen while getting up land after the next arrow | Open. The flip is asked mid-air and timed for the landing (`0181e1f`), plain jumps too (`3fbaa15`); getting up from lying is unchanged |
 | 10 | Facts about the fire run not in any option text; which specials counter it, per fighter | Engine rules R1-R6 (11-27); LouisEX added, Woody's knee open; game check missing |
-| 11 | Freeze's Down_punch told and treated as a ball-breaker; it is an ice column | **Fixed** 4487357 (`profile.mjs` `clashOf`); the column line still omits piercing and breaker shots (housekeeping A8) |
-| 12 | Force field text: "a normal or piercing ball is sent back"; Deep's ball and the super arrow vanish | **Fixed** 4487357 (`enemykit.mjs` field text); Dennis's chaser left (housekeeping A8) |
+| 11 | Freeze's icicle told and treated as a ball-breaker; it is an ice column | **Fixed** 4487357 (`profile.mjs` `clashOf`); the column line still omits piercing and breaker shots (housekeeping A8) |
+| 12 | Force field text: "a normal or piercing ball is sent back"; Deep's energy blast and the super arrow vanish | **Fixed** 4487357 (`enemykit.mjs` field text); Dennis's chasing blast left (housekeeping A8) |
 | 13 | Ice ball against the 7 balls it turns: the text leaves out that it flies on | **Text fixed** in jev-harness 4487357 (12-01); seen in a scripted test 11-27 |
 | 14 | Breaker against breaker and piercing against piercing: both vanish; enemy text and Fact School disagree or are silent | **Enemy text fixed** in 4487357; our own shot's one-word tag still has no same-class line (housekeeping A8) |
 | 15 | A held weapon's swing sends a normal ball back (ice sword: as ice); never told, timed as a fist | **Partly fixed** in 4487357: the swing's send-back is said (`options.mjs:187-188`); the swing timing and the ice sword's Deep-ball wording are open (housekeeping B5, A8) |
@@ -118,7 +118,7 @@ raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
 
 - **Evidence:** Freeze v Louis `23-31-40`. Ticks 870 and 971: the **reflex** (`block_swing`) raised the block when
   Louis's rush kick was 4-5 ticks from hitting (it acts only within 6 ticks, `reflex.mjs:10`), not early. Louis's D>J
-  (`1000foot`) kicks on frames 250, 252, 253 and 255 (bdefend 5 each) and ends on frame 257 (bdefend 60, fall 70). The
+  (`shadowless_kick`) kicks on frames 250, 252, 253 and 255 (bdefend 5 each) and ends on frame 257 (bdefend 60, fall 70). The
   guard held through the small kicks and broke at 888-889, then Freeze fell at 897. (The 45 the log shows there is the
   value a landed hit sets, engine-proofs G2, not the meter at the break.) Jump back cannot start
   from frame 110 (no jump transition), so `cannotEvade` there is right.
@@ -177,7 +177,7 @@ The sections below keep their investigation as written; the status in each headi
 - Engine-proofs R1-R6 (11-27): any hit that lands on Firen ends the run; piercing balls and ball-breakers land whenever their live box touches him (R3)
   through the fire (the fire cannot change them and does not mark them); normal balls and thrown weapons lose when
   the fire touches them first or on the same tick; John's field knocks him down; melee is a trade. Per fighter:
-  Henry (super arrow, blastpush close), Louis (blastpush close), John (field, biscuit); the other seven have none.
+  Henry (super arrow, blastpush close), Louis (phoenix_palm close), John (energy shield, energy disk); the other seven have none.
 - **The owner's question (11-27), blastpush or super arrow against the run:** both win by the code. The arrow knocks
   him down wherever it meets him; the wind knocks him down only in its first 4 ticks (close), later it staggers him,
   which still ends the run.

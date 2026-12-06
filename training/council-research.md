@@ -41,7 +41,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   housekeeping pass the owner will specify.
 - **R9. Is `incoming_piercing_vs_our_normal` genuine?** (`build-flips-extra.mjs:789-835`, 300/40 in
   `data-t3/flips-*-retired.jsonl`). The clash rule it teaches matches engine-proofs B2, but the builder injects John's
-  biscuit, Henry's arrow or Henry's wind whatever the foe: 17 of 340 pairs put the ball with a foe who owns it. The
+  energy disk, Henry's arrow or Henry's wind whatever the foe: 17 of 340 pairs put the ball with a foe who owns it. The
   owner, 12-03: "evaluate if it authentic and genuinie and doesn't have false / incorrect a data this goes to council
   for review". Council lf2-s12.
 - **R10. The restored menu text (252 -> 332 chars per option).** Housekeeping A1/A3-A5 (council lf2-s11's finding that

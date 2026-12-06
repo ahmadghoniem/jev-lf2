@@ -2,7 +2,7 @@
 import json, collections, random
 
 D = "C:/LF2-Remastered/neon-plan/data-r4"
-HELD = {"flute_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
+HELD = {"sonata_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
         "charge_into_standing_field"}
 freq = collections.Counter()
 for l in open(f"{D}/train.jsonl", encoding="utf-8"):

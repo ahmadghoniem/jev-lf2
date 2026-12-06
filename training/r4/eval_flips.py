@@ -3,7 +3,7 @@ import json, sys, collections
 args = [a for a in sys.argv[1:] if a != "--no-state"]; NO_STATE = "--no-state" in sys.argv
 model = args[0]
 files = args[1:] or [r"C:/LF2-Remastered/neon-plan/data-r4/flips-dev-all.jsonl"]
-HELD = {"flute_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
+HELD = {"sonata_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
         "charge_into_standing_field"}
 sys.path.insert(0, model)
 from vela3_encoder import DecisionEncoder

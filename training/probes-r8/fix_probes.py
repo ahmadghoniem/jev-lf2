@@ -16,7 +16,7 @@ for c in ("learned", "shown"):
     fire, kept = rd(P / f"fire_run-{c}.jsonl"), []
     for r in fire:
         t = dict(r["questions"]["action"]["target"])
-        t.pop("special_force_field", None)
+        t.pop("special_energy_shield", None)
         if not t:
             continue
         r["questions"]["action"]["target"] = {k: 1 / len(t) for k in t}

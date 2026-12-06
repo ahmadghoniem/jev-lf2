@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+const { aliasAction } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/move-names.mjs');
 const R = 'C:/LF2-Remastered/jev-harness/runs';
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
@@ -15,7 +16,7 @@ for (const d of readdirSync(R).filter((x) => /^2026-/.test(x) && x < '2026-10-22
     const model = !String(t.source || '').startsWith('reflex') && t.source !== 'idle';
     const start = model && prev?.action !== t.action;
     if ([112, 113, 114].includes(me.frame) && t.action === 'defend' && model) { c.brokenDefendTicks++; if (start) c.brokenDefendStarts++; }
-    if (th.name === 'John' && JOHN_CAST.has(th.frame)) { c.castTicks++; if (start && /ball|shoot|blast|chase|arrow|biscuit|DA_action/.test(t.action || '')) c.castBallStarts++; }
+    if (th.name === 'John' && JOHN_CAST.has(th.frame)) { c.castTicks++; const act = aliasAction(me.name, t.action || ''); if (start && /ball|shoot|blast|chase|arrow|energy_disk/.test(act)) c.castBallStarts++; }
     prev = t;
   }
 }

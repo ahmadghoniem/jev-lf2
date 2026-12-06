@@ -5,6 +5,7 @@ const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
+const { aliasAction } = await import(`${H}/lf2data/move-names.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
@@ -93,16 +94,17 @@ const build = (r, split) => {
     const costOf = (n) => Number(/MP cost (\d+)/.exec(String((qs.action.criteria || options)[n]))?.[1] ?? 0);
     let target, weight, rk;
     const hp = a0.me.hp ?? 0;
-    if (!(r.action in opts)) { drop.notOnMenu[r.action] = (drop.notOnMenu[r.action] || 0) + 1; return; }
-    const cost = costOf(r.action);
+    const act = aliasAction(name, r.action);
+    if (!(act in opts)) { drop.notOnMenu[act] = (drop.notOnMenu[act] || 0) + 1; return; }
+    const cost = costOf(act);
     if (cost && a0.me.mp < cost && r.day < VAL_FROM) { drop.shortOld++; return; }
     const z = r.adv / sd;
-    target = { [r.action]: 1 };
+    target = { [act]: 1 };
     const st = copy.state || {};
-    const cannotWork = (cost && a0.me.mp < cost) || (r.action === 'special_transform' && hp >= TRANSFORM_HP);
-    const ruledOut = (st.me?.guard_state === 'broken' && r.action === 'defend')
-      || (r.tags.includes('field_cast') && /Normal ball\.|Piercing ball\.|Ball-breaker\./.test(String(opts[r.action])))
-      || ((st.danger || []).some((x) => x.under_you) && ['wait', 'defend'].includes(r.action));
+    const cannotWork = (cost && a0.me.mp < cost) || (act === 'special_transform' && hp >= TRANSFORM_HP);
+    const ruledOut = (st.me?.guard_state === 'broken' && act === 'defend')
+      || (r.tags.includes('field_cast') && /Normal ball\.|Piercing ball\.|Ball-breaker\./.test(String(opts[act])))
+      || ((st.danger || []).some((x) => x.under_you) && ['wait', 'defend'].includes(act));
     const heldOut = split === 'val' || split === 'holdout';
     if (cannotWork || ruledOut) {
       if (!heldOut) { drop[cannotWork ? 'cannotWork' : 'ruledOut'] = (drop[cannotWork ? 'cannotWork' : 'ruledOut'] || 0) + 1; return; }
@@ -113,7 +115,7 @@ const build = (r, split) => {
       drop[why] = (drop[why] || 0) + 1; return;
     } else if (z < -NEG && names.length > 1) { weight = Math.min(1, -z / 2); rk = 'unlike'; }
     else { weight = PRIOR; rk = 'prior'; }
-    if (rk === 'pos' && DIAG_W > 1 && r.action === 'dash_attack' && /diagonal/i.test(String(opts.dash_attack))) {
+    if (rk === 'pos' && DIAG_W > 1 && act === 'dash_attack' && /diagonal/i.test(String(opts.dash_attack))) {
       weight = Math.min(WMAX * DIAG_W, weight * DIAG_W); drop.diagonalUpweighted = (drop.diagonalUpweighted || 0) + 1;
     }
     const blocked = names.filter((n) => costOf(n) > a0.me.mp);
@@ -123,7 +125,7 @@ const build = (r, split) => {
       weight: +(weight * (r.rareRow && split === 'train' ? 1 / (r.runLen || 1) : 1)).toFixed(4), rk,
       cat: r.rareRow ? 'rare' : 'natural',
       outcome: { r: r.r, rClean: r.rClean, ownDmg: r.ownDmg, attributed: !!r.attributed, adv: r.adv, z: +(r.adv / sd).toFixed(2),
-        action: r.action, tags: r.tags, day: r.day, model: r.model },
+        action: act, tags: r.tags, day: r.day, model: r.model },
     });
   } catch (e) { drop.error++; if (drop.error < 4) console.error(r.id, e.message); }
 };

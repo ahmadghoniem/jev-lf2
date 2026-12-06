@@ -16,8 +16,8 @@ function tagsOf(j) {
   const tags = [];
   const t0 = j.arena?.threats?.[0];
   const st = j.state || {};
-  if (t0?.id === 2 && JOHN_CAST.has(t0.frame)) tags.push('force_field_forming');
-  if ((st.danger || []).some((d) => d.what === 'force field' && d.status !== 'forming')) tags.push('force_field_active');
+  if (t0?.id === 2 && JOHN_CAST.has(t0.frame)) tags.push('energy_shield_forming');
+  if ((st.danger || []).some((d) => d.what === 'force field' && d.status !== 'forming')) tags.push('energy_shield_active');
   if ((st.danger || []).some((d) => d.what && d.what !== 'force field' && !d.under_you)) tags.push('incoming_projectile');
   if ((st.danger || []).some((d) => d.under_you)) tags.push('ground_fire');
   if (t0?.doing === 'drinking') tags.push('drinking');

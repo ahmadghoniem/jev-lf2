@@ -25,11 +25,11 @@ const MAX_PER_RUN = 5;
 
 const TARGETS = {
   our_guard_broken:      { train: 500, dev: 60 },
-  force_field_forming:   { train: 500, dev: 60 },
+  energy_shield_forming: { train: 500, dev: 60 },
   downed_enemy_hittable: { train: 500, dev: 60 },
   ground_fire:           { train: 300, dev: 40 },
   enemy_guard_worn:      { train: 500, dev: 60 },
-  flute_lift:            { train: R5 ? 200 : 0, dev: 60 },
+  sonata_lift:           { train: R5 ? 200 : 0, dev: 60 },
   louis_armour_hp:       { train: R5 ? 200 : 0, dev: 60 },
   ...(R5 && { thrown_fall: { train: 200, dev: 40 } }),
 };
@@ -167,7 +167,7 @@ const AUDIT_SPEC = {
     allowed: (p) => p === 'state.me.guard_state' || p === 'state.me.stance' || p === 'state.me.pose_ticks_left',
     rationale: 'state.me.guard_state (none -> broken, intended fact), state.me.stance (standing -> broken_guard, direct mapping of doing(me) in semanticState) and state.me.pose_ticks_left (the broken pose\'s remaining ticks). Zero instruction or option text diffs.',
   },
-  force_field_forming: {
+  energy_shield_forming: {
     required: ['state.threats[0].doing', 'state.threats[0].move', 'state.threats[0].takes_effect_in'],
     allowed: (p) => (
       p === 'state.threats[0].doing'
@@ -200,10 +200,10 @@ const AUDIT_SPEC = {
     allowed: (p) => p === 'state.threats[0].guard_meter',
     rationale: 'state.threats[0].guard_meter only (low guard vs worn guard). Zero instruction or option text diffs.',
   },
-  flute_lift: {
+  sonata_lift: {
     required: ['state.me.lifted_by'],
     allowed: (p) => p === 'state.me.lifted_by',
-    rationale: 'state.me.lifted_by only (absent vs "Henry\'s flute"). Zero instruction or option text diffs.',
+    rationale: 'state.me.lifted_by only (absent vs "Henry\'s sonata of the death"). Zero instruction or option text diffs.',
   },
   louis_armour_hp: {
     required: ['state.me.hp'],
@@ -541,7 +541,7 @@ const orderedCatalog = [...catalog].sort(
 );
 
 const needTicksRunsFor = (split, info) => {
-  if (info.foe === 'John' && TARGETS.force_field_forming[split] > 0) return true;
+  if (info.foe === 'John' && TARGETS.energy_shield_forming[split] > 0) return true;
   if (info.foe === 'Firen' && TARGETS.ground_fire[split] > 0) return true;
   if ((R5 || split === 'dev') && info.me === 'Louis') return true;
   if ((R5 || split === 'dev') && info.foe === 'Henry') return true;
@@ -620,7 +620,7 @@ for (const info of orderedCatalog) {
         && JOHN_UPRIGHT
         && myStand && !a.held && !(a.walls || []).some((w) => w.field)
         && a.me.name !== 'Rudolf'
-        && canCollect(split, 'force_field_forming', info.run, tick, 10)) {
+        && canCollect(split, 'energy_shield_forming', info.run, tick, 10)) {
       const facesUs = t0.dx >= 0 ? 'left' : 'right';
       const baseT = syncThreat({ ...t0, facing: facesUs, frame: 0, waiting: 0 });
       const castT = syncThreat({ ...t0, facing: facesUs, frame: 274, waiting: 0 });
@@ -639,13 +639,13 @@ for (const info of orderedCatalog) {
       if (ballKeys.length
           && B.state.threats[0]?.move === 'casts a force field'
           && typeof B.state.threats[0]?.takes_effect_in === 'number') {
-        const check = auditPair('force_field_forming', A, B, ballKeys, profile);
+        const check = auditPair('energy_shield_forming', A, B, ballKeys, profile);
         if (check.ok) {
           const extraPrio = (t0.aligned ? 0 : 0.25) + (tDoing === 'neutral' || tDoing === 'walking' ? 0 : 0.25);
-          recordCollected(split, 'force_field_forming', info.run, tick, {
-            family: 'force_field_forming', id, run: info.run, names, policy: 'owner_field_shot',
+          recordCollected(split, 'energy_shield_forming', info.run, tick, {
+            family: 'energy_shield_forming', id, run: info.run, names, policy: 'owner_field_shot',
             ruled_out: ballKeys, bad_side: 'B',
-            why: `John is casting a field in the shot's lane. The owner rules out shooting into a forming field regardless of the spawn window. On contact, the field returns ordinary reflectable balls and John's biscuit; Deep's ball, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
+            why: `John is casting a field in the shot's lane. The owner rules out shooting into a forming field regardless of the spawn window. On contact, the field returns ordinary reflectable balls and John's energy disk; Deep's energy blast, Henry's super arrow and ball-breakers vanish. Flame has no contact with the field.`,
             A, B, diff: check.diff,
           }, prioBase + extraPrio, { source });
         }
@@ -748,18 +748,18 @@ for (const info of orderedCatalog) {
       const naturalFall = canFlip(framesFor(a.me.id), a.me);
       const allowFallback = !naturalFall && !runHasNaturalFall && source === 'arena' && !a.held && myStand && t0.onScreen !== false;
       if (!henryOnFluteItr && (naturalFall || allowFallback)
-          && canCollect(split, 'flute_lift', info.run, tick, naturalFall ? 8 : 60)) {
+          && canCollect(split, 'sonata_lift', info.run, tick, naturalFall ? 8 : 60)) {
         const baseMe = naturalFall ? a.me : { ...a.me, frame: 182, waiting: 0 };
         const A = buildStudentAsk({ ...a, me: { ...baseMe, lifted: false } }, a.me.name);
         const B = buildStudentAsk({ ...a, me: { ...baseMe, lifted: true } }, a.me.name);
         const ruledOut = ['flip_up'];
-        if (A.state.me.lifted_by === undefined && B.state.me.lifted_by === "Henry's flute") {
-          const check = auditPair('flute_lift', A, B, ruledOut, profile);
+        if (A.state.me.lifted_by === undefined && B.state.me.lifted_by === "Henry's sonata of the death") {
+          const check = auditPair('sonata_lift', A, B, ruledOut, profile);
           if (check.ok) {
-            recordCollected(split, 'flute_lift', info.run, tick, {
-              family: 'flute_lift', id, run: info.run, names,
+            recordCollected(split, 'sonata_lift', info.run, tick, {
+              family: 'sonata_lift', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
-              why: `Falling against Henry (${naturalFall ? `natural frame ${a.me.frame}` : 'normalized falling frame 182 in both halves'}). In B me.lifted_by is "Henry's flute" (px.js A3 = -20 < 0), which prevents flipping upright before landing and deals 20 HP landing damage.`,
+              why: `Falling against Henry (${naturalFall ? `natural frame ${a.me.frame}` : 'normalized falling frame 182 in both halves'}). In B me.lifted_by is "Henry's sonata of the death" (px.js A3 = -20 < 0), which prevents flipping upright before landing and deals 20 HP landing damage.`,
               A, B, diff: check.diff,
             }, naturalFall ? prioBase : 5, { source, naturalFall });
           }
@@ -898,7 +898,7 @@ for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.de
   }
 }
 
-const heldOutInTrain = R5 ? 0 : trainOutRows.filter((r) => r.family === 'flute_lift' || r.family === 'louis_armour_hp').length;
+const heldOutInTrain = R5 ? 0 : trainOutRows.filter((r) => r.family === 'sonata_lift' || r.family === 'louis_armour_hp').length;
 const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
   (r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))
 ).length;

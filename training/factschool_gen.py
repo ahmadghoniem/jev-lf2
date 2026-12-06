@@ -45,6 +45,7 @@ const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
 const { enemyMoves, enemyMoveNow } = await import(`${H}/state/enemykit.mjs`);
 const { takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
+const { renameLink } = await import(`${H}/lf2data/move-names.mjs`);
 const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
 const { F } = await import(`${H}/state/fields.mjs`);
 const { meet, onFighter, ICE_TURNS, ICE_BALL, ICE_SWORD, FREEZE, CHASER, DEEP_BALL,
@@ -239,13 +240,13 @@ function utilityEffectTick(chain, m) {
   return m.hitTicks ?? elapsed;
 }
 
-function followUps(frames) {
+function followUps(frames, fighter) {
   const links = Object.entries(frames).flatMap(([id, f]) => {
     const from = Number(id);
     const win = nextWindow(frames, from);
     return (win?.links ?? []).filter((l) => l.frame === from).map((l) => {
       const path = chainOf(frames, from).map((x) => x.id);
-      return { ...l, source: f.name, name: linkName(frames, l, win.links),
+      return { ...l, source: renameLink(fighter, f.name, from), name: linkName(frames, l, win.links, fighter),
         frames: path.slice(0, path.indexOf(l.endFrame) + 1) };
     });
   });
@@ -444,7 +445,7 @@ for (const name of TAUGHT) {
     basicGuardLine,
     basics,
     specials: mapped,
-    followUps: followUps(fr),
+    followUps: followUps(fr, name),
     walkingSpeedz: header.walking_speedz,
     landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
     hold: holdData(fr),
@@ -460,7 +461,7 @@ const iceTargets = [...ICE_TURNS].map((id) => ({
 const rules = {
   classTable: Object.fromEntries(Object.entries({ normal: ordinaryBall, piercing: piercingBall, breaker })
     .map(([key, ball]) => [key, meetings(ball, { normal: ordinaryBall, piercing: piercingBall, breaker })])),
-  field: meetings(field, { normal: ordinaryBall, chaser, biscuit: piercingBall, breaker,
+  field: meetings(field, { normal: ordinaryBall, chaser, energy_disk: piercingBall, breaker,
     deep: projectile(DEEP_BALL), arrow: projectile(SUPER_ARROW),
     weapon: { kind: 'weapon' }, column: { kind: 'column' } }),
   chaserMelee: meet(chaser, strike(4)),
@@ -1807,8 +1808,8 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"]))
 
     field_targets = {
-        "normal": "Firen's normal ball", "chaser": "Dennis's chasing ball",
-        "biscuit": "John's piercing biscuit", "breaker": "a ball-breaker", "deep": "Deep's ball",
+        "normal": "Firen's fire ball", "chaser": "Dennis's chasing blast",
+        "energy_disk": "John's piercing energy disk", "breaker": "a ball-breaker", "deep": "Deep's energy blast",
         "arrow": "Henry's super arrow", "weapon": "a thrown weapon", "column": "an ice column",
     }
     for key, name in field_targets.items():
@@ -1826,9 +1827,9 @@ def generate_collision_facts(rules: dict) -> list[dict]:
             "it knocks out the field and continues in the same direction",
         ], result["rules"]))
 
-    chaser = "Dennis's chasing ball"
+    chaser = "Dennis's chasing blast"
     result = rules["chaserMelee"]
-    facts.append(engine_fact("ball_reflect", "Dennis", "chase_ball_melee", [
+    facts.append(engine_fact("ball_reflect", "Dennis", "chasing_blast_melee", [
         f"What happens when an ordinary non-ice melee special hits {chaser}?",
         f"A non-ice melee special with a fist or kick hits {chaser}. What does the ball do?",
         f"How does {chaser} respond to a hit from a fighter's normal melee special?",
@@ -1845,10 +1846,10 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         "the ball vanishes", "the ball continues in the same direction", "the ball turns to ice",
     ], result["rules"]))
 
-    ice_labels = {"ice_ball": "Freeze's ice ball", "freeze_punch": "Freeze's fist", "ice_sword": "a held ice sword"}
+    ice_labels = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist", "ice_sword": "a held ice sword"}
     target_names = {
-        200: "John's ball", 203: "Deep's ball", 205: "Dennis's ordinary ball",
-        206: "Woody's ball", 207: "Davis's ball", 215: chaser, 216: "Jack's ball",
+        200: "John's energy blast", 203: "Deep's energy blast", 205: "Dennis's energy blast",
+        206: "Woody's energy blast", 207: "Davis's energy blast", 215: chaser, 216: "Jack's ball",
     }
     for target in rules["iceTargets"]:
         name = target_names[target["id"]]
@@ -2075,8 +2076,8 @@ FOLLOW_UP_PHASES = {
     ("Henry", 84): "jump attack recovery",
     ("Woody", 78): "run attack recovery after the 25-damage strike",
     ("Woody", 88): "run attack recovery after the 35-damage strike",
-    ("Deep", 267): "rising phase of jump sword",
-    ("Deep", 276): "pre-jump phase of jump sword",
+    ("Deep", 267): "rising phase of leap attack",
+    ("Deep", 276): "pre-jump phase of strike",
 }
 FOLLOW_UP_MOVE_NAMES = {
     "catching": "neck hold", "crouch": "landing crouch",
@@ -2362,13 +2363,13 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
 
 def materialize_never_together(facts: list[dict], train_rows: list[dict]) -> list[dict]:
     pairs = [
-        (("Dennis", "chase_ball", "punch_vs_ball"), ("Louis", "blastpush", "knocks_down")),
+        (("Dennis", "chasing_blast", "punch_vs_ball"), ("Louis", "phoenix_palm", "knocks_down")),
         (("Freeze", "ice_sword_215", "ball_reflect"), ("Davis", "many_punch", "blocked_hits")),
         (("John", "chaser", "field_vs_object"), ("rules", "recovery", "dizzy_duration")),
         (("Davis", "timing_1", "hold_components"), ("Henry", "blastpush", "knocks_down")),
         (("Louis", "transform", "louis_transform"), ("rules", "landing_loss", "throw_landing")),
-        (("Freeze", "ice_ball_215", "ball_clash"), ("Woody", "cleg", "dizzy_impacts")),
-        (("John", "arrow", "field_vs_object"), ("Louis", "1000foot", "blocked_hits")),
+        (("Freeze", "ice_ball_215", "ball_clash"), ("Woody", "turning_kick", "dizzy_impacts")),
+        (("John", "arrow", "field_vs_object"), ("Louis", "shadowless_kick", "blocked_hits")),
         (("rules", "fresh_fall_60", "fall_meter"), ("Henry", "timing_0", "hold_components")),
     ]
     by_key = {(f["F"], f["move"], f["kind"]): f for f in facts}
@@ -2872,7 +2873,7 @@ def print_coverage_and_audit(
     print("THIN MOVE-LIST LINES AUDIT (enemykit.mjs vs core dimensions)")
     print("=" * 114)
     print("Fighter-level passive gap (absent from ALL enemykit.mjs move-list lines & profile.moves):")
-    print("  - Louis [REAL_GAP]: Louis's passive armour (takes 1/10 dmg & no stagger from plain hits while standing/walking/running/jumping/blocking with guard_meter <= 1; bypassed by fire, ice, John's biscuit, Henry's super arrow; off 45t after a full hit; lost after transform to LouisEX) has NO representation in enemykit.mjs.")
+    print("  - Louis [REAL_GAP]: Louis's passive armour (takes 1/10 dmg & no stagger from plain hits while standing/walking/running/jumping/blocking with guard_meter <= 1; bypassed by fire, ice, John's energy disk, Henry's super arrow; off 45t after a full hit; lost after transform to LouisEX) has NO representation in enemykit.mjs.")
     print()
 
     real_gap_count = 0

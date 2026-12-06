@@ -38,7 +38,7 @@ def ruled_out(r):
     if any(t.get("doing") == "burning" for t in st.get("threats") or []) and act in MELEE:
         return "burning_enemy_melee"
     if BALL.search(txt) and "force field" in str(t0.get("move", "")):
-        return "force_field_forming"
+        return "energy_shield_forming"
     if BALL.search(txt) and t0.get("name") == "John" and any(
             d.get("what") == "force field" and d.get("side") == "front" and d.get("line") == "on your line"
             and d.get("distance", 1e9) < t0.get("distance", 0) for d in st.get("danger") or []):

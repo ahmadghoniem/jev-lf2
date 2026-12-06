@@ -3,7 +3,7 @@ import json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-# louis_armour_hp (really Louis's transform below 150 HP) and flute_lift left on 12-05: one fighter's rule each, taught
+# louis_armour_hp (really Louis's transform below 150 HP) and sonata_lift left on 12-05: one fighter's rule each, taught
 # by Fact School's louis_transform and lift_no_flip (the owner: "i want that gone and only noted in the fact school").
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss", "flip_air_invulnerable",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
