@@ -5,6 +5,9 @@ import { arg } from '../src/cli.mjs';
 
 const fighter = arg('fighter', 'Henry');
 const vs = arg('vs', 'Rudolf');
+if (String(vs).split(',').some((name) => name.trim().toLowerCase() === fighter.toLowerCase())) {
+  throw new Error('A fighter cannot face itself');
+}
 const games = Number(arg('games', 3));
 const difficulty = arg('difficulty', 'difficult');
 const seconds = arg('seconds', '300');

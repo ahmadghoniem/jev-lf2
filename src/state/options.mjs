@@ -181,7 +181,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const shotHere = plainHere && basic?.kind === 'ranged';
     const swung = move.name === 'punch' && held ? swing(held.id, myId) : null;
     options[meleeName(move)] = [
-      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand${swingReach ? `, reaching about ${swingReach}` : ''}: ${swung.damage}`
+      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand${swingReach ? `, reaching ${swingReach}` : ''}: ${swung.damage}`
         + `${swung.freezes ? ', each hit freezes the enemy solid for a moment' : ''}.`
         + (swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.` : ''),
         fallingFact(swung.fall, enemyDoing, enemyLandTicks), guardText({ bdefend: swung.bdefend })] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
@@ -244,7 +244,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       options.grab = [
         'Walk into the dizzy enemy and grab it by the neck.',
         Number.isFinite(windowLeft) ? walk : '',
-        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, about ${hold.every} ticks apart) or throw it (${hold.thrown} on landing).` : '',
+        hold.punch && hold.thrown ? `Holding it you then punch (${hold.punch} each, ${hold.every} ticks apart) or throw it (${hold.thrown} on landing).` : '',
         'Costs no MP.',
       ].filter(Boolean).join(' ');
     } else skip('grab', 'executor', 'no way to carry it out from here');
@@ -271,7 +271,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   const closeIdle = hasTarget && targetOnScreen && atCloseStop;
   const stopAt = Math.max(Math.round(closeStop ?? standoff), BODY_HALF);
-  const stopping = `, stopping about ${stopAt} away`;
+  const stopping = `, stopping ${stopAt} away`;
   options.close_distance = hasTarget && !targetOnScreen
     ? 'Walk toward the enemy until it is back on screen.'
     : closeIdle
@@ -303,13 +303,13 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const keysWait = `${answerTicks} tick${answerTicks === 1 ? '' : 's'}`;
   const takeoff = ((f) => (f?.[210] && f?.[211] ? f[210].wait + f[211].wait + 3 : 5))(framesFor(myId));
   const jumpBackFacts = () => (inItsReach || (enemyReach == null && nearest <= JUMP_BACK_X)
-    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}. `
+    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}. `
       + `You leave the ground ${takeoff} ticks after your keys, which go in ${keysWait} from now; a punch or kick that starts after that misses${swingNote}.`
-    : `Jump back: you land about ${carry} further away, facing it. The enemy is ${away} away, `
+    : `Jump back: you land ${carry} further away, facing it. The enemy is ${away} away, `
       + `${enemyReach != null ? `outside its punch reach (${enemyReach})` : 'already past punching range'}.`);
   if (hasTarget && roomBehind >= ROLL_ROOM) {
     options.roll_away = [
-      'Roll away from the enemy: a run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end about 200 further away, out of its reach.',
+      'Roll away from the enemy: a run, then a tumble along the ground. Nothing can hit you during the tumble and nothing breaks it, and you end 200 further away, out of its reach.',
       `The tumble starts 9 ticks after your keys, which go in ${keysWait} from now; until then you can be hit${swingNote}.`,
       'You cannot attack or block until it finishes.',
     ].join(' ');
@@ -318,7 +318,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
   if (downJump) {
     options.jump_back = [
-      `The enemy is down. Jump back out of its reach before it gets up: you land about ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
+      `The enemy is down. Jump back out of its reach before it gets up: you land ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}.`,
       'Unlike a run, you land turned toward it and ready.',
     ].join(' ');
   } else if (hasTarget && roomBehind >= carry && nearest <= RUN_OUT_MAX_X) {
@@ -334,10 +334,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const leave = `You leave the ground ${takeoff} ticks after your keys, which go in ${keysWait} from now.`;
     const fire = enemyLaysFire ? ' The burning run leaves fire on the ground along its path, which burns you if you land in it.' : '';
     if (canDo('jump_up')) {
-      options.jump_up = `Jump straight up where you stand: you rise about ${peak} and come down on the same spot ${air} ticks later. ${leave}${fire}`;
+      options.jump_up = `Jump straight up where you stand: you rise ${peak} and come down on the same spot ${air} ticks later. ${leave}${fire}`;
     }
     if (canDo('jump_over')) {
-      options.jump_over = `Jump toward the enemy: you rise about ${peak} and land about ${carry} further on, ${air} ticks later. `
+      options.jump_over = `Jump toward the enemy: you rise ${peak} and land ${carry} further on, ${air} ticks later. `
         + `Fighters pass through each other. ${leave}${fire}`;
     }
   }
@@ -405,7 +405,7 @@ function dashDepthText(profile, move, depth) {
   const off = Math.round(depth);
   return depth <= deepest
     ? `The enemy is ${off} off your line: the dash goes diagonally and crosses it on the way in.`
-    : `The enemy is ${off} off your line, more than a dash crosses (about ${deepest}): you walk part of it first, then the dash goes diagonally.`;
+    : `The enemy is ${off} off your line, more than a dash crosses (${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
 export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, meterAt = null, asHit = move }) {
@@ -466,13 +466,13 @@ function fireText(move, myId = null, distance = null) {
   if (move.kind !== 'ranged' && move.hits > 1 && impactsText(move)) return '';
   const dead = spawnDeadzone(move, myId);
   const away = Number.isFinite(distance) ? `; the enemy is ${Math.round(distance)} away` : '';
-  const minNote = dead ? ` Misses if overlapping (under about ${dead} away${away}).` : '';
+  const minNote = dead ? ` Misses if overlapping (under ${dead} away${away}).` : '';
   const at = fireTicks(move);
   if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.${minNote}`;
   const lead = move.form === 'charge' ? 0 : move.boxlessTicks ?? 0;
   const live = lead > 0 ? `; its hit is live from ${at + lead} ticks` : '';
   const there = Number.isFinite(distance) && move.speed && !move.homes && !move.area && !move.form && (!move.range || distance <= move.range)
-    ? ` At the enemy's distance now it gets there about ${at + Math.max(lead, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed))} ticks after the keys.` : '';
+    ? ` At the enemy's distance now it gets there ${at + Math.max(lead, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed))} ticks after the keys.` : '';
   if (move.form === 'charge') return `Its hit is live from ${at} ticks after the keys.${minNote}`;
   return move.speed
     ? `It leaves ${at} ticks after the keys${live}, and flies ${move.speed} a tick.${there}${minNote}`
@@ -521,7 +521,7 @@ function reachText(move, distance, myDoing, myFrame) {
   if (!move.falloff) return `${from}. It flies until it hits and does the same damage at any distance.`;
   const [first, ...rest] = move.falloff;
   const fallOf = (b) => (b.fall != null && new Set(move.falloff.map((x) => x.fall)).size > 1 ? ` (fall ${b.fall})` : '');
-  const bands = [`${first.injury}${fallOf(first)} within about ${first.to}`, ...rest.map((b) => `${b.injury}${fallOf(b)} to about ${b.to}`)].join(', ');
+  const bands = [`${first.injury}${fallOf(first)} within ${first.to}`, ...rest.map((b) => `${b.injury}${fallOf(b)} to ${b.to}`)].join(', ');
   const now = distance === null ? null : damageAt(move, distance);
   const most = Math.max(...move.falloff.map((b) => b.injury));
   const drops = first.injury === most;
@@ -557,14 +557,14 @@ function runText(move, profile, mp, hp) {
     n = next;
   }
   const far = Math.round(across / 10) * 10;
-  return `With your MP now it runs about ${ticks} ticks${far >= 30 ? ` and takes you about ${far} across` : ''}.`;
+  return `With your MP now it runs ${ticks} ticks${far >= 30 ? ` and takes you ${far} across` : ''}.`;
 }
 
 const FORM_TEXT = {
-  burst: (move) => `Set off a blast around you: it hits anyone within about ${move.area.front} in front of you and ${move.area.back} behind, then dies out.`,
-  stream: (move) => `Pour ${move.element === 'fire' ? 'fire' : 'a stream'} out in front of you, reaching about ${move.area.front}; ${heldText(move)}.`,
+  burst: (move) => `Set off a blast around you: it hits anyone within ${move.area.front} in front of you and ${move.area.back} behind, then dies out.`,
+  stream: (move) => `Pour ${move.element === 'fire' ? 'fire' : 'a stream'} out in front of you, reaching ${move.area.front}; ${heldText(move)}.`,
   charge: (move) => `Charge forward${move.element === 'fire' ? ' on fire' : ''}, hitting anything in your way and leaving ${move.element === 'fire' ? 'fire on the ground' : 'a hurting trail'} behind you; ${heldText(move)}.`,
-  whirlwind: (move) => `Raise a whirlwind in front of you that drifts forward to about ${move.area?.front ?? move.range} before it dies out: it pulls in and lifts anyone it touches, then hits them.`,
+  whirlwind: (move) => `Raise a whirlwind in front of you that drifts forward to ${move.area?.front ?? move.range} before it dies out: it pulls in and lifts anyone it touches, then hits them.`,
 };
 
 function fireTicks(move) {
@@ -635,7 +635,7 @@ function peakAt(move) {
   if (!f?.length) return '';
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
-  return i === 0 ? ' up close' : ` from about ${f[i - 1].to} to ${f[i].to}`;
+  return i === 0 ? ' up close' : ` from ${f[i - 1].to} to ${f[i].to}`;
 }
 
 function fanText(move, distance) {
@@ -646,7 +646,7 @@ function fanText(move, distance) {
   const side = drifts.filter((d) => d > 0).map((d) => `two drifting ${fmt(d)} a tick off it, one each way, at ${fmt(v - d)} forward`);
   const run = Number.isFinite(distance) ? Math.max(0, distance - (move.spawnAhead ?? 0)) : 0;
   const off = run > 0
-    ? ` As they come level with the enemy now, those are about ${drifts.filter((d) => d > 0).map((d) => Math.round(d * run / (v - d))).join(' and ')} off your line.` : '';
+    ? ` As they come level with the enemy now, those are ${drifts.filter((d) => d > 0).map((d) => Math.round(d * run / (v - d))).join(' and ')} off your line.` : '';
   return `Each press fires a fan of ${n}: ${drifts[0] === 0 ? `one straight along your line at ${fmt(v)} a tick, ` : ''}${side.join(', and ')}.${off}`;
 }
 
@@ -657,7 +657,7 @@ function volleyText(move) {
   const each = hits.length === 1 ? `${hits[0]}` : `${hits[0]}-${hits.at(-1)}`;
   const drifting = v.shots.filter((s) => s.drift);
   const near = Math.min(...drifting.map((s) => s.range ?? Infinity));
-  const within = Number.isFinite(near) ? `within about ${near}` : 'up close';
+  const within = Number.isFinite(near) ? `within ${near}` : 'up close';
   if (v.loopShots) {
     const loopDrift = v.shots.slice(-v.loopShots).filter((s) => s.drift).length;
     return `Pressing Attack again while it fires repeats it for as long as the MP lasts: each round is ${v.loopShots === 1 ? 'one more shot' : `${v.loopShots} more shots`} of ${each} for ${v.loopMp} MP and takes ${v.loopTicks} ticks.`
@@ -826,7 +826,7 @@ function dedupe(moves, basicEntry) {
 export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
 function describeMelee(move) {
-  const reach = move.reach ? `, reaching about ${move.reach}` : '';
+  const reach = move.reach ? `, reaching ${move.reach}` : '';
   const plain = `${reach}${move.hits > 1 ? impactsText(move) ?? '' : ''}`;
   if (move.name === 'dash_attack') return `Dash in and attack, which commits you to the movement${plain}`;
   if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${plain}`;
@@ -839,16 +839,16 @@ function describeMelee(move) {
     const each = [...new Set(move.hitDamages ?? [])].length === 1 ? `${move.hits} hits of ${move.hitDamages[0]}` : `${move.hits} hits for ${move.totalDamage}`;
     const push = move.hits > 1 ? each : `a hit of ${move.totalDamage}`;
     const pushFall = move.hitFalls?.length ? ` (fall ${Math.max(...move.hitFalls.map((f) => f || 20))})` : '';
-    const forms = sh.formsAt != null ? `${sh.formsAt} ticks after the keys a force field forms${sh.ahead ? ` about ${sh.ahead} ahead of where you stand` : ''}` : 'Then a force field forms in front of you';
+    const forms = sh.formsAt != null ? `${sh.formsAt} ticks after the keys a force field forms${sh.ahead ? ` ${sh.ahead} ahead of where you stand` : ''}` : 'Then a force field forms in front of you';
     return `Push out at the enemy in front of you: ${push}${pushFall}, the first ${move.hitTicks} ticks after the keys. `
       + `${forms} and stays ${sh.ticks} ticks: an enemy that walks into it is hit for ${sh.damage}${sh.fall ? ` (fall ${sh.fall})` : ''}`
       + `${sh.knocksDown ? ' and knocked down' : ''}, and a block takes that hit at a tenth with no guard cost;`
       + " it sends enemy balls back (Deep's ball, Henry's super arrow and ball-breakers vanish; thrown weapons drop)";
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
-  const how = move.leaps ? `Leap forward about ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching about ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
+  const how = move.leaps ? `Leap forward ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
     : move.held && far > 60 ? `Rush forward while striking${reach}`
-    : far > 60 ? `Rush forward about ${far} while striking${reach}`
+    : far > 60 ? `Rush forward ${far} while striking${reach}`
     : `Strike from where you stand${reach}`;
   return [how,
     move.hits > 1 ? (impactsText(move) ?? `, hitting up to ${move.hits} times for ${move.totalDamage} in all`) : '',
@@ -928,17 +928,17 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
   const options = {};
   const { punch, every } = hits;
   if (grip.aaction) {
-    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} about ${every} ticks each.`;
+    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} ${every} ticks each.`;
   }
   const throwOk = holdAllows(frames, { timer, frame, waiting }, 1) ?? punches < HOLD_LAST_PUNCH;
   const turnOk = holdAllows(frames, { timer, frame, waiting }, 5) ?? punches < HOLD_LAST_PUNCH;
   if (grip.taction && throwOk) {
     const { thrown } = hits;
     const far = lands(grip.taction);
-    const landing = far && thrown ? `It takes ${thrown} on landing about ${far} away`
-      : far ? `It lands about ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
+    const landing = far && thrown ? `It takes ${thrown} on landing ${far} away`
+      : far ? `It lands ${far} away` : thrown ? `It takes ${thrown} on landing` : 'It lands';
     const others = enemies > 1 ? ' On the way its body hits any other fighter it meets.' : '';
-    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up about 55 ticks after the throw; you can act again after 8 ticks.${others}`;
+    const text = (way) => `Throw the enemy you hold ${way}, as soon as the current punch ends. ${landing} and stands up 55 ticks after the throw; you can act again after 8 ticks.${others}`;
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
   }
@@ -982,7 +982,7 @@ export function fallOptions(frames, me) {
   const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
   return {
     flip_up: `Flip upright in the air${ROWING.every(unhit) ? ', where nothing can hit you,' : ''} and land.`,
-    stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after about ${down} ticks` : ''}.`,
+    stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after ${down} ticks` : ''}.`,
   };
 }
 
@@ -1002,7 +1002,7 @@ export function fallFacts(options, { frames, arena }) {
     if (arena.me?.thrown && !arena.me?.lifted && arena.me.landingLoss > 0) {
       options.stay_down += ` The throw charges ${arena.me.landingLoss} base HP when you land; flipping upright avoids that landing charge.`;
     }
-    options.stay_down = `${options.stay_down} For about ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`;
+    options.stay_down = `${options.stay_down} For ${GET_UP_SAFE} ticks after you get up, nothing can hit you.`;
   }
   return options;
 }
@@ -1022,8 +1022,8 @@ export function landingOptions(frames, arena) {
   const header = headerFor(arena.me?.name);
   const dash = header && Math.round((header.dash_distance * 2 * Math.abs(header.dash_height)) / GRAVITY / 10) * 10;
   if (dash) {
-    options.land_dash_away = `Dash away from the enemy as you land. The dash carries you about ${dash}.`;
-    options.land_dash_toward = `Dash toward the enemy as you land. The dash carries you about ${dash}.`;
+    options.land_dash_away = `Dash away from the enemy as you land. The dash carries you ${dash}.`;
+    options.land_dash_toward = `Dash toward the enemy as you land. The dash carries you ${dash}.`;
   }
   return options;
 }
@@ -1091,7 +1091,7 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     const loops = runsIntoPaid(frames, to);
     const strike = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? roundStrike(frames, to, centery) : null;
     const above = strike && strike.top != null && enemy.height != null && enemy.height > strike.top
-      ? `The enemy is about ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
+      ? `The enemy is ${Math.round(enemy.height)} up, above the ${Math.round(strike.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',
       strike ? fallingFact(strike.falls, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');

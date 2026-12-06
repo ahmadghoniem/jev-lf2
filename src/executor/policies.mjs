@@ -197,7 +197,7 @@ function situationNotes(options, arena, profile) {
     [swing && !swing.carried,
       `An enemy swing is coming and lands in ${swing?.ticks} ticks.`],
     [swing?.carried,
-      `An enemy attack is coming with its hit already out: it reaches you in about ${swing?.ticks} ticks if it holds its line; steering changes that.`],
+      `An enemy attack is coming with its hit already out: it reaches you in ${swing?.ticks} ticks if it holds its line; steering changes that.`],
   ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
 }
 

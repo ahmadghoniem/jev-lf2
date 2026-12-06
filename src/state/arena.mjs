@@ -1,7 +1,7 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES, headerFor } from '../lf2data/tables.mjs';
-import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, laneSpeed, carriedTicks } from '../lf2data/frames.mjs';
+import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
+import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
@@ -17,8 +17,8 @@ export const Y_TOLERANCE = 30;
 const FLIGHT_SLACK = 6;
 const FLIGHT_STICKY = 10;
 const PROJECTILE_RANGE = 200;
+const FAR_DANGER_ETA = 20;
 const RESPAWN_JUMP = 120;
-const MIN_THROWN_SPEED = 8;
 const STILL_READS = 4;
 const MIN_ENERGY_SPEED = 2;
 export const ENERGY_SLACK = 1;
@@ -182,7 +182,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
       : { inFlight: false, closing: false, carried: false }) }))
     .map((i) => (i.hurts && !i.carried ? { ...i, inFlight: true } : i))
     .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && !i.passed && i.group !== me.team
-      && (i.hurts || (i.pace ?? 0) >= MIN_THROWN_SPEED) }));
+      && i.hurts }));
 
   const held = items.find((i) => i.holder != null && i.holder === me.slot) ?? null;
   const ground = items.filter((i) => i !== held)
@@ -214,8 +214,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
                    ...(field && { field: true, damage: field.injury, knocksDown: field.fall > 60 }) } : null;
   }).filter(Boolean);
 
-  const flying = [...ground, ...energy].filter((i) => i.hostile && i.range <= PROJECTILE_RANGE)
-    .sort((a, b) => a.range - b.range);
+  const flying = relevantFlying([...ground, ...energy], me);
 
   const foes = fighters.filter((f) => f !== me && f.team !== me.team);
   const foesDown = !threats.length && foes.some((f) => !f.alive);
@@ -520,9 +519,27 @@ function projectileEta(i, me) {
   return paced;
 }
 
-function edgeBehind(f, other, stageWidth) {
-  if (!f || !other || !Number.isFinite(stageWidth) || f.x == null || other.x == null) return null;
-  return Math.round(Math.max(0, other.x >= f.x ? f.x : stageWidth - f.x));
+const itemHurts = (i) => {
+  const fr = framesFor(i.id)?.[i.frame];
+  return fr ? !!(fr.itr ?? []).some((b) => b.kind === 0) : !!i.hurts;
+};
+
+export function relevantFlying(list, me) {
+  return (list ?? []).filter((i) => {
+    if (!i?.hostile) return false;
+    if (i.energy ? ballSpent(i) : !itemHurts(i)) return false;
+    if ((i.range ?? Infinity) <= PROJECTILE_RANGE) return true;
+    const eta = projectileEta(i, me);
+    if (eta == null || eta > FAR_DANGER_ETA) return false;
+    const arrDz = (i.dz ?? 0) + (i.vz ?? 0) * eta;
+    return Math.abs(arrDz) <= BOT.HIT_Z;
+  }).sort((a, b) => (a.range ?? Infinity) - (b.range ?? Infinity));
+}
+
+export function dangerFlying(arena) {
+  const itemsSrc = arena.items ?? (arena.flying ?? []).filter((i) => !i.energy);
+  const energySrc = arena.energy ?? (arena.flying ?? []).filter((i) => i.energy);
+  return relevantFlying([...itemsSrc, ...energySrc], arena.me);
 }
 
 const ARMOUR_ON = new Set(['neutral', 'walking', 'running', 'in_the_air', 'blocking', 'dashing']);
@@ -539,17 +556,9 @@ function louisArmour(t) {
   return null;
 }
 
-function laneSteer(t, me) {
-  const speed = laneSpeed(framesFor(t.id)?.[t.frame], headerFor(t.name));
-  if (!speed) return null;
-  const mine = headerFor(me.name)?.walking_speedz;
-  return `can be steered up or down the lanes at ${Math.round(speed * 100) / 100} a tick${mine ? `; you walk up or down at ${mine}` : ''}`;
-}
-
 export function semanticState({ arena }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me, held);
-  const myEdge = edgeBehind(me, threats[0], arena.stageWidth);
   const lifted = liftedBy(arena);
   const fire = groundFireUnder(arena);
   return {
@@ -565,7 +574,6 @@ export function semanticState({ arena }) {
       ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
-      ...(myEdge != null && { edge_behind: myEdge }),
     },
     threats: threats.slice(0, 3).map((t, i, near) => {
       const move = enemyMoveNow(t);
@@ -576,12 +584,10 @@ export function semanticState({ arena }) {
         distance: Math.round(t.gap),
         side: t.infront ? 'front' : 'behind',
         facing: t.facing ?? 'unknown',
-        ...(edgeBehind(t, me, arena.stageWidth) != null && { edge_behind: edgeBehind(t, me, arena.stageWidth) }),
         line: lineOf(t),
         line_gap: lineGap(t),
         doing: told(t.doing),
         ...(move && { move }),
-        ...(laneSteer(t, me) && { steers: laneSteer(t, me) }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
@@ -598,7 +604,7 @@ export function semanticState({ arena }) {
     }),
     ...(aboutToLand(arena) && { about_to_land: aboutToLand(arena) }),
     danger: [
-      ...flying.filter((i) => !ballSpent(i)).slice(0, 2).map((i) => {
+      ...dangerFlying(arena).slice(0, 2).map((i) => {
         const eta = projectileEta(i, me);
         return {
           what: (i.energy && ballNow(i)) || plainName(i.name),

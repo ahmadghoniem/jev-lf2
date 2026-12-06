@@ -26,6 +26,12 @@ async function inProgress(pool) {
   return foe ? [me, foe] : null;
 }
 
+if (has('setup')) {
+  const fighter = String(arg('fighter', 'Henry')).toLowerCase();
+  const opponents = String(arg('vs', 'Rudolf')).split(',').map((name) => name.trim().toLowerCase());
+  if (opponents.includes(fighter)) throw new Error('A fighter cannot face itself');
+}
+
 takeDriveLock('menu.mjs');
 const cdp = await connect();
 

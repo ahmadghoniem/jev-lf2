@@ -149,27 +149,24 @@ function groundFireText(chain) {
 
 function lookOf(m, chain, b) {
   if (m.becomes === 'armour_off') return 'throws off its armour';
-  if (m.becomes === 'last_caught') return 'turns into the last fighter it turned into';
+  if (m.becomes === 'last_caught') return 'turns into the last fighter it caught';
   if (m.kind === 'utility') return UTILITY[m.effect] ?? 'uses a move of its own';
   if (m.shield) return 'casts a force field';
-  if (m.form === 'whirlwind') return 'raises a whirlwind that drifts forward';
-  if (m.form === 'stream') return 'pours fire out in front of it';
+  if (m.form === 'whirlwind') return 'raises a whirlwind';
+  if (m.form === 'stream') return 'pours fire out in front';
   if (m.form === 'burst') return 'sets off a blast around it';
-  if (m.form === 'charge') {
-    const speed = Math.max(0, ...chain.map(({ frame }) => frame.dvx ?? 0).filter((v) => v < 500));
-    return `charges forward on fire${speed ? ` at ${speed} a tick` : ''}, leaving fire behind${m.held ? ', running on until its MP runs out or it stops' : ''}`;
-  }
-  if (b?.cls === 'column') return 'sends a row of ice columns up out of the ground toward you';
+  if (m.form === 'charge') return 'charges forward on fire';
+  if (b?.cls === 'column') return 'sends ice columns forward';
   if (b?.cls === 'thrown' && m.volley) {
     const n = m.volley.shots.filter((s) => s.tick === m.volley.shots[0].tick).length;
-    return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s at once${n > 1 ? ', spreading out' : ''}`;
+    return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s`;
   }
   if (b?.cls === 'thrown') return `throws ${b.name}`;
-  if (b?.cls === 'strongest' && b.life && b.life <= 25) return `blows a gust of wind forward${b.behind ? ' and one behind it' : ''} that lasts about ${b.life} ticks (it counts as a ball-breaker)`;
-  if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball (a normal ball that freezes)' : BALL_WORD[b.cls]}${m.homes ? ' that steers itself to you' : ''}`;
+  if (b?.cls === 'strongest' && b.life && b.life <= 25) return `blows a wind gust forward${b.behind ? ' and behind' : ''}`;
+  if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball' : BALL_WORD[b.cls]}${m.homes ? ' that homes in' : ''}`;
   const [moving, still] = limbOf(chain);
-  if (m.leaps) return `leaps forward about ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
-  if ((m.travel ?? 0) > 60) return `rushes forward about ${Math.round(m.travel / 10) * 10}, ${moving}`;
+  if (m.leaps) return `leaps forward ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
+  if ((m.travel ?? 0) > 60) return `rushes forward ${Math.round(m.travel / 10) * 10}, ${moving}`;
   return `${still} where it stands`;
 }
 
@@ -178,13 +175,13 @@ function damageText(m, b = null) {
   if (b?.cls === 'thrown' && m.volley?.shots?.length) {
     const f = m.falloff ?? [];
     const to = (x) => Math.round(x.to / 5) * 5;
-    const bands = f.length > 1 ? `: ${f.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} about ${to(x)}`).join(', ')}` : '';
+    const bands = f.length > 1 ? `: ${f.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} ${to(x)}`).join(', ')}` : '';
     const more = m.volley.loopShots && m.volley.loopMp ? `; it can fire ${m.volley.loopShots} more for every further ${m.volley.loopMp} MP` : '';
     return `${m.volley.shots[0].damage} each${bands}${more}`;
   }
   const near = m.falloff?.[0]?.injury;
   const far = m.falloff?.at(-1)?.injury;
-  if (near != null && near !== far) return m.falloff.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} about ${Math.round(x.to / 5) * 5}`).join(', ');
+  if (near != null && near !== far) return m.falloff.map((x, i) => `${x.injury} ${i ? 'to' : 'within'} ${Math.round(x.to / 5) * 5}`).join(', ');
   if (near != null) return `${near}`;
   const total = m.totalDamage ?? m.damage;
   const each = m.hitDamages ?? [];
@@ -205,8 +202,8 @@ function ballVolley(m, b) {
 
 function areaText(m, b) {
   if (!m.range) return '';
-  if (m.form === 'burst') return `, reaching about ${m.range} around it`;
-  if (m.form === 'stream' || b?.cls === 'column') return `, reaching about ${m.range}`;
+  if (m.form === 'burst') return `, reaching ${m.range} around it`;
+  if (m.form === 'stream' || b?.cls === 'column') return `, reaching ${m.range}`;
   return '';
 }
 
@@ -222,12 +219,12 @@ function utilityText(m, look, frames) {
     + ' and the armour is off while it attacks or while its guard meter is above 1. Its armour line each tick says which.';
   if (m.effect === 'lift' && m.lift?.boxes?.length) {
     const front = Math.max(...m.lift.boxes.map((x) => x.front));
-    return `${m.mp} MP: lifts into the air everyone within about ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing.`;
+    return `${m.mp} MP: lifts into the air everyone within ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing.`;
   }
-  if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for about ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
-  if (m.effect === 'teleport_to_enemy') return `${m.mp} MP: teleports to about 120 in front of you, on your line.`;
-  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself up to about 100 HP over about 100 ticks, but never past the HP that can still grow back; once started, a hit does not stop it.`;
-  if (m.effect === 'grab') return `${m.mp} MP: lunges and grabs you from up to about 100 away: 65 if you are close, about 50 from a spin and throw if farther.`;
+  if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
+  if (m.effect === 'teleport_to_enemy') return `${m.mp} MP: teleports to 120 in front of you, on your line.`;
+  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself up to 100 HP over 100 ticks, but never past the HP that can still grow back; once started, a hit does not stop it.`;
+  if (m.effect === 'grab') return `${m.mp} MP: lunges and grabs you from up to 100 away: 65 if you are close, 50 from a spin and throw if farther.`;
   const w = m.effect === 'weapon' && m.weaponId != null ? Object.values(weapons ?? {}).find((x) => x.id === m.weaponId) : null;
   if (w?.attacks?.normal) {
     const a = w.attacks;
@@ -250,7 +247,7 @@ function describe(m, chain, b, frames = null) {
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
   const fieldText = m.shield ? " A ball that flies into it is sent back at you, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless."
     : m.form === 'charge' ? groundFireText(chain) : '';
-  const reach = m.kind === 'melee' && m.reach ? `, reaching about ${Math.round(m.reach / 5) * 5}` : '';
+  const reach = m.kind === 'melee' && m.reach ? `, reaching ${Math.round(m.reach / 5) * 5}` : '';
   const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
   return `${m.mp} MP: ${look}, ${damageText(m, b)}${inAir}${m.knocksDown ? ', knocking you down' : ''}${reach}${areaText(m, b)}${lands}`
     + `${m.element === 'ice' ? ', freezing you' : m.element === 'fire' ? ', setting you on fire' : ''}${ballVolley(m, b)}.`

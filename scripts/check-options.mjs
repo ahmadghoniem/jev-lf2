@@ -9,6 +9,44 @@ import { enemyMoves } from '../src/state/enemykit.mjs';
 import { offer } from '../src/executor/policies.mjs';
 import '../src/executor/loop.mjs';
 
+{
+  const { readArena, semanticState } = await import('../src/state/arena.mjs');
+  const fighter = (slot, name, id, x, group) => ({
+    slot, name, id, type: 0, x, y: 0, z: 400, qe: 400, $e: 400, Ke: 500,
+    je: 100, Ts: 0, waiting: 0, As: slot ? 0 : 1, group, bo: slot === 0,
+  });
+  const entities = [fighter(0, 'Henry', 4, 707, 10), fighter(11, 'Firen', 7, 364, 21),
+    { slot: 55, name: 'henry_arrow1', id: 201, type: 1, x: 693, y: -27, z: 401, Ts: 6, group: 21 },
+    { slot: 56, name: 'firen_ball', id: 210, type: 3, x: 422, y: -35, z: 400, Ts: 1, qe: 500, group: 21 }];
+  const tracking = () => ({ inFlight: true, closing: true, carried: false, passed: false, speed: 23, pace: 23, vz: 0 });
+  const arena = readArena(entities, { slot: 0, stageWidth: 1800, motionTracker: tracking, energyTracker: tracking });
+  const danger = semanticState({ arena }).danger;
+  assert.ok(danger.some((item) => item.what === 'a normal ball' && item.distance > 200), 'a fast approaching ball outside 200 is visible');
+  assert.ok(!danger.some((item) => item.what === 'arrow'), 'a spent arrow is absent from danger');
+  assert.ok(!arena.items.find((item) => item.id === 201)?.hostile, 'a spent arrow cannot trigger the projectile reflex');
+
+  const entitiesArrowFar = [fighter(0, 'Firen', 7, 707, 10), fighter(11, 'Henry', 4, 364, 21),
+    { slot: 57, name: 'henry_arrow1', id: 201, type: 1, x: 457, y: -35, z: 405, Ts: 40, group: 21 }];
+  const arrowArena = readArena(entitiesArrowFar, { slot: 0, stageWidth: 1800, motionTracker: tracking, energyTracker: tracking });
+  assert.ok(semanticState({ arena: arrowArena }).danger.some((item) => item.what === 'arrow' && item.distance > 200),
+    'a live arrow beyond 200 arriving within 20 ticks inside HIT_Z is visible');
+
+  const { readFileSync } = await import('node:fs');
+  const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf8')
+    .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === tick)?.arena;
+  for (const [label, run, tick, expectBall, expectNoArrow] of [
+    ['Q2', '2026-10-30T21-20-45', 682, true, false],
+    ['Q34', '2026-11-25T23-42-18', 279, true, false],
+    ['Q35', '2026-11-25T23-42-18', 1015, true, true],
+  ]) {
+    const saved = savedAt(run, tick);
+    assert.ok(saved, `${label} saved arena missing`);
+    const d = semanticState({ arena: saved }).danger;
+    if (expectBall) assert.ok(d.some((x) => x.what === 'a normal ball' && x.distance > 200), `${label} exposes far Firen ball`);
+    if (expectNoArrow) assert.ok(!d.some((x) => x.what === 'arrow'), `${label} drops spent arrow`);
+  }
+}
+
 const profile = profileFor('davis');
 
 {
@@ -22,8 +60,7 @@ const profile = profileFor('davis');
 }
 
 {
-  const base = profileFor('freeze');
-  const profile = { ...base, moves: base.moves.map((m) => m.name === 'Whirlwind' ? { ...m, onFrozen: 'refreezes' } : m) };
+  const profile = profileFor('freeze');
   const options = buildOptions({ profile, nearest: 100, mp: 500, hasTarget: true, enemyDoing: 'frozen', myId: 8 });
   assert.ok(Object.values(options).some((text) => text.includes('deals damage and starts its freeze again')));
 }
@@ -342,6 +379,7 @@ for (const x of [60, 250]) {
   const falling = { ...foe(200, 0), frame: 182, doing: 'falling', dy: -40 };
   const at = (m, t) => ({ me: m, threats: [t], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3, nearest: t.gap });
   const firen = offer(at(me(7, 'Firen', 0), falling), profileFor('Firen'));
+  assert.ok(Object.values(firen).every((text) => !/\babout \d/.test(text)), 'menu numbers omit about');
   const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
   const firenBall = Object.entries(firen).find(([k]) => /ball/.test(k))?.[1] ?? '';
   const davisBall = Object.entries(davis).find(([k]) => /ball/.test(k))?.[1] ?? '';
@@ -357,7 +395,10 @@ for (const x of [60, 250]) {
   const run = { ...foe(200, 20), id: 7, name: 'Firen', frame: 258, doing: 'attacking', mp: 200 };
   const s = semanticState({ arena: { me, threats: [run], allies: [], held: null, flying: [], items: [], walls: [] }, profile: profileFor('Davis') });
   const still = semanticState({ arena: { me, threats: [{ ...run, frame: 0, doing: 'neutral' }], allies: [], held: null, flying: [], items: [], walls: [] }, profile: profileFor('Davis') });
-  console.log(`lane steer: Firen's burning run "${s.threats[0].steers}"; standing ${still.threats[0].steers ?? '-'}`);
-  assert.ok(/1\.58 a tick; you walk up or down at 2\.5/.test(s.threats[0].steers ?? ''));
+  console.log(`enemy move: ${s.threats[0].move}; steering omitted`);
+  assert.strictEqual(s.threats[0].move, 'charges forward on fire');
+  assert.strictEqual(s.threats[0].steers, undefined);
+  assert.strictEqual(s.me.edge_behind, undefined);
+  assert.strictEqual(s.threats[0].edge_behind, undefined);
   assert.strictEqual(still.threats[0].steers, undefined);
 }
