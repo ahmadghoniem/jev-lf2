@@ -123,6 +123,20 @@ Matchups differ between these rows except the two r7Y rows.
   two-hit chains in 156 Firen runs), Woody's balls, Deep's dash sword; Davis's, Dennis's, Freeze's and Rudolf's balls
   (fall 20) pass through. Deep's D>A rounds after the first swing under the launched body: 4 hits in 84
   (`jev-harness/scratch/deep-sword-repeats.mjs`, `scratch/juggle-hits.mjs`).
+- **Get-up blink** (the owner's term, 12-06): while a fighter's blink counter is non-zero, every hit except kinds 8
+  and 14 skips it (`0!=e.Je[s].es&&8!=S.kind&&14!=S.kind`). Getting up from lying (state 14 to frame 219) sets it to
+  15 ticks (@860769), thawing out of ice (frame 202) to 20 (`202==this.Ts&&(this.es=20)`). Harness:
+  `arena.mjs` `GET_UP_BLINK`/`THAW_BLINK`, `enemyHitWindow`; the state says "rising, hittable in N ticks".
+- **Rudolf's invisibility:** frame 257 goes to `next 1280`, which sets the blink counter to -180 and the frame to 0
+  (`a.Je[J].es=1100-a.Je[J].Ts`); the counter counts back up to 0. While it is non-zero, hits other than kinds 8 and 14
+  skip him (the get-up blink line above) and his MP does not refill (`0<=a.Je[J].es&&(500<(u=a.Je[J].qe)`). Logs: 34
+  casts by an enemy Rudolf in 33 games (09-23 to 12-05), 0 HP lost while invisible, including 118 ticks of our attacks
+  within 90 on his line (e.g. `2026-12-05T09-10-33` ticks 1497-1502); he is hit again right after (12-06).
+- **Frozen fighter:** ice is frame 201 (state 13, wait 90), then 202 and the falling frame 182 (`framechain.py davis
+  200`). Any hit on it knocks it down at full damage: the fall meter goes to 80 when the victim's previous frame was
+  state 13 (`13!=t.Je[i].e0.f[t.Je[i].ku].state&&12!=T.state`). A freezing hit (effect 3/30) does not freeze it again
+  (`3!=d.effect&&30!=d.effect||0!=t.Je[i].e0.type||13==t.Je[i].e0.f[t.Je[i].ku].state||`); Freeze's icicle misses a
+  frozen enemy (Fact School `on_frozen`), his whirlwind restarts the ice (S1a).
 - **Lane steering:** state 19 (Firen's burning run) and 301 (Deep's dash sword) move along the lanes while Up/Down is
   held, at `running_speedz` (@867045; LF Empire's states page agrees). Firen 1.58 against a walk along the lanes of
   2.5 (Deep 2.3); Dennis's whirlwind kick and Woody's fly crash steer by their frames' `dvz`.
@@ -226,7 +240,12 @@ Matchups differ between these rows except the two r7Y rows.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
 - Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
-  c20dcd73's report: "remove it").
+  c20dcd73's report: "remove it"). Superseded in code by Neon round 3 (harness `08afc6d`), which hides an attack that
+  would arrive after the body lands or is too weak (fall 40 or less) to touch it; the owner (12-06) leans to hiding
+  ("might as well hide a few like sommersault ... it's small and would save us teaching smth in the data"), and again
+  after the council question was put: "i lean towards hiding since geniunely the model can't act on them so hiding them
+  is the default"; teaching the model to hold off with everything on the menu would make the experiment complete, "yet
+  i don't want it". Attacks that can't connect stay hidden; no rows teach them.
 - Games are the local student's; the cloud model only for relabelling, through the same ask (12-01: "agreed").
 - The scorer's label is Seat C's hybrid (12-01: "agreed"). For the touch-up, a good moment also needs a contact
   receipt (`archive/docs/housekeeping-1202.md` D2).
@@ -257,12 +276,39 @@ Matchups differ between these rows except the two r7Y rows.
   fire_ball, fire_run, flame, explosion; Freeze ice_blast, icicle, summon_sword, whirlwind; Henry blastpush,
   super_arrow, multiple_shot, sonata_of_the_death; Louis phoenix_palm, shadowless_kick, whirlwind_throw, transform;
   Rudolf ninja_stars, leap_attack, invisibility, shadow_clones (his "ninja clones", or the Naruto name), transform;
-  Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Check: not applied
-  yet; old names in saved runs need a per-fighter alias (`neon-plan/export-r4.mjs:96` drops picks no longer on the
-  menu), mapped in `scratch-r7/rename-map/map.json`.
+  Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Applied in Neon
+  round 4 (harness `4e01707`): one table, `jev-harness/src/lf2data/move-names.json`, with per-fighter aliases for
+  saved runs (`neon-plan/export-r4.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
+  five_arrows and dragon_palm (for blastpush), Firen inferno, Rudolf five_ninja_stars (one pattern with five_arrows:
+  both fire five copies, `facing 50`), Louis keeps phoenix_palm;
+  by look ("1x energy blast 1x sword wave 3x energy_ball"): John energy_blast, Deep sword_wave, Davis, Dennis and
+  Woody energy_ball, Dennis chasing_ball. Each special keeps its one-line description, matched to Fact School's
+  `what_it_does` so the two link; where the two differ, the owner picks the wording first and Fact School takes it
+  ("i might prefer the special desc over the fact school and then bake it into the fact school"). Picked 12-06 (menu
+  wording; Fact School the same with "it"): fire_run "Charge forward on fire, hitting anything in your way and leaving
+  fire on the ground behind you."; explosion "Set off a blast around you once: it hits anyone within about N in front
+  of you and N behind you." (Fact School: "hitting anyone within its range"); whirlwind "Raise a whirlwind that drifts
+  about N forward, pulling in and lifting anyone it touches, then hitting and freezing them."; heal_self "Heals up to
+  100 HP over 100 ticks; once started, a hit does not stop it."; shadow_clones "Create copies of yourself that fight
+  on your side."; flame "Pour fire out in front of you, reaching about N." (its MP clause waits on the council);
+  invisibility and whirlwind_throw keep Fact School's wording; summon_sword waits on the
+  council's per-moment numbers. Which other Fact School facts belong in the description instead goes to the council
+  ("we shouldn't bloat the fact school with such things that goes with the special desc").
+- No bottles or weapon pick-ups for our side (12-06: "i won't do it ... i want to get over with this porject").
+- Reach in the menu reads "<N> short of reach." / "In reach." (12-06: "it would be better").
+- `rush_attack` (walk in and hit) leaves the menu: `close_in` then `punch` does the same, and the model picked it 0
+  times in 5,928 answers on 12-05 (`jev-harness/runs/2026-12-05T*/judgements.jsonl`); saved picks need an alias or an
+  explicit drop in the rebuild. Its "Walking in takes Infinity ticks" text goes with it (12-06).
+- A homing ball in `danger` says it chases (12-06: "i'd use chases instead of homes since the move is called chasing
+  ball").
+- Order of work from 12-06: sol reviews its own last work and Neon's rounds 2-6 (medium, reviewer only); then a fresh
+  council of Claude, Neon and sol settles the new items; hydrogen workers (agy `gemini-4-hydrogen-high`) build what it
+  agrees; Claude and Neon review ("no need for sol review for that").
 - MP spent for nothing is taught by a checked pair family, "a free defence beats a paid cancel", where the reflex is
   proven to handle the threat in time (836eb6b2:2844, 12-06: "B"), not by push-down rows or the scorer alone: training
-  keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Check: not built yet.
+  keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Built in Neon round 5
+  (neon-plan `21cb0c4`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in
+  `scratch-r7/round9-build/flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
 
 ## The owner's rules on what the ask may say
 
