@@ -1,0 +1,106 @@
+{
+  "specials": {
+    "john": {
+      "DA_action": "energy_blast",
+      "force_field": "energy_shield",
+      "biscuit": "energy_disk"
+    },
+    "davis": {
+      "ball1": "energy_blast",
+      "singlong": "dragon_punch",
+      "jumphit": "leap_attack"
+    },
+    "deep": {
+      "blast": "energy_blast",
+      "jump_sword_Da": "strike",
+      "jump_sword_Uj": "leap_attack"
+    },
+    "dennis": {
+      "ball1": "energy_blast",
+      "c_foot": "whirlwind_kick",
+      "chase_ball": "chasing_blast"
+    },
+    "firen": {
+      "ball1": "fire_ball",
+      "burn_run": "fire_run"
+    },
+    "freeze": {
+      "ball1": "ice_blast",
+      "Down_punch": "icicle",
+      "Sword": "summon_sword",
+      "Whirlwind": "whirlwind"
+    },
+    "henry": {
+      "5_arrow": "multiple_shot",
+      "flute": "sonata_of_the_death"
+    },
+    "louis": {
+      "blastpush": "phoenix_palm",
+      "1000foot": "shadowless_kick",
+      "r-catch": "whirlwind_throw"
+    },
+    "rudolf": {
+      "punch_Fa": "ninja_stars",
+      "jump_sword": "leap_attack",
+      "disappear": "invisibility",
+      "+man": "shadow_clones"
+    },
+    "woody": {
+      "ball1": "energy_blast",
+      "super_punch_Ua": "flip_kick",
+      "cleg": "turning_kick",
+      "teleport_Uj": "teleport_to_enemy",
+      "teleport_Dj": "teleport_to_friend",
+      "fly_crash": "tiger_dash"
+    }
+  },
+  "followups": {
+    "davis": {
+      "ball2": "energy_blast_2",
+      "ball3": "energy_blast_3",
+      "ball4": "energy_blast_4",
+      "singlong": "dragon_punch",
+      "jumphit": "leap_attack"
+    },
+    "deep": {
+      "blast2": "energy_blast_2",
+      "blast3": "energy_blast_3",
+      "jump_sword": "leap_attack",
+      "jump_sword@260": "strike",
+      "jump_sword@275": "strike",
+      "jump_sword@276": "strike",
+      "jump_sword2": "strike_2",
+      "jump_sword1": "strike_3"
+    },
+    "dennis": {
+      "ball2": "energy_blast_2",
+      "ball34": "energy_blast_3",
+      "ball34@262": "energy_blast_4",
+      "c_foot": "whirlwind_kick",
+      "chase_ball": "chasing_blast"
+    },
+    "firen": {
+      "ball2": "fire_ball_2",
+      "ball3": "fire_ball_3"
+    },
+    "henry": {
+      "5_arrow": "multiple_shot"
+    },
+    "john": {
+      "jumphit": "leap_attack"
+    },
+    "rudolf": {
+      "jump_sword": "leap_attack",
+      "punch@285": "ninja_stars"
+    },
+    "woody": {
+      "cleg": "turning_kick",
+      "fly_crash": "tiger_dash",
+      "teleport_Uj": "teleport_to_enemy",
+      "teleport_Dj": "teleport_to_friend",
+      "teleport@275": "teleport_to_enemy",
+      "teleport@290": "teleport_to_friend",
+      "super_punch_Ua": "flip_kick"
+    }
+  }
+}

@@ -245,7 +245,7 @@ function describe(m, chain, b, frames = null) {
     : m.breaksBlockAt ? ` A block holds against the hit${m.breaksBlockAt > 2 ? 's' : ''} before its ${m.breaksBlockAt === m.hits ? 'last' : nth(m.breaksBlockAt)}, which breaks it.`
     : ' A block stops it.';
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
-  const fieldText = m.shield ? " A ball that flies into it is sent back at you, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless."
+  const fieldText = m.shield ? " A ball that flies into it is sent back at you, except Deep's energy blast and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless."
     : m.form === 'charge' ? groundFireText(chain) : '';
   const reach = m.kind === 'melee' && m.reach ? `, reaching ${Math.round(m.reach / 5) * 5}` : '';
   const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';

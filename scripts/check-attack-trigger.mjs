@@ -11,7 +11,7 @@ const at = (frame, readers = {}) => ({
   threats: [{ slot: 11, x: 200, y: 0, z: 0, dx: 200, dz: 0, gap: 200, zGap: 0, range: 200, infront: true, aligned: true }],
   items: [], flying: [], held: null, nearest: 200,
 });
-const plan = planAction('special_teleport_Uj', { arena: at(0), profile, keys });
+const plan = planAction('special_teleport_to_enemy', { arena: at(0), profile, keys });
 const prep = plan.step(at(0), { down: [] });
 assert.equal(prep.trigger, null);
 for (let i = 0; i < 12; i++) plan.step(at(110, { 'up+jump': 2 }), { down: [] });
@@ -46,7 +46,7 @@ await burst.tap(keys.attack, 1000, { intended: true });
 assert.deepEqual(burstEvents, [keys.attack]);
 await burstKb.releaseAll();
 const receipts = createAttackReceipts();
-receipts.begin({ action: 'special_teleport_Uj', judgementTick: 7, tick: 10, entry: 282 });
+receipts.begin({ action: 'special_teleport_to_enemy', judgementTick: 7, tick: 10, entry: 282 });
 receipts.observe({ tick: 11, previousFrame: 0, frame: 282 });
 assert.equal(receipts.counts.starts, 0, 'a frame before the trigger is not a receipt');
 receipts.trigger({ tick: 12, key: keys.jump });

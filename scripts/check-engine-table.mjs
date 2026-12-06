@@ -8,10 +8,10 @@ const eq = (got, want, what) => {
   if (!ok) bad++;
 };
 
-const biscuitId = index.find((r) => /john_biscuit/.test(r.file))?.id;
+const diskId = index.find((r) => /john_biscuit/.test(r.file))?.id;
 const davis = index.find((r) => r.type === 0 && r.character === 'Davis')?.id;
-const meet = ticksToMeet({ id: biscuitId, frame: 40, x: 0 }, { id: davis, frame: 0, x: 300, facing: 'left' }, 1);
-eq(meet != null && meet > 8, true, `ticksToMeet from the biscuit's box-less frame 40 is a number past its 8 box-less ticks (${meet})`);
+const meet = ticksToMeet({ id: diskId, frame: 40, x: 0 }, { id: davis, frame: 0, x: 300, facing: 'left' }, 1);
+eq(meet != null && meet > 8, true, `ticksToMeet from the energy disk's box-less frame 40 is a number past its 8 box-less ticks (${meet})`);
 
 {
   const wind = index.find((r) => r.file === 'henry_wind').id;

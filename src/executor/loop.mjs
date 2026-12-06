@@ -3,6 +3,7 @@ import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, 
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
+import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
 import { P4_KEYS } from './keyboard.mjs';
@@ -491,8 +492,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else if (result?.action && (!(reflex?.thrown || reflex?.kind === 'block_swing')
                || (result.action === 'roll_away' && reflex.thrown && reflex.eta >= ROLL_START_TICKS))) {
         const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
+        const ownMove = ownFrames ? renameMove(arena.me.name, ownFrames) : null;
         const finishing = result.action === action && source === policy.name
-          && (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));
+          && (planned?.busy?.() || planned?.committed?.() || (ownMove && action === `special_${ownMove}`));
         action = result.action; source = policy.name; stance = null;
         if (!finishing) actionAskedAt = askedAt;
         if (!finishing) { plannedFor = null; freshExec = true; }
@@ -666,7 +668,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const steerLane = (hold, a) => steerAt(hold, a, keys ?? P4_KEYS, moveTarget);
     const heldFrame = framesFor(arena.me.id)?.[arena.me.frame];
     const loopTarget = targetOf(arena, moveTarget);
-    const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null ? findSpecial(profile, `special_${heldFrame.name}`) : null;
+    const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null
+      ? findSpecial(profile, `special_${renameMove(arena.me.name, heldFrame.name)}`) : null;
     const loopReach = loopMove?.range ?? loopMove?.reach ?? null;
     const heldEnd = !burst && !!loopMove && !!loopTarget
       && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)

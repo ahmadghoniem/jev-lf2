@@ -273,7 +273,7 @@ function followUp(want, keys) {
   const run = (a) => {
     const frames = framesFor(a.me.id);
     const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
-    const link = findLink(frames, win, want);
+    const link = findLink(frames, win, want, a.me.name);
     const seq = link && SPECIAL_SEQUENCE[link.key];
     if (!seq || step >= seq.length * PRESS_EVERY) return { hold: [] };
     const target = frames[link.to];

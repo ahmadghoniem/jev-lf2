@@ -113,22 +113,22 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
 {
   const woody = profileFor('woody');
   const at = (frame, readers = {}) => ({ ...arena(200), me: { ...me, id: 10, name: 'Woody', frame, readers } });
-  const p = planAction('special_teleport_Uj', { arena: at(0), profile: woody, keys });
+  const p = planAction('special_teleport_to_enemy', { arena: at(0), profile: woody, keys });
   const first = p.step(at(0), { down: [] });
   assert.deepEqual(first.tap, [keys.defend, keys.up]);
-  const receipt = createReceipts().step({ action: 'special_teleport_Uj', by: 'model', fresh: true, keys: first.tap });
-  assert.equal(receipt.exec.action, 'special_teleport_Uj');
+  const receipt = createReceipts().step({ action: 'special_teleport_to_enemy', by: 'model', fresh: true, keys: first.tap });
+  assert.equal(receipt.exec.action, 'special_teleport_to_enemy');
   assert.deepEqual(receipt.pressed, [keys.defend, keys.up]);
   for (let tick = 0; tick < 12; tick++) assert.equal(p.step(at(110, { 'up+jump': 2 }), { down: [] }).tap, undefined);
   assert.equal(p.busy(), true);
   assert.deepEqual(p.step(at(0, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
   p.step(at(0), { down: [] });
   assert.equal(p.busy(), false);
-  const ready = planAction('special_teleport_Uj', { arena: at(0, { 'up+jump': 2 }), profile: woody, keys });
+  const ready = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 2 }), profile: woody, keys });
   assert.deepEqual(ready.step(at(0, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
-  const half = planAction('special_teleport_Uj', { arena: at(0, { 'up+jump': 1 }), profile: woody, keys });
+  const half = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 1 }), profile: woody, keys });
   assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.up, keys.jump]);
-  const block = planAction('special_ball1', { arena: at(110), profile: woody, keys });
+  const block = planAction('special_energy_blast', { arena: at(110), profile: woody, keys });
   assert.deepEqual(block.step(at(110), { down: [keys.defend] }).hold, []);
   assert.deepEqual(block.step(at(110), { down: [] }).tap, [keys.defend, keys.right]);
   block.step(at(110, { 'right+attack': 2 }), { down: [] });
@@ -140,7 +140,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   for (const speed of [0, 1]) for (const z of [4, 5, 9, 10, 13, 14]) {
     const a = { ...arena(150), me: { ...me, id: 8, name: 'Freeze' },
       threats: [{ ...arena(150).threats[0], z, dz: z, zGap: z, zSpeed: speed, doing: 'neutral' }] };
-    const cast = planAction('special_Down_punch', { arena: a, profile: freeze, keys });
+    const cast = planAction('special_icicle', { arena: a, profile: freeze, keys });
     const result = cast.step(a, { down: [] });
     if (speed === 0 && z === 4) assert.deepEqual(result.tap, [keys.defend, keys.right]);
     else assert.deepEqual(result.hold, [keys.down]);
@@ -148,8 +148,8 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       assert.deepEqual(cast.step(a, { down: [] }).hold, speed === 0 && z === 4 ? [] : [keys.down]);
     }
     for (const [name, id, action, expected] of [
-      ['John', 2, 'special_force_field', [keys.defend, keys.right]],
-      ['Dennis', 9, 'special_chase_ball', [keys.defend, keys.up]],
+      ['John', 2, 'special_energy_shield', [keys.defend, keys.right]],
+      ['Dennis', 9, 'special_chasing_blast', [keys.defend, keys.up]],
     ]) {
       const control = { ...a, me: { ...a.me, id, name } };
       const cast = planAction(action, { arena: control, profile: profileFor(name), keys });
@@ -174,8 +174,8 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     const plan = planAction(name, { arena: at(frame), profile: woody, keys });
     return [classify(plan.step(at(frame), { down: [] })), classify(plan.step(at(frame), { down: [] }))].join('->');
   };
-  const tele = [6, 2, 0].map((f) => twoSteps('special_teleport_Uj', f));
-  const ball = classify(planAction('special_ball1', { arena: at(111), profile: woody, keys }).step(at(111), { down: [] }));
+  const tele = [6, 2, 0].map((f) => twoSteps('special_teleport_to_enemy', f));
+  const ball = classify(planAction('special_energy_blast', { arena: at(111), profile: woody, keys }).step(at(111), { down: [] }));
   const mid = [282, 283].map((frame) => doing({ id: 10, frame, waiting: 0, slot: 'mid' }));
   console.log(`11) teleport, first beat from walking(6), standing(2), standing(0): ${tele.join(' | ')}; ball from 111: ${ball}; frames 282, 283: ${mid.join(' ')}`);
   assert.deepStrictEqual(tele, ['press->wait', 'press->wait', 'press->wait']);
@@ -188,7 +188,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const at = (dx, dz = 0) => { const a = arena(dx); a.threats[0] = { ...a.threats[0], dz, z: dz, zGap: Math.abs(dz), aligned: !dz };
     return { ...a, me: { ...me, id: 2, name: 'John', frame: 0 } }; };
   const walkIn = [[260, 0], [340, 0], [260, 40]].map(([dx, dz]) => {
-    const plan = planAction('special_force_field', { arena: at(dx, dz), profile: john, keys });
+    const plan = planAction('special_energy_shield', { arena: at(dx, dz), profile: john, keys });
     let walked = 0, pressed = false;
     for (let i = 0; i < 8 && !pressed; i++) {
       const out = plan.step(at(dx, dz), { down: [] });

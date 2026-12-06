@@ -4,11 +4,11 @@ import { runLoop } from '../src/executor/loop.mjs';
 
 const r = createReceipts();
 const t = [];
-t.push(r.step({ action: 'special_ball1', by: 'model', fresh: true, target: 11, keys: ['KeyK'] }));
-t.push(r.step({ action: 'special_ball1', by: 'model', keys: ['KeyK'], ownSlots: [60] }));
+t.push(r.step({ action: 'special_energy_blast', by: 'model', fresh: true, target: 11, keys: ['KeyK'] }));
+t.push(r.step({ action: 'special_energy_blast', by: 'model', keys: ['KeyK'], ownSlots: [60] }));
 t.push(r.step({ action: 'block', by: 'reflex:block_thrown', keys: ['Period'], ownSlots: [60] }));
-t.push(r.step({ action: 'special_ball1', by: 'model', keys: [], ownSlots: [60] }));
-t.push(r.step({ action: 'special_ball1', by: 'model', fresh: true, keys: ['KeyK'], ownSlots: [60, 61] }));
+t.push(r.step({ action: 'special_energy_blast', by: 'model', keys: [], ownSlots: [60] }));
+t.push(r.step({ action: 'special_energy_blast', by: 'model', fresh: true, keys: ['KeyK'], ownSlots: [60, 61] }));
 const ids = t.map((x) => x.exec.id);
 console.log('execution ids by tick:', ids.join(' '), '| ball 60 cast by', t[4].owners[60], '| ball 61 by', t[4].owners[61], '| pressed', t.map((x) => x.pressed.join('+') || '-').join(' '));
 assert.deepStrictEqual(ids, [1, 1, 2, 3, 4], 'a reflex interruption and each accepted answer are their own execution');
@@ -25,10 +25,10 @@ assert.strictEqual(t[0].exec.target, 11);
   const rows = [];
   const base = clock();
   Date.now = () => base + tick * 33;
-  const result = (action) => ({ action, answers: { action: { probabilities: { special_teleport_Uj: 0.6, close_distance: 1 } } } });
+  const result = (action) => ({ action, answers: { action: { probabilities: { special_teleport_to_enemy: 0.6, close_distance: 1 } } } });
   const policy = { name: 'student', questions: () => ({}), readyInMs: () => calls === 0 || (calls === 1 && tick >= 14) ? 0 : 100000, decide: () => {
     calls++;
-    if (calls === 1) return Promise.resolve(result('special_teleport_Uj'));
+    if (calls === 1) return Promise.resolve(result('special_teleport_to_enemy'));
     if (calls === 2) return new Promise((resolve) => { resolveSecond = resolve; });
     return new Promise(() => {});
   } };
@@ -54,7 +54,7 @@ assert.strictEqual(t[0].exec.target, 11);
         if (row.tick === 15) resolveSecond?.(result('close_distance'));
       } });
   } finally { Date.now = clock; }
-  assert.equal(rows.find((row) => row.tick === 15)?.action, 'special_teleport_Uj');
+  assert.equal(rows.find((row) => row.tick === 15)?.action, 'special_teleport_to_enemy');
   assert.equal(rows.find((row) => row.tick === 16)?.action, 'close_distance');
 }
 console.log('all passed');

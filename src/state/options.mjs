@@ -3,6 +3,7 @@ import { damageAt } from '../lf2data/profile.mjs';
 import { meet, ICE_BALL, ICE_TURNS } from '../lf2data/interactions.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
+import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { ballNow, ballSpent } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
@@ -928,7 +929,7 @@ function describeMelee(move) {
     return `Push out at the enemy in front of you: ${push}${pushFall}, the first ${move.hitTicks} ticks after the keys. `
       + `${forms} and stays ${sh.ticks} ticks: an enemy that walks into it is hit for ${sh.damage}${sh.fall ? ` (fall ${sh.fall})` : ''}`
       + `${sh.knocksDown ? ' and knocked down' : ''}, and a block takes that hit at a tenth with no guard cost;`
-      + " it sends enemy balls back (Deep's ball, Henry's super arrow and ball-breakers vanish; thrown weapons drop)";
+      + " it sends enemy balls back (Deep's energy blast, Henry's super arrow and ball-breakers vanish; thrown weapons drop)";
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   const how = move.leaps ? `Leap forward ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
@@ -1125,7 +1126,7 @@ export const plainName = (...names) => {
   return 'item';
 };
 
-const family = (name) => String(name ?? '').replace(/\d+$/, '');
+const family = (name) => String(name ?? '').replace(/_?\d+$/, '');
 function roundStrike(frames, to, centery) {
   const hits = [];
   let elapsed = 0;
@@ -1191,7 +1192,10 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     const hold = here?.state === 9;
     const target = frames[to];
     if (!target || skip.has(key)) continue;
-    const name = `then_${linkName(frames, link, win.all ?? win.links)}`;
+    const fighter = profile?.name ?? null;
+    const targetName = fighter ? renameLink(fighter, target.name, to, key) : target.name;
+    const hereName = fighter ? renameLink(fighter, here?.name, link.frame ?? win.frame) : here?.name;
+    const name = `then_${linkName(frames, link, win.all ?? win.links, fighter)}`;
     if (name in options) continue;
     const strike = roundStrike(frames, to, centery);
     if (strike && enemy && !hold) {
@@ -1214,19 +1218,20 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
         continue;
       }
     }
-    const again = family(target.name) === family(here.name);
+    const again = family(targetName) === family(hereName);
     const move = profile?.moves?.find((m) => m.entry === to);
-    const what = again ? `Another round of ${plainMove(family(here.name))}` : `Go on into ${plainMove(target.name)}`;
+    const what = again ? `Another round of ${plainMove(family(hereName))}` : `Go on into ${plainMove(targetName)}`;
     const when = hold ? 'while you hold the enemy'
       : startsIn > 0 ? `as its follow-up frames come up, in ${startsIn} ticks for ${lasts}`
         : `while its follow-up frames are up, ${lasts} more tick${lasts === 1 ? '' : 's'}`;
     const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : 'Costs no MP.';
     const loops = runsIntoPaid(frames, to);
+    const loopsName = loops ? (fighter ? renameMove(fighter, loops.name) : loops.name) : null;
     const fallInfo = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') ? strike : null;
     const above = fallInfo && fallInfo.top != null && enemy.height != null && enemy.height > fallInfo.top
       ? `The enemy is ${Math.round(enemy.height)} up, above the ${Math.round(fallInfo.top)} this round's strike reaches.` : '';
     options[name] = [`${what}, ${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
-      loops ? `It then runs on by itself into ${plainMove(family(loops.name))}'s first round again, at no MP.` : '',
+      loopsName ? `It then runs on by itself into ${plainMove(family(loopsName))}'s first round again, at no MP.` : '',
       fallInfo ? fallingFact(fallInfo.falls, enemy.doing, enemy.landsIn) : '', above].filter(Boolean).join(' ');
   }
   return options;

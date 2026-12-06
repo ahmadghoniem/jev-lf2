@@ -16,7 +16,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.ok(r258?.arena, '00-46-57 tick 258 missing');
   const ex258 = {};
   const o258 = offer(r258.arena, profileFor('Henry'), ex258);
-  for (const k of ['shoot', 'rush_attack', 'dash_attack', 'run_attack', 'special_blastpush', 'special_super_arrow', 'special_5_arrow', 'special_flute']) {
+  for (const k of ['shoot', 'rush_attack', 'dash_attack', 'run_attack', 'special_blastpush', 'special_super_arrow', 'special_multiple_shot', 'special_sonata_of_the_death']) {
     assert.ok(!(k in o258), `00-46-57 t258 must hide ${k}`);
     assert.ok(ex258.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /after the falling enemy lands/.test(w.because)),
       `00-46-57 t258 withheld reason for ${k}`);
@@ -27,17 +27,17 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const r380 = savedAt('2026-12-05T00-57-11', 380);
   const ex380 = {};
   const o380 = offer(r380.arena, profileFor('Rudolf'), ex380);
-  for (const k of ['shoot', 'then_punch', 'special_punch_Fa', 'rush_attack']) {
+  for (const k of ['shoot', 'then_punch', 'special_ninja_stars', 'rush_attack']) {
     assert.ok(!(k in o380), `00-57-11 t380 must hide weak-fall ${k}`);
     assert.ok(ex380.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /too weak/.test(w.because)),
       `00-57-11 t380 weak-fall reason for ${k}`);
   }
 
-  // Rudolf then_punch into lying John (00-57-11 t390 and 09-13-14 t363) & Firen then_ball2 into lying Henry (09-07-06 t1999).
+  // Rudolf then_punch into lying John (00-57-11 t390 and 09-13-14 t363) & Firen then_fire_ball_2 into lying Henry (09-07-06 t1999).
   for (const [run, tick, fighter, key] of [
     ['2026-12-05T00-57-11', 390, 'Rudolf', 'then_punch'],
     ['2026-12-05T09-13-14', 363, 'Rudolf', 'then_punch'],
-    ['2026-12-05T09-07-06', 1999, 'Firen', 'then_ball2'],
+    ['2026-12-05T09-07-06', 1999, 'Firen', 'then_fire_ball_2'],
   ]) {
     const row = savedAt(run, tick);
     const ex = {};
@@ -50,13 +50,13 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const r1125 = savedAt('2026-12-05T09-13-14', 1125);
   const ex1125 = {};
   const o1125 = offer(r1125.arena, profileFor('Rudolf'), ex1125);
-  assert.ok(!('special_punch_Fa' in o1125) && !('special_jump_sword' in o1125), '09-13-14 t1125 hides striking specials');
-  assert.ok('special__man' in o1125 && 'special_disappear' in o1125, '09-13-14 t1125 keeps non-striking utilities');
+  assert.ok(!('special_ninja_stars' in o1125) && !('special_leap_attack' in o1125), '09-13-14 t1125 hides striking specials');
+  assert.ok('special_shadow_clones' in o1125 && 'special_invisibility' in o1125, '09-13-14 t1125 keeps non-striking utilities');
   const st1125 = semanticState({ arena: r1125.arena, profile: profileFor('Rudolf') });
   assert.equal(st1125.own_projectiles?.length, 2, '09-13-14 t1125 shows both live Rudolf stars in flight');
   assert.equal(st1125.threats[0].hittable_in_ticks, 32, 'lying hittable_in_ticks includes 15-tick get-up blink');
 
-  // Rising-enemy ask from John's games (08-49-09 t542 & t692): attacks arriving during get-up blink hidden; field & heal stay.
+  // Rising-enemy ask from John's games (08-49-09 t542 & t692): attacks arriving during get-up blink hidden; shield & heal stay.
   const r542 = savedAt('2026-12-05T08-49-09', 542);
   const ex542 = {};
   const o542 = offer(r542.arena, profileFor('John'), ex542);
@@ -65,13 +65,13 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(ex542.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /before the enemy can be hit/.test(w.because)),
       `08-49-09 t542 rising withheld reason for ${k}`);
   }
-  assert.ok('special_force_field' in o542 && 'special_heal_self' in o542, 'field and heal stay on rising enemy');
+  assert.ok('special_energy_shield' in o542 && 'special_heal_self' in o542, 'shield and heal stay on rising enemy');
 
-  // John vs falling Woody (09-16-29 t728): punch hidden as too weak, field & heal stay.
+  // John vs falling Woody (09-16-29 t728): punch hidden as too weak, shield & heal stay.
   const r728 = savedAt('2026-12-05T09-16-29', 728);
   const o728 = offer(r728.arena, profileFor('John'));
   assert.ok(!('punch' in o728) && !('dash_attack' in o728), '09-16-29 t728 hides weak/late attacks');
-  assert.ok('special_force_field' in o728 && 'special_heal_self' in o728, 'field and heal stay on falling enemy');
+  assert.ok('special_energy_shield' in o728 && 'special_heal_self' in o728, 'shield and heal stay on falling enemy');
 }
 
 // 2. Real-frame hittability checks (blink timer, bodyless frames, non-striking moves & then_*)
@@ -84,7 +84,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   // Standing frame 0 with blink=12 (still in get-up invulnerability after 219) hides punch (arrives in 6 < 12).
   const blinkStand = offer(wrap(meJohn, foeBase({ frame: 0, doing: 'neutral', blink: 12 })), profileFor('John'));
   assert.ok(!('punch' in blinkStand), 'blink=12 on frame 0 hides early punch');
-  assert.ok('special_force_field' in blinkStand && 'special_heal_self' in blinkStand, 'field/heal stay during blink');
+  assert.ok('special_energy_shield' in blinkStand && 'special_heal_self' in blinkStand, 'shield/heal stay during blink');
 
   // Frame 219 with blink=0 (post-roll crouch2, NOT from knockdown) keeps punch offered!
   const rollLand = offer(wrap(meJohn, foeBase({ frame: 219, doing: 'landing', blink: 0 })), profileFor('John'));
@@ -95,14 +95,14 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.equal(boxlessWin.lying, true, 'boxless falling frame 185 is unhittable (lying)');
   assert.ok(boxlessWin.hittableIn >= 45, 'frame 185 hittableIn spans 185 -> 230 -> 219 + 15 blink');
 
-  // Lying frame 230 keeps John force field and Woody non-striking then_teleport_*.
+  // Lying frame 230 keeps John energy shield and Woody non-striking then_teleport_*.
   const johnLying = offer(wrap(meJohn, foeBase({ frame: 230, doing: 'knocked_down' })), profileFor('John'));
-  assert.ok('special_force_field' in johnLying && 'special_heal_self' in johnLying, 'force field and heal stay while enemy lies down');
-  assert.ok(!('punch' in johnLying) && !('special_DA_action' in johnLying), 'striking moves hidden while enemy lies down');
+  assert.ok('special_energy_shield' in johnLying && 'special_heal_self' in johnLying, 'energy shield and heal stay while enemy lies down');
+  assert.ok(!('punch' in johnLying) && !('special_energy_blast' in johnLying), 'striking moves hidden while enemy lies down');
 
   const meWoodyJump = { id: 10, name: 'Woody', frame: 212, waiting: 0, x: 0, y: -60, vy: 0, z: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500, team: 10 };
   const woodyLying = offer(wrap(meWoodyJump, foeBase({ frame: 230, doing: 'knocked_down' })), profileFor('Woody'));
-  assert.ok('then_teleport_Uj' in woodyLying && 'then_teleport_Dj' in woodyLying, 'non-striking then_teleport_* stay while enemy lies down');
+  assert.ok('then_teleport_to_enemy' in woodyLying && 'then_teleport_to_friend' in woodyLying, 'non-striking then_teleport_* stay while enemy lies down');
 }
 
 // 3. Our own projectile in flight: raw facts (what, arrives_in_ticks), no verdict text, shared live/replay helper
@@ -149,22 +149,22 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
 
   // Shape A: 08-50-35 ticks 586-591 (Woody vs Deep)
   // Ask sent at t=586 (tMs=1000) while deep_ball slot 52 is at range 143; reflex engages at t=589 (tMs=1100);
-  // delayed special_ball1 answer arrives at t=591 (tMs=1160) while deep_ball is at range 53.
+  // delayed special_energy_blast answer arrives at t=591 (tMs=1160) while deep_ball is at range 53.
   const woody = { id: 10, name: 'Woody', frame: 110, waiting: 0, x: 400, y: 0, z: 400, facing: 'right', mp: 450, hp: 400, hpMax: 500, team: 10 };
   const deep = { slot: 11, id: 1, name: 'Deep', frame: 0, waiting: 0, x: 700, y: 0, z: 400, dx: 300, dz: 0, dy: 0, gap: 300, zGap: 0, yGap: 0, range: 300, side: 'right', infront: true, aligned: true, onScreen: true, facing: 'left', hp: 400, mp: 300, doing: 'neutral' };
   const ballAt586 = { slot: 52, id: 203, name: 'deep_ball', energy: true, frame: 1, x: 543, z: 400, dx: 143, dz: 0, range: 143, inFlight: true, closing: true, hostile: true, speed: 15, pace: 15, vz: 0 };
   const ballAt591 = { ...ballAt586, x: 453, dx: 53, range: 53 };
   const arena586 = makeArena({ ...woody, frame: 8 }, deep, { energy: [ballAt586] });
   const arena591 = makeArena(woody, deep, { energy: [ballAt591] });
-  const asked586 = { action: 'special_ball1', askedAtMs: 1000, askedThreats: threatSnapshot(arena586) };
+  const asked586 = { action: 'special_energy_blast', askedAtMs: 1000, askedThreats: threatSnapshot(arena586) };
   const reflex591 = { kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 3 };
   assert.equal(canAnswerOwnReflex({
     over: false, reflex: reflex591, answered: asked586, since: 830, nowMs: 1160,
     source: 'reflex', reflexStartedAtMs: 1100, reflexSlotStartedAtMs: 1100,
-  }), false, '08-50-35 t591: pre-reflex special_ball1 must NOT cancel active block_thrown');
+  }), false, '08-50-35 t591: pre-reflex special_energy_blast must NOT cancel active block_thrown');
   assert.equal(shouldDropDelayedAnswer(asked586, {
     arena: arena591, profile: woodyProf, reflex: reflex591, reflexHandledAtMs: 1130,
-  }), true, '08-50-35 t591: delayed special_ball1 dropped while reflex handles deep_ball');
+  }), true, '08-50-35 t591: delayed special_energy_blast dropped while reflex handles deep_ball');
 
   // Shape B: 00-46-57 ticks 60-71 (Henry vs Rudolf)
   // Ask sent at t=64 (tMs=2000) seeing star 55 (range 31) and star 53 (range 140);

@@ -1,6 +1,7 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
+import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
@@ -632,11 +633,11 @@ function liftedBy(arena) {
     const f = framesFor(t.id)?.[t.frame];
     if (!f?.itr?.some((i) => i.kind === 10 || i.kind === 11)) continue;
     if (me?.lifted || doing(me) === 'falling' || me.frame === 182) {
-      const moveName = (f.name ?? 'lift').replace(/_/g, ' ');
+      const moveName = (renameMove(t.name, f.name) ?? 'lift').replace(/_/g, ' ');
       return `${t.name}'s ${moveName}`;
     }
   }
-  if (me?.lifted) return "Henry's flute";
+  if (me?.lifted) return "Henry's sonata of the death";
   return null;
 }
 

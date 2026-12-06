@@ -1,6 +1,7 @@
 
 import { readFileSync } from 'node:fs';
 import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF, OBJECT_HP } from './frames.mjs';
+import { renameMove } from './move-names.mjs';
 
 const HIT_GAPS = JSON.parse(readFileSync(new URL('./hit-gaps.json', import.meta.url), 'utf8'));
 
@@ -373,6 +374,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
   const named = new Map();
   for (const mv of moves) named.set(mv.name, (named.get(mv.name) ?? 0) + 1);
   for (const mv of moves) if (mv.category === 'special' && named.get(mv.name) > 1) mv.name = `${mv.name ?? 'move'}_${mv.input}`;
+  for (const mv of moves) if (mv.category === 'special') mv.name = renameMove(name, mv.name);
   for (const mv of moves) if (mv.kind === 'melee' && HIT_GAPS[name]?.[mv.name] != null) mv.hitGap = HIT_GAPS[name][mv.name];
   const ranged = moves.filter((m) => m.kind === 'ranged');
   const melee = moves.filter((m) => m.kind === 'melee');

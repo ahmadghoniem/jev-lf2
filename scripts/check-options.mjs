@@ -77,9 +77,9 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
 
 {
   const freeze = profileFor('freeze');
-  const column = freeze.moves.find((m) => m.name === 'Down_punch');
-  const homing = profileFor('dennis').moves.find((m) => m.name === 'chase_ball');
-  const field = profileFor('john').moves.find((m) => m.name === 'force_field');
+  const column = freeze.moves.find((m) => m.name === 'icicle');
+  const homing = profileFor('dennis').moves.find((m) => m.name === 'chasing_blast');
+  const field = profileFor('john').moves.find((m) => m.name === 'energy_shield');
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /(?:step closer|walk into line)/);
   assert.match(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer/);
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /Attack from where you stand/);
@@ -115,13 +115,13 @@ const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying:
   const arena = { me: { ...me, id: 8, name: 'Freeze', frame: 0 },
     threats: [{ ...foe(150, 7), id: 2, doing: 'neutral', y: 0, dy: 0 }],
     items: [], held: null, flying: [], energy: [], allies: [], walls: [] };
-  const text = offer(arena, freeze).special_Down_punch;
+  const text = offer(arena, freeze).special_icicle;
   assert.match(text, /step closer/);
   assert.doesNotMatch(text, /Attack from where you stand/);
-  assert.deepEqual(planAction('special_Down_punch', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);
+  assert.deepEqual(planAction('special_icicle', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);
   for (const frame of [110, 111]) {
     const blocked = { ...arena, me: { ...arena.me, frame } };
-    const text = offer(blocked, freeze).special_Down_punch;
+    const text = offer(blocked, freeze).special_icicle;
     assert.match(text, /Attack from where you stand/);
     assert.doesNotMatch(text, /step closer|walk into line/);
   }
@@ -316,7 +316,7 @@ for (const x of [60, 250]) {
   const early = menu(me(11, 'Davis', 270));
   const hold = menu(me(11, 'Davis', 121));
   const rudolfHold = menu(me(5, 'Rudolf', 121));
-  const plan = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240)), profile: profileFor('Davis'), keys });
+  const plan = planAction('then_energy_blast_2', { arena: arenaAt(me(11, 'Davis', 240)), profile: profileFor('Davis'), keys });
   const davis = profileFor('Davis');
   const frames = (await import('../src/lf2data/tables.mjs')).framesFor(11);
   const taps = [];
@@ -326,13 +326,13 @@ for (const x of [60, 250]) {
     if (s.tap?.length) taps.push(`${t}:${s.tap.join('+')}`);
     w++; if (w > frames[f].wait) { f = frames[f].next; w = 0; }
   }
-  const short = planAction('then_ball2', { arena: arenaAt(me(11, 'Davis', 240, 10)), profile: davis, keys }).step(arenaAt(me(11, 'Davis', 244, 10)), { down: [] });
+  const short = planAction('then_energy_blast_2', { arena: arenaAt(me(11, 'Davis', 240, 10)), profile: davis, keys }).step(arenaAt(me(11, 'Davis', 244, 10)), { down: [] });
   console.log(`follow-ups: Davis's ball at 240 ${ball.filter((k) => k.startsWith('then_')).join(' ')}, at many_punch's start ${early.filter((k) => k.startsWith('then_')).join(' ') || '-'};`
     + ` hold ${hold.filter((k) => k.startsWith('then_')).join(' ')}; Rudolf's hold ${rudolfHold.filter((k) => k.startsWith('then_')).join(' ') || '-'};`
-    + ` ball2 keys ${taps.join(' ')}; short of MP ${!!short.short}`);
-  assert.ok(ball.includes('then_ball2'));
+    + ` energy_blast_2 keys ${taps.join(' ')}; short of MP ${!!short.short}`);
+  assert.ok(ball.includes('then_energy_blast_2'));
   assert.ok(!early.some((k) => k.startsWith('then_')), 'not offered while the window is far');
-  assert.ok(hold.includes('then_singlong') && hold.includes('then_many_punch'));
+  assert.ok(hold.includes('then_dragon_punch') && hold.includes('then_many_punch'));
   assert.ok(!rudolfHold.some((k) => k.startsWith('then_')), "Rudolf's turn covers his hold's D J A");
   assert.deepStrictEqual(taps, ['9:KeyK'], 'Attack once, the tick before the window');
   assert.ok(short.short);
@@ -345,11 +345,11 @@ for (const x of [60, 250]) {
   const rudolf = then(5, 'Rudolf', 108).map(([k]) => k), rudolfBack = then(5, 'Rudolf', 100).map(([k]) => k);
   const davis = then(11, 'Davis', 102).map(([k]) => k);
   const dennis = Object.fromEntries(then(9, 'Dennis', 261));
-  console.log(`rowing links: Rudolf mid-flip ${rudolf.join(' ')}, his other flip ${rudolfBack.join(' ') || '-'}; Davis's roll ${davis.join(' ')}; Dennis's loop: ${dennis.then_ball34 ?? '-'}`);
-  assert.deepStrictEqual(rudolf, ['then_jump_sword']);
+  console.log(`rowing links: Rudolf mid-flip ${rudolf.join(' ')}, his other flip ${rudolfBack.join(' ') || '-'}; Davis's roll ${davis.join(' ')}; Dennis's loop: ${dennis.then_energy_blast_4 ?? '-'}`);
+  assert.deepStrictEqual(rudolf, ['then_leap_attack']);
   assert.deepStrictEqual(rudolfBack, []);
-  assert.deepStrictEqual(davis.sort(), ['then_jumphit', 'then_singlong']);
-  assert.ok(/first round again, at no MP/.test(dennis.then_ball34 ?? ''));
+  assert.deepStrictEqual(davis.sort(), ['then_dragon_punch', 'then_leap_attack']);
+  assert.ok(/first round again, at no MP/.test(dennis.then_energy_blast_4 ?? ''));
 }
 {
   const { offer } = await import('../src/executor/policies.mjs');
@@ -360,7 +360,7 @@ for (const x of [60, 250]) {
   const then = (m) => Object.keys(offer(at(m), profileFor(m.name))).filter((k) => k.startsWith('then_'));
   const deep = then(me(1, 'Deep', 275)), woody = then(me(10, 'Woody', 212, 0, -60));
   const frames = framesFor(1);
-  const plan = planAction('then_jump_sword2', { arena: at(me(1, 'Deep', 275)), profile: profileFor('Deep'), keys });
+  const plan = planAction('then_strike_2', { arena: at(me(1, 'Deep', 275)), profile: profileFor('Deep'), keys });
   const taps = [];
   let f = 275, w = 0;
   for (let t = 0; t < 6; t++) {
@@ -369,9 +369,9 @@ for (const x of [60, 250]) {
     w++; if (w > frames[f].wait) { f = frames[f].next; w = 0; }
   }
   console.log(`#20: Deep at 275 ${deep.join(' ')}; Woody's jump ${woody.join(' ')}; round 2 keys ${taps.join(' ')}`);
-  assert.ok(deep.includes('then_jump_sword2'), "Deep's Attack link on 276 is offered from 275");
+  assert.ok(deep.includes('then_strike_2'), "Deep's Attack link on 276 is offered from 275");
   assert.deepStrictEqual(taps, ['1@275:KeyK'], 'Attack once, the tick before 276');
-  assert.ok(woody.includes('then_teleport_Uj') && woody.includes('then_teleport_Dj'), "both of Woody's teleports");
+  assert.ok(woody.includes('then_teleport_to_enemy') && woody.includes('then_teleport_to_friend'), "both of Woody's teleports");
 }
 {
   const { offer } = await import('../src/executor/policies.mjs');
@@ -383,19 +383,19 @@ for (const x of [60, 250]) {
   assert.ok(Object.values(firen).every((text) => !/\babout \d/.test(text)), 'menu numbers omit about');
   const davisExplain = {};
   const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'), davisExplain);
-  assert.ok(!('special_ball1' in davis), 'a fall-20 ball is hidden against a falling body');
-  assert.ok(davisExplain.withheld.some((w) => w.option === 'special_ball1' && w.rule === 'targetDown' && /too weak/.test(w.because)),
+  assert.ok(!('special_energy_blast' in davis), 'a fall-20 ball is hidden against a falling body');
+  assert.ok(davisExplain.withheld.some((w) => w.option === 'special_energy_blast' && w.rule === 'targetDown' && /too weak/.test(w.because)),
     'fall-20 ball withheld reason cites weak fall');
   setMenuFiltersOff(['targetDown']);
   const davisUnfiltered = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
   setMenuFiltersOff([]);
-  const firenBall = Object.entries(firen).find(([k]) => /ball/.test(k))?.[1] ?? '';
-  const davisBall = Object.entries(davisUnfiltered).find(([k]) => /ball/.test(k))?.[1] ?? '';
+  const firenBall = firen.special_fire_ball ?? '';
+  const davisBall = davisUnfiltered.special_energy_blast ?? '';
   const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
-  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball (hidden by default, unfiltered): "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_jump_sword2 ?? '-'}`);
+  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball (hidden by default, unfiltered): "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
   assert.ok(/strong enough to touch a falling body/.test(firenBall), 'a fall-70 ball can hit a falling body');
   assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through when filter is off');
-  assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_jump_sword2 ?? ''), "Deep's round 2 under an enemy 80 up");
+  assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
 {
   const { semanticState } = await import('../src/state/arena.mjs');

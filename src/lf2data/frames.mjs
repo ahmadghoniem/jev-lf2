@@ -1,5 +1,6 @@
 
 import { framesFor, headerFor, weapons } from './tables.mjs';
+import { renameLink } from './move-names.mjs';
 
 const HURTS = new Set([0, 6]);
 
@@ -250,26 +251,31 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   return { frame: links[0].frame, startsIn: links[0].startsIn, lasts: links[0].lasts, links };
 }
 
-export function linkName(frames, link, links) {
-  const base = baseLinkName(frames, link, links);
+export function linkName(frames, link, links, fighter = null) {
+  const base = baseLinkName(frames, link, links, fighter);
   const openings = links.filter((l) => l.key === link.key && l.to === link.to);
   return openings.length > 1 ? `${base}_from${link.frame}` : base;
 }
 
-function baseLinkName(frames, link, links) {
-  const name = frames[link.to]?.name;
-  const clash = links.some((l) => l !== link && l.to !== link.to && frames[l.to]?.name === name);
+function baseLinkName(frames, link, links, fighter = null) {
+  const raw = frames[link.to]?.name;
+  const name = fighter ? renameLink(fighter, raw, link.to, link.key) : raw;
+  const otherName = (l) => (fighter ? renameLink(fighter, frames[l.to]?.name, l.to, l.key) : frames[l.to]?.name);
+  const clash = links.some((l) => l !== link && l.to !== link.to && otherName(l) === name);
   return clash ? `${name}_${link.key}` : name;
 }
 
-export function findLink(frames, win, want) {
+export function findLink(frames, win, want, fighter = null) {
   if (!win) return null;
-  const exact = win.links.find((l) => linkName(frames, l, win.links) === want);
+  const exact = win.links.find((l) => linkName(frames, l, win.links, fighter) === want);
   if (exact) return exact;
   const m = /^(.*)_from(\d+)$/.exec(want ?? '');
   if (!m) return null;
   const at = Number(m[2]);
-  const named = (l) => [frames[l.to]?.name, `${frames[l.to]?.name}_${l.key}`].includes(m[1]);
+  const named = (l) => {
+    const nm = fighter ? renameLink(fighter, frames[l.to]?.name, l.to, l.key) : frames[l.to]?.name;
+    return [nm, `${nm}_${l.key}`].includes(m[1]);
+  };
   return win.links.find((l) => named(l) && sameOpening(frames, at, l)) ?? null;
 }
 
