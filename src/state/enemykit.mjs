@@ -1,5 +1,5 @@
 
-import { profileFor, framesFor, index, weapons } from '../lf2data/tables.mjs';
+import { profileFor, profileById, framesFor, index, weapons } from '../lf2data/tables.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { plainName } from './options.mjs';
 import { holdTransform } from '../lf2data/frames.mjs';
@@ -171,7 +171,7 @@ function lookOf(m, chain, b) {
 }
 
 function damageText(m, b = null) {
-  if (m.shield) return `${m.hits} hits for ${m.totalDamage}, then ${m.shield.damage}${m.shield.knocksDown ? ' and a knock-down' : ''} to whoever walks into the field in the next ${m.shield.ticks} ticks`;
+  if (m.shield) return `${m.hits} hits for ${m.totalDamage}`;
   if (b?.cls === 'thrown' && m.volley?.shots?.length) {
     const f = m.falloff ?? [];
     const to = (x) => Math.round(x.to / 5) * 5;
@@ -209,30 +209,94 @@ function areaText(m, b) {
 
 const nth = (k) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][k - 1] ?? `${k}th`;
 
-function utilityText(m, look, frames) {
-  if (m.becomes === 'last_caught') {
-    const into = holdTransform(frames);
-    return `${into?.mp ?? m.mp} MP: throws a fighter it holds by the neck and turns into it at once, fighting with that fighter's moves until it turns back at no MP; after that it can turn into the same fighter again at no MP. Before such a catch it cannot.`;
+const FIELD_CLAUSE = 'casts a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
+const TELEPORT_GAP = 120;
+const ARMOUR_OFF_INTO = 50;
+
+export function specialDesc(m, { frames = null, look = null, sameFacing = null, lastForm = null, profile = null, formText = null, swing = null } = {}) {
+  if (m.shield) {
+    return {
+      whatItDoes: FIELD_CLAUSE,
+      enemy: FIELD_CLAUSE,
+      menu: FIELD_CLAUSE.replace(/^casts /, 'Cast '),
+    };
   }
-  if (m.becomes === 'armour_off') return `${m.mp} MP: throws off its armour for the rest of the fight${m.hpBelow ? `, only below ${m.hpBelow} HP` : ''}.`
-    + ' Until then the armour makes a hit deal a tenth of its damage and not stagger it; fire, ice and piercing hits get through,'
-    + ' and the armour is off while it attacks or while its guard meter is above 1. Its armour line each tick says which.';
+  if (m.becomes === 'last_caught') {
+    const enemy = "throws a fighter it holds by the neck and turns into it at once, fighting with that fighter's moves until it turns back at no MP; after that it can turn into the same fighter again at no MP. Before such a catch it cannot";
+    const menu = lastForm
+      ? `Into ${lastForm.name}.${formText ? formText(lastForm, profile, { lead: `As ${lastForm.name}`, turned: true }) : ''}`
+      : 'Needs a prior catch.';
+    return { whatItDoes: enemy, enemy, menu };
+  }
+  if (m.becomes === 'armour_off') {
+    const whatItDoes = `throws off its armour for the rest of the fight${m.hpBelow ? `, only below ${m.hpBelow} HP` : ''}`;
+    const enemy = `${whatItDoes}. Until then the armour makes a hit deal a tenth of its damage and not stagger it; fire, ice and piercing hits get through, and the armour is off while it attacks or while its guard meter is above 1. Its armour line each tick says which`;
+    const menu = `${m.hpBelow ? `It only works below ${m.hpBelow} HP.` : ''}${formText ? formText(profileById(ARMOUR_OFF_INTO), profile) : ''}`.trim();
+    return { whatItDoes, enemy, menu };
+  }
   if (m.effect === 'lift' && m.lift?.boxes?.length) {
     const front = Math.max(...m.lift.boxes.map((x) => x.front));
-    return `${m.mp} MP: lifts into the air everyone within ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing.`;
+    const enemy = `lifts into the air everyone within ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing`;
+    const wide = m.lift.boxes.reduce((a, b) => (b.front > a.front ? b : a));
+    const deep = m.lift.boxes.reduce((a, b) => (b.depth > a.depth ? b : a));
+    const menu = `Lift everyone within ${wide.front} in front, ${m.lift.behind} behind, ${wide.depth} off line`
+      + `${deep.depth > wide.depth ? ` (${deep.depth} within ${deep.front})` : ''}: each one lifted loses 20 HP when it lands; hits ${m.hitTicks} ticks after the keys, plays ${m.lift.busyTicks} ticks.`;
+    return { whatItDoes: enemy, enemy, menu };
   }
-  if (m.effect === 'invisible' && m.hiddenTicks) return `${m.mp} MP: turns invisible for ${m.hiddenTicks} ticks, and its MP does not refill meanwhile.`;
-  if (m.effect === 'teleport_to_enemy') return `${m.mp} MP: teleports to 120 in front of you, on your line.`;
-  if (m.effect === 'heal_self') return `${m.mp} MP: heals itself up to 100 HP over 100 ticks, but never past the HP that can still grow back; once started, a hit does not stop it.`;
-  if (m.effect === 'grab') return `${m.mp} MP: lunges and grabs you from up to 100 away: 65 if you are close, 50 from a spin and throw if farther.`;
-  const w = m.effect === 'weapon' && m.weaponId != null ? Object.values(weapons ?? {}).find((x) => x.id === m.weaponId) : null;
-  if (w?.attacks?.normal) {
-    const a = w.attacks;
-    const ice = Object.values(a).some((x) => x.effect === 3);
-    return `${m.mp} MP: makes ${ice ? 'an ice weapon' : 'a weapon'} and holds it: ${a.normal.injury} a swing${a.run ? `, ${a.run.injury} running` : ''}${ice ? ', freezing you' : ''}.`;
+  if (m.effect === 'invisible' && m.hiddenTicks) {
+    const enemy = `turns invisible for ${m.hiddenTicks} ticks; nothing can hit it and its MP does not refill meanwhile`;
+    const menu = `Turn invisible for ${m.hiddenTicks} ticks: nothing can hit you, and your MP does not refill meanwhile.`;
+    return { whatItDoes: enemy, enemy, menu };
   }
-  if (m.effect === 'clone' && m.clones) return `${m.mp} MP: makes ${m.clones.count} copies of itself, ${m.clones.hp} HP each.`;
-  return `${m.mp} MP: ${look}.`;
+  if (m.effect === 'teleport_to_enemy') {
+    const gone = m.goneTicks ?? m.startupTicks;
+    const side = sameFacing == null ? ''
+      : sameFacing ? ' Lands behind the enemy.'
+      : ' Lands in front of the enemy.';
+    const enemy = `teleports to ${TELEPORT_GAP} in front of you, on your line`;
+    return { whatItDoes: enemy, enemy, menu: `Gone ${gone} ticks; reappears ${TELEPORT_GAP} away.${side}` };
+  }
+  if (m.effect === 'teleport_to_ally') {
+    const gone = m.goneTicks ?? m.startupTicks;
+    const enemy = 'teleports to an ally';
+    return { whatItDoes: enemy, enemy, menu: `Gone ${gone} ticks; reappears next to an ally.` };
+  }
+  if (m.effect === 'heal_self') {
+    const enemy = 'heals itself up to 100 HP over 100 ticks, never past the HP that can still grow back; once started, a hit does not stop it';
+    const menu = 'Heals up to 100 HP over 100 ticks, never past the HP that can still grow back; once started, a hit does not stop it.';
+    return { whatItDoes: enemy, enemy, menu };
+  }
+  if (m.effect === 'heal_ally') {
+    const enemy = 'heals an ally up to 100 HP over 100 ticks';
+    return { whatItDoes: enemy, enemy, menu: 'Heal an ally up to 100 HP over 100 ticks.' };
+  }
+  if (m.effect === 'grab') {
+    const enemy = 'lunges and grabs you from up to 100 away: 65 if you are close, 50 from a spin and throw if farther';
+    const menu = 'Lunge and grab the enemy from up to 100 away: 65 if you are close, 50 from a spin and throw if farther.';
+    return { whatItDoes: enemy, enemy, menu };
+  }
+  if (m.effect === 'weapon') {
+    const w = m.weaponId != null ? Object.values(weapons ?? {}).find((x) => x.id === m.weaponId) : null;
+    const a = w?.attacks;
+    const ice = a ? Object.values(a).some((x) => x.effect === 3) : false;
+    const enemy = a?.normal
+      ? `makes ${ice ? 'an ice weapon' : 'a weapon'} and holds it: ${a.normal.injury} a swing${a.run ? `, ${a.run.injury} running` : ''}${ice ? ', freezing you' : ''}`
+      : (look ?? m.name);
+    const s = swing ? swing(m.weaponId) : null;
+    return { whatItDoes: enemy, enemy, menu: s ? `Swing damage ${s.damage}.` : '' };
+  }
+  if (m.effect === 'clone' && m.clones) {
+    const enemy = `makes ${m.clones.count} copies of itself that fight on its side, ${m.clones.hp} HP each`;
+    const menu = `Make ${m.clones.count} copies of yourself that fight on your side, ${m.clones.hp} HP each.`;
+    return { whatItDoes: enemy, enemy, menu };
+  }
+  const fallback = look ?? m.name;
+  return { whatItDoes: fallback, enemy: fallback, menu: `The game calls this move "${m.name}"; the game data does not show what it does.` };
+}
+
+function utilityText(m, look, frames) {
+  const mp = m.becomes === 'last_caught' ? (holdTransform(frames)?.mp ?? m.mp) : m.mp;
+  return `${mp} MP: ${specialDesc(m, { frames, look }).enemy}.`;
 }
 
 function describe(m, chain, b, frames = null) {
@@ -244,9 +308,14 @@ function describe(m, chain, b, frames = null) {
     : (m.bdefend ?? 0) > 30 ? ' Blocking it breaks your block.'
     : m.breaksBlockAt ? ` A block holds against the hit${m.breaksBlockAt > 2 ? 's' : ''} before its ${m.breaksBlockAt === m.hits ? 'last' : nth(m.breaksBlockAt)}, which breaks it.`
     : ' A block stops it.';
+  if (m.shield) {
+    const d = specialDesc(m, { frames, look });
+    const reach = m.reach ? `, reaching ${Math.round(m.reach / 5) * 5}` : '';
+    const lands = m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
+    return `${m.mp} MP: ${d.enemy}; ${damageText(m, b)}, stays for ${m.shield.ticks} ticks${reach}${lands}.${guard}`;
+  }
   const inAir = m.leaps && m.followUp?.includes('attack') ? ', but only if it presses Attack in the air' : '';
-  const fieldText = m.shield ? " A ball that flies into it is sent back at you, except Deep's energy blast and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls harmless."
-    : m.form === 'charge' ? groundFireText(chain) : '';
+  const fieldText = m.form === 'charge' ? groundFireText(chain) : '';
   const reach = m.kind === 'melee' && m.reach ? `, reaching ${Math.round(m.reach / 5) * 5}` : '';
   const lands = m.kind === 'melee' && m.hitTicks ? `, landing ${m.hitTicks} ticks after it starts` : '';
   return `${m.mp} MP: ${look}, ${damageText(m, b)}${inAir}${m.knocksDown ? ', knocking you down' : ''}${reach}${areaText(m, b)}${lands}`

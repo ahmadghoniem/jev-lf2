@@ -30,6 +30,15 @@ export async function openEntityPool(cdp, className = CLASSES.entity) {
   const poolId = q.result?.objects?.objectId;
   if (!poolId) throw new Error(`queryObjects returned nothing for ${className}`);
 
+  const unpack = (raw) => {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (Array.isArray(parsed)) return parsed;
+    const list = parsed?.entities ?? [];
+    if (Array.isArray(parsed?.hits)) Object.defineProperty(list, 'hits', { value: parsed.hits, enumerable: false });
+    if (parsed?.hasHits) Object.defineProperty(list, 'hasHits', { value: true, enumerable: false });
+    return list;
+  };
+
   const read = async () => {
     const r = await cdp.send('Runtime.callFunctionOn', {
       objectId: poolId,
@@ -38,7 +47,7 @@ export async function openEntityPool(cdp, className = CLASSES.entity) {
       arguments: [{ value: IDENTITY }],
     });
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text);
-    return JSON.parse(r.result.result.value);
+    return unpack(r.result.result.value);
   };
 
   let sig = 0;
@@ -53,13 +62,13 @@ export async function openEntityPool(cdp, className = CLASSES.entity) {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.text);
     const out = JSON.parse(r.result.result.value);
     sig = out.sig;
-    return out.live;
+    return unpack(out.live);
   };
 
   return { read, next, poolId };
 }
 
-const READ_LIVE = `function (identity) {
+export const READ_LIVE = `function (identity) {
   const out = [];
   for (const o of this) {
     if (o.x === 0 && o.z === 0) continue;
@@ -75,10 +84,12 @@ const READ_LIVE = `function (identity) {
     if (Array.isArray(o.P3)) e.P3 = o.P3.slice();
     out.push(e);
   }
-  return JSON.stringify(out);
+  const hasHits = typeof Sh7E !== 'undefined' && Array.isArray(Sh7E._hits);
+  const hits = hasHits && Sh7E._hits.length ? Sh7E._hits.splice(0, Sh7E._hits.length) : [];
+  return JSON.stringify({ entities: out, hits, hasHits });
 }`;
 
-const READ_NEXT = `function (identity, lastSig, timeoutMs) {
+export const READ_NEXT = `function (identity, lastSig, timeoutMs) {
   const pool = this;
   const read = ${READ_LIVE};
   const sig = () => {
@@ -93,7 +104,8 @@ const READ_NEXT = `function (identity, lastSig, timeoutMs) {
     const t0 = performance.now();
     const step = () => {
       const s = sig();
-      if (s !== lastSig || performance.now() - t0 > timeoutMs) {
+      const pendingHits = typeof Sh7E !== 'undefined' && Array.isArray(Sh7E._hits) && Sh7E._hits.length > 0;
+      if (s !== lastSig || pendingHits || performance.now() - t0 > timeoutMs) {
         resolve('{"sig":' + s + ',"live":' + read.call(pool, identity) + '}');
       } else requestAnimationFrame(step);
     };

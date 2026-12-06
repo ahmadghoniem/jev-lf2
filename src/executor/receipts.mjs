@@ -1,15 +1,37 @@
 export function createReceipts() {
   let seq = 0, exec = null, prevKeys = [];
   const owners = new Map();
+  let prevOwners = new Map();
+  let lastProj = new Map();
   return {
-    step({ action, by, fresh = false, target = null, keys = [], ownSlots = [] }) {
+    castOf(slot) {
+      return owners.get(slot) ?? prevOwners.get(slot) ?? null;
+    },
+    step({ action, by, fresh = false, target = null, keys = [], ownSlots = [], liveSlots, projectiles } = {}) {
       if (!exec || fresh || exec.action !== action || exec.by !== by) exec = { id: ++seq, action, by, target };
       const pressed = keys.filter((k) => !prevKeys.includes(k));
       prevKeys = [...keys];
-      const live = new Set(ownSlots);
+      prevOwners = new Map(owners);
+      const live = new Set(liveSlots ?? ownSlots);
+      if (Array.isArray(projectiles)) {
+        const curBySlot = new Map(projectiles.map((p) => [p.slot, p]));
+        const spawned = projectiles.filter((p) => !lastProj.has(p.slot));
+        for (const [slot, prev] of lastProj) {
+          if (curBySlot.has(slot) || !owners.has(slot)) continue;
+          if (prev.frame !== 30 && prev.frame !== 31) continue;
+          const match = spawned.find((p) => (p.id === prev.id || p.id === 209)
+            && Math.hypot((p.x ?? 0) - (prev.x ?? 0), (p.z ?? 0) - (prev.z ?? 0)) <= 80);
+          if (match && !owners.has(match.slot)) {
+            const orig = owners.get(slot);
+            owners.set(match.slot, orig);
+            prevOwners.set(match.slot, orig);
+          }
+        }
+        lastProj = curBySlot;
+      }
       for (const s of [...owners.keys()]) if (!live.has(s)) owners.delete(s);
       for (const s of ownSlots) if (!owners.has(s)) owners.set(s, exec.id);
-      return { exec: { ...exec }, pressed, owners: Object.fromEntries(owners) };
+      return { exec: { ...exec }, pressed, owners: Object.fromEntries(owners), prevOwners: Object.fromEntries(prevOwners) };
     },
   };
 }

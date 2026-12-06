@@ -6,6 +6,7 @@ import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
+import { enrichHitReceipts } from './hitlog.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, landingStep } from './actions.mjs';
 import { createReflex, laneDanger } from './reflex.mjs';
@@ -102,16 +103,19 @@ const stateOf = (i) => (i.holder != null || i.carried ? 'held' : i.inFlight ? 'f
 
 function observed(arena) {
   return {
-    me: { frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
+    me: { slot: arena.me.slot, frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
           darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
           facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
           fall: arena.me.fall, vy: arena.me.vy, lifted: !!arena.me.lifted, thrown: !!arena.me.thrown,
+          ...(arena.me.blink ? { blink: arena.me.blink } : {}),
           ...(arena.me.holdPunches != null ? { holdPunches: arena.me.holdPunches } : {}),
           keyHistory: arena.me.keyHistory,
           ...(() => {
             const r = Object.entries(arena.me.readers ?? {}).filter(([, s]) => s > 0);
             return r.length ? { readers: Object.fromEntries(r) } : {};
           })() },
+    ...(arena.allies?.length && { allies: arena.allies.map((a) => ({ slot: a.slot, name: a.name, hp: a.hp,
+      frame: a.frame, doing: doing(a), ...(a.parent != null ? { parent: a.parent } : {}) })) }),
     threats: arena.threats.map((t) => ({ slot: t.slot, name: t.name, frame: t.frame,
       doing: t.doing, vulnerable: t.vulnerable, hp: t.hp, mp: t.mp, guard: t.guard,
       fall: t.fall, vy: t.vy, ...(t.airTicks != null ? { airTicks: t.airTicks } : {}),
@@ -315,6 +319,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     const tWait = performance.now();
     const live = sync ? await pool.next() : await pool.read();
+    const rawHits = live?.hits ?? [];
+    if (live?.hasHits) counts.hitReceipts = true;
     const t0 = performance.now();
     if (lastT0) timing.gap.push(t0 - lastT0);
     lastT0 = t0;
@@ -341,12 +347,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (!arena.me.alive) {
       deadStreak++;
       await kb.releaseAll();
-      if (!confirmedDead && deadStreak < DEAD_CONFIRM_TICKS) run?.tick({ tick, dying: true, ...observed(arena) });
+      const deadHits = rawHits.length ? enrichHitReceipts(rawHits, { live, arena, castOf: receipts.castOf }) : [];
+      if (!confirmedDead && deadStreak < DEAD_CONFIRM_TICKS) {
+        run?.tick({ tick, dying: true, ...observed(arena), ...(deadHits.length && { hits: deadHits }) });
+      }
       if (deadStreak >= DEAD_CONFIRM_TICKS || confirmedDead) {
         confirmedDead = true;
         counts.dead++;
         if (counts.dead >= DECIDED_TICKS) { counts.outcome = 'lost'; break; }
-        run?.tick({ tick, dead: true });
+        run?.tick({ tick, dead: true, ...(deadHits.length && { hits: deadHits }) });
         fromPage(await overlay?.update({ ...shown, dead: true, action, source, counts,
           hp: arena.me.hp, hpMax: arena.me.hpMax, mp: arena.me.mp, darkHp: arena.me.darkHp }));
       }
@@ -736,8 +745,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     prevKeys = [...keysNow];
     counts.control.ticks[control] = (counts.control.ticks[control] ?? 0) + 1;
     if (pressedNow) counts.control.presses[control] = (counts.control.presses[control] ?? 0) + pressedNow;
+    const ownProj = [...(arena.ownEnergy ?? []),
+      ...(arena.items ?? []).filter((i) => i.group === arena.me.team && i.inFlight && !i.carried)];
+    const allProj = [...(arena.ownEnergy ?? []), ...(arena.energy ?? []),
+      ...(arena.items ?? []).filter((i) => i.inFlight && !i.carried)];
     const receipt = receipts.step({ action, by: control, fresh: freshExec, target: moveTarget, keys: keysNow,
-      ownSlots: (arena.ownEnergy ?? []).map((e) => e.slot) });
+      ownSlots: ownProj.map((e) => e.slot), liveSlots: allProj.map((e) => e.slot), projectiles: allProj });
+    const hits = rawHits.length ? enrichHitReceipts(rawHits, { live, arena, castOf: receipts.castOf }) : [];
     freshExec = false;
     const attackEvents = attackReceipts.drain();
     run?.tick({
@@ -757,6 +771,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       exec: receipt.exec, pressed: receipt.pressed,
       ...(attackEvents.length && { attackEvents }),
       ...(Object.keys(receipt.owners).length && { cast: receipt.owners }),
+      ...(hits.length && { hits }),
     });
     if (!inputProven) {
       if (KEY_STATES.has(framesFor(arena.me.id)?.[arena.me.frame]?.state)) inputProven = true;

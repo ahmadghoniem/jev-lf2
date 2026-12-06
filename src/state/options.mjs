@@ -3,7 +3,7 @@ import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { REACH_SLACK, reachGap, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
-import { ballNow, ballSpent } from './enemykit.mjs';
+import { ballNow, ballSpent, specialDesc } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
@@ -169,7 +169,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false,
-                               roomBehind = Infinity, allies = 0, pain = null, enemyFall = null, enemyLaysFire = false,
+                               roomBehind = Infinity, roomAhead = Infinity, allies = 0, pain = null, enemyFall = null, enemyLaysFire = false,
                                depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, closeStop = null, xGap = null, myId = null, myFrame = null,
@@ -227,22 +227,25 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
   const down = () => isLying;
+  const swungOf = (m) => {
+    const mode = held && WEAPON_MODE[m.name];
+    return mode ? swing(held.id, myId, mode) : null;
+  };
   const meleeArrivalOf = (m) => {
-    if (m.name === 'punch' && held) {
-      const swung = swing(held.id, myId);
-      const sw = swingSpan(myId, held.id);
-      if (swung?.hitTicks != null) {
-        const reach = sw?.reach ?? m.reach;
-        return arrival({ ...m, reach, hitTicks: swung.hitTicks });
-      }
+    const swung = swungOf(m);
+    if (swung?.hitTicks != null) {
+      const reach = swung.reach ?? m.reach;
+      const hitTicks = m.name === 'jump_attack' ? JUMP_RISE_TICKS + swung.hitTicks : swung.hitTicks;
+      if (m.name === 'jump_attack') return answerTicks + hitTicks;
+      return arrival({ ...m, reach, hitTicks: swung.hitTicks });
     }
     if (m.name === 'jump_attack') return answerTicks + fireTicks(m);
     return arrival(m);
   };
   const meleeBar = (m) => {
     if (!m.shield) {
-      const swung = m.name === 'punch' && held ? swing(held.id, myId) : null;
-      const swingReach = m.name === 'punch' && held ? swingSpan(myId, held.id)?.reach ?? null : null;
+      const swung = swungOf(m);
+      const swingReach = swung?.reach ?? null;
       const reach = swingReach != null ? swingReach + REACH_SLACK
         : m.name === 'punch' && !held && plainReach != null ? plainReach + REACH_SLACK
         : m.name === 'jump_attack' ? (m.reach ?? 0) + REACH_SLACK : reachGap(m);
@@ -312,7 +315,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     const isBasic = basic && move.entry === basic.entry;
     options[rangedName(move)] = [
-      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, myDoing, myFrame, meterAt: shotMeter(move) }),
+      ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, myDoing, myFrame, meterAt: shotMeter(move), roomAhead }),
       downNote(targetDown),
       fallingFact(fallOf(move), enemyDoing, enemyLandTicks),
       frozenNote(move.onFrozen, enemyDoing),
@@ -326,17 +329,24 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
 
   for (const move of shortlist) {
-    const swingReach = move.name === 'punch' && held ? swingSpan(myId, held.id)?.reach ?? null : null;
+    const mode = held && WEAPON_MODE[move.name];
+    const swung = swungOf(move);
+    const swingReach = swung?.reach ?? null;
     const punchReach = swingReach != null ? swingReach + REACH_SLACK
       : move.name === 'punch' && !held && plainReach != null ? plainReach + REACH_SLACK
       : reachGap(move);
     const inReach = aligned && nearest <= punchReach;
-    const swung = move.name === 'punch' && held ? swing(held.id, myId) : null;
     const arr = meleeArrivalOf(move);
+    const asSwungMove = swung ? { ...move, reach: swingReach ?? move.reach, hitTicks: swung.hitTicks ?? move.hitTicks } : move;
+    const swingIntro = swung
+      ? `${mode.intro} ${plainName(held.name)}${mode.tail}${swingReach ? `, reaching ${swingReach}` : ''}: ${swung.damage}.`
+        + (move.name === 'punch' && swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.`
+          : move.name === 'jump_attack' && swung.hitTicks != null ? ` It hits ${JUMP_RISE_TICKS + swung.hitTicks} ticks after the keys.`
+          : '')
+      : '';
     options[meleeName(move)] = [
-      ...(swung ? [`Swing your ${plainName(held.name)} from where you stand${swingReach ? `, reaching ${swingReach}` : ''}: ${swung.damage}.`
-        + (swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.` : ''),
-        fallingFact(swung.fall, enemyDoing, enemyLandTicks), guardText({ bdefend: swung.bdefend })] : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move) })),
+      ...(swung ? [swingIntro, fallingFact(swung.fall, enemyDoing, enemyLandTicks), guardText({ bdefend: swung.bdefend })]
+        : moveFacts(move, { profile, mp, hp, meterAt: meleeMeter(move), asHit: onIt(move), roomAhead })),
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
@@ -347,10 +357,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       window && !pain && move.name !== 'run_attack' && Number.isFinite(arr)
         ? `Arrives ${Math.round(arr - answerTicks)} ticks after the keys${Number.isFinite(windowLeft) ? ` (enemy open ${windowLeft} more)` : ''}.` : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
-      move.name === 'run_attack' ? timing(move, 'Running') : '',
+      move.name === 'run_attack' ? timing(asSwungMove, 'Running') : '',
       move.name === 'run_attack' && hasTarget && !targetDown && !runWindow
         ? `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.` : '',
-      hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
+      hasTarget && !targetDown ? painText(move, arr, pain, profile, answerTicks) : '',
       downNote(down(move)),
       swung ? '' : fallingFact(fallOf(onIt(move)), enemyDoing, enemyLandTicks),
       cost(move),
@@ -576,7 +586,7 @@ function dashDepthText(profile, move, depth) {
     : `The enemy is ${off} off your line, more than a dash crosses (${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, meterAt = null, asHit = move }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, meterAt = null, asHit = move, roomAhead = Infinity }) {
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
@@ -584,18 +594,32 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   if (band && band.fall != null && asHit === move) asHit = { ...move, fall: band.fall, damage: band.injury, knocksDown: band.fall > 60 };
   const beyond = ranged && move.falloff && Number.isFinite(distance) && !band;
   const guardMove = band?.bdefend != null ? { ...move, bdefend: band.bdefend, breaksGuard: band.bdefend > 60 } : move;
+  const ph = ranged ? (move.phases ?? []).filter((p) => p.injury > 0) : [];
+  const arrivalPhase = ranged && !move.falloff && !move.homes && ph.length > 1 && Number.isFinite(distance) && move.speed
+    ? (() => {
+        const flight = Math.max(move.boxlessTicks ?? 0, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed));
+        return ph.find((p) => flight < p.until) ?? ph.at(-1);
+      })()
+    : null;
+  const damageLine = ranged
+    ? (move.falloff && !move.area
+        ? (Number.isFinite(distance)
+            ? (band ? `Damage is ${band.injury}${volleyDamage(move)}.`
+              : move.falloff.length === 1 ? `Damage is ${move.damage}${volleyDamage(move)}.` : '')
+            : `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`)
+      : arrivalPhase ? `Damage is ${arrivalPhase.injury}${volleyDamage(move)}.`
+      : `Damage is ${move.damage}${firstTicks(move)}${volleyDamage(move)}.`)
+    : move.shield ? ''
+    : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
+    : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '';
   return [
     ranged ? reachText(move, distance, myDoing, myFrame) : `${describeMelee(move)}.`,
     fireText(move, myId, distance),
-    runText(move, profile, mp, hp),
+    runText(move, profile, mp, hp, roomAhead),
     ranged && distance != null ? lineText(move, depth, myDoing, myFrame) : '',
     ranged ? fanText(move, distance) : '',
     ranged ? volleyText(move) : '',
-    ranged && move.falloff && !move.area ? `Damage is ${move.damage}${peakAt(move)}${volleyDamage(move)}.`
-      : ranged ? `Damage is ${move.damage}${firstTicks(move)}${volleyDamage(move)}.`
-      : move.shield ? ''
-      : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
-      : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '',
+    damageLine,
     move.shield ? '' : effects(move, beyond ? null : meterAt, asHit),
     ranged && move.homes && move.knocksDown && !move.volley && profile.moves.some((m) => m.kind === 'ranged' && !m.homes && m.volley)
       ? 'It lands one hit per cast: the hit knocks the enemy down, so it cannot pile up hits the way a fast chaining shot does.'
@@ -661,26 +685,23 @@ function reachText(move, distance, myDoing, myFrame) {
       : `${from}Flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.`;
   }
   if (!move.falloff && ph.length > 1) {
+    if (Number.isFinite(distance) && move.speed) return `${from}Flies until it hits.`;
     return `${from}Flies until it hits: ${ph[0].injury} in its first ${ph[0].until - ph[0].from} ticks out, then ${ph.slice(1).map((p) => p.injury).join(', then ')}.`;
   }
   if (!move.falloff) return `${from}Flies until it hits and does the same damage at any distance.`;
+  if (move.falloff.length === 1 || Number.isFinite(distance)) {
+    const maxReach = move.falloff.length === 1 ? move.falloff[0].to : move.range;
+    const beyond = Number.isFinite(distance) && distance > maxReach;
+    return `${from}Reaches ${maxReach}.${beyond ? ' The enemy is beyond its reach now.' : ''}`;
+  }
   const [first, ...rest] = move.falloff;
   const bands = [`${first.injury} within ${first.to}`, ...rest.map((b) => `${b.injury} to ${b.to}`)].join(', ');
-  const now = distance === null ? null : damageAt(move, distance);
   const most = Math.max(...move.falloff.map((b) => b.injury));
   const drops = first.injury === most;
-  return [
-    `${from}Damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`,
-    now === null ? ''
-      : now > 0 && now !== most ? `At the enemy's distance now it hits for ${now}.`
-      : now === 0 ? 'The enemy is beyond its reach now.'
-      : '',
-  ].filter(Boolean).join(' ');
+  return `${from}Damage ${drops ? 'drops' : 'changes'} with distance: ${bands}, and nothing past that.`;
 }
 
-const heldText = (move) => (move.held ? 'it keeps going until your MP runs out' : '');
-
-function runText(move, profile, mp, hp) {
+function runText(move, profile, mp, hp, roomAhead = Infinity) {
   if (!move.held || mp == null || mp < (move.mp ?? 0)) return '';
   const id = index.find((r) => r.type === 0 && r.character?.toLowerCase() === profile?.name?.toLowerCase())?.id;
   const frames = id == null ? null : framesFor(id);
@@ -700,7 +721,8 @@ function runText(move, profile, mp, hp) {
     if (!next || next >= 999) break;
     n = next;
   }
-  const far = Math.round(across / 10) * 10;
+  const capped = Math.min(across, Math.max(0, roomAhead));
+  const far = Math.round(capped / 10) * 10;
   return `With your MP now it runs ${ticks} ticks${far >= 30 ? ` and takes you ${far} across` : ''}.`;
 }
 
@@ -778,7 +800,7 @@ function volleyDamage(move) {
 
 function peakAt(move) {
   const f = move.falloff;
-  if (!f?.length) return '';
+  if (!f || f.length <= 1) return '';
   const most = Math.max(...f.map((b) => b.injury));
   const i = f.findIndex((b) => b.injury === most);
   return i === 0 ? ' up close' : ` from ${f[i - 1].to} to ${f[i].to}`;
@@ -848,8 +870,8 @@ const effects = (move, meterAt = null, asHit = move) => [
     : move.hits > 1
     ? (move.knocksDown ? 'Its hits add up to knock the enemy down.'
       : 'Its hits stagger a fresh enemy but do not add up to knock it down.')
-    : move.element === 'ice' && !move.knocksDown ? ''
-    : hitOutcome(move, meterAt),
+    : asHit.element === 'ice' && !asHit.knocksDown ? ''
+    : hitOutcome(asHit, meterAt),
   move.breaksGuard ? 'Goes through a block.' : '',
 ].filter(Boolean).join(' ');
 
@@ -888,54 +910,37 @@ function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
 const TELEPORT_GAP = 120;
 
 
-const UTILITY_TEXT = {
-  heal_self: () => '',
-  heal_ally: () => '',
-  teleport_to_enemy: (move, { sameFacing } = {}) => {
-    const gone = move.goneTicks ?? move.startupTicks;
-    const side = sameFacing == null ? ''
-      : sameFacing ? ' Lands behind the enemy.'
-      : ' Lands in front of the enemy.';
-    return `Gone ${gone} ticks; reappears ${TELEPORT_GAP} away.${side}`;
-  },
-  teleport_to_ally: () => '',
-  transform: (move, { profile, lastForm } = {}) => (move.becomes === 'armour_off'
-    ? `${move.hpBelow ? `It only works below ${move.hpBelow} HP.` : ''}${formText(profileById(ARMOUR_OFF_INTO), profile)}`.trim()
-    : move.becomes === 'last_caught' && lastForm
-    ? `Into ${lastForm.name}.${formText(lastForm, profile, { lead: `As ${lastForm.name}`, turned: true })}`
-    : move.becomes === 'last_caught'
-    ? 'Needs a prior catch.'
-    : ''),
-  invisible: (move) => `Lasts ${move.hiddenTicks ?? 0} ticks.`,
-  lift: (move) => {
-    const l = move.lift;
-    if (!l?.boxes.length) return '';
-    const wide = l.boxes.reduce((a, b) => (b.front > a.front ? b : a));
-    const deep = l.boxes.reduce((a, b) => (b.depth > a.depth ? b : a));
-    return `Reaches ${wide.front} in front, ${l.behind} behind, ${wide.depth} off line`
-      + `${deep.depth > wide.depth ? ` (${deep.depth} within ${deep.front})` : ''}; hits ${move.hitTicks} ticks after the keys, plays ${l.busyTicks} ticks.`;
-  },
-  grab: () => '',
-  clone: () => '',
-  weapon: (move) => {
-    const s = swing(move.weaponId);
-    return s ? `Swing damage ${s.damage}.` : '';
-  },
-  unknown: (move) => `The game calls this move "${move.name}"; the game data does not show what it does.`,
-};
+const UTILITY_TEXT = Object.fromEntries(
+  ['heal_self', 'heal_ally', 'teleport_to_enemy', 'teleport_to_ally', 'transform', 'invisible', 'lift', 'grab', 'clone', 'weapon', 'unknown']
+    .map((k) => [k, (move, ctx = {}) => specialDesc(move, { ...ctx, formText, swing }).menu])
+);
 
 function frozenNote(onFrozen, enemyDoing) {
   if (enemyDoing !== 'frozen') return '';
   return onFrozen === 'misses' ? 'The enemy is frozen already, and this does not hit a frozen enemy.' : '';
 }
 
-function swing(weaponId, myId = null) {
+const WEAPON_MODE = {
+  punch: { key: 'normal', entry: 20, intro: 'Swing your', tail: ' from where you stand' },
+  run_attack: { key: 'run', entry: 35, intro: 'Run in and swing your', tail: '' },
+  jump_attack: { key: 'jump', entry: 30, intro: 'Jump straight up and swing your', tail: '' },
+  dash_attack: { key: 'dash', entry: 40, intro: 'Dash in and swing your', tail: '' },
+};
+
+function swing(weaponId, myId = null, mode = null) {
   const hit = weapons[weaponId]?.attacks;
   if (!hit?.normal) return null;
+  if (mode) {
+    const atk = hit[mode.key];
+    if (!atk) return null;
+    const span = myId != null ? swingSpan(myId, weaponId, mode.entry) : null;
+    return { damage: `${atk.injury}`, freezes: atk.effect === 3,
+             fall: atk.fall ?? 20, bdefend: atk.bdefend ?? 0, hitTicks: span?.hit ?? null, reach: span?.reach ?? null };
+  }
   const run = hit.run?.injury;
   const span = myId != null ? swingSpan(myId, weaponId) : null;
   return { damage: `${hit.normal.injury}${run && run !== hit.normal.injury ? ` (${run} on the run)` : ''}`,
-           freezes: hit.normal.effect === 3, fall: hit.normal.fall ?? 20, bdefend: hit.normal.bdefend ?? 0, hitTicks: span?.hit ?? null };
+           freezes: hit.normal.effect === 3, fall: hit.normal.fall ?? 20, bdefend: hit.normal.bdefend ?? 0, hitTicks: span?.hit ?? null, reach: span?.reach ?? null };
 }
 
 function dedupe(moves, basicEntry) {
@@ -964,7 +969,7 @@ function describeMelee(move) {
     const each = [...new Set(move.hitDamages ?? [])].length === 1 ? `${move.hits} hits of ${move.hitDamages[0]}` : `${move.hits} hits for ${move.totalDamage}`;
     const push = move.hits > 1 ? each : `a hit of ${move.totalDamage}`;
     const forms = sh.formsAt != null ? `Field forms ${sh.formsAt} ticks after the keys${sh.ahead ? `, ${sh.ahead} ahead` : ''}` : 'Field forms in front';
-    return `Push ${push}, ${move.hitTicks} ticks after the keys. ${forms}, stays ${sh.ticks} ticks (walk-in hit ${sh.damage}${sh.knocksDown ? ', knocks down' : ''})`;
+    return `${specialDesc(move).menu}. Push ${push}, ${move.hitTicks} ticks after the keys. ${forms}, stays ${sh.ticks} ticks`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
   const how = move.leaps ? `Leap forward ${far} and strike${move.followUp ? ' on the way down' : ''}, reaching ${move.reach}${move.followUp ? '; it catches an enemy as he lands from a jump' : ''}`
@@ -972,8 +977,7 @@ function describeMelee(move) {
     : far > 60 ? `Rush forward ${far} while striking${reach}`
     : `Strike from where you stand${reach}`;
   return [how,
-    move.hits > 1 ? (impactsText(move) ?? `, hitting up to ${move.hits} times for ${move.totalDamage} in all`) : '',
-    move.held ? `; ${heldText(move)}` : ''].join('');
+    move.hits > 1 ? (impactsText(move) ?? `, hitting up to ${move.hits} times for ${move.totalDamage} in all`) : ''].join('');
 }
 
 function impactsText(move) {
@@ -1096,13 +1100,42 @@ function rollOf(frames) {
   return { ok: chain.length > 0, all, unhit };
 }
 
+function flipChainTicks(frames, entry) {
+  let ticks = 0, bodyless = 0;
+  for (let n = entry, hop = 0; frames?.[n]?.name === 'rowing' && hop < 12; hop++) {
+    const dur = (frames[n].wait ?? 0) + 1;
+    ticks += dur;
+    if (!frames[n].bdy?.length) bodyless += dur;
+    const next = frames[n].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === n) break;
+    n = next;
+  }
+  return { ticks, bodyless };
+}
+
+function crouchChainTicks(frames, entry = FLIP_LANDING) {
+  let ticks = 0;
+  for (let n = entry, hop = 0; frames?.[n] && hop < 12; hop++) {
+    if (frames[n].bdy?.length) ticks += (frames[n].wait ?? 0) + 1;
+    const next = frames[n].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999 || next === n) break;
+    n = next;
+  }
+  return ticks;
+}
+
 export function fallOptions(frames, me) {
   if (!canFlip(frames, me)) return {};
   const unhit = (n) => frames[n] && !frames[n].bdy?.length;
+  const flipEntry = [186, 187, 188].includes(me?.frame) ? 108 : 100;
+  const flip = flipChainTicks(frames, flipEntry);
+  const flipInvuln = flip.bodyless > 0 && flip.bodyless === flip.ticks
+    ? `, where nothing can hit you for ${flip.bodyless} ticks,`
+    : ROWING.every(unhit) ? ', where nothing can hit you,' : '';
   const lying = Object.keys(frames).filter((n) => frames[n].name === 'lying');
   const down = Math.max(0, ...lying.map((n) => ticksToEnd(frames, Number(n))).filter(Number.isFinite));
   return {
-    flip_up: `Flip upright in the air${ROWING.every(unhit) ? ', where nothing can hit you,' : ''} and land.`,
+    flip_up: `Flip upright in the air${flipInvuln} and land.`,
     stay_down: `Fall and lie on the floor${lying.length && lying.every(unhit) ? ', where nothing can hit you' : ''}${down ? `, then get up after ${down} ticks` : ''}.`,
   };
 }
@@ -1117,7 +1150,8 @@ export function fallFacts(options, { frames, arena }) {
   const inside = most != null && most <= 80 ? ', inside punching range' : '';
   const edge = most == null ? ''
     : `${room ? `The edge of the stage is ${room} behind you` : 'Your back is against the edge of the stage'}, so`;
-  const crouch = frames?.[FLIP_LANDING]?.bdy?.length ? ' You land in a crouch that can be hit.' : '';
+  const crouchTicks = frames?.[FLIP_LANDING]?.bdy?.length ? crouchChainTicks(frames, FLIP_LANDING) : 0;
+  const crouch = crouchTicks ? ` You land in a crouch that can be hit for ${crouchTicks} ticks.` : '';
   options.flip_up = `${options.flip_up}${crouch}${edge ? ` ${edge} you land no more than ${most} from the enemy${inside}.` : ''}`;
   if ('stay_down' in options) {
     if (arena.me?.thrown && !arena.me?.lifted && arena.me.landingLoss > 0) {

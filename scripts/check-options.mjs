@@ -535,4 +535,101 @@ for (const x of [60, 250]) {
   }, profileFor('Firen'), exCharge);
   assert.ok(!('special_fire_run' in firenFall), 'fire_run at depth 30 uses running_speedz and arrives in 22 ticks');
   assert.ok(exCharge.withheld.some((w) => w.option === 'special_fire_run' && /arrives in 22 ticks, after the falling enemy lands in 19/.test(w.because)));
+
+  // C7: held weapon modes (punch: standing 30; run_attack: running 40; summon_sword keeps both)
+  const iceHeld = { id: 213, name: 'weapon7' };
+  const freezeSwordOpts = buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 50, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true, held: iceHeld });
+  assert.match(freezeSwordOpts.punch, /Swing your ice sword from where you stand, reaching \d+: 30\./);
+  assert.doesNotMatch(freezeSwordOpts.punch, /on the run|\b40\b/);
+  assert.match(freezeSwordOpts.run_attack, /Run in and swing your ice sword, reaching \d+: 40\./);
+  assert.doesNotMatch(freezeSwordOpts.run_attack, /\b30\b/);
+  const summonOpts = buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 50, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(summonOpts.special_summon_sword, /Swing damage 30 \(40 on the run\)\./);
+
+  // C7: multi-band phoenix_palm at 200 prints one damage (55), not "up close"
+  const louis200 = buildOptions({ profile: profileFor('Louis'), myId: 6, nearest: 200, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(louis200.special_phoenix_palm, /Reaches 495\. .*Damage is 55\./);
+  assert.doesNotMatch(louis200.special_phoenix_palm, /up close|60 within 110/);
+
+  // C7: single-band shots print "Reaches R." and "Damage is D." without duplicate
+  const henry200 = buildOptions({ profile: profileFor('Henry'), myId: 4, nearest: 200, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(henry200.shoot, /Reaches 450\. .*Damage is 40\./);
+  assert.doesNotMatch(henry200.shoot, /up close|Damage drops with distance/);
+  assert.match(henry200.special_multiple_shot, /Fires a fan of 5\./);
+
+  // C7: early phases & chasing & fan drift qualifiers
+  const rudolf50 = buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 50, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  const rudolf200 = buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 200, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(rudolf50.special_ninja_stars, /Damage is 25 per shot\./);
+  assert.match(rudolf200.special_ninja_stars, /Damage is 22 per shot\./);
+  assert.doesNotMatch(rudolf200.special_ninja_stars, /in its first 2 ticks out/);
+  const dennis200 = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 200, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(dennis200.special_chasing_blast, /65 in its first 3 ticks out/);
+  assert.match(dennis200.special_energy_blast, /hit only within 264/);
+
+  // C7: held moves drop "keeps going until your MP runs out" and cap travel at stage roomAhead
+  const firenHeld = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true, roomAhead: 200 });
+  assert.doesNotMatch(firenHeld.special_fire_run, /keeps going until your MP runs out/);
+  assert.match(firenHeld.special_fire_run, /With your MP now it runs \d+ ticks and takes you 200 across\./);
+  assert.doesNotMatch(firenHeld.special_flame, /keeps going until your MP runs out/);
+  assert.match(firenHeld.special_flame, /With your MP now it runs \d+ ticks\./);
+  const dennisHeld = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 150, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true, roomAhead: 200 });
+  assert.doesNotMatch(dennisHeld.special_whirlwind_kick, /keeps going until your MP runs out/);
+  assert.match(dennisHeld.special_whirlwind_kick, /With your MP now it runs \d+ ticks and takes you 200 across\./);
+
+  // C7: flip_up prints both bodyless and crouch tick counts
+  const flipArena = {
+    me: { slot: 0, id: 11, name: 'Davis', frame: 180, waiting: 0, x: 300, y: -40, z: 400, hp: 400, hpMax: 500, mp: 200, facing: 'right', guard: 0 },
+    threats: [{ ...foe(100, 0), id: 2, doing: 'neutral', y: 0, dy: 0 }],
+    items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 100, answerTicks: 7,
+  };
+  const flip180 = offer(flipArena, profileFor('Davis')).flip_up;
+  const flip186 = offer({ ...flipArena, me: { ...flipArena.me, frame: 186 } }, profileFor('Davis')).flip_up;
+  assert.match(flip180, /nothing can hit you for 10 ticks.*crouch that can be hit for 3 ticks/);
+  assert.match(flip186, /nothing can hit you for 11 ticks.*crouch that can be hit for 3 ticks/);
+
+  // C8 & C9: no special has empty description; D7 wording shared in menu and enemykit while state look stays short
+  const d7Clause = 'casts a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
+  const d7Menu = 'Cast a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
+  const johnOpts = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true, allies: 1 });
+  assert.ok(johnOpts.special_energy_shield.includes(d7Menu), 'John menu line uses D7 clause');
+  assert.match(johnOpts.special_heal_self, /100 HP over 100 ticks.*does not stop it/);
+  assert.match(johnOpts.special_heal_other, /Heal an ally/);
+  assert.ok(enemyMoves({ id: 2, name: 'John' }).some((l) => l.includes(d7Clause)), 'John enemyMoves shares D7 clause');
+  const { enemyMoveNow } = await import('../src/state/enemykit.mjs');
+  assert.strictEqual(enemyMoveNow({ id: 2, name: 'John', frame: 270 }), 'casts a force field');
+  const rudolfOpts = buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true });
+  assert.match(rudolfOpts.special_shadow_clones, /2 copies.*10 HP each/);
+  assert.match(rudolfOpts.special_invisibility, /180 ticks.*nothing can hit you.*MP does not refill/);
+  const louisGrab = buildOptions({ profile: profileFor('Louis'), myId: 6, nearest: 15, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true });
+  assert.match(louisGrab.special_whirlwind_throw, /65 if you are close, 50 from a spin/);
+  const henry100 = buildOptions({ profile: profileFor('Henry'), myId: 4, nearest: 100, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(henry100.special_sonata_of_the_death, /loses 20 HP when it lands/);
+
+  // C10: state.me.keys_in_ticks equals answerTicks, instructions drop delay and drink sentence, drinking has open_ticks
+  const { buildAsk } = await import('../src/executor/policies.mjs');
+  const drinkArena = {
+    me: { slot: 0, id: 11, name: 'Davis', frame: 0, waiting: 0, x: 300, y: 0, z: 400, hp: 400, hpMax: 500, mp: 200, facing: 'right', guard: 0 },
+    threats: [{ ...foe(100, 0), id: 2, frame: 56, doing: 'drinking', vulnerable: true, helpless: true, y: 0, dy: 0, weaponId: 122 }],
+    items: [{ slot: 50, id: 122, name: 'weapon6', holder: 1, hp: 310 }],
+    held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 100, answerTicks: 7,
+  };
+  const ask = buildAsk({ arena: drinkArena, options: offer(drinkArena, profileFor('Davis')), profile: profileFor('Davis'), audience: 'student' });
+  assert.strictEqual(ask.state.me.keys_in_ticks, 7);
+  assert.strictEqual(ask.state.threats[0].open_ticks, 310);
+  assert.doesNotMatch(ask.questions.action.instructions, /Your keys go in|is drinking and cannot/);
+  const beerAsk = buildAsk({ arena: { ...drinkArena, threats: [{ ...drinkArena.threats[0], weaponId: 123 }], items: [{ slot: 50, id: 123, name: 'weapon8', holder: 1, hp: 201 }] },
+    options: offer(drinkArena, profileFor('Davis')), profile: profileFor('Davis'), audience: 'student' });
+  assert.strictEqual(beerAsk.state.threats[0].open_ticks, 101);
+  console.log('C7-C10 option/state checks: ok');
 }

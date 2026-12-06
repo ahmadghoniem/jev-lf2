@@ -1,0 +1,213 @@
+import { index, framesFor, profileById } from '../lf2data/tables.mjs';
+import { renameMove, renameLink } from '../lf2data/move-names.mjs';
+
+const byId = new Map(index.map((r) => [r.id, r]));
+const fighterFrameCache = new Map();
+let spawnMoveCache = null;
+
+const WEAPON_PLAIN = {
+  weapon0: 'stick',
+  weapon1: 'stone',
+  weapon2: 'hoe',
+  weapon3: 'wooden_box',
+  weapon4: 'knife',
+  weapon5: 'baseball_bat',
+  weapon6: 'milk',
+  weapon7: 'ice_sword',
+  weapon8: 'beer',
+  weapon9: 'blade',
+  weapon10: 'armour',
+  weapon11: 'armour',
+};
+
+const SPECIAL_FIGHTER_FRAMES = {
+  122: 'punch_held',
+  180: 'falling_body', 181: 'falling_body', 182: 'falling_body', 183: 'falling_body',
+  184: 'falling_body', 185: 'falling_body', 186: 'falling_body', 187: 'falling_body',
+  188: 'falling_body', 189: 'falling_body', 190: 'falling_body', 191: 'falling_body',
+  203: 'fire', 204: 'fire', 205: 'fire', 206: 'fire',
+};
+
+const OBJECT_DEFAULTS = {
+  201: (frame) => (frame >= 140 && frame < 160 ? 'multiple_shot' : 'arrow'),
+  202: () => 'ninja_stars',
+  208: () => 'super_arrow',
+  214: () => 'energy_disk',
+  215: () => 'chasing_blast',
+  200: (frame) => (frame >= 60 && frame <= 69 ? 'energy_shield' : 'energy_blast'),
+  203: () => 'energy_blast',
+  205: (frame) => (frame >= 50 ? 'energy_blast_3' : 'energy_blast'),
+  206: () => 'energy_blast',
+  207: () => 'energy_blast',
+  209: () => 'ice_blast',
+  210: () => 'fire_ball',
+  216: () => 'energy_blast',
+  223: () => 'energy_blast',
+  224: () => 'energy_blast',
+  225: () => 'chasing_blast',
+  226: () => 'energy_blast',
+  228: () => 'energy_blast',
+  229: () => 'energy_blast',
+  204: (frame, ownerId) => {
+    if (ownerId === 6 || frame === 53) return 'phoenix_palm';
+    if (ownerId === 50) return 'air_push';
+    if (ownerId === 35 || frame >= 80) return 'blastpush';
+    return 'blastpush';
+  },
+  211: (frame) => (frame >= 50 && frame < 80 ? 'fire_run' : frame >= 109 ? 'explosion' : 'flame'),
+  212: (frame) => (frame >= 150 ? 'whirlwind' : 'icicle'),
+};
+
+function fighterMoveMap(fighterId) {
+  if (fighterFrameCache.has(fighterId)) return fighterFrameCache.get(fighterId);
+  const row = byId.get(fighterId);
+  const frames = framesFor(fighterId);
+  const profile = profileById(fighterId);
+  const map = new Map();
+  if (row && frames && profile) {
+    for (const m of profile.moves ?? []) {
+      let cur = m.entry;
+      const seen = new Set();
+      while (cur > 0 && cur < 999 && frames[cur] && !seen.has(cur) && seen.size < 40) {
+        seen.add(cur);
+        if (!map.has(cur)) map.set(cur, m.name);
+        cur = Math.abs(frames[cur].next ?? 0);
+      }
+    }
+  }
+  fighterFrameCache.set(fighterId, map);
+  return map;
+}
+
+function getSpawnMoveMap() {
+  if (spawnMoveCache) return spawnMoveCache;
+  const byOwner = new Map();
+  const byObj = new Map();
+  for (const row of index) {
+    if (row.type !== 0) continue;
+    const ff = framesFor(row.id);
+    if (!ff) continue;
+    const fMap = fighterMoveMap(row.id);
+    for (const [fnum, fr] of Object.entries(ff)) {
+      for (const op of fr.opoint ?? []) {
+        const pf = framesFor(op.oid);
+        if (!pf) continue;
+        const rawName = fMap.get(Number(fnum)) ?? renameLink(row.character, fr.name, Number(fnum)) ?? renameMove(row.character, fr.name) ?? fr.name;
+        const moveName = rawName === 'punch' && op.oid === 201 ? 'arrow' : rawName;
+        const todo = [op.action ?? 0];
+        const seen = new Set();
+        while (todo.length && seen.size < 80) {
+          let cur = todo.pop();
+          for (let step = 0; step < 60 && pf[cur] && !seen.has(cur); step++) {
+            seen.add(cur);
+            for (const sub of pf[cur].opoint ?? []) {
+              if (sub.oid === op.oid) todo.push(sub.action ?? 0);
+            }
+            const oKey = `${row.id}:${op.oid}:${cur}`;
+            if (!byOwner.has(oKey)) byOwner.set(oKey, moveName);
+            const gKey = `${op.oid}:${cur}`;
+            if (!byObj.has(gKey)) byObj.set(gKey, moveName);
+            const nxt = pf[cur].next;
+            if (typeof nxt !== 'number' || nxt <= 0 || nxt === 1000) break;
+            cur = nxt === 999 ? 0 : nxt;
+          }
+        }
+      }
+    }
+  }
+  spawnMoveCache = { byOwner, byObj };
+  return spawnMoveCache;
+}
+
+function findEntityBySlot(slot, { live, arena } = {}) {
+  if (slot == null) return null;
+  if (arena?.me?.slot === slot) return arena.me;
+  const fromThreat = arena?.threats?.find((t) => t.slot === slot);
+  if (fromThreat) return fromThreat;
+  const fromAlly = arena?.allies?.find((a) => a.slot === slot);
+  if (fromAlly) return fromAlly;
+  if (Array.isArray(live)) {
+    const raw = live.find((e) => e.slot === slot);
+    if (raw) return { id: raw.id, name: raw.name, frame: raw.Ts ?? raw.frame };
+  }
+  return null;
+}
+
+export function resolveMoveName({ id, frame, owner, hitter, live, arena } = {}) {
+  if (id == null) return 'unknown';
+  const row = byId.get(id);
+  if (!row) return 'unknown';
+  if (row.type === 0) {
+    if (frame != null && SPECIAL_FIGHTER_FRAMES[frame]) return SPECIAL_FIGHTER_FRAMES[frame];
+    const fMap = fighterMoveMap(id);
+    if (frame != null && fMap.has(frame)) return fMap.get(frame);
+    const fr = frame != null ? framesFor(id)?.[frame] : null;
+    if (fr?.name) {
+      const renamedLink = renameLink(row.character, fr.name, frame);
+      if (renamedLink && renamedLink !== fr.name) return renamedLink;
+      const renamedMove = renameMove(row.character, fr.name);
+      if (renamedMove && renamedMove !== fr.name) return renamedMove;
+      return fr.name;
+    }
+    return 'attack';
+  }
+  const ownerEnt = findEntityBySlot(owner, { live, arena });
+  const ownerId = ownerEnt?.id ?? null;
+  // Held weapon swing (states 1001, frames 20..39 on non-arrow/non-star weapons)
+  if ([1, 2, 4, 6].includes(row.type) && id !== 201 && id !== 202) {
+    if (frame != null && frame >= 20 && frame < 40) {
+      if (ownerId != null && ownerEnt?.frame != null) {
+        return resolveMoveName({ id: ownerId, frame: ownerEnt.frame, owner, hitter: owner, live, arena });
+      }
+      return `${WEAPON_PLAIN[row.character] ?? row.character}_swing`;
+    }
+    return WEAPON_PLAIN[row.character] ?? row.character;
+  }
+  if (OBJECT_DEFAULTS[id]) return OBJECT_DEFAULTS[id](frame ?? 0, ownerId);
+  const { byOwner, byObj } = getSpawnMoveMap();
+  if (ownerId != null && frame != null && byOwner.has(`${ownerId}:${id}:${frame}`)) {
+    return byOwner.get(`${ownerId}:${id}:${frame}`);
+  }
+  if (frame != null && byObj.has(`${id}:${frame}`)) {
+    return byObj.get(`${id}:${frame}`);
+  }
+  return row.character ?? 'unknown';
+}
+
+export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
+  if (!Array.isArray(rawHits) || !rawHits.length) return [];
+  return rawHits.map((h) => {
+    const row = byId.get(h.id);
+    const move = resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena });
+    const cast = typeof castOf === 'function' ? castOf(h.hitter) : null;
+    return {
+      tick: h.tick,
+      victim: h.victim,
+      hitter: h.hitter,
+      id: h.id,
+      frame: h.frame,
+      owner: h.owner,
+      hp: h.hp,
+      blocked: !!h.blocked,
+      guardBroken: !!h.guardBroken,
+      move,
+      ...(row?.character ? { source: row.character } : {}),
+      ...(cast != null ? { cast } : {}),
+    };
+  });
+}
+
+export function formatHit(h) {
+  if (!h) return 'unknown';
+  const tags = [];
+  if (h.blocked) tags.push('blk');
+  if (h.guardBroken) tags.push('gb');
+  if (h.cast != null) tags.push(`cast=${h.cast}`);
+  const meta = tags.length ? `,${tags.join(',')}` : '';
+  return `${h.move ?? 'unknown'}(id=${h.id ?? '?'}@${h.frame ?? '?'},o=${h.owner ?? '?'},hp=${h.hp ?? '?'}${meta})`;
+}
+
+export function hitsText(row) {
+  if (!Array.isArray(row?.hits)) return 'unknown';
+  return row.hits.map(formatHit).join('+');
+}

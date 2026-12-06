@@ -22,12 +22,14 @@ const FORBIDDEN = {
   cat10_special_prose: /Charge forward on fire, hitting anything|Turn invisible for \d+ ticks; your MP|Create copies of yourself|Pour fire out in front|Set off a blast around you|Raise a whirlwind in front of you|Heal yourself: you stand still|Grab an enemy within reach and throw it|Make a weapon in your hands to fight with/,
   extra_whirlwind_frozen: /starts its freeze again|lands but does not freeze it again/,
   extra_falling_body: /strong enough to touch a falling body|too weak to touch a falling body|can touch a falling body/,
+  r7_held_keeps_going: /keeps going until your MP runs out/,
+  r7_ranged_up_close: /Damage is \d+ up close/,
 };
 
 const hits = Object.fromEntries(Object.keys(FORBIDDEN).map((k) => [k, 0]));
 const examples = {};
 let asks = 0, totalChars = 0, instrChars = 0, optChars = 0;
-let instrKeysLead = 0, guardCostCount = 0, mpCostCount = 0, emptyOpts = 0;
+let stateKeysLead = 0, instrOldLead = 0, guardCostCount = 0, mpCostCount = 0, emptyOpts = 0;
 
 for (const g of manifest) {
   for (const l of readFileSync(`runs/${g.run}/judgements.jsonl`, 'utf8').split('\n')) {
@@ -44,7 +46,8 @@ for (const g of manifest) {
     asks++;
     const instr = qa.instructions ?? '';
     instrChars += instr.length;
-    if (/Your keys go in \d+ ticks? from now\./.test(instr)) instrKeysLead++;
+    if (ask.state?.me?.keys_in_ticks === (a.answerTicks ?? 10)) stateKeysLead++;
+    if (/Your keys go in|is drinking and cannot/.test(instr)) instrOldLead++;
     let oc = 0;
     for (const [k, v] of Object.entries(qa.criteria ?? {})) {
       const s = String(v).trim();
@@ -70,13 +73,14 @@ console.log(JSON.stringify({
   avgTokensDiv4: +(totalChars / asks / 4).toFixed(1),
   avgInstrChars: +(instrChars / asks).toFixed(1),
   avgOptChars: +(optChars / asks).toFixed(1),
-  instrKeysLead, guardCostCount, mpCostCount, emptyOpts,
+  stateKeysLead, instrOldLead, guardCostCount, mpCostCount, emptyOpts,
   forbiddenHits: hits,
   ...(Object.keys(examples).length ? { examples } : {}),
 }, null, 2));
 
 assert.equal(emptyOpts, 0, 'Found empty option text');
-assert.equal(instrKeysLead, asks, 'Every ask instructions must state key lead once');
+assert.equal(stateKeysLead, asks, 'Every ask state.me.keys_in_ticks must equal answerTicks');
+assert.equal(instrOldLead, 0, 'Instructions must not repeat keys delay or drink prose');
 assert.ok(guardCostCount > 15000, `Expected Guard cost kept (>15000), got ${guardCostCount}`);
 assert.ok(mpCostCount > 10000, `Expected MP cost kept (>10000), got ${mpCostCount}`);
 for (const [name, n] of Object.entries(hits)) {

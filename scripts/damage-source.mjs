@@ -1,4 +1,5 @@
 import { latestRun, readJsonl } from '../src/cli.mjs';
+import { hitsText } from '../src/executor/hitlog.mjs';
 
 const run = process.argv[2] ?? latestRun();
 const rows = readJsonl(`${run}/ticks.jsonl`);
@@ -18,11 +19,12 @@ for (const d of drops) {
     .map((x) => `${x.name}@${Math.round(x.range)}z${Math.round(x.dz)}`).join('+') || '-';
   const blocked = before.some((b) => b.me.doing === 'blocking');
   const dodgeStep = before.some((b) => b.action === 'dodge');
+  const hits = d.r.hits?.length ? ` hits=${hitsText(d.r)}` : ' hits=unknown';
   console.log(
     `t${String(d.r.tick).padStart(5)} dmg ${String(d.dmg).padStart(3)}` +
     ` me=${d.r.me.doing.padEnd(10)} enemy=${(th?.doing ?? '-').padEnd(12)} f=${String(th?.frame).padStart(3)}` +
     ` dx=${String(Math.round(th?.dx ?? 0)).padStart(4)} dz=${String(Math.round(th?.dz ?? 0)).padStart(3)}` +
     ` wpn=${wpn.padEnd(16)} blockedBefore=${blocked ? 1 : 0} dodged=${dodgeStep ? 1 : 0}` +
-    ` act=${d.r.action}/${d.r.source}`
+    ` act=${d.r.action}/${d.r.source}${hits}`
   );
 }

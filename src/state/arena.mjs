@@ -1,6 +1,6 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES, weapons } from '../lf2data/tables.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn } from './options.mjs';
@@ -175,7 +175,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      facing: e[F.facing] === 0 ? 'right' : 'left',
+                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp],
                       group: e.group, holder: itemHolder(e),
                       hurts: itemHurts({ id: e.id, frame: e[F.frame] }),
                       pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
@@ -342,9 +342,16 @@ const mana = (f) => `${Math.min(f.mp, MP_CAP)} of ${MP_CAP}`;
 
 const told = (d) => (d === 'neutral' ? 'standing' : d);
 
-const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting']);
-function openTicks(t) {
+const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting', 'drinking']);
+function openTicks(t, items = []) {
   if (!t || !OPEN_STATES.has(t.doing)) return null;
+  if (t.doing === 'drinking') {
+    const b = items.find((i) => i.holder === t.slot && BOTTLES.has(i.name));
+    const id = b?.id ?? t.weaponId ?? (b?.name === 'weapon6' ? 122 : b?.name === 'weapon8' ? 123 : null);
+    if (id !== 122 && id !== 123) return null;
+    const hp = Number.isFinite(b?.hp) ? b.hp : (weapons[id]?.weaponHp ?? 450);
+    return Math.max(1, id === 123 ? Math.ceil(hp / 2) : Math.ceil(hp));
+  }
   const pain = painWindow(t);
   if (pain) return pain.left;
   const frames = framesFor(t.id);
@@ -716,6 +723,7 @@ export function semanticState({ arena }) {
       ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
+      keys_in_ticks: Number.isFinite(arena?.answerTicks) ? arena.answerTicks : 10,
     },
     threats: threats.slice(0, 3).map((t, i, near) => {
       const move = enemyMoveNow(t);
@@ -741,7 +749,7 @@ export function semanticState({ arena }) {
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),
         vulnerable: t.vulnerable,
-        ...(openTicks(t) != null && { open_ticks: openTicks(t) }),
+        ...(openTicks(t, arena.items) != null && { open_ticks: openTicks(t, arena.items) }),
         ...(hitIn != null && { hittable_in_ticks: hitIn }),
         ...(bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
         ...(louisArmour(t) && { armour: louisArmour(t) }),

@@ -94,6 +94,7 @@ export function offer(arena, profile, explain = null) {
     ballBack: ballBack.tell ? { eta: ballBack.eta, reason: ballBack.reason, inTime: ballBack.inTime, hit: ballBack.hit } : null,
     weaponInbound: !!inboundWeapon(arena),
     roomBehind: roomBehind(arena),
+    roomAhead: roomAhead(arena),
     allies: arena.allies?.length ?? 0,
     explain,
   });
@@ -182,6 +183,12 @@ function roomBehind(arena) {
   return near.x >= arena.me.x ? arena.me.x : (arena.stageWidth ?? Infinity) - arena.me.x;
 }
 
+function roomAhead(arena) {
+  const near = arena.threats[0];
+  const dir = near ? (near.x >= arena.me.x ? 1 : -1) : (arena.me?.facing === 'left' ? -1 : 1);
+  return dir > 0 ? (arena.stageWidth ?? Infinity) - arena.me.x : arena.me.x;
+}
+
 function situationNotes(options, arena, profile) {
   if ('flip_up' in options) {
     return ' You were knocked into the air and are falling.'
@@ -192,9 +199,7 @@ function situationNotes(options, arena, profile) {
   return [
     [near && !inSight(near, profile),
       'The enemy is off the screen.'],
-    [near?.doing === 'drinking',
-      'The enemy is drinking and cannot move, block or attack until it finishes; a hit stops the drink.'],
-    [near?.helpless && near.doing !== 'drinking',
+    [near?.helpless,
       'The enemy cannot move or block right now.'],
     [near?.vulnerable && !near.helpless,
       'The enemy is in the recovery frames of an attack.'],
@@ -210,12 +215,10 @@ function situationNotes(options, arena, profile) {
 }
 
 function questionSet(options, arena, profile) {
-  const wait = arena?.answerTicks ?? 10;
-  const keyLead = Number.isFinite(wait) ? ` Your keys go in ${wait} tick${wait === 1 ? '' : 's'} from now.` : '';
   const questions = {
     action: {
       type: 'choice',
-      instructions: 'Choose what to do next in this fight.' + keyLead + situationNotes(options, arena, profile),
+      instructions: 'Choose what to do next in this fight.' + situationNotes(options, arena, profile),
       criteria: options,
     },
   };

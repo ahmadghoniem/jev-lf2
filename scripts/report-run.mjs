@@ -232,6 +232,8 @@ export function analyzeRun(runDir) {
     .filter((o) => !allChosenOptions.has(o))
     .sort();
 
+  const utilityCasts = gradeUtilityCasts(ticks, manifest);
+
   return {
     runDir,
     manifest,
@@ -292,11 +294,262 @@ export function analyzeRun(runDir) {
       totalChosen: allChosenOptions.size,
       neverChosen: neverChosenOptions,
     },
+    utilityCasts,
   };
 }
 
 function isAttack(action) {
   return !!action && isAttackOption(action);
+}
+
+const INVIS_DURATION = 180;
+const INVIS_FRAMES = new Set([250, 251, 252, 253, 254, 255, 256, 257]);
+const CLONE_WINDUP_FRAMES = new Set([260, 261, 262, 263, 264, 265, 266, 267, 268, 269, 270]);
+const INVIS_ACTIONS = new Set(['special_invisibility', 'special_disappear']);
+const CLONE_ACTIONS = new Set(['special_shadow_clones', 'special__man']);
+
+function gradeUtilityCasts(ticks, manifest = {}) {
+  const hasReceipts = Boolean(
+    manifest?.loop?.hitReceipts
+    || manifest?.hitReceipts
+    || ticks.some((r) => Array.isArray(r.hits) || r.hitReceipts),
+  );
+
+  const firstSlotRow = ticks.find((r) => r.me?.slot != null);
+  let mySlot = firstSlotRow?.me?.slot ?? null;
+  if (mySlot == null) {
+    const taken = new Set();
+    for (const r of ticks) {
+      for (const t of r.threats ?? []) if (t.slot != null) taken.add(t.slot);
+      for (const a of r.allies ?? []) if (a.slot != null) taken.add(a.slot);
+    }
+    mySlot = 0;
+    while (taken.has(mySlot)) mySlot++;
+  }
+
+  const isRudolf = manifest?.character?.toLowerCase() === 'rudolf'
+    || ticks.some((r) => (r.me?.blink ?? 0) < 0 || INVIS_ACTIONS.has(r.action) || CLONE_ACTIONS.has(r.action));
+  const usesBlink = ticks.some((r) => r.me?.blink != null);
+
+  const invisIntervals = [];
+  let activeInvis = null;
+  let prevFrame = null;
+
+  for (let idx = 0; idx < ticks.length; idx++) {
+    const r = ticks[idx];
+    if (!r.me) continue;
+    const blink = r.me.blink ?? 0;
+    if (usesBlink || blink < 0) {
+      if (blink < 0) {
+        if (!activeInvis) activeInvis = { startTick: r.tick, startIdx: idx, lastIdx: idx, viaBlink: true };
+        else activeInvis.lastIdx = idx;
+      } else if (activeInvis?.viaBlink) {
+        invisIntervals.push({ ...activeInvis, completed: true });
+        activeInvis = null;
+      }
+    } else {
+      if (!activeInvis) {
+        if (isRudolf && prevFrame != null && INVIS_FRAMES.has(prevFrame) && r.me.frame < 180) {
+          activeInvis = { startTick: r.tick, startIdx: idx, lastIdx: idx, viaBlink: false };
+        }
+      } else {
+        if (r.tick < activeInvis.startTick + INVIS_DURATION) {
+          activeInvis.lastIdx = idx;
+        } else {
+          invisIntervals.push({ ...activeInvis, completed: true });
+          activeInvis = null;
+        }
+      }
+    }
+    prevFrame = r.me.frame;
+  }
+  if (activeInvis) invisIntervals.push({ ...activeInvis, completed: false });
+
+  const cloneCasts = [];
+  let pendingClone = null;
+  const activeCloneCasts = [];
+  const claimedCloneSlots = new Set();
+
+  for (let idx = 0; idx < ticks.length; idx++) {
+    const r = ticks[idx];
+    if (!r.me) continue;
+    const f = r.me.frame;
+    const allyClones = (r.allies ?? []).filter((a) => (a.parent === mySlot || (a.parent == null && a.name === 'Rudolf')) && (a.hp ?? 1) > 0);
+    const allyCloneSlots = new Set(allyClones.map((a) => a.slot));
+
+    for (let c = activeCloneCasts.length - 1; c >= 0; c--) {
+      const cast = activeCloneCasts[c];
+      if (cast.sawAllies) {
+        const stillAlive = [...cast.cloneSlots].some((s) => allyCloneSlots.has(s));
+        if (!stillAlive) {
+          for (const s of cast.cloneSlots) claimedCloneSlots.delete(s);
+          cast.endIdx = idx - 1;
+          cast.completed = true;
+          cloneCasts.push(cast);
+          activeCloneCasts.splice(c, 1);
+        } else {
+          cast.lastIdx = idx;
+        }
+      } else {
+        const unclaimed = allyClones.filter((a) => !claimedCloneSlots.has(a.slot));
+        if (unclaimed.length) {
+          for (const a of unclaimed) { cast.cloneSlots.add(a.slot); claimedCloneSlots.add(a.slot); }
+          cast.sawAllies = true;
+          cast.lastIdx = idx;
+        }
+      }
+    }
+    for (const s of [...claimedCloneSlots]) {
+      if (!allyCloneSlots.has(s) && !activeCloneCasts.some((cast) => cast.cloneSlots.has(s))) {
+        claimedCloneSlots.delete(s);
+      }
+    }
+
+    const inCloneMove = (isRudolf && (CLONE_WINDUP_FRAMES.has(f) || f === 271)) || CLONE_ACTIONS.has(r.action) && (CLONE_WINDUP_FRAMES.has(f) || f === 271);
+    if (!pendingClone && inCloneMove) {
+      pendingClone = { startTick: r.tick, startIdx: idx, lastIdx: idx, spawned: f === 271 };
+      if (f === 271) {
+        const cast = {
+          startTick: pendingClone.startTick, startIdx: idx, lastIdx: idx,
+          spawned: true, sawAllies: false, cloneSlots: new Set(), completed: false,
+        };
+        const unclaimed = allyClones.filter((a) => !claimedCloneSlots.has(a.slot));
+        if (unclaimed.length) {
+          for (const a of unclaimed) { cast.cloneSlots.add(a.slot); claimedCloneSlots.add(a.slot); }
+          cast.sawAllies = true;
+        }
+        activeCloneCasts.push(cast);
+        pendingClone = null;
+      }
+    } else if (pendingClone) {
+      if (f === 271) {
+        const cast = {
+          startTick: pendingClone.startTick, startIdx: idx, lastIdx: idx,
+          spawned: true, sawAllies: false, cloneSlots: new Set(), completed: false,
+        };
+        const unclaimed = allyClones.filter((a) => !claimedCloneSlots.has(a.slot));
+        if (unclaimed.length) {
+          for (const a of unclaimed) { cast.cloneSlots.add(a.slot); claimedCloneSlots.add(a.slot); }
+          cast.sawAllies = true;
+        }
+        activeCloneCasts.push(cast);
+        pendingClone = null;
+      } else if (CLONE_WINDUP_FRAMES.has(f)) {
+        pendingClone.lastIdx = idx;
+      } else {
+        const unclaimed = allyClones.filter((a) => !claimedCloneSlots.has(a.slot));
+        if (unclaimed.length) {
+          const cast = {
+            startTick: pendingClone.startTick, startIdx: idx, lastIdx: idx,
+            spawned: true, sawAllies: true, cloneSlots: new Set(unclaimed.map((a) => a.slot)), completed: false,
+          };
+          for (const a of unclaimed) claimedCloneSlots.add(a.slot);
+          activeCloneCasts.push(cast);
+        } else {
+          cloneCasts.push({
+            startTick: pendingClone.startTick, startIdx: pendingClone.startIdx, endIdx: idx - 1,
+            spawned: false, cloneSlots: new Set(), completed: true,
+          });
+        }
+        pendingClone = null;
+      }
+    } else if (isRudolf && !activeCloneCasts.length) {
+      const unclaimed = allyClones.filter((a) => !claimedCloneSlots.has(a.slot));
+      if (unclaimed.length) {
+        const cast = {
+          startTick: r.tick, startIdx: idx, lastIdx: idx,
+          spawned: true, sawAllies: true, cloneSlots: new Set(unclaimed.map((a) => a.slot)), completed: false,
+        };
+        for (const a of unclaimed) claimedCloneSlots.add(a.slot);
+        activeCloneCasts.push(cast);
+      }
+    }
+  }
+  if (pendingClone) {
+    cloneCasts.push({
+      startTick: pendingClone.startTick, startIdx: pendingClone.startIdx, endIdx: pendingClone.lastIdx,
+      spawned: false, cloneSlots: new Set(), completed: false,
+    });
+  }
+  for (const cast of activeCloneCasts) {
+    cloneCasts.push({ ...cast, endIdx: cast.lastIdx, completed: false });
+  }
+
+  const tally = () => ({ useful: 0, wasted: 0, ungraded: 0, total: 0, intervals: [] });
+  const invisResult = tally();
+  for (const iv of invisIntervals) {
+    let grade = 'ungraded';
+    if (iv.completed && hasReceipts) {
+      let landedHit = false;
+      let dodged = false;
+      const seenClosingProj = new Set();
+      for (let i = iv.startIdx; i <= iv.lastIdx; i++) {
+        const row = ticks[i];
+        const allySlots = new Set((row.allies ?? []).map((a) => a.slot));
+        for (const h of row.hits ?? []) {
+          if ((h.owner === mySlot || h.hitter === mySlot) && h.victim !== mySlot && !allySlots.has(h.victim)) {
+            landedHit = true;
+          }
+        }
+        if (row.action === 'dodge' || row.action === 'dodge_up' || row.action === 'dodge_down'
+            || row.reflexKind === 'lane_dodge' || row.reflexKind === 'fire_step'
+            || row.lane != null) {
+          dodged = true;
+        }
+        for (const p of [...(row.items ?? []), ...(row.energy ?? [])]) {
+          const foeProj = p.hostile || (p.inFlight && p.side === 'foe');
+          if (!foeProj) continue;
+          if (p.closing) seenClosingProj.add(p.slot);
+          if (((p.range ?? Infinity) <= 60 && Math.abs(p.dz ?? 0) <= 18) || (p.passed && seenClosingProj.has(p.slot))) {
+            dodged = true;
+          }
+        }
+        for (const t of row.threats ?? []) {
+          if (t.doing === 'attacking' && Math.abs(t.dx ?? Infinity) <= 80 && Math.abs(t.dz ?? Infinity) <= 20) {
+            dodged = true;
+          }
+        }
+      }
+      grade = (landedHit || dodged) ? 'useful' : 'wasted';
+    }
+    invisResult[grade]++;
+    invisResult.total++;
+    invisResult.intervals.push({
+      startTick: iv.startTick,
+      endTick: ticks[iv.lastIdx]?.tick ?? iv.startTick,
+      completed: iv.completed,
+      grade,
+    });
+  }
+
+  const clonesResult = tally();
+  for (const c of cloneCasts) {
+    let grade = 'ungraded';
+    if (c.completed && hasReceipts && c.spawned) {
+      let cameIntoPlay = false;
+      const end = Math.min(ticks.length - 1, (c.endIdx ?? c.lastIdx) + 1);
+      for (let i = c.startIdx; i <= end; i++) {
+        const row = ticks[i];
+        for (const h of row.hits ?? []) {
+          if (c.cloneSlots.has(h.hitter) && h.victim !== mySlot && !c.cloneSlots.has(h.victim)) cameIntoPlay = true;
+          if (c.cloneSlots.has(h.victim)) cameIntoPlay = true;
+          if (h.id === 5 && h.owner === mySlot && h.hitter !== mySlot && h.victim !== mySlot) cameIntoPlay = true;
+        }
+      }
+      grade = cameIntoPlay ? 'useful' : 'wasted';
+    }
+    clonesResult[grade]++;
+    clonesResult.total++;
+    clonesResult.intervals.push({
+      startTick: c.startTick,
+      endTick: ticks[c.endIdx ?? c.lastIdx]?.tick ?? c.startTick,
+      completed: c.completed,
+      spawned: c.spawned,
+      grade,
+    });
+  }
+
+  return { hasReceipts, invisibility: invisResult, shadow_clones: clonesResult };
 }
 
 export function formatSingleRun(m) {
@@ -377,6 +630,14 @@ export function formatSingleRun(m) {
   if (m.optionsOffered.neverChosen.length > 0) {
     const wrapped = wrapList(m.optionsOffered.neverChosen, 4, 75);
     for (const line of wrapped) add(line);
+  }
+  if (m.utilityCasts) {
+    add();
+    add(`Utility Casts (receipts: ${m.utilityCasts.hasReceipts ? 'yes' : 'no'})`);
+    for (const key of ['invisibility', 'shadow_clones']) {
+      const u = m.utilityCasts[key];
+      add(`  ${key}:`.padEnd(40) + `useful ${u.useful}, wasted ${u.wasted}, ungraded ${u.ungraded} (total ${u.total})`);
+    }
   }
   add('----------------------------------------------------------------------');
 
@@ -574,6 +835,14 @@ export function formatComparison(a, b) {
   for (const line of wrapList(a.optionsOffered.neverChosen, 6, 95)) add(line);
   add(`    Run B (${b.optionsOffered.neverChosen.length}):`);
   for (const line of wrapList(b.optionsOffered.neverChosen, 6, 95)) add(line);
+  if (a.utilityCasts || b.utilityCasts) {
+    add();
+    add('Utility Casts');
+    const fmtUtil = (u) => (u ? `${u.useful}u / ${u.wasted}w / ${u.ungraded}? (${u.total})` : 'not available');
+    for (const key of ['invisibility', 'shadow_clones']) {
+      add(row(`  ${key}`, fmtUtil(a.utilityCasts?.[key]), fmtUtil(b.utilityCasts?.[key]), '-'));
+    }
+  }
   add('-'.repeat(100));
 
   return lines.join('\n');

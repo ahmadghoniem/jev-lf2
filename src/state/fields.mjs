@@ -21,6 +21,9 @@ export const F = {
   turnedFrom: 'Mu',
   lastForm: 'ts',
   blink: 'es',
+  owner: 'ls',
+  parent: 'parent',
+  preHitFrame: '$u',
 };
 
 export const holderOf = (e) => (typeof e[F.held] !== 'number' ? undefined : e[F.held] < 0 ? e[F.holder] : null);
@@ -60,5 +63,7 @@ export const readFighter = (e) => ({
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
   blink: e[F.blink] ?? 0,
+  owner: e[F.owner] ?? null,
+  parent: e[F.parent] >= 0 ? e[F.parent] : null,
   readers: Object.fromEntries(Object.entries(READERS).map(([k, combo]) => [combo, e[k] ?? 0])),
 });
