@@ -315,6 +315,11 @@ Matchups differ between these rows except the two r7Y rows.
   Fact School `what_it_does`; a paid cancel is wasteful only when it meets the ball at or before the incoming hit and
   a proven free defence keeps HP and guard and ends with strictly more MP through the threat window, otherwise it is
   ungraded (no fixed MP or HP cutoffs).
+- Paid-cancel family after the fix (owner, Capy thread 12-06: "Keep it thin"): mining every unsealed saved run with the
+  fixed builder gives 29 train / 3 dev candidates (22 / 3 selected), all `clear_lane_vs_free_defence`; the old 300/80
+  were mostly shots that never meet the ball. `guard_worn_vs_free_block` is retired (a block always costs chip HP, so
+  it never proves waste under D8); the probes' wasteful grade is the main signal. Recount: `BUILD_DIR=<abs scratch dir>
+  node build-flips-paid-cancel.mjs` (`scratch-r7/pc-mine-1206/build.log`).
 
 ## The owner's rules on what the ask may say
 

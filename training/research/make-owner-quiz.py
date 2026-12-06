@@ -124,11 +124,12 @@ SAY = {
 }
 # State fields each reason depends on, bolded on the page. `danger.*` is every incoming thing, all its fields.
 THREAT = ["danger.*", "threats.0.distance", "threats.0.doing", "threats.0.move", "threats.0.takes_effect_in",
-          "threats.0.line", "threats.0.line_gap", "threats.0.steers"]
+          "threats.0.line", "threats.0.line_gap", "threats.0.steers", "me.keys_in_ticks"]
 GUARD = ["me.guard_meter", "me.guard_state", "me.stance", "me.pose_ticks_left"]
 FIELDS = {"unaffordable": ["me.mp"], "transform_above_hp_gate": ["me.hp"], "block_breaks": GUARD, "block_holds": GUARD,
-          "arrival_past_block_window": GUARD, "fresh_block_not_proven": GUARD, "illegal_action": ["me.stance", "me.pose_ticks_left"],
-          "caught_in_jump_crouch": ["me.pose_ticks_left"], "unaffected_by_facts": []}
+          "arrival_past_block_window": [*GUARD, "me.keys_in_ticks"], "fresh_block_not_proven": [*GUARD, "me.keys_in_ticks"],
+          "illegal_action": ["me.stance", "me.pose_ticks_left", "me.keys_in_ticks"],
+          "caught_in_jump_crouch": ["me.pose_ticks_left", "me.keys_in_ticks"], "unaffected_by_facts": []}
 
 # Hand check of every question the cloud model failed at low effort (12-05), against the reasons above.
 HAND = {

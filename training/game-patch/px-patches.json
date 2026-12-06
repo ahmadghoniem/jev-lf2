@@ -23,5 +23,35 @@
   "why": "boot without Steam (skip the ownership gate)",
   "find": "window.electronAPI.gZN5().then(e=>{e?FouV.bt=1:(document.getElementById(\"NMLY\").style.display=\"flex\",FouV.bt=2)})}else document.getElementById(\"NMLY\").style.display=\"flex\",FouV.bt=2}))}",
   "replace": "window.electronAPI.gZN5().then(e=>{FouV.bt=1})}else FouV.bt=1}))}"
+ },
+ {
+  "why": "telemetry: hit receipt queue on Sh7E",
+  "find": "static j0=0;Ti(e=!0){",
+  "replace": "static j0=0;static _hits=[];Ti(e=!0){"
+ },
+ {
+  "why": "telemetry: hit receipts (unblocked)",
+  "find": "0<t.Je[i].fa&&(g=Math.floor(100*g/t.Je[i].fa)),0<t.Je[i].qe&&g>=t.Je[i].qe&&0==t.Je[i].e0.type",
+  "replace": "0<t.Je[i].fa&&(g=Math.floor(100*g/t.Je[i].fa)),0==t.Je[i].e0.type&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:g,blocked:!1,guardBroken:!1}),0<t.Je[i].qe&&g>=t.Je[i].qe&&0==t.Je[i].e0.type"
+ },
+ {
+  "why": "telemetry: hit receipts (blocked)",
+  "find": "t.Je[i].waiting=0,t.Je[i].h3+=d.Uo,t.Je[i].Hu+=1,t.Je[s].s3=3,t.Je[i].s3=-5,0==t.Je[i].y?(30<t.Je[i].h3&&7==T.state",
+  "replace": "t.Je[i].waiting=0,t.Je[i].h3+=d.Uo,t.Je[i].Hu+=1,t.Je[s].s3=3,t.Je[i].s3=-5,(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:c,blocked:!0,guardBroken:0==t.Je[i].y&&30<t.Je[i].h3&&7==T.state}),0==t.Je[i].y?(30<t.Je[i].h3&&7==T.state"
+ },
+ {
+  "why": "telemetry: hit receipts (lift)",
+  "find": "else if(10==d.kind||11==d.kind&&t.Je[i].A3<0)0==t.Je[i].e0.type?(t.Je[i].A3=-20,",
+  "replace": "else if(10==d.kind||11==d.kind&&t.Je[i].A3<0)0==t.Je[i].e0.type?((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:0,blocked:!1,guardBroken:!1}),t.Je[i].A3=-20,"
+ },
+ {
+  "why": "telemetry: hit receipts (whirlwind freeze)",
+  "find": "else if(15==d.kind||16==d.kind)if(0==t.Je[i].e0.type){if(16==d.kind){let e=d.Yo;0<t.Je[i].fa&&(e=Math.floor(100*e/t.Je[i].fa)),0<t.Je[i].qe",
+  "replace": "else if(15==d.kind||16==d.kind)if(0==t.Je[i].e0.type){if(16==d.kind){let e=d.Yo;0<t.Je[i].fa&&(e=Math.floor(100*e/t.Je[i].fa)),(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:e,blocked:!1,guardBroken:!1}),0<t.Je[i].qe"
+ },
+ {
+  "why": "telemetry: hit receipts (whirlwind pull)",
+  "find": "15==d.kind&&(t.Je[i].x>t.Je[s].x?t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs-1:t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs+1,",
+  "replace": "15==d.kind&&((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:0,blocked:!1,guardBroken:!1}),t.Je[i].x>t.Je[s].x?t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs-1:t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs+1,"
  }
 ]

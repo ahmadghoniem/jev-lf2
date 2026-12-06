@@ -43,7 +43,7 @@ STATE_TRAIN_PER_FIGHTER = 16
 NODE_EXTRACT_FIGHTERS = r"""
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
-const { enemyMoves, enemyMoveNow } = await import(`${H}/state/enemykit.mjs`);
+const { enemyMoves, enemyMoveNow, specialDesc } = await import(`${H}/state/enemykit.mjs`);
 const { takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 const { renameLink } = await import(`${H}/lf2data/move-names.mjs`);
 const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
@@ -371,6 +371,7 @@ for (const name of TAUGHT) {
       effect: m.effect ?? null,
       becomes: m.becomes ?? null,
       look: enemyMoveNow({ id, name, frame: m.entry }) ?? null,
+      whatItDoes: (m.shield || m.kind === 'utility') ? specialDesc(m, { frames: fr }).whatItDoes : null,
       line,
       mp: m.mp ?? 0,
       lineMp,
@@ -702,7 +703,8 @@ FALL_OUTCOMES = {"knocked_down": "knock-down", "dizzied": "dizzy", "hit": "stagg
 DROPPED_KINDS = {
     "mp_cost", "damage", "recall_from_mp", "startup_ticks", "spawn_deadzone", "hp_cost",
     "hp_threshold", "damage_bands", "guard_cost", "reach_range", "fall_value", "keys",
-    "recall_from_keys",
+    "recall_from_keys", "shield_walk_in", "clones_count_hp", "heal_amount",
+    "heal_uninterruptible", "mp_paused_effect", "grab_damage", "lift_landing_damage",
 }
 D13_KINDS = {"hold_components", "dizzy_impacts", "dizzy_duration", "louis_transform", "louis_armour", "throw_landing"}
 
@@ -711,6 +713,8 @@ def body_of(line: str) -> str:
 
 
 def desc_of(m: dict) -> str:
+    if m.get("whatItDoes"):
+        return m["whatItDoes"]
     line = m["line"]
     body = body_of(line)
     if m["kind"] == "utility":
@@ -858,26 +862,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                 d_pool,
             )
 
-            if m.get("shield"):
-                sh = m["shield"]
-                walk_ans = f"{sh['damage']} damage and a knock-down" if sh.get("knocksDown") else f"{sh['damage']} damage"
-                add(
-                    "does",
-                    "shield_walk_in",
-                    [
-                        f"What happens to an enemy that walks into the field left by {nm}?",
-                        f"Walking into {nm}'s standing field deals what?",
-                        f"If an enemy steps into the field from {nm}, what happens?",
-                    ],
-                    walk_ans,
-                    [
-                        walk_ans,
-                        "20 damage, no knock-down",
-                        "nothing: it only blocks balls",
-                        "freezes the enemy solid",
-                    ],
-                )
-
             phases = m["phaseOutcomes"]
             phase_ranges = ", then ".join(f"to about {phase['to']}" for phase in phases)
             if phases:
@@ -953,19 +937,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ],
                 )
 
-            lift_dmg = re.search(r"loses (\d+) HP when it lands", line)
-            if lift_dmg:
-                add(
-                    "does",
-                    "lift_landing_damage",
-                    [
-                        f"How much HP does a fighter lifted by {nm} lose when it lands?",
-                        f"{nm}: landing damage when dropped?",
-                        f"After being lifted by {nm}, landing takes how much HP?",
-                    ],
-                    f"{lift_dmg.group(1)} HP",
-                    ["0 HP", "20 HP", "30 HP", "60 HP"],
-                )
             if "cannot flip upright before landing" in line:
                 add(
                     "does",
@@ -977,80 +948,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     ],
                     "no",
                     ["yes", "no"],
-                )
-
-            if "MP does not refill meanwhile" in line:
-                add(
-                    "does",
-                    "mp_paused_effect",
-                    [
-                        f"While {nm} is active, does {F}'s MP refill?",
-                        f"During {nm}, what happens to {F}'s MP refill?",
-                        f"Does MP refill while {nm} keeps {F} invisible?",
-                    ],
-                    "no: MP does not refill meanwhile",
-                    [
-                        "no: MP does not refill meanwhile",
-                        "yes: MP refills at the normal rate",
-                        "yes: MP refills twice as fast",
-                        "MP drains to 0 immediately",
-                    ],
-                )
-
-            heal_m = re.search(r"heals itself up to (?:about )?(\d+) HP", line)
-            if heal_m:
-                cap_clause = " (never past regrowable HP)" if "never past the HP that can still grow back" in line else ""
-                add(
-                    "does",
-                    "heal_amount",
-                    [
-                        f"Up to how much HP does {nm} restore?",
-                        f"{nm}: maximum HP healed?",
-                        f"How much health can {nm} recover?",
-                    ],
-                    f"up to about {heal_m.group(1)} HP{cap_clause}",
-                    [
-                        f"up to about {heal_m.group(1)} HP{cap_clause}",
-                        "up to 50 HP",
-                        "full 500 HP instantly",
-                        "restores MP instead of HP",
-                    ],
-                )
-            if "once started, a hit does not stop it" in line:
-                add(
-                    "does",
-                    "heal_uninterruptible",
-                    [
-                        f"Once {nm} has started healing, does hitting {F} stop the heal?",
-                        f"Can a hit interrupt {nm} after the heal has started?",
-                        f"If {F} is hit after {nm} starts healing, what happens to the heal?",
-                    ],
-                    "no: a hit does not stop it once started",
-                    [
-                        "no: a hit does not stop it once started",
-                        "yes: any hit cancels the remaining heal",
-                        "yes: a hit reverses the heal into damage",
-                    ],
-                )
-
-            if m.get("clones"):
-                cl = m["clones"]
-                cl_ans = f"{cl['count']} copies, {cl['hp']} HP each"
-                add(
-                    "does",
-                    "clones_count_hp",
-                    [
-                        f"How many copies does {nm} make, and how much HP does each have?",
-                        f"{nm}: clone count and HP?",
-                        f"What copies are created by {nm}?",
-                    ],
-                    cl_ans,
-                    [
-                        cl_ans,
-                        "1 copy, 100 HP",
-                        "3 copies, 50 HP each",
-                        "2 copies, 500 HP each",
-                    ],
                 )
 
             if m.get("weapon"):
@@ -1074,26 +971,6 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                         "15 a swing, 20 running, no freeze",
                         "60 a swing, 80 running, setting you on fire",
                         "20 a swing, knocks down without freezing",
-                    ],
-                )
-
-            grab_dmg = re.search(r": (\d+) if you are close, (?:about )?(\d+) from a spin and throw if farther", line)
-            if grab_dmg:
-                g_ans = f"{grab_dmg.group(1)} up close, about {grab_dmg.group(2)} from a spin and throw if farther"
-                add(
-                    "does",
-                    "grab_damage",
-                    [
-                        f"How much damage does {nm} deal?",
-                        f"{nm}: damage when it catches you?",
-                        f"What damage does {nm} do up close vs farther away?",
-                    ],
-                    g_ans,
-                    [
-                        g_ans,
-                        "30 up close, 80 from farther away",
-                        "40 at every distance",
-                        "0 damage: it only holds you in place",
                     ],
                 )
 
@@ -1608,6 +1485,21 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "it comes out and takes nothing, since it works without MP",
                 "it comes out and takes all 30",
                 "it does not start until you have more MP",
+            ],
+        ),
+        (
+            "mp",
+            "held_move_mp",
+            [
+                "How does a held special (such as fire_run, flame, or whirlwind_kick) keep going after it starts, and when does it stop?",
+                "After a held special starts, what governs how long it keeps running?",
+                "What is the general MP rule for held specials like fire_run, flame, and whirlwind_kick?",
+            ],
+            "it keeps going until your MP runs out or it is interrupted, draining MP each loop while MP refills",
+            [
+                "it keeps going for a fixed 30 ticks regardless of current MP",
+                "it keeps going at 0 extra MP after the startup cost",
+                "it drains HP once MP runs out and continues indefinitely",
             ],
         ),
         (

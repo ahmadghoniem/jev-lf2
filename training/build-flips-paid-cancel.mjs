@@ -2,11 +2,9 @@
 // Builds the checked pair family `paid_cancel_vs_free_defence` (owner ruling 3b, 12-06: "a free defence beats a paid
 // cancel", where the reflex or roll is proven to handle an incoming projectile in time).
 //
-// Two audited variants from real saved asks (zero mirrors, zero sealed runs):
-//   1. `guard_worn_vs_free_block` (100% state_only):
-//      Side A = same ask with guard worn (guard=26 -> blocking breaks guard & lane_dodge cannot clear -> emergency);
-//      Side B = real saved ask with intact guard (free block holds -> pure paid cancel is wasteful).
-//   2. `clear_lane_vs_free_defence` (covers lane_dodge, intact-guard block_thrown, and invulnerable_roll):
+// One audited variant from real saved asks (zero mirrors, zero sealed runs); `guard_worn_vs_free_block` was retired
+// 12-06 (a block always costs chip HP, so under the owner's D8 rule it never proves waste):
+//   `clear_lane_vs_free_defence` (covers lane_dodge and invulnerable_roll):
 //      Side A = same ask with the closing hostile projectile absent (clear lane -> paid shot attacks the enemy);
 //      Side B = real saved ask with incoming projectile on our line handled for free -> pure paid cancel is wasteful.
 //
@@ -27,7 +25,7 @@ const { resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
 const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
 const {
   classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, liveClosingProjectiles,
-  optionKeyForMove, probeReflexFor, purePaidCancelOptions,
+  optionKeyForMove, purePaidCancelOptions,
 } = await import('./paid-cancel.mjs');
 
 const arg = (k, d = null) => {
@@ -95,10 +93,6 @@ function auditPair(variant, A, B, ruledOut) {
   if (!diff.length) return { ok: false, reason: 'identical_sides' };
   if (diff.includes('instructions')) return { ok: false, reason: 'instructions_diff' };
   for (const k of ruledOut) if (diff.includes(`options.${k}`)) return { ok: false, reason: 'ruled_out_option_diff' };
-  if (variant === 'guard_worn_vs_free_block') {
-    const ok = diff.length === 1 && diff[0] === 'state.me.guard_meter';
-    return ok ? { ok: true, diff } : { ok: false, reason: `guard_extra_diff:${diff.join(',')}` };
-  }
   if (variant === 'clear_lane_vs_free_defence') {
     const hasDanger = diff.some((p) => p === 'state.danger' || p.startsWith('state.danger['));
     const allowed = (p) => p === 'state.danger' || p.startsWith('state.danger[')
@@ -112,14 +106,14 @@ function auditPair(variant, A, B, ruledOut) {
 }
 
 const TARGETS = {
-  train: { guard_worn_vs_free_block: 150, clear_lane_vs_free_defence: 150 },
-  dev:   { guard_worn_vs_free_block: 45,  clear_lane_vs_free_defence: 35 },
+  train: { clear_lane_vs_free_defence: 150 },
+  dev:   { clear_lane_vs_free_defence: 35 },
 };
 const MIN_TICK_SPACING = 10;
 
 const pools = {
-  train: { guard_worn_vs_free_block: [], clear_lane_vs_free_defence: [] },
-  dev:   { guard_worn_vs_free_block: [], clear_lane_vs_free_defence: [] },
+  train: { clear_lane_vs_free_defence: [] },
+  dev:   { clear_lane_vs_free_defence: [] },
 };
 const drops = {};
 const bump = (k) => { drops[k] = (drops[k] ?? 0) + 1; };
@@ -213,45 +207,7 @@ for (const run of runDirs) {
     const isScan79 = !!scanHit && ruledOut.includes(aliasAction(meName, scanHit.choice));
     const isScan13 = isScan79 && SCAN_13.has(id);
 
-    // Variant 1: guard_worn_vs_free_block (100% state_only)
-    let addedGuard = false;
-    if (winningDef.includes('block_thrown') && !winningDef.includes('lane_dodge') && (aB.me.guard ?? 0) <= 14) {
-      const aGuard = { ...aB, me: { ...aB.me, guard: 26 } };
-      const refHi = probeReflexFor(aGuard, P);
-      if (!refHi || refHi.worn) {
-        let sA;
-        try { sA = renderStudent(aGuard, prof); } catch { sA = null; }
-        if (sA) {
-          const check = auditPair('guard_worn_vs_free_block', sA, sB, ruledOut);
-          if (check.ok) {
-            addedGuard = true;
-            if (isScan79) scanAudit.eligible_79.add(id);
-            if (isScan13) scanAudit.eligible_13.add(id);
-            pools[splitName].guard_worn_vs_free_block.push({
-              prio: (isScan13 ? 0 : isScan79 ? 1 : 2),
-              run, tick: j.tick, fighter: meName, vs: foeName, isScan79, isScan13,
-              row: {
-                family: 'paid_cancel_vs_free_defence',
-                variant: 'guard_worn_vs_free_block',
-                verification: 'reflex_and_meet',
-                id, run,
-                names: { me: meName, threats: [foeName] },
-                free_defence: winningDef,
-                ruled_out: ruledOut,
-                bad_side: 'B',
-                meet_audit: wasteful,
-                why: `Incoming ${P.name} (gap ${Math.round(P.gap)}) is handled by an intact-guard reflex block (${winningDef.join(', ')}). In A guard_meter is worn (26/30, block breaks and no lane dodge clears it: emergency); in B guard_meter is intact (${aB.me.guard ?? 0}/30) so firing [${ruledOut.join(', ')}] only cancels the shot and wastes MP.`,
-                A: sA, B: sB, diff: check.diff,
-              },
-            });
-          } else {
-            bump(`guard_${check.reason}`);
-          }
-        }
-      }
-    }
-
-    // Variant 2: clear_lane_vs_free_defence (covers lane_dodge, intact-guard block_thrown, invulnerable_roll)
+    // clear_lane_vs_free_defence (covers lane_dodge and invulnerable_roll)
     const aClear = {
       ...aB,
       energy: (aB.energy ?? []).filter((e) => !(e.hostile && e.closing)),
@@ -267,7 +223,7 @@ for (const run of runDirs) {
         if (isScan13) scanAudit.eligible_13.add(id);
         pools[splitName].clear_lane_vs_free_defence.push({
           prio: (isScan13 ? 0 : isScan79 ? 1 : winningDef.includes('lane_dodge') ? 2 : winningDef.includes('invulnerable_roll') ? 3 : 4),
-          run, tick: j.tick, fighter: meName, vs: foeName, isScan79, isScan13, hasGuardTwin: addedGuard,
+          run, tick: j.tick, fighter: meName, vs: foeName, isScan79, isScan13,
           row: {
             family: 'paid_cancel_vs_free_defence',
             variant: 'clear_lane_vs_free_defence',
@@ -339,10 +295,8 @@ for (const splitName of ['train', 'dev']) {
   const usedIds = new Set();
   const usedTicks = new Map();
   const maxRun = splitName === 'train' ? 12 : 8;
-  // Select state_only guard_worn_vs_free_block first (ensures so_n >= 40 on dev), then clear_lane_vs_free_defence
-  const pGuard = selectVariant(pools[splitName].guard_worn_vs_free_block, TARGETS[splitName].guard_worn_vs_free_block, usedIds, usedTicks, maxRun);
   const pClear = selectVariant(pools[splitName].clear_lane_vs_free_defence, TARGETS[splitName].clear_lane_vs_free_defence, usedIds, usedTicks, maxRun);
-  for (const c of [...pGuard, ...pClear]) {
+  for (const c of pClear) {
     outRows[splitName].push(c.row);
     if (splitName === 'train') {
       if (c.isScan79) scanAudit.selected_79.add(c.row.id);
