@@ -87,16 +87,16 @@ const said = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp:
   myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(saidRow) });
 assert.match(said.punch, /hits in \d+ ticks; the ball arrives in \d+, so a punch now sends it back/);
 const soonRow = back(arena({ guard: 45 }, ball({ range: 50, speed: 40 })), 8);
-const soon = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true,
+const soon = buildOptions({ profile, hasTarget: true, nearest: 50, mp: 500, hp: 400, aligned: true,
   myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(soonRow) });
 assert.equal(soonRow.reason, 'too_early');
 assert.match(soon.punch, /the ball arrives before your punch lands/);
 const lateRow = back(arena({ guard: 45 }, ball({ range: 140, speed: 5 })), 8);
-const lateText = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true,
+const lateText = buildOptions({ profile, hasTarget: true, nearest: 50, mp: 500, hp: 400, aligned: true,
   myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(lateRow) });
 assert.equal(lateRow.reason, 'too_late');
 assert.match(lateText.punch, /the punch is over before the ball arrives/);
-const plain = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true, myId: davis.id, myFrame: 0 });
+const plain = buildOptions({ profile, hasTarget: true, nearest: 50, mp: 500, hp: 400, aligned: true, myId: davis.id, myFrame: 0 });
 assert.doesNotMatch(plain.punch, /sends it back|arrives before your punch|punch is over/);
 
 const live = arena({ guard: 45 }, ball({ range: worn.ball.range, speed: worn.ball.speed }));

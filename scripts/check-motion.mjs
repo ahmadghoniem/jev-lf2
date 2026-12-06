@@ -142,10 +142,10 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       threats: [{ ...arena(150).threats[0], z, dz: z, zGap: z, zSpeed: speed, doing: 'neutral' }] };
     const cast = planAction('special_icicle', { arena: a, profile: freeze, keys });
     const result = cast.step(a, { down: [] });
-    if (speed === 0 && z === 4) assert.deepEqual(result.tap, [keys.defend, keys.right]);
-    else assert.deepEqual(result.hold, [keys.down]);
+    if (z <= 13) assert.deepEqual(result.tap, [keys.defend, keys.right]);
+    else assert.deepEqual(result.hold, []);
     for (let tick = 1; tick < 12; tick++) {
-      assert.deepEqual(cast.step(a, { down: [] }).hold, speed === 0 && z === 4 ? [] : [keys.down]);
+      assert.deepEqual(cast.step(a, { down: [] }).hold, []);
     }
     for (const [name, id, action, expected] of [
       ['John', 2, 'special_energy_shield', [keys.defend, keys.right]],
@@ -265,6 +265,113 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const first = (held) => { const out = planAction('punch', { arena: at(held), profile: freeze, keys }).step(at(held), { down: [] });
     return (out.tap ?? []).includes(keys.attack) ? 'swing' : (out.hold ?? []).some((k) => k === keys.left || k === keys.right) ? 'walk' : 'other'; };
   const sword = first({ id: 213, name: 'ice_sword' }), bare = first(null);
-  console.log(`21b) gap 75: with the ice sword ${sword}, empty-handed ${bare} (expect swing, walk)`);
-  assert.deepStrictEqual([sword, bare], ['swing', 'walk']);
+  console.log(`21b) gap 75: with the ice sword ${sword}, empty-handed ${bare} (expect swing, other)`);
+  assert.deepStrictEqual([sword, bare], ['swing', 'other']);
+}
+{
+  const davis = profileFor('Davis');
+  const punch150 = planAction('punch', { arena: { ...arena(150), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys }).step(arena(150), { down: [] });
+  assert.deepStrictEqual(punch150.hold, [], '150-unit punch has no walk-in keys');
+  assert.ok(!(punch150.tap ?? []).includes(keys.attack), '150-unit punch does not swing out of reach');
+
+  const run50Plan = planAction('run_attack', { arena: { ...arena(50), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys });
+  assert.equal(run50Plan.as, undefined, 'run_attack at gap 50 no longer rewrites to punch');
+  const run50Step = run50Plan.step({ ...arena(50), me: { ...me, id: 11, name: 'Davis' } }, { down: [] });
+  assert.ok(!(run50Step.tap ?? []).includes(keys.attack), 'run_attack at gap 50 starts a run, not a punch');
+  assert.equal(run50Step.run, keys.right);
+
+  const linePlan = planAction('line_up', {
+    arena: { me: { ...me, id: 10, name: 'Woody', x: 762, z: 369 },
+      threats: [{ slot: 11, x: 818, z: 448, y: 0, dx: 56, dz: 79, gap: 56, zGap: 79, range: Math.hypot(56, 79), infront: true, aligned: false }],
+      items: [], held: null, flying: [] },
+    profile: profileFor('Woody'), keys,
+  });
+  assert.deepStrictEqual(linePlan.step({ me: { ...me, id: 10, name: 'Woody', x: 762, z: 369 },
+    threats: [{ slot: 11, x: 818, z: 448, y: 0, dx: 56, dz: 79, gap: 56, zGap: 79, range: Math.hypot(56, 79), infront: true, aligned: false }],
+    items: [], held: null, flying: [] }, { down: [] }).hold, [keys.down]);
+
+  const jumpEnemy = { slot: 11, id: 9, name: 'Dennis', frame: 212, x: 100, z: 0, y: -50, vy: 0, dx: 100, dz: 0, dy: -50,
+    gap: 100, zGap: 0, yGap: 50, range: 100, infront: true, aligned: true, doing: 'in_the_air' };
+  const tigerStep = planAction('special_tiger_dash', {
+    arena: { me: { ...me, id: 10, name: 'Woody' }, threats: [jumpEnemy], items: [], held: null, flying: [] },
+    profile: profileFor('Woody'), keys,
+  }).step({ me: { ...me, id: 10, name: 'Woody' }, threats: [jumpEnemy], items: [], held: null, flying: [] }, { down: [] });
+  assert.deepStrictEqual(tigerStep.tap, [keys.defend, keys.right], 'tiger_dash fires at jumping enemy at once');
+  const dragonStep = planAction('special_dragon_punch', {
+    arena: { me: { ...me, id: 11, name: 'Davis' }, threats: [jumpEnemy], items: [], held: null, flying: [] },
+    profile: davis, keys,
+  }).step({ me: { ...me, id: 11, name: 'Davis' }, threats: [jumpEnemy], items: [], held: null, flying: [] }, { down: [] });
+  assert.deepStrictEqual(dragonStep.tap, [keys.defend, keys.up], 'dragon_punch fires at jumping enemy at once');
+
+  // 1. Off-line held charges start in aimedAttack (gap 250, dz 30)
+  for (const [name, id, action] of [['Firen', 7, 'special_fire_run'], ['Dennis', 9, 'special_whirlwind_kick']]) {
+    const aOff = {
+      me: { ...me, id, name, frame: 0 },
+      threats: [{ slot: 11, x: 250, z: 30, y: 0, dx: 250, dz: 30, gap: 250, zGap: 30, range: Math.hypot(250, 30), infront: true, aligned: false }],
+      items: [], held: null, flying: [],
+    };
+    const s = planAction(action, { arena: aOff, profile: profileFor(name), keys }).step(aOff, { down: [] });
+    assert.deepStrictEqual(s.tap, [keys.defend, keys.right], `${action} starts off-line at dz 30`);
+  }
+
+  // 3. Wide-area moves fire in aimedAttack inside their hitboxes
+  const henryOff = {
+    me: { ...me, id: 4, name: 'Henry', frame: 0 },
+    threats: [{ slot: 11, x: 60, z: 50, y: 0, dx: 60, dz: 50, gap: 60, zGap: 50, range: Math.hypot(60, 50), infront: true, aligned: false }],
+    items: [], held: null, flying: [],
+  };
+  assert.deepStrictEqual(
+    planAction('special_sonata_of_the_death', { arena: henryOff, profile: profileFor('Henry'), keys }).step(henryOff, { down: [] }).tap,
+    [keys.defend, keys.up], 'sonata_of_the_death fires at gap 60, dz 50',
+  );
+  const firenOff = {
+    me: { ...me, id: 7, name: 'Firen', frame: 0 },
+    threats: [{ slot: 11, x: 60, z: 25, y: 0, dx: 60, dz: 25, gap: 60, zGap: 25, range: Math.hypot(60, 25), infront: true, aligned: false }],
+    items: [], held: null, flying: [],
+  };
+  assert.deepStrictEqual(
+    planAction('special_explosion', { arena: firenOff, profile: profileFor('Firen'), keys }).step(firenOff, { down: [] }).tap,
+    [keys.defend, keys.up], 'explosion fires at gap 60, dz 25',
+  );
+  const freezeOff = {
+    me: { ...me, id: 8, name: 'Freeze', frame: 0 },
+    threats: [{ slot: 11, x: 100, z: 20, y: 0, dx: 100, dz: 20, gap: 100, zGap: 20, range: Math.hypot(100, 20), infront: true, aligned: false }],
+    items: [], held: null, flying: [],
+  };
+  assert.deepStrictEqual(
+    planAction('special_whirlwind', { arena: freezeOff, profile: profileFor('Freeze'), keys }).step(freezeOff, { down: [] }).tap,
+    [keys.defend, keys.up], 'whirlwind fires at gap 100, dz 20',
+  );
+
+  // 4. Interceptable projection in hasInterceptable & form-based interceptors
+  const ball180 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 180, z: 0, dx: 180, dz: 0,
+    range: 180, speed: 14, infront: true, hostile: true, closing: true };
+  const aDragonBall = { me: { ...me, id: 11, name: 'Davis', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball180] };
+  assert.deepStrictEqual(
+    planAction('special_dragon_punch', { arena: aDragonBall, profile: davis, keys }).step(aDragonBall, { down: [] }).tap,
+    [keys.defend, keys.up], 'dragon_punch intercepts projected ball at range 180 speed 14',
+  );
+  const ball120 = { ...ball180, x: 120, dx: 120, range: 120 };
+  for (const [name, id, action, expected] of [
+    ['Firen', 7, 'special_flame', [keys.defend, keys.down]],
+    ['Freeze', 8, 'special_whirlwind', [keys.defend, keys.up]],
+  ]) {
+    const aBall = { me: { ...me, id, name, frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball120] };
+    assert.deepStrictEqual(
+      planAction(action, { arena: aBall, profile: profileFor(name), keys }).step(aBall, { down: [] }).tap,
+      expected, `${action} fires to intercept ball at range 120`,
+    );
+  }
+
+  // 5. roll_away enforces ROLL_ROOM = 180 in planFor and rollAway ready phase
+  const cornered = {
+    me: { ...me, id: 11, name: 'Davis', x: 50, z: 300, frame: 0 },
+    threats: [{ slot: 11, x: 200, z: 300, y: 0, dx: 150, dz: 0, gap: 150, zGap: 0, range: 150, infront: true, aligned: true }],
+    items: [], held: null, flying: [], stageWidth: 1800,
+  };
+  assert.equal(planAction('roll_away', { arena: cornered, profile: davis, keys }), null, 'roll_away plan rejected with roomBehind < 180');
+  const roomy = { ...cornered, me: { ...cornered.me, x: 300 } };
+  const rollPlan = planAction('roll_away', { arena: roomy, profile: davis, keys });
+  assert.ok(rollPlan, 'roll_away planned when roomBehind >= 180');
+  assert.deepStrictEqual(rollPlan.step(cornered, { down: [] }), { hold: [] }, 'rollAway ready phase refuses to roll into edge');
 }

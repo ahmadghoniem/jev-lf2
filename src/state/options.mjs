@@ -8,7 +8,7 @@ import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
-const JUDGEMENT = ['targetDown'];
+const JUDGEMENT = ['targetDown', 'outOfReach'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
@@ -51,23 +51,68 @@ export function landsIn(t) {
   return null;
 }
 
-const ROLL_ROOM = 180;
+export const ROLL_ROOM = 180;
 
 const RUN_OUT_ROOM = 150;
+
+const fighterIdOf = (profile) => index.find((r) => r.type === 0 && r.character?.toLowerCase() === profile?.name?.toLowerCase())?.id ?? null;
+
+const areaZCache = new Map();
+export function areaZWidth(myId, move) {
+  if (!move?.area || myId == null) return BOT.AIM_MAX_Z;
+  const key = `${myId}:${move.entry}`;
+  if (areaZCache.has(key)) return areaZCache.get(key);
+  const cf = framesFor(myId);
+  let maxZ = 0;
+  const ops = [];
+  for (let id = move.entry, seen = new Set(); cf?.[id] && !seen.has(id);) {
+    seen.add(id);
+    for (const o of cf[id].opoint ?? []) ops.push(o);
+    const next = cf[id].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  const seenSpawn = new Set();
+  while (ops.length && seenSpawn.size < 80) {
+    const o = ops.pop();
+    const pf = framesFor(o.oid);
+    for (let id = o.action ?? 0, n = 0; pf?.[id] && n < 40 && !seenSpawn.has(`${o.oid}:${id}`); n++) {
+      seenSpawn.add(`${o.oid}:${id}`);
+      const fr = pf[id];
+      for (const it of fr.itr ?? []) {
+        if ((it.injury ?? 0) > 0) maxZ = Math.max(maxZ, it.zwidth ?? BOT.HIT_Z);
+      }
+      for (const child of fr.opoint ?? []) {
+        if (child.oid === o.oid) ops.push(child);
+      }
+      const next = fr.next;
+      if (typeof next !== 'number' || next === 0 || next > 999) break;
+      id = next === 999 ? 0 : next;
+    }
+  }
+  const z = maxZ > 0 ? maxZ : BOT.AIM_MAX_Z;
+  areaZCache.set(key, z);
+  return z;
+}
+
+export function liftInReach(move, gap, depth, infront = true) {
+  const boxes = move?.lift?.boxes;
+  if (!boxes?.length) return false;
+  const behind = move.lift.behind ?? 0;
+  return boxes.some((b) => depth <= b.depth && gap <= (infront ? b.front : Math.max(b.front, behind)) + REACH_SLACK);
+}
 
 function shotArrival(move, nearest, depth, profile, answerTicks) {
   const at = fireTicks(move);
   const lead = move.form === 'charge' ? 0 : (move.boxlessTicks ?? 0);
   const header = headerFor(profile.name);
-  const zWalk = !move.homes && !move.shield && depth > BOT.AIM_MAX_Z && header?.walking_speedz
-    ? Math.ceil((depth - BOT.AIM_MAX_Z) / header.walking_speedz) : 0;
   if (move.form === 'burst' || move.form === 'stream' || move.form === 'whirlwind') {
-    const reach = move.area?.front ?? move.range ?? 0;
-    const gap = Number.isFinite(nearest) ? Math.max(0, nearest - reach) : 0;
-    const xWalk = gap > 0 && header?.walking_speed ? Math.ceil(gap / header.walking_speed) : 0;
-    return answerTicks + Math.max(xWalk, zWalk) + at + lead;
+    return answerTicks + at + lead;
   }
   if (move.form === 'charge') {
+    const zSpeed = header?.running_speedz ?? header?.walking_speedz;
+    const zWalk = !move.homes && !move.shield && depth > BOT.AIM_MAX_Z && zSpeed
+      ? Math.ceil((depth - BOT.AIM_MAX_Z) / zSpeed) : 0;
     const gap = Number.isFinite(nearest) ? Math.max(0, nearest - (move.reach ?? 0)) : 0;
     const spd = move.speed || header?.running_speed || 8;
     return answerTicks + Math.max(zWalk, Math.ceil(gap / spd)) + at;
@@ -75,7 +120,29 @@ function shotArrival(move, nearest, depth, profile, answerTicks) {
   const flight = move.speed && Number.isFinite(nearest)
     ? Math.max(lead, Math.ceil(Math.max(0, nearest - (move.spawnAhead ?? 0)) / move.speed))
     : (move.flightTicks ?? lead);
-  return answerTicks + zWalk + at + flight;
+  return answerTicks + at + flight;
+}
+
+const isHeldCharge = (m) => m?.form === 'charge' || (!!m?.held && (m.travel ?? 0) > 60);
+
+function canIntercept(move, reach, { ballBack, flying = [], walls = [], answerTicks = ANSWER_TICKS, maxZ = BOT.AIM_MAX_Z } = {}) {
+  if (move.name === 'punch' && ballBack?.inTime) return true;
+  for (const w of walls) {
+    if (!w.breaks) continue;
+    const infront = w.infront ?? true;
+    if (!infront || Math.abs(w.dz ?? 0) > (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ) continue;
+    if (reach == null || Math.max(0, Math.abs(w.dx ?? 0) - (w.half ?? 0)) <= reach) return true;
+  }
+  if (move.name === 'punch') return false;
+  if (move.kind === 'melee' || (move.kind === 'ranged' && move.form !== 'charge')) {
+    const at = answerTicks + fireTicks(move);
+    for (const i of flying) {
+      if (!i.hostile || !(i.infront ?? true) || Math.abs(i.dz ?? 0) > maxZ) continue;
+      const dist = Number.isFinite(i.range) ? Math.max(0, i.range - (i.speed ?? 0) * at) : Infinity;
+      if (reach == null || (i.range ?? Infinity) <= reach || dist <= reach) return true;
+    }
+  }
+  return false;
 }
 
 function hitBarFor({ targetDown, enemyFalling, enemyLandTicks, hittableIn, arrivalTicks, strongArrivalTicks = arrivalTicks, falls, exemptWeak = false }) {
@@ -103,16 +170,16 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hasTarget = false, threatened = false, targetOnScreen = true,
                                helpless = false, weaponInbound = false,
                                roomBehind = Infinity, allies = 0, pain = null, enemyFall = null, enemyLaysFire = false,
-                               depth = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
+                               depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, closeStop = null, xGap = null, myId = null, myFrame = null,
                                turnedFrom = null, lastForm = null, enemyAirTicks = null, enemyLandTicks = null,
                                answerTicks = ANSWER_TICKS, canDo = () => true, explain = null,
-                               sameFacing = null, ballBack = null }) {
+                               sameFacing = null, ballBack = null, flying = [], walls = [] }) {
   const options = {};
   const withheld = explain ? (explain.withheld ??= []) : null;
   const skip = (option, rule, because) => withheld?.push({ option, rule, because });
-  const away = Math.round(nearest);
+  const away = Number.isFinite(nearest) ? Math.round(nearest) : null;
   const kept = (name, bar) => { if (bar) skip(name, ...bar); return !bar; };
   if (turnedFrom) {
     for (const m of profile.moves.filter((x) => x.category === 'special' && x.input === 'ja')) {
@@ -134,10 +201,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const inTime = (move) => { const at = arrival(move); return at == null || at <= windowLeft; };
   const knownEnd = !REELING.has(enemyDoing) || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
-  const walkIn = basic ? { ...basic, name: 'rush', reach: plainReach ?? meleeReach(profile) } : null;
   const timing = (move, verb) => {
     const at = arrival(move);
-    if (at == null) return '';
+    if (!Number.isFinite(at)) return '';
     return (!FREE_DOING.has(enemyDoing) && Number.isFinite(windowLeft) ? `The enemy can't act for ${windowLeft} more ticks. ` : '')
       + `${verb} in and hitting takes ${at - answerTicks} ticks after the keys.`;
   };
@@ -157,23 +223,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     hasTarget ? hitBarFor({ targetDown: isLying, enemyFalling, enemyLandTicks: landTicks, hittableIn, arrivalTicks, strongArrivalTicks, falls, exemptWeak }) : null
   );
   const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, landTicks) : '');
-  const shotRush = hasTarget && basic?.kind === 'ranged' && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
-  const rushAt = shotRush ? shotArrival(basic, nearest, depth, profile, answerTicks) : arrival(walkIn);
-  const rushBar = attackBar({ arrivalTicks: rushAt, strongArrivalTicks: strongArrivalOf(basic, rushAt), falls: fallOf(basic) });
-  if (hasTarget && rushBar) {
-    skip('rush_attack', ...rushBar);
-  } else if (shotRush) {
-    options.rush_attack = `In reach: no walk, your plain attack (your shot) from where you stand. ${fireText(basic, myId, nearest)}`.trim();
-  } else if (hasTarget && runWindow && inTime(walkIn) && pain) {
-    options.rush_attack = `Walk in and hit it. ${painText(walkIn, arrival(walkIn), pain, profile, answerTicks)}`;
-  } else if (hasTarget) {
-    const waitInfo = timing(walkIn, 'Walking');
-    const stateNote = targetDown ? downFact(enemyDoing, windowLeft, enemyLandTicks)
-      : runWindow && !inTime(walkIn) ? `Walking in takes ${arrival(walkIn)} ticks; enemy is open for ${windowLeft}.`
-      : waitInfo || `The enemy is ${enemyDoing ?? 'free'}.`;
-    options.rush_attack = `Walk in and hit it. ${stateNote}`.trim();
-  }
-
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
@@ -193,10 +242,22 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const meleeBar = (m) => {
     if (!m.shield) {
       const swung = m.name === 'punch' && held ? swing(held.id, myId) : null;
+      const swingReach = m.name === 'punch' && held ? swingSpan(myId, held.id)?.reach ?? null : null;
+      const reach = swingReach != null ? swingReach + REACH_SLACK
+        : m.name === 'punch' && !held && plainReach != null ? plainReach + REACH_SLACK
+        : m.name === 'jump_attack' ? (m.reach ?? 0) + REACH_SLACK : reachGap(m);
+      const nativeMove = m.name === 'run_attack' || m.name === 'dash_attack';
       const at = meleeArrivalOf(m);
       const falls = swung ? [swung.fall] : fallOf(m);
       const bar = attackBar({ arrivalTicks: at, strongArrivalTicks: swung ? at : strongArrivalOf(m, at), falls });
       if (bar) return bar;
+      if (hasTarget && filterOn('outOfReach') && !nativeMove && !isHeldCharge(m)
+          && !canIntercept(m, reach, { ballBack, flying, walls, answerTicks })) {
+        if (!aligned) return ['outOfReach', `enemy is off line (${Math.round(depth)} > ${BOT.AIM_MAX_Z})`];
+        if (Number.isFinite(nearest) && nearest > reach) {
+          return ['outOfReach', `enemy is out of reach (${Math.round(nearest)} > ${Math.round(reach)})`];
+        }
+      }
     }
     return !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null;
   };
@@ -214,6 +275,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const bar = attackBar({ arrivalTicks: at, falls: fallOf(m), exemptWeak: m.form === 'whirlwind' });
     if (bar) return bar;
     if (hasTarget && !targetOnScreen) return ['offScreen', 'the enemy is off the screen'];
+    if (hasTarget && filterOn('outOfReach') && !m.homes && !isHeldCharge(m)) {
+      const hasArea = m.form === 'burst' || m.form === 'whirlwind';
+      const maxZ = hasArea ? areaZWidth(myId ?? fighterIdOf(profile), m) : BOT.AIM_MAX_Z;
+      const reachX = hasArea ? ((behind ? m.area?.back : m.area?.front) ?? m.range ?? null) : (m.range ?? null);
+      if (!canIntercept(m, reachX, { ballBack, flying, walls, answerTicks, maxZ })) {
+        if (depth > maxZ) return ['outOfReach', `enemy is off line (${Math.round(depth)} > ${maxZ})`];
+        if (reachX != null && Number.isFinite(nearest) && nearest > reachX) {
+          return ['outOfReach', `enemy is beyond range (${Math.round(nearest)} > ${Math.round(reachX)})`];
+        }
+      }
+    }
     return !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null;
   };
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
@@ -246,17 +318,21 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       frozenNote(move.onFrozen, enemyDoing),
       cost(move),
       isBasic ? "This is this fighter's ordinary attack." : '',
-      window && shotInTime(move) ? 'The enemy cannot move or block before this arrives.' : '',
+      window ? (() => {
+        const at = shotArrival(move, nearest, depth, profile, answerTicks);
+        return Number.isFinite(at) ? `Arrives ${Math.round(at - answerTicks)} ticks after the keys${Number.isFinite(windowLeft) ? ` (enemy open ${windowLeft} more)` : ''}.` : '';
+      })() : '',
     ].filter(Boolean).join(' ');
   }
 
   for (const move of shortlist) {
     const swingReach = move.name === 'punch' && held ? swingSpan(myId, held.id)?.reach ?? null : null;
-    const inReach = aligned && nearest <= (swingReach != null ? swingReach + REACH_SLACK : reachGap(move));
-    const plainHere = (move.name === 'run_attack' || move.name === 'dash_attack')
-      && aligned && nearest <= meleeReach(profile) + REACH_SLACK;
-    const shotHere = plainHere && basic?.kind === 'ranged';
+    const punchReach = swingReach != null ? swingReach + REACH_SLACK
+      : move.name === 'punch' && !held && plainReach != null ? plainReach + REACH_SLACK
+      : reachGap(move);
+    const inReach = aligned && nearest <= punchReach;
     const swung = move.name === 'punch' && held ? swing(held.id, myId) : null;
+    const arr = meleeArrivalOf(move);
     options[meleeName(move)] = [
       ...(swung ? [`Swing your ${plainName(held.name)} from where you stand${swingReach ? `, reaching ${swingReach}` : ''}: ${swung.damage}.`
         + (swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.` : ''),
@@ -265,21 +341,19 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       swung?.freezes ? frozenNote('plain', enemyDoing) : '',
       move.name === 'jump_attack' ? 'It goes straight up from where you stand, with no walk in or lining up first.'
         : move.shield ? 'It is cast where you stand, with no walk in or lining up first.'
-        : plainHere ? `In reach: no run, your plain attack from where you stand${shotHere ? ' (your shot, which costs its MP)' : ''}.`
         : inReach ? 'The enemy is already inside its reach.'
         : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
-        : misaligned ? 'You are not level with the enemy, so this needs you to line up first.'
-        : 'The enemy is out of its reach, so this means closing in first.',
-      window && inTime(move) ? 'The enemy is helpless right now, so this cannot be answered or blocked.' : '',
+        : '',
+      window && !pain && move.name !== 'run_attack' && Number.isFinite(arr)
+        ? `Arrives ${Math.round(arr - answerTicks)} ticks after the keys${Number.isFinite(windowLeft) ? ` (enemy open ${windowLeft} more)` : ''}.` : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
-      move.name === 'run_attack' && !plainHere ? timing(move, 'Running') : '',
-      move.name === 'run_attack' && !plainHere && hasTarget && !targetDown && !(runWindow && inTime(move))
-        ? (runWindow ? `The run takes ${arrival(move)} ticks and the enemy is open for ${windowLeft} more, so it recovers before you arrive.`
-          : `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.`) : '',
+      move.name === 'run_attack' ? timing(move, 'Running') : '',
+      move.name === 'run_attack' && hasTarget && !targetDown && !runWindow
+        ? `The enemy is ${enemyDoing ?? 'free'}, not reeling, so it can move, block and hit back as you come.` : '',
       hasTarget && !targetDown ? painText(move, arrival(move), pain, profile, answerTicks) : '',
       downNote(down(move)),
       swung ? '' : fallingFact(fallOf(onIt(move)), enemyDoing, enemyLandTicks),
-      shotHere ? '' : cost(move),
+      cost(move),
     ].filter(Boolean).join(' ');
   }
 
@@ -297,15 +371,27 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const name = `special_${label(move)}`;
     if (!needs) { skip(name, 'needs', `nothing for its ${move.effect} to act on`); continue; }
     if (move.effect === 'lift' || move.effect === 'grab') {
+      const reach = (move.effect === 'lift' ? (move.reach ?? move.lift?.boxes?.[0]?.front ?? 0) : (move.reach ?? 0)) + REACH_SLACK;
       const at = move.effect === 'lift' ? arrival({ ...move, reach: move.reach ?? move.lift?.boxes?.[0]?.front ?? 0 }) : arrival(move);
       const bar = attackBar({ arrivalTicks: at, falls: move.effect === 'grab' ? [20] : null, exemptWeak: move.effect === 'lift' });
       if (bar) { skip(name, ...bar); continue; }
+      if (hasTarget && filterOn('outOfReach')) {
+        if (move.effect === 'lift' && move.lift?.boxes?.length) {
+          if (Number.isFinite(nearest) && !liftInReach(move, nearest, depth, !behind)) {
+            skip(name, 'outOfReach', `enemy is outside lift area (${Math.round(nearest)}, ${Math.round(depth)} off)`);
+            continue;
+          }
+        } else {
+          if (!aligned) { skip(name, 'outOfReach', `enemy is off line (${Math.round(depth)} > ${BOT.AIM_MAX_Z})`); continue; }
+          if (Number.isFinite(nearest) && nearest > reach) { skip(name, 'outOfReach', `enemy is out of reach (${Math.round(nearest)} > ${Math.round(reach)})`); continue; }
+        }
+      }
     }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
-      move.effect === 'grab' ? (inReach ? 'The enemy is already inside its reach.' : 'The enemy is out of its reach, so this means closing in first.') : '',
+      move.effect === 'grab' && inReach ? 'The enemy is already inside its reach.' : '',
       (move.effect === 'lift' || move.effect === 'grab') ? downNote(targetDown) : '',
       cost(move),
     ].filter(Boolean).join(' ');
@@ -315,9 +401,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (hasTarget && enemyDoing === 'dizzy' && hold && catchBox) {
     if (canDo('grab')) {
       const at = arrival({ name: 'grab', reach: catchBox.x + catchBox.w - (framesFor(myId)[5].centerx ?? 0) });
-      const walk = at == null ? '' : at > windowLeft
-        ? `It recovers before you get there: walking in takes ${at - answerTicks} ticks after the keys, and it stays dizzy ${windowLeft} more.`
-        : `Walking in and catching it takes ${at - answerTicks} ticks after the keys, and it stays dizzy ${windowLeft} more.`;
+      const walk = Number.isFinite(at)
+        ? `Walking in and catching it takes ${at - answerTicks} ticks after the keys, and it stays dizzy ${windowLeft} more.`
+        : '';
       options.grab = [
         'Walk into the dizzy enemy and grab it by the neck.',
         Number.isFinite(windowLeft) ? walk : '',
@@ -332,10 +418,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     } else skip('turn_back', 'executor', 'no way to carry it out from here');
   }
 
+  const header = headerFor(profile.name);
+  if (hasTarget && misaligned) {
+    const speedZ = header?.walking_speedz;
+    const ticks = speedZ > 0 && Number.isFinite(depth)
+      ? Math.ceil(Math.max(0, depth - BOT.AIM_MAX_Z) / speedZ) : null;
+    const way = dz > 0 ? ' down' : dz < 0 ? ' up' : '';
+    options.line_up = `Walk${way} into the enemy's line${Number.isFinite(depth) ? ` (${Math.round(depth)} off)` : ''}${ticks != null ? `: lining up takes ${ticks} ticks after the keys` : ''}.`;
+  }
   if (hasTarget) {
     options.run_in = 'Run at the enemy — double-tap toward it. It closes ground about twice as fast as walking, but the direction is committed for the burst.';
   }
-  const header = headerFor(profile.name);
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
@@ -380,7 +473,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const jumpBackFacts = () => (inItsReach || (enemyReach == null && nearest <= JUMP_BACK_X)
     ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} away, facing it${profile.hasRanged ? ', where your shot reaches it and its punches do not' : ''}. `
       + `You leave the ground ${takeoff} ticks after the keys; a punch or kick that starts after that misses${swingNote}.`
-    : `Jump back: you land ${carry} further away, facing it. The enemy is ${away} away, `
+    : `Jump back: you land ${carry} further away, facing it. ${away != null ? `The enemy is ${away} away, ` : ''}`
       + `${enemyReach != null ? `outside its punch reach (${enemyReach})` : 'already past punching range'}.`);
   if (hasTarget && roomBehind >= ROLL_ROOM) {
     options.roll_away = [
@@ -556,9 +649,9 @@ function reachText(move, distance, myDoing, myFrame) {
   const from = move.input === 'j+a' ? 'Jump and fire from the air. ' : '';
   const formText = FORM_TEXT[move.form]?.(move);
   if (move.form && formText !== undefined) {
-    const reach = move.form === 'charge' || distance === null ? ''
+    const reach = move.form === 'charge' || !Number.isFinite(distance) ? ''
       : distance <= move.range ? 'The enemy is inside its reach now.'
-      : 'The enemy is out of its reach now, so you walk in first.';
+      : 'The enemy is out of its reach now.';
     return [formText, reach].filter(Boolean).join(' ');
   }
   const ph = (move.phases ?? []).filter((p) => p.injury > 0);
@@ -618,8 +711,9 @@ const FORM_TEXT = {
   whirlwind: (move) => `Reaches ${move.area?.front ?? move.range}.`,
 };
 
-function fireTicks(move) {
-  const presses = move.category === 'special' ? 1 + (move.followUp?.length ?? 0) : 1;
+export function fireTicks(move) {
+  const twoBeat = move.category === 'special' && /^[FUD][aj]$/.test(move.input ?? '');
+  const presses = (twoBeat ? 2 : 1) + (move.followUp?.length ?? 0);
   const rise = move.input === 'j+a' ? JUMP_RISE_TICKS : 0;
   return rise + (presses - 1) * PRESS_EVERY + (move.hitTicks ?? move.startupTicks ?? 0);
 }
@@ -631,31 +725,32 @@ const RUN_START_TICKS = 1;
 function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const header = headerFor(profile.name);
   const runs = move.name === 'run_attack' || move.name === 'dash_attack';
-  const speed = runs ? header?.running_speed : header?.walking_speed;
-  const speedZ = runs ? header?.running_speedz : header?.walking_speedz;
+  const walks = move.name === 'grab' || isHeldCharge(move);
+  if (!runs && !walks) return ANSWER_TICKS + fireTicks(move);
+  const speed = runs || isHeldCharge(move) ? header?.running_speed : header?.walking_speed;
+  const speedZ = runs || isHeldCharge(move) ? header?.running_speedz : header?.walking_speedz;
   if (!speed || !Number.isFinite(nearest)) return null;
   const gap = Math.max(0, nearest - reachGap(move));
   const closing = speed - Math.max(0, -xComing);
-  if (gap > 0 && closing <= 0) return Infinity;
+  if (gap > 0 && closing <= 0) return null;
   const gapZ = speedZ ? Math.max(0, depth - BOT.AIM_MAX_Z) : 0;
   const walk = Math.max(gap > 0 ? Math.ceil(gap / closing) : 0, speedZ ? Math.ceil(gapZ / speedZ) : 0);
   return ANSWER_TICKS + (gap > 0 && runs ? RUN_START_TICKS : 0) + walk + fireTicks(move);
 }
 
 function painText(move, arrive, pain, profile, wait = 0) {
-  if (arrive == null || !pain) return '';
+  if (!Number.isFinite(arrive) || !pain) return '';
   const superPunch = move.input === 'a' && move.name !== 'super_punch'
     && profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
-  const lands = arrive > pain.left ? 'It recovers before this lands.'
-    : `This lands ${Math.round(arrive) - wait} ticks after the keys, before it recovers.`;
+  const lands = `This lands ${Math.round(arrive) - wait} ticks after the keys.`;
   return `The enemy is in the dance of pain for ${Math.round(pain.left)} more ticks: it cannot act or block. ${lands}`
     + (superPunch ? ` On it, this becomes the super punch (damage ${superPunch.damage}).` : '');
 }
 function lineText(move, depth, myDoing, myFrame) {
   if (move.homes || move.shield) return '';
   if (move.category === 'special' && (myFrame == null ? myDoing === 'blocking' : [110, 111].includes(myFrame))) return '';
-  if (!(depth > BOT.AIM_MAX_Z)) return '';
-  return `The enemy is ${Math.round(depth)} off your line: you walk into line first, before it goes off.`;
+  if (!Number.isFinite(depth) || !(depth > BOT.AIM_MAX_Z)) return '';
+  return `The enemy is ${Math.round(depth)} off your line.`;
 }
 
 function guardText(move) {

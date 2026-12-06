@@ -89,4 +89,44 @@ assert.match(server, /jobs = \[q\.get\(\)\]\n\s+t0 = time\.perf_counter\(\)/, 'g
   assert.equal(peak, 1, `overlapping requests at ticks ${calls}`);
   assert.ok(calls.length > 1 && calls[1] >= 9, `change ask did not wait for settlement: ${calls}`);
 }
+{
+  let tick = 0, finishFirst, outstanding = 0, peak = 0;
+  const calls = [];
+  const tapped = [];
+  const held = [];
+  const realNow = Date.now;
+  const base = realNow();
+  Date.now = () => base + tick * 33;
+  const policy = {
+    name: 'student', questions: () => ({}), readyInMs: () => 0,
+    decide: () => {
+      calls.push(tick); outstanding++; peak = Math.max(peak, outstanding);
+      if (calls.length === 1) return new Promise((resolve) => { finishFirst = () => { outstanding--; resolve({ action: 'punch' }); }; });
+      outstanding--; return Promise.resolve({ action: 'wait' });
+    },
+  };
+  const pool = { next: async () => {
+    tick++;
+    if (tick === 4) { finishFirst?.(); await Promise.resolve(); }
+    return [
+      { slot: 0, type: 0, id: 10, name: 'Woody', x: 100, y: 0, z: 300, Ts: 0, waiting: 0,
+        qe: 500, je: 500, Ke: 500, As: 0, group: 0, bo: true, Eh: 2, Fh: 2, _h: -1 },
+      { slot: 1, type: 0, id: 11, name: 'Davis', x: 400, y: 0, z: 300, Ts: tick >= 4 ? 60 : 0,
+        waiting: 0, qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1 },
+    ];
+  } };
+  const kb = { unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
+    hold: async (k) => { held.push({ tick, keys: [...k] }); },
+    tap: async (k) => { tapped.push({ tick, key: k }); return true; },
+    releaseAll: async () => {}, quickDouble: async () => {} };
+  let result;
+  try {
+    result = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb, policy,
+      name: 'Woody', seconds: 0.35, decideEveryMs: 0, verifyInput: false });
+  } finally { Date.now = realNow; }
+  assert.equal(peak, 1, 'C1 invalidation must keep MAX_IN_FLIGHT = 1');
+  assert.equal(result.droppedDelayed, 1, 'ask settling on same tick as threat change is invalidated');
+  assert.equal(tapped.filter((x) => x.tick === 4).length, 0, 'invalidated reply on tick 4 emits zero tap keys');
+  assert.deepStrictEqual(held.find((x) => x.tick === 4)?.keys, [], 'invalidated reply on tick 4 holds zero keys');
+}
 console.log('one question at a time, end to end: ok');

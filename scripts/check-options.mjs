@@ -83,7 +83,8 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
   const field = profileFor('john').moves.find((m) => m.name === 'energy_shield');
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer|Cast the attack|Attack from where you stand/);
-  assert.match(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /walk into line/);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /walk into line/);
+  assert.match(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /20 off your line/);
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
   for (const depth of [4, 5, 9, 10, 13, 14]) {
     assert.doesNotMatch(moveFacts(column, { distance: 150, depth, profile: freeze }).join(' '), /step closer/);
@@ -118,7 +119,9 @@ const at = (x, z) => ({ me, threats: [foe(x, z)], items: [], held: null, flying:
     items: [], held: null, flying: [], energy: [], allies: [], walls: [] };
   const text = offer(arena, freeze).special_icicle;
   assert.doesNotMatch(text, /step closer|Cast the attack|Attack from where you stand/);
-  assert.deepEqual(planAction('special_icicle', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);
+  const icicleStep = planAction('special_icicle', { arena, profile: freeze }).step(arena, { down: [] });
+  assert.deepEqual(icicleStep.hold, []);
+  assert.deepEqual(icicleStep.tap, ['Period', 'KeyL']);
   for (const frame of [110, 111]) {
     const blocked = { ...arena, me: { ...arena.me, frame } };
     const text = offer(blocked, freeze).special_icicle;
@@ -161,13 +164,13 @@ const henry = profileFor('henry');
 const window = (o) => {
   const opts = buildOptions({ profile: henry, mp: 300, hp: 400, hpMax: 500, hasTarget: true,
     aligned: true, depth: 0, answerTicks: 10, enemyDoing: 'staggered', ...o });
-  return ['rush_attack', 'run_attack'].filter((k) => k in opts).join(',') || '(none)';
+  assert.ok(!('rush_attack' in opts), 'rush_attack must be removed');
+  return 'run_attack' in opts ? 'run_attack' : '(none)';
 };
-const all = '(expect rush_attack,run_attack)';
-assert.strictEqual(window({ nearest: 150, windowLeft: Infinity }), 'rush_attack,run_attack');
-assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'walking' }), 'rush_attack,run_attack');
-assert.strictEqual(window({ nearest: 260, windowLeft: 20, xComing: -5 }), 'rush_attack,run_attack');
-assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), 'rush_attack,run_attack');
+assert.strictEqual(window({ nearest: 150, windowLeft: Infinity }), 'run_attack');
+assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'walking' }), 'run_attack');
+assert.strictEqual(window({ nearest: 260, windowLeft: 20, xComing: -5 }), 'run_attack');
+assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'caught' }), 'run_attack');
 assert.strictEqual(window({ nearest: 150, windowLeft: Infinity, enemyDoing: 'knocked_down', targetDown: true }), '(none)');
 console.log('falling/walking/dance/caught/lying checks: ok');
 
@@ -267,7 +270,7 @@ for (const x of [60, 250]) {
   const plan = planAction('jump_attack', { arena, profile: henryProfile });
   const first = plan.step(arena);
   console.log('henry air arrow 40 off the line: holds', first.hold.join('|'), 'taps', (first.tap ?? []).join('|'));
-  assert.deepStrictEqual(first.hold, ['Comma'], 'steps down into line before the jump');
+  assert.deepStrictEqual(first.hold, [], 'no lane walk-in before jump_attack');
   assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line');
 }
 {
@@ -285,8 +288,8 @@ for (const x of [60, 250]) {
   assert.strictEqual(plan.step(other).hold.length, 0, 'never walks to another enemy');
 }
 {
-  const opts = (name, id, enemyFall) => buildOptions({ profile: profileFor(name), myId: id, nearest: 70, mp: 200, hp: 450,
-    hpMax: 500, hasTarget: true, plainReach: 60, xGap: 70, enemyFall, answerTicks: 3 });
+  const opts = (name, id, enemyFall) => buildOptions({ profile: profileFor(name), myId: id, nearest: 60, mp: 200, hp: 450,
+    hpMax: 500, hasTarget: true, plainReach: 60, xGap: 60, enemyFall, answerTicks: 3 });
   const said = (text) => (/its hit (knocks it down|dizzies it|only staggers it)/.exec(text) ?? [])[1] ?? '-';
   const henry0 = said(opts('Henry', 4, 0).shoot);
   const henry35 = said(opts('Henry', 4, 35).shoot);
@@ -408,4 +411,128 @@ for (const x of [60, 250]) {
   assert.strictEqual(s.me.edge_behind, undefined);
   assert.strictEqual(s.threats[0].edge_behind, undefined);
   assert.strictEqual(still.threats[0].steers, undefined);
+}
+{
+  const { readFileSync } = await import('node:fs');
+  const t34 = readFileSync('runs/2026-12-05T08-51-44/ticks.jsonl', 'utf8')
+    .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === 34);
+  assert.ok(t34, 'tick 34 of 08-51-44 missing');
+  const t = t34.threats[0];
+  const arena34 = {
+    me: { ...t34.me, id: 10, name: 'Woody', hpMax: 500, y: 0 },
+    threats: [{ ...t, id: 9, gap: Math.abs(t.dx), zGap: Math.abs(t.dz), yGap: Math.abs(t.dy),
+      range: Math.hypot(t.dx, t.dz), y: t.dy, infront: (t.dx >= 0) === (t34.me.facing === 'right'),
+      aligned: Math.abs(t.dz) <= 13 }],
+    items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [],
+    nearest: Math.abs(t.dx), answerTicks: 3,
+  };
+  const woodyOpts = offer(arena34, profileFor('Woody'));
+  assert.ok('line_up' in woodyOpts, 'Woody at 08-51-44 tick 34 (dz 79) must be offered line_up');
+  assert.match(woodyOpts.line_up, /\d+ ticks after the keys/, 'line_up shows lining-up time');
+  assert.ok(!('punch' in woodyOpts), 'off-line punch is hidden at dz 79');
+
+  const firenOpts = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 200, mp: 400, hp: 400, hpMax: 500,
+    hasTarget: true, aligned: true, depth: 0 });
+  assert.ok('special_fire_run' in firenOpts, 'fire_run stays offered at gap 200');
+  assert.ok(!('punch' in firenOpts), 'out-of-reach punch is hidden at gap 200');
+  const dennisOpts = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 200, mp: 400, hp: 400, hpMax: 500,
+    hasTarget: true, aligned: true, depth: 0 });
+  assert.ok('special_whirlwind_kick' in dennisOpts, 'whirlwind_kick stays offered at gap 200');
+  assert.ok(!('punch' in dennisOpts), 'out-of-reach punch is hidden at gap 200');
+
+  const davisOpts = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 50, mp: 400, hp: 400, hpMax: 500,
+    hasTarget: true, aligned: true, depth: 0, enemyDoing: 'dizzy', vulnerable: true, windowLeft: 20,
+    pain: { left: 20, gone: 10 }, answerTicks: 3 });
+  assert.match(davisOpts.special_dragon_punch, /It hits 4 ticks after the keys/, '3-key special fireTicks is 2 higher (2 + 2 = 4)');
+  assert.match(davisOpts.special_energy_blast, /leaves 12 ticks after the keys|gets there/, '3-key ranged special includes 2-tick lead');
+  const receding = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 200, mp: 400, hp: 400, hpMax: 500,
+    hasTarget: true, aligned: true, depth: 0, xComing: -20, enemyDoing: 'dizzy', vulnerable: true, windowLeft: 5,
+    pain: { left: 5, gone: 25 }, answerTicks: 3 });
+  const badRe = /Infinity|recovers before you arrive|cannot be answered|cannot move or block before this arrives/;
+  for (const [k, text] of [...Object.entries(davisOpts), ...Object.entries(receding)]) {
+    assert.doesNotMatch(text, badRe, `forbidden text in ${k}: ${text}`);
+  }
+
+  const jumpFoe = { slot: 11, id: 9, name: 'Dennis', frame: 212, waiting: 0, x: 100, y: -50, vy: 0, z: 0,
+    dx: 100, dz: 0, dy: -50, gap: 100, zGap: 0, yGap: 50, range: 100, side: 'right', infront: true,
+    aligned: true, onScreen: true, facing: 'left', doing: 'in_the_air', hp: 500, mp: 200, vulnerable: false, helpless: false };
+  const jumpArena = { me: { ...me, id: 10, name: 'Woody', frame: 0 }, threats: [jumpFoe],
+    allies: [], held: null, items: [], flying: [], energy: [], ownEnergy: [], walls: [], nearest: 100 };
+  const jumpState = semanticState({ arena: jumpArena, profile: profileFor('Woody') });
+  assert.strictEqual(jumpState.threats[0].height, 50);
+  assert.strictEqual(typeof jumpState.threats[0].lands_in_ticks, 'number');
+  assert.ok('special_tiger_dash' in offer(jumpArena, profileFor('Woody')));
+
+  const j50 = readFileSync('runs/2026-12-05T08-51-44/judgements.jsonl', 'utf8')
+    .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === 50);
+  assert.ok(j50?.arena, 'tick 50 of 08-51-44 missing');
+  const st50 = semanticState({ arena: j50.arena, profile: profileFor('Woody') });
+  assert.strictEqual(st50.danger[0].side, 'behind');
+  assert.match(st50.danger[0].what, /chases/);
+
+  // 1. Off-line held charges stay offered at gap=250, dz=30
+  const offCharge = (name, id) => offer({
+    me: { ...me, id, name, frame: 0 },
+    threats: [{ ...foe(250, 30), id: 2, doing: 'neutral', y: 0, dy: 0 }],
+    items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 250, answerTicks: 3,
+  }, profileFor(name));
+  assert.ok('special_fire_run' in offCharge('Firen', 7), 'fire_run offered off-line (gap 250, dz 30)');
+  assert.ok('special_whirlwind_kick' in offCharge('Dennis', 9), 'whirlwind_kick offered off-line (gap 250, dz 30)');
+
+  // 2. Dizzy punch uses super_punch reach (plainReach + REACH_SLACK)
+  for (const [name, id, gap] of [['Davis', 11, 69], ['Deep', 1, 79], ['Dennis', 9, 81]]) {
+    const dizzyOpts = offer({
+      me: { ...me, id, name, frame: 0 },
+      threats: [{ ...foe(gap, 0), id: 11, frame: 226, doing: 'dizzy', vulnerable: true, helpless: true, y: 0, dy: 0 }],
+      items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: gap, answerTicks: 3,
+    }, profileFor(name));
+    assert.ok('punch' in dizzyOpts, `${name} punch offered on dizzy enemy at gap ${gap}`);
+    assert.match(dizzyOpts.punch, /already inside its reach/, `${name} dizzy punch reports inside reach`);
+  }
+
+  // 3. Lift and burst/whirlwind wide-area hitboxes
+  const areaOffer = (name, id, gap, dz, infront = true) => offer({
+    me: { ...me, id, name, frame: 0 },
+    threats: [{ ...foe(infront ? gap : -gap, dz), id: 2, doing: 'neutral', infront, side: infront ? 'right' : 'left', y: 0, dy: 0 }],
+    items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: gap, answerTicks: 3,
+  }, profileFor(name));
+  assert.ok('special_sonata_of_the_death' in areaOffer('Henry', 4, 60, 50), 'sonata_of_the_death offered at gap 60, dz 50');
+  assert.ok('special_sonata_of_the_death' in areaOffer('Henry', 4, 120, 50, false), 'sonata_of_the_death offered behind at gap 120, dz 50');
+  assert.ok(!('special_sonata_of_the_death' in areaOffer('Henry', 4, 140, 70)), 'sonata_of_the_death hidden outside box depth');
+  assert.ok('special_explosion' in areaOffer('Firen', 7, 60, 25), 'explosion offered at gap 60, dz 25');
+  assert.ok('special_explosion' in areaOffer('Firen', 7, 60, 25, false), 'explosion offered behind at gap 60, dz 25');
+  assert.ok('special_whirlwind' in areaOffer('Freeze', 8, 100, 20), 'whirlwind offered at gap 100, dz 20');
+
+  // 4. Interceptable objects: projected ball arrival and stream/burst/whirlwind forms
+  const ball180 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 180, z: 0, dx: 180, dz: 0,
+    range: 180, speed: 14, infront: true, hostile: true, closing: true };
+  const dragonIntercept = offer({
+    me: { ...me, id: 11, name: 'Davis', frame: 0 },
+    threats: [{ ...foe(300, 0), id: 2, doing: 'neutral', y: 0, dy: 0 }],
+    items: [], held: null, flying: [ball180], energy: [ball180], ownEnergy: [], allies: [], walls: [], nearest: 300, answerTicks: 3,
+  }, profileFor('Davis'));
+  assert.ok('special_dragon_punch' in dragonIntercept, 'dragon_punch offered to intercept ball at range 180 speed 14');
+
+  const ball120 = { ...ball180, x: 120, dx: 120, range: 120 };
+  for (const [name, id, key] of [['Firen', 7, 'special_flame'], ['Freeze', 8, 'special_whirlwind']]) {
+    const o = offer({
+      me: { ...me, id, name, frame: 0 },
+      threats: [{ ...foe(300, 0), id: 2, doing: 'neutral', y: 0, dy: 0 }],
+      items: [], held: null, flying: [ball120], energy: [ball120], ownEnergy: [], allies: [], walls: [], nearest: 300, answerTicks: 3,
+    }, profileFor(name));
+    assert.ok(key in o, `${key} stays offered to intercept ball at range 120`);
+  }
+
+  // 6. shotArrival uses running_speedz for form 'charge' (fire_run)
+  // At gap=40, depth=30: zWalk is ceil(17/1.58)=11 with running_speedz (arrives 3+11+8=22 > landsIn 20)
+  // whereas with walking_speedz (2.5) it would be ceil(17/2.5)=7 (3+7+8=18 <= 20).
+  const falling30 = { ...foe(40, 30), id: 2, frame: 181, doing: 'falling', y: -195, vy: -4, dy: -195 };
+  const exCharge = {};
+  const firenFall = offer({
+    me: { ...me, id: 7, name: 'Firen', frame: 0 },
+    threats: [falling30],
+    items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 40, answerTicks: 3,
+  }, profileFor('Firen'), exCharge);
+  assert.ok(!('special_fire_run' in firenFall), 'fire_run at depth 30 uses running_speedz and arrives in 22 ticks');
+  assert.ok(exCharge.withheld.some((w) => w.option === 'special_fire_run' && /arrives in 22 ticks, after the falling enemy lands in 19/.test(w.because)));
 }

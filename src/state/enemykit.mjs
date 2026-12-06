@@ -337,10 +337,11 @@ export function ballNow(item) {
   const cls = live.some((f) => f.itr.some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
     : states.has(3005) ? 'strongest' : states.has(3006) ? 'piercing' : states.has(18) ? 'flame'
     : chain.some((f) => f.state === 15) ? 'column' : states.has(3000) ? 'normal' : null;
-  if (cls) return BALL_WORD[cls];
+  const chases = steers(item.id, framesFor(item.id), item.frame) ? ' that chases' : '';
+  if (cls) return `${BALL_WORD[cls]}${chases}`;
   const owner = /^([a-z]+)_/.exec(index.find((r) => r.id === item.id)?.file ?? '')?.[1];
   const what = (live[0].name ?? '').replace(/_/g, ' ').trim();
-  return owner && what ? `${owner[0].toUpperCase()}${owner.slice(1)}'s ${what}` : null;
+  return owner && what ? `${owner[0].toUpperCase()}${owner.slice(1)}'s ${what}${chases}` : null;
 }
 
 export const ballSpent = (item) => !!item?.energy && !liveAhead(item).length;

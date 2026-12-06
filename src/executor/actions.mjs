@@ -4,7 +4,7 @@ import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
 import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { label, LONG_LEAP_TICKS, canFlip } from '../state/options.mjs';
+import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
 import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
 
@@ -44,22 +44,37 @@ function keepApart(until = MIN_GAP) {
   };
 }
 
-function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45, startup = 5,
-                             profile = null, homes = false, onLine = false, mp = 0, antiAir = false, meetBall = false,
-                             inPlace = false }) {
+function hasInterceptable(a, reach, allowFlying = true, startup = 0, maxZ = BOT.AIM_MAX_Z) {
+  for (const w of a.walls ?? []) {
+    if (!w.breaks) continue;
+    const infront = w.infront ?? ((w.dx ?? 0) >= 0) === (a.me.facing === 'right');
+    if (!infront || Math.abs(w.dz ?? 0) > (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ) continue;
+    if (reach == null || Math.max(0, Math.abs(w.dx ?? 0) - (w.half ?? 0)) <= reach) return true;
+  }
+  if (!allowFlying) return false;
+  for (const i of a.flying ?? []) {
+    if (!i.hostile) continue;
+    const infront = i.infront ?? ((i.dx ?? 0) >= 0) === (a.me.facing === 'right');
+    if (!infront || Math.abs(i.dz ?? 0) > maxZ) continue;
+    const dist = Number.isFinite(i.range) ? Math.max(0, i.range - (i.speed ?? 0) * startup) : Infinity;
+    if (reach == null || (i.range ?? Infinity) <= reach || dist <= reach) return true;
+  }
+  return false;
+}
+
+function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45,
+                             maxZ = BOT.AIM_MAX_Z, canReach = null, startup = 0,
+                             profile = null, homes = false, anyDepth = false, mp = 0, meetBall = false,
+                             inPlace = false, intercepts = false }) {
   const groups = pressGroups(seq, entry);
   const heads = headGroups(seq, entry);
   const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
-  const fireZ = onLine ? BOT.AIM_MIN_Z : BOT.AIM_MAX_Z;
-  const gapThen = (a, t, ticks) => Math.abs(t.z + (t.zSpeed ?? 0) * ticks - a.me.z);
   let step = 0;
-  let calls = 0;
   let jumped = false;
   const apart = keepApart();
   const apartLying = keepApart(LYING_GAP);
   const started = () => step > 0 && step < groups.length * PRESS_EVERY;
   const run = (a, { down = [] } = {}) => {
-    calls++;
     const t = enemy(a);
     if (!t) return { hold: [] };
     const mine = doing(a.me);
@@ -71,34 +86,34 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     if (mine !== 'in_the_air') jumped = false;
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
-    const sending = () => meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).yield;
+    const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
+    const xLimit = needReach ? reachTo(t) + REACH_SLACK : null;
+    const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
+      || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
     if (!inSight(t, profile)) {
       if (started()) step = 0;
-      return { hold: toward(a, keys, t) };
+      return { hold: [] };
     }
-    if (unhittable(t) && !((started() || antiAir) && t.doing === 'in_the_air')) {
+    if (unhittable(t)) {
       if (started()) step = 0;
-      return (t.doing === 'knocked_down' ? apartLying : apart)(a, keys, t) ?? { hold: [] };
+      return apartLying(a, keys, t) ?? { hold: [] };
     }
-    if (antiAir && !started() && t.doing !== 'in_the_air') return { hold: [] };
     const apartKeys = started() || t.infront ? null : apart(a, keys, t);
     if (apartKeys) return apartKeys;
     const dz = t.z - a.me.z;
-    const anyDepth = homes || inPlace;
-    if (!anyDepth && Math.abs(dz) > fireZ && !sending()) {
-      if (started()) step = 0;
-      if (needReach && !started() && t.gap > reachTo(t) + REACH_SLACK) {
-        return { hold: toward(a, keys, t) };
+    const allowAnyDepth = anyDepth || homes || inPlace;
+    if (canReach) {
+      if (!sending() && !started() && !canReach(t, dz)) {
+        return { hold: [] };
       }
-      return { hold: depthTo(a, keys, t.z) };
-    }
-    if (needReach && !sending() && !started() && t.gap > reachTo(t) + REACH_SLACK) {
-      return { hold: toward(a, keys, t) };
-    }
-    const castTicks = groups.length * PRESS_EVERY + startup;
-    if (onLine && !anyDepth && step === 0 && gapThen(a, t, castTicks) > BOT.ON_LINE_Z) {
-      const level = depthTo(a, keys, t.z);
-      if (level.length) return { hold: level };
+    } else {
+      if (!allowAnyDepth && Math.abs(dz) > zLimit && !sending()) {
+        if (started()) step = 0;
+        return { hold: [] };
+      }
+      if (needReach && !sending() && !started() && t.gap > reachTo(t) + REACH_SLACK) {
+        return { hold: [] };
+      }
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
@@ -110,8 +125,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
         const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
         const index = resume ? heads - 1 : step / PRESS_EVERY;
-        const last = seq.length > 1 && index === groups.length - 1;
-        if (last && onLine && !homes && gapThen(a, t, startup) > BOT.ON_LINE_Z) return { hold: [] };
         const presses = resume ?? groups[index];
         if (!comboOpen(a.me, seq, entry, presses)) return { hold: [] };
         const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
@@ -184,9 +197,9 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     const t = enemy(a);
     ticks++;
     if (phase === 'ready') {
-      if (!t || (unhittable(t) && t.doing !== 'in_the_air') || !CAN_START.has(doing(a.me))) return { hold: [] };
+      if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [t.dz > 0 ? keys.down : keys.up] };
+      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [] };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
@@ -387,6 +400,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'roll_away') {
     if (!target || !hasRoll(profile)) return null;
+    if (roomTo(arena, opposite(dirTo(arena.me, target))) < ROLL_ROOM) return null;
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
   if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
@@ -435,11 +449,25 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
 
+  if (name === 'line_up') {
+    if (!target) return null;
+    return stance((a) => {
+      const t = enemy(a);
+      if (!t) return { hold: [] };
+      const hold = depthTo(a, keys, t.z);
+      if (!hold.length && !t.infront && CAN_START.has(doing(a.me))) {
+        return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+      }
+      return { hold };
+    });
+  }
+
   if (name === 'shoot' || name === 'punch') {
     const melee = name !== 'shoot';
     const shotRange = !melee ? profile?.basicAttack?.range : null;
     const sw = melee && arena?.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null;
-    return stance(aimedAttack(keys, { profile, meetBall: melee,
+    return stance(aimedAttack(keys, { profile, meetBall: melee, intercepts: !melee,
+                                       startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack) : 0,
                                        needReach: melee || !!shotRange,
                                        reach: sw ? sw.reach : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
   }
@@ -453,9 +481,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'run_attack' || name === 'dash_attack') {
     if (!target) return null;
-    if (target.gap <= meleeReach(profile) + REACH_SLACK && target.zGap <= BOT.AIM_MAX_Z && !itemUnderHand(arena)) {
-      return { ...stance(aimedAttack(keys, { profile, needReach: true, reach: (t) => attackReach(profile, t) })), as: 'punch' };
-    }
     return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
                                        header: headerFor(profile?.name),
                                        skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
@@ -472,7 +497,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fromBlock: true, mp: move.mp ?? 0 }));
     if (move.kind === 'utility') {
       if (move.effect === 'grab' || move.effect === 'lift') {
-        return stance(aimedAttack(keys, { seq, entry, profile, startup: move.startupTicks,
+        return stance(aimedAttack(keys, { seq, entry, profile,
+                                          canReach: move.effect === 'lift' && move.lift?.boxes?.length
+                                            ? (t, dz) => liftInReach(move, t.gap, Math.abs(dz), t.infront) : null,
                                           needReach: true, reach: move.reach ?? 0,
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
@@ -481,31 +508,16 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     }
     const field = !!move.shield;
     const melee = move.kind === 'melee' && !field;
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, onLine: !melee && !field, inPlace: field,
-                                      antiAir: melee && !!move.leaps && (move.startupTicks ?? 0) >= LONG_LEAP_TICKS
-                                        && target?.doing === 'in_the_air',
-                                      startup: move.startupTicks, mp: move.allowedWhenShort ? 0 : move.mp,
-                                      needReach: !field && (melee || !!move.range),
-                                      reach: melee ? reachGap(move) - REACH_SLACK : (move.range ?? 0) - REACH_SLACK }));
-  }
-
-  if (name === 'rush_attack') {
-    if (!target) return null;
-    let closing = false;
-    const step = (a) => {
-      const t = enemy(a);
-      closing = false;
-      if (!t || unhittable(t)) return { hold: [] };
-      if (t.gap <= attackReach(profile, t) + REACH_SLACK && t.zGap <= BOT.AIM_MAX_Z) {
-        const item = itemUnderHand(a, dirTo(a.me, t));
-        if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
-        return { hold: [], tap: [keys.attack] };
-      }
-      closing = helpless(t);
-      return { hold: toward(a, keys, t) };
-    };
-    step.committed = () => closing;
-    return stance(step);
+    const isHeldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
+    const hasArea = move.form === 'burst' || move.form === 'whirlwind';
+    const areaReach = (t) => ((t.infront ? move.area?.front : move.area?.back) ?? move.range ?? 0) - REACH_SLACK;
+    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
+                                      maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
+                                      startup: fireTicks(move),
+                                      intercepts: !field && (melee || move.form !== 'charge'),
+                                      mp: move.allowedWhenShort ? 0 : move.mp,
+                                      needReach: !field && !isHeldCharge && (melee || !!move.range),
+                                      reach: melee ? reachGap(move) - REACH_SLACK : hasArea ? areaReach : (move.range ?? 0) - REACH_SLACK }));
   }
 
   return null;
@@ -536,6 +548,7 @@ function rollAway(keys) {
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
+      if (roomTo(a, dir) < ROLL_ROOM) return { hold: [] };
       side = rollSide(a);
       phase = 'tap'; ticks = 0;
     }
@@ -910,7 +923,7 @@ const weaponOnLane = (arena) =>
 
 export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'
-  || name.startsWith('special_') || name === 'rush_attack';
+  || name.startsWith('special_');
 
 export function landingStep(choice, arena, keys) {
   if (choice === 'land_roll') return { hold: [], tap: [keys.defend] };

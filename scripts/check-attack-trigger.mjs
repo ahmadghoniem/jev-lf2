@@ -94,4 +94,18 @@ assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, termina
   assert.ok(events.some((event) => event.event === 'started' && event.frame === 60));
   assert.equal(counts.attackReceipts.starts, 1);
 }
+{
+  const jumpFoe = { slot: 11, id: 9, name: 'Dennis', frame: 212, x: 100, y: -50, vy: 0, z: 0,
+    dx: 100, dz: 0, dy: -50, gap: 100, zGap: 0, range: 100, infront: true, aligned: true, doing: 'in_the_air' };
+  const woodyJump = { ...at(0), threats: [jumpFoe] };
+  const tiger = planAction('special_tiger_dash', { arena: woodyJump, profile, keys }).step(woodyJump, { down: [] });
+  assert.deepEqual(tiger.tap, [keys.defend, keys.right]);
+  const davisJump = { me: { ...at(0).me, id: 11, name: 'Davis' }, threats: [jumpFoe], items: [], flying: [], held: null, nearest: 100 };
+  const dragon = planAction('special_dragon_punch', { arena: davisJump, profile: profileFor('Davis'), keys }).step(davisJump, { down: [] });
+  assert.deepEqual(dragon.tap, [keys.defend, keys.up]);
+  const farPunch = { ...at(0), threats: [{ ...at(0).threats[0], x: 150, dx: 150, gap: 150, range: 150 }] };
+  const punchStep = planAction('punch', { arena: farPunch, profile: profileFor('Davis'), keys }).step(farPunch, { down: [] });
+  assert.deepEqual(punchStep.hold, []);
+  assert.equal(punchStep.tap, undefined);
+}
 console.log('attack trigger: final Jump and actual keyboard dispatch verified');

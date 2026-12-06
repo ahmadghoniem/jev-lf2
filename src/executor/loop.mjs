@@ -7,8 +7,8 @@ import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
 import { P4_KEYS } from './keyboard.mjs';
-import { planAction, findSpecial, ROLL_START_TICKS, landingStep } from './actions.mjs';
-import { createReflex, laneDanger, incoming, inboundWeapon } from './reflex.mjs';
+import { planAction, findSpecial, landingStep } from './actions.mjs';
+import { createReflex, laneDanger } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, landsIn, FLIP_LANDING } from '../state/options.mjs';
@@ -34,66 +34,62 @@ const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'di
 const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
 const PLAIN_JUMP = new Set([212]);
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
-const SWINGS = new Set(['winding_up_attack', 'attacking']);
+const SWINGS = new Set(['winding_up_attack', 'attacking', 'shooting']);
 
-const NON_STRIKING_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'clone', 'invisible', 'transform', 'teleport_to_enemy', 'teleport_to_ally']);
+export function createInvalidationCounter() {
+  let epoch = 0;
+  let prevDanger = new Set();
+  let prevSwings = new Set();
+  let prevDizzy = new Set();
+  let prevMeDown = false;
+  let prevThreatsDown = new Set();
+  let prevFoeSlot = null;
+  let activeDefence = null;
 
-function isStrikingAction(action, profile) {
-  if (!action) return false;
-  if (action === 'shoot' || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(action)) return true;
-  if (action.startsWith('then_')) return true;
-  if (action.startsWith('special_')) {
-    const move = profile ? findSpecial(profile, action) : null;
-    if (!move) return true;
-    if (move.shield) return false;
-    if (move.kind === 'utility' && NON_STRIKING_UTILITY.has(move.effect)) return false;
-    return true;
-  }
-  return false;
-}
+  const setChanged = (now, prev) => now.size !== prev.size || [...now].some((s) => !prev.has(s));
 
-export function threatSnapshot(arena) {
   return {
-    proj: new Set(dangerFlying(arena).map((i) => i.slot)),
-    swings: new Set((arena?.threats ?? []).filter((t) => SWINGS.has(t.doing ?? doing(t))).map((t) => t.slot)),
+    get epoch() { return epoch; },
+    observeArena(arena, myDoing = doing(arena.me)) {
+      const dangerNow = new Set(dangerFlying(arena).map((i) => i.slot));
+      const swingsNow = new Set((arena.threats ?? []).filter((t) => SWINGS.has(t.doing ?? doing(t))).map((t) => t.slot));
+      const dizzyNow = new Set((arena.threats ?? []).filter((t) => (t.doing ?? doing(t)) === 'dizzy').map((t) => t.slot));
+      const meDownNow = DOWN.has(myDoing);
+      const threatsDownNow = new Set((arena.threats ?? []).filter((t) => DOWN.has(t.doing ?? doing(t))).map((t) => t.slot));
+      const foeSlot = arena.threats?.[0]?.slot ?? null;
+
+      const changed = setChanged(dangerNow, prevDanger)
+        || setChanged(swingsNow, prevSwings)
+        || [...dizzyNow].some((s) => !prevDizzy.has(s))
+        || (!prevMeDown && meDownNow)
+        || [...threatsDownNow].some((s) => !prevThreatsDown.has(s))
+        || foeSlot !== prevFoeSlot;
+
+      prevDanger = dangerNow;
+      prevSwings = swingsNow;
+      prevDizzy = dizzyNow;
+      prevMeDown = meDownNow;
+      prevThreatsDown = threatsDownNow;
+      prevFoeSlot = foeSlot;
+
+      if (changed) epoch++;
+      return epoch;
+    },
+    observeReflex(reflex, source) {
+      const key = reflex && DEFENCE.has(reflex.kind)
+        ? `${reflex.kind}:${reflex.slot ?? reflex.threat?.slot ?? ''}`
+        : null;
+      if (key != null && (source !== 'reflex' || key !== activeDefence)) {
+        epoch++;
+      }
+      activeDefence = key;
+      return epoch;
+    },
   };
 }
 
-export function canAnswerOwnReflex({ over = false, reflex, answered, since, nowMs, staleMs = STALE_MS,
-                                     source, reflexStartedAtMs = null, reflexSlotStartedAtMs = null }) {
-  if (over || since == null || !answered) return false;
-  if (answered.askedAtMs < since || nowMs - answered.askedAtMs > staleMs) return false;
-  // If a defence reflex already engaged while we waited for this delayed answer (either the current
-  // reflex run or this specific threat's reflex), do not let the pre-reflex answer cancel the block.
-  if (source === 'reflex' && reflexStartedAtMs != null && answered.askedAtMs < reflexStartedAtMs) return false;
-  if (reflexSlotStartedAtMs != null && answered.askedAtMs < reflexSlotStartedAtMs) return false;
-  return true;
-}
-
-export function shouldDropDelayedAnswer(answer, { arena, profile, reflex = null, reflexHandledAtMs = null } = {}) {
-  if (!answer?.action) return false;
-  const asked = answer.askedThreats;
-  const nowProj = new Set(dangerFlying(arena).map((i) => i.slot));
-  const nowSwings = new Set((arena?.threats ?? []).filter((t) => SWINGS.has(t.doing ?? doing(t))).map((t) => t.slot));
-  const threatGone = !!asked && (
-    [...(asked.proj ?? [])].some((s) => !nowProj.has(s))
-    || [...(asked.swings ?? [])].some((s) => !nowSwings.has(s))
-  );
-  const reflexHandled = reflexHandledAtMs != null && reflexHandledAtMs > answer.askedAtMs;
-  if (!threatGone && !reflexHandled) return false;
-  // Keep the explicit roll-away-with-time-to-spare fallback against an active projectile reflex.
-  if (answer.action === 'roll_away' && reflex?.thrown && reflex.eta >= ROLL_START_TICKS) return false;
-  // Drop non-attack responses (defend, roll, jump, wait, etc.) once the threat they were asked about is gone or handled.
-  if (!isStrikingAction(answer.action, profile)) return true;
-  // For an attack on the enemy, keep it only if it still makes sense right now:
-  // no defence reflex is active, no incoming projectile/swing is imminent, and the attack is still offered.
-  if (reflex && DEFENCE.has(reflex.kind)) return true;
-  if (inboundWeapon(arena) || incoming(arena, { within: 12 }) || nowProj.size > 0) return true;
-  if (arena && profile) {
-    const offered = offer(arena, profile);
-    if (!(answer.action in offered)) return true;
-  }
-  return false;
+export function isStampValid(entry, epoch, nowMs, staleMs = STALE_MS) {
+  return !!entry && entry.epoch === epoch && nowMs - entry.askedAtMs <= staleMs;
 }
 
 const DEAD_CONFIRM_TICKS = 15;
@@ -160,7 +156,7 @@ function inMpLoop(frames, id, frame) {
   return set.has(frame);
 }
 
-const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(a);
+const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'punch'].includes(a);
 const isTrackedAttack = (a) => isAttack(a) || ['shoot', 'punch_held', 'throw_forward', 'throw_backward'].includes(a)
   || a.startsWith('then_');
 const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
@@ -287,12 +283,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let pressedTicks = 0;
   let latencyMs = null;
   const attackCode = (keys ?? P4_KEYS).attack;
-  const airSince = new Map();
-  const swingSince = new Map();
-  let reflexStartedAtMs = null;
-  let lastDefenceReflexMs = null;
-  const reflexProjSince = new Map();
-  const reflexSwingSince = new Map();
+  const contextCounter = createInvalidationCounter();
   const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
@@ -369,6 +360,59 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const over = !!arena.foesDown;
     if (over) counts.foesDownTicks = (counts.foesDownTicks ?? 0) + 1;
 
+    const nowMs = Date.now();
+    const myDoing = doing(arena.me);
+    const airTicks = jumpClock(arena, tick);
+    for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
+
+    // Event detection runs before reflex takeover and before any consumer of settled replies.
+    let epoch = contextCounter.observeArena(arena, myDoing);
+
+    let reflex = reflexFor(arena, { profile });
+    if (over && reflex && !DEFENCE.has(reflex.kind)) reflex = null;
+    const holding = myDoing === 'holding_enemy';
+    const holdStarted = holding && !wasHolding;
+    if (holdStarted) { gripSince = nowMs; holdPunches = 0; }
+    wasHolding = holding;
+    if (arena.me.frame === HOLD_PUNCH_FRAME && holdFrame !== HOLD_PUNCH_FRAME) holdPunches++;
+    holdFrame = arena.me.frame;
+    if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
+    if (holdStarted && !GRIP_ACTIONS.has(action)) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
+      idleWhy = 'the hold began';
+    }
+    if (reflex?.kind === 'fire_step' && isStampValid(answered, epoch, nowMs, staleMs)
+        && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
+    if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
+    if (nowMs < rollUntil) {
+      const running = myDoing === 'running';
+      const dodge = reflex?.action?.startsWith('dodge_') && !running && !ROLLING(arena.me.frame);
+      const block = reflex?.thrown && reflex.action === 'defend' && reflex.eta <= 3 && !ROLLING(arena.me.frame);
+      if (dodge) rollUntil = 0;
+      else if (!block) reflex = null;
+    }
+    const special = source === policy.name && planned?.busy?.();
+    if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
+    const myFrames = framesFor(arena.me.id);
+    const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
+      && !String(action).startsWith('then_');
+    if (plainJump && !flipped) fallSince = nowMs;
+    if (flipping(myFrames, arena.me) || plainJump) flipped = true;
+    else if (arena.me.frame !== FLIP_LANDING) flipped = false;
+    if (flipped) reflex = null;
+    if (!flipped) flipAsked = false;
+    const blockTook = myDoing === 'blocking' && (arena.me.guard ?? 0) > lastGuard;
+    lastGuard = arena.me.guard ?? 0;
+
+    epoch = contextCounter.observeReflex(reflex, source);
+    if (reflex) {
+      counts.reflexes++;
+      deferred = null;
+      plannedFor = null;
+      action = reflex.action; source = 'reflex'; stance = null;
+    }
+
+    const rollPlanned = () => !!planAction('roll_away', { arena, profile, keys });
     const landed = inFlight.filter((r) => r.settled);
     if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
     const usable = landed.filter((r) => !r.superseded);
@@ -380,130 +424,50 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else counts.misses++;
       if (r === newest) newest = null;
     }
-    if (newest?.result?.action) {
-      const { result, askedAtMs } = newest;
-      appliedMs = askedAtMs;
-      answered = { action: result.action, askedAtMs, askedAt: newest.askedAt, askedThreats: newest.askedThreats };
-      idleTicks = 0;
-    }
-    if (LANDINGS.has(newest?.result?.action)) landing = { choice: newest.result.action, askedAtMs: newest.askedAtMs };
-    else if (newest?.result?.action && landing && newest.askedAtMs > landing.askedAtMs) landing = null;
-
-    const nowMs = Date.now();
-    const inAir = new Set([...(arena.items ?? []).filter((i) => i.inFlight), ...(arena.energy ?? [])].map((i) => i.slot));
-    for (const s of inAir) if (!airSince.has(s)) airSince.set(s, nowMs);
-    for (const s of airSince.keys()) if (!inAir.has(s)) airSince.delete(s);
-    const swinging = new Set(arena.threats.filter((t) => SWINGS.has(doing(t))).map((t) => t.slot));
-    for (const s of swinging) if (!swingSince.has(s)) swingSince.set(s, nowMs);
-    for (const s of swingSince.keys()) if (!swinging.has(s)) swingSince.delete(s);
-    const airTicks = jumpClock(arena, tick);
-    for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
-    let reflex = reflexFor(arena, { profile });
-    if (over && reflex && !DEFENCE.has(reflex.kind)) reflex = null;
-    const holding = doing(arena.me) === 'holding_enemy';
-    const holdStarted = holding && !wasHolding;
-    if (holdStarted) { gripSince = Date.now(); holdPunches = 0; }
-    wasHolding = holding;
-    if (arena.me.frame === HOLD_PUNCH_FRAME && holdFrame !== HOLD_PUNCH_FRAME) holdPunches++;
-    holdFrame = arena.me.frame;
-    if (NECK_HOLD.has(arena.me.frame)) arena.me.holdPunches = holdPunches;
-    if (holdStarted && !GRIP_ACTIONS.has(action)) {
-      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
-      idleWhy = 'the hold began';
-    }
-    if (reflex?.kind === 'fire_step' && answered && Date.now() - answered.askedAtMs <= staleMs
-        && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
-    if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
-    if (Date.now() < rollUntil) {
-      const running = doing(arena.me) === 'running';
-      const dodge = reflex?.action?.startsWith('dodge_') && !running && !ROLLING(arena.me.frame);
-      const block = reflex?.thrown && reflex.action === 'defend' && reflex.eta <= 3 && !ROLLING(arena.me.frame);
-      if (dodge) rollUntil = 0;
-      else if (!block) reflex = null;
-    }
-    const special = source === policy.name && planned?.busy?.();
-    if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
-    const myFrames = framesFor(arena.me.id);
-    const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
-      && !String(action).startsWith('then_');
-    if (plainJump && !flipped) fallSince = Date.now();
-    if (flipping(myFrames, arena.me) || plainJump) flipped = true;
-    else if (arena.me.frame !== FLIP_LANDING) flipped = false;
-    if (flipped) reflex = null;
-    if (!flipped) flipAsked = false;
-    const blockTook = doing(arena.me) === 'blocking' && (arena.me.guard ?? 0) > lastGuard;
-    lastGuard = arena.me.guard ?? 0;
-    const activeProjSlot = reflex?.kind === 'block_thrown' ? reflex.slot : null;
-    const activeSwingSlot = reflex?.kind === 'block_swing' ? reflex.threat?.slot : null;
-    const reflexSlotStartedAtMs = activeProjSlot != null ? reflexProjSince.get(activeProjSlot)
-      : activeSwingSlot != null ? reflexSwingSince.get(activeSwingSlot) : null;
-    const since = reflex?.kind === 'block_thrown' ? airSince.get(reflex.slot)
-      : reflex?.kind === 'block_swing' ? swingSince.get(reflex.threat?.slot) : undefined;
-    if (canAnswerOwnReflex({ over, reflex, answered, since, nowMs, staleMs, source, reflexStartedAtMs, reflexSlotStartedAtMs })) {
-      counts.answerOwns = (counts.answerOwns ?? 0) + 1;
-      if (source === 'reflex') standing = answered;
-      reflex = null;
-    }
-    if (reflex) {
-      counts.reflexes++;
-      if (DEFENCE.has(reflex.kind)) {
-        if (reflexStartedAtMs == null) reflexStartedAtMs = nowMs;
-        lastDefenceReflexMs = nowMs;
-        if (activeProjSlot != null && !reflexProjSince.has(activeProjSlot)) reflexProjSince.set(activeProjSlot, nowMs);
-        if (activeSwingSlot != null && !reflexSwingSince.has(activeSwingSlot)) reflexSwingSince.set(activeSwingSlot, nowMs);
-      }
-      deferred = null;
-      plannedFor = null;
-      action = reflex.action; source = 'reflex'; stance = null;
-    } else {
-      reflexStartedAtMs = null;
-    }
-    for (const s of reflexProjSince.keys()) if (!inAir.has(s)) reflexProjSince.delete(s);
-    for (const s of reflexSwingSince.keys()) if (!swinging.has(s)) reflexSwingSince.delete(s);
 
     if (newest) {
-      const { result, askedAtMs, askedAt, rolling, askedThreats } = newest;
-      const tookMs = Date.now() - askedAtMs;
+      const { result, askedAtMs, askedAt, rolling, epoch: askedEpoch } = newest;
+      const tookMs = nowMs - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
-      if (Date.now() - askedAtMs > staleMs) counts.stale++;
-      else if (result?.action && shouldDropDelayedAnswer(
-        { action: result.action, askedAtMs, askedThreats },
-        { arena, profile, reflex, reflexHandledAtMs: lastDefenceReflexMs },
-      )) {
+      if (result?.action) appliedMs = askedAtMs;
+      if (!result?.action) {
+        counts.misses++;
+      } else if (nowMs - askedAtMs > staleMs) {
+        counts.stale++;
+      } else if (askedEpoch !== epoch) {
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
-        if (answered?.askedAtMs === askedAtMs) answered = null;
-      }
-      else if (result?.action === 'roll_away' && rolling && action === 'roll_away') {
-        counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
-      }
-      else if (result?.action && result.action !== action && settingUp(tick)
-               && (result.answers?.action?.probabilities?.[action] ?? 0)
-                 >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
-        counts.keptSetup = (counts.keptSetup ?? 0) + 1;
-        standing = { action, askedAtMs, askedAt: actionAskedAt }; deferred = null;
-      }
-      else if (result?.action && result.action !== action && source === policy.name
-               && planned?.committed?.()) {
-        deferred = standing = { action: result.action, askedAtMs, askedAt };
-        counts.deferred = (counts.deferred ?? 0) + 1;
-      }
-      // A block still standing here was not handed over above, so its answer was asked before the danger showed: the
-      // block keeps the keys (ed61c4c, the owner 11-30), for a swing as for a ball; only a roll with time to start wins
-      else if (result?.action && (!(reflex?.thrown || reflex?.kind === 'block_swing')
-               || (result.action === 'roll_away' && reflex.thrown && reflex.eta >= ROLL_START_TICKS))) {
-        const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
-        const ownMove = ownFrames ? renameMove(arena.me.name, ownFrames) : null;
-        const finishing = result.action === action && source === policy.name
-          && (planned?.busy?.() || planned?.committed?.() || (ownMove && action === `special_${ownMove}`));
-        action = result.action; source = policy.name; stance = null;
-        if (!finishing) actionAskedAt = askedAt;
-        if (!finishing) { plannedFor = null; freshExec = true; }
-        if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
+      } else {
+        answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
+        idleTicks = 0;
+        if (LANDINGS.has(result.action)) landing = { choice: result.action, askedAtMs, epoch: askedEpoch };
+        else if (landing && askedAtMs > landing.askedAtMs) landing = null;
 
-        standing = { action, askedAtMs, askedAt: actionAskedAt, askedThreats }; deferred = null;
-      } else if (result?.action) {
-        standing = { action: result.action, askedAtMs, askedAt, askedThreats }; deferred = null;
-      } else counts.misses++;
+        if (result.action === 'roll_away' && rolling && action === 'roll_away') {
+          counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
+        } else if (result.action !== action && settingUp(tick)
+                 && (result.answers?.action?.probabilities?.[action] ?? 0)
+                   >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
+          counts.keptSetup = (counts.keptSetup ?? 0) + 1;
+          standing = { action, askedAtMs, askedAt: actionAskedAt, epoch: askedEpoch }; deferred = null;
+        } else if (result.action !== action && source === policy.name
+                 && planned?.committed?.()) {
+          deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
+          counts.deferred = (counts.deferred ?? 0) + 1;
+        } else if (!(reflex?.thrown || reflex?.kind === 'block_swing')) {
+          const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
+          const ownMove = ownFrames ? renameMove(arena.me.name, ownFrames) : null;
+          const finishing = result.action === action && source === policy.name
+            && (planned?.busy?.() || planned?.committed?.() || (ownMove && action === `special_${ownMove}`));
+          action = result.action; source = policy.name; stance = null;
+          if (!finishing) actionAskedAt = askedAt;
+          if (!finishing) { plannedFor = null; freshExec = true; }
+          if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
+
+          standing = { action, askedAtMs, askedAt: actionAskedAt, epoch: askedEpoch }; deferred = null;
+        } else {
+          standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch }; deferred = null;
+        }
+      }
       shown = {
         ...shown,
         latencyMs: result?.latencyMs ?? null,
@@ -518,12 +482,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     if (deferred && source === policy.name && !planned?.committed?.()) {
-      if (Date.now() - deferred.askedAtMs <= staleMs) {
+      if (isStampValid(deferred, epoch, nowMs, staleMs)) {
         action = deferred.action; stance = null;
         actionAskedAt = deferred.askedAt;
         plannedFor = null;
-        if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
-
+        if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
+      } else if (nowMs - deferred.askedAtMs > staleMs) {
+        counts.stale++;
+      } else {
+        counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       }
       deferred = null;
     }
@@ -537,31 +504,29 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'landed'; lastAsk = 0;
     }
 
-    if (!reflex && standing && Date.now() - standing.askedAtMs <= staleMs && source === 'reflex') {
-      if (shouldDropDelayedAnswer(standing, { arena, profile, reflex, reflexHandledAtMs: lastDefenceReflexMs })) {
-        counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
-        standing = null;
-        action = 'wait'; source = 'idle'; stance = null;
-        plannedFor = null;
-        idleWhy = 'delayed answer dropped after reflex';
-      } else {
+    if (!reflex && source === 'reflex') {
+      if (isStampValid(standing, epoch, nowMs, staleMs)) {
         action = standing.action; source = policy.name; stance = null;
         actionAskedAt = standing.askedAt;
         plannedFor = null; freshExec = true;
-        if (action === 'roll_away') rollUntil = Date.now() + ROLL_OWNS_MS;
-        standing = null;
+        if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
+      } else {
+        if (standing) {
+          if (nowMs - standing.askedAtMs > staleMs) counts.stale++;
+          else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+        }
+        action = 'wait'; source = 'idle'; stance = null;
+        plannedFor = null;
+        idleWhy = standing
+          ? (nowMs - standing.askedAtMs > staleMs ? 'answer too old' : 'answer invalidated after reflex')
+          : 'no answer since the reflex';
       }
-    } else if (!reflex && source === 'reflex') {
-      action = 'wait'; source = 'idle'; stance = null;
-      plannedFor = null;
-      idleWhy = standing ? 'answer too old' : 'no answer since the reflex';
+      standing = null;
     }
     if (over && !reflex) {
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
       idleWhy = 'every enemy is down';
     }
-
-    const myDoing = doing(arena.me);
     attackReceipts.observe({ tick, frame: arena.me.frame, previousFrame: previousAttackFrame });
     previousAttackFrame = arena.me.frame;
     if (trackedAction && (source !== policy.name || action !== trackedAction)) {
@@ -576,7 +541,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
     const falling = canFlip(framesFor(arena.me.id), arena.me);
-    if (falling && !wasFalling) fallSince = Date.now();
+    if (falling && !wasFalling) fallSince = nowMs;
     const downFor = DOWN.has(myDoing) && !falling ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const replyMs = latencyMs ?? REPLY_GUESS_MS;
@@ -637,9 +602,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const questions = policy.questions(options, arena);
       const { schema, questions: asked } = run?.useSchema(questions) ?? {};
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: Date.now(), result: null, onChange: changeNow,
-                       rolling: action === 'roll_away' && source === policy.name && Date.now() < rollUntil,
-                       askedThreats: threatSnapshot(arena) };
+      const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow,
+                       rolling: action === 'roll_away' && source === policy.name && nowMs < rollUntil };
       inFlight.push(record);
       counts.decisions++;
       const logged = policy.decide({ arena, options, questions }).then((result) => {
@@ -674,6 +638,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const heldEnd = !burst && !!loopMove && !!loopTarget
       && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
         || (loopReach != null && loopTarget.gap > loopReach + LOOP_REACH_SLACK && (loopTarget.xComing ?? 0) < 0));
+    if (landing && !isStampValid(landing, epoch, nowMs, staleMs)) {
+      if (nowMs - landing.askedAtMs > staleMs) counts.stale++;
+      else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+      landing = null;
+    }
     const landingNow = flipped && !burst && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
@@ -706,7 +675,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (source === policy.name && isTrackedAttack(action)) {
           const move = action.startsWith('special_') ? findSpecial(profile, action)
             : action === 'punch_held' ? { entry: HOLD_PUNCH_FRAME }
-              : ['shoot', 'punch', 'rush_attack'].includes(action) || planned?.as === 'punch' ? profile.basicAttack
+              : ['shoot', 'punch'].includes(action) ? profile.basicAttack
                 : profile.moves?.find((m) => m.name === action);
           attackReceipts.begin({ action, judgementTick: actionAskedAt, tick, entry: move?.entry, frames: myFrames });
           trackedAction = action;

@@ -248,8 +248,6 @@ const HELPLESS = new Set([...Object.values(LOCKED_STATES).filter((s) => s !== 'b
 
 const VULNERABLE = new Set([...HELPLESS, 'recovering']);
 
-const JUMP_CLEAR_GAP = 200;
-
 export function painWindow(t) {
   const frames = t && framesFor(t.id);
   if (frames?.[t.frame]?.state !== 16) return null;
@@ -279,8 +277,7 @@ export function createDepthTrend(reads = 3) {
   };
 }
 
-export const unhittable = (t) => !!t && (t.doing === 'knocked_down'
-  || (t.doing === 'in_the_air' && t.gap < JUMP_CLEAR_GAP));
+export const unhittable = (t) => !!t && t.doing === 'knocked_down';
 
 export const inSight = (t, profile) => !!t && (t.onScreen !== false
   || (profile?.basicAttack?.kind === 'ranged'
@@ -724,6 +721,10 @@ export function semanticState({ arena }) {
       const move = enemyMoveNow(t);
       const effectIn = takesEffectIn(t);
       const hitIn = hittableInTicks(t);
+      const y = Number.isFinite(t.y) ? t.y : Number.isFinite(t.dy) ? (me.y ?? 0) + t.dy : 0;
+      const airborneNow = t.doing === 'in_the_air' || t.doing === 'falling' || y < 0;
+      const height = airborneNow ? Math.max(0, Math.round(-y)) : null;
+      const land = airborneNow ? landsIn({ y, vy: t.vy }) : null;
       return {
         ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
         distance: Math.round(t.gap),
@@ -732,6 +733,8 @@ export function semanticState({ arena }) {
         line: lineOf(t),
         line_gap: lineGap(t),
         doing: told(t.doing),
+        ...(height != null && { height }),
+        ...(land != null && { lands_in_ticks: land }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
         guard_meter: guardMeter(t),
@@ -754,6 +757,7 @@ export function semanticState({ arena }) {
         return {
           what: (i.energy && ballNow(i)) || plainName(i.name),
           distance: Math.round(i.range),
+          side: (i.infront ?? ((i.dx ?? 0) >= 0) === (me?.facing === 'right')) ? 'front' : 'behind',
           ...(eta != null && { arrives_in_ticks: eta }),
           line: lineOf(i),
           line_gap: lineGap(i),

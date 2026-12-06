@@ -176,7 +176,7 @@ function laneLines(arena, band = LANE_CLEAR) {
     const at = arrivalDz(item, eta);
     if (Math.abs(at) >= band) continue;
     lines.push({ laneDz: at, eta, what: item.energy ? 'ball' : 'star', id: item.id, frame: item.frame,
-                 homes: item.energy && steers(item.id, framesFor(item.id), item.frame) });
+                 slot: item.slot, homes: item.energy && steers(item.id, framesFor(item.id), item.frame) });
   }
   for (const t of arena.threats) {
     if (t.zGap >= band || t.gap > THROW_RANGE || t.yGap > Y_TOLERANCE) continue;
@@ -185,7 +185,8 @@ function laneLines(arena, band = LANE_CLEAR) {
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
-    lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action });
+    lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
+                 slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
   }
   return lines;
 }
@@ -280,7 +281,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
       const lean = z < fire.z ? 'up' : z > fire.z ? 'down' : (roomOf('up') >= roomOf('down') ? 'up' : 'down');
       const dir = roomOf(lean) >= FIRE_STEP ? lean : (lean === 'up' ? 'down' : 'up');
-      return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', kind: 'fire_step',
+      return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', kind: 'fire_step', slot: fire.slot,
                reason: `standing in the enemy's ground fire, ${Math.round(Math.abs(fire.x - arena.me.x))} off — step ${dir} out of it` };
     }
     const lane = laneDanger(arena);
@@ -311,6 +312,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
           if (evade.still >= 3) { if (!Number.isFinite(wallRoom(arena, dir))) walls[dir] = z; evade = null; }
         } else evade = { dir, z, still: 0 };
         return { action: dir === 'up' ? 'dodge_up' : 'dodge_down', thrown: true, eta: lane.eta, kind: 'lane_dodge',
+                 slot: lane.slot,
                  reason: `${SAYS[lane.what]} on our line in ~${lane.eta.toFixed(0)} ticks — step ${dir} off it` };
       }
     } else if (!laneLines(arena, VOLLEY_BAND).length) evade = null;

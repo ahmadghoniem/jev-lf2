@@ -166,3 +166,20 @@ assert.strictEqual(wHold.length, 1, 'weapon inbound holds x only, no depth');
   assert.strictEqual(free?.kind, 'fire_step');
   assert.notStrictEqual(block?.kind, 'fire_step');
 }
+
+{
+  const { laneDanger } = await import('../src/executor/reflex.mjs');
+  const dennisAt = (frame, gap = 280) => ({
+    me: { id: 4, frame: 0, x: 0, y: 0, z: 300, guard: 0, hp: 400 },
+    threats: [{ slot: 1, id: 9, name: 'Dennis', frame, waiting: 0,
+      x: gap, y: 0, z: 300, dx: gap, dy: 0, dz: 0, gap, zGap: 0, yGap: 0, facing: 'left' }],
+    items: [], energy: [], walls: [],
+  });
+  const chaseArena = dennisAt(298, 160);
+  const straightArena = dennisAt(239, 280);
+  assert.equal(laneDanger(chaseArena)?.homes, true, 'projected Dennis 215 chasing ball must carry homes: true');
+  assert.equal(createReflex()(chaseArena), null, 'projected Dennis 215 chasing ball must not trigger a lane dodge');
+  assert.equal(laneDanger(straightArena)?.homes, false, 'projected Dennis 205 straight ball must carry homes: false');
+  assert.equal(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball still triggers lane dodge');
+  console.log('C14 projected Dennis 215 no lane dodge, 205 lane_dodge: ok');
+}
