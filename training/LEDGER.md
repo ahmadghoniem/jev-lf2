@@ -311,7 +311,7 @@ Matchups differ between these rows except the two r7Y rows.
   `scratch-r7/round9-build/flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
 - Council lf2-r7 (12-06, sol and Neon, three rounds; `~/.mngr/council/lf2-r7/report.md`) settled C1-C14 except two
   the owner picked (Capy thread, 12-06): John's energy_shield reads "casts a force field in front that reflects most
-  balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)", the same in the menu and
+  balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)", the same in the menu and
   Fact School `what_it_does`; a paid cancel is wasteful only when it meets the ball at or before the incoming hit and
   a proven free defence keeps HP and guard and ends with strictly more MP through the threat window, otherwise it is
   ungraded (no fixed MP or HP cutoffs).
@@ -386,6 +386,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
    - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
    - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `neon-plan/scratch-r7/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
+   - 12-08 (the owner): the out-of-reach hide that lf2-r7 wave 1 added is removed, the downed-enemy hide stays: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins." Check: `jev-harness/scripts/check-options.mjs` (punch offered at gap 200 and dz 79). The state carries no enemy `height` ("i think that's not worth adding"); `lands_in_ticks` stays.
    - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
 
 ---
