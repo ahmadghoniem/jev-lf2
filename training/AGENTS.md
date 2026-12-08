@@ -17,6 +17,7 @@ doc cites it. Code facts live in the code; the docs cite `file:line` rather than
 Layout: `r4/` the trainer, launchers and sealed-file guard; `serve/` the local student server and its checks;
 `qualia/` the packager for the Qualia context repo; `data-*/` data builds (gitignored); `factschool_gen.py`,
 `build-flips*.mjs`, `rebuild-touchup.sh` build the data.
+`counterfactuals-r4.jsonl` is a frozen input: the retired `archive/build-counterfactuals.mjs` wrote it once, and `build-flips*.mjs`, `make-split.mjs` and `r4/filter_r4b.py` still read it.
 
 Rules: the sealed holdout is read once per locked model, never before; data builds are not run on the laptop's CPU
 without the owner's go; `node check-docs.mjs` must report 0 missing cites before a commit that touches docs.

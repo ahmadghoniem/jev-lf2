@@ -5,12 +5,24 @@ from pathlib import Path
 
 D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/LF2-Remastered/neon-plan/data-r4")
 BACKUP = D / "pre-council-final"
-BALL_ACTIONS = {
-    "special_energy_blast", "special_fire_ball", "special_chasing_blast",
-    "special_energy_disk", "special_super_arrow", "special_blastpush",
-    "special_phoenix_palm", "special_air_push",
-}
-MELEE = {"punch", "rush_attack", "run_attack", "run_in"}
+
+
+def load_ball_actions():
+    """Ball-move set from the move data: ranged specials whose form is a plain
+    shot (form null, not burst/stream/whirlwind/charge/shield), so ice_blast is
+    in and renamed moves still match."""
+    profiles = json.loads(Path(
+        "C:/LF2-Remastered/jev-harness/build/_profiles.json").read_text(encoding="utf-8"))
+    balls = set()
+    for p in profiles.values():
+        for m in (p.get("moves") or []):
+            if m.get("kind") == "ranged" and m.get("category") == "special" and m.get("form") is None:
+                balls.add(f"special_{m['name']}")
+    return balls
+
+
+BALL_ACTIONS = load_ball_actions()
+MELEE = {"punch", "run_attack", "run_in"}
 IMITATE = {"pos", "prior", "pair"}
 
 
@@ -47,12 +59,11 @@ def ruled_out(r):
             d.get("what") == "force field" and d.get("side") == "front" and d.get("line") == "on your line"
             and d.get("distance", 1e9) < t0.get("distance", 0) for d in st.get("danger") or []):
         return "standing_field_between"
-    if act in BALL_ACTIONS and t0.get("distance", 99) < 10:
+    dead = re.search(r"Misses if overlapping \(under (\d+) away", txt)
+    if dead and t0.get("distance", 99) < int(dead.group(1)):
         return "ball_overlap_miss"
     if st.get("me", {}).get("thrown") is True and act == "stay_down":
         return "thrown_fall"
-    if t0.get("doing") == "flipping" and act == "punch":
-        return "flip_air_invulnerable"
     return None
 
 

@@ -628,7 +628,7 @@ function gradeActive(option, ask, track, engine, keys, body) {
     const spawnTick = option === 'special_shadow_clones'
       ? firstFrame(fields(me), move?.entry, (f) => f.opoint?.some((op) => op.oid === me.id))?.tick
       : null;
-    const startup = spawnTick ?? move?.hitTicks ?? move?.startupTicks;
+    const startup = spawnTick ?? move?.bodyTicks ?? move?.hitTicks ?? move?.startupTicks;
     return Number.isFinite(startup) && delay + startup + (move.followUp?.length ?? 0) * PRESS_EVERY > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
   }

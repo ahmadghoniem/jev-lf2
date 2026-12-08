@@ -1772,6 +1772,87 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "it hits, but does not freeze again",
         "it does no damage but frees the enemy",
     ], ["kind 16 damages the fighter and sets frame 200"]))
+    facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_normal_ball", [
+        "What happens when a plain arrow or ninja star meets a normal ball in flight?",
+        "A thrown plain arrow or star touches a normal ball. What do they do?",
+        "How does a normal ball affect a flying plain arrow or ninja star on contact?",
+    ], "both stop: the normal ball is destroyed and the weapon is knocked out of the air and falls", [
+        "the ball carries on and the weapon falls harmless",
+        "the weapon carries on and the ball vanishes",
+        "both carry on unchanged",
+    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_breaker", [
+        "What happens when a ball-breaker meets a plain arrow or ninja star in flight?",
+        "A thrown plain arrow or star touches a ball-breaker. What do they do?",
+        "How does a ball-breaker affect a flying plain arrow or ninja star on contact?",
+    ], "the ball-breaker carries on and the weapon is knocked out of the air and falls", [
+        "both stop and fall",
+        "the weapon carries on and the breaker vanishes",
+        "both carry on unchanged",
+    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    facts.append(engine_fact("whirlwind_vs_ball", "Freeze", "whirlwind", [
+        "What happens when Freeze's whirlwind reaches a live ball, arrow or star?",
+        "Freeze's whirlwind touches a ball or a thrown weapon in flight. What changes?",
+        "Does Freeze's whirlwind stop, send back or freeze a ball it meets?",
+    ], "nothing: its kind 15 and 16 boxes act only on a fighter, so balls and thrown weapons pass through untouched", [
+        "it destroys a normal ball on contact",
+        "it sends the ball back toward its thrower",
+        "it freezes the ball in place",
+    ], ["px.js: kinds 15/16 act only when the victim's type is 0", "neon-plan/clashes/engine-proofs.md S1"]))
+    facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run", [
+        "Firen's fire run meets a normal ball, arrow or star: which side wins?",
+        "A normal ball flies at Firen during his fire run. What decides whether it lands?",
+        "How does a normal ball or thrown weapon fare against Firen's running fire?",
+    ], "whichever box touches first wins, and the fire wins a tie: fire first destroys the ball or drops the weapon and its hit that tick is skipped, so only a box that reaches Firen's body a tick earlier lands and ends the run", [
+        "the fire always wins no matter when the boxes touch",
+        "the ball always lands on Firen and ends the run",
+        "both carry on and neither is affected",
+    ], ["neon-plan/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"]))
+    facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run_strong", [
+        "What happens when a piercing ball or ball-breaker reaches Firen during his fire run?",
+        "A strong ball flies at Firen's running fire. Does the fire stop it?",
+        "How does Firen's fire run fare against a piercing ball or ball-breaker?",
+    ], "it always lands on Firen and ends the run: the fire cannot change a strong ball, so its hit still resolves that tick", [
+        "the fire destroys it before it lands",
+        "both carry on and the run continues",
+        "it turns into a normal ball and misses",
+    ], ["neon-plan/clashes/engine-proofs.md R2-R3", "B2"]))
+    facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
+        "What happens if John heals himself while already at full HP?",
+        "John picks his self-heal at full HP. How much HP does it restore?",
+        "Healing at full HP does what?",
+    ], "it restores nothing but still costs its 350 MP: at full HP there is no HP to restore", [
+        "it restores 100 HP above the maximum",
+        "it fails to start and the pick is refused",
+        "it drains MP but heals an ally instead",
+    ], ["jev-harness/src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
+    facts.append(engine_fact("ally_needed", "rules", "ally_moves", [
+        "When can a teleport to an ally or a heal of an ally do anything?",
+        "What does a teleport-to-ally or heal-ally move need before it has anything to act on?",
+        "How does the state show whether an ally move has a target?",
+    ], "only with an ally on your side: state phase.allies must be above 0, else there is nothing for the move to act on", [
+        "they work with no ally by targeting the enemy instead",
+        "they work with no ally by targeting yourself",
+        "state phase.allies must be 0 for them to work",
+    ], ["jev-harness/src/state/options.mjs:334-337", "state phase.allies"]))
+    facts.append(engine_fact("turn_back", "Rudolf", "turn_back", [
+        "When does Rudolf's turn-back into his old self work?",
+        "Rudolf picks turn-back. When does it have anything to turn back from?",
+        "How does the state show whether Rudolf can turn back?",
+    ], "only while transformed: state me.name shows the caught fighter's name, not Rudolf", [
+        "at any time, turning him into a random fighter",
+        "only below half HP",
+        "only while holding an enemy",
+    ], ["jev-harness/src/state/options.mjs turn_back", "state me.name"]))
+    facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
+        "What does a ranged special say when the enemy is off the screen?",
+        "The enemy is off the screen and a ranged special is offered. What does its text admit?",
+        "Firing a ranged special at an enemy off the screen: what does the option itself say?",
+    ], "its text says the enemy is off the screen: there is no on-screen target, so the shot cannot be aimed to land", [
+        "it is hidden from the menu until the enemy returns",
+        "it automatically turns to face the enemy off screen",
+        "it deals double damage when the enemy walks back on",
+    ], ["jev-harness/src/state/options.mjs:253", "offScreen"]))
     facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
         "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
