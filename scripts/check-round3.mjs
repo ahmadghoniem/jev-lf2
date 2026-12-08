@@ -16,7 +16,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.ok(r258?.arena, '00-46-57 tick 258 missing');
   const ex258 = {};
   const o258 = offer(r258.arena, profileFor('Henry'), ex258);
-  for (const k of ['shoot', 'dash_attack', 'run_attack', 'special_blastpush', 'special_super_arrow', 'special_multiple_shot', 'special_sonata_of_the_death']) {
+  for (const k of ['shoot', 'dash_attack', 'run_attack', 'special_dragon_palm', 'special_super_arrow', 'special_five_arrows', 'special_sonata_of_the_death']) {
     assert.ok(!(k in o258), `00-46-57 t258 must hide ${k}`);
     assert.ok(ex258.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /after the falling enemy lands/.test(w.because)),
       `00-46-57 t258 withheld reason for ${k}`);
@@ -27,7 +27,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const r380 = savedAt('2026-12-05T00-57-11', 380);
   const ex380 = {};
   const o380 = offer(r380.arena, profileFor('Rudolf'), ex380);
-  for (const k of ['shoot', 'then_punch', 'special_ninja_stars']) {
+  for (const k of ['shoot', 'then_punch', 'special_five_ninja_stars']) {
     assert.ok(!(k in o380), `00-57-11 t380 must hide weak-fall ${k}`);
     assert.ok(ex380.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /too weak/.test(w.because)),
       `00-57-11 t380 weak-fall reason for ${k}`);
@@ -50,7 +50,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const r1125 = savedAt('2026-12-05T09-13-14', 1125);
   const ex1125 = {};
   const o1125 = offer(r1125.arena, profileFor('Rudolf'), ex1125);
-  assert.ok(!('special_ninja_stars' in o1125) && !('special_leap_attack' in o1125), '09-13-14 t1125 hides striking specials');
+  assert.ok(!('special_five_ninja_stars' in o1125) && !('special_leap_attack' in o1125), '09-13-14 t1125 hides striking specials');
   assert.ok('special_shadow_clones' in o1125 && 'special_invisibility' in o1125, '09-13-14 t1125 keeps non-striking utilities');
   const st1125 = semanticState({ arena: r1125.arena, profile: profileFor('Rudolf') });
   assert.equal(st1125.own_projectiles?.length, 2, '09-13-14 t1125 shows both live Rudolf stars in flight');
@@ -332,26 +332,28 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(defInvalid.taps.filter((x) => x.tick >= 3).length, 0);
     assert.ok(defInvalid.holds.filter((x) => x.tick >= 3).every((x) => x.keys.length === 0), 'zero keys emitted after deferred invalidation');
 
-    // Queued in deferred first (tick 3), then invalidated at tick 4 when committed() finishes
+    // Queued in deferred first (tick 3, while the dash-in is still running),
+    // then invalidated at tick 4 when the threat changes before dispatch.
     let resolveQueued;
     let calls2 = 0;
     const queuedInvalid = await runScripted({
-      seconds: 0.35,
+      seconds: 0.4,
       frames: (t) => {
         if (t === 3) resolveQueued?.({ action: 'close_distance' });
-        return [woodyEnt(), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 0 })];
+        return [woodyEnt(), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 226 })];
       },
       decide: () => {
         calls2++;
-        if (calls2 === 1) return Promise.resolve({ action: 'special_teleport_to_enemy' });
+        if (calls2 === 1) return Promise.resolve({ action: 'dash_attack' });
         if (calls2 === 2) return new Promise((r) => { resolveQueued = r; });
         return new Promise(() => {});
       },
       onTick: (row, kb) => { if (row.tick === 2) kb.unseen = []; },
     });
-    assert.equal(queuedInvalid.counts.deferred, 1, 'unchanged ask queued into deferred at tick 3');
+    assert.equal(queuedInvalid.counts.deferred, 1, 'answer settling mid-typing queues into deferred');
     assert.ok((queuedInvalid.counts.droppedDelayed ?? 0) >= 1, 'queued deferred discarded when threat changes before dispatch');
     assert.ok(!queuedInvalid.rows.some((r) => r.action === 'close_distance'), 'invalidated queued deferred emits zero keys');
+    assert.equal(queuedInvalid.taps.filter((x) => x.tick >= 4).length, 0, 'zero keys emitted after deferred invalidation');
   }
 
   // 4e. Kept-setup route: threat change on settle tick skips keptSetup & emits zero keys; standing from keptSetup also guarded

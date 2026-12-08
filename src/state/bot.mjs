@@ -1,5 +1,6 @@
 
 import { framesFor } from '../lf2data/tables.mjs';
+import { contactReach } from '../lf2data/frames.mjs';
 
 export const BOT = {
   X_DEADZONE: 6,
@@ -20,19 +21,41 @@ export const BOT = {
   BLOCK_REST_FRAMES: 8,
 };
 
+// One number for the punch: the centre-to-centre contact of the basic punch
+// (or the super punch where the fighter has no basic punch). Dash and run attacks
+// keep their own travel-inclusive basis (meleeHitReach) for their swing point.
+const punchOf = (profile) => {
+  const moves = (profile?.moves ?? []).filter((m) => m.kind === 'melee' && !m.needsWeapon);
+  return moves.find((m) => m.name === 'punch' && m.input === 'a')
+      ?? moves.find((m) => m.name === 'super_punch' && m.input === 'a')
+      ?? profile?.bestMelee ?? moves[0] ?? null;
+};
 export const meleeReach = (profile) => {
+  const punch = punchOf(profile);
+  return punch ? contactReach(punch) : 0;
+};
+export const meleeHitReach = (profile) => {
   const best = profile?.bestMelee?.hitReach ?? profile?.bestMelee?.reach;
   const basic = profile?.basicAttack?.kind === 'melee' ? profile.basicAttack.reach : null;
   return Math.max(best ?? 0, basic ?? 0);
 };
 
+const attackMove = (profile, t) => {
+  const basic = profile?.basicAttack;
+  if (basic?.kind !== 'melee') return null;
+  const superPunch = profile.moves?.find((m) => m.name === 'super_punch' && m.input === 'a');
+  const opened = t && framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
+  return superPunch && opened ? superPunch : basic;
+};
+
 export const attackReach = (profile, t) => {
   const basic = profile?.basicAttack;
   if (basic?.kind !== 'melee') return meleeReach(profile);
-  const superPunch = profile.moves?.find((m) => m.name === 'super_punch' && m.input === 'a');
-  const opened = t && framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
-  return superPunch && opened ? superPunch.reach : basic.reach;
+  return contactReach(attackMove(profile, t) ?? basic);
 };
+
+export const RUN_SKID = 40;
+export const RUN_START_ROOM = 120;
 
 const STANDOFF_X = BOT.RANGED_MIN_X + 50;
 

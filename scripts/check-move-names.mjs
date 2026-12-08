@@ -7,7 +7,7 @@ import { offer } from '../src/executor/policies.mjs';
 
 const TEN = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const SCOPE = [...TEN, 'LouisEX'];
-const RETIRED_RE = /\b(ball1|DA_action|force_field|biscuit|singlong|jumphit|jump_sword_Da|jump_sword_Uj|c_foot|chase_ball|burn_run|Down_punch|Sword|5_arrow|flute|1000foot|r-catch|r_catch|punch_Fa|\+man|_man|super_punch_Ua|cleg|teleport_Uj|teleport_Dj|fly_crash|disappear|Whirlwind)\b/;
+const RETIRED_RE = /\b(ball1|DA_action|force_field|biscuit|singlong|jumphit|jump_sword_Da|jump_sword_Uj|c_foot|chase_ball|burn_run|Down_punch|Sword|5_arrow|flute|1000foot|r-catch|r_catch|punch_Fa|\+man|_man|super_punch_Ua|cleg|teleport_Uj|teleport_Dj|fly_crash|disappear|Whirlwind|special_flame|multiple_shot|ninja_stars|chasing_blast|energy_blast_2|energy_blast_3|energy_blast_4)\b/;
 
 // 1. Every fighter's special keys and follow-up (then_*) keys are unique within each fighter and window.
 for (const fighter of SCOPE) {
@@ -45,9 +45,19 @@ for (const [fighter, pairs] of Object.entries(MOVE_NAMES.specials)) {
     assert.ok(!names.has(oldName), `${fighter} still has retired special ${oldName}`);
   }
 }
-assert.ok(profileFor('Henry').moves.some((m) => m.name === 'blastpush'), 'Henry keeps blastpush');
+assert.ok(profileFor('Henry').moves.some((m) => m.name === 'dragon_palm'), 'Henry has dragon_palm');
+assert.ok(!profileFor('Henry').moves.some((m) => m.name === 'blastpush'), 'Henry retired blastpush');
 assert.ok(!profileFor('Louis').moves.some((m) => m.name === 'blastpush'), 'Louis retired blastpush');
-assert.ok(profileFor('Louis').moves.some((m) => m.name === 'phoenix_palm'), 'Louis has phoenix_palm');
+assert.ok(profileFor('Louis').moves.some((m) => m.name === 'phoenix_palm'), 'Louis keeps phoenix_palm (the owner, 12-08)');
+assert.ok(profileFor('Firen').moves.some((m) => m.name === 'inferno'), 'Firen has inferno');
+assert.ok(!profileFor('Firen').moves.some((m) => m.name === 'flame'), 'Firen retired flame');
+assert.ok(profileFor('Rudolf').moves.some((m) => m.name === 'five_ninja_stars'), 'Rudolf has five_ninja_stars');
+assert.ok(profileFor('Davis').moves.some((m) => m.name === 'energy_ball'), 'Davis has energy_ball');
+assert.ok(profileFor('Deep').moves.some((m) => m.name === 'sword_wave'), 'Deep has sword_wave');
+assert.ok(profileFor('Dennis').moves.some((m) => m.name === 'chasing_ball'), 'Dennis has chasing_ball');
+assert.ok(profileFor('Woody').moves.some((m) => m.name === 'energy_ball'), 'Woody has energy_ball');
+assert.ok(profileFor('John').moves.some((m) => m.name === 'energy_blast'), 'John keeps energy_blast');
+assert.ok(!profileFor('Davis').moves.some((m) => m.name === 'energy_blast'), 'Davis retired energy_blast');
 
 // 3. Live offer() keys and text for all 10 fighters + LouisEX contain zero retired move names.
 const foe = { slot: 11, id: 11, name: 'Davis', x: 180, y: 0, z: 400, dx: 180, dz: 0, dy: 0, gap: 180, zGap: 0, yGap: 0,
@@ -69,15 +79,22 @@ for (const fighter of SCOPE) {
 // 4. Per-fighter alias check (including shared old names like special_ball1 & special_blastpush and Rudolf transforms).
 assert.equal(aliasAction('Firen', 'special_ball1'), 'special_fire_ball');
 assert.equal(aliasAction('Freeze', 'special_ball1'), 'special_ice_blast');
-assert.equal(aliasAction('Davis', 'special_ball1'), 'special_energy_blast');
-assert.equal(aliasAction('Dennis', 'special_ball1'), 'special_energy_blast');
-assert.equal(aliasAction('Woody', 'special_ball1'), 'special_energy_blast');
-assert.equal(aliasAction('Henry', 'special_blastpush'), 'special_blastpush');
+assert.equal(aliasAction('Davis', 'special_ball1'), 'special_energy_ball');
+assert.equal(aliasAction('Dennis', 'special_ball1'), 'special_energy_ball');
+assert.equal(aliasAction('Woody', 'special_ball1'), 'special_energy_ball');
+assert.equal(aliasAction('John', 'special_DA_action'), 'special_energy_blast');
+assert.equal(aliasAction('Henry', 'special_blastpush'), 'special_dragon_palm');
 assert.equal(aliasAction('Louis', 'special_blastpush'), 'special_phoenix_palm');
+assert.equal(aliasAction('Henry', 'special_5_arrow'), 'special_five_arrows');
+assert.equal(aliasAction('Rudolf', 'special_punch_Fa'), 'special_five_ninja_stars');
+assert.equal(aliasAction('Firen', 'special_flame'), 'special_inferno');
+assert.equal(aliasAction('Davis', 'then_ball2'), 'then_energy_ball_2');
+assert.equal(aliasAction('Dennis', 'then_ball34'), 'then_energy_ball_3');
 assert.equal(aliasAction('Rudolf', 'special__man'), 'special_shadow_clones');
 assert.equal(aliasAction('Rudolf', 'special_jump_sword_Da'), 'special_strike');
 assert.equal(aliasAction('Rudolf', 'special_jump_sword'), 'special_leap_attack');
 assert.equal(aliasAction('Firen', 'then_ball2'), 'then_fire_ball_2');
+assert.equal(aliasAction('Davis', 'special_multiple_shot'), 'special_five_arrows', 'unique old names map fighter-agnostically');
 assert.equal(aliasAction('Davis', 'then_singlong'), 'then_dragon_punch');
 assert.equal(aliasAction('Woody', 'then_teleport_Uj'), 'then_teleport_to_enemy');
 assert.equal(renameMove('Firen', 'burn_run'), 'fire_run');

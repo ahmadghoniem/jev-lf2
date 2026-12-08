@@ -27,15 +27,11 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 
 | rule | options | withheld when |
 |---|---|---|
-| targetDown | melee, shots, rush_attack, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
+| targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
 | cap | plain melee, plain shots | the same move (name and keys) is listed already: the punch's second frame (65) |
-| offScreen | shots | the foe is off the screen |
-| needs | utility specials | nothing for its effect to act on (full HP, no ally, already holding a weapon, no prior catch for Rudolf's re-transform) |
-| turnedInto | the copied form's D J A specials | Rudolf is playing a caught fighter, and LF2 maps D J A only to `turn_back` |
 | room | run_out, roll_away, jump_back | not enough ground behind before the stage edge |
-| atStop | close_distance | already inside the stop distance while `close_in` is offered |
 
-`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too (since 2026-11-29). Removed judgement rules: `cannotStart`, `cannotEvade` (2026-11-29), `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`.
+`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too (since 2026-11-29). Removed judgement rules: `cannotStart`, `cannotEvade` (2026-11-29), `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`, `offScreen`, `needs`, `turnedInto`, `atStop` (12-08: those options stay on the menu with their facts; only `targetDown`, `room` and `executor` hide).
 
 MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground and can be hit again in N ticks.`, etc.). `close_in` is offered whenever the enemy is past punching range (including when MP is available for a shot). `dodge_up` and `dodge_down` are not menu options: only the lane dodge and fire step reflexes press them (the user, 2026-11-22: keep them off until those reflexes are handed to the model).

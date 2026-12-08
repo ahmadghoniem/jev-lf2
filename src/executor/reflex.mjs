@@ -154,18 +154,18 @@ function diesShort(item) {
   return life != null && life * item.speed < item.range - contactRange(item.id);
 }
 
-const LANE_CLEAR = 20;
+export const LANE_CLEAR = 20;
 const WALK_Z = 2.5;
 const DODGE_MARGIN = 4;
 
 const arrivalDz = (item, eta) => item.dz + (item.vz ?? 0) * (Number.isFinite(eta) ? eta : 0);
 
 const THROW_RANGE = 450;
-const VOLLEY_BAND = 60;
+export const VOLLEY_BAND = 60;
 const MAX_STEP = 100;
 const VOLLEY_TICKS = 40;
 
-function laneLines(arena, band = LANE_CLEAR) {
+export function laneLines(arena, band = LANE_CLEAR) {
   const { me } = arena;
   const lines = [];
   for (const item of airborne(arena)) {

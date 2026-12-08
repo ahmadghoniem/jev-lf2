@@ -6,23 +6,24 @@
       "biscuit": "energy_disk"
     },
     "davis": {
-      "ball1": "energy_blast",
+      "ball1": "energy_ball",
       "singlong": "dragon_punch",
       "jumphit": "leap_attack"
     },
     "deep": {
-      "blast": "energy_blast",
+      "blast": "sword_wave",
       "jump_sword_Da": "strike",
       "jump_sword_Uj": "leap_attack"
     },
     "dennis": {
-      "ball1": "energy_blast",
+      "ball1": "energy_ball",
       "c_foot": "whirlwind_kick",
-      "chase_ball": "chasing_blast"
+      "chase_ball": "chasing_ball"
     },
     "firen": {
       "ball1": "fire_ball",
-      "burn_run": "fire_run"
+      "burn_run": "fire_run",
+      "flame": "inferno"
     },
     "freeze": {
       "ball1": "ice_blast",
@@ -31,7 +32,8 @@
       "Whirlwind": "whirlwind"
     },
     "henry": {
-      "5_arrow": "multiple_shot",
+      "5_arrow": "five_arrows",
+      "blastpush": "dragon_palm",
       "flute": "sonata_of_the_death"
     },
     "louis": {
@@ -40,13 +42,13 @@
       "r-catch": "whirlwind_throw"
     },
     "rudolf": {
-      "punch_Fa": "ninja_stars",
+      "punch_Fa": "five_ninja_stars",
       "jump_sword": "leap_attack",
       "disappear": "invisibility",
       "+man": "shadow_clones"
     },
     "woody": {
-      "ball1": "energy_blast",
+      "ball1": "energy_ball",
       "super_punch_Ua": "flip_kick",
       "cleg": "turning_kick",
       "teleport_Uj": "teleport_to_enemy",
@@ -56,9 +58,9 @@
   },
   "followups": {
     "davis": {
-      "ball2": "energy_blast_2",
-      "ball3": "energy_blast_3",
-      "ball4": "energy_blast_4",
+      "ball2": "energy_ball_2",
+      "ball3": "energy_ball_3",
+      "ball4": "energy_ball_4",
       "singlong": "dragon_punch",
       "jumphit": "leap_attack"
     },
@@ -73,25 +75,25 @@
       "jump_sword1": "strike_3"
     },
     "dennis": {
-      "ball2": "energy_blast_2",
-      "ball34": "energy_blast_3",
-      "ball34@262": "energy_blast_4",
+      "ball2": "energy_ball_2",
+      "ball34": "energy_ball_3",
+      "ball34@262": "energy_ball_4",
       "c_foot": "whirlwind_kick",
-      "chase_ball": "chasing_blast"
+      "chase_ball": "chasing_ball"
     },
     "firen": {
       "ball2": "fire_ball_2",
       "ball3": "fire_ball_3"
     },
     "henry": {
-      "5_arrow": "multiple_shot"
+      "5_arrow": "five_arrows"
     },
     "john": {
       "jumphit": "leap_attack"
     },
     "rudolf": {
       "jump_sword": "leap_attack",
-      "punch@285": "ninja_stars"
+      "punch@285": "five_ninja_stars"
     },
     "woody": {
       "cleg": "turning_kick",
@@ -101,6 +103,52 @@
       "teleport@275": "teleport_to_enemy",
       "teleport@290": "teleport_to_friend",
       "super_punch_Ua": "flip_kick"
+    }
+  },
+  "aliases": {
+    "specials": {
+      "davis": {
+        "energy_blast": "energy_ball"
+      },
+      "deep": {
+        "energy_blast": "sword_wave"
+      },
+      "dennis": {
+        "energy_blast": "energy_ball",
+        "chasing_blast": "chasing_ball"
+      },
+      "woody": {
+        "energy_blast": "energy_ball"
+      },
+      "firen": {
+        "flame": "inferno"
+      },
+      "henry": {
+        "multiple_shot": "five_arrows",
+        "blastpush": "dragon_palm"
+      },
+      "rudolf": {
+        "ninja_stars": "five_ninja_stars"
+      }
+    },
+    "followups": {
+      "davis": {
+        "energy_blast_2": "energy_ball_2",
+        "energy_blast_3": "energy_ball_3",
+        "energy_blast_4": "energy_ball_4"
+      },
+      "dennis": {
+        "energy_blast_2": "energy_ball_2",
+        "energy_blast_3": "energy_ball_3",
+        "energy_blast_4": "energy_ball_4",
+        "chasing_blast": "chasing_ball"
+      },
+      "henry": {
+        "multiple_shot": "five_arrows"
+      },
+      "rudolf": {
+        "ninja_stars": "five_ninja_stars"
+      }
     }
   }
 }

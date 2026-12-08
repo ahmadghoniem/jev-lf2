@@ -1,12 +1,12 @@
 
 import { P4_KEYS } from './keyboard.mjs';
-import { doing, unhittable, inSight, airborne } from '../state/arena.mjs';
-import { REACH_SLACK, reachGap, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { doing, unhittable, inSight, airborne, groundFireUnder } from '../state/arena.mjs';
+import { REACH_SLACK, contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X } from '../state/bot.mjs';
+import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks, filterOn } from '../state/options.mjs';
+import { incoming, inboundWeapon, laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
+import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
 
 const SPECIAL_SEQUENCE = {
   a: ['attack'],
@@ -73,7 +73,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   let jumped = false;
   const apart = keepApart();
   const apartLying = keepApart(LYING_GAP);
-  const started = () => step > 0 && step < groups.length * PRESS_EVERY;
+  const started = () => step > 0 && step < pressSpan(groups, heads);
   const run = (a, { down = [] } = {}) => {
     const t = enemy(a);
     if (!t) return { hold: [] };
@@ -111,7 +111,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
         if (started()) step = 0;
         return { hold: [] };
       }
-      if (needReach && !sending() && !started() && t.gap > reachTo(t) + REACH_SLACK) {
+      if (needReach && !sending() && !started() && t.gap > reachTo(t)) {
         return { hold: [] };
       }
     }
@@ -120,25 +120,23 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       if (step > 0 && step < heads * PRESS_EVERY) step = 0;
       return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
-    if (step < groups.length * PRESS_EVERY) {
-      if (step % PRESS_EVERY === 0) {
-        if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
-        const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
-        const index = resume ? heads - 1 : step / PRESS_EVERY;
-        const presses = resume ?? groups[index];
-        if (!comboOpen(a.me, seq, entry, presses)) return { hold: [] };
-        const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
-        if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
-        const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
-        if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
-        if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
-        if (presses.includes('jump')) jumped = true;
-        step = index * PRESS_EVERY + 1;
-        return { hold: [], tap: codes, special: seq.length > 1,
-                 trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
-      }
-      step++;
-      return { hold: [] };
+    if (step < pressSpan(groups, heads)) {
+      const tickIdx = atPress(groups, heads, step);
+      const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
+      const index = resume ? heads - 1 : tickIdx;
+      if (index < 0 || index >= groups.length) { step++; return { hold: [] }; }
+      if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
+      const presses = resume ?? groups[index];
+      if (!presses || !comboOpen(a.me, seq, entry, presses)) return { hold: [] };
+      const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
+      if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
+      const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
+      if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
+      if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
+      if (presses.includes('jump')) jumped = true;
+      step = pressTick(groups, heads, index) + 1;
+      return { hold: [], tap: codes, special: seq.length > 1,
+               trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
     }
     return { hold: [] };
   };
@@ -150,6 +148,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
 const DIRECTIONS = new Set(['forward', 'up', 'down']);
 const twoBeat = (seq, entry) => entry === 3 && !!comboOf(seq) && DIRECTIONS.has(seq[1]);
 const headGroups = (seq, entry) => (twoBeat(seq, entry) ? 2 : 1);
+// A 3-key special types as Defend+direction, then the last key one tick later (the owner, 12-08);
+// every press after the entry key keeps the old PRESS_EVERY spacing.
+const pressTick = (groups, heads, i) => (heads > 1 && i > 0 ? 1 + (i - 1) * PRESS_EVERY : i * PRESS_EVERY);
+const pressSpan = (groups, heads) => (heads > 1 ? pressTick(groups, heads, groups.length - 1) + 1 : groups.length * PRESS_EVERY);
+const atPress = (groups, heads, step) => {
+  if (heads <= 1) return step % PRESS_EVERY === 0 ? step / PRESS_EVERY : -1;
+  if (step === 0) return 0;
+  return (step - 1) % PRESS_EVERY === 0 ? 1 + (step - 1) / PRESS_EVERY : -1;
+};
 
 function pressGroups(seq, entry) {
   if (seq.length < 2) return seq.map((p) => [p]);
@@ -257,27 +264,25 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
       const wait = heads > 1 ? (canStart(a.me, mine, seq) ? null : { hold: [] }) : comboReady(a.me, mine, seq, keys, prep, down);
       if (wait) return wait;
     }
-    if (step >= groups.length * PRESS_EVERY) return { hold: [] };
-    if (step % PRESS_EVERY === 0) {
-      const t = enemy(a);
-      const forward = t ? dirTo(a.me, t) : a.me.facing;
-      if (fromBlock && step >= heads * PRESS_EVERY && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
-      const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
-      const index = resume ? heads - 1 : step / PRESS_EVERY;
-      const presses = resume ?? groups[index];
-      if (!comboOpen(a.me, seq, entry, presses)) return { hold: [] };
-      const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
-      if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
-      if (presses.includes('jump')) jumped = true;
-      step = index * PRESS_EVERY + 1;
-      return { hold: [], tap: codes, special: seq.length > 1,
-               trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
-    }
-    step++;
-    return { hold: [] };
+    if (step >= pressSpan(groups, heads)) return { hold: [] };
+    const tickIdx = atPress(groups, heads, step);
+    const t = enemy(a);
+    const forward = t ? dirTo(a.me, t) : a.me.facing;
+    const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
+    const index = resume ? heads - 1 : tickIdx;
+    if (index < 0 || index >= groups.length) { step++; return { hold: [] }; }
+    if (fromBlock && step >= heads * PRESS_EVERY && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
+    const presses = resume ?? groups[index];
+    if (!presses || !comboOpen(a.me, seq, entry, presses)) return { hold: [] };
+    const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
+    if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
+    if (presses.includes('jump')) jumped = true;
+    step = pressTick(groups, heads, index) + 1;
+    return { hold: [], tap: codes, special: seq.length > 1,
+             trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
   };
-  run.busy = () => (step > 0 && step < groups.length * PRESS_EVERY) || (step === 0 && prep.stepped);
-  run.committed = () => seq.length > 1 && step > 0 && step < groups.length * PRESS_EVERY;
+  run.busy = () => (step > 0 && step < pressSpan(groups, heads)) || (step === 0 && prep.stepped);
+  run.committed = () => seq.length > 1 && step > 0 && step < pressSpan(groups, heads);
   return run;
 }
 
@@ -400,7 +405,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'roll_away') {
     if (!target || !hasRoll(profile)) return null;
-    if (roomTo(arena, opposite(dirTo(arena.me, target))) < ROLL_ROOM) return null;
+    if (filterOn('room') && roomTo(arena, opposite(dirTo(arena.me, target))) < ROLL_ROOM) return null;
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
   if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
@@ -408,7 +413,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'run_in' || name === 'run_out') {
     if (!target) return null;
-    const stopGap = (a) => Math.max(standoffFor(profile, a.me.mp), meleeReach(profile)) + RUN_SKID;
+    const stopGap = () => meleeReach(profile) + RUN_SKID;
     return stance(runStance(keys, { toward: name === 'run_in', stopGap }), { runs: true });
   }
 
@@ -469,19 +474,19 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     return stance(aimedAttack(keys, { profile, meetBall: melee, intercepts: !melee,
                                        startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack) : 0,
                                        needReach: melee || !!shotRange,
-                                       reach: sw ? sw.reach : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) - REACH_SLACK }));
+                                       reach: sw ? sw.reach + BODY_HALF : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) }));
   }
 
   if (name === 'jump_attack') {
     const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
     if (jump?.kind === 'melee' && (!target || target.zGap > BOT.HIT_Z
-        || target.gap > (jump.reach ?? 0) + REACH_SLACK)) return null;
+        || target.gap > (jump.reach ?? 0) + BODY_HALF)) return null;
     return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
   }
 
   if (name === 'run_attack' || name === 'dash_attack') {
     if (!target) return null;
-    return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeReach(profile),
+    return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeHitReach(profile),
                                        header: headerFor(profile?.name),
                                        skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
                                        swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
@@ -510,14 +515,14 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const melee = move.kind === 'melee' && !field;
     const isHeldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
     const hasArea = move.form === 'burst' || move.form === 'whirlwind';
-    const areaReach = (t) => ((t.infront ? move.area?.front : move.area?.back) ?? move.range ?? 0) - REACH_SLACK;
+    const areaReach = (t) => (t.infront ? move.area?.front : move.area?.back) ?? move.range ?? 0;
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
                                       maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
                                       startup: fireTicks(move),
                                       intercepts: !field && move.form !== 'whirlwind' && (melee || move.form !== 'charge'),
                                       mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: !field && !isHeldCharge && (melee || !!move.range),
-                                      reach: melee ? reachGap(move) - REACH_SLACK : hasArea ? areaReach : (move.range ?? 0) - REACH_SLACK }));
+                                      reach: melee ? contactReach(move) : hasArea ? areaReach : (move.range ?? 0) }));
   }
 
   return null;
@@ -548,7 +553,7 @@ function rollAway(keys) {
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
-      if (roomTo(a, dir) < ROLL_ROOM) return { hold: [] };
+      if (filterOn('room') && roomTo(a, dir) < ROLL_ROOM) return { hold: [] };
       side = rollSide(a);
       phase = 'tap'; ticks = 0;
     }
@@ -654,7 +659,10 @@ function runStance(keys, { toward, stopGap }) {
       const there = !t || roomTo(a, dir) < RUN_EDGE || inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))
         || (toward ? dirTo(a.me, t) !== dir || t.gap <= stopGap(a) : ticks > RUN_TICKS);
       const never = now !== 'running' && ticks > RUN_START_TICKS;
-      if (!there && !never) return { hold: [keys[dir]] };
+      if (!there && !never) {
+        const steer = now === 'running' ? (toward ? runInSteer(a, keys, t, stopGap(a)) : runOutDrift(a, keys)) : [];
+        return { hold: [keys[dir], ...steer] };
+      }
       phase = 'stop'; ticks = 0;
     }
     if (phase === 'stop') {
@@ -664,6 +672,45 @@ function runStance(keys, { toward, stopGap }) {
     if (t && !t.infront && ACTIONABLE.has(now)) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     return { hold: [] };
   };
+}
+// run_in holds up/down toward the enemy's lane with the same rule close_in uses:
+// no depth input while a ball or thrown weapon threatens the lane, and the wide aim
+// band while far so a small lane gap does not cost running speed.
+function runInSteer(a, keys, t, stop) {
+  if (!t) return [];
+  if (weaponOnLane(a) ?? laneDanger(a)) return [];
+  const far = Math.abs(t.x - a.me.x) > stop + LINE_UP_GAP;
+  const zDead = far ? BOT.AIM_MAX_Z : BOT.Z_DEADZONE;
+  const dz = onStage(a, t.z) - a.me.z;
+  if (dz < -zDead) return depthStep(a, keys, -1);
+  if (dz > zDead) return depthStep(a, keys, 1);
+  return [];
+}
+// run_out drifts off a non-homing incoming ball's lane only when the drift clears
+// every other incoming line and leads neither into a wall, the stage edge nor ground fire.
+function runOutDrift(a, keys) {
+  const lane = laneDanger(a);
+  if (!lane || lane.homes) return [];
+  const vz = headerFor(a.me.name)?.running_speedz ?? 0;
+  const eta = Math.max(0, lane.eta ?? 0);
+  if (!(vz > 0) || !(eta > 0)) return [];
+  const lines = laneLines(a, VOLLEY_BAND);
+  const { top = -Infinity, bottom = Infinity } = a.stageDepth ?? {};
+  const fire = groundFireUnder(a);
+  let best = null;
+  for (const dir of ['up', 'down']) {
+    const sign = dir === 'up' ? -1 : 1;
+    const z1 = a.me.z + sign * vz * eta;
+    if (z1 < top || z1 > bottom) continue;
+    if (fire && Math.abs((fire.z ?? 0) - z1) <= BOT.HIT_Z) continue;
+    if ((a.walls ?? []).some((w) => Math.abs(w.dx ?? 0) <= (w.half ?? 0) + BODY_HALF + 40
+        && (Math.sign(w.dz ?? 0) === sign || (w.dz ?? 0) === 0)
+        && Math.abs(w.dz ?? 0) - (w.zHalf ?? 0) < Math.abs(z1 - a.me.z) + LANE_CLEAR)) continue;
+    const clear = Math.min(...lines.map((l) => Math.abs(l.laneDz - sign * vz * eta)));
+    if (clear < LANE_CLEAR) continue;
+    if (!best || clear > best.clear) best = { dir, clear };
+  }
+  return best ? [keys[best.dir]] : [];
 }
 function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, header = null }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
@@ -802,9 +849,7 @@ const CLOSING_MIN = 8;
 const NOT_CLOSING_TICKS = 6;
 const PASSING_DX = 12;
 const RUN_TICKS = 16;
-const RUN_START_ROOM = 120;
 const RUN_EDGE = 80;
-const RUN_SKID = 40;
 const HELPLESS_SKID = 20;
 const CLOSE_SLACK = 40;
 export const closeStopAt = (profile, me, t) =>

@@ -704,6 +704,11 @@ function louisArmour(t) {
   return null;
 }
 
+function behindRoom(arena, me) {
+  const near = arena?.threats?.[0];
+  if (!near || !Number.isFinite(arena?.stageWidth)) return NaN;
+  return near.x >= me.x ? me.x : arena.stageWidth - me.x;
+}
 export function semanticState({ arena }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me, held);
@@ -724,6 +729,9 @@ export function semanticState({ arena }) {
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
       facing: me.facing,
       keys_in_ticks: Number.isFinite(arena?.answerTicks) ? arena.answerTicks : 10,
+      // Ground behind you in the retreat direction (a number the model reads against
+      // each retreat move's stated room need); omitted with no enemy or no stage width.
+      ...(Number.isFinite(behindRoom(arena, me)) ? { room_behind: Math.round(behindRoom(arena, me)) } : {}),
     },
     threats: threats.slice(0, 3).map((t, i, near) => {
       const move = enemyMoveNow(t);

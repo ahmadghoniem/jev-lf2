@@ -8,6 +8,11 @@ export const REACH_SLACK = 25;
 
 export const reachGap = (move) => move?.hitGap ?? (move?.reach ?? 0) + REACH_SLACK;
 
+// One physical number for every melee swing: the centre-to-centre gap at which it
+// connects on a standing enemy (the owner's 12-08 D3 ruling). Measured hit gaps
+// (hit-gaps.json) win; otherwise the hitbox extent plus the enemy's half-width.
+export const contactReach = (move) => move?.hitGap ?? (move?.reach ?? 0) + BODY_HALF;
+
 const DASH_PRESS_TICKS = 5;
 const DASH_CROUCH_TICKS = 2;
 

@@ -30,8 +30,20 @@ for (const [fighter, pairs] of Object.entries(MOVE_NAMES.followups ?? {})) {
     registerAlias(fighter, `then_${sanitize(rawKey)}`, `then_${sanitize(newName)}`);
   }
 }
-// Actions that remain canonical on another fighter (Henry keeps blastpush while Louis renames it)
-// must never be remapped by a fighter-agnostic fallback.
+// Past display names from earlier rename rounds, so saved runs still read: the menu
+// shows only the newest name, but aliasAction maps what a saved pick used to be called.
+for (const [fighter, pairs] of Object.entries(MOVE_NAMES.aliases?.specials ?? {})) {
+  for (const [oldName, newName] of Object.entries(pairs)) {
+    registerAlias(fighter, `special_${sanitize(oldName)}`, `special_${sanitize(newName)}`);
+  }
+}
+for (const [fighter, pairs] of Object.entries(MOVE_NAMES.aliases?.followups ?? {})) {
+  for (const [oldName, newName] of Object.entries(pairs)) {
+    registerAlias(fighter, `then_${sanitize(oldName)}`, `then_${sanitize(newName)}`);
+  }
+}
+// Old names claimed by two fighters at once (Henry blastpush -> dragon_palm, Louis
+// blastpush -> phoenix_palm) must never be remapped by a fighter-agnostic fallback.
 const KEPT_CANONICAL_ELSEWHERE = new Set(['special_blastpush', 'then_blastpush']);
 const uniqueGlobalAction = new Map();
 for (const [oldAct, targets] of globalActionCandidates) {

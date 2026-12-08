@@ -4,6 +4,7 @@ import { arg, readJsonl } from '../src/cli.mjs';
 import { createClient } from '../src/student/client.mjs';
 import { offer, buildAsk } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
+import { aliasAction } from '../src/lf2data/move-names.mjs';
 
 const N = Number(arg('n', 200));
 const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n'].includes(all[i - 1]));
@@ -24,7 +25,7 @@ let same = 0, done = 0, failed = 0, stateDiffers = 0, optionsDiffer = 0;
 const shifts = {}, came = {}, went = {}, moved = {};
 let tvd = 0, tvdN = 0;
 const count = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
-await Promise.all(sample.map(async ({ j, character }) => {
+for (const { j, character } of sample) {
   const arena = { ...j.arena, nearest: j.arena.threats[0]?.gap ?? Infinity };
   const profile = profileFor(character);
   const options = offer(arena, profile);
@@ -40,19 +41,23 @@ await Promise.all(sample.map(async ({ j, character }) => {
     done++;
     const then = j.answers?.action?.probabilities, now = a.answers?.action?.probabilities;
     if (then && now) {
-      const labels = new Set([...Object.keys(then), ...Object.keys(now)]);
+      // Retired move names alias to today's keys so renames do not read as drift.
+      const norm = (probs) => { const out = {}; for (const [k, v] of Object.entries(probs)) { const nk = aliasAction(character, k); out[nk] = (out[nk] ?? 0) + v; } return out; };
+      const wasP = norm(then), isP = norm(now);
+      const labels = new Set([...Object.keys(wasP), ...Object.keys(isP)]);
       let d = 0;
       for (const k of labels) {
-        const by = (now[k] ?? 0) - (then[k] ?? 0);
+        const by = (isP[k] ?? 0) - (wasP[k] ?? 0);
         d += Math.abs(by);
         (moved[k] ??= { sum: 0, n: 0 }).sum += by; moved[k].n++;
       }
       tvd += d / 2; tvdN++;
     }
-    if (pick === j.action) same++;
+    // Saved picks may use retired move names; compare through the alias table.
+    if (aliasAction(character, pick) === aliasAction(character, j.action)) same++;
     else count(shifts, `${j.action} -> ${pick}`);
   } catch (e) { failed++; console.error(String(e.message).slice(0, 120)); }
-}));
+}
 
 const pct = (n, of) => `${n} of ${of} (${Math.round((100 * n) / Math.max(1, of))}%)`;
 console.log(`${sample.length} asks of ${rows.length} recorded; rebuilt state differs in ${pct(stateDiffers, sample.length)}, options in ${pct(optionsDiffer, sample.length)}`);

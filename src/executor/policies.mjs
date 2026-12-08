@@ -203,8 +203,6 @@ function situationNotes(options, arena, profile) {
       'The enemy cannot move or block right now.'],
     [near?.vulnerable && !near.helpless,
       'The enemy is in the recovery frames of an attack.'],
-    [near && roomBehind(arena) < 60,
-      'Your back is near the edge of the stage.'],
     [unhittable(near),
       'The enemy is on the floor.'],
     [swing && !swing.carried,
