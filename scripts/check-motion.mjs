@@ -354,7 +354,6 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const ball120 = { ...ball180, x: 120, dx: 120, range: 120 };
   for (const [name, id, action, expected] of [
     ['Firen', 7, 'special_flame', [keys.defend, keys.down]],
-    ['Freeze', 8, 'special_whirlwind', [keys.defend, keys.up]],
   ]) {
     const aBall = { me: { ...me, id, name, frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball120] };
     assert.deepStrictEqual(
@@ -362,6 +361,10 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       expected, `${action} fires to intercept ball at range 120`,
     );
   }
+  // Freeze's whirlwind hits fighters only (px.js: kinds 15/16 act when the victim's type is 0), so it never fires at a ball.
+  const freezeBall = { me: { ...me, id: 8, name: 'Freeze', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball120] };
+  assert.equal(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
+    undefined, 'whirlwind does not fire at a ball');
 
   // 5. roll_away enforces ROLL_ROOM = 180 in planFor and rollAway ready phase
   const cornered = {

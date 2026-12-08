@@ -8,7 +8,7 @@ import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
-const JUDGEMENT = ['targetDown', 'outOfReach'];
+const JUDGEMENT = ['targetDown'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
@@ -125,26 +125,6 @@ function shotArrival(move, nearest, depth, profile, answerTicks) {
 
 const isHeldCharge = (m) => m?.form === 'charge' || (!!m?.held && (m.travel ?? 0) > 60);
 
-function canIntercept(move, reach, { ballBack, flying = [], walls = [], answerTicks = ANSWER_TICKS, maxZ = BOT.AIM_MAX_Z } = {}) {
-  if (move.name === 'punch' && ballBack?.inTime) return true;
-  for (const w of walls) {
-    if (!w.breaks) continue;
-    const infront = w.infront ?? true;
-    if (!infront || Math.abs(w.dz ?? 0) > (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ) continue;
-    if (reach == null || Math.max(0, Math.abs(w.dx ?? 0) - (w.half ?? 0)) <= reach) return true;
-  }
-  if (move.name === 'punch') return false;
-  if (move.kind === 'melee' || (move.kind === 'ranged' && move.form !== 'charge')) {
-    const at = answerTicks + fireTicks(move);
-    for (const i of flying) {
-      if (!i.hostile || !(i.infront ?? true) || Math.abs(i.dz ?? 0) > maxZ) continue;
-      const dist = Number.isFinite(i.range) ? Math.max(0, i.range - (i.speed ?? 0) * at) : Infinity;
-      if (reach == null || (i.range ?? Infinity) <= reach || dist <= reach) return true;
-    }
-  }
-  return false;
-}
-
 function hitBarFor({ targetDown, enemyFalling, enemyLandTicks, hittableIn, arrivalTicks, strongArrivalTicks = arrivalTicks, falls, exemptWeak = false }) {
   if (!filterOn('targetDown')) return null;
   if (targetDown) return ['targetDown', 'the enemy cannot be hit now'];
@@ -254,13 +234,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       const falls = swung ? [swung.fall] : fallOf(m);
       const bar = attackBar({ arrivalTicks: at, strongArrivalTicks: swung ? at : strongArrivalOf(m, at), falls });
       if (bar) return bar;
-      if (hasTarget && filterOn('outOfReach') && !nativeMove && !isHeldCharge(m)
-          && !canIntercept(m, reach, { ballBack, flying, walls, answerTicks })) {
-        if (!aligned) return ['outOfReach', `enemy is off line (${Math.round(depth)} > ${BOT.AIM_MAX_Z})`];
-        if (Number.isFinite(nearest) && nearest > reach) {
-          return ['outOfReach', `enemy is out of reach (${Math.round(nearest)} > ${Math.round(reach)})`];
-        }
-      }
     }
     return !canDo(meleeName(m)) ? ['executor', 'no way to carry it out from here'] : null;
   };
@@ -278,17 +251,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const bar = attackBar({ arrivalTicks: at, falls: fallOf(m), exemptWeak: m.form === 'whirlwind' });
     if (bar) return bar;
     if (hasTarget && !targetOnScreen) return ['offScreen', 'the enemy is off the screen'];
-    if (hasTarget && filterOn('outOfReach') && !m.homes && !isHeldCharge(m)) {
-      const hasArea = m.form === 'burst' || m.form === 'whirlwind';
-      const maxZ = hasArea ? areaZWidth(myId ?? fighterIdOf(profile), m) : BOT.AIM_MAX_Z;
-      const reachX = hasArea ? ((behind ? m.area?.back : m.area?.front) ?? m.range ?? null) : (m.range ?? null);
-      if (!canIntercept(m, reachX, { ballBack, flying, walls, answerTicks, maxZ })) {
-        if (depth > maxZ) return ['outOfReach', `enemy is off line (${Math.round(depth)} > ${maxZ})`];
-        if (reachX != null && Number.isFinite(nearest) && nearest > reachX) {
-          return ['outOfReach', `enemy is beyond range (${Math.round(nearest)} > ${Math.round(reachX)})`];
-        }
-      }
-    }
     return !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null;
   };
   const ranged = profile.moves.filter((m) => m.kind === 'ranged'
@@ -385,17 +347,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       const at = move.effect === 'lift' ? arrival({ ...move, reach: move.reach ?? move.lift?.boxes?.[0]?.front ?? 0 }) : arrival(move);
       const bar = attackBar({ arrivalTicks: at, falls: move.effect === 'grab' ? [20] : null, exemptWeak: move.effect === 'lift' });
       if (bar) { skip(name, ...bar); continue; }
-      if (hasTarget && filterOn('outOfReach')) {
-        if (move.effect === 'lift' && move.lift?.boxes?.length) {
-          if (Number.isFinite(nearest) && !liftInReach(move, nearest, depth, !behind)) {
-            skip(name, 'outOfReach', `enemy is outside lift area (${Math.round(nearest)}, ${Math.round(depth)} off)`);
-            continue;
-          }
-        } else {
-          if (!aligned) { skip(name, 'outOfReach', `enemy is off line (${Math.round(depth)} > ${BOT.AIM_MAX_Z})`); continue; }
-          if (Number.isFinite(nearest) && nearest > reach) { skip(name, 'outOfReach', `enemy is out of reach (${Math.round(nearest)} > ${Math.round(reach)})`); continue; }
-        }
-      }
     }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     const inReach = aligned && nearest <= (move.reach ?? 0) + REACH_SLACK;

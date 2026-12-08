@@ -429,16 +429,16 @@ for (const x of [60, 250]) {
   const woodyOpts = offer(arena34, profileFor('Woody'));
   assert.ok('line_up' in woodyOpts, 'Woody at 08-51-44 tick 34 (dz 79) must be offered line_up');
   assert.match(woodyOpts.line_up, /\d+ ticks after the keys/, 'line_up shows lining-up time');
-  assert.ok(!('punch' in woodyOpts), 'off-line punch is hidden at dz 79');
+  assert.ok('punch' in woodyOpts, 'off-line punch stays offered at dz 79 (no outOfReach hide, the owner 12-08)');
 
   const firenOpts = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 200, mp: 400, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true, depth: 0 });
   assert.ok('special_fire_run' in firenOpts, 'fire_run stays offered at gap 200');
-  assert.ok(!('punch' in firenOpts), 'out-of-reach punch is hidden at gap 200');
+  assert.ok('punch' in firenOpts, 'out-of-reach punch stays offered at gap 200');
   const dennisOpts = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 200, mp: 400, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true, depth: 0 });
   assert.ok('special_whirlwind_kick' in dennisOpts, 'whirlwind_kick stays offered at gap 200');
-  assert.ok(!('punch' in dennisOpts), 'out-of-reach punch is hidden at gap 200');
+  assert.ok('punch' in dennisOpts, 'out-of-reach punch stays offered at gap 200');
 
   const davisOpts = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 50, mp: 400, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true, depth: 0, enemyDoing: 'dizzy', vulnerable: true, windowLeft: 20,
@@ -459,7 +459,7 @@ for (const x of [60, 250]) {
   const jumpArena = { me: { ...me, id: 10, name: 'Woody', frame: 0 }, threats: [jumpFoe],
     allies: [], held: null, items: [], flying: [], energy: [], ownEnergy: [], walls: [], nearest: 100 };
   const jumpState = semanticState({ arena: jumpArena, profile: profileFor('Woody') });
-  assert.strictEqual(jumpState.threats[0].height, 50);
+  assert.ok(!('height' in jumpState.threats[0]), 'no height in the state (the owner, 12-08: not worth adding)');
   assert.strictEqual(typeof jumpState.threats[0].lands_in_ticks, 'number');
   assert.ok('special_tiger_dash' in offer(jumpArena, profileFor('Woody')));
 
@@ -498,7 +498,7 @@ for (const x of [60, 250]) {
   }, profileFor(name));
   assert.ok('special_sonata_of_the_death' in areaOffer('Henry', 4, 60, 50), 'sonata_of_the_death offered at gap 60, dz 50');
   assert.ok('special_sonata_of_the_death' in areaOffer('Henry', 4, 120, 50, false), 'sonata_of_the_death offered behind at gap 120, dz 50');
-  assert.ok(!('special_sonata_of_the_death' in areaOffer('Henry', 4, 140, 70)), 'sonata_of_the_death hidden outside box depth');
+  assert.ok('special_sonata_of_the_death' in areaOffer('Henry', 4, 140, 70), 'sonata_of_the_death stays offered outside box depth');
   assert.ok('special_explosion' in areaOffer('Firen', 7, 60, 25), 'explosion offered at gap 60, dz 25');
   assert.ok('special_explosion' in areaOffer('Firen', 7, 60, 25, false), 'explosion offered behind at gap 60, dz 25');
   assert.ok('special_whirlwind' in areaOffer('Freeze', 8, 100, 20), 'whirlwind offered at gap 100, dz 20');
@@ -598,8 +598,8 @@ for (const x of [60, 250]) {
   assert.match(flip186, /nothing can hit you for 11 ticks.*crouch that can be hit for 3 ticks/);
 
   // C8 & C9: no special has empty description; D7 wording shared in menu and enemykit while state look stays short
-  const d7Clause = 'casts a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
-  const d7Menu = 'Cast a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
+  const d7Clause = 'casts a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
+  const d7Menu = 'Cast a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
   const johnOpts = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true, allies: 1 });
   assert.ok(johnOpts.special_energy_shield.includes(d7Menu), 'John menu line uses D7 clause');
   assert.match(johnOpts.special_heal_self, /100 HP over 100 ticks.*does not stop it/);

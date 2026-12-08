@@ -514,7 +514,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
                                       maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
                                       startup: fireTicks(move),
-                                      intercepts: !field && (melee || move.form !== 'charge'),
+                                      intercepts: !field && move.form !== 'whirlwind' && (melee || move.form !== 'charge'),
                                       mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: !field && !isHeldCharge && (melee || !!move.range),
                                       reach: melee ? reachGap(move) - REACH_SLACK : hasArea ? areaReach : (move.range ?? 0) - REACH_SLACK }));

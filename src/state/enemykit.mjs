@@ -209,7 +209,7 @@ function areaText(m, b) {
 
 const nth = (k) => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][k - 1] ?? `${k}th`;
 
-const FIELD_CLAUSE = 'casts a force field in front that reflects most balls back, stops the rest, and hits anyone who walks into it (40, knocks down unblocked)';
+const FIELD_CLAUSE = 'casts a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
 const TELEPORT_GAP = 120;
 const ARMOUR_OFF_INTO = 50;
 

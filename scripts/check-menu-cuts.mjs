@@ -81,7 +81,7 @@ console.log(JSON.stringify({
 assert.equal(emptyOpts, 0, 'Found empty option text');
 assert.equal(stateKeysLead, asks, 'Every ask state.me.keys_in_ticks must equal answerTicks');
 assert.equal(instrOldLead, 0, 'Instructions must not repeat keys delay or drink prose');
-assert.ok(guardCostCount > 15000, `Expected Guard cost kept (>15000), got ${guardCostCount}`);
+assert.ok(guardCostCount > 20000, `Expected Guard cost kept (>20000), got ${guardCostCount}`);
 assert.ok(mpCostCount > 10000, `Expected MP cost kept (>10000), got ${mpCostCount}`);
 for (const [name, n] of Object.entries(hits)) {
   assert.equal(n, 0, `Forbidden category ${name} still appeared ${n} times: ${examples[name]}`);

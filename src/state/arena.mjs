@@ -731,7 +731,6 @@ export function semanticState({ arena }) {
       const hitIn = hittableInTicks(t);
       const y = Number.isFinite(t.y) ? t.y : Number.isFinite(t.dy) ? (me.y ?? 0) + t.dy : 0;
       const airborneNow = t.doing === 'in_the_air' || t.doing === 'falling' || y < 0;
-      const height = airborneNow ? Math.max(0, Math.round(-y)) : null;
       const land = airborneNow ? landsIn({ y, vy: t.vy }) : null;
       return {
         ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
@@ -741,7 +740,6 @@ export function semanticState({ arena }) {
         line: lineOf(t),
         line_gap: lineGap(t),
         doing: told(t.doing),
-        ...(height != null && { height }),
         ...(land != null && { lands_in_ticks: land }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
