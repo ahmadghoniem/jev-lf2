@@ -344,7 +344,11 @@ Matchups differ between these rows except the two r7Y rows.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed ("i'd want
     this removed i don't want a filter hiding these"); the lying-enemy hide stays ("this stays"); the out-of-reach
-    hide stays removed ("it's crutches for the models").
+    hide stays removed ("it's crutches for the models"). Getting up and the get-up blink are hidden as an extension
+    of lying down; an invisible enemy keeps the menu ("i want these hidden as an extension to the enemy laying down
+    invisible = the menu stays", council lf2-r9 D3).
+  - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
+    agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
     per 100").
 
