@@ -1,0 +1,3287 @@
+[
+ {
+  "clause": "Guard cost N.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "shoot"
+  ],
+  "count": 9676,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which moves break a guard and how much each hit adds, so the model can pick a guard-breaker vs a chip move",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:610-619 (guardText via moveFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Costs no MP.",
+  "option_names": [
+   "dash_attack",
+   "grab",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "then_jump_attack",
+   "then_jump_sword",
+   "then_jumphit",
+   "then_run_attack",
+   "then_super_punch"
+  ],
+  "count": 9636,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it: every paid move carries its own MP cost line, so a move with no cost line is free; rule_basic_attacks teaches basics cost nothing",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:365-371,721-723 (mpLine/mpCost)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "You leave the ground N ticks after your keys, which go in N ticks from now.",
+  "option_names": [
+   "jump_over",
+   "jump_up"
+  ],
+  "count": 9396,
+  "verdict": "shorten",
+  "shorter_wording": "You leave the ground N ticks after your keys.",
+  "reason": "needed: jump take-off timing for dodging incoming swings; the keys half is ask-global",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:334 (leave)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Damage is N.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "then_c_foot",
+   "then_chase_ball",
+   "then_dash_sword",
+   "then_jump_attack",
+   "then_jump_sword",
+   "then_jumphit",
+   "then_many_foot",
+   "then_singlong",
+   "then_super_punch"
+  ],
+  "count": 9155,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: raw damage to compare moves at this distance",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426-431 (moveFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "It hits N ticks after the keys.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack"
+  ],
+  "count": 8793,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: melee startup for punish and dodge-race timing",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:463-471 (fireText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Your keys go in N ticks from now",
+  "option_names": [
+   "grab",
+   "run_attack",
+   "rush_attack"
+  ],
+  "count": 5930,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it: the delay is identical in every option of the same ask, so it never separates two moves; absolute alignment needs it once per ask, recommend stating it once in the instructions",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:58 (keysIn) via timing/painText/grab",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "The enemy is out of its reach, so this means closing in first.",
+  "option_names": [
+   "dash_attack",
+   "punch",
+   "run_attack"
+  ],
+  "count": 5842,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: whether the move hits from here or needs closing first",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:197 (melee reach verdict)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "On the enemy as it is now, its hit knocks it down, which stops its attack and buys time.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "shoot"
+  ],
+  "count": 5370,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: knockdown payoff against the enemy as it is now",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:687-700 (hitOutcome via effects)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "Run at the enemy — double-tap toward it.",
+  "option_names": [
+   "run_in"
+  ],
+  "count": 4698,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what run_in is (option identity)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:260 (run_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "It closes ground about twice as fast as walking, but the direction is committed for the burst.",
+  "option_names": [
+   "run_in"
+  ],
+  "count": 4698,
+  "verdict": "shorten",
+  "shorter_wording": "It closes ground faster than walking, but the direction is committed for the burst.",
+  "reason": "needed: run-vs-walk choice plus the committed-direction warning; no decision turns on the exact multiple",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:260 (run_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Block from the front.",
+  "option_names": [
+   "defend"
+  ],
+  "count": 4698,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what defend is, including that it only covers the front",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:297-300 (defend)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Stops thrown weapons and swings while your guard meter stays at or under N",
+  "option_names": [
+   "defend"
+  ],
+  "count": 4698,
+  "verdict": "shorten",
+  "shorter_wording": "Stops thrown weapons and swings while your guard holds.",
+  "reason": "the state already shows it: the guard meter reads N of 30 and Fact School teaches the 30 break threshold; needed: what defend stops",
+  "fact_kind_and_id": "rule_guard game_rule/rules/guard_break_threshold/rule_guard/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:297-300 (defend)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "heavy hits (guard cost over N) break a guard, hits over N go through it, and blocking does nothing while your guard is broken.",
+  "option_names": [
+   "defend"
+  ],
+  "count": 4698,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: the 30 break threshold, the over-60 go-through, and that a broken guard blocks nothing",
+  "fact_kind_and_id": "rule_guard game_rule/rules/guard_break_threshold/rule_guard/w0/v0 + game_rule/rules/guard_unblockable_threshold/rule_guard/w0/v0 + game_rule/rules/broken_guard_defend/rule_guard/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:300 (defend)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Jump straight up where you stand: you rise about N and come down on the same spot N ticks later.",
+  "option_names": [
+   "jump_up"
+  ],
+  "count": 4698,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: air time for dodge timing plus the landing spot",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:333-338 (jump_up)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Jump toward the enemy: you rise about N and land about N further on, N ticks later.",
+  "option_names": [
+   "jump_over"
+  ],
+  "count": 4698,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing distance (past the enemy? into fire?) plus air time",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:340-341 (jump_over)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Fighters pass through each other.",
+  "option_names": [
+   "jump_over"
+  ],
+  "count": 4698,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the jump-over path is not blocked by the enemy body",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:341 (jump_over)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Hold position and do nothing this instant.",
+  "option_names": [
+   "wait"
+  ],
+  "count": 4698,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "it repeats another clause of the same option: the option name wait already says it",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:344 (wait)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Run away from the enemy — double-tap away from it.",
+  "option_names": [
+   "run_out"
+  ],
+  "count": 4156,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what run_out is (option identity)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:267 (run_out)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "It breaks off quickly to reset the distance, where walking away is slow.",
+  "option_names": [
+   "run_out"
+  ],
+  "count": 4156,
+  "verdict": "shorten",
+  "shorter_wording": "It breaks off quickly to reset the distance.",
+  "reason": "no decision depends on it: the walk-away comparison is constant color; breaking off fast is the point",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:267 (run_out)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Roll away from the enemy: a run, then a tumble along the ground.",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 4079,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what roll_away is (option identity)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:312 (roll_away)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Nothing can hit you during the tumble and nothing breaks it, and you end about N further away, out of its reach.",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 4079,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: invulnerable escape plus how far it takes you (roll vs jump_back vs run_out choice)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:312 (roll_away)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "The tumble starts N ticks after your keys, which go in N ticks from now",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 4079,
+  "verdict": "shorten",
+  "shorter_wording": "The tumble starts N ticks after your keys.",
+  "reason": "needed: roll startup vs an incoming swing; the keys half is ask-global",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:313 (roll_away)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "You cannot attack or block until it finishes.",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 4079,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the roll locks you out (do not roll if you must block next)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:314 (roll_away)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Nothing is coming at you right now.",
+  "option_names": [
+   "defend"
+  ],
+  "count": 4027,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: empty danger list, no swing note, distances shown",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:297-300 (defend)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "MP cost N.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "run_attack",
+   "shoot",
+   "then_ball2",
+   "then_ball3",
+   "then_blast2",
+   "then_blast3",
+   "then_c-throw",
+   "then_c_foot",
+   "then_chase_ball",
+   "then_dash_sword",
+   "then_fly_crash",
+   "then_jump_sword",
+   "then_jump_sword2",
+   "then_jumphit",
+   "then_many_foot",
+   "then_many_punch",
+   "then_punch",
+   "then_singlong",
+   "then_teleport_Dj",
+   "then_teleport_Uj"
+  ],
+  "count": 3594,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: affordability against the MP the state shows",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:365-371 (mpLine)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Dash in and attack, which commits you to the movement, reaching about N.",
+  "option_names": [
+   "dash_attack"
+  ],
+  "count": 3591,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what the move is (committed dash-in) plus its reach, neither in Fact School",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:831 (describeMelee)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Walk in and hit it.",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 3460,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what rush_attack is (walk-in plain hit); the name alone does not say it",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:115,121 (rush_attack)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "until then you can be hit.",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 3012,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the roll startup is vulnerable (do not last-tick roll into a swing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:313 (roll_away)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Walk toward the enemy until your punch reaches it, N away.",
+  "option_names": [
+   "close_in"
+  ],
+  "count": 2994,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: how far close_in walks you and where it stops",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:294 (close_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "INSTR: Choose what to do next in this fight.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 2968,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the question itself",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:199-203 (questionSet)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "On the enemy as it is now, its hit only staggers it.",
+  "option_names": [
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "shoot"
+  ],
+  "count": 2905,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: no real payoff against the enemy as it is now (only a stagger)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:687-700 (hitOutcome via effects)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "walking in and hitting takes N ticks after them.",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 2737,
+  "verdict": "shorten",
+  "shorter_wording": "Walking in and hitting takes N ticks after your keys.",
+  "reason": "needed: walk-in arrival for the punish race",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:102-107 (timing)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "running in and hitting takes N ticks after them.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 2719,
+  "verdict": "shorten",
+  "shorter_wording": "Running in and hitting takes N ticks after your keys.",
+  "reason": "needed: run-in arrival for the punish race",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:102-107 (timing)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Run in and attack, closing distance with the hit, reaching about N.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 2310,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what the move is (run-in strike) plus its reach",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:832 (describeMelee)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "It still works when MP runs out.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "run_attack",
+   "shoot"
+  ],
+  "count": 2229,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: exception to affordability when MP is low",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:365-371,721-723 (mpLine/mpCost, allowedWhenShort)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Punch from where you stand, reaching about N.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 2120,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what the punch is plus its reach",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:835 (describeMelee)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/12"
+ },
+ {
+  "clause": "Its punch reaches N, so there it can hit you too.",
+  "option_names": [
+   "close_in"
+  ],
+  "count": 1975,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the close_in stop is unsafe (enemy reach, not in the state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:295 (close_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "It leaves N ticks after the keys, and flies N a tick.",
+  "option_names": [
+   "jump_attack",
+   "rush_attack",
+   "shoot"
+  ],
+  "count": 1954,
+  "verdict": "shorten",
+  "shorter_wording": "It leaves N ticks after the keys.",
+  "reason": "needed: shot responsiveness; the per-tick speed is cut because the at-this-distance arrival clause below already carries the race number",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:471-475 (fireText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Its punch reaches N, so there it falls short of you.",
+  "option_names": [
+   "close_in"
+  ],
+  "count": 1747,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the close_in stop is safe (enemy reach, not in the state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:295 (close_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "At the enemy's distance now it gets there about N ticks after the keys.",
+  "option_names": [
+   "jump_attack",
+   "rush_attack",
+   "shoot"
+  ],
+  "count": 1598,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: arrival at this distance for the race against the window and incoming danger",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:474-475 (fireText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Walk toward the enemy, stopping about N away.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 1575,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: where close_distance stops you",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:275-281 (close_distance)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "On the enemy as it is now, its hit dizzies it.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "shoot"
+  ],
+  "count": 1444,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: dizzy payoff against the enemy as it is now",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:687-700 (hitOutcome via effects)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Attack from where you stand.",
+  "option_names": [
+   "shoot"
+  ],
+  "count": 1380,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the shot needs no walk-in (unlike melee)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 (reachText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "This is this fighter's ordinary attack.",
+  "option_names": [
+   "shoot"
+  ],
+  "count": 1380,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "it repeats another clause of the same option: the name shoot plus Attack from where you stand already say it",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:171 (isBasic)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "The enemy can't act for N more ticks.",
+  "option_names": [
+   "run_attack",
+   "rush_attack"
+  ],
+  "count": 1308,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: window size for the arrival race (the only window statement when no pain clause is shown; repeats the pain clause when both show - merge in code)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:102-107 (timing)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/151"
+ },
+ {
+  "clause": "In reach: no run, your plain attack from where you stand.",
+  "option_names": [
+   "dash_attack",
+   "run_attack"
+  ],
+  "count": 1296,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: hits from here with no approach (reach vs current distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:193 (melee plainHere)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/109"
+ },
+ {
+  "clause": "Run in and attack, closing distance with the hit, reaching about N, hitting up to N times if each connects: N at tick N (fall N), then N at tick N (fall N), counted from the keys.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 1279,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: multi-hit timing and fall structure of the run-in strike",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:832 (describeMelee) + impactsText",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Damage is N in all.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 1279,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: total damage of a multi-hit move",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426-431 (moveFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Already at its stop distance",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 1262,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: close_distance is a no-op now (pairs with does not walk closer)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:279-280 (close_distance closeIdle)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/29"
+ },
+ {
+  "clause": "does not walk closer.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 1262,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: close_distance is a no-op now (pairs with Already at its stop distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:279-280 (close_distance closeIdle)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/29"
+ },
+ {
+  "clause": "On the enemy as it is now, its N hits knock it down with the last, which stops its attack and buys time.",
+  "option_names": [
+   "punch",
+   "run_attack"
+  ],
+  "count": 1255,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the string knocks down with its last hit",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:687-700 (hitOutcome, multi-hit)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "until then you can be hit, and its quickest hit lands N ticks after it starts one.",
+  "option_names": [
+   "roll_away"
+  ],
+  "count": 1067,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: roll-startup race against the current swing (per-ask enemy swing timing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:313 (roll_away) + 302-303 (swingNote)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "INSTR: The enemy is on the floor or in the air.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 1044,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: hittability verdict (doing plus gap against a hidden threshold); the state shows the inputs but not the gate",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, unhittable)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/186"
+ },
+ {
+  "clause": "The dash carries you about N.",
+  "option_names": [
+   "land_dash_away",
+   "land_dash_toward"
+  ],
+  "count": 998,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing displacement (where the dash leaves you)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1026-1032 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/551"
+ },
+ {
+  "clause": "Misses if overlapping (under about N away).",
+  "option_names": [
+   "jump_attack",
+   "rush_attack",
+   "shoot"
+  ],
+  "count": 947,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: per-move point-blank whiff threshold (do not shoot overlapping)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:469 (fireText spawnDeadzone)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "It flies until it hits: N in its first N ticks out, then N.",
+  "option_names": [
+   "shoot"
+  ],
+  "count": 942,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: contact-time damage phases (an early hit deals more)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:519 (reachText, phased)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Damage is N per shot.",
+  "option_names": [
+   "shoot"
+  ],
+  "count": 942,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: multi-shot damage accounting (how many of the shots land at most)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:621-627 (volleyDamage)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Guard cost N a shot.",
+  "option_names": [
+   "shoot"
+  ],
+  "count": 942,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: per-shot guard math for volley shots",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:619 (guardText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Guard cost per hit N and N (N in all).",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 942,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: per-hit guard math for multi-hit melees",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:610-618 (guardText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/8"
+ },
+ {
+  "clause": "Its damage drops with distance: N within about N, and nothing past that.",
+  "option_names": [
+   "jump_attack",
+   "shoot"
+  ],
+  "count": 883,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: range limit plus which band applies at the state distance",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:524-533 (reachText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Damage is N up close.",
+  "option_names": [
+   "jump_attack",
+   "shoot"
+  ],
+  "count": 883,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: peak damage and where it applies",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426-431 (moveFacts) + peakAt",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "Jump back out of the enemy's reach (N): you land about N away, facing it, where your shot reaches it and its punches do not.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 809,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: landing safety verdict from enemy reach and own shot range, neither listed in the state",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:306-307 (jumpBackFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "You leave the ground N ticks after your keys, which go in N ticks from now",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 809,
+  "verdict": "shorten",
+  "shorter_wording": "You leave the ground N ticks after your keys.",
+  "reason": "needed: jump take-off timing for dodging incoming swings; the keys half is ask-global",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:306-307 (jumpBackFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "a punch or kick that starts after that misses, and its quickest hit lands N ticks after it starts one.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 809,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: jump beats late attacks plus the race against the current swing (per-ask swing timing)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:307 (jumpBackFacts) + 302-303 (swingNote)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "You are not level with the enemy, so this needs you to line up first.",
+  "option_names": [
+   "punch",
+   "run_attack"
+  ],
+  "count": 779,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: a walk-in to the enemy line is needed first (the aim threshold is not in the state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:196 (melee misaligned)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/36"
+ },
+ {
+  "clause": "The enemy is already inside its reach.",
+  "option_names": [
+   "dash_attack",
+   "punch",
+   "run_attack"
+  ],
+  "count": 742,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the move hits from where you stand, no closing needed",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:194 (melee reach verdict)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/477"
+ },
+ {
+  "clause": "Turn around and walk toward the enemy until your punch reaches it, N away.",
+  "option_names": [
+   "close_in"
+  ],
+  "count": 728,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: behind-variant of how far close_in walks you",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:294 (close_in)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/555"
+ },
+ {
+  "clause": "Jump straight up and attack on the way down, reaching about N.",
+  "option_names": [
+   "jump_attack"
+  ],
+  "count": 708,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what the jump attack is plus its reach",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:833 (describeMelee)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/753"
+ },
+ {
+  "clause": "It goes straight up from where you stand, with no walk in or lining up first.",
+  "option_names": [
+   "jump_attack"
+  ],
+  "count": 708,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the jump attack works regardless of distance and alignment (unlike dash/run)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:191 (jump_attack note)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/753"
+ },
+ {
+  "clause": "Jump back: you land about N further away, facing it.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 693,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: where the far jump-back lands you",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:308 (jumpBackFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/82"
+ },
+ {
+  "clause": "The enemy is N away, outside its punch reach (N).",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 693,
+  "verdict": "shorten",
+  "shorter_wording": "Already outside its punch reach (N).",
+  "reason": "the state already shows it: the threat distance; needed: the already-safe verdict (enemy reach is not in the state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:308-309 (jumpBackFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/82"
+ },
+ {
+  "clause": "Your own punch reaches N, so from there neither of you can hit with a punch.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 678,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the stop spot is safe for both sides (verdict from both reaches)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:288 (close_distance reachStop)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/433"
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N), until it lands in N ticks.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "run_attack",
+   "shoot",
+   "then_ball2",
+   "then_blast2",
+   "then_chase_ball",
+   "then_jump_sword",
+   "then_jump_sword2",
+   "then_super_punch"
+  ],
+  "count": 600,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body, until it lands in N ticks.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: whether THIS hit touches a falling body and when it lands",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0 + falling_body_hit game_rule/Henry/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/178"
+ },
+ {
+  "clause": "Walk toward the enemy and stop N away, just outside its punch reach (N).",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 545,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: stop choice against the enemy punch reach, which is not in the state",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:287 (close_distance reachStop)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/433"
+ },
+ {
+  "clause": "The enemy is walking, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 531,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "Turn to face the enemy.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 518,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: behind-variant turns you to face first (option identity)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:279 (close_distance closeIdle)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/495"
+ },
+ {
+  "clause": "Already at its stop distance.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 518,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: behind-variant is already at its stop (no-op now)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:279 (close_distance closeIdle)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/495"
+ },
+ {
+  "clause": "Dash away from the enemy as you land.",
+  "option_names": [
+   "land_dash_away"
+  ],
+  "count": 499,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing-dash identity and direction",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1026-1032 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/551"
+ },
+ {
+  "clause": "Dash toward the enemy as you land.",
+  "option_names": [
+   "land_dash_toward"
+  ],
+  "count": 499,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing-dash identity and direction",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1026-1032 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/551"
+ },
+ {
+  "clause": "Nothing can hit you while you roll.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 491,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing roll is invulnerable (untaught)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1019 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/551"
+ },
+ {
+  "clause": "INSTR: The enemy cannot move or block right now.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 461,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: ask-level punish flag; the state has only the broader vulnerable plus the doing word, not the consequence",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, helpless)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/151"
+ },
+ {
+  "clause": "Another round of punch, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_punch"
+  ],
+  "count": 459,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/21"
+ },
+ {
+  "clause": "Roll away from the enemy, the way you face as you land.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 453,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing-roll direction",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1016-1019 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/551"
+ },
+ {
+  "clause": "The enemy is shooting, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 451,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/29"
+ },
+ {
+  "clause": "Jump and fire from the air.",
+  "option_names": [
+   "jump_attack"
+  ],
+  "count": 445,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the shot is fired airborne (identity of the j+a input)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 (reachText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "It takes N on landing about N away and stands up about N ticks after the throw",
+  "option_names": [
+   "throw_backward",
+   "throw_forward"
+  ],
+  "count": 444,
+  "verdict": "shorten",
+  "shorter_wording": "It lands about N away and stands up about N ticks after the throw.",
+  "reason": "Fact School already teaches it: the staying-down landing charge; needed per-throw: landing distance plus enemy downtime",
+  "fact_kind_and_id": "throw_landing game_rule/rules/landing_loss/throw_landing/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:941 (gripOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/346"
+ },
+ {
+  "clause": "you can act again after N ticks.",
+  "option_names": [
+   "throw_backward",
+   "throw_forward"
+  ],
+  "count": 444,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: own recovery ticks after the throw",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:941 (gripOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/346"
+ },
+ {
+  "clause": "The enemy is down.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 416,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: threats doing knocked_down",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:321 (jump_back downJump)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/540"
+ },
+ {
+  "clause": "Jump back out of its reach before it gets up: you land about N away, facing it, where your shot reaches it and its punches do not.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 416,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: landing safety verdict while the enemy is down",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:321 (jump_back downJump)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/540"
+ },
+ {
+  "clause": "Unlike a run, you land turned toward it and ready.",
+  "option_names": [
+   "jump_back"
+  ],
+  "count": 416,
+  "verdict": "shorten",
+  "shorter_wording": "You land turned toward it and ready.",
+  "reason": "no decision depends on it: the Unlike-a-run comparison steers between options; needed: you land facing it and ready",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:322 (jump_back downJump)",
+  "is_nudge": true,
+  "example_run_tick": "2026-12-05T00-57-11/540"
+ },
+ {
+  "clause": "Flip upright in the air, where nothing can hit you, and land.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 384,
+  "verdict": "shorten",
+  "shorter_wording": "Flip upright in the air and land.",
+  "reason": "Fact School already teaches it: nothing can hit a flipping fighter; needed: option identity",
+  "fact_kind_and_id": "rule_fall game_rule/rules/flip_air_invulnerable/rule_fall/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:984 (fallOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/547"
+ },
+ {
+  "clause": "You land in a crouch that can be hit.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 384,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the flip landing is vulnerable (no Fact School kind teaches this)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1002 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/547"
+ },
+ {
+  "clause": "Fall and lie on the floor, where nothing can hit you, then get up after about N ticks.",
+  "option_names": [
+   "stay_down"
+  ],
+  "count": 384,
+  "verdict": "shorten",
+  "shorter_wording": "Fall and lie on the floor, then get up after about N ticks.",
+  "reason": "Fact School already teaches it: lying fighters cannot be hit; needed: how long you stay down",
+  "fact_kind_and_id": "rule_combat_states game_rule/rules/lying_unhittable/rule_combat_states/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:985 (fallOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/547"
+ },
+ {
+  "clause": "For about N ticks after you get up, nothing can hit you.",
+  "option_names": [
+   "stay_down"
+  ],
+  "count": 384,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: safe get-up window (untaught constant)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1005 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/547"
+ },
+ {
+  "clause": "INSTR: You were knocked into the air and are falling.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 384,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: me stance falling, plus the flip_up/stay_down options themselves",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, flip_up)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/547"
+ },
+ {
+  "clause": "The enemy is blocking, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 358,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/114"
+ },
+ {
+  "clause": "The enemy is beyond its reach now.",
+  "option_names": [
+   "jump_attack"
+  ],
+  "count": 356,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the shot cannot reach at this distance (do not pick it for damage)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:529-533 (reachText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/22"
+ },
+ {
+  "clause": "The enemy is N off your line: the dash goes diagonally and crosses it on the way in.",
+  "option_names": [
+   "dash_attack"
+  ],
+  "count": 356,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the dash still connects off the line",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:402-408 (dashDepthText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/36"
+ },
+ {
+  "clause": "enemy is open for N.",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 348,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: window half of the too-slow verdict (pairs with Walking in takes N ticks)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:117-119 (rush_attack stateNote)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/151"
+ },
+ {
+  "clause": "The enemy is falling, and this hit (fall N) is too weak to touch a falling body: it passes through until the enemy is up.",
+  "option_names": [
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "shoot",
+   "then_punch"
+  ],
+  "count": 342,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is too weak to touch a falling body: it passes through until the enemy is up.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: this hit whiffs a falling body",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0 + falling_body_hit game_rule/Henry/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/380"
+ },
+ {
+  "clause": "walking in and hitting takes Infinity ticks after them.",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 338,
+  "verdict": "shorten",
+  "shorter_wording": "Walking in and hitting never reaches it.",
+  "reason": "needed: the walk-in never arrives (enemy retreats faster than you walk)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:102-107 (timing) + meleeArrival",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/98"
+ },
+ {
+  "clause": "Goes through a block.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 337,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: this move counters a block (basic_guard teaches basics only)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:718 (effects, breaksGuard)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/11"
+ },
+ {
+  "clause": "Guard cost per hit N and N (N in all)",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 337,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: per-hit guard math for multi-hit melees",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:610-618 (guardText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/11"
+ },
+ {
+  "clause": "its Nst hit goes through a block.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 337,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which hit of the string pierces a block",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:610-618 (guardText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/11"
+ },
+ {
+  "clause": "Walking in takes N ticks",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 326,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: arrival half of the too-slow verdict",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:117-119 (rush_attack stateNote)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/151"
+ },
+ {
+  "clause": "The enemy is in the dance of pain for N more ticks: it cannot act or block.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "rush_attack"
+  ],
+  "count": 319,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy cannot act or block for N more ticks.",
+  "reason": "needed: pain window plus its consequence (shorter and plainer than dance-of-pain)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:594-601 (painText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "INSTR: Your back is near the edge of the stage.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 303,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: positioning verdict (room-behind math is hidden); escape options are limited",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, roomBehind)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/439"
+ },
+ {
+  "clause": "INSTR: An enemy swing is coming and lands in N ticks.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 302,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: melee swing timing, absent from the danger list (timing against the threat)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, incoming)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/497"
+ },
+ {
+  "clause": "Punch the enemy you hold, N a punch, about N ticks each.",
+  "option_names": [
+   "punch_held"
+  ],
+  "count": 279,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: per-fighter hold punch damage and timing",
+  "fact_kind_and_id": "hold_components game_rule/Henry/damage/hold_components/w0/v0 (one row per fighter)",
+  "source_file_line": "jev-harness/src/state/options.mjs:931 (gripOptions punch_held)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/346"
+ },
+ {
+  "clause": "Turn around and walk toward the enemy, stopping about N away.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 264,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: behind-variant of where close_distance stops you",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:275-281 (close_distance)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/562"
+ },
+ {
+  "clause": "In reach: no run, your plain attack from where you stand (your shot, which costs its MP).",
+  "option_names": [
+   "dash_attack",
+   "run_attack"
+  ],
+  "count": 258,
+  "verdict": "shorten",
+  "shorter_wording": "In reach: no run, your plain attack from where you stand.",
+  "reason": "it repeats another clause of the same option: the MP cost is already in that option's MP cost line",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:193 (melee plainHere, shotHere)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "The run takes N ticks and the enemy is open for N more, so it recovers before you arrive.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 252,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: run-in arrival-vs-window verdict, too slow (do not pick it for the punish)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack runWindow)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/151"
+ },
+ {
+  "clause": "Walk toward the enemy until it is back on screen.",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 236,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what close_distance does while the enemy is off-screen",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:276 (close_distance offScreen)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/7"
+ },
+ {
+  "clause": "INSTR: The enemy is off the screen.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 235,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: view verdict that pairs with the back-on-screen close_distance",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, inSight)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-45-04/434"
+ },
+ {
+  "clause": "Throw the enemy you hold the way you face, as soon as the current punch ends.",
+  "option_names": [
+   "throw_forward"
+  ],
+  "count": 222,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: throw direction plus that it fires when the current punch ends",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:941 (gripOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/346"
+ },
+ {
+  "clause": "Throw the enemy you hold behind you, as soon as the current punch ends.",
+  "option_names": [
+   "throw_backward"
+  ],
+  "count": 222,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: throw direction plus that it fires when the current punch ends",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:941 (gripOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/346"
+ },
+ {
+  "clause": "The enemy is neutral, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 216,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/71"
+ },
+ {
+  "clause": "Your keys go in N ticks from now and this lands N ticks after them, before it recovers.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack",
+   "rush_attack"
+  ],
+  "count": 205,
+  "verdict": "shorten",
+  "shorter_wording": "This lands N ticks after your keys, before it recovers.",
+  "reason": "needed: arrival-vs-pain race for the punish",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:598-599 (painText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "Another round of punch, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_punch"
+  ],
+  "count": 184,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/27"
+ },
+ {
+  "clause": "The enemy is falling, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 182,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/174"
+ },
+ {
+  "clause": "The enemy is N off your line: you walk into line first, before it goes off.",
+  "option_names": [
+   "jump_attack",
+   "shoot"
+  ],
+  "count": 156,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: a walk-in to the line is needed before a ranged shot goes off",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:603-608 (lineText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/36"
+ },
+ {
+  "clause": "The enemy is running, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 137,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/431"
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N).",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "run_attack",
+   "shoot",
+   "then_blast2",
+   "then_super_punch"
+  ],
+  "count": 135,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: whether THIS hit touches a falling body",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0 + falling_body_hit game_rule/Henry/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/174"
+ },
+ {
+  "clause": "Turn around and walk toward the enemy and stop N away, just outside its punch reach (N).",
+  "option_names": [
+   "close_distance"
+  ],
+  "count": 133,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: behind-variant of the stop choice against the enemy punch reach",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:287 (close_distance reachStop)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-46-11/1032"
+ },
+ {
+  "clause": "The enemy is helpless right now, so this cannot be answered or blocked.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "punch",
+   "run_attack"
+  ],
+  "count": 131,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: arrival is inside the window, so the hit is uncontested (per-ask timing verdict)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:198 (melee window && inTime)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/477"
+ },
+ {
+  "clause": "The enemy is landing, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 130,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/217"
+ },
+ {
+  "clause": "In reach: no walk, your plain attack (your shot) from where you stand.",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 129,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: rush_attack hits from here with no walk-in (reach vs current distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:113 (rush_attack shotRush)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/488"
+ },
+ {
+  "clause": "Walk into the dizzy enemy and grab it by the neck.",
+  "option_names": [
+   "grab"
+  ],
+  "count": 121,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: what grab is, including that it needs the dizzy enemy (option identity)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:245 (grab)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "Holding it you then punch (N each, about N ticks apart) or throw it (N on landing).",
+  "option_names": [
+   "grab"
+  ],
+  "count": 121,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: per-fighter hold punch damage and throw landing loss",
+  "fact_kind_and_id": "hold_components game_rule/Henry/damage/hold_components/w0/v0 (one row per fighter)",
+  "source_file_line": "jev-harness/src/state/options.mjs:247 (grab)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "INSTR: The enemy is in the recovery frames of an attack.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 115,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: threats doing recovering plus vulnerable true (and open_ticks when known)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, vulnerable)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/397"
+ },
+ {
+  "clause": "It recovers before this lands.",
+  "option_names": [
+   "dash_attack",
+   "jump_attack",
+   "run_attack"
+  ],
+  "count": 114,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: arrival-vs-window verdict, the move is too slow (do not pick it for the punish)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:598 (painText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/167"
+ },
+ {
+  "clause": "The enemy is winding_up_attack, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 108,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/383"
+ },
+ {
+  "clause": "running in and hitting takes Infinity ticks after them.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 93,
+  "verdict": "shorten",
+  "shorter_wording": "Running in and hitting never reaches it.",
+  "reason": "needed: the run-in never arrives",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:102-107 (timing) + meleeArrival",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-45-04/410"
+ },
+ {
+  "clause": "The enemy is N off your line, more than a dash crosses (about N): you walk part of it first, then the dash goes diagonally.",
+  "option_names": [
+   "dash_attack"
+  ],
+  "count": 91,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the dash needs a partial walk-in first at this depth",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:402-408 (dashDepthText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/589"
+ },
+ {
+  "clause": "its hits with fall N pass through it.",
+  "option_names": [
+   "run_attack",
+   "then_c_foot",
+   "then_dash_sword",
+   "then_many_foot"
+  ],
+  "count": 87,
+  "verdict": "shorten",
+  "shorter_wording": "its other hits pass through it.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: the rest of the string whiffs",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/380"
+ },
+ {
+  "clause": "The enemy is recovering, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 86,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/397"
+ },
+ {
+  "clause": "INSTR: A thrown weapon or ball is closing on you.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 86,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: the danger list names what is closing, its distance and arrival ticks",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, inboundWeapon)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/930"
+ },
+ {
+  "clause": "The enemy is attacking, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 79,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/389"
+ },
+ {
+  "clause": "The enemy is falling: only this move's hits with fall N can touch a falling body, until it lands in N ticks",
+  "option_names": [
+   "run_attack",
+   "then_c_foot",
+   "then_dash_sword",
+   "then_many_foot"
+  ],
+  "count": 72,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling: only some of its hits can touch a falling body, until it lands in N ticks.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: only part of the string connects",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0 + falling_body_hit game_rule/Henry/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/380"
+ },
+ {
+  "clause": "It hits in N ticks",
+  "option_names": [
+   "punch"
+  ],
+  "count": 62,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: punch startup for the race against the incoming ball",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:449-460 (punchBallText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/631"
+ },
+ {
+  "clause": "Go on into chase ball, while you hold the enemy.",
+  "option_names": [
+   "then_chase_ball"
+  ],
+  "count": 62,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/55"
+ },
+ {
+  "clause": "Go on into many foot, while you hold the enemy.",
+  "option_names": [
+   "then_many_foot"
+  ],
+  "count": 62,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/55"
+ },
+ {
+  "clause": "Go on into c foot, while you hold the enemy.",
+  "option_names": [
+   "then_c_foot"
+  ],
+  "count": 62,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/55"
+ },
+ {
+  "clause": "Another round of ball, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_ball2",
+   "then_ball3"
+  ],
+  "count": 61,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/1394"
+ },
+ {
+  "clause": "Swing your ice sword from where you stand, reaching about N: N (N on the run), each hit freezes the enemy solid for a moment.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 59,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: weapon-punch identity plus its damage and freeze",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:184-186 (swung punch)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-01-30/671"
+ },
+ {
+  "clause": "Its swing sends a normal ball it touches back at the thrower, turned to ice.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 59,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the ice-sword return comes back as ice (per-weapon detail Fact School does not teach)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:486-491 (ballBackText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-01-30/671"
+ },
+ {
+  "clause": "It recovers before you get there: walking in takes N ticks after your keys, and it stays dizzy N more.",
+  "option_names": [
+   "grab"
+  ],
+  "count": 58,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: grab walk-in arrival vs the dizzy countdown, too slow",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:240-243 (grab)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/162"
+ },
+ {
+  "clause": "The enemy is in_the_air, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 58,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/124"
+ },
+ {
+  "clause": "On it, this becomes the super punch (damage N).",
+  "option_names": [
+   "punch",
+   "rush_attack"
+  ],
+  "count": 57,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: on a pained enemy this input turns into the super punch with its own damage",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:600-601 (painText superPunch)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/502"
+ },
+ {
+  "clause": "Go on into fly crash, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_fly_crash"
+  ],
+  "count": 50,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/95"
+ },
+ {
+  "clause": "Another round of punch, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_punch"
+  ],
+  "count": 47,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/31"
+ },
+ {
+  "clause": "Roll toward the enemy, the way you face as you land.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 46,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: landing-roll direction",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1016-1019 (landingOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/864"
+ },
+ {
+  "clause": "The enemy is rolling, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 45,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/484"
+ },
+ {
+  "clause": "walking in and catching it takes N ticks after them, and it stays dizzy N more.",
+  "option_names": [
+   "grab"
+  ],
+  "count": 43,
+  "verdict": "shorten",
+  "shorter_wording": "Walking in and catching it takes N ticks after your keys, and it stays dizzy N more.",
+  "reason": "needed: grab arrival vs the dizzy countdown",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:240-243 (grab)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/502"
+ },
+ {
+  "clause": "the ball arrives in N, and the ball arrives before your punch lands.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 42,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the punch loses the race (do not punch at the ball)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:449-460 (punchBallText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/631"
+ },
+ {
+  "clause": "Another round of jump sword, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_jump_sword",
+   "then_jump_sword2"
+  ],
+  "count": 42,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/277"
+ },
+ {
+  "clause": "Go on into singlong, while you hold the enemy.",
+  "option_names": [
+   "then_singlong"
+  ],
+  "count": 36,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/63"
+ },
+ {
+  "clause": "Go on into many punch, while you hold the enemy.",
+  "option_names": [
+   "then_many_punch"
+  ],
+  "count": 36,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/63"
+ },
+ {
+  "clause": "Go on into jumphit, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_jumphit"
+  ],
+  "count": 35,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/19"
+ },
+ {
+  "clause": "Go on into c-throw, while you hold the enemy.",
+  "option_names": [
+   "then_c-throw"
+  ],
+  "count": 35,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-04-21/400"
+ },
+ {
+  "clause": "It then runs on by itself into c-throw's first round again, at no MP.",
+  "option_names": [
+   "then_c-throw"
+  ],
+  "count": 35,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the string continues into a paid move by itself at no MP (MP planning)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1096 (followUpOptions runsIntoPaid)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-04-21/400"
+ },
+ {
+  "clause": "Go on into singlong, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_singlong"
+  ],
+  "count": 31,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/19"
+ },
+ {
+  "clause": "Another round of blast, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_blast2",
+   "then_blast3"
+  ],
+  "count": 29,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/112"
+ },
+ {
+  "clause": "Go on into teleport, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_teleport_Dj",
+   "then_teleport_Uj"
+  ],
+  "count": 26,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/311"
+ },
+ {
+  "clause": "The enemy is skidding, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 25,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/800"
+ },
+ {
+  "clause": "The enemy is throwing, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 24,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-46-11/705"
+ },
+ {
+  "clause": "Go on into jump sword, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_jump_sword"
+  ],
+  "count": 24,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/368"
+ },
+ {
+  "clause": "The enemy is picking_up, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 23,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/464"
+ },
+ {
+  "clause": "Walking in takes Infinity ticks",
+  "option_names": [
+   "rush_attack"
+  ],
+  "count": 22,
+  "verdict": "shorten",
+  "shorter_wording": "Walking in never reaches it.",
+  "reason": "needed: the walk-in never arrives",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:117-119 (rush_attack stateNote) + meleeArrival",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/167"
+ },
+ {
+  "clause": "The enemy is burning, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 22,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-07-06/105"
+ },
+ {
+  "clause": "Go on into dash sword, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_dash_sword"
+  ],
+  "count": 21,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/368"
+ },
+ {
+  "clause": "It recovers before you get there: walking in takes Infinity ticks after your keys, and it stays dizzy N more.",
+  "option_names": [
+   "grab"
+  ],
+  "count": 20,
+  "verdict": "shorten",
+  "shorter_wording": "It recovers before you get there: walking in never reaches it, and it stays dizzy N more.",
+  "reason": "needed: the grab walk-in never arrives",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:240-243 (grab)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-46-57/167"
+ },
+ {
+  "clause": "The burning run leaves fire on the ground along its path, which burns you if you land in it.",
+  "option_names": [
+   "jump_over",
+   "jump_up"
+  ],
+  "count": 20,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: ground-fire hazard on the jump path while the enemy burn run is active",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:335 (enemyLaysFire)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-00-10/5"
+ },
+ {
+  "clause": "Go on into super punch, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_super_punch"
+  ],
+  "count": 19,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/1107"
+ },
+ {
+  "clause": "Go on into teleport, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_teleport_Dj",
+   "then_teleport_Uj"
+  ],
+  "count": 18,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/312"
+ },
+ {
+  "clause": "On the enemy as it is now, its N hits knock it down with the Nst, which stops its attack and buys time.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 16,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which hit of the string knocks down",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:687-700 (hitOutcome, multi-hit)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/502"
+ },
+ {
+  "clause": "The enemy is dashing, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 16,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/1065"
+ },
+ {
+  "clause": "The enemy is falling: only this move's hits with fall N can touch a falling body",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 15,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling: only some of its hits can touch a falling body.",
+  "reason": "Fact School already teaches it: the over-40 gate; needed per-ask: only part of the string connects",
+  "fact_kind_and_id": "fall_meter game_rule/rules/ladder/fall_meter/w0/v0 + falling_body_hit game_rule/Henry/blastpush/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:25-33 (fallingFact)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T00-57-11/819"
+ },
+ {
+  "clause": "the ball arrives in N, so a punch now sends it back.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 13,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the punch wins the race (timing verdict against the current ball)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:449-460 (punchBallText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/1350"
+ },
+ {
+  "clause": "Go on into fly crash, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_fly_crash"
+  ],
+  "count": 13,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/342"
+ },
+ {
+  "clause": "Another round of run attack, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_run_attack"
+  ],
+  "count": 12,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/22"
+ },
+ {
+  "clause": "Go on into teleport, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_teleport_Dj",
+   "then_teleport_Uj"
+  ],
+  "count": 10,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/306"
+ },
+ {
+  "clause": "Another round of jump sword, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_jump_sword",
+   "then_jump_sword2"
+  ],
+  "count": 10,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/749"
+ },
+ {
+  "clause": "INSTR: The enemy is drinking and cannot move, block or attack until it finishes",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 9,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: drinking locks the fighter and any hit stops the drink",
+  "fact_kind_and_id": "rule_combat_states game_rule/rules/drinking_locked_hit/rule_combat_states/w0/v0",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, drinking)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/907"
+ },
+ {
+  "clause": "INSTR: a hit stops the drink.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 9,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: any hit stops the drink",
+  "fact_kind_and_id": "rule_combat_states game_rule/rules/drinking_locked_hit/rule_combat_states/w0/v0",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, drinking)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/907"
+ },
+ {
+  "clause": "The edge of the stage is N behind you, so you land no more than N from the enemy.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 8,
+  "verdict": "shorten",
+  "shorter_wording": "You land no more than N from the enemy.",
+  "reason": "the state already shows it: me edge_behind; needed: flip landing geometry",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1002 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/476"
+ },
+ {
+  "clause": "The enemy is about N up, above the N this round's strike reaches.",
+  "option_names": [
+   "then_jump_sword2",
+   "then_jumphit"
+  ],
+  "count": 8,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the follow-up whiffs an airborne enemy at this height (neither height is in the state)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1093-1094 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/1008"
+ },
+ {
+  "clause": "Go on into jumphit, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_jumphit"
+  ],
+  "count": 8,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/339"
+ },
+ {
+  "clause": "Go on into chase ball, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_chase_ball"
+  ],
+  "count": 8,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/40"
+ },
+ {
+  "clause": "Go on into many foot, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_many_foot"
+  ],
+  "count": 8,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/40"
+ },
+ {
+  "clause": "Go on into c foot, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_c_foot"
+  ],
+  "count": 8,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/40"
+ },
+ {
+  "clause": "the ball arrives in N, and the punch is over before the ball arrives.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 7,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: the punch is over before the ball arrives (too early)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:449-460 (punchBallText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-49-09/1086"
+ },
+ {
+  "clause": "The edge of the stage is N behind you, so you land no more than N from the enemy, inside punching range.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 7,
+  "verdict": "shorten",
+  "shorter_wording": "You land no more than N from the enemy, inside punching range.",
+  "reason": "the state already shows it: me edge_behind; needed: flip landing geometry plus the danger verdict",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1002 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-49-09/1164"
+ },
+ {
+  "clause": "Nothing can hit you while you roll, the normal ball flying at you included.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 6,
+  "verdict": "shorten",
+  "shorter_wording": "Nothing can hit you while you roll.",
+  "reason": "needed: landing roll is invulnerable; the named-ball tail tells the model this move beats the current threat instead of a fact to apply (nudge; what-beats-what belongs in Fact School)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1019 (landingOptions)",
+  "is_nudge": true,
+  "example_run_tick": "2026-12-05T08-46-11/800"
+ },
+ {
+  "clause": "Another round of run attack, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_run_attack"
+  ],
+  "count": 6,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-51-44/164"
+ },
+ {
+  "clause": "Another round of blast, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_blast2"
+  ],
+  "count": 5,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/134"
+ },
+ {
+  "clause": "Swing your stick from where you stand, reaching about N: N (N on the run).",
+  "option_names": [
+   "punch"
+  ],
+  "count": 5,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: weapon-punch identity plus its damage",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:184-186 (swung punch)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-54-13/604"
+ },
+ {
+  "clause": "Its swing sends a normal ball it touches back at the thrower.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 5,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it: strikes sending normal balls back, per fighter",
+  "fact_kind_and_id": "ball_reflect game_rule/Henry/punch/ball_reflect/w0/v0 (one row per fighter basic)",
+  "source_file_line": "jev-harness/src/state/options.mjs:486-491 (ballBackText)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-54-13/604"
+ },
+ {
+  "clause": "Another round of jump attack, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_jump_attack"
+  ],
+  "count": 4,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-45-04/37"
+ },
+ {
+  "clause": "INSTR: An enemy attack is coming with its hit already out: it reaches you in about N ticks if it holds its line",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 4,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed: carried-hit timing, absent from the danger list (pairs with steering changes that)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, incoming carried)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/1541"
+ },
+ {
+  "clause": "INSTR: steering changes that.",
+  "option_names": [
+   "__instructions__"
+  ],
+  "count": 4,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: the timing number assumes no steering (the hedge on the previous clause)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/executor/policies.mjs:178-199 (situationNotes, incoming carried)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/1541"
+ },
+ {
+  "clause": "Another round of jump sword, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_jump_sword",
+   "then_jump_sword2"
+  ],
+  "count": 4,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/1014"
+ },
+ {
+  "clause": "Go on into singlong, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_singlong"
+  ],
+  "count": 4,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/371"
+ },
+ {
+  "clause": "Another round of jumphit, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_jumphit"
+  ],
+  "count": 4,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/757"
+ },
+ {
+  "clause": "Your back is against the edge of the stage, so you land no more than N from the enemy.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 3,
+  "verdict": "shorten",
+  "shorter_wording": "You land no more than N from the enemy.",
+  "reason": "the state already shows it: me edge_behind near zero; needed: flip landing geometry",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1002 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-47-50/483"
+ },
+ {
+  "clause": "Go on into fly crash, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_fly_crash"
+  ],
+  "count": 3,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-50-35/288"
+ },
+ {
+  "clause": "Go on into super punch, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_super_punch"
+  ],
+  "count": 3,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-51-44/344"
+ },
+ {
+  "clause": "Another round of ball, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_ball2"
+  ],
+  "count": 3,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-07-06/271"
+ },
+ {
+  "clause": "Another round of ball, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_ball2"
+  ],
+  "count": 3,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-08-54/1122"
+ },
+ {
+  "clause": "Your back is against the edge of the stage, so you land no more than N from the enemy, inside punching range.",
+  "option_names": [
+   "flip_up"
+  ],
+  "count": 3,
+  "verdict": "shorten",
+  "shorter_wording": "You land no more than N from the enemy, inside punching range.",
+  "reason": "the state already shows it: me edge_behind near zero; needed: flip landing geometry plus the danger verdict",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:996-1002 (fallFacts)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-13-14/846"
+ },
+ {
+  "clause": "The run takes Infinity ticks and the enemy is open for N more, so it recovers before you arrive.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 2,
+  "verdict": "shorten",
+  "shorter_wording": "The run never arrives, and the enemy is open for N more.",
+  "reason": "needed: the run-in never arrives before the window closes",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack runWindow)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-45-04/410"
+ },
+ {
+  "clause": "Another round of blast, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_blast2"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-52-51/1245"
+ },
+ {
+  "clause": "Go on into jump sword, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_jump_sword"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-54-13/1390"
+ },
+ {
+  "clause": "Go on into jumphit, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_jumphit"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/224"
+ },
+ {
+  "clause": "Another round of jumphit, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_jumphit"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-55-48/786"
+ },
+ {
+  "clause": "Another round of run attack, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_run_attack"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-57-22/396"
+ },
+ {
+  "clause": "The enemy is flipping, not reeling, so it can move, block and hit back as you come.",
+  "option_names": [
+   "run_attack"
+  ],
+  "count": 1,
+  "verdict": "shorten",
+  "shorter_wording": "It is not reeling, so it can move, block and hit back as you come.",
+  "reason": "the state already shows it: the enemy doing word; needed per-ask: the reeling verdict (it can answer the run-in)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:200-203 (run_attack not-reeling)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-45-04/855"
+ },
+ {
+  "clause": "Go on into dash sword, while its follow-up frames are up, N more tick.",
+  "option_names": [
+   "then_dash_sword"
+  ],
+  "count": 1,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-54-13/1390"
+ },
+ {
+  "clause": "Go on into chase ball, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_chase_ball"
+  ],
+  "count": 1,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/689"
+ },
+ {
+  "clause": "Go on into many foot, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_many_foot"
+  ],
+  "count": 1,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/689"
+ },
+ {
+  "clause": "Go on into c foot, while its follow-up frames are up, N more ticks.",
+  "option_names": [
+   "then_c_foot"
+  ],
+  "count": 1,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T08-58-53/689"
+ },
+ {
+  "clause": "Nothing can hit you while you roll, the piercing ball flying at you included.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 1,
+  "verdict": "shorten",
+  "shorter_wording": "Nothing can hit you while you roll.",
+  "reason": "needed: landing roll is invulnerable; the named-ball tail tells the model this move beats the current threat instead of a fact to apply (nudge; what-beats-what belongs in Fact School)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1019 (landingOptions)",
+  "is_nudge": true,
+  "example_run_tick": "2026-12-05T09-02-53/306"
+ },
+ {
+  "clause": "Nothing can hit you while you roll, the arrow flying at you included.",
+  "option_names": [
+   "land_roll"
+  ],
+  "count": 1,
+  "verdict": "shorten",
+  "shorter_wording": "Nothing can hit you while you roll.",
+  "reason": "needed: landing roll is invulnerable; the named-ball tail tells the model this move beats the current threat instead of a fact to apply (nudge; what-beats-what belongs in Fact School)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1019 (landingOptions)",
+  "is_nudge": true,
+  "example_run_tick": "2026-12-05T09-02-53/1110"
+ },
+ {
+  "clause": "The enemy is frozen already: a hit from this lands but does not freeze it again.",
+  "option_names": [
+   "punch"
+  ],
+  "count": 1,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it: threats doing frozen (owner 12-06: we know that by the state of the enemy)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:799-804 (frozenNote)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-02-53/1260"
+ },
+ {
+  "clause": "Another round of jump attack, as its follow-up frames come up, in N ticks for N.",
+  "option_names": [
+   "then_jump_attack"
+  ],
+  "count": 1,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed: which follow-up this is plus whether its window is open now (follow-up windows are per-ask)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:1086-1097 (followUpOptions)",
+  "is_nudge": false,
+  "example_run_tick": "2026-12-05T09-10-33/38"
+ }
+]

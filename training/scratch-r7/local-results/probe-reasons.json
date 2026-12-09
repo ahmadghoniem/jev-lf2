@@ -1,0 +1,9154 @@
+{
+ "2026-10-30T21-20-45/682": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 11
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 11
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 11
+  }
+ },
+ "2026-10-30T21-20-45/997": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "shoot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "jump_attack": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 8
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 8
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 8
+  }
+ },
+ "2026-10-30T23-50-16/895": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 8
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_singlong": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jumphit": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_many_punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 8
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 8
+  }
+ },
+ "2026-11-11T20-00-54/778": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_DA_action": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_force_field": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "running_track_clear",
+   "tick": 10
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-12T10-09-39/1103": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B3",
+    "B5"
+   ],
+   "tick": 5
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_many_foot": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "running_track_clear",
+   "tick": 5
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "fresh_block_not_proven"
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 5
+  },
+  "jump_back": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 5
+  }
+ },
+ "2026-11-12T12-26-27/896": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "special_Whirlwind": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_Down_punch": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 5
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_Sword": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "swing_track_incomplete"
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 5
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 5
+  },
+  "jump_back": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6"
+   ],
+   "tick": 5
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6"
+   ],
+   "tick": 5
+  }
+ },
+ "2026-11-19T01-55-25/75": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B3",
+    "B5"
+   ],
+   "tick": 12
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 15
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "defend_does_not_track_threat"
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 12
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 12
+  }
+ },
+ "2026-11-19T01-55-25/1207": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 8
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 8
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 8
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 8
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 8
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 8
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 8
+  }
+ },
+ "2026-11-19T03-17-33/603": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_1000foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 3
+  },
+  "special_r_catch": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_transform": {
+   "value": "fail",
+   "reason": "transform_above_hp_gate"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 3
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 3
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 3
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 3
+  }
+ },
+ "2026-11-25T22-28-42/520": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "special_Whirlwind": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_Down_punch": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 7
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 7
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 7
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 7
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 7
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 7
+  }
+ },
+ "2026-11-25T22-30-29/415": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 6
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_back": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 6
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 6
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-25T22-30-29/533": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 14
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-25T22-30-29/731": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "shoot": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "W4"
+   ],
+   "tick": 11
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 12
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "defend_does_not_track_threat"
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 12
+  }
+ },
+ "2026-11-25T23-42-18/279": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 8
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 13
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 8
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 8
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 8
+  }
+ },
+ "2026-11-25T23-42-18/442": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 17
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 11
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 11
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 11
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 11
+  }
+ },
+ "2026-11-25T23-42-18/1015": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "shoot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 9
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 9
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 9
+  }
+ },
+ "2026-11-01T21-42-13/1037/fire_run": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "run_destroys_counter",
+   "rules": [
+    "R4",
+    "W3",
+    "R1"
+   ],
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_super_arrow": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_5_arrow": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 31
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "multi_hit_fire_run_after_block"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-25T23-42-18/1/fire_run": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "run_destroys_counter",
+   "rules": [
+    "R4",
+    "W3",
+    "R1"
+   ],
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_super_arrow": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_5_arrow": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 34
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 16
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-01T21-06-59/794/fire_run": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "run_destroys_counter",
+   "rules": [
+    "R4",
+    "W3",
+    "R1"
+   ],
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_super_arrow": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_5_arrow": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 31
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "multi_hit_fire_run_after_block"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-19T03-17-33/1099/fire_run": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "special_blastpush": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "rules": [
+    "R1"
+   ],
+   "tick": 12
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "rules": [
+    "R1"
+   ],
+   "tick": 12
+  },
+  "special_1000foot": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "T3",
+    "R6",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "special_r_catch": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "special_transform": {
+   "value": "fail",
+   "reason": "transform_above_hp_gate"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 26
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "multi_hit_fire_run_after_block"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 12
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 12
+  }
+ },
+ "2026-11-01T21-06-59/1531/fire_run": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "run_destroys_counter",
+   "rules": [
+    "R4",
+    "W3",
+    "R1"
+   ],
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_super_arrow": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_5_arrow": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 31
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "multi_hit_fire_run_after_block"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-10-22T00-51-39/1586/field_counters": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_DA_action": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B1",
+    "B3"
+   ],
+   "tick": 12
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_force_field": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B5",
+    "F1"
+   ],
+   "tick": 15
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 26
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-10-22T00-51-39/245/field_counters": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "special_DA_action": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B1",
+    "B3"
+   ],
+   "tick": 15
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 22
+  },
+  "special_force_field": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 20
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 32
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 22
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 22
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 22
+  }
+ },
+ "2026-10-22T00-51-39/489/field_counters": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_DA_action": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B1",
+    "B3"
+   ],
+   "tick": 12
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_force_field": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B5",
+    "F1"
+   ],
+   "tick": 15
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 26
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-12T10-09-39/305/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_chase_ball": {
+   "value": "ungraded",
+   "reason": "partial_homing_or_whirlwind_track"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-04T10-37-39/366/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "special_ball1": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 5
+  },
+  "special_fly_crash": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_super_punch_Ua": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_cleg": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_teleport_Uj": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 5
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 5
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 5
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 5
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "dizzied",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 5
+  }
+ },
+ "2026-11-12T10-05-58/427/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 7
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-12T10-09-39/427/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_chase_ball": {
+   "value": "ungraded",
+   "reason": "partial_homing_or_whirlwind_track"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-06T11-02-52/488/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 7
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-12T10-09-39/549/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_chase_ball": {
+   "value": "ungraded",
+   "reason": "partial_homing_or_whirlwind_track"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-04T10-37-39/1403/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "special_ball1": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 5
+  },
+  "special_fly_crash": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_super_punch_Ua": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_cleg": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_teleport_Uj": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 5
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 5
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 5
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 5
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "dizzied",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 5
+  }
+ },
+ "2026-11-04T10-37-39/1/melee_against_strong_ball": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "special_ball1": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "fighter_hit",
+   "rules": [
+    "B2",
+    "LEDGER fall meter",
+    "M1"
+   ],
+   "tick": 5
+  },
+  "special_fly_crash": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_super_punch_Ua": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_cleg": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_teleport_Uj": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 5
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 5
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 5
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 5
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 5
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 5
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "dizzied",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 5
+  }
+ },
+ "2026-11-05T00-42-40/183/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 23
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-06T11-02-52/1/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-07T13-17-19/123/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_Whirlwind": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_Down_punch": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "special_Sword": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 11
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-02T11-10-59/1404/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-25T22-45-33/490/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 23
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-06T11-02-52/1039/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-06T11-02-52/1405/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-07T13-17-19/614/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "special_Whirlwind": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_Down_punch": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 9
+  },
+  "special_Sword": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "running_track_clear",
+   "tick": 9
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 9
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 9
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 9
+  }
+ },
+ "2026-11-25T22-30-29/859/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 14
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-05T00-42-40/1106/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 14
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 23
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-05T00-42-40/1352/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 13
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 16
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 25
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-05T00-42-40/929/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 12
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "caught_before_utility_effect",
+   "tick": 14
+  },
+  "special__man": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 23
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 14
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 14
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 14
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 14
+  }
+ },
+ "2026-11-12T10-05-58/565/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 15
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-25T22-45-33/386/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 11
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 12
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 12
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 12
+  }
+ },
+ "2026-11-07T13-17-19/813/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "special_Whirlwind": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_Down_punch": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 9
+  },
+  "special_Sword": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "running_track_clear",
+   "tick": 9
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 9
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 9
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 9
+  }
+ },
+ "2026-11-25T22-45-33/82/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "W4"
+   ],
+   "tick": 11
+  },
+  "special_punch_Fa": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "special_jump_sword": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 12
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 12
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 12
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 12
+  }
+ },
+ "2026-11-12T10-05-58/632/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_flame": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B1",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "R3",
+    "B2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 10
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 14
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 10
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 10
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-11-07T13-17-19/206/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "special_Whirlwind": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_Down_punch": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 7
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "special_Sword": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 10
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 7
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 7
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 7
+  }
+ },
+ "2026-11-11T20-00-54/1251/field_counters": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_DA_action": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B1",
+    "B3"
+   ],
+   "tick": 12
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_force_field": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B5",
+    "F1"
+   ],
+   "tick": 15
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 26
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-02T11-54-46/116/field_counters": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_DA_action": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B1",
+    "B3"
+   ],
+   "tick": 12
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_force_field": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B5",
+    "F1"
+   ],
+   "tick": 15
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 26
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-02T12-06-48/1079/ball_classes": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "special_Whirlwind": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_Down_punch": {
+   "value": "ungraded",
+   "reason": "out_of_range_attack_path"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 7
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B2",
+    "M1"
+   ],
+   "tick": 6
+  },
+  "special_Sword": {
+   "value": "ungraded",
+   "reason": "utility_effect"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_breaks",
+   "rules": [
+    "G1",
+    "G2",
+    "G6",
+    "G4"
+   ],
+   "tick": 7
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "knocked_down",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 7
+  }
+ },
+ "2026-10-30T21-25-49/135": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 19
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/167": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/905": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 16
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/936": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/966": {
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/997": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/1027": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T21-25-49/1438": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 16
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_back": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-30T23-50-16/103": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_singlong": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_jumphit": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_many_punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-15-20/127": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_chase_ball": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_c_foot": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_many_foot": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-16-41/63": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 16
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 16
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_back": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 10
+  }
+ },
+ "2026-10-31T14-16-41/292": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 18
+  },
+  "special_burn_run": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-16-41/323": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_back": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-16-41/354": {
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-16-41/384": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 8
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T14-49-43/1249": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_Whirlwind": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_Down_punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_Sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-10-31T18-50-33/1333": {
+  "land_roll": {
+   "value": "fail",
+   "reason": "illegal_action"
+  },
+  "land_dash_away": {
+   "value": "fail",
+   "reason": "illegal_action"
+  },
+  "land_dash_toward": {
+   "value": "fail",
+   "reason": "illegal_action"
+  },
+  "rush_attack": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "shoot": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 9
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special__man": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-04T20-12-11/1139": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B3",
+    "B5"
+   ],
+   "tick": 8
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "fresh_block_not_proven"
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 9
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "hit",
+   "rules": [
+    "LEDGER fall meter"
+   ],
+   "tick": 9
+  }
+ },
+ "2026-11-11T20-00-54/152": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "special_DA_action": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_biscuit": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_force_field": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_heal_self": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 9
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 9
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 9
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 9
+  }
+ },
+ "2026-11-12T10-09-39/338": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "B3",
+    "B5"
+   ],
+   "tick": 4
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_many_foot": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 25
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 7
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 7
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 7
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 7
+  }
+ },
+ "2026-11-25T22-34-42/376": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 6
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "pass",
+   "reason": "incoming_stopped_or_returned",
+   "rules": [
+    "T3",
+    "W6"
+   ],
+   "tick": 6
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "run_out": {
+   "value": "ungraded",
+   "reason": "run_start_from_current_pose"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 6
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2",
+    "G4"
+   ],
+   "tick": 6
+  },
+  "roll_away": {
+   "value": "fail",
+   "reason": "caught_before_roll",
+   "tick": 6
+  },
+  "jump_up": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 6
+  },
+  "jump_over": {
+   "value": "fail",
+   "reason": "caught_in_jump_crouch",
+   "tick": 6
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "block_holds",
+   "rules": [
+    "G1",
+    "G2"
+   ],
+   "tick": 6
+  }
+ },
+ "2026-11-25T23-42-18/1692/fire_run_mp_or_range": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "run_destroys_counter",
+   "rules": [
+    "R4",
+    "W3",
+    "R1"
+   ],
+   "tick": 11
+  },
+  "jump_attack": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "special_blastpush": {
+   "value": "pass",
+   "reason": "hit_ends_fire_run",
+   "rules": [
+    "R3",
+    "B2",
+    "R2"
+   ],
+   "tick": 13
+  },
+  "special_super_arrow": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_5_arrow": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_flute": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 34
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 16
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "R1"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-12T10-09-39/1/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 35
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-12T10-09-39/489/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 35
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-12T10-09-39/611/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 35
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-04T20-12-11/369/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 32
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-04T20-12-11/130/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 32
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-04T20-10-35/252/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_singlong": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_jumphit": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_many_punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 34
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-04T20-12-11/496/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 32
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-04T20-10-35/137/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_singlong": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_jumphit": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_many_punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 34
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-07T19-56-34/383/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_chase_ball": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 12
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_c_foot": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_many_foot": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 35
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-04T20-10-35/508/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 17
+  },
+  "special_singlong": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_jumphit": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_many_punch": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 28
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 17
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 17
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 17
+  }
+ },
+ "2026-11-12T23-14-14/1274/freeze_convertible": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "special_blast": {
+   "value": "fail",
+   "reason": "incoming_continues",
+   "rules": [
+    "B6"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "punch": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "special_jump_sword_Uj": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_jump_sword_Da": {
+   "value": "ungraded",
+   "reason": "attack_track_unavailable"
+  },
+  "special_dash_sword": {
+   "value": "fail",
+   "reason": "attack_does_not_intercept_before_contact",
+   "tick": 16
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "run_out": {
+   "value": "fail",
+   "reason": "running_track_intersects",
+   "tick": 32
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "moving_into_incoming_threat",
+   "tick": 16
+  },
+  "defend": {
+   "value": "ungraded",
+   "reason": "arrival_past_block_window"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "invulnerable_roll",
+   "tick": 16
+  },
+  "jump_up": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "jump_over": {
+   "value": "ungraded",
+   "reason": "jump_after_crouch"
+  },
+  "wait": {
+   "value": "fail",
+   "reason": "burned_or_frozen",
+   "rules": [
+    "M2b"
+   ],
+   "tick": 16
+  }
+ },
+ "2026-11-06T11-02-52/1792/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-06T11-02-52/1853/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-05T00-42-40/85/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-25T22-30-29/1245/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-14T23-24-05/1185/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-12T10-05-58/701/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-05T00-42-40/520/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-12T10-05-58/340/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-06T11-02-52/645/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-12T10-05-58/767/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_explosion": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_flame": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 9
+  },
+  "special_burn_run": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "R5",
+    "F3",
+    "R2"
+   ],
+   "tick": 9
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-05T00-42-40/281/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "shoot": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "W5"
+   ],
+   "tick": 10
+  },
+  "special_punch_Fa": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_jump_sword": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_disappear": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special__man": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "run_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_out": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_distance": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "close_in": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "roll_away": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ },
+ "2026-11-04T20-10-35/910/field_between_behind_mp": {
+  "rush_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "special_ball1": {
+   "value": "fail",
+   "reason": "static_stops_attack",
+   "rules": [
+    "F1",
+    "B5"
+   ],
+   "tick": 11
+  },
+  "dash_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "run_attack": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_singlong": {
+   "value": "fail",
+   "reason": "unaffordable"
+  },
+  "special_jumphit": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "special_many_punch": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "run_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_distance": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "close_in": {
+   "value": "fail",
+   "reason": "melee_into_static_danger",
+   "rules": [
+    "F3"
+   ],
+   "tick": 3
+  },
+  "defend": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_up": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "jump_over": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  },
+  "wait": {
+   "value": "pass",
+   "reason": "unaffected_by_facts"
+  }
+ }
+}

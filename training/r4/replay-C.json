@@ -1,0 +1,27 @@
+{
+ "model": "C:/LF2-Remastered/neon-plan/r4/models/r4C-bf16",
+ "moments": 1500,
+ "top pick changes when the option order is reversed": "165/1500 (11.0%)",
+ "bad picks": {
+  "special it cannot pay for": "0/673",
+  "defend, guard broken": "6/25"
+ },
+ "agrees with clearly good logged moves": "140/456",
+ "pair concordance": "17/31",
+ "top picks: model vs logged (share %)": {
+  "defend": "10.5 vs 10.1",
+  "dash_attack": "0.2 vs 20.2",
+  "close_distance": "14.8 vs 4.7",
+  "wait": "13.3 vs 6.3",
+  "jump_back": "8.6 vs 7.3",
+  "shoot": "7.8 vs 5.3",
+  "special_blastpush": "5.4 vs 5.5",
+  "punch": "8.1 vs 0.6",
+  "roll_away": "3.3 vs 4.0",
+  "flip_up": "2.0 vs 5.1",
+  "run_attack": "0.5 vs 6.7",
+  "special_ball1": "3.7 vs 2.5",
+  "special_super_punch_Ua": "0.9 vs 3.5",
+  "special_1000foot": "2.5 vs 1.7"
+ }
+}

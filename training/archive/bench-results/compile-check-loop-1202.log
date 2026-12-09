@@ -1,0 +1,44 @@
+calc head off
+plain bf16: 400 asks, median 104.6 ms, slowest tenth 130.3 ms
+C:\LF2-Remastered\local-model-bench\.venv\Lib\site-packages\torch\_inductor\compile_fx.py:322: UserWarning: TensorFloat32 tensor cores for float32 matrix multiplication available but not enabled. Consider setting `torch.set_float32_matmul_precision('high')` for better performance.
+  warnings.warn(
+W1202 19:36:05.589000 23012 Lib\site-packages\torch\_inductor\utils.py:1731] [0/0] Not enough SMs to use max_autotune_gemm mode
+compiled 1 x 128 at 33 s
+compiled 1 x 256 at 50 s
+compiled 1 x 384 at 68 s
+compiled 1 x 512 at 85 s
+compiled 1 x 640 at 104 s
+compiled 1 x 768 at 122 s
+compiled 1 x 896 at 141 s
+compiled 1 x 1024 at 159 s
+compiled 1 x 1152 at 177 s
+compiled 1 x 1280 at 196 s
+compiled 1 x 1408 at 215 s
+compiled 1 x 1536 at 233 s
+compiled 2 x 128 at 248 s
+compiled 2 x 256 at 263 s
+compiled 2 x 384 at 278 s
+compiled 2 x 512 at 293 s
+compiled 2 x 640 at 315 s
+compiled 2 x 768 at 341 s
+compiled 2 x 896 at 383 s
+compiled 2 x 1024 at 410 s
+compiled 2 x 1152 at 444 s
+compiled 2 x 1280 at 474 s
+compiled 2 x 1408 at 494 s
+compiled 2 x 1536 at 513 s
+compiled 3 x 128 at 529 s
+compiled 3 x 256 at 547 s
+compiled 3 x 384 at 573 s
+compiled 3 x 512 at 599 s
+compiled 3 x 640 at 636 s
+compiled 3 x 768 at 670 s
+compiled 3 x 896 at 703 s
+compiled 3 x 1024 at 721 s
+compiled 3 x 1152 at 755 s
+compiled 3 x 1280 at 782 s
+compiled 3 x 1408 at 803 s
+compiled 3 x 1536 at 821 s
+warm-up 821 s
+compiled: 400 asks, median 90.7 ms, slowest tenth 123.3 ms
+top pick differs on 2 of 400; largest probability change 0.0092

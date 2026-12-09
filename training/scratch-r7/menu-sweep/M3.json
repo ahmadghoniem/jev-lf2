@@ -1,0 +1,985 @@
+[
+ {
+  "clause": "MP cost N.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_biscuit",
+   "special_cleg",
+   "special_fly_crash",
+   "special_force_field",
+   "special_heal_self",
+   "special_teleport_Uj"
+  ],
+  "count": 2497,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (whether the move is affordable now; MP is in state, the cost only here)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:365-370 mpLine, :89 cost, :721-725 mpCost",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Guard cost N.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_biscuit",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 1285,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (block math: cost vs guard meter in state; LEDGER 12-02 keeps each move's own numbers on the menu)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:610-619 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Damage is N.",
+  "option_names": [
+   "special_DA_action",
+   "special_biscuit",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 1125,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (picking a hit turns on its damage; house rule 12-02 keeps damage on the menu)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426-430 moveFacts",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its hit knocks it down, which stops its attack and buys time.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 862,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (knockdown verdict at the CURRENT fall meter; state shows the meter, the fall->outcome map for this move is only here)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:698 hitOutcome via :706-713 effects",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Heal yourself: you stand still while it plays and get health back.",
+  "option_names": [
+   "special_heal_self"
+  ],
+  "count": 571,
+  "verdict": "shorten",
+  "shorter_wording": "You stand still while it plays.",
+  "reason": "needed (the self-root: cannot act while it plays); the healing is in the option name and Fact School",
+  "fact_kind_and_id": "what_it_does special/John/heal_self/what_it_does/w0/v0; heal_amount special/John/heal_self/heal_amount/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:758 UTILITY_TEXT.heal_self",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   72
+  ]
+ },
+ {
+  "clause": "It leaves N ticks after the keys, and flies N a tick.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 551,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (startup + speed: timing against a threat, interception)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:478 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "At the enemy's distance now it gets there about N ticks after the keys.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 551,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (arrival tick at the CURRENT distance: the timing-against-threat fact)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:475 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Misses if overlapping (under about N away).",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 551,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (dead zone vs current distance: minimum reach)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:469 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Normal ball.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 551,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (class of each shot); free test: removing ball-class sentences moved 5/98 picks",
+  "fact_kind_and_id": "ball_class special/John/DA_action/ball_class/w0/v0; special/Woody/ball1/ball_class/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:498 ballClassText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Enemy ice sends it back as ice.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 551,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (non-ice normal ball + ice rule; free-test DUPES set, 5/98 moved)",
+  "fact_kind_and_id": "ball_class special/John/DA_action/ball_class/w0/v0 (ice corollary has no verbatim row: see unsure)",
+  "source_file_line": "jev-harness/src/state/options.mjs:498 ballClassText, ICE_TURNS",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Its strike sends a normal ball it touches back at the thrower.",
+  "option_names": [
+   "special_cleg",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 508,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (strike-vs-ball per move; free-test DUPES set)",
+  "fact_kind_and_id": "ball_reflect game_rule/Woody/cleg/ball_reflect/w0/v0; game_rule/Woody/fly_crash/ball_reflect/w0/v0; game_rule/Woody/super_punch_Ua/ball_reflect/w0/v0; game_rule/John/force_field/ball_reflect/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:486-491 ballBackText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Cast the attack.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 499,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (static opener; free-test NOISE set, 5/98 moved either way)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Attack from where you stand.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_biscuit"
+  ],
+  "count": 443,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (static opener; for the homing shot the no-line-up content is the steers fact above)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:504 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Push out at the enemy in front of you: N hits of N (fall N), the first N ticks after the keys.",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 402,
+  "verdict": "shorten",
+  "shorter_wording": "Push out at the enemy in front of you: N hits of N, the first N ticks after the keys.",
+  "reason": "needed (hit count, damage, first-hit tick); the (fall N) repeats Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/John/force_field/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:843 describeMelee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "N ticks after the keys a force field forms about N ahead of where you stand and stays N ticks: an enemy that walks into it is hit for N (fall N) and knocked down, and a block takes that hit at a tenth with no guard cost",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 402,
+  "verdict": "shorten",
+  "shorter_wording": "N ticks after the keys a force field forms about N ahead of where you stand: an enemy that walks into it is hit for N and knocked down, and a block takes that hit at a tenth with no guard cost",
+  "reason": "needed (forms-when/where, hit, block-tenth); the stays-N duplicates Fact School duration and (fall N) duplicates falling_body_hit",
+  "fact_kind_and_id": "duration special/John/force_field/duration/w0/v0; falling_body_hit game_rule/John/force_field/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:842-845 describeMelee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "it sends enemy balls back (Deep's ball, Henry's super arrow and ball-breakers vanish; thrown weapons drop).",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 402,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (field reflection per move); the parenthetical matchup list is exactly the what-beats-what the council keeps out of the menu",
+  "fact_kind_and_id": "ball_reflect game_rule/John/force_field/ball_reflect/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:845 describeMelee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Guard cost per hit N and N (N in all).",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 402,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-hit block math for the 2-hit push; state shows only the meter)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:617 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "It is cast where you stand, with no walk in or lining up first.",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 402,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (static; the gist is the what_it_does fact)",
+  "fact_kind_and_id": "what_it_does special/John/force_field/what_it_does/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:192 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "You may step closer to the enemy’s line before casting.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 397,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "no decision depends on it (aligned = nothing to do; a bare permission with no number)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:606 lineText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   25
+  ]
+ },
+ {
+  "clause": "It flies until it hits and does the same damage at any distance.",
+  "option_names": [
+   "special_DA_action"
+  ],
+  "count": 391,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (range class of the shot: no max range, no falloff; no Fact School row teaches DA_action's range)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:521 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "It flies until it hits, steers itself to the enemy so it needs no lining up, and does the same damage at any distance.",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (homing yes/no per move + gist); static, nothing per-ask",
+  "fact_kind_and_id": "steers special/John/biscuit/steers/w0/v0; what_it_does special/John/biscuit/what_it_does/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:516 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "It leaves N ticks after the keys",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (startup of the homing shot)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:478 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "its hit is live from N ticks.",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (when the homing shot can first connect)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:473 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "Piercing ball.",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_class special/John/biscuit/ball_class/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:484 CLASH_TEXT.shots",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "It goes through normal balls and thrown weapons, wiping them out",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it (what beats what belongs in Fact School, council 12-06)",
+  "fact_kind_and_id": "ball_clash special/John/biscuit/ball_clash/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:484 CLASH_TEXT.shots",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "a ball-breaker wipes it out, and another piercing ball vanishes with it",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_clash special/John/biscuit/ball_clash/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:484 CLASH_TEXT.shots",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "it breaks an ice column and flies on.",
+  "option_names": [
+   "special_biscuit"
+  ],
+  "count": 391,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "Fact School already teaches it",
+  "fact_kind_and_id": "ball_clash special/John/biscuit/ball_clash/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:484 CLASH_TEXT.shots",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "It hits N ticks after the keys.",
+  "option_names": [
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 343,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (melee arrival tick)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:465 fireText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy is already inside its reach.",
+  "option_names": [
+   "special_cleg",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 293,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (in-reach verdict at the current distance: close or swing now)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:194 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   22
+  ]
+ },
+ {
+  "clause": "Vanish for N ticks, then reappear N from the nearest enemy on its line, facing it.",
+  "option_names": [
+   "special_teleport_Uj"
+  ],
+  "count": 239,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (the option's whole gist + landing geometry: where you end up; Fact School teaches only the one-line gist)",
+  "fact_kind_and_id": "what_it_does special/Woody/teleport_Uj/what_it_does/w0/v0 (gist only)",
+  "source_file_line": "jev-harness/src/state/options.mjs:765 UTILITY_TEXT.teleport_to_enemy",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Leap forward about N and strike, reaching about N.",
+  "option_names": [
+   "special_fly_crash"
+  ],
+  "count": 178,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (travel + reach: whether the leap connects from here)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:849 describeMelee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Strike from where you stand, reaching about N.",
+  "option_names": [
+   "special_super_punch_Ua"
+  ],
+  "count": 165,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (reach number for the standing punch)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:852 describeMelee",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Costs no MP.",
+  "option_names": [
+   "special_super_punch_Ua"
+  ],
+  "count": 165,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (marks the one free special; affordability decision)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:722 mpCost",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Rush forward about N while striking, reaching about N, hitting up to N times if each connects: N at ticks N and N (fall N each), then N at tick N (fall N), counted from the keys.",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 165,
+  "verdict": "shorten",
+  "shorter_wording": "Rush forward about N while striking, reaching about N, hitting up to N times if each connects: N at ticks N and N each, then N at tick N, counted from the keys.",
+  "reason": "needed (travel, reach, per-hit ticks); the (fall N) annotations are the owner-flagged noise, tested harmless to remove",
+  "fact_kind_and_id": "falling_body_hit game_rule/Woody/cleg/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:851 describeMelee, :858-869 impactsText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Damage is N in all.",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 165,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (total over the multi-hit rush)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:429 moveFacts",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Guard cost per hit N, N and N (N in all).",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 165,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (per-hit block math for the 3-hit rush)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:617 guardText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy faces you now, so unless it turns you land in front of it.",
+  "option_names": [
+   "special_teleport_Uj"
+  ],
+  "count": 163,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it (threats[0].facing + me.facing; the facing->landing-side XOR needs no menu copy)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:764 UTILITY_TEXT.teleport_to_enemy",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   95
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its N hits knock it down with the last, which stops its attack and buys time.",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 161,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (which hit of the rush downs the enemy as it is now)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:693 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Its damage drops with distance: N within about N, and nothing past that.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 160,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (reach + damage at the current distance; the only place the max range sits)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:524-529 reachText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "Damage is N up close.",
+  "option_names": [
+   "special_ball1"
+  ],
+  "count": 160,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (peak of the falloff at this distance)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:426 moveFacts, :638 peakAt",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N), until it lands in N ticks.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_biscuit",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 151,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body, until it lands in N ticks.",
+  "reason": "needed (connects-now verdict + lands-in timing, neither in state); the (fall N, over N) repeats Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/John/DA_action/falling_body_hit/w0/v0 (per-move rows exist for all 7 slice moves)",
+  "source_file_line": "jev-harness/src/state/options.mjs:30 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   229
+  ]
+ },
+ {
+  "clause": "You are not level with the enemy, so this needs you to line up first.",
+  "option_names": [
+   "special_cleg",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 141,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (depth verdict at the current line gap: line up before the melee)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:196 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy is N off your line: you walk into line first, before it goes off.",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1"
+  ],
+  "count": 102,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (line gap vs homing: an aimed shot fired now misses, so line up first)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:607 lineText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy faces the way you face now, so unless it turns you land behind its back.",
+  "option_names": [
+   "special_teleport_Uj"
+  ],
+  "count": 76,
+  "verdict": "cut",
+  "shorter_wording": "",
+  "reason": "the state already shows it (same facings as above)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:763 UTILITY_TEXT.teleport_to_enemy",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   12
+  ]
+ },
+ {
+  "clause": "The enemy is out of its reach, so this means closing in first.",
+  "option_names": [
+   "special_cleg",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 74,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (out-of-reach verdict at the current distance: close first)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:197 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   246
+  ]
+ },
+ {
+  "clause": "The enemy is falling, and this hit (fall N) is too weak to touch a falling body: it passes through until the enemy is up.",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 37,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is too weak to touch a falling body: it passes through until the enemy is up.",
+  "reason": "needed (does-not-connect verdict for the weak push); the (fall N) repeats Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/John/force_field/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:31 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   224
+  ]
+ },
+ {
+  "clause": "its hits with fall N pass through it.",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 35,
+  "verdict": "shorten",
+  "shorter_wording": "its other hits pass through it.",
+  "reason": "needed (the rest of the rush misses the falling body); fall numbers repeat Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/Woody/cleg/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:32 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   278
+  ]
+ },
+ {
+  "clause": "The enemy is falling: only this move's hits with fall N can touch a falling body, until it lands in N ticks",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 31,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling: only this move's last hit can touch a falling body, until it lands in N ticks",
+  "reason": "needed (which hit connects + lands-in timing); which-hit is in Fact School incl. the fall order",
+  "fact_kind_and_id": "falling_body_hit game_rule/Woody/cleg/falling_body_hit/w0/v0 ('only the last hit can touch (falls 20, 20, 70 in order)')",
+  "source_file_line": "jev-harness/src/state/options.mjs:32 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   284
+  ]
+ },
+ {
+  "clause": "The enemy cannot move or block before this arrives.",
+  "option_names": [
+   "special_DA_action",
+   "special_biscuit"
+  ],
+  "count": 28,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (flight time lands inside the current opening; per-ask timing, not a pick recommendation)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:172 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   122
+  ]
+ },
+ {
+  "clause": "The enemy is falling, and this hit is strong enough to touch a falling body (fall N, over N).",
+  "option_names": [
+   "special_DA_action",
+   "special_ball1",
+   "special_biscuit",
+   "special_fly_crash",
+   "special_super_punch_Ua"
+  ],
+  "count": 28,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling, and this hit is strong enough to touch a falling body.",
+  "reason": "needed (connects-now verdict); the fall numbers repeat Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/John/DA_action/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:30 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   224
+  ]
+ },
+ {
+  "clause": "The enemy is helpless right now, so this cannot be answered or blocked.",
+  "option_names": [
+   "special_cleg",
+   "special_fly_crash",
+   "special_force_field",
+   "special_super_punch_Ua"
+  ],
+  "count": 12,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (melee arrival lands inside the current opening)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:198 buildOptions",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T09-16-29",
+   125
+  ]
+ },
+ {
+  "clause": "The enemy is in the dance of pain for N more ticks: it cannot act or block.",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 5,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (open window in ticks + it cannot act: whether the slow field setup lands before recovery)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:600 painText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   339
+  ]
+ },
+ {
+  "clause": "Your keys go in N ticks from now and this lands N ticks after them, before it recovers.",
+  "option_names": [
+   "special_force_field"
+  ],
+  "count": 5,
+  "verdict": "threat-dependent",
+  "shorter_wording": "",
+  "reason": "needed (arrival-vs-window comparison for this move now)",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:599 painText",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-47-50",
+   339
+  ]
+ },
+ {
+  "clause": "The enemy is falling: only this move's hits with fall N can touch a falling body",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 4,
+  "verdict": "shorten",
+  "shorter_wording": "The enemy is falling: only this move's last hit can touch a falling body",
+  "reason": "needed (which hit connects); fall numbers repeat Fact School",
+  "fact_kind_and_id": "falling_body_hit game_rule/Woody/cleg/falling_body_hit/w0/v0",
+  "source_file_line": "jev-harness/src/state/options.mjs:32 fallingFact",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-50-35",
+   278
+  ]
+ },
+ {
+  "clause": "On the enemy as it is now, its N hits knock it down with the Nnd, which stops its attack and buys time.",
+  "option_names": [
+   "special_cleg"
+  ],
+  "count": 2,
+  "verdict": "keep",
+  "shorter_wording": "",
+  "reason": "needed (same verdict, mid-rush knockdown; raw text has the ordinal, e.g. '2nd', which the N-normaliser renders 'Nnd')",
+  "fact_kind_and_id": "",
+  "source_file_line": "jev-harness/src/state/options.mjs:693 hitOutcome",
+  "is_nudge": false,
+  "example_run_tick": [
+   "2026-12-05T08-51-44",
+   459
+  ]
+ }
+]

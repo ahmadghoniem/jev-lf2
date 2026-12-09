@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Catch-up, 12-04: cleanup, six bugs, and the fix loop</title>
+<style>
+  :root { --ink:#1d1d1f; --muted:#6b6b70; --line:#e3e3e8; --ok:#2b8a3e; --bad:#c92a2a; --warn:#e8590c; --blue:#1971c2; --bg:#fafafb; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); max-width: 1060px; margin: 28px auto 80px; padding: 0 20px; }
+  h1 { font-size: 24px; margin: 0 0 2px; } h2 { font-size: 19px; margin: 42px 0 6px; } h3 { font-size: 16px; margin: 0 0 4px; }
+  .muted { color: var(--muted); } .fine { font-size: 13px; color: var(--muted); }
+  nav a { margin-right: 14px; color: var(--blue); text-decoration: none; font-size: 14px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff; flex: 1 1 220px; }
+  .big { font-size: 26px; font-weight: 700; line-height: 1.1; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; margin: 1px 3px 1px 0; white-space: nowrap; }
+  .pass { background: #ebfbee; color: var(--ok); } .fail { background: #fff5f5; color: var(--bad); } .run { background: #fff4e6; color: var(--warn); } .wait { background: #f1f3f5; color: var(--muted); }
+  .issue { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 18px 0; background: #fff; }
+  .issue header { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .num { font-weight: 800; font-size: 20px; color: var(--blue); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .box { border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+  .bug { background: #fff5f5; } .fix { background: #ebfbee; }
+  .box b { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+  .bug b { color: var(--bad); } .fix b { color: var(--ok); }
+  .stage { position: relative; height: 230px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line);
+           background: linear-gradient(#f4f6fb 0 36%, #e9e4d8 36% 100%); }
+  .spr { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; }
+  .lbl { position: absolute; font-size: 12px; font-weight: 600; white-space: nowrap; transform: translateX(-50%); }
+  .band { position: absolute; left: 0; right: 0; }
+  .ctl { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 8px 0 4px; font-size: 14px; }
+  .ctl input[type=range] { width: 260px; }
+  button { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+  button.on { border-color: var(--ink); font-weight: 600; }
+  .verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+  .verdict { border-radius: 10px; padding: 6px 10px; font-size: 13px; border: 1px solid var(--line); }
+  .verdict .v { font-weight: 700; font-size: 15px; }
+  .key { display: inline-block; min-width: 26px; text-align: center; padding: 2px 6px; border: 1px solid #adb5bd; border-bottom-width: 3px; border-radius: 6px; font-weight: 700; margin-right: 4px; background: #fff; }
+  .reader { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 14px; }
+  .pips span { display: inline-block; width: 22px; height: 10px; border-radius: 3px; background: #e9ecef; margin-right: 3px; }
+  .pips span.on { background: var(--blue); } .pips.bad span.on { background: var(--bad); }
+  .meter { position: relative; height: 26px; border-radius: 6px; background: #f1f3f5; overflow: visible; margin: 18px 0 6px; }
+  .meter div { position: absolute; top: 0; bottom: 0; border-radius: 6px; }
+  .meter .line { position: absolute; top: -16px; bottom: -4px; width: 2px; background: var(--ink); }
+  .meter .line i { position: absolute; top: -2px; left: 6px; font-size: 12px; font-style: normal; white-space: nowrap; }
+  table.loop { border-collapse: collapse; width: 100%; margin-top: 8px; }
+  table.loop td, table.loop th { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; font-size: 14px; }
+  table.loop th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .timeline { display: flex; align-items: stretch; gap: 0; margin: 10px 0; flex-wrap: wrap; }
+  .tl { flex: 1 1 120px; padding: 8px 10px; border-top: 4px solid var(--line); font-size: 13px; }
+  .tl.now { border-color: var(--warn); } .tl.done { border-color: var(--ok); } .tl b { display: block; font-size: 14px; }
+  .flow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+  .ck { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 13px; text-align: center; min-width: 74px; }
+  .ck.best { border-color: var(--ok); background: #ebfbee; } .ck.last { border-color: var(--bad); background: #fff5f5; }
+  .arrow { color: var(--muted); }
+  ul.tight { margin: 4px 0; padding-left: 18px; } ul.tight li { margin: 2px 0; }
+</style></head><body>
+
+<h1>While you were away</h1>
+<p class="muted" style="margin:0 0 10px">From your sign-off at 12:19 ("I'd want to be back to both comments and tests pruned/cleaned up") to now. The fighters are the game's own sprites, playing the moment each bug is about.</p>
+<nav><a href="#cleanup">1. Cleanup</a><a href="#council">2. Council</a><a href="#issues">3. The six bugs</a><a href="#loop">4. Terra and sol</a><a href="#next">5. What's next</a></nav>
+
+<div class="row" style="margin-top:14px" id="statusrow"></div>
+
+<h2 id="cleanup">1. Comments and tests: done</h2>
+<div class="row">
+  <div class="card"><div class="big">~8,300</div>lines removed across the three repos<div class="fine">jev-harness 6,294 · neon-plan 1,987 · local-model-bench 55</div></div>
+  <div class="card"><div class="big">0</div>behaviour changes<div class="fine">every file parsed the same before and after; data rebuilt from the stripped code (data-t4) matched data-t3 file for file</div></div>
+  <div class="card"><div class="big">80</div>lines kept in <code>reference/comment-facts.md</code><div class="fine">only what the code can't show: game-engine internals, OS quirks, where a hard-coded number came from</div></div>
+</div>
+<div class="row" style="margin-top:10px">
+  <div class="card"><h3>Tests removed</h3><ul class="tight">
+    <li><code>check-interactions.mjs</code>, <code>check-reach.mjs</code></li>
+    <li><code>r8/check_r8.py</code>, <code>overnight-r8.sh</code> (round 8 is history)</li>
+    <li>cases inside the rest that tested the past, nothing, or the implementation</li></ul></div>
+  <div class="card"><h3>Tests kept</h3><div class="fine">each fails if the behaviour it guards breaks</div>
+    <div style="margin-top:4px">dodge · engine-table · motion · options · paired · punch-back · receipts · fire-timing · head-targets · landing-parity · trainer parts · sealed guard</div></div>
+  <div class="card"><h3>A side find</h3>Six comments described behaviour the code doesn't have. They became open issues <b>#21-26</b> instead of being deleted.</div>
+</div>
+
+<h2 id="council">2. Council lf2-s13 on the six</h2>
+<p style="margin:0">You asked for Neon, sol and me. Neon was out of quota, and you said not to wait, so sol and I sat two rounds.</p>
+<div class="row" style="margin-top:10px">
+  <div class="card"><h3>All six are real</h3>sol checked each against the game engine's own code.</div>
+  <div class="card"><h3>#23 is wording only</h3>The aiming numbers stay; only what the ask says changes.</div>
+  <div class="card"><h3>When each fix lands</h3>#26 (trainer) before the run. #21-25 change what the bot sees and does, so they wait until the run's games are done: the training data and the games should come from the same bot code.</div>
+</div>
+<div class="timeline">
+  <div class="tl done"><b>Council</b>settled</div>
+  <div class="tl now"><b>Fixes built</b>Terra builds, sol checks</div>
+  <div class="tl"><b>#26 committed</b>on main</div>
+  <div class="tl"><b>Touch-up run</b>smoke, then training</div>
+  <div class="tl"><b>Paired games</b>40 pairs</div>
+  <div class="tl"><b>Merge #21-25</b>compare asks and labels, rebuild, re-pin</div>
+</div>
+
+<h2 id="issues">3. The six bugs</h2>
+
+<div class="issue" id="i21">
+  <header><span class="num">#21</span><h3>Firen's ground fire burns farther in depth than the bot thinks</h3><span id="st21"></span></header>
+  <div class="stage" id="fire" style="height:270px;background:linear-gradient(#f4f6fb 0 46px,#e9e4d8 46px 100%)"></div>
+  <div class="ctl">Davis's depth from the fire: <input type="range" id="fireZ" min="0" max="20" value="14"> <b id="fireZv"></b></div>
+  <div class="verdicts" id="fireV"></div>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>The game burns anyone within 16 in depth. The bot's "fire under you" warning and its step out only fired within 12, so at 13-15 it stood in the fire.</div>
+    <div class="box fix"><b>Fix</b>Both use the game's own reach: the fire's depth, 16 when the data doesn't set one, strictly less than.</div>
+  </div>
+</div>
+
+<div class="issue" id="i22">
+  <header><span class="num">#22</span><h3>Louis's armour is on while he dashes; the ask said nothing</h3><span id="st22"></span></header>
+  <div class="stage" id="louis" style="height:200px"></div>
+  <div class="row" style="margin-top:8px">
+    <div class="card"><h3>Armour on (normal hits don't stagger him)</h3>
+      <span class="chip wait">standing</span><span class="chip wait">walking</span><span class="chip wait">running</span><span class="chip wait">in the air</span><span class="chip wait">blocking</span><span class="chip pass">dashing (was missing)</span><span class="chip pass">frame 19, stopping a run (was missing)</span></div>
+    <div class="card"><h3>Gets through the armour anyway</h3>
+      Fire and ice attacks. <span class="chip pass">Firen's explosion: through, and burns</span> <span class="chip fail">Julian's explosion: through, but doesn't burn</span>
+      <div class="fine">The second one is sol's latest catch: Terra's rule called it burning.</div></div>
+  </div>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>When Louis was the enemy and dashing, the ask showed no armour, and the training labels assumed a normal hit would land.</div>
+    <div class="box fix"><b>Fix</b>One rule, the game's, in both the ask and the training labels. LouisEX (a different fighter, id 50) is the check that it stays Louis-only.</div>
+  </div>
+</div>
+
+<div class="issue" id="i23">
+  <header><span class="num">#23</span><h3>Freeze's cast: the text should say what the bot will do</h3><span id="st23"></span></header>
+  <div class="ctl"><button id="fzN" class="on">From standing</button><button id="fzB">From the block pose</button><span class="fine">enemy 7 off in depth</span></div>
+  <div class="stage" id="freeze" style="height:210px"></div>
+  <table class="loop" style="margin-top:6px"><tr><th></th><th>From standing</th><th>From the block pose</th></tr>
+    <tr><td>What the bot does</td><td>holds Down, steps closer, then casts</td><td>casts at once, can't step</td></tr>
+    <tr><td>Terra's first try</td><td>"You may step closer"</td><td><span class="chip fail">also "You may step closer"</span></td></tr>
+    <tr><td>Terra's second try</td><td><span class="chip fail">"Attack from where you stand" + "You may step closer"</span></td><td><span class="chip pass">no step line</span></td></tr>
+    <tr><td>Wanted</td><td>says it steps closer first</td><td>says it casts from where it stands</td></tr></table>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>The ask calls 13 in depth "on your line", while the bot lines up tighter (9, or 4) before casting. The numbers are right; the text didn't say the bot steps.</div>
+    <div class="box fix"><b>Fix</b>Keep 13/9/4. The sentence follows what the bot will actually do from that stance.</div>
+  </div>
+</div>
+
+<div class="issue" id="i24">
+  <header><span class="num">#24</span><h3>Woody's teleport: the keys also start another combo</h3><span id="st24"></span></header>
+  <div class="row" style="align-items:stretch">
+    <div class="stage" id="woody" style="flex:0 0 240px;height:220px"></div>
+    <div class="card" style="flex:1 1 420px">
+      <div id="wkeys" style="margin-bottom:6px"></div>
+      <div class="reader"><span style="width:120px">wanted: <b>D ↑ J</b></span><span class="pips" id="pJ"></span></div>
+      <div class="reader"><span style="width:120px">other: <b>D ↑ A</b></span><span class="pips bad" id="pA"></span></div>
+      <p id="wtext" style="min-height:66px;margin:8px 0 6px"></p>
+      <div class="ctl"><button id="wprev">◀</button><button id="wnext">Next ▶</button><span class="fine" id="wstep"></span></div>
+    </div>
+  </div>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>The bot waited 6 ticks for the other combo to lapse. In the game it never lapses: only a new key press resets it.</div>
+    <div class="box fix"><b>Fix</b>Press Defend again to reset both, check the game registered the right one, and give up cleanly, handing control back, if it doesn't.</div>
+  </div>
+</div>
+
+<div class="issue" id="i25">
+  <header><span class="num">#25</span><h3>Davis's bat: the bot priced every swing like the heaviest weapon</h3><span id="st25"></span></header>
+  <div class="row" style="align-items:stretch">
+    <div class="stage" id="davis" style="flex:0 0 300px;height:200px"></div>
+    <div class="card" style="flex:1 1 400px">
+      <div class="ctl"><span>Bot's guard meter now:</span><input type="range" id="guard" min="0" max="30" value="8"><b id="guardv"></b></div>
+      <div class="fine">A block breaks when guard + the swing's cost goes over 30.</div>
+      <div style="margin-top:6px"><b>Old: assumed cost 60</b></div><div class="meter" id="mOld"></div>
+      <div><b>Fixed: the bat's own cost, 16</b></div><div class="meter" id="mNew"></div>
+      <p id="dtext" style="margin:6px 0 0"></p>
+    </div>
+  </div>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>Every enemy weapon swing was priced at 60, the worst weapon in the game, so the reflex never blocked one.</div>
+    <div class="box fix"><b>Fix</b>The held weapon's own cost and reach. A weapon counts as held only when it names the fighter and the fighter names it back, as in the game.</div>
+  </div>
+</div>
+
+<div class="issue" id="i26">
+  <header><span class="num">#26</span><h3>The trainer's final report mixed two checkpoints</h3><span id="st26"></span></header>
+  <div class="flow"><div class="ck">step 100</div><span class="arrow">→</span><div class="ck">200</div><span class="arrow">→</span><div class="ck best">300<br><b>picked best</b></div><span class="arrow">→</span><div class="ck">400</div><span class="arrow">→</span><div class="ck last">500<br><b>last step</b></div></div>
+  <div class="split">
+    <div class="box bug"><b>Bug</b>The final report reloaded step 300's model but kept step 500's consequence head (it's not saved with the best), so the head score in the report was a mix of both.</div>
+    <div class="box fix"><b>Fix</b>Report the head score recorded when step 300 was picked; use the reload only for the action scores. The served model still has no head.</div>
+  </div>
+  <div class="fine" style="margin-top:8px">sol's catches were all about resuming a stopped run. See the table below.</div>
+</div>
+
+<h2 id="loop">4. Terra builds, sol checks</h2>
+<p style="margin:0">Each round: Terra (gpt-6.1-terra) writes the fix and a test; I rerun the tests; sol (gpt-6.2-sol) tries cases the tests don't cover. Nothing is committed until sol passes it.</p>
+<table class="loop" id="looptable"><tr><th>#</th><th>Round 1</th><th>Round 2</th><th>Round 3</th><th>Round 4</th></tr></table>
+
+<h2 id="next">5. What's next</h2>
+<ul class="tight">
+  <li>#21-25 passed and are committed on branch <code>fix/open-21-25</code>. sol is checking round 4 of #26.</li>
+  <li>When sol passes #26, I commit it on main. That clears the way for the touch-up smoke run.</li>
+  <li>#21-25 stay on branch <code>fix/open-21-25</code> (worktrees in <code>wt-2125/</code>) until the run's paired games are done; then compare, rebuild, re-pin.</li>
+  <li>Still waiting on you: the agy update (1.5.24 vs 1.5.14) and whether to delete the old data folders.</li>
+</ul>
+<p class="fine">Built by <code>research/make-catchup-1204.mjs</code> from the game's sprite sheets and <code>jev-harness/build</code>.</p>
+
+<script>
+const S = /*SPRITES*/null;
+const STATUS = { 21: ['pass', 'passed'], 22: ['pass', 'passed'], 23: ['pass', 'passed'], 24: ['pass', 'passed'], 25: ['pass', 'passed'], 26: ['run', 'round 4 with sol'] };
+const LOOP = {
+  21: [['pass', 'Pass. Warning and step-out share the 16 rule; checked both sides of the fire.']],
+  22: [['fail', 'Missed frame 19 and the fire/ice exceptions; LouisEX check used the wrong id.'], ['fail', 'Burn rule too wide: Julian\'s explosion called burning.'], ['pass', 'Pass.']],
+  23: [['fail', 'Block pose told to "step closer", but it can\'t.'], ['fail', 'Standing: two sentences that contradict.'], ['pass', 'Pass.']],
+  24: [['fail', 'Could wait forever: both combos reset, bot never cast (40 ticks).'], ['fail', 'Gives up, but ignores the student\'s next answer for 1 tick.'], ['pass', 'Pass.']],
+  25: [['fail', 'A held swing stopped counting as an attack; one-way link counted as held.'], ['fail', 'Old game logs show the swing as "recovering" (no weapon id saved then).'], ['pass', 'Pass.']],
+  26: [['fail', 'On resume: wrong old results picked; report named one checkpoint, scored another; results dropped.'], ['fail', 'On resume: unchecked checkpoint could win; old results not checked against the saved pass/fail; flip score lost.'], ['fail', 'Fixed those; but resuming with different settings (selection mode, head test set) can still put an unchecked step in best.'], ['run', 'Terra fixed (a resume must use the same settings, or stop); sol checking']],
+};
+const NAMES = { 21: 'Firen fire', 22: 'Louis armour', 23: 'Freeze text', 24: 'Woody combo', 25: 'Davis bat', 26: 'trainer report' };
+const $ = (id) => document.getElementById(id);
+const chip = ([c, t]) => `<span class="chip ${c}">${t}</span>`;
+
+$('statusrow').innerHTML = Object.keys(NAMES).map((n) => `<a class="card" href="#i${n}" style="flex:1 1 140px;text-decoration:none;color:inherit"><span class="num" style="font-size:16px">#${n}</span> ${NAMES[n]}<br>${chip(STATUS[n])}</a>`).join('');
+for (const n of Object.keys(NAMES)) $('st' + n).innerHTML = chip(STATUS[n]);
+$('looptable').innerHTML += Object.keys(NAMES).map((n) => `<tr><td><a href="#i${n}"><b>#${n}</b></a> ${NAMES[n]}</td>${[0, 1, 2, 3].map((i) => `<td>${LOOP[n][i] ? `${chip([LOOP[n][i][0], LOOP[n][i][0] === 'pass' ? 'pass' : LOOP[n][i][0] === 'fail' ? 'fail' : 'running'])}<div class="fine" style="color:var(--ink)">${LOOP[n][i][1]}</div>` : ''}</td>`).join('')}</tr>`).join('');
+
+function put(stage, obj, id, gx, gy, { scale = 1.3, flip = false, el } = {}) {
+  const s = S[obj][id], k = scale / s.res, W = s.w * k;
+  el = el || Object.assign(document.createElement('div'), { className: 'spr' });
+  if (!el.parentNode) stage.appendChild(el);
+  Object.assign(el.style, {
+    width: W + 'px', height: s.h * k + 'px',
+    backgroundImage: `url("${s.url}")`, backgroundSize: `${s.sw * k}px ${s.sh * k}px`,
+    backgroundPosition: `${-s.x * k}px ${-s.y * k}px`,
+    left: (flip ? gx - (W - s.cx * scale) : gx - s.cx * scale) + 'px', top: gy - s.cy * scale + 'px',
+    transform: flip ? 'scaleX(-1)' : 'none',
+  });
+  return el;
+}
+const label = (stage, text, x, y, color) => { const d = Object.assign(document.createElement('div'), { className: 'lbl', textContent: text }); Object.assign(d.style, { left: x + 'px', top: y + 'px', color: color || 'var(--ink)' }); stage.appendChild(d); return d; };
+const anim = (frames, ms, fn) => { let i = 0; fn(frames[0], 0); setInterval(() => { i = (i + 1) % frames.length; fn(frames[i], i); }, ms); };
+
+{
+  const st = $('fire'), PX = 9, GY = 56, FX = 380;
+  const band = (from, to, bg, txt) => { const b = Object.assign(document.createElement('div'), { className: 'band' }); Object.assign(b.style, { top: GY + from * PX + 'px', height: (to - from) * PX + 'px', background: bg }); st.appendChild(b); if (txt) label(st, txt, 110, GY + from * PX + 4, '#495057'); };
+  band(0, 12.5, 'rgba(43,138,62,.12)', 'depth 0-12: old warning reached');
+  band(12.5, 16, 'rgba(201,42,42,.20)', '13-15: burns, old bot silent');
+  band(16, 24, 'rgba(0,0,0,0)', '16+: out of reach');
+  const flame = put(st, 'firen_flame', 50, FX, GY, { scale: 2 });
+  anim([50, 51, 52, 53, 54, 55, 56, 57], 110, (id) => put(st, 'firen_flame', id, FX, GY, { el: flame, scale: 2 }));
+  label(st, 'ground fire, depth 0 →', FX - 110, 26, 'var(--bad)');
+  const firen = put(st, 'firen', 255, 860, GY + 60, { flip: true });
+  anim([255, 256, 257, 258, 259, 260], 120, (id) => put(st, 'firen', id, 860, GY + 60, { flip: true, el: firen }));
+  label(st, 'Firen\'s burning run leaves it', 860, GY + 70);
+  const davis = put(st, 'davis', 0, FX + 90, GY);
+  const zl = label(st, '', FX + 170, 0);
+  const show = () => {
+    const z = +$('fireZ').value; $('fireZv').textContent = z;
+    put(st, 'davis', 0, FX + 90, GY + z * PX, { el: davis, flip: true }); zl.style.top = GY + z * PX - 16 + 'px'; zl.textContent = `Davis, depth ${z}`;
+    const burns = z < 16, oldW = z <= 12, newW = z < 16;
+    const v = (t, yes, good) => `<div class="verdict" style="background:${good ? '#ebfbee' : '#fff5f5'}"><div class="fine">${t}</div><div class="v">${yes}</div></div>`;
+    $('fireV').innerHTML = v('The game', burns ? 'burns him' : 'misses him', true)
+      + v('Old bot', oldW ? 'warns, steps out' : (burns ? 'silent, stays in it' : 'silent'), oldW === burns)
+      + v('Fixed bot', newW ? 'warns, steps out' : 'silent', newW === burns);
+  };
+  $('fireZ').oninput = show; show();
+}
+
+{
+  const st = $('louis'), GY = 150;
+  label(st, 'dashing (frames 213, 216)', 200, 6);
+  label(st, 'stopping a run (frame 19)', 560, 6);
+  let x = 60; const l = put(st, 'louis', 213, x, GY);
+  setInterval(() => { x += 9; if (x > 360) x = 60; put(st, 'louis', x % 36 < 18 ? 213 : 216, x, GY, { el: l }); }, 90);
+  put(st, 'louis', 19, 560, GY);
+  const sh = label(st, 'ARMOUR', 200, GY + 14, 'var(--ok)'); setInterval(() => { sh.style.left = x + 'px'; }, 90);
+}
+
+{
+  const st = $('freeze'), GY = 70, PX = 9, Z = 7;
+  let mode = 'N', t = 0, timer;
+  const fz = put(st, 'freeze', 0, 120, GY), ball = put(st, 'freeze_ball', 0, -200, GY);
+  put(st, 'davis', 0, 560, GY + Z * PX, { flip: true });
+  label(st, 'enemy, 7 off in depth', 560, GY + Z * PX + 6, '#495057');
+  const cap = label(st, '', 300, 180);
+  const run = () => {
+    clearInterval(timer); t = 0;
+    timer = setInterval(() => {
+      t++;
+      if (mode === 'N') {
+        if (t < 14) { put(st, 'freeze', t % 4 < 2 ? 7 : 8, 120, GY + t * Z * PX / 14, { el: fz }); cap.textContent = 'holds Down: steps closer in depth'; put(st, 'freeze_ball', 0, -200, GY, { el: ball }); }
+        else if (t < 20) { put(st, 'freeze', 235 + Math.min(5, t - 14), 120, GY + Z * PX, { el: fz }); cap.textContent = 'casts'; }
+        else if (t < 40) { put(st, 'freeze_ball', t % 4, 170 + (t - 20) * 20, GY + Z * PX - 10, { el: ball }); cap.textContent = 'on the enemy\'s line'; }
+        else { t = 0; put(st, 'freeze', 0, 120, GY, { el: fz }); put(st, 'freeze_ball', 0, -200, GY, { el: ball }); }
+      } else {
+        if (t < 8) { put(st, 'freeze', t % 4 < 2 ? 110 : 111, 120, GY, { el: fz }); cap.textContent = 'in the block pose'; put(st, 'freeze_ball', 0, -200, GY, { el: ball }); }
+        else if (t < 14) { put(st, 'freeze', 235 + Math.min(5, t - 8), 120, GY, { el: fz }); cap.textContent = 'casts at once, no step'; }
+        else if (t < 34) { put(st, 'freeze_ball', t % 4, 170 + (t - 14) * 20, GY - 10, { el: ball }); cap.textContent = 'from where it stands, 7 off'; }
+        else t = 0;
+      }
+    }, 110);
+  };
+  $('fzN').onclick = () => { mode = 'N'; $('fzN').classList.add('on'); $('fzB').classList.remove('on'); run(); };
+  $('fzB').onclick = () => { mode = 'B'; $('fzB').classList.add('on'); $('fzN').classList.remove('on'); run(); };
+  run();
+}
+
+{
+  const st = $('woody'), GY = 160; const w = put(st, 'woody', 0, 120, GY);
+  const steps = [
+    { k: [], j: 0, a: 0, pose: [0], t: 'The bot wants Woody\'s teleport: <b>D ↑ J</b>, 50 MP.' },
+    { k: ['D', '↑'], j: 2, a: 2, pose: [110, 111], t: 'After D and ↑, the game has <b>two</b> combos two keys in: D ↑ J and D ↑ A. Either could fire.' },
+    { k: ['D', '↑', '…'], j: 2, a: 2, pose: [110, 111], bad: true, t: '<b>Old code:</b> wait 6 ticks for D ↑ A to lapse. In the game it never does; only a new key press resets it.' },
+    { k: ['D', '↑', 'D'], j: 0, a: 0, pose: [110, 111], bad: true, t: '<b>Terra, round 1:</b> press D again to reset. Both reset to zero, and the bot waited for D ↑ J to restart on its own, forever. sol watched 40 ticks, no cast.' },
+    { k: ['D', '↑', 'D', '⏱'], j: 0, a: 0, pose: [0], bad: true, t: '<b>Round 2:</b> gives up after a set time and releases the keys, but for one more tick still ignores the student\'s next answer.' },
+    { k: ['D', '↑', 'J'], j: 3, a: 0, pose: [275, 276, 277, 278], t: '<b>Wanted (round 3):</b> the teleport casts when the game shows the right combo, or the bot gives up and the student\'s next answer takes over at once.' },
+  ];
+  let i = 0, pt;
+  const pips = (el, n, max) => { el.innerHTML = Array.from({ length: max }, (_, k) => `<span class="${k < n ? 'on' : ''}"></span>`).join(''); };
+  const draw = () => {
+    const s = steps[i];
+    $('wkeys').innerHTML = 'keys: ' + (s.k.length ? s.k.map((k) => `<span class="key">${k}</span>`).join('') : '<span class="fine">none yet</span>');
+    pips($('pJ'), s.j, 3); pips($('pA'), s.a, 3);
+    $('wtext').innerHTML = s.t; $('wtext').style.color = s.bad ? 'var(--bad)' : 'var(--ink)';
+    $('wstep').textContent = `${i + 1} / ${steps.length}`;
+    clearInterval(pt); let f = 0; put(st, 'woody', s.pose[0], 120, GY, { el: w });
+    pt = setInterval(() => { f = (f + 1) % s.pose.length; put(st, 'woody', s.pose[f], 120, GY, { el: w }); }, 160);
+  };
+  $('wnext').onclick = () => { i = Math.min(steps.length - 1, i + 1); draw(); };
+  $('wprev').onclick = () => { i = Math.max(0, i - 1); draw(); };
+  draw();
+}
+
+{
+  const st = $('davis'), GY = 150;
+  const d = put(st, 'davis', 20, 110, GY);
+  anim([20, 25, 26, 27, 28, 0, 0], 140, (id) => put(st, 'davis', id, 110, GY, { el: d }));
+  const wp = (obj, x, txt, c) => { const e = put(st, obj, 0, x, 0, { scale: 0.9 }); e.style.top = '40px'; label(st, txt, x + 12, 14, c); };
+  wp('weapon0', 200, 'bat 16', 'var(--ok)'); wp('weapon2', 252, 'max 60', 'var(--bad)');
+  const meter = (el, g, cost) => {
+    const W = el.clientWidth, sc = W / 80, over = g + cost > 30;
+    el.innerHTML = `<div style="left:0;width:${g * sc}px;background:#adb5bd"></div><div style="left:${g * sc}px;width:${cost * sc}px;background:${over ? 'var(--bad)' : 'var(--ok)'};opacity:.75"></div><span class="line" style="left:${30 * sc}px"><i>breaks past 30</i></span>`;
+    return over;
+  };
+  const show = () => {
+    const g = +$('guard').value; $('guardv').textContent = g;
+    meter($('mOld'), g, 60); const breaks = meter($('mNew'), g, 16);
+    $('dtext').innerHTML = `<span class="chip fail">old: never blocks</span> <span class="chip ${breaks ? 'fail' : 'pass'}">fixed: ${breaks ? 'would break, so don\'t block' : 'block holds, so block'}</span>`;
+  };
+  $('guard').oninput = show; show(); addEventListener('resize', show);
+}
+</script>
+</body></html>

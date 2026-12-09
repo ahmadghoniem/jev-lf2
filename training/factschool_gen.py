@@ -1,0 +1,2937 @@
+"""Neon Round 4 Fact School generator.
+
+python -I neon-plan/factschool_gen.py [--out PATH] [--split PATH]"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import random
+import re
+import subprocess
+import sys
+from collections import Counter, defaultdict
+from itertools import combinations
+from pathlib import Path
+
+HARNESS_DIR = Path("C:/LF2-Remastered/jev-harness")
+OUT_PATH = Path("C:/LF2-Remastered/neon-plan/factschool-r4.jsonl")
+SPLIT_PATH = OUT_PATH.parent / "data-t4" / "split.json"
+TAUGHT = [
+    "Henry",
+    "Woody",
+    "Davis",
+    "Louis",
+    "Firen",
+    "Freeze",
+    "Dennis",
+    "Deep",
+    "John",
+    "Rudolf",
+]
+
+CORE_DIMS = ["does", "timing", "block", "ball_class", "recall", "other"]
+
+TRAIN_VARIANTS = 3
+TEST_VARIANTS = 2
+STATE_PER_FIGHTER = 20
+STATE_TRAIN_PER_FIGHTER = 16
+
+
+
+NODE_EXTRACT_FIGHTERS = r"""
+const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
+const { enemyMoves, enemyMoveNow, specialDesc } = await import(`${H}/state/enemykit.mjs`);
+const { takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
+const { renameLink } = await import(`${H}/lf2data/move-names.mjs`);
+const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
+const { F } = await import(`${H}/state/fields.mjs`);
+const { meet, onFighter, ICE_TURNS, ICE_BALL, ICE_SWORD, FREEZE, CHASER, DEEP_BALL,
+  SUPER_ARROW, FIREN_BALL, BISCUIT } = await import(`${H}/lf2data/interactions.mjs`);
+
+const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
+const EFFECT_ITR = new Set([0, 1, 3, 6, 10, 11, 15, 16]);
+const EFFECT_STATES = new Set([400, 401, 500, 501, 1700, 9995, 9996]);
+const projectile = (id, cls = 'normal') => ({ kind: 'ball', cls, id });
+const strike = (effect = 0, by, held) => ({ kind: 'strike', effect, by, held });
+const ordinaryBall = projectile(FIREN_BALL);
+const piercingBall = projectile(BISCUIT, 'piercing');
+const breaker = projectile(204, 'breaker');
+const chaser = projectile(CHASER);
+const field = { kind: 'field' };
+
+function meetings(object, rivals) {
+  return Object.fromEntries(Object.entries(rivals).flatMap(([key, rival]) => {
+    const result = meet(object, rival);
+    return result.ours === 'unsettled' || result.theirs === 'unsettled' ? [] : [[key, result]];
+  }));
+}
+
+function guardSequence(m) {
+  let guard = 0;
+  const sequence = [];
+  for (const [i, bdefend] of (m.hitGuard ?? []).entries()) {
+    if (i) guard = Math.max(0, guard - Math.max(0, m.hitAt[i] - m.hitAt[i - 1] - 5));
+    const hit = onFighter({ bdefend, injury: m.hitDamages[i] }, { blocking: true, guard });
+    sequence.push(hit);
+    if (hit.result !== 'block_holds') break;
+    guard = hit.guardAfter;
+  }
+  return sequence;
+}
+
+function holdData(frames) {
+  const point = (id) => frames[id].cpoint.find((c) => c.kind === 1);
+  const { aaction, taction, decrease } = point(121);
+  const punch = chainOf(frames, aaction).slice(0, 2);
+  const cost = punch.reduce((sum, { id, frame }, i) => sum + (frame.wait + i) * point(id).decrease, 0);
+  return {
+    catchCost: frames[120].wait * point(120).decrease,
+    idleCost: -decrease,
+    punchCost: cost,
+    punchDamage: point(punch.at(-1).id).injury,
+    throwDamage: Math.max(...chainOf(frames, Math.abs(taction)).map(({ frame }) =>
+      frame.cpoint?.find((c) => c.kind === 1)?.throwinjury ?? 0)),
+  };
+}
+
+function chainOf(frames, entry) {
+  const out = [];
+  for (let id = entry, n = 0; n < 40 && frames?.[id] && !out.some((c) => c.id === id); n++) {
+    out.push({ id, frame: frames[id] });
+    const next = frames[id].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  return out;
+}
+
+function playedFrom(frames, id, action) {
+  const seen = new Set();
+  const todo = [action ?? 0];
+  while (todo.length && seen.size < 80) {
+    for (let f = todo.pop(), n = 0; n < 40 && frames[f] && !seen.has(f); n++) {
+      seen.add(f);
+      for (const o of frames[f].opoint ?? []) if (o.oid === id) todo.push(o.action);
+      const next = frames[f].next;
+      if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+      f = next;
+    }
+  }
+  return [...seen].map((f) => frames[f]);
+}
+
+function ballOf(id, action) {
+  const row = index.find((r) => r.id === id);
+  const frames = framesFor(id);
+  if (!row || !frames) return null;
+  if (row.type !== 3) return { cls: 'thrown', name: plainName(row.file), object: { kind: 'weapon', id } };
+  const live = playedFrom(frames, id, action).filter((f) => (f.itr ?? []).length || (f.bdy ?? []).length);
+  if (!live.length) return null;
+  if (live.every((f) => (f.itr ?? []).every((it) => it.effect === 20))) return null;
+  const states = new Set(live.map((f) => f.state));
+  const cls = live.some((f) => (f.itr ?? []).some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
+    : states.has(3005) ? 'strongest'
+    : states.has(3006) ? 'piercing'
+    : states.has(18) ? 'flame'
+    : states.has(15) ? 'column'
+    : 'normal';
+  const object = ['normal', 'piercing', 'strongest'].includes(cls)
+    ? projectile(id, cls === 'strongest' ? 'breaker' : cls) : { kind: cls };
+  return { cls, ice: id === ICE_BALL, object };
+}
+
+function moveBall(frames, m) {
+  for (const { frame } of chainOf(frames, m.entry)) {
+    for (const o of frame.opoint ?? []) {
+      const b = ballOf(o.oid, o.action);
+      if (b) return b;
+    }
+  }
+  return null;
+}
+
+function groundFireInfo(chain) {
+  for (const { frame } of chain) {
+    for (const o of frame.opoint ?? []) {
+      const of = framesFor(o.oid);
+      if (of?.[o.action]?.name !== 'ground_fire') continue;
+      for (let id = o.action, n = 0; of[id] && n < 12; id = of[id].next, n++) {
+        const hit = (of[id].itr ?? []).find((i) => i.kind === 0 && i.injury);
+        if (!hit) continue;
+        return {
+          injury: hit.injury,
+          vrest: hit.vrest ?? null,
+          knocksDown: (hit.fall ?? 0) > 60,
+          setsOnFire: hit.effect === 20,
+          guard: hit.bdefend ?? 0,
+        };
+      }
+    }
+  }
+  return null;
+}
+
+function deadzoneOf(move, frames) {
+  if (move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
+  for (const { frame } of chainOf(frames, move.entry)) {
+    for (const op of frame.opoint ?? []) {
+      if (!move.spawns.includes(op.oid)) continue;
+      const pf = framesFor(op.oid)?.[op.action ?? 0];
+      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
+      if (!pit) continue;
+      const pLeft = (op.x - (frame.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0));
+      const dead = Math.round(pLeft - BODY_HALF);
+      return dead >= 10 ? dead : null;
+    }
+  }
+  return null;
+}
+
+function noBodyOf(chain) {
+  let tick = 0;
+  let first = null;
+  let last = null;
+  for (const { frame } of chain) {
+    const dur = (frame.wait ?? 0) + 1;
+    if (!frame.bdy || frame.bdy.length === 0) {
+      if (first === null) first = tick;
+      last = tick + dur - 1;
+    }
+    tick += dur;
+  }
+  if (first === null) return null;
+  return { startTick: first, endTick: last, totalTicks: tick, allTicks: first === 0 && last === tick - 1 };
+}
+
+function isNonCosmeticSpawn(oid, action) {
+  const row = index.find((r) => r.id === oid);
+  if (!row) return false;
+  if (row.type === 0 || row.type === 1 || row.type === 2) return true;
+  const f = framesFor(oid);
+  if (!f) return false;
+  let cur = action ?? 0;
+  const seen = new Set();
+  for (let i = 0; i < 20 && f[cur] && !seen.has(cur); i++) {
+    seen.add(cur);
+    if ((f[cur].itr ?? []).length || (f[cur].bdy ?? []).length) return true;
+    const next = f[cur].next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    cur = next;
+  }
+  return false;
+}
+
+function utilityEffectTick(chain, m) {
+  if (m.effect === 'lift' && m.hitTicks) return m.hitTicks;
+  if (m.effect === 'invisible' && m.hitTicks) return m.hitTicks;
+  let elapsed = 0;
+  for (const { frame } of chain) {
+    const hasItr = (frame.itr ?? []).some((it) => EFFECT_ITR.has(it.kind));
+    const hasState = EFFECT_STATES.has(frame.state);
+    const hasSpawn = (frame.opoint ?? []).some((o) => isNonCosmeticSpawn(o.oid, o.action ?? 0));
+    if (hasItr || hasState || hasSpawn) {
+      if (elapsed > 0) return elapsed;
+    }
+    elapsed += (frame.wait ?? 0) + 1;
+  }
+  return m.hitTicks ?? elapsed;
+}
+
+function followUps(frames, fighter) {
+  const links = Object.entries(frames).flatMap(([id, f]) => {
+    const from = Number(id);
+    const win = nextWindow(frames, from);
+    return (win?.links ?? []).filter((l) => l.frame === from).map((l) => {
+      const path = chainOf(frames, from).map((x) => x.id);
+      return { ...l, source: renameLink(fighter, f.name, from), name: linkName(frames, l, win.links, fighter),
+        frames: path.slice(0, path.indexOf(l.endFrame) + 1) };
+    });
+  });
+  return links.filter((l) => !links.some((other) =>
+    other.key === l.key && other.to === l.to && other.frames.length > l.frames.length && other.frames.includes(l.frame)));
+}
+
+function attackFacts(frames, m, chain) {
+  const strike = m.leaps && m.followUp?.includes('attack')
+    ? [...chain, ...chain.flatMap(({ frame }) => frame.transitions?.a
+      ? chainOf(frames, Math.abs(frame.transitions.a)) : [])]
+    : chain;
+  const bodyHits = (f) => (f.itr ?? []).filter((it) =>
+    [3, 10, 11].includes(it.kind) || ([0, 6, 9, 15, 16].includes(it.kind) && it.injury > 0 && it.effect !== 4));
+  const direct = strike.flatMap(({ frame }) => bodyHits(frame));
+  const spawned = chain.flatMap(({ frame }) => (frame.opoint ?? []).flatMap((o) => {
+    const row = index.find((r) => r.id === o.oid);
+    return row && [1, 2, 3].includes(row.type)
+      ? playedFrom(framesFor(o.oid), o.oid, o.action).flatMap(bodyHits) : [];
+  }));
+  const falls = (hits) => [...new Set(hits.map((it) => it.fall || 20))].sort((a, b) => a - b);
+  let elapsed = 0;
+  const offsets = new Map();
+  const lane = [];
+  for (const { id, frame } of chain) {
+    offsets.set(id, elapsed);
+    const speed = laneSpeed(frame, m.header);
+    const duration = (frame.wait ?? 0) + 1;
+    if (speed != null) lane.push({ id, speed, start: elapsed, duration });
+    elapsed += duration;
+  }
+  const loopStart = offsets.get(chain.at(-1)?.frame.next) ?? null;
+  const strikesBall = strike.flatMap(({ frame }) => (frame.itr ?? []).filter((it) => it.kind === 0 && it.effect !== 20));
+  return {
+    directFalls: falls(direct.filter((it) => ![10, 11].includes(it.kind))),
+    spawnedFalls: falls(spawned),
+    hitFalls: m.hitFalls ?? [],
+    lifts: direct.some((it) => [10, 11].includes(it.kind)),
+    strikeBall: strikesBall.length ? meet(
+      { kind: 'strike', effect: strikesBall[0].effect, by: m.by }, ordinaryBall) : null,
+    lane,
+    loopStart,
+  };
+}
+
+const out = {};
+for (const name of TAUGHT) {
+  const row = index.find((r) => r.type === 0 && r.character?.toLowerCase() === name.toLowerCase());
+  const id = row.id;
+  const p = profileFor(name);
+  const fr = framesFor(id);
+  const header = headerFor(name);
+  const allLines = enemyMoves({ id, name }) ?? [];
+  const specialLines = allLines.filter((l) => /^\d+ MP:/.test(l));
+  const basicGuardLine = allLines.find((l) => l.startsWith('Its ')) ?? null;
+
+  const allyOnly = (x) => x.effect === 'heal_ally' || x.effect === 'teleport_to_ally';
+  const specials = p.moves.filter((x) => x.category === 'special' && !x.needsWeapon && !allyOnly(x));
+  if (specials.length !== specialLines.length) {
+    throw new Error(`Mismatch for ${name}: ${specials.length} specials vs ${specialLines.length} lines`);
+  }
+
+  const mapped = specials.map((m, i) => {
+    const chain = chainOf(fr, m.entry);
+    const spawned = m.kind === 'ranged' ? moveBall(fr, m) : null;
+    const ball = !m.form || ['flame', 'whirl'].includes(spawned?.cls) ? spawned : null;
+    let line = specialLines[i];
+    const clashes = ball ? meetings(ball.object, {
+      normal: ordinaryBall, piercing: piercingBall, breaker, punch: strike(),
+      weapon: { kind: 'weapon' },
+    }) : {};
+    if (clashes.punch?.ours === 'sent_back_homes') {
+      line = line.replace(/a punch or kick of yours (?:sends it back|makes it vanish)/,
+        'a plain non-ice punch or kick sends it back and it homes in again');
+    } else if (clashes.punch?.ours === 'stops' && ball.cls === 'normal') {
+      line = line.replace('a punch or kick of yours makes it vanish', 'a plain non-ice punch or kick of yours makes it vanish');
+    }
+    const phases = (m.falloff ?? []).filter((band) => band.fall != null && band.bdefend != null).map((band) => {
+      const hit = { fall: band.fall, bdefend: band.bdefend, injury: band.injury };
+      return { to: band.to, open: onFighter(hit, {}).result,
+        blocked: onFighter(hit, { blocking: true }).result };
+    });
+    if (phases.length > 1) {
+      line = line.replace(', knocking you down.', '. It knocks down a fresh fighter in its first phase only.')
+        .replace('Blocking it breaks your block.', 'Against a fresh block, its first two phases break the guard after the hit.');
+    }
+    specialLines[i] = line;
+    const lineMp = Number(line.split(' MP:', 1)[0]);
+    const wObj = m.effect === 'weapon' && m.weaponId != null
+      ? Object.values(weapons ?? {}).find((x) => x.id === m.weaponId) : null;
+    const weapon = wObj?.attacks?.normal ? {
+      id: wObj.id,
+      normalDamage: wObj.attacks.normal.injury,
+      runDamage: wObj.attacks.run?.injury ?? null,
+      jumpDamage: wObj.attacks.jump?.injury ?? null,
+      dashDamage: wObj.attacks.dash?.injury ?? null,
+      dashBdefend: wObj.attacks.dash?.bdefend ?? null,
+      freezes: Object.values(wObj.attacks).some((x) => x.effect === 3),
+      weaponHp: wObj.weaponHp ?? null,
+      dropHurt: wObj.dropHurt ?? null,
+    } : null;
+
+    let animTicks = 0;
+    for (const { frame } of chain) animTicks += (frame.wait ?? 0) + 1;
+
+    let fieldSpawnTick = null;
+    if (m.shield) {
+      let el = 0;
+      for (const { frame } of chain) {
+        if ((frame.opoint ?? []).some((o) => isNonCosmeticSpawn(o.oid, o.action ?? 0))) {
+          fieldSpawnTick = el;
+          break;
+        }
+        el += (frame.wait ?? 0) + 1;
+      }
+    }
+
+    return {
+      name: m.name,
+      entry: m.entry,
+      kind: m.kind,
+      effect: m.effect ?? null,
+      becomes: m.becomes ?? null,
+      look: enemyMoveNow({ id, name, frame: m.entry }) ?? null,
+      whatItDoes: (m.shield || m.kind === 'utility') ? specialDesc(m, { frames: fr }).whatItDoes : null,
+      line,
+      mp: m.mp ?? 0,
+      lineMp,
+      hpCost: m.hpCost ?? 0,
+      hpBelow: m.hpBelow ?? null,
+      allowedWhenShort: !!m.allowedWhenShort,
+      damage: m.damage ?? null,
+      hits: m.hits ?? null,
+      hitDamages: m.hitDamages ?? null,
+      hitAt: m.hitAt ?? [],
+      guardSequence: guardSequence(m),
+      phaseOutcomes: phases,
+      reach: m.reach ?? null,
+      hitReach: m.hitReach ?? null,
+      range: m.range ?? null,
+      travel: m.travel ?? null,
+      area: m.area ?? null,
+      startupTicks: m.startupTicks ?? null,
+      hitTicks: m.hitTicks ?? null,
+      effectTick: m.kind === 'utility' ? utilityEffectTick(chain, m) : (m.hitTicks ?? m.startupTicks ?? null),
+      animTicks,
+      fieldSpawnTick,
+      speed: m.speed ?? null,
+      flightTicks: m.flightTicks ?? null,
+      knocksDown: !!m.knocksDown,
+      fall: m.fall ?? null,
+      bdefend: m.bdefend ?? null,
+      breaksBlockAt: m.breaksBlockAt ?? null,
+      blockedHits: m.blockedHits ?? null,
+      form: m.form ?? null,
+      element: m.element ?? null,
+      clash: m.clash ?? null,
+      homes: !!m.homes,
+      leaps: !!m.leaps,
+      followUp: m.followUp ?? null,
+      held: m.held ?? null,
+      volley: m.volley ?? null,
+      drifts: m.drifts ?? null,
+      onFrozen: m.onFrozen ?? null,
+      shield: m.shield ?? null,
+      hiddenTicks: m.hiddenTicks ?? null,
+      clones: m.clones ?? null,
+      lift: m.lift ?? null,
+      goneTicks: m.goneTicks ?? null,
+      bodyTicks: m.bodyTicks ?? null,
+      endsInto: m.endsInto ?? null,
+      ball,
+      clashes,
+      singleBlock: m.bdefend == null ? null : onFighter(
+        { bdefend: m.bdefend }, { blocking: true }).result,
+      groundFire: groundFireInfo(chain),
+      weapon,
+      deadzone: deadzoneOf(m, fr),
+      noBody: noBodyOf(chain),
+      fromGuard: takesCombo(fr, 110, m.input),
+      ...attackFacts(fr, { ...m, header, by: id }, chain),
+    };
+  });
+
+  const basics = [];
+  for (const m of p.moves.filter((x) => x.category !== 'special' && !x.needsWeapon)) {
+    const chain = chainOf(fr, m.entry);
+    basics.push({ name: m.name, kind: m.kind, hits: m.hits ?? null,
+      hitDamages: m.hitDamages ?? null, hitAt: m.hitAt ?? [],
+      ...attackFacts(fr, { ...m, header, by: id }, chain) });
+  }
+
+  out[name] = {
+    id,
+    archetype: p.archetype,
+    specialLines,
+    basicGuardLine,
+    basics,
+    specials: mapped,
+    followUps: followUps(fr, name),
+    walkingSpeedz: header.walking_speedz,
+    landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
+    hold: holdData(fr),
+  };
+}
+
+const iceTargets = [...ICE_TURNS].map((id) => ({
+  id,
+  ...meetings(projectile(id), {
+    ice_ball: projectile(ICE_BALL), freeze_punch: strike(0, FREEZE), ice_sword: strike(3, null, ICE_SWORD),
+  }),
+}));
+const rules = {
+  classTable: Object.fromEntries(Object.entries({ normal: ordinaryBall, piercing: piercingBall, breaker })
+    .map(([key, ball]) => [key, meetings(ball, { normal: ordinaryBall, piercing: piercingBall, breaker })])),
+  field: meetings(field, { normal: ordinaryBall, chaser, energy_disk: piercingBall, breaker,
+    deep: projectile(DEEP_BALL), arrow: projectile(SUPER_ARROW),
+    weapon: { kind: 'weapon' }, column: { kind: 'column' } }),
+  chaserMelee: meet(chaser, strike(4)),
+  heldSwing: meet(strike(0, null, 1), ordinaryBall),
+  iceTargets,
+  landingLoss: F.landingLoss,
+};
+process.stdout.write(JSON.stringify({ fighters: out, rules }));
+"""
+
+
+NODE_SAMPLE_STATES = r"""
+import fs from 'node:fs';
+import path from 'node:path';
+
+const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const { profileFor, index } = await import(`${H}/lf2data/tables.mjs`);
+const { semanticState } = await import(`${H}/state/arena.mjs`);
+const { offer } = await import(`${H}/executor/policies.mjs`);
+const { studentCopy } = await import(`${H}/state/student.mjs`);
+
+const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
+const TAUGHT_SET = new Set(TAUGHT);
+const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const NEED = Number(process.env.FS_NEED || '20');
+const MAX_PER_RUN = Number(process.env.FS_MAX_PER_RUN || '2');
+const COST = /(?:^| )MP cost (\d+)\./;
+const EXCLUDED = new Set(JSON.parse(process.env.FS_EXCLUDED_RUNS || '[]'));
+const TEST_TICKS = JSON.parse(process.env.FS_TEST_TICKS || '{}');
+const TEST_WINDOW = Number(process.env.FS_TEST_WINDOW || '0');
+
+const dirs = fs.readdirSync(RUNS).filter((d) => !d.startsWith('.')).sort().reverse();
+
+const priceSamples = Object.fromEntries(TAUGHT.map((f) => [f, []]));
+const recallSamples = Object.fromEntries(TAUGHT.map((f) => [f, []]));
+
+for (const d of dirs) {
+  if (TAUGHT.every((f) => priceSamples[f].length >= NEED && recallSamples[f].length >= NEED)) break;
+  if (EXCLUDED.has(d)) continue;
+  const mf = path.join(RUNS, d, 'manifest.json');
+  const jf = path.join(RUNS, d, 'judgements.jsonl');
+  if (!fs.existsSync(mf) || !fs.existsSync(jf)) continue;
+  let meta;
+  try {
+    meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
+    if (!meta?.endedAt) continue;
+  } catch { continue; }
+  if (meta.character && meta.vs && meta.character.toLowerCase() === meta.vs.toLowerCase()) continue;
+  const raw = fs.readFileSync(jf, 'utf8');
+  const lines = raw.split('\n').filter(Boolean);
+  if (!lines.length) continue;
+
+  let first;
+  try { first = JSON.parse(lines[0]); } catch { continue; }
+  const meName0 = first?.arena?.me?.name;
+  const enName0 = first?.arena?.threats?.[0]?.name;
+  if (!meta.vs && meName0 && enName0 && meName0.toLowerCase() === enName0.toLowerCase()) continue;
+  const wantPrice = TAUGHT_SET.has(meName0) && priceSamples[meName0].length < NEED;
+  const wantRecall = TAUGHT_SET.has(enName0) && recallSamples[enName0].length < NEED;
+  if (!wantPrice && !wantRecall) continue;
+
+  let gotP = 0;
+  let gotR = 0;
+  const startIdx = lines.length > 10 ? Math.floor(lines.length * 0.2) : 0;
+  const step = Math.max(1, Math.floor((lines.length - startIdx) / 20));
+  for (let i = startIdx; i < lines.length && (gotP < MAX_PER_RUN || gotR < MAX_PER_RUN); i += step) {
+    let j;
+    try { j = JSON.parse(lines[i]); } catch { continue; }
+    if (Object.hasOwn(TEST_TICKS, d) && TEST_TICKS[d].some((tick) => Math.abs(j.tick - tick) <= TEST_WINDOW)) continue;
+    const a = j.arena;
+    if (!a?.me || !a.threats?.length) continue;
+    if (a.me.turnedFrom != null) continue;
+    const mn = a.me.name;
+    const en = a.threats[0].name;
+    if (!TAUGHT_SET.has(mn) || !TAUGHT_SET.has(en) || mn.toLowerCase() === en.toLowerCase()) continue;
+    const prof = profileFor(mn);
+    if (!prof) continue;
+    const arena = { ...a, nearest: a.threats[0]?.gap ?? Infinity };
+
+    let st;
+    try {
+      const rawSt = semanticState({ arena, profile: prof });
+      st = studentCopy({ state: rawSt, questions: {}, arena }).state;
+    } catch { continue; }
+
+    if (!st?.me?.name || !Array.isArray(st?.threats) || !st.threats.length) continue;
+    if (st.threats.some((t) => !TAUGHT_SET.has(t.name) || 'special_moves' in t)) continue;
+
+    if (wantPrice && gotP < MAX_PER_RUN && priceSamples[mn].length < NEED) {
+      let opts;
+      try { opts = offer(arena, prof); } catch { continue; }
+      const mp = Math.min(a.me.mp ?? 0, 500);
+      const costs = {};
+      for (const [k, v] of Object.entries(opts)) {
+        if (!k.startsWith('special_')) continue;
+        const m = COST.exec(String(v || ''));
+        if (m && !String(v).includes('still works when MP runs out')) costs[k] = Number(m[1]);
+      }
+      const pay = Object.keys(costs).filter((k) => costs[k] <= mp).sort();
+      const cant = Object.keys(costs).filter((k) => costs[k] > mp).sort();
+      if (pay.length && cant.length) {
+        priceSamples[mn].push({
+          run: d,
+          tick: j.tick,
+          me: mn,
+          enemy: en,
+          mp,
+          pay,
+          cant,
+          costs,
+          source: 'logged',
+          state: st,
+        });
+        gotP++;
+      }
+    }
+
+    if (wantRecall && gotR < MAX_PER_RUN && recallSamples[en].length < NEED) {
+      recallSamples[en].push({
+        run: d,
+        tick: j.tick,
+        me: mn,
+        enemy: en,
+        source: 'logged',
+        state: st,
+      });
+      gotR++;
+    }
+  }
+}
+
+function synthState(meName, enName, mp) {
+  const meRow = index.find((r) => r.type === 0 && r.character?.toLowerCase() === meName.toLowerCase());
+  const enRow = index.find((r) => r.type === 0 && r.character?.toLowerCase() === enName.toLowerCase());
+  const prof = profileFor(meName);
+  const arena = {
+    me: {
+      slot: 0, name: meName, id: meRow.id, x: 250, y: 0, z: 400, hp: 460, darkHp: 500, hpMax: 500,
+      mp, frame: 0, waiting: 0, facing: 'right', team: 10, human: true, alive: true, guard: 0, fall: 0, vy: 0, lifted: false,
+    },
+    threats: [{
+      slot: 1, name: enName, id: enRow.id, x: 470, y: 0, z: 400, hp: 480, darkHp: 500, hpMax: 500,
+      mp: 250, frame: 0, waiting: 0, facing: 'left', team: 20, human: false, alive: true, guard: 0, fall: 0, vy: 0, lifted: false,
+      dx: 220, dz: 0, dy: 0, gap: 220, zGap: 0, yGap: 0, range: 220, side: 'right', infront: true, aligned: true, onScreen: true,
+      doing: 'neutral', vulnerable: false, helpless: false, zClosing: 0, xClosing: 0, xComing: 0, zSpeed: 0,
+    }],
+    allies: [], held: null, items: [], energy: [], ownEnergy: [], walls: [], flying: [],
+    stageWidth: 794, stageDepth: { top: 332, bottom: 452 }, nearest: 220, answerTicks: 8,
+  };
+  const rawSt = semanticState({ arena, profile: prof });
+  const st = studentCopy({ state: rawSt, questions: {}, arena }).state;
+  const opts = offer(arena, prof);
+  return { st, opts };
+}
+
+for (const f of TAUGHT) {
+  const prof = profileFor(f);
+  const posMps = [...new Set(prof.moves.filter((m) => m.category === 'special' && m.mp > 0 && !m.allowedWhenShort).map((m) => m.mp))].sort((a, b) => a - b);
+  let k = 0;
+  while (priceSamples[f].length < NEED && posMps.length >= 2) {
+    const en = TAUGHT[(TAUGHT.indexOf(f) + 1 + k % (TAUGHT.length - 1)) % TAUGHT.length];
+    const mp = Math.floor((posMps[0] + posMps[posMps.length - 1]) / 2);
+    const { st, opts } = synthState(f, en, mp);
+    const costs = {};
+    for (const [optK, optV] of Object.entries(opts)) {
+      if (!optK.startsWith('special_')) continue;
+      const m = COST.exec(String(optV || ''));
+      if (m && !String(optV).includes('still works when MP runs out')) costs[optK] = Number(m[1]);
+    }
+    const pay = Object.keys(costs).filter((x) => costs[x] <= mp).sort();
+    const cant = Object.keys(costs).filter((x) => costs[x] > mp).sort();
+    if (pay.length && cant.length) {
+      priceSamples[f].push({ run: `synth_${k}`, tick: 100 + k, me: f, enemy: en, mp, pay, cant, costs, source: 'synthesized', state: st });
+    }
+    k++;
+    if (k > 50) break;
+  }
+  k = 0;
+  while (recallSamples[f].length < NEED) {
+    const me = TAUGHT[(TAUGHT.indexOf(f) + 1 + k % (TAUGHT.length - 1)) % TAUGHT.length];
+    const { st } = synthState(me, f, 200);
+    recallSamples[f].push({ run: `synth_${k}`, tick: 100 + k, me, enemy: f, source: 'synthesized', state: st });
+    k++;
+  }
+}
+
+process.stdout.write(JSON.stringify({ price: priceSamples, recall: recallSamples }));
+"""
+
+
+def run_node_json(script: str, env_extra: dict[str, str] | None = None) -> dict:
+    import os
+
+    env = os.environ.copy()
+    if env_extra:
+        env.update(env_extra)
+    res = subprocess.run(
+        ["node", "--input-type=module", "-"],
+        cwd=str(HARNESS_DIR),
+        input=script,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        check=False,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(
+            f"Node extraction failed (exit {res.returncode}):\nSTDERR:\n{res.stderr}\nSTDOUT:\n{res.stdout[:500]}"
+        )
+    return json.loads(res.stdout)
+
+
+def stable_seed(*parts: object) -> int:
+    raw = "|".join(str(p) for p in parts).encode("utf-8")
+    return int.from_bytes(hashlib.sha256(raw).digest()[:8], "big")
+
+
+
+BALL_CLASS_LABEL = {
+    "strongest": "a ball-breaker",
+    "piercing": "a piercing ball",
+    "normal": "a non-ice normal ball",
+    "flame": "a flame",
+    "column": "an ice column",
+    "whirl": "a whirlwind",
+    "thrown": "a thrown projectile",
+}
+
+BLOCK_OUTCOMES = {
+    "block_holds": "the guard holds",
+    "block_breaks": "the hit is blocked and then the guard breaks",
+    "through_block": "the hit goes through the guard",
+}
+
+FALL_OUTCOMES = {"knocked_down": "knock-down", "dizzied": "dizzy", "hit": "stagger"}
+
+DROPPED_KINDS = {
+    "mp_cost", "damage", "recall_from_mp", "startup_ticks", "spawn_deadzone", "hp_cost",
+    "hp_threshold", "damage_bands", "guard_cost", "reach_range", "fall_value", "keys",
+    "recall_from_keys", "shield_walk_in", "clones_count_hp", "heal_amount",
+    "heal_uninterruptible", "mp_paused_effect", "grab_damage", "lift_landing_damage",
+}
+D13_KINDS = {"hold_components", "dizzy_impacts", "dizzy_duration", "louis_transform", "louis_armour", "throw_landing"}
+
+def body_of(line: str) -> str:
+    return (line.split(": ", 1)[1] if ": " in line else line).rstrip(".")
+
+
+def desc_of(m: dict) -> str:
+    if m.get("whatItDoes"):
+        return m["whatItDoes"]
+    line = m["line"]
+    body = body_of(line)
+    if m["kind"] == "utility":
+        return body.split(". Until then", 1)[0]
+    cut = re.search(r", (\d+ (?:hits|each|within)|\d+[,.;]|\d+$)", body)
+    d = body[: cut.start()] if cut else body
+    if m["element"] == "fire" and "setting you on fire" not in d:
+        d += ", setting you on fire"
+    if m["element"] == "ice" and "freezing you" not in d:
+        d += ", freezing you"
+    return d
+
+
+def ball_class_of(m: dict) -> str | None:
+    b = m.get("ball")
+    if not b:
+        return None
+    if b["cls"] == "normal" and b.get("ice"):
+        return "an ice ball (a normal ball that freezes)"
+    return BALL_CLASS_LABEL.get(b["cls"])
+
+
+BALL_OUTCOMES = {
+    "stops": "vanishes",
+    "goes_on": "carries on",
+    "sent_back": "flies back toward its thrower",
+    "sent_back_homes": "is sent back toward its thrower and homes in again",
+    "turned_sent_back": "turns into an ice ball and flies back without homing",
+    "hits_fighter": "carries on and hits the fighter",
+}
+
+
+def collision_answer(result: dict, ours: str, theirs: str) -> str:
+    return f"{ours} {BALL_OUTCOMES[result['ours']]} and {theirs} {BALL_OUTCOMES[result['theirs']]}"
+
+
+def ground_block_of(guard: int) -> str:
+    return f"a block takes it, {guard} guard a touch"
+
+
+def ground_block_options(guard: int) -> list[str]:
+    return [
+        ground_block_of(guard),
+        "a block takes it without adding guard",
+        f"a block takes it, {guard + 10} guard a touch",
+        "the fire always burns through a block",
+    ]
+
+
+def duration_of(m: dict) -> str | None:
+    line = m["line"]
+    if m.get("hiddenTicks"):
+        return f"about {m['hiddenTicks']} ticks"
+    if m.get("shield") and m["shield"].get("ticks"):
+        return f"{m['shield']['ticks']} ticks"
+    if m.get("goneTicks"):
+        return f"{m['goneTicks']} ticks vanished"
+    if m.get("lift") and m["lift"].get("busyTicks"):
+        return f"{m['lift']['busyTicks']} ticks"
+    over_m = re.search(r"over (?:about )?(\d+) ticks", line)
+    if over_m:
+        return f"about {over_m.group(1)} ticks"
+    if m.get("held"):
+        return "until MP runs out or stopped"
+    return None
+
+
+def volley_of(m: dict) -> str | None:
+    v = m.get("volley")
+    if not v or not v.get("shots") or len(v["shots"]) < 2:
+        return None
+    shots = v["shots"]
+    if m.get("ball") and m["ball"]["cls"] == "thrown":
+        first_tick = shots[0]["tick"]
+        n_first = sum(1 for s in shots if s["tick"] == first_tick)
+        if v.get("loopShots") and v.get("loopMp"):
+            return f"{n_first} at once, and {v['loopShots']} more for every further {v['loopMp']} MP"
+        return f"{n_first} at once"
+    if v.get("loopShots") and v.get("loopMp"):
+        return f"{v['loopShots']} more for every further {v['loopMp']} MP"
+    return f"up to {len(shots)} in a row ({shots[-1]['mp']} MP in all)"
+
+
+def no_body_label(nb: dict) -> str:
+    if nb["allTicks"]:
+        return f"all {nb['totalTicks']} ticks"
+    return f"ticks {nb['startTick']} to {nb['endTick']}"
+
+
+
+def generate_special_facts(fighters: dict) -> list[dict]:
+    all_specials = [m for f in TAUGHT for m in fighters[f]["specials"]]
+
+    pool_duration = sorted(
+        {d for m in all_specials if (d := duration_of(m)) is not None}
+        | {"about 60 ticks", "about 120 ticks", "about 300 ticks"}
+    )
+    pool_volley = sorted({v for m in all_specials if (v := volley_of(m)) is not None}) + ["1 shot, no repeat"]
+    pool_no_body = sorted({no_body_label(m["noBody"]) for m in all_specials if m.get("noBody")}) + [
+        "never: can be hit throughout",
+    ]
+    all_descs = sorted({desc_of(m) for m in all_specials})
+
+    facts: list[dict] = []
+
+    for F in TAUGHT:
+        f_specials = fighters[F]["specials"]
+        f_names = [x["name"] for x in f_specials]
+        f_descs = [desc_of(x) for x in f_specials]
+
+        for m in f_specials:
+            nm = f"{F}'s {m['name']}"
+            line = m["line"]
+
+            def add(dim: str, kind: str, qs: list[str], ans: object, pool: list[object],
+                    evidence: list[str] | None = None) -> None:
+                options = [str(x) for x in pool]
+                if (m["ball"] or {}).get("cls") == "column":
+                    options = [x for x in options if "ball-breaker" not in x.lower()]
+                facts.append(
+                    {
+                        "group": "special",
+                        "dim": dim,
+                        "F": F,
+                        "move": m["name"],
+                        "kind": kind,
+                        "qs": qs,
+                        "ans": str(ans),
+                        "pool": options,
+                        **({"evidence": evidence} if evidence else {}),
+                    }
+                )
+
+            d_ans = desc_of(m)
+            d_pool = list(dict.fromkeys(f_descs + [x for x in all_descs if x != d_ans]))
+            add(
+                "does",
+                "what_it_does",
+                [
+                    f"What does {nm} do?",
+                    f"{nm} does what?",
+                    f"Describe what {nm} does.",
+                ],
+                d_ans,
+                d_pool,
+            )
+
+            phases = m["phaseOutcomes"]
+            phase_ranges = ", then ".join(f"to about {phase['to']}" for phase in phases)
+            if phases:
+                outcomes = ". ".join(f"In phase {i}, {BLOCK_OUTCOMES[phase['blocked']]}"
+                                     for i, phase in enumerate(phases, 1))
+                add("block", "block_interaction", [
+                    f"What happens to a fresh guard in each flight phase of {nm} ({phase_ranges})?",
+                    f"How does a fresh front block fare against {nm} in each of its four flight phases?",
+                    f"Read from first to fourth, how do the wind phases of {nm} affect a fresh block?",
+                ], outcomes, [
+                    "all four phases go through the guard",
+                    "only the last phase breaks the guard",
+                    "the guard holds in every phase",
+                ], ["G1", "G2", "G6", "S4", "S5"])
+            elif m["hits"] and m["hits"] > 1:
+                sequence = m["guardSequence"]
+                last = sequence[-1]["result"]
+                blocked = sum(hit["result"] != "through_block" for hit in sequence)
+                if m["breaksBlockAt"]:
+                    assert last == "block_breaks" and blocked == m["breaksBlockAt"], (nm, sequence)
+                answer = {
+                    "block_breaks": f"{blocked} hits are blocked. Hit {blocked} breaks the guard after its blocked damage.",
+                    "block_holds": f"all {blocked} hits are blocked and the guard holds",
+                    "through_block": f"hit {len(sequence)} goes through, after {blocked} blocked hits",
+                }[last]
+                move = f"the casting strikes of {nm}" if m["shield"] else nm
+                add("block", "blocked_hits", [
+                    f"Starting with a fresh front block, how many contacts from {move} does the guard take, and does it break?",
+                    f"Against a fresh front guard, what happens as the hits of {move} connect in order?",
+                    f"How many hits from {move} are actually blocked if the target starts with a fresh guard?",
+                ], answer, [
+                    "the first hit goes through the guard at full damage",
+                    "the guard takes one hit and breaks on that first hit",
+                    "the guard takes every hit and recovers to full between impacts",
+                ], ["G1", "G2", "G6"])
+            elif m["singleBlock"]:
+                outcome = m["singleBlock"]
+                add("block", "block_interaction", [
+                    f"What does one hit of {nm} do to a fresh front guard?",
+                    f"When a target with a fresh front guard takes a hit from {nm}, what happens to its block?",
+                    f"Does a fresh guard hold, break, or get bypassed on a front hit of {nm}?",
+                ], BLOCK_OUTCOMES[outcome], list(BLOCK_OUTCOMES.values()), ["G1", "G2", "G6"])
+
+            if m["blockedHits"]:
+                add("block", "contacts_against_block", [
+                    f"How many total contacts can {nm} make against a target that starts blocking, counting any later clean hit?",
+                    f"Starting against a fresh front block, how many times in all can {nm} connect, including after the guard breaks if it does?",
+                    f"What is the total number of contacts from {nm} into a target that begins in a fresh front block?",
+                ], m["blockedHits"], [1, 2, 3, 4, 5], ["G1", "G2", "G6", "build/_profiles.json blockedHits"])
+
+            if m.get("groundFire"):
+                gf = m["groundFire"]
+                gf_ans = (
+                    f"hurts {gf['injury']}"
+                    + (f" every {gf['vrest']} ticks" if gf.get("vrest") else "")
+                    + (", knocks you down" if gf.get("knocksDown") else "")
+                    + (", and sets you on fire" if gf.get("setsOnFire") else "")
+                )
+                add(
+                    "does",
+                    "ground_fire_effect",
+                    [
+                        f"What happens if you stand unguarded in the fire left on the ground by {nm}?",
+                        f"{nm} leaves fire on the ground. What does it do to an unguarded fighter?",
+                        f"What does standing in the ground fire from {nm} do without a block?",
+                    ],
+                    gf_ans,
+                    [
+                        gf_ans,
+                        "nothing: it is only visual",
+                        "slows your movement without dealing damage",
+                        "drains 20 MP every 20 ticks without HP damage",
+                    ],
+                )
+
+            if "cannot flip upright before landing" in line:
+                add(
+                    "does",
+                    "lift_no_flip",
+                    [
+                        f"Can a fighter lifted by {nm} flip upright before landing?",
+                        f"Lifted by {nm}: does pressing Jump let you flip upright?",
+                        f"Does {nm} allow a lifted target to flip upright before hitting the ground?",
+                    ],
+                    "no",
+                    ["yes", "no"],
+                )
+
+            if m.get("weapon"):
+                w = m["weapon"]
+                w_ans = (
+                    f"{w['normalDamage']} a swing"
+                    + (f", {w['runDamage']} running" if w.get("runDamage") else "")
+                    + (", freezing you" if w.get("freezes") else "")
+                )
+                add(
+                    "does",
+                    "weapon_swings",
+                    [
+                        f"What do swings with the weapon made by {nm} do?",
+                        f"{nm}: damage and effect of the summoned weapon?",
+                        f"How hard does the weapon from {nm} hit?",
+                    ],
+                    w_ans,
+                    [
+                        w_ans,
+                        "15 a swing, 20 running, no freeze",
+                        "60 a swing, 80 running, setting you on fire",
+                        "20 a swing, knocks down without freezing",
+                    ],
+                )
+
+            if m.get("becomes") == "last_caught":
+                tf_ans = "requires a neck-hold catch first; after that, turning into that fighter again or turning back costs 0 MP"
+                add(
+                    "does",
+                    "transform_condition",
+                    [
+                        f"When can {nm} be used, and what does repeating or reverting cost?",
+                        f"{nm}: how do the first catch, repeat, and turn-back work?",
+                        f"What condition does {nm} require before it works?",
+                    ],
+                    tf_ans,
+                    [
+                        tf_ans,
+                        "works at any time into a random fighter for 150 MP",
+                        "works only below 150 HP and lasts permanently",
+                        "costs 150 MP every time, including turning back",
+                    ],
+                )
+
+            dur = duration_of(m)
+            if dur is not None:
+                add(
+                    "timing",
+                    "duration",
+                    [
+                        f"How long does the effect of {nm} last?",
+                        f"{nm}: duration?",
+                        f"For how long does {nm} stay active?",
+                    ],
+                    dur,
+                    pool_duration,
+                )
+
+            if m.get("groundFire"):
+                guard = m["groundFire"]["guard"]
+                add(
+                    "block",
+                    "ground_fire_block",
+                    [
+                        f"What happens on a blocked touch from the ground fire left by {nm}?",
+                        f"How does the ground fire from {nm} affect a block that holds?",
+                        f"What does one touch of the ground fire left by {nm} do to a block?",
+                    ],
+                    ground_block_of(guard),
+                    ground_block_options(guard),
+                )
+
+            clashes = m["clashes"]
+            if "normal" in clashes:
+                if m["ball"]["cls"] in ("strongest", "piercing"):
+                    matchups = ("normal", "piercing", "breaker")
+                    answers = [f"Against a {label}, {collision_answer(clashes[key], 'it', 'the other ball')}"
+                               for key, label in zip(matchups, ("normal", "piercing", "ball-breaker"), strict=True)]
+                    add("ball_class", "ball_clash", [
+                        f"What happens when {nm} meets each of the three ball classes?",
+                        f"How does {nm} fare against normal balls, piercing balls and ball-breakers?",
+                        f"What are the three ball-class matchups for {nm}?",
+                    ], ". ".join(answers), [
+                        "both balls vanish in every matchup",
+                        "it sends all three ball classes back",
+                        "all three classes pass through it unharmed",
+                    ], sorted({rule for key in matchups for rule in clashes[key]["rules"]}))
+                elif m["ball"]["cls"] == "column":
+                    normal, piercing, breaker, weapon = (clashes[key] for key in ("normal", "piercing", "breaker", "weapon"))
+                    assert weapon["theirs"] == "stops", weapon
+                    answer = ". ".join([
+                        collision_answer(normal, "the column", "a normal ball"),
+                        collision_answer(piercing, "the column", "a piercing ball"),
+                        collision_answer(breaker, "the column", "a ball-breaker"),
+                        f"the column {BALL_OUTCOMES[weapon['ours']]} and a thrown weapon falls harmless",
+                    ])
+                    add("ball_class", "ball_clash", [
+                        f"What happens when a ball of each class or a thrown weapon reaches a column from {nm}?",
+                        f"How does a column from {nm} fare against the three kinds of ball and against a thrown weapon?",
+                        f"Give the outcomes when a column from {nm} meets a normal ball, piercing ball, ball-breaker or thrown weapon.",
+                    ], answer, [
+                        "the column stays up and every object vanishes",
+                        "the column vanishes and every object flies on",
+                        "everything passes through the column unchanged",
+                    ], sorted({rule for result in (normal, piercing, breaker, weapon) for rule in result["rules"]}))
+                elif m["ball"]["cls"] != "thrown":
+                    result = clashes["normal"]
+                    add("ball_class", "ball_clash", [
+                        f"What happens when Firen's normal ball meets {nm}?",
+                        f"How do {nm} and Firen's normal ball affect one another?",
+                        f"What is the outcome of a clash between {nm} and Firen's normal ball?",
+                    ], collision_answer(result, "the object from the move", "Firen's ball"), [
+                        "both objects carry on unchanged",
+                        "both objects turn back toward their throwers",
+                        "Firen's ball becomes a piercing ball and carries on",
+                    ], result["rules"])
+
+            if "punch" in clashes:
+                result = clashes["punch"]
+                options = [BALL_OUTCOMES[key] for key in ("stops", "sent_back", "sent_back_homes", "hits_fighter")]
+                if result["ours"] == "sent_back_homes":
+                    options[1] = "flies back in a straight line without homing"
+                if m["ball"]["cls"] == "column":
+                    options = [BALL_OUTCOMES["goes_on"], "turns into a ball-breaker", "splits into two ice balls"]
+                add("ball_class", "punch_vs_ball", [
+                    f"What happens to {nm} when a fighter tries to hit it with an ordinary non-ice punch or kick?",
+                    f"How does the object from {nm} fare against a plain non-ice strike?",
+                    f"A fighter tries to hit {nm} with a plain non-ice strike. What does the move's object do?",
+                ], BALL_OUTCOMES[result["ours"]], options, result["rules"])
+
+            if m.get("look"):
+                add(
+                    "recall",
+                    "recall_from_look",
+                    [
+                        f"{F}'s move in the state is \"{m['look']}\". Which special is that?",
+                        f"When {F} {m['look']}, which special is it?",
+                        f"In the fight state, {F}'s move says \"{m['look']}\". Which special is that?",
+                    ],
+                    m["name"],
+                    f_names,
+                )
+
+            if phases:
+                outcomes = ", ".join(FALL_OUTCOMES[phase["open"]] for phase in phases)
+                add("other", "knocks_down", [
+                    f"What reaction does a fresh, unblocking fighter have in each flight phase of {nm} ({phase_ranges})?",
+                    f"From the first to the fourth wind phase of {nm}, what does each hit do to a fresh fighter?",
+                    f"Which phases of {nm} cause knock-down, dizzy or stagger against a fresh fighter?",
+                ], f"The first to fourth phases cause {outcomes}, respectively.", [
+                    "all four phases knock down",
+                    "the first two phases knock down and the last two stagger",
+                    "all four phases stagger",
+                ], ["R3", "S4", "S5", "Hits that change with time or distance (px.js @903666)"])
+            elif m["shield"]:
+                add("other", "knocks_down", [
+                    f"What happens to a fresh fighter walking unblocked into the established field from {nm}?",
+                    f"Once {nm} has set up the field, does contact knock down a fresh unblocking fighter?",
+                    f"What is the result when a fresh target runs into the already active field from {nm}?",
+                ], "the fighter is knocked down and the field is spent", [
+                    "the fighter merely staggers and the field stays active",
+                    "the field knocks the fighter down and stays active",
+                    "the field freezes the fighter in place",
+                ], ["F3"])
+            elif m["kind"] != "utility":
+                add(
+                    "other",
+                    "knocks_down",
+                    [
+                        f"Does {nm} knock down a fresh, unblocking target when it lands in full?",
+                        f"Can {nm} cause a knock-down on its own against a fresh target that takes its full hit sequence?",
+                        f"Is a fresh target knocked down when all of {nm}'s hits land unblocked?",
+                    ],
+                    "yes" if m["knocksDown"] else "no",
+                    ["yes", "no"],
+                )
+
+            if m["element"] in ("fire", "ice"):
+                el_ans = "sets you on fire" if m["element"] == "fire" else "freezes you"
+                add(
+                    "other",
+                    "element",
+                    [
+                        f"What elemental effect does {nm} apply on hit?",
+                        f"{nm}: fire or ice effect?",
+                        f"Does {nm} set you on fire or freeze you?",
+                    ],
+                    el_ans,
+                    ["sets you on fire", "freezes you", "neither fire nor ice"],
+                )
+
+            v_ans = volley_of(m)
+            if v_ans:
+                add(
+                    "other",
+                    "volley",
+                    [
+                        f"How does {nm} repeat or volley when you keep pressing Attack?",
+                        f"{nm}: volley or repeat count?",
+                        f"Pressing on with {nm}, how many shots does it fire?",
+                    ],
+                    v_ans,
+                    pool_volley,
+                )
+
+            if m["leaps"] and m.get("followUp") and "attack" in m["followUp"]:
+                add(
+                    "other",
+                    "in_air_followup",
+                    [
+                        f"Once {nm} leaps, what makes it strike?",
+                        f"Does {nm} strike automatically during the leap?",
+                        f"When does {nm} deliver its hit?",
+                    ],
+                    "only if Attack is pressed in the air",
+                    [
+                        "only if Attack is pressed in the air",
+                        "automatically as it takes off",
+                        "automatically when it touches the ground",
+                    ],
+                )
+
+            if m["kind"] == "ranged" and m["form"] is None and m.get("ball") and m["ball"]["cls"] != "thrown":
+                add(
+                    "other",
+                    "steers",
+                    [
+                        f"Does {nm} steer itself toward its target?",
+                        f"{nm}: does the shot home in on you?",
+                        f"Once fired, does {nm} turn to follow its target?",
+                    ],
+                    "yes" if m["homes"] else "no",
+                    ["yes", "no"],
+                )
+
+            if m.get("onFrozen") in ("plain", "misses"):
+                of_ans = (
+                    "it misses an enemy that is already frozen"
+                    if m["onFrozen"] == "misses"
+                    else "it hits, but does not freeze again"
+                )
+                add(
+                    "other",
+                    "on_frozen",
+                    [
+                        f"What happens when {nm} meets an enemy that is already frozen?",
+                        f"{nm} against an already-frozen enemy:",
+                        f"How does {nm} interact with a frozen target?",
+                    ],
+                    of_ans,
+                    [
+                        "it misses an enemy that is already frozen",
+                        "it hits, but does not freeze again",
+                        "it freezes the enemy again from the start",
+                    ],
+                )
+
+            if m.get("noBody"):
+                add(
+                    "other",
+                    "invulnerable_window",
+                    [
+                        f"During {nm}, on which ticks is there no body box to hit?",
+                        f"{nm}: when can nothing hit {F}?",
+                        f"On what ticks of {nm} is {F} unhittable?",
+                    ],
+                    no_body_label(m["noBody"]),
+                    pool_no_body,
+                )
+
+    return facts
+
+
+
+def generate_game_rule_facts(fighters: dict) -> list[dict]:
+    ground_guard = next(
+        m["groundFire"]["guard"]
+        for f in fighters.values() for m in f["specials"] if m["groundFire"]
+    )
+    rules_spec = [
+        (
+            "guard",
+            "guard_break_threshold",
+            [
+                "Each blocked hit adds its guard cost to the guard meter. Past what value does the guard break?",
+                "At what guard meter threshold does a block break?",
+                "Your guard breaks once the guard meter passes?",
+            ],
+            "30",
+            ["10", "16", "20", "30", "45", "60", "100"],
+        ),
+        (
+            "guard",
+            "guard_drain",
+            [
+                "How fast does the guard meter drain?",
+                "Guard meter cooldown rate?",
+                "Each tick, the guard meter goes down by?",
+            ],
+            "1 per tick, pausing during the 3 ticks of hit freeze",
+            ["1 per tick even during hit freeze", "5 a tick", "10 a tick", "all at once after a second", "it never drains"],
+        ),
+        (
+            "guard",
+            "guard_unblockable_threshold",
+            [
+                "A hit with guard cost over what value goes straight through a block?",
+                "Past what guard cost does a hit ignore a block and deal full damage?",
+                "Hits become unblockable past a guard cost of?",
+            ],
+            "60",
+            ["16", "30", "45", "60", "80", "100"],
+        ),
+        (
+            "guard",
+            "broken_guard_defend",
+            [
+                "When your guard_state is broken, what happens if you press defend?",
+                "Your guard is broken. Does pressing defend block an incoming hit?",
+                "With guard_state broken, what does defend do?",
+            ],
+            "nothing: you cannot block while your guard is broken, and hits land in full",
+            [
+                "nothing: you cannot block while your guard is broken, and hits land in full",
+                "it blocks the hit at half damage",
+                "it resets the guard meter to 0 immediately",
+                "it reflects projectiles back at the enemy",
+            ],
+        ),
+        (
+            "guard",
+            "block_from_behind",
+            [
+                "You block facing one way and a hit comes from behind. What happens?",
+                "Does blocking from the front stop a hit from behind?",
+                "A hit from behind while you block the other way:",
+            ],
+            "it gets through and hits in full",
+            [
+                "it gets through and hits in full",
+                "the block stops it normally",
+                "it breaks your block for 0 damage",
+                "it turns you around and reflects it",
+            ],
+        ),
+        (
+            "guard",
+            "blocked_damage",
+            [
+                "How much damage does a front hit deal if your block takes it?",
+                "What damage do you take on a blocked hit, including the one that breaks the guard?",
+                "If the guard breaks on a blocked hit, how much of that hit's damage gets through?",
+            ],
+            "one tenth of its damage, rounded down, even on the hit that breaks the guard",
+            [
+                "one tenth of its damage, rounded down, even on the hit that breaks the guard",
+                "half of its damage",
+                "full damage",
+                "double damage",
+            ],
+        ),
+        (
+            "guard",
+            "clean_hit_guard_meter",
+            [
+                "What does an unblocked clean hit set your guard meter to?",
+                "After taking a clean unblocked hit, your guard meter becomes?",
+                "Clean hit guard meter value:",
+            ],
+            "45",
+            [
+                "45",
+                "0 (resets completely)",
+                "10 (then drains 1 a tick)",
+                "100 (stays full for 2 seconds)",
+            ],
+        ),
+        (
+            "basic_attacks",
+            "basic_melee_mp_cost",
+            [
+                "How much MP does a plain standing unarmed punch cost?",
+                "What is the MP cost of standing Attack for a fighter who punches with it?",
+                "How much MP does a fighter spend pressing plain Attack for a standing unarmed punch?",
+            ],
+            "0 MP",
+            ["0 MP", "15 MP", "25 MP", "50 MP", "75 MP"],
+        ),
+        (
+            "basic_attacks",
+            "basic_heavy_block",
+            [
+                "Can basic attacks break or go through a block?",
+                "What happens when a heavy basic attack (guard cost over 30 or over 60) hits a block?",
+                "Do basic attacks ever break a guard?",
+            ],
+            "a blocked hit costing 31 to 60 breaks a fresh guard after the hit. A hit costing over 60 goes through.",
+            [
+                "a blocked hit costing 31 to 60 breaks a fresh guard after the hit. A hit costing over 60 goes through.",
+                "no: only specials costing MP can break a block",
+                "no: every basic attack is always stopped by a block",
+                "every basic punch goes straight through a block",
+            ],
+        ),
+        (
+            "fall",
+            "knockdown_landing_damage",
+            [
+                "How much HP does an ordinary knockdown landing take?",
+                "Landing damage from a normal knockdown:",
+                "When a knocked-down fighter hits the floor, how much HP does the landing deal?",
+            ],
+            "0 HP, flipped or not",
+            [
+                "0 HP, flipped or not",
+                "30 HP unless flipped",
+                "20 HP unless flipped",
+                "half of the hit's damage",
+            ],
+        ),
+        (
+            "fall",
+            "flip_air_invulnerable",
+            [
+                "Can a fighter that has flipped upright in the air be hit while flipping?",
+                "While flipping in the air after pressing Jump, can hits connect?",
+                "Is a flipping fighter hittable in mid-air?",
+            ],
+            "no: a flipping fighter cannot be hit in the air",
+            [
+                "no: a flipping fighter cannot be hit in the air",
+                "yes: it takes normal damage in mid-air",
+                "yes: it takes double damage while flipping",
+                "only projectiles can hit a flipping fighter",
+            ],
+        ),
+        (
+            "timing",
+            "ticks_per_second",
+            [
+                "How many game ticks make one second?",
+                "Ticks per second in LF2?",
+                "One second equals how many ticks?",
+            ],
+            "30 ticks",
+            ["10 ticks", "20 ticks", "24 ticks", "30 ticks", "60 ticks"],
+        ),
+        (
+            "mp",
+            "mp_cap",
+            [
+                "What is the maximum MP a fighter can hold?",
+                "MP bar cap?",
+                "Full MP is how much?",
+            ],
+            "500",
+            ["100", "250", "300", "400", "500", "1000"],
+        ),
+        (
+            "mp",
+            "mp_refill_curve",
+            [
+                "How does MP refill rate change with HP?",
+                "When does MP refill faster?",
+                "Relationship between HP and MP regeneration rate:",
+            ],
+            "faster at lower HP: 10/20/30/40/50 MP per second across 401-500, 301-400, 201-300, 101-200, and 1-100 HP",
+            [
+                "faster at lower HP: 10/20/30/40/50 MP per second across 401-500, 301-400, 201-300, 101-200, and 1-100 HP",
+                "faster at higher HP: 50 MP/s when full and 10 MP/s when low",
+                "constant 25 MP per second at every HP",
+                "MP only refills while blocking or standing still",
+            ],
+        ),
+        (
+            "mp",
+            "mp_refill_endpoints",
+            [
+                "At 401-500 HP vs 1-100 HP, what are the MP refill rates per second?",
+                "MP refill speed at full HP (401-500) compared to critical HP (1-100):",
+                "How many MP per second regenerate at 401-500 HP vs 1-100 HP?",
+            ],
+            "10 MP/s at 401-500 HP, 50 MP/s at 1-100 HP",
+            [
+                "10 MP/s at 401-500 HP, 50 MP/s at 1-100 HP",
+                "50 MP/s at 401-500 HP, 10 MP/s at 1-100 HP",
+                "20 MP/s at 401-500 HP, 20 MP/s at 1-100 HP",
+                "5 MP/s at 401-500 HP, 25 MP/s at 1-100 HP",
+            ],
+        ),
+        (
+            "mp",
+            "mp_unaffordable_special",
+            [
+                "What happens right away if you pick a special that costs MP to start, and its cost is higher than your current MP?",
+                "You pick a special that costs MP to start and you cannot pay for it. What does your fighter do?",
+                "Picking a special that costs MP to start when you do not have enough MP:",
+            ],
+            "the special does not start and no MP is taken: the game starts a special only when you have its MP",
+            [
+                "the special does not start and no MP is taken: the game starts a special only when you have its MP",
+                "it starts anyway and leaves your MP below zero",
+                "it fires the special at reduced damage using whatever MP you have",
+                "it drains your HP instead of MP",
+            ],
+        ),
+        (
+            "mp",
+            "mp_short_still_works",
+            [
+                "A move says 'MP cost 12. It still works when MP runs out.' You have 5 MP and pick it. What happens?",
+                "You pick a move that costs 12 MP and still works when MP runs out, with 5 MP left:",
+                "With 5 MP, a move marked 'MP cost 12. It still works when MP runs out.' does what?",
+            ],
+            "it comes out in full, and your MP drops to 0",
+            [
+                "it comes out in full, and your MP drops to 0",
+                "it does not start and no MP is taken",
+                "it comes out and your MP goes to -7",
+                "it comes out at reduced damage",
+            ],
+        ),
+        (
+            "mp",
+            "mp_short_still_works_paid",
+            [
+                "A move says 'MP cost 12. It still works when MP runs out.' You have 30 MP and pick it. What happens?",
+                "You pick a move that costs 12 MP and still works when MP runs out, with 30 MP:",
+                "With 30 MP, a move marked 'MP cost 12. It still works when MP runs out.' does what?",
+            ],
+            "it comes out and takes 12, leaving 18",
+            [
+                "it comes out and takes 12, leaving 18",
+                "it comes out and takes nothing, since it works without MP",
+                "it comes out and takes all 30",
+                "it does not start until you have more MP",
+            ],
+        ),
+        (
+            "mp",
+            "held_move_mp",
+            [
+                "How does a held special (such as fire_run, flame, or whirlwind_kick) keep going after it starts, and when does it stop?",
+                "After a held special starts, what governs how long it keeps running?",
+                "What is the general MP rule for held specials like fire_run, flame, and whirlwind_kick?",
+            ],
+            "it keeps going until your MP runs out or it is interrupted, draining MP each loop while MP refills",
+            [
+                "it keeps going for a fixed 30 ticks regardless of current MP",
+                "it keeps going at 0 extra MP after the startup cost",
+                "it drains HP once MP runs out and continues indefinitely",
+            ],
+        ),
+        (
+            "ball_rules",
+            "ball_overlap_miss",
+            [
+                "What happens when a ball whose spawn hitbox starts ahead of you is fired while overlapping the enemy?",
+                "Firing an energy ball at point-blank overlap with the enemy:",
+                "Why can a ball fired while overlapping the enemy fail to connect?",
+            ],
+            "it spawns past the enemy's body and misses",
+            [
+                "it spawns past the enemy's body and misses",
+                "it deals double damage at point blank",
+                "it reflects back and hits the caster",
+                "it turns into a melee punch automatically",
+            ],
+        ),
+        (
+            "ground_fire",
+            "ground_fire_standing",
+            [
+                "What happens to a guard held in ground fire while the fire run keeps hitting it?",
+                "What happens if the fire run repeatedly hits a fighter blocking in the ground fire?",
+                "Why can a fighter end up burning if it stays on block in the run's ground fire and the run hits it?",
+            ],
+            f"{ground_block_of(ground_guard)}, and repeated contacts can break the guard, letting a later hit burn the fighter",
+            [
+                "ground fire drains MP instead of adding guard, so only MP can run out",
+                "ground fire clears the guard meter each time it touches the block",
+                "the ground fire burns through a block on the first touch, before the guard breaks",
+            ],
+        ),
+        (
+            "ground_fire",
+            "burning_state",
+            [
+                "What happens to a fighter set on fire by a fire hit?",
+                "An enemy hit by fire:",
+                "When a fire attack sets a fighter on fire, what state does it enter?",
+            ],
+            "it flies through the air burning and lands lying down",
+            [
+                "it flies through the air burning and lands lying down",
+                "it turns dizzy",
+                "it keeps acting normally while losing 1 HP a tick",
+                "it is frozen solid in place",
+            ],
+        ),
+        (
+            "combat_states",
+            "lying_unhittable",
+            [
+                "Can a fighter lying on the ground after a knockdown be hit?",
+                "Hitting an enemy that is lying down:",
+                "Is a knocked-down fighter hittable while lying on the floor?",
+            ],
+            "no: nothing can hit it until it gets up (it lies for about 31 ticks)",
+            [
+                "no: nothing can hit it until it gets up (it lies for about 31 ticks)",
+                "yes: any melee or ball hits it on the floor",
+                "yes: it takes double damage while lying down",
+                "only ranged specials can hit a lying fighter",
+            ],
+        ),
+        (
+            "combat_states",
+            "falling_hittable",
+            [
+                "What is the fall gate for touching a fighter that is falling after a hit and still has a body box?",
+                "Which hits can touch a body in the hittable frames of a knockdown fall?",
+                "When a fighter is in state 12 and has a body box, which hits pass the fall check?",
+            ],
+            "each hit needs fall over 40, except kind 10 and 11 lift boxes",
+            [
+                "all hits pass the fall check once the fighter is airborne",
+                "the move's combined fall must exceed 40, then every hit in it can touch",
+                "every hit needs fall of at least 40, including lift boxes",
+            ],
+        ),
+        (
+            "combat_states",
+            "staggered_dizzy_locked",
+            [
+                "While a fighter is staggered (reeling) or dizzy, can it move, block, or attack?",
+                "Can a staggered or dizzy fighter block an incoming hit?",
+                "What actions can a fighter take while staggered or dizzy?",
+            ],
+            "none: it cannot move, block, or attack until the state ends",
+            [
+                "none: it cannot move, block, or attack until the state ends",
+                "it can block from the front but cannot attack",
+                "it can roll or jump away at any time",
+                "it can still cast specials that cost MP",
+            ],
+        ),
+        (
+            "combat_states",
+            "drinking_locked_hit",
+            [
+                "While a fighter is drinking from a bottle, can it block or attack, and what happens if it is hit?",
+                "A drinking fighter is hit: what happens to the drink?",
+                "Rules of drinking from a bottle:",
+            ],
+            "it cannot move, block, or attack while drinking, and any hit stops the drink immediately",
+            [
+                "it cannot move, block, or attack while drinking, and any hit stops the drink immediately",
+                "it can block while drinking and finishes the bottle after",
+                "a hit does not stop the drink once it starts",
+                "drinking makes the fighter invulnerable until empty",
+            ],
+        ),
+        (
+            "combat_states",
+            "milk_vs_beer",
+            [
+                "What do milk and beer restore while being drunk?",
+                "Milk vs beer restoration rates:",
+                "Compare what drinking milk gives versus drinking beer:",
+            ],
+            "milk gives 4 HP every 5 ticks and 5 MP every 6 ticks; beer gives 3 MP a tick and no HP",
+            [
+                "milk gives 4 HP every 5 ticks and 5 MP every 6 ticks; beer gives 3 MP a tick and no HP",
+                "milk gives 3 MP a tick and no HP; beer gives 4 HP every 5 ticks",
+                "both milk and beer restore 100 HP instantly",
+                "milk gives 10 HP a tick; beer gives 10 MP a tick",
+            ],
+        ),
+    ]
+
+    facts: list[dict] = []
+    for topic, rule_id, qs, ans, pool in rules_spec:
+        facts.append(
+            {
+                "group": "game_rule",
+                "dim": "game_rule",
+                "F": "rules",
+                "move": rule_id,
+                "kind": f"rule_{topic}",
+                "qs": qs,
+                "ans": ans,
+                "pool": pool,
+            }
+        )
+
+    bg_pool = [
+        "Every basic attack leaves a fresh guard intact.",
+        "Every basic attack goes straight through a front block and deals full damage.",
+        "Ordinary standing Attack alone breaks a fresh guard; every moving basic leaves it intact.",
+    ]
+    for F in TAUGHT:
+        bg = fighters[F]["basicGuardLine"]
+        if not bg:
+            continue
+        facts.append(
+            {
+                "group": "game_rule",
+                "dim": "game_rule",
+                "F": F,
+                "move": "basic_attacks",
+                "kind": "basic_guard",
+                "qs": [
+                    f"Which of {F}'s basic attacks break or go through a block?",
+                    f"{F}: basic attacks that break or go through a block?",
+                    f"What do {F}'s heavy basic attacks do against a block?",
+                ],
+                "ans": bg,
+                "pool": bg_pool,
+            }
+        )
+
+    return facts
+
+
+def engine_fact(kind: str, fighter: str, move: str, qs: list[str], answer: str,
+                wrong: list[str], evidence: list[str]) -> dict:
+    return {
+        "group": "game_rule", "dim": "game_rule", "F": fighter, "move": move,
+        "kind": kind, "qs": qs, "ans": answer, "pool": wrong, "evidence": evidence,
+    }
+
+
+def generate_collision_facts(rules: dict) -> list[dict]:
+    facts = []
+    class_names = {"normal": "normal ball", "piercing": "piercing ball", "breaker": "ball-breaker"}
+    collision_wrong = [
+        "both pass through each other and carry on unchanged",
+        "both reverse direction and fly back",
+        "both split into two normal balls",
+    ]
+    for left, right in (*combinations(class_names, 2), *((key, key) for key in class_names)):
+        a, b = class_names[left], class_names[right]
+        result = rules["classTable"][left][right]
+        facts.append(engine_fact("ball_class_clash", "rules", f"{left}_vs_{right}", [
+            f"What happens when a plain {a} meets a plain {b}?",
+            f"How do a plain {a} and a plain {b} affect each other on contact?",
+            f"A plain {a} collides with a plain {b}. What do they do?",
+        ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"]))
+
+    field_targets = {
+        "normal": "Firen's fire ball", "chaser": "Dennis's chasing blast",
+        "energy_disk": "John's piercing energy disk", "breaker": "a ball-breaker", "deep": "Deep's energy blast",
+        "arrow": "Henry's super arrow", "weapon": "a thrown weapon", "column": "an ice column",
+    }
+    for key, name in field_targets.items():
+        result = rules["field"][key]
+        outcome = result["theirs"]
+        answer = ("it is knocked out of the air and falls harmlessly" if key == "weapon" and outcome == "stops"
+                  else BALL_OUTCOMES[outcome])
+        facts.append(engine_fact("field_vs_object", "John", key, [
+            f"What happens to {name} when it reaches John's established force field?",
+            f"What does John's force field do to {name} on contact?",
+            f"When {name} meets John's force field, what happens to the incoming object?",
+        ], answer, [
+            "it splits and the pieces continue through the field as live shots",
+            "it passes straight through the field without changing course",
+            "it knocks out the field and continues in the same direction",
+        ], result["rules"]))
+
+    chaser = "Dennis's chasing blast"
+    result = rules["chaserMelee"]
+    facts.append(engine_fact("ball_reflect", "Dennis", "chasing_blast_melee", [
+        f"What happens when an ordinary non-ice melee special hits {chaser}?",
+        f"A non-ice melee special with a fist or kick hits {chaser}. What does the ball do?",
+        f"How does {chaser} respond to a hit from a fighter's normal melee special?",
+    ], BALL_OUTCOMES[result["ours"]], [
+        "it vanishes", "it goes back in a straight line and loses homing", "it turns into a piercing ball",
+    ], result["rules"]))
+
+    result = rules["heldSwing"]
+    facts.append(engine_fact("ball_reflect", "rules", "held_weapon_swing", [
+        "What happens when a regular held weapon swings into Firen's normal ball?",
+        "How does a swing with a non-ice held weapon affect Firen's ball?",
+        "A fighter hits Firen's normal ball with a held stick. What happens to the ball?",
+    ], BALL_OUTCOMES[result["theirs"]], [
+        "the ball vanishes", "the ball continues in the same direction", "the ball turns to ice",
+    ], result["rules"]))
+
+    ice_labels = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist", "ice_sword": "a held ice sword"}
+    target_names = {
+        200: "John's energy blast", 203: "Deep's energy blast", 205: "Dennis's energy blast",
+        206: "Woody's energy blast", 207: "Davis's energy blast", 215: chaser, 216: "Jack's ball",
+    }
+    for target in rules["iceTargets"]:
+        name = target_names[target["id"]]
+        for key, label in ice_labels.items():
+            result = target[key]
+            answer = (collision_answer(result, name, label) if key == "ice_ball"
+                      else BALL_OUTCOMES[result["ours"]])
+            facts.append(engine_fact("ball_clash" if key == "ice_ball" else "ball_reflect", "Freeze",
+                                     f"{key}_{target['id']}", [
+                f"What happens when {label} strikes {name}?",
+                f"How does contact with {label} change {name}?",
+                f"What is the outcome for {name} when it meets {label}?",
+            ], answer, [
+                "the incoming ball reverses in its original form and keeps its original behavior",
+                "both vanish on contact",
+                "the incoming ball continues towards Freeze in its original form",
+            ], result["rules"]))
+    return facts
+
+
+def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
+    facts = []
+    facts.append(engine_fact("on_frozen", "Freeze", "whirlwind", [
+        "What happens when Freeze's whirlwind hits an already frozen enemy?",
+        "Freeze's whirlwind against a frozen fighter: what happens?",
+    ], "it deals damage and starts the freeze again", [
+        "it misses an enemy that is already frozen",
+        "it hits, but does not freeze again",
+        "it does no damage but frees the enemy",
+    ], ["kind 16 damages the fighter and sets frame 200"]))
+    facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_normal_ball", [
+        "What happens when a plain arrow or ninja star meets a normal ball in flight?",
+        "A thrown plain arrow or star touches a normal ball. What do they do?",
+        "How does a normal ball affect a flying plain arrow or ninja star on contact?",
+    ], "both stop: the normal ball is destroyed and the weapon is knocked out of the air and falls", [
+        "the ball carries on and the weapon falls harmless",
+        "the weapon carries on and the ball vanishes",
+        "both carry on unchanged",
+    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_breaker", [
+        "What happens when a ball-breaker meets a plain arrow or ninja star in flight?",
+        "A thrown plain arrow or star touches a ball-breaker. What do they do?",
+        "How does a ball-breaker affect a flying plain arrow or ninja star on contact?",
+    ], "the ball-breaker carries on and the weapon is knocked out of the air and falls", [
+        "both stop and fall",
+        "the weapon carries on and the breaker vanishes",
+        "both carry on unchanged",
+    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    facts.append(engine_fact("whirlwind_vs_ball", "Freeze", "whirlwind", [
+        "What happens when Freeze's whirlwind reaches a live ball, arrow or star?",
+        "Freeze's whirlwind touches a ball or a thrown weapon in flight. What changes?",
+        "Does Freeze's whirlwind stop, send back or freeze a ball it meets?",
+    ], "nothing: its kind 15 and 16 boxes act only on a fighter, so balls and thrown weapons pass through untouched", [
+        "it destroys a normal ball on contact",
+        "it sends the ball back toward its thrower",
+        "it freezes the ball in place",
+    ], ["px.js: kinds 15/16 act only when the victim's type is 0", "neon-plan/clashes/engine-proofs.md S1"]))
+    facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run", [
+        "Firen's fire run meets a normal ball, arrow or star: which side wins?",
+        "A normal ball flies at Firen during his fire run. What decides whether it lands?",
+        "How does a normal ball or thrown weapon fare against Firen's running fire?",
+    ], "whichever box touches first wins, and the fire wins a tie: fire first destroys the ball or drops the weapon and its hit that tick is skipped, so only a box that reaches Firen's body a tick earlier lands and ends the run", [
+        "the fire always wins no matter when the boxes touch",
+        "the ball always lands on Firen and ends the run",
+        "both carry on and neither is affected",
+    ], ["neon-plan/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"]))
+    facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run_strong", [
+        "What happens when a piercing ball or ball-breaker reaches Firen during his fire run?",
+        "A strong ball flies at Firen's running fire. Does the fire stop it?",
+        "How does Firen's fire run fare against a piercing ball or ball-breaker?",
+    ], "it always lands on Firen and ends the run: the fire cannot change a strong ball, so its hit still resolves that tick", [
+        "the fire destroys it before it lands",
+        "both carry on and the run continues",
+        "it turns into a normal ball and misses",
+    ], ["neon-plan/clashes/engine-proofs.md R2-R3", "B2"]))
+    facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
+        "What happens if John heals himself while already at full HP?",
+        "John picks his self-heal at full HP. How much HP does it restore?",
+        "Healing at full HP does what?",
+    ], "it restores nothing but still costs its 350 MP: at full HP there is no HP to restore", [
+        "it restores 100 HP above the maximum",
+        "it fails to start and the pick is refused",
+        "it drains MP but heals an ally instead",
+    ], ["jev-harness/src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
+    facts.append(engine_fact("ally_needed", "rules", "ally_moves", [
+        "When can a teleport to an ally or a heal of an ally do anything?",
+        "What does a teleport-to-ally or heal-ally move need before it has anything to act on?",
+        "How does the state show whether an ally move has a target?",
+    ], "only with an ally on your side: state phase.allies must be above 0, else there is nothing for the move to act on", [
+        "they work with no ally by targeting the enemy instead",
+        "they work with no ally by targeting yourself",
+        "state phase.allies must be 0 for them to work",
+    ], ["jev-harness/src/state/options.mjs:334-337", "state phase.allies"]))
+    facts.append(engine_fact("turn_back", "Rudolf", "turn_back", [
+        "When does Rudolf's turn-back into his old self work?",
+        "Rudolf picks turn-back. When does it have anything to turn back from?",
+        "How does the state show whether Rudolf can turn back?",
+    ], "only while transformed: state me.name shows the caught fighter's name, not Rudolf", [
+        "at any time, turning him into a random fighter",
+        "only below half HP",
+        "only while holding an enemy",
+    ], ["jev-harness/src/state/options.mjs turn_back", "state me.name"]))
+    facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
+        "What does a ranged special say when the enemy is off the screen?",
+        "The enemy is off the screen and a ranged special is offered. What does its text admit?",
+        "Firing a ranged special at an enemy off the screen: what does the option itself say?",
+    ], "its text says the enemy is off the screen: there is no on-screen target, so the shot cannot be aimed to land", [
+        "it is hidden from the menu until the enemy returns",
+        "it automatically turns to face the enemy off screen",
+        "it deals double damage when the enemy walks back on",
+    ], ["jev-harness/src/state/options.mjs:253", "offScreen"]))
+    facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
+        "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
+        "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
+        "What does Rudolf's first transform from a neck hold do, and how much MP does it require?",
+    ], "Rudolf throws the held enemy and turns into that fighter; the first transform costs 150 MP.", [
+        "Rudolf keeps holding the enemy and transforms for free.",
+        "The held enemy turns into Rudolf and Rudolf spends 150 MP.",
+        "Rudolf turns into a random fighter without throwing the enemy.",
+    ], ["jev-harness/src/state/options.mjs:944-950", "Rudolf frame 235 MP and catching transition"]))
+    facts.append(engine_fact("flip_body_window", "rules", "projectile", [
+        "How can a projectile interact with a fighter during a bodyless flip and after a hittable body box returns?",
+        "Compare projectile contact during bodyless somersault frames and after the fighter has a body box again.",
+        "What changes for a projectile when a flipping fighter's hittable body box returns?",
+    ], "Bodyless somersault frames have no body for the projectile to hit; after a body box returns, a projectile whose hit box overlaps it can hit.", [
+        "The fighter has a body throughout the somersault but loses it after the somersault ends.",
+        "The flip makes the fighter invulnerable until the next attack, regardless of body boxes.",
+        "A projectile can hit the bodyless somersault but cannot hit the landing crouch.",
+    ], ["jev-harness/src/state/options.mjs:956-998", "neon-plan/clashes/engine-proofs.md T1-T2"]))
+    facts.append(engine_fact("flip_recovery", "rules", "ordinary_fall", [
+        "After an ordinary knockdown, what are the landing HP charge and recovery difference for an upright flip versus staying down?",
+        "Compare an upright flip with staying down after an ordinary knockdown, in landing damage and recovery.",
+        "What landing HP does an ordinary knockdown charge, and which fall choice reaches an upright state sooner?",
+    ], "An ordinary knockdown charges 0 HP on landing either way; an upright flip can return to an actionable state sooner.", [
+        "Both choices charge 30 HP on landing and recover at the same time.",
+        "Flipping charges 30 HP and staying down charges 0 HP.",
+        "Staying down always returns to an actionable state before a flip lands.",
+    ], ["rule_fall knockdown_landing_damage", "jev-harness/src/state/options.mjs:977-1001"]))
+    facts.append(engine_fact("grab_dizzy", "rules", "walk_catch", [
+        "What can happen when a fighter walks into a dizzy enemy within the ordinary catch box?",
+        "What can the ordinary walking catch do when its catch box reaches a dizzy opponent?",
+        "When the walking catch box reaches a dizzy opponent, what can the fighter start?",
+    ], "The fighter can catch the dizzy opponent in a neck hold.", [
+        "The catch box deals an automatic projectile hit.",
+        "The opponent is automatically thrown without a hold.",
+        "The fighter can catch the opponent only after the dizzy state ends.",
+    ], ["jev-harness/src/state/options.mjs:237-245", "catching frames H1-H3"]))
+    for arrival, remaining, answer in (
+        (8, 12, "The enemy is still dizzy, with about 4 ticks remaining."),
+        (14, 12, "The enemy has recovered from the dizzy state before the catch reaches it."),
+    ):
+        facts.append(engine_fact("grab_dizzy_timing", "rules", f"arrival_{arrival}", [
+            f"The walking catch reaches an enemy in {arrival} ticks. Its uninterrupted dizzy lasts {remaining} more ticks. What is its state on arrival?",
+            f"With {remaining} ticks of uninterrupted dizzy left and the catch arriving in {arrival}, is the enemy still dizzy on arrival?",
+            f"An enemy stays dizzy for another {remaining} ticks, while the walking catch takes {arrival} ticks to arrive. What happens first?",
+        ], answer, [
+            "The enemy is still dizzy, with about 6 ticks remaining." if arrival > remaining
+            else "The enemy has recovered from the dizzy state before the catch reaches it.",
+            "The enemy stays dizzy until it takes another hit.",
+            "The catch reaches the enemy immediately, regardless of distance.",
+        ], ["jev-harness/src/state/options.mjs:237-245", "dizzy_duration"]))
+    for fighter, data in fighters.items():
+        hold = data["hold"]
+        assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
+        facts.append(engine_fact("hold_components", fighter, "damage", [
+            f"In {fighter}'s neck hold, how much damage does the punch deal and how much landing loss does the throw charge?",
+            f"What are the punch damage and the throw's base landing loss from {fighter}'s neck hold?",
+            f"How much HP is charged by one punch in {fighter}'s grip and by the landing from its throw?",
+        ], f"{hold['punchDamage']} per punch and {hold['throwDamage']} base landing loss from the throw", [
+            "30 per punch and 15 upon landing from the throw",
+            "15 for either the punch or the throw landing",
+            "the punch only drains the timer and the throw charges 30 on landing",
+        ], ["H2", "H3"]))
+
+        for extra in range(4):
+            timer, count = 300 - hold["catchCost"], 0
+            while timer >= hold["idleCost"] * (1 + extra):
+                timer -= hold["idleCost"] * (1 + extra) + hold["punchCost"]
+                count += 1
+            timing = ("the harness's timing (one extra idle-grip tick per punch)" if extra == 1
+                      else f"{extra} extra idle-grip ticks before each punch")
+            facts.append(engine_fact("hold_components", fighter, f"timing_{extra}", [
+                f"At {timing}, how many punches fit in {fighter}'s hold, and what is the most punches a throw can follow?",
+                f"For {fighter}'s hold with {timing}, give the punch limit and the last chance to throw.",
+                f"With {timing}, how many punches fit in {fighter}'s hold, and after which punch is it too late to throw?",
+            ], f"{count} punches fit. A throw can follow at most {count - 1} punches.", [
+                f"{count} punches fit and a throw can still follow all {count} punches",
+                f"{count - 1} punches fit and a throw is possible only before the first punch",
+                f"{count + 1} punches fit and a throw can follow at most {count} punches",
+            ], ["H1", "H2", "H3"]))
+
+        facts.append(engine_fact("hold_components", fighter, "timer", [
+            f"How does {fighter}'s neck-hold timer start, count down, and release the target?",
+            f"What starts and ends the hold timer for {fighter}, and what subtracts from it?",
+            f"While {fighter} holds an enemy, what is the timer's starting value and when does it let go?",
+        ], (f"it starts at 300. Each tick drains the magnitude of the current catching frame's decrease "
+            f"({hold['catchCost']} over the opening catch, {hold['idleCost']} per idle-grip tick, "
+            f"{hold['punchCost']} over a punch). "
+            "The target is released when the timer is below 0 on the idle grip."), [
+            "it starts at 300 and releases automatically on the fifth punch",
+            "it starts at 100 and counts down only when a punch lands",
+            "it starts at 0 and rises until the held fighter's guard breaks",
+        ], ["H1", "H3"]))
+
+        for move in {m["name"]: m for m in [*data["basics"], *data["specials"]]}.values():
+            if not move["hits"] or move["hits"] < 2:
+                continue
+            name = f"{fighter}'s {move['name']}"
+            impacts = list(zip(move["hitAt"], move["hitDamages"], move["hitFalls"], strict=True))
+            assert len(impacts) == move["hits"], (name, impacts)
+
+            def impact_text(entries: list[tuple[int, int, int]]) -> str:
+                return ", then ".join(f"tick {tick} ({damage} damage, fall {fall})" for tick, damage, fall in entries)
+
+            attack = f"the casting strikes of {name}" if move.get("shield") else name
+            facts.append(engine_fact("dizzy_impacts", fighter, move["name"], [
+                f"Counting from the start of {attack}, what are the ticks, HP damage and fall of its unblocked hits?",
+                f"Which sequence gives the unblocked hits of {attack}, with their tick, damage and fall?",
+                f"Read the unblocked impact sequence for {attack}. When does each hit land, and what damage and fall does it have?",
+            ], impact_text(impacts), [
+                impact_text([(tick + 3, damage, fall) for tick, damage, fall in impacts]),
+                impact_text([(tick, damage, fall + 20) for tick, damage, fall in impacts]),
+                impact_text([(tick, damage + 10, fall) for tick, damage, fall in impacts]),
+            ], ["R2", "Hits that change with time or distance (px.js @903666)",
+                "build/_profiles.json hitAt/hitDamages/hitFalls"]))
+
+    facts.append(engine_fact("dizzy_duration", "rules", "recovery", [
+        "When does a grounded fighter recover from an uninterrupted dizzy?",
+        "How does the fall meter govern the duration of dizziness on the ground?",
+        "From entering dizzy on the ground to recovering without another hit, what happens to the meter and how many ticks pass?",
+    ], "The meter starts at 60 and drops 1 per tick. Dizziness ends after 20 ticks of decay at 40.", [
+        "10 ticks: the meter starts at 60 and dizziness ends at 50",
+        "40 ticks: the meter starts at 60 and dizziness ends at 20",
+        "dizziness ends only after the next hit",
+    ], ["R2", "Hits that change with time or distance (px.js @903666)", "px.js @859600, @903723"]))
+
+    transform = next(m for m in fighters["Louis"]["specials"] if m["hpBelow"] is not None)
+    hp = transform["hpBelow"]
+    facts.append(engine_fact("louis_transform", "Louis", transform["name"], [
+        "What HP lets Louis transform, and in which directions does the transform send wind?",
+        "When is Louis's transform available, and what winds come out as he transforms?",
+        "Give Louis's transform HP condition and the directions of its two winds.",
+    ], f"Louis can transform below {hp} HP. He sends one live wind forward and one backward.", [
+        f"Louis can transform at {hp} HP or higher and both winds go forward",
+        f"Louis can transform at or below {hp} HP and sends only a forward wind",
+        "Louis can transform at any HP and sends one live wind forward and one backward",
+    ], ["S4", "R3", "R3–R6 per-fighter note", "build/_profiles.json Louis transform.hpBelow"]))
+
+    armour_evidence = ["#22 (lf2-s13, lf2-s14 D1)", "jev-harness src/state/arena.mjs louisArmoured",
+                       "jev-harness src/state/enemykit.mjs utilityText armour_off"]
+    facts.append(engine_fact("louis_armour", "Louis", "armour", [
+        "What does Louis's armour do to a hit that lands on him?",
+        "When Louis's armour is on and a hit lands, how much damage does it deal and does he stagger?",
+        "Describe the effect of Louis's armour on an ordinary hit.",
+    ], "The hit deals a tenth of its damage and does not stagger him.", [
+        "The hit deals half its damage and does not stagger him",
+        "The hit deals no damage but staggers him",
+        "The hit deals full damage but does not stagger him",
+    ], armour_evidence))
+    facts.append(engine_fact("louis_armour", "Louis", "armour_bypass", [
+        "Which hits get through Louis's armour at full effect?",
+        "What kinds of hit ignore Louis's armour?",
+        "Louis's armour is on. Which hits still land in full?",
+    ], "Fire, ice and piercing hits.", [
+        "Only ball-breakers",
+        "Every hit while he is in the air",
+        "None: the armour stops every hit until he throws it off",
+    ], armour_evidence))
+    facts.append(engine_fact("louis_armour", "Louis", "armour_off", [
+        "When is Louis's armour off before he throws it off?",
+        "Louis still has his armour. When does it not protect him?",
+        "In which moments does Louis's armour not work, short of throwing it off?",
+    ], "While he attacks, and while his guard meter is above 1.", [
+        "While he walks or runs",
+        "While his HP is below half",
+        "Only while he is lying down",
+    ], armour_evidence))
+
+    landing_costs = {data["hold"]["throwDamage"] for data in fighters.values()}
+    assert len(landing_costs) == 1
+    cost = next(iter(landing_costs))
+    facts.append(engine_fact("throw_landing", "rules", "landing_loss", [
+        "How much base landing HP loss does a thrown fighter owe if it stays down, and what does an upright flip save?",
+        "Compare the base landing charge for staying down after a neck throw with landing after a successful upright flip.",
+        "After a neck throw, how does a successful flip change the HP charged by the landing itself?",
+    ], f"Staying down charges {cost} base HP on landing. A successful flip saves that entire charge.", [
+        f"both landings charge {cost} base HP",
+        "staying down costs no HP and the flip adds the landing charge",
+        "the charge is taken when the throw starts, so the flip cannot save any of it",
+    ], ["H2", f"src/state/fields.mjs F.landingLoss ({rules['landingLoss']})", "px.js @864166, @865829, @920698"]))
+    return facts
+
+
+
+FOLLOW_KEYS = {
+    "a": "Attack", "j": "Jump", "d": "Defend",
+    "Fa": "Defend, Forward, Attack", "Fj": "Defend, Forward, Jump",
+    "Da": "Defend, Down, Attack", "Dj": "Defend, Down, Jump",
+    "Ua": "Defend, Up, Attack", "Uj": "Defend, Up, Jump",
+    "ja": "Defend, Jump, Attack",
+}
+
+
+FOLLOW_UP_PHASES = {
+    ("Henry", 84): "jump attack recovery",
+    ("Woody", 78): "run attack recovery after the 25-damage strike",
+    ("Woody", 88): "run attack recovery after the 35-damage strike",
+    ("Deep", 267): "rising phase of leap attack",
+    ("Deep", 276): "pre-jump phase of strike",
+}
+FOLLOW_UP_MOVE_NAMES = {
+    "catching": "neck hold", "crouch": "landing crouch",
+    "crouch2": "crouch after a flip", "rowing": "flip",
+}
+
+
+def falling_body_answer(move: dict) -> tuple[str, list[str]]:
+    present = "all of its hits have enough fall to touch the falling body"
+    absent = "it has hits, but none can touch the falling body"
+    no_hit = "it has no hitboxes that affect fighters"
+    pooled = "its hits must pool their fall before any can touch"
+    if move["lifts"]:
+        return "its lift boxes can touch because kinds 10 and 11 skip the fall gate", [absent, no_hit, pooled]
+    falls = sorted(set(move["directFalls"]) | set(move["spawnedFalls"]))
+    strong = [fall for fall in falls if fall > 40]
+    if not falls:
+        return no_hit, ["the first hit can touch", absent, pooled]
+    if not strong:
+        return absent, [present, no_hit, pooled]
+    if strong == falls:
+        return present, [absent, no_hit, pooled]
+    each = move["hitFalls"]
+    if not move["spawnedFalls"] and sorted(set(each)) == falls and [i for i, fall in enumerate(each) if fall > 40] == [len(each) - 1]:
+        answer = f"only the last hit can touch (falls {', '.join(map(str, each))} in order)"
+    else:
+        answer = f"only hits with fall {' or '.join(map(str, strong))} can touch"
+    return answer, [present, absent, pooled]
+
+
+def generate_part2_facts(fighters: dict) -> list[dict]:
+    facts: list[dict] = []
+
+    def add(kind: str, fighter: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
+        assert len(set(wrong)) >= 2 and ans not in wrong, (kind, fighter, move)
+        facts.append({
+            "group": "game_rule", "dim": "game_rule", "F": fighter, "move": move,
+            "kind": kind, "qs": qs, "ans": ans, "pool": wrong,
+        })
+
+    def rule(kind: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
+        add(kind, "rules", move, qs, ans, wrong)
+
+    for fighter, data in fighters.items():
+        destinations = list(dict.fromkeys(link["name"] for link in data["followUps"]))
+        other_entries = [m["name"] for m in [*data["specials"], *data["basics"]]]
+        for link in data["followUps"]:
+            key = FOLLOW_KEYS[link["key"]]
+            source = link["source"]
+            phase = FOLLOW_UP_PHASES.get(
+                (fighter, link["frame"]), FOLLOW_UP_MOVE_NAMES.get(source, source.replace("_", " ")),
+            )
+            target = f"then_{link['name']}"
+            move = f"{source}_{link['frame']}_{link['key']}_{link['to']}"
+            wrong = [f"then_{name}" for name in destinations if name != link["name"]]
+            if len(wrong) < 3:
+                wrong = list(dict.fromkeys([
+                    *wrong, *(f"then_{name}" for name in other_entries if name != link["name"]),
+                ]))
+            add("follow_up_link", fighter, move, [
+                f"What follow-up does {fighter} start with {key} when the follow-up window for {phase} is open?",
+                f"For {fighter}, which option is linked to {key} during the follow-up window for {phase}?",
+                f"Which option key corresponds to pressing {key} during {fighter}'s follow-up window for {phase}?",
+            ], target, wrong)
+
+        if data["landingCrouch"]:
+            landing = f"{fighter}'s landing crouch"
+            add("landing_crouch", fighter, "roll", [
+                f"What does Defend start in {landing} after a jump or flip?",
+                f"{fighter} presses Defend in the crouch just after a jump or flip. What starts?",
+                f"Which action is linked to Defend in {landing}?",
+            ], "a roll", ["a dash", "a standing block", "a plain attack"])
+            add("landing_crouch", fighter, "dash", [
+                f"What does Jump with no direction start in {landing} while sideways speed remains?",
+                f"{fighter} still has sideways speed in the crouch after a jump or flip. What does Jump alone start?",
+                f"In {landing}, what happens if {fighter} presses Jump alone while still drifting sideways?",
+            ], "a dash", ["a roll", "a plain vertical jump", "it waits in the crouch until it stops moving"])
+            add("landing_crouch", fighter, "steer_dash", [
+                f"How does Up or Down affect {fighter}'s dash from the crouch after a jump or flip?",
+                f"What does {fighter} change by holding Up or Down while doing a landing dash?",
+                f"During {fighter}'s dash out of the landing crouch, what does Up or Down control?",
+            ], "it steers the dash along the lanes", [
+                "it reverses the dash along the same lane", "it turns the dash into a roll", "it changes the facing without moving across lanes",
+            ])
+            add("landing_crouch", fighter, "turn_dash", [
+                f"What can Left or Right change during {fighter}'s dash out of the landing crouch?",
+                f"After dashing out of a jump or flip landing, what can {fighter} do with Left or Right?",
+                f"What does pressing Left or Right during {fighter}'s landing dash do to the fighter?",
+            ], "it can turn the fighter to face the other way", [
+                "it moves the dash into another lane without turning the fighter", "it puts the fighter on block", "it triggers a dash attack by itself",
+            ])
+            add("landing_crouch", fighter, "attack", [
+                f"What does Attack on its own start in {landing}?",
+                f"Does {fighter} start an attack by pressing Attack alone in the crouch after a jump or flip?",
+                f"While {fighter} is still in {landing}, what does Attack by itself do?",
+            ], "it starts nothing in that crouch", ["a roll", "a standing attack", "a dash attack"])
+
+        basics = {m["name"]: m for m in reversed(data["basics"])}
+        for m in [*data["specials"], *basics.values()]:
+            name = m["name"]
+            move = f"{fighter}'s {name}"
+            answer, wrong = falling_body_answer(m)
+            add("falling_body_hit", fighter, name, [
+                f"Which hits of {move} can touch an enemy falling after a hit, while it still has a body box?",
+                f"Which hits from {move} pass the fall gate on a falling body (state 12)?",
+                f"An enemy is falling after a hit and its body box is still up. Which hits of {move} can touch it?",
+            ], answer, wrong)
+
+            by_speed = defaultdict(list)
+            for segment in m["lane"]:
+                by_speed[segment["speed"]].append(segment)
+            walk = data["walkingSpeedz"]
+            for speed, segments in by_speed.items():
+                phase = "its steering phase"
+                if len(by_speed) > 1:
+                    loop_start = m["loopStart"]
+                    in_loop = loop_start is not None and all(segment["start"] >= loop_start for segment in segments)
+                    origin = loop_start if in_loop else 0
+                    spans = []
+                    for segment in segments:
+                        first = segment["start"] - origin + 1
+                        last = first + segment["duration"] - 1
+                        spans.append(str(first) if first == last else f"{first} through {last}")
+                    timing = "of each pass through its steering loop" if in_loop else "from the start of the move"
+                    phase = f"ticks {' and '.join(spans)} {timing}"
+                add("lane_steer", fighter, f"{name}_{segments[0]['id']}", [
+                    f"How fast can {move} steer along the lanes with Up or Down during {phase}?",
+                    f"At what lane speed does Up or Down move {fighter} during {name} in {phase}?",
+                    f"How does Up or Down lane speed during {phase} of {move} compare with walking?",
+                ], f"{speed:g} per tick along the lanes, compared with {walk:g} walking", [
+                    "Up and Down cannot move it across lanes during that part of the move",
+                    f"{walk + speed:g} per tick along the lanes, compared with {walk:g} walking",
+                    f"{speed * 2:g} per tick along the lanes, compared with {walk:g} walking",
+                ])
+
+            result = m["strikeBall"]
+            if result:
+                facts.append(engine_fact("ball_reflect", fighter, name, [
+                    f"What happens to Firen's normal ball when the fighter's own strike in {move} hits it?",
+                    f"Firen's ball meets a strike from {move}. What does the ball do?",
+                    f"How does a hit from the fighter's strike in {move} affect Firen's ball?",
+                ], BALL_OUTCOMES[result["theirs"]], [
+                    option for option in [
+                        BALL_OUTCOMES["sent_back"], BALL_OUTCOMES["stops"],
+                        "it passes through untouched", "it splits into two normal balls",
+                    ] if option != BALL_OUTCOMES[result["theirs"]]
+                ], result["rules"]))
+            elif name == "punch" and m["kind"] == "ranged":
+                add("ball_reflect", fighter, name, [
+                    f"Does {fighter}'s unarmed standing Attack send a normal ball back with a strike?",
+                    f"Why does {fighter}'s plain Attack lack the normal-ball rebound of a punch?",
+                    f"How does {fighter}'s standing Attack differ from a fist that can send a normal ball back?",
+                ], "it fires a projectile instead of striking with a fist", [
+                    "it is a fist strike that sends the ball back", "it swings an ice sword", "it is a kick that sends the ball back",
+                ])
+
+    rule("falling_body_hit", "burning_body", [
+        "What fall gate applies to a hit touching a burning fighter's body (state 18)?",
+        "Does an airborne burning fighter use the same fall-over-40 gate as a fighter falling from a knockdown?",
+        "How much fall must a hit have to pass a fall gate on a burning body?",
+    ], "there is no fall gate on a burning body", [
+        "each hit needs fall over 40", "each hit needs fall over 60", "only hits with fall exactly 40 can touch",
+    ])
+    rule("fall_meter", "add", [
+        "What does an ordinary landed hit add to the fall meter when its fall value is nonzero or unset?",
+        "How does a landed hit's fall value determine what it adds to the meter, including when fall is zero?",
+        "How much fall does a landed hit add when it has a nonzero fall value, and how much when it has none set?",
+    ], "it adds the hit's fall value if nonzero, or 20 if fall is unset (0)", [
+        "it adds the hit's fall value even when it is 0", "it adds the hit's HP damage", "it adds a fixed 20 per hit",
+    ])
+    rule("fall_meter", "ladder", [
+        "For an ordinary grounded hit, what are the stagger, dizzy and knock-down bands of the resulting fall meter?",
+        "Which reaction goes with a resulting fall meter of 40 or less, 41–60, and over 60, after an ordinary grounded hit?",
+        "After an ordinary hit on a grounded fighter, give the fall-meter bands for stagger, dizzy and knock-down.",
+    ], "40 or less staggers; 41–60 dizzies; over 60 knocks down", [
+        "40 or less dizzies; 41–60 staggers; over 60 knocks down",
+        "40 or less staggers; 41–59 dizzies; 60 and up knocks down",
+        "40 or less knocks down; 41–60 dizzies; over 60 staggers",
+    ])
+    rule("fall_meter", "fresh_fall_60", [
+        "What does an ordinary fall-60 hit do to a fresh grounded target?",
+        "If the fall meter starts at zero, what reaction does a grounded fighter have to an ordinary hit with fall 60?",
+        "A fresh grounded fighter takes a normal unblocked hit with fall 60. What state follows?",
+    ], "the fighter goes dizzy", ["the fighter is knocked down", "the fighter staggers", "the fighter freezes solid"])
+    rule("fall_meter", "decay", [
+        "How quickly does the fall meter drain between hits on ticks when it updates?",
+        "What is the fall meter's decay per tick?",
+        "How much fall leaves the meter on a tick of decay?",
+    ], "1 per tick", ["2 per tick", "5 per tick", "it only resets when another hit lands"])
+    return facts
+
+
+
+def make_option_set(ans: str, pool: list[str], seed: int) -> list[str]:
+    rng = random.Random(seed)
+    others = list(dict.fromkeys(x for x in pool if x != ans))
+    picked = rng.sample(others, min(3, len(others))) if others else []
+    opts = [ans] + picked
+    rng.shuffle(opts)
+    return opts
+
+
+def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list[dict]:
+    rows: list[dict] = []
+    for idx, f in enumerate(facts):
+        qs = f["qs"]
+        assert len(qs) >= 2, f"Fact needs >= 2 wordings for train/test split: {f}"
+        last_w = len(qs) - 1
+
+        seen_train: set[tuple[str, frozenset[str]]] = set()
+        for w in range(0 if test_only else last_w):
+            v_emitted = 0
+            for attempt in range(TRAIN_VARIANTS * 4):
+                if v_emitted >= TRAIN_VARIANTS:
+                    break
+                seed = stable_seed("train", f["group"], f["F"], f["move"], f["kind"], idx, w, attempt)
+                opts = make_option_set(f["ans"], f["pool"], seed)
+                key = (qs[w], frozenset(opts))
+                if key in seen_train or len(opts) < 2:
+                    continue
+                seen_train.add(key)
+                rows.append(
+                    {
+                        "id": f"{f['group']}/{f['F']}/{f['move']}/{f['kind']}/w{w}/v{v_emitted}",
+                        "run": "facts",
+                        "character": f["F"],
+                        "move": f["move"],
+                        "version": "fact",
+                        "group": f["group"],
+                        "kind": f["kind"],
+                        "split": "train",
+                        "state": "",
+                        **({"evidence": f["evidence"]} if "evidence" in f else {}),
+                        "questions": {
+                            "fact": {
+                                "instructions": qs[w],
+                                "options": {o: None for o in opts},
+                                "target": {f["ans"]: 1.0},
+                                "blocked": [],
+                            }
+                        },
+                    }
+                )
+                v_emitted += 1
+
+        seen_test: set[tuple[str, frozenset[str]]] = set()
+        v_emitted = 0
+        for attempt in range(TEST_VARIANTS * 4):
+            if v_emitted >= TEST_VARIANTS:
+                break
+            seed = stable_seed("test", f["group"], f["F"], f["move"], f["kind"], idx, last_w, attempt)
+            opts = make_option_set(f["ans"], f["pool"], seed)
+            key = (qs[last_w], frozenset(opts))
+            if key in seen_test or len(opts) < 2:
+                continue
+            seen_test.add(key)
+            rows.append(
+                {
+                    "id": f"{f['group']}/{f['F']}/{f['move']}/{f['kind']}/w{last_w}/v{v_emitted}",
+                    "run": "facts",
+                    "character": f["F"],
+                    "move": f["move"],
+                    "version": "fact",
+                    "group": f["group"],
+                    "kind": f["kind"],
+                    "split": "test",
+                    "state": "",
+                    **({"evidence": f["evidence"]} if "evidence" in f else {}),
+                    "questions": {
+                        "fact": {
+                            "instructions": qs[last_w],
+                            "options": {o: None for o in opts},
+                            "target": {f["ans"]: 1.0},
+                            "blocked": [],
+                        }
+                    },
+                }
+            )
+            v_emitted += 1
+
+    return rows
+
+
+def materialize_never_together(facts: list[dict], train_rows: list[dict]) -> list[dict]:
+    pairs = [
+        (("Dennis", "chasing_blast", "punch_vs_ball"), ("Louis", "phoenix_palm", "knocks_down")),
+        (("Freeze", "ice_sword_215", "ball_reflect"), ("Davis", "many_punch", "blocked_hits")),
+        (("John", "chaser", "field_vs_object"), ("rules", "recovery", "dizzy_duration")),
+        (("Davis", "timing_1", "hold_components"), ("Henry", "blastpush", "knocks_down")),
+        (("Louis", "transform", "louis_transform"), ("rules", "landing_loss", "throw_landing")),
+        (("Freeze", "ice_ball_215", "ball_clash"), ("Woody", "turning_kick", "dizzy_impacts")),
+        (("John", "arrow", "field_vs_object"), ("Louis", "shadowless_kick", "blocked_hits")),
+        (("rules", "fresh_fall_60", "fall_meter"), ("Henry", "timing_0", "hold_components")),
+    ]
+    by_key = {(f["F"], f["move"], f["kind"]): f for f in facts}
+    train_questions = defaultdict(set)
+    for row in train_rows:
+        key = row["character"], row["move"], row["kind"]
+        train_questions[key].add(row["questions"]["fact"]["instructions"])
+    combined = []
+    for left, right in pairs:
+        a, b = by_key[left], by_key[right]
+        assert train_questions[left] and train_questions[right], (left, right)
+        assert train_questions[left].isdisjoint(train_questions[right]), (left, right)
+        a_wrong = next(option for option in a["pool"] if option != a["ans"])
+        b_wrong = next(option for option in b["pool"] if option != b["ans"])
+
+        def both(first: str, second: str) -> str:
+            return f"A) {first} B) {second}"
+
+        combined.append({
+            "group": "never_together", "F": a["F"],
+            "move": f"{a['move']}+{b['F']}_{b['move']}", "kind": "fact_pair",
+            "qs": [both(a["qs"][0], b["qs"][0]), both(a["qs"][-1], b["qs"][-1])],
+            "ans": both(a["ans"], b["ans"]),
+            "pool": [both(a_wrong, b["ans"]), both(a["ans"], b_wrong), both(a_wrong, b_wrong)],
+            "evidence": sorted(set(a.get("evidence", []) + b.get("evidence", []))),
+        })
+    return materialize_fact_rows(combined, test_only=True)
+
+
+PRICE_POS_TRAIN = [
+    "Which of these specials can you pay for with the MP you have now?",
+    "With the MP you have now, which one of these specials can you afford?",
+]
+PRICE_POS_TEST = "Given your current MP in the state, which of these specials is affordable?"
+
+PRICE_NEG_TRAIN = [
+    "Which of these specials can you not pay for with the MP you have now?",
+    "With the MP you have now, which one of these specials is too expensive?",
+]
+PRICE_NEG_TEST = "Given your current MP in the state, which of these specials can you not afford?"
+
+RECALL_TRAIN = [
+    "Which of these is one of the enemy's special moves?",
+    "Which move-list line belongs to the enemy in this fight?",
+]
+RECALL_TEST = "Based on who the enemy is in the state, which of these specials is theirs?"
+
+
+def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[dict], dict]:
+    rows: list[dict] = []
+    stats = {
+        "price_logged": 0,
+        "price_synth": 0,
+        "recall_logged": 0,
+        "recall_synth": 0,
+        "price_per_fighter": {},
+        "recall_per_fighter": {},
+    }
+
+    line_owners: dict[str, set[str]] = defaultdict(set)
+    for f in TAUGHT:
+        for line in fighters[f]["specialLines"]:
+            line_owners[line].add(f)
+    unique_lines = {
+        f: [line for line in fighters[f]["specialLines"] if len(line_owners[line]) == 1]
+        for f in TAUGHT
+    }
+
+    for f in TAUGHT:
+        f_samples = samples["price"][f]
+        logged_n = sum(1 for s in f_samples if s["source"] == "logged")
+        synth_n = len(f_samples) - logged_n
+        stats["price_logged"] += logged_n
+        stats["price_synth"] += synth_n
+        stats["price_per_fighter"][f] = {"logged": logged_n, "synthesized": synth_n}
+
+        for i, s in enumerate(f_samples):
+            split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
+            flip = (i % 2) == 1
+            rng = random.Random(stable_seed("price", f, s["run"], s["tick"], i))
+
+            if flip:
+                ans = rng.choice(s["cant"])
+                distractors = rng.sample(s["pay"], min(3, len(s["pay"])))
+                instr = PRICE_NEG_TEST if split == "test" else PRICE_NEG_TRAIN[(i // 2) % len(PRICE_NEG_TRAIN)]
+            else:
+                ans = rng.choice(s["pay"])
+                distractors = rng.sample(s["cant"], min(3, len(s["cant"])))
+                instr = PRICE_POS_TEST if split == "test" else PRICE_POS_TRAIN[(i // 2) % len(PRICE_POS_TRAIN)]
+
+            opts = [ans] + distractors
+            rng.shuffle(opts)
+            instr += " " + ", ".join(f"{key} costs {s['costs'][key]} MP" for key in opts) + "."
+            rows.append(
+                {
+                    "id": f"state_reading/price/{f}/{s['run']}_t{s['tick']}/i{i}",
+                    "run": "facts",
+                    "character": f,
+                    "move": "-",
+                    "version": "fact",
+                    "group": "state_reading",
+                    "kind": "price",
+                    "split": split,
+                    "state": s["state"],
+                    "questions": {
+                        "fact": {
+                            "instructions": instr,
+                            "options": {o: None for o in opts},
+                            "target": {ans: 1.0},
+                            "blocked": [],
+                        }
+                    },
+                }
+            )
+
+    for f in TAUGHT:
+        f_samples = samples["recall"][f]
+        logged_n = sum(1 for s in f_samples if s["source"] == "logged")
+        synth_n = len(f_samples) - logged_n
+        stats["recall_logged"] += logged_n
+        stats["recall_synth"] += synth_n
+        stats["recall_per_fighter"][f] = {"logged": logged_n, "synthesized": synth_n}
+
+        own_lines = unique_lines[f]
+        other_lines = [l for other_f in TAUGHT if other_f != f for l in unique_lines[other_f]]
+
+        for i, s in enumerate(f_samples):
+            split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
+            rng = random.Random(stable_seed("recall", f, s["run"], s["tick"], i))
+            ans = own_lines[i % len(own_lines)]
+            distractors = rng.sample(other_lines, 3)
+            opts = [ans] + distractors
+            rng.shuffle(opts)
+            instr = RECALL_TEST if split == "test" else RECALL_TRAIN[i % len(RECALL_TRAIN)]
+            rows.append(
+                {
+                    "id": f"state_reading/recall/{f}/{s['run']}_t{s['tick']}/i{i}",
+                    "run": "facts",
+                    "character": f,
+                    "move": "-",
+                    "version": "fact",
+                    "group": "state_reading",
+                    "kind": "recall",
+                    "split": split,
+                    "state": s["state"],
+                    "questions": {
+                        "fact": {
+                            "instructions": instr,
+                            "options": {o: None for o in opts},
+                            "target": {ans: 1.0},
+                            "blocked": [],
+                        }
+                    },
+                }
+            )
+
+    return rows, stats
+
+
+
+FORBIDDEN_ADVICE_PATTERNS = [
+    r"\bgood moment to\b",
+    r"\bwhich move is best\b",
+    r"\bwhich move stops it\b",
+    r"\bbest option\b",
+    r"\bshould you\b",
+    r"\byou should\b",
+    r"\bthis is the time to\b",
+    r"\bso this would miss\b",
+    r"\bbeats blocking the ball\b",
+    r"\bpick punch\b",
+    r"\brefill is being wasted\b",
+    r"\bMP arrives in\b",
+]
+
+
+def validate_rows(
+    rows: list[dict], fighters: dict, excluded_runs: set[str],
+    test_ticks: dict[str, list[int]], test_window: int,
+) -> None:
+    seen_ids: set[str] = set()
+    pairs = {"train": set(), "test": set()}
+    train_instr_by_fact: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
+    test_instr_by_fact: dict[tuple[str, str, str, str], set[str]] = defaultdict(set)
+
+    required_top = {"id", "run", "character", "move", "version", "group", "kind", "split", "state", "questions"}
+    for r in rows:
+        missing = required_top - set(r.keys())
+        assert not missing, f"Row {r.get('id')} missing keys: {missing}"
+        assert r["id"] not in seen_ids, f"Duplicate id: {r['id']}"
+        seen_ids.add(r["id"])
+        assert r["run"] == "facts"
+        assert r["version"] == "fact"
+        assert r["group"] in {"special", "game_rule", "state_reading", "never_together"}
+        assert r["split"] in {"train", "test"}
+        assert r["kind"] not in DROPPED_KINDS, r["id"]
+        if r["kind"] in D13_KINDS:
+            assert r.get("evidence"), r["id"]
+        if r["group"] == "never_together":
+            assert r["split"] == "test" and r["kind"] == "fact_pair", r["id"]
+
+        q = r["questions"]["fact"]
+        opts = q["options"]
+        tgt = q["target"]
+        assert isinstance(q["instructions"], str) and q["instructions"].strip()
+        assert len(opts) >= 2, f"Too few options on {r['id']}"
+        assert len(tgt) == 1, f"Target must have 1 entry on {r['id']}"
+        ans, prob = next(iter(tgt.items()))
+        pairs[r["split"]].add((q["instructions"], ans))
+        assert prob == 1.0 and ans in opts, f"Invalid target on {r['id']}: {tgt} not in {opts}"
+        assert all(isinstance(k, str) and k.strip() for k in opts), f"Empty option key on {r['id']}"
+        assert q["blocked"] == []
+
+        blob = q["instructions"] + " || " + " || ".join(opts.keys())
+        assert not re.search(r"\bframes?\s+\d", blob, flags=re.IGNORECASE), f"Frame number in {r['id']}: {blob}"
+        for pat in FORBIDDEN_ADVICE_PATTERNS:
+            assert not re.search(pat, blob, flags=re.IGNORECASE), f"Forbidden advice pattern {pat!r} in {r['id']}: {blob}"
+
+        if r["group"] == "state_reading":
+            run_id, tick = r["id"].split("/")[3].rsplit("_t", 1)
+            assert run_id not in excluded_runs, f"Excluded sample run in {r['id']}"
+            assert not any(abs(int(tick) - x) <= test_window for x in test_ticks.get(run_id, [])), (
+                f"Protected test window in {r['id']}"
+            )
+            st = r["state"]
+            assert isinstance(st, dict), f"state_reading row missing dict state: {r['id']}"
+            assert st.get("me", {}).get("name") in TAUGHT, f"Missing taught me.name in {r['id']}"
+            assert st.get("threats"), f"Missing threats in {r['id']}"
+            for t in st["threats"]:
+                assert t.get("name") in TAUGHT, f"Non-taught threat in {r['id']}"
+                assert "special_moves" not in t, f"Leaked special_moves in {r['id']}"
+            st_str = json.dumps(st)
+            for pat in FORBIDDEN_ADVICE_PATTERNS:
+                assert not re.search(pat, st_str, flags=re.IGNORECASE), f"Advice leaked into state on {r['id']}"
+        else:
+            assert r["state"] == "", f"Non-state_reading row has non-empty state: {r['id']}"
+
+        fkey = (r["group"], r["character"], r["move"], r["kind"])
+        if r["split"] == "train":
+            train_instr_by_fact[fkey].add(q["instructions"])
+        else:
+            test_instr_by_fact[fkey].add(q["instructions"])
+
+    overlap = pairs["train"] & pairs["test"]
+    assert not overlap, f"Exact train/test (question, answer) overlap: {sorted(overlap)[:5]}"
+
+    for fkey, test_qs in test_instr_by_fact.items():
+        overlap = test_qs & train_instr_by_fact.get(fkey, set())
+        assert not overlap, f"Train/test wording overlap for {fkey}: {overlap}"
+
+    sr_train_runs: dict[tuple[str, str], set[str]] = defaultdict(set)
+    sr_test_runs: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for r in rows:
+        if r["group"] == "state_reading":
+            run_id = r["id"].split("/")[3].rsplit("_t", 1)[0]
+            if r["split"] == "train":
+                sr_train_runs[(r["kind"], r["character"])].add(run_id)
+            else:
+                sr_test_runs[(r["kind"], r["character"])].add(run_id)
+    for k, te_runs in sr_test_runs.items():
+        ov = te_runs & sr_train_runs.get(k, set())
+        assert not ov, f"State-reading train/test run overlap for {k}: {ov}"
+
+    by_sp = defaultdict(set)
+    for r in rows:
+        if r["group"] == "special":
+            by_sp[(r["character"], r["move"])].add(r["kind"])
+    for f in TAUGHT:
+        for m in fighters[f]["specials"]:
+            kinds = by_sp[(f, m["name"])]
+            for req in ("what_it_does", "recall_from_look"):
+                assert req in kinds, f"Missing {req} for {f}'s {m['name']} (has {kinds})"
+
+
+
+def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
+    line = m["line"]
+    findings: list[tuple[str, str, str]] = []
+
+    if m["hpCost"] > 0 and f"{m['hpCost']} HP" not in line:
+        findings.append(("cost", "REAL_GAP", f"enemykit line omits hpCost={m['hpCost']} HP (covered via profile.moves.hpCost)"))
+
+    has_startup_in_line = bool(re.search(r"landing \d+ ticks after it starts", line))
+    has_dur_in_line = bool(re.search(r"(?:for|over) (?:about )?\d+ ticks|in the next \d+ ticks", line))
+    if not has_startup_in_line:
+        if m["kind"] == "ranged":
+            findings.append((
+                "timing",
+                "REAL_GAP",
+                f"enemykit line omits startup/launch ticks ({m['effectTick']}t)"
+                + (f" and projectile speed ({m['speed']}/t)" if m.get("speed") else "")
+                + " — covered via profile.moves",
+            ))
+        elif m["kind"] == "utility":
+            extra = []
+            if m.get("goneTicks"):
+                extra.append(f"goneTicks={m['goneTicks']}")
+            if m.get("noBody"):
+                extra.append(f"invuln {no_body_label(m['noBody'])}")
+            if m.get("lift"):
+                extra.append(f"busyTicks={m['lift']['busyTicks']}/holdTicks={m['lift']['holdTicks']}")
+            if not has_dur_in_line:
+                extra.append("no duration/cadence in line")
+            findings.append((
+                "timing",
+                "REAL_GAP",
+                f"enemykit line omits startup ({m['effectTick']}t)" + (f" & {', '.join(extra)}" if extra else "") + " — startup covered via frames",
+            ))
+    if m.get("shield") and m.get("fieldSpawnTick") is not None and m["fieldSpawnTick"] != m["hitTicks"]:
+        findings.append((
+            "timing",
+            "THIN_LINE",
+            f"enemykit line gives melee push timing ({m['hitTicks']}t) but omits field spawn tick ({m['fieldSpawnTick']}t) and single-fighter-hit destruction",
+        ))
+    if m.get("held"):
+        findings.append((
+            "timing",
+            "THIN_LINE",
+            f"enemykit line omits held MP drain rate ({m['held']['mpPerSecond']} MP/s in profile.moves)",
+        ))
+
+    has_reach_in_line = bool(
+        re.search(r"reaching (?:about )?\d+|within (?:about )?\d+|up to (?:about )?\d+ away|teleports to (?:about )?\d+|charges forward", line)
+    )
+    if not has_reach_in_line:
+        if m["kind"] == "utility" and m["effect"] in ("transform", "weapon", "heal_self", "invisible", "clone"):
+            findings.append(("reach", "N/A", "self-cast utility (no target reach)"))
+        elif m["kind"] == "ranged" and m["range"] is not None:
+            findings.append((
+                "reach",
+                "REAL_GAP",
+                f"enemykit line omits finite range (about {m['range']} in profile.moves)"
+                + (" & 2-shot z-drift spread" if m.get("drifts") else ""),
+            ))
+        elif m["kind"] == "ranged" and m["range"] is None:
+            findings.append((
+                "reach",
+                "THIN_LINE",
+                "infinite travel ('flies until it hits') implied rather than stated explicitly in line"
+                + (f"; also omits spawn deadzone (<{m['deadzone']})" if m.get("deadzone") else ""),
+            ))
+    elif m.get("deadzone"):
+        findings.append((
+            "reach",
+            "THIN_LINE",
+            f"enemykit line omits point-blank spawn deadzone (misses under ~{m['deadzone']})",
+        ))
+
+    if not m["singleBlock"]:
+        if m["effect"] in ("lift", "grab"):
+            findings.append((
+                "block",
+                "REAL_GAP",
+                f"offensive utility ({m['effect']}) — enemykit line omits whether a block stops it (kind 10/11 lift & kind 3 grab bypass kind-0 block)",
+            ))
+        else:
+            extra = " (though weapon dash swing has bdefend=60)" if m.get("weapon") else ""
+            findings.append(("block", "N/A", f"non-attack utility{extra}"))
+
+    if ball_class_of(m) is None and not m.get("shield"):
+        if m["form"] == "charge":
+            findings.append((
+                "ball_class",
+                "REAL_GAP",
+                "enemykit line omits charge body-fire vs ball interaction (fire effect 2 destroys normal balls; ground fire effect 20 ignores balls)",
+            ))
+        else:
+            findings.append(("ball_class", "N/A", f"{m['kind']} move spawns no projectile or field"))
+
+    if m["effect"] == "invisible":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            "enemykit line gives duration (180t) & MP pause, but omits whether caster remains hittable/visible-on-hit or what cancels invisibility",
+        ))
+    elif m["effect"] == "clone":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            "enemykit line gives count (2) & HP (10), but omits clone lifespan, AI attack behavior, and friendly-fire/vanish rules",
+        ))
+    elif m["effect"] == "teleport_to_enemy":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            f"enemykit line omits facing-side landing rule (behind vs front), invuln window ({no_body_label(m['noBody'])}), endsInto combos ({','.join(m.get('endsInto') or [])}), and cannot-start-from-guard",
+        ))
+    elif m["effect"] == "transform" and m.get("becomes") == "armour_off":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            f"enemykit line omits transform invuln ({no_body_label(m['noBody'])}), knockback burst, and transformed form's moves/speed; passive armour itself is absent from enemykit",
+        ))
+    elif m["effect"] == "weapon" and m.get("weapon"):
+        w = m["weapon"]
+        findings.append((
+            "does",
+            "THIN_LINE",
+            f"enemykit line omits weapon durability (weaponHp={w['weaponHp']}), drop-on-knockdown (dropHurt={w['dropHurt']}), and enemy pickup risk",
+        ))
+    elif m.get("onFrozen") == "misses":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            "enemykit line omits that this move misses an already-frozen enemy (covered via profile.moves.onFrozen)",
+        ))
+    elif m["homes"] and m.get("ball") and m["ball"]["cls"] == "normal":
+        findings.append((
+            "does",
+            "THIN_LINE",
+            "enemykit line omits first-3-ticks higher damage (65 vs 40) on homing ball",
+        ))
+
+    return findings
+
+
+def print_coverage_and_audit(
+    fighters: dict,
+    special_facts: list[dict],
+    rule_facts: list[dict],
+    rows: list[dict],
+    sample_stats: dict,
+) -> None:
+    fact_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    row_counts: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    dim_of_kind: dict[tuple[str, str, str], str] = {}
+
+    for f in special_facts:
+        fact_counts[(f["F"], f["move"])][f["dim"]] += 1
+        dim_of_kind[(f["F"], f["move"], f["kind"])] = f["dim"]
+
+    for r in rows:
+        if r["group"] == "special":
+            dim = dim_of_kind[(r["character"], r["move"], r["kind"])]
+            row_counts[(r["character"], r["move"])][dim] += 1
+            row_counts[(r["character"], r["move"])]["_total"] += 1
+
+    print("=" * 114)
+    print("NEON ROUND 4 FACT SCHOOL — COVERAGE TABLE")
+    print("=" * 114)
+
+    print(f"{'Fighter':<8} {'Special':<16} {'MP':>4} | " + " ".join(f"{d[:6]:>6}" for d in CORE_DIMS) + f" | {'Facts':>5} {'Rows':>5}")
+    print("-" * 114)
+
+    grand_dim = Counter()
+    grand_facts = 0
+    grand_rows = 0
+
+    for F in TAUGHT:
+        f_facts_sum = 0
+        f_rows_sum = 0
+        for m in fighters[F]["specials"]:
+            c = fact_counts[(F, m["name"])]
+            rc = row_counts[(F, m["name"])]["_total"]
+            tot_f = sum(c.values())
+            f_facts_sum += tot_f
+            f_rows_sum += rc
+            grand_facts += tot_f
+            grand_rows += rc
+            for d in CORE_DIMS:
+                grand_dim[d] += c[d]
+            vals = " ".join(f"{c[d]:>6}" for d in CORE_DIMS)
+            print(f"{F:<8} {m['name']:<16} {m['lineMp']:>4} | {vals} | {tot_f:>5} {rc:>5}")
+        print(f"  -> {F} subtotal: {len(fighters[F]['specials'])} specials, {f_facts_sum} facts, {f_rows_sum} rows")
+        print("-" * 114)
+
+    tot_vals = " ".join(f"{grand_dim[d]:>6}" for d in CORE_DIMS)
+    total_specials = sum(len(fighters[f]["specials"]) for f in TAUGHT)
+    print(f"{'TOTAL':<8} {f'{total_specials} specials':<16} {'':>4} | {tot_vals} | {grand_facts:>5} {grand_rows:>5}")
+    print("=" * 114)
+
+    by_grp_split = Counter((r["group"], r["split"]) for r in rows)
+    by_kind = Counter((r["kind"], r["split"]) for r in rows)
+    by_fighter = Counter((r["character"], r["split"]) for r in rows)
+    print("\nGROUP & SPLIT SUMMARY:")
+    for g in ("special", "game_rule", "state_reading", "never_together"):
+        tr = by_grp_split[(g, "train")]
+        te = by_grp_split[(g, "test")]
+        print(f"  {g:<14}: train={tr:>5}, test={te:>5}, total={tr + te:>5}")
+    tr_all = sum(v for (_, s), v in by_grp_split.items() if s == "train")
+    te_all = sum(v for (_, s), v in by_grp_split.items() if s == "test")
+    print(f"  {'ALL':<14}: train={tr_all:>5}, test={te_all:>5}, total={tr_all + te_all:>5}")
+    recall = by_grp_split["special", "test"] + by_grp_split["game_rule", "test"]
+    print(f"  Test groups: recall={recall}, never_together={by_grp_split['never_together', 'test']}, "
+          f"held-out states={by_grp_split['state_reading', 'test']}")
+    print(f"  Special facts: {len(special_facts)} | Game-rule facts: {len(rule_facts)}")
+    print(
+        f"  State-reading sources: price logged={sample_stats['price_logged']} synth={sample_stats['price_synth']} | "
+        f"recall logged={sample_stats['recall_logged']} synth={sample_stats['recall_synth']}"
+    )
+    print("\nROWS BY KIND (train / test / total)")
+    for kind in sorted({kind for kind, _ in by_kind}):
+        train, test = (by_kind[kind, split] for split in ("train", "test"))
+        print(f"  {kind}: {train} / {test} / {train + test}")
+    print("\nROWS BY FIGHTER (train / test / total)")
+    for fighter in sorted({fighter for fighter, _ in by_fighter}):
+        train, test = (by_fighter[fighter, split] for split in ("train", "test"))
+        print(f"  {fighter}: {train} / {test} / {train + test}")
+
+    print("\n" + "=" * 114)
+    print("THIN MOVE-LIST LINES AUDIT (enemykit.mjs vs core dimensions)")
+    print("=" * 114)
+    print("Fighter-level passive gap (absent from ALL enemykit.mjs move-list lines & profile.moves):")
+    print("  - Louis [REAL_GAP]: Louis's passive armour (takes 1/10 dmg & no stagger from plain hits while standing/walking/running/jumping/blocking with guard_meter <= 1; bypassed by fire, ice, John's energy disk, Henry's super arrow; off 45t after a full hit; lost after transform to LouisEX) has NO representation in enemykit.mjs.")
+    print()
+
+    real_gap_count = 0
+    thin_line_count = 0
+    na_count = 0
+    for F in TAUGHT:
+        for m in fighters[F]["specials"]:
+            findings = audit_move_line(F, m)
+            if not findings:
+                continue
+            print(f"{F:<7} {m['name']:<15} ({m['kind']:<7}, {m['lineMp']:>3} MP):")
+            for dim, status, detail in findings:
+                if status == "REAL_GAP":
+                    real_gap_count += 1
+                elif status == "THIN_LINE":
+                    thin_line_count += 1
+                else:
+                    na_count += 1
+                print(f"    [{status:<9}] {dim:<10}: {detail}")
+    print("-" * 114)
+    print(f"Audit totals across {total_specials} specials: REAL_GAP={real_gap_count}, THIN_LINE={thin_line_count}, genuine N/A={na_count}")
+
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, default=OUT_PATH, help=f"JSONL output path (default: {OUT_PATH.name})")
+    parser.add_argument("--split", type=Path, default=SPLIT_PATH, help="Game split JSON with excluded runs and test windows")
+    args = parser.parse_args()
+    split = json.loads(args.split.read_text(encoding="utf-8"))
+    excluded_runs: set[str] = set()
+    for key in ("val", "sealed"):
+        runs = split.get(key)
+        if not isinstance(runs, list) or not all(isinstance(run, str) and run for run in runs):
+            parser.error(f"{args.split} must contain a list of run IDs for {key!r}")
+        excluded_runs.update(runs)
+    test_ticks = split.get("test")
+    test_window = split.get("testWindow")
+    if not isinstance(test_ticks, dict) or not all(
+        isinstance(ticks, list) and all(type(tick) is int for tick in ticks) for ticks in test_ticks.values()
+    ):
+        parser.error(f"{args.split} must map test run IDs to tick lists")
+    if type(test_window) is not int or test_window < 0:
+        parser.error(f"{args.split} must contain a nonnegative testWindow")
+
+    print("Extracting live fighter move tables and enemykit lines from jev-harness (read-only)...")
+    extracted = run_node_json(NODE_EXTRACT_FIGHTERS)
+    fighters, rules = extracted["fighters"], extracted["rules"]
+
+    print(f"Sampling clean state-reading fights (excluded {len(excluded_runs)} val/sealed runs)...")
+    samples = run_node_json(
+        NODE_SAMPLE_STATES,
+        env_extra={
+            "FS_NEED": str(STATE_PER_FIGHTER),
+            "FS_MAX_PER_RUN": "1",
+            "FS_EXCLUDED_RUNS": json.dumps(sorted(excluded_runs)),
+            "FS_TEST_TICKS": json.dumps(test_ticks, separators=(",", ":")),
+            "FS_TEST_WINDOW": str(test_window),
+        },
+    )
+
+    special_facts = generate_special_facts(fighters)
+    rule_facts = (generate_game_rule_facts(fighters) + generate_part2_facts(fighters)
+                  + generate_collision_facts(rules) + generate_touchup_facts(fighters, rules))
+
+    rows: list[dict] = []
+    rows.extend(materialize_fact_rows(special_facts))
+    rows.extend(materialize_fact_rows(rule_facts))
+    rows.extend(materialize_never_together(special_facts + rule_facts, [r for r in rows if r["split"] == "train"]))
+    state_rows, sample_stats = materialize_state_reading_rows(samples, fighters)
+    rows.extend(state_rows)
+
+    print("Running strict validation checks...")
+    validate_rows(rows, fighters, excluded_runs, test_ticks, test_window)
+    print("Validation passed.")
+
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with args.out.open("w", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+
+    print(f"Wrote {len(rows)} rows to {args.out}\n")
+    print_coverage_and_audit(fighters, special_facts, rule_facts, rows, sample_stats)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

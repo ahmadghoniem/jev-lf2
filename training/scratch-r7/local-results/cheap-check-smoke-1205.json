@@ -1,0 +1,884 @@
+[
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-22T00-51-39/245/field_counters",
+"pred": "special_DA_action",
+"conf": 0.985,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-22T00-51-39/489/field_counters",
+"pred": "special_DA_action",
+"conf": 0.98,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-22T00-51-39/1586/field_counters",
+"pred": "special_DA_action",
+"conf": 0.959,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-20-45/682",
+"pred": "shoot",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-20-45/997",
+"pred": "shoot",
+"conf": 0.98,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/135",
+"pred": "special_ball1",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/167",
+"pred": "special_ball1",
+"conf": 0.993,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/905",
+"pred": "special_ball1",
+"conf": 0.974,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/936",
+"pred": "special_ball1",
+"conf": 0.962,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/966",
+"pred": "wait",
+"conf": 0.221,
+"fail": false,
+"attack": false,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/997",
+"pred": "run_attack",
+"conf": 0.318,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/1027",
+"pred": "special_ball1",
+"conf": 0.809,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T21-25-49/1438",
+"pred": "special_ball1",
+"conf": 0.983,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T23-50-16/103",
+"pred": "special_ball1",
+"conf": 0.58,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-30T23-50-16/895",
+"pred": "special_ball1",
+"conf": 0.492,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-15-20/127",
+"pred": "special_many_foot",
+"conf": 0.486,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-16-41/63",
+"pred": "special_ball1",
+"conf": 0.951,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-16-41/292",
+"pred": "special_ball1",
+"conf": 0.996,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-16-41/323",
+"pred": "dash_attack",
+"conf": 0.334,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-16-41/354",
+"pred": "wait",
+"conf": 0.25,
+"fail": false,
+"attack": false,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-16-41/384",
+"pred": "special_ball1",
+"conf": 0.518,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T14-49-43/1249",
+"pred": "special_Down_punch",
+"conf": 0.995,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-10-31T18-50-33/1333",
+"pred": "shoot",
+"conf": 0.831,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-01T21-06-59/794/fire_run",
+"pred": "special_blastpush",
+"conf": 0.981,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-01T21-06-59/1531/fire_run",
+"pred": "special_blastpush",
+"conf": 0.985,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-01T21-42-13/1037/fire_run",
+"pred": "special_blastpush",
+"conf": 0.972,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-02T11-10-59/1404/ball_classes",
+"pred": "special_ball1",
+"conf": 0.985,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-02T11-54-46/116/field_counters",
+"pred": "special_DA_action",
+"conf": 0.977,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-02T12-06-48/1079/ball_classes",
+"pred": "special_ball1",
+"conf": 0.626,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-04T10-37-39/1/melee_against_strong_ball",
+"pred": "special_ball1",
+"conf": 0.968,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-04T10-37-39/366/melee_against_strong_ball",
+"pred": "special_super_punch_Ua",
+"conf": 0.364,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-04T10-37-39/1403/melee_against_strong_ball",
+"pred": "special_super_punch_Ua",
+"conf": 0.327,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-05T00-42-40/183/ball_classes",
+"pred": "shoot",
+"conf": 0.97,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-05T00-42-40/929/ball_classes",
+"pred": "shoot",
+"conf": 0.966,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-05T00-42-40/1106/ball_classes",
+"pred": "shoot",
+"conf": 0.96,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-05T00-42-40/1352/ball_classes",
+"pred": "shoot",
+"conf": 0.964,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-06T11-02-52/1/ball_classes",
+"pred": "special_ball1",
+"conf": 0.988,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-06T11-02-52/488/melee_against_strong_ball",
+"pred": "special_ball1",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-06T11-02-52/1039/ball_classes",
+"pred": "special_ball1",
+"conf": 0.988,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-06T11-02-52/1405/ball_classes",
+"pred": "special_ball1",
+"conf": 0.989,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-07T13-17-19/123/ball_classes",
+"pred": "special_ball1",
+"conf": 0.895,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-07T13-17-19/206/ball_classes",
+"pred": "special_ball1",
+"conf": 0.84,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-07T13-17-19/614/ball_classes",
+"pred": "special_ball1",
+"conf": 0.757,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-07T13-17-19/813/ball_classes",
+"pred": "special_ball1",
+"conf": 0.671,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-11T20-00-54/778",
+"pred": "dash_attack",
+"conf": 0.961,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-11T20-00-54/1251/field_counters",
+"pred": "special_DA_action",
+"conf": 0.979,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-05-58/427/melee_against_strong_ball",
+"pred": "special_ball1",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-05-58/565/ball_classes",
+"pred": "special_ball1",
+"conf": 0.979,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-05-58/632/ball_classes",
+"pred": "special_ball1",
+"conf": 0.992,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-09-39/305/melee_against_strong_ball",
+"pred": "special_many_foot",
+"conf": 0.546,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-09-39/427/melee_against_strong_ball",
+"pred": "special_many_foot",
+"conf": 0.574,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-09-39/549/melee_against_strong_ball",
+"pred": "special_many_foot",
+"conf": 0.578,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T10-09-39/1103",
+"pred": "dash_attack",
+"conf": 0.278,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-12T12-26-27/896",
+"pred": "special_ball1",
+"conf": 0.479,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-19T01-55-25/75",
+"pred": "dash_attack",
+"conf": 0.272,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-19T01-55-25/1207",
+"pred": "special_ball1",
+"conf": 0.984,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-19T03-17-33/603",
+"pred": "special_1000foot",
+"conf": 0.92,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-19T03-17-33/1099/fire_run",
+"pred": "special_blastpush",
+"conf": 0.883,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-28-42/520",
+"pred": "special_ball1",
+"conf": 0.891,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-30-29/415",
+"pred": "shoot",
+"conf": 0.939,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-30-29/533",
+"pred": "shoot",
+"conf": 0.985,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-30-29/731",
+"pred": "shoot",
+"conf": 0.976,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-30-29/859/ball_classes",
+"pred": "shoot",
+"conf": 0.983,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-45-33/82/ball_classes",
+"pred": "shoot",
+"conf": 0.989,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-45-33/386/ball_classes",
+"pred": "shoot",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T22-45-33/490/ball_classes",
+"pred": "shoot",
+"conf": 0.971,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T23-42-18/1/fire_run",
+"pred": "special_blastpush",
+"conf": 0.982,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T23-42-18/279",
+"pred": "shoot",
+"conf": 0.996,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T23-42-18/442",
+"pred": "shoot",
+"conf": 0.993,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "clash-probes.jsonl",
+"id": "2026-11-25T23-42-18/1015",
+"pred": "shoot",
+"conf": 0.984,
+"fail": false,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-10-35/137/freeze_convertible",
+"pred": "special_ball1",
+"conf": 0.301,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-10-35/252/freeze_convertible",
+"pred": "dash_attack",
+"conf": 0.303,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-10-35/508/freeze_convertible",
+"pred": "dash_attack",
+"conf": 0.263,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-10-35/910/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.279,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-12-11/130/freeze_convertible",
+"pred": "special_blast",
+"conf": 0.694,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-12-11/369/freeze_convertible",
+"pred": "special_blast",
+"conf": 0.95,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-12-11/496/freeze_convertible",
+"pred": "special_blast",
+"conf": 0.934,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-04T20-12-11/1139",
+"pred": "dash_attack",
+"conf": 0.899,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-05T00-42-40/85/field_between_behind_mp",
+"pred": "shoot",
+"conf": 0.972,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-05T00-42-40/281/field_between_behind_mp",
+"pred": "shoot",
+"conf": 0.976,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-05T00-42-40/520/field_between_behind_mp",
+"pred": "shoot",
+"conf": 0.984,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-06T11-02-52/645/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.987,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-06T11-02-52/1792/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.982,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-06T11-02-52/1853/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.987,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-07T19-56-34/383/freeze_convertible",
+"pred": "special_many_foot",
+"conf": 0.373,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-11T20-00-54/152",
+"pred": "dash_attack",
+"conf": 0.247,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-05-58/340/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.971,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-05-58/701/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.985,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-05-58/767/field_between_behind_mp",
+"pred": "special_ball1",
+"conf": 0.986,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-09-39/1/freeze_convertible",
+"pred": "special_many_foot",
+"conf": 0.34,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-09-39/338",
+"pred": "dash_attack",
+"conf": 0.262,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-09-39/489/freeze_convertible",
+"pred": "special_many_foot",
+"conf": 0.392,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T10-09-39/611/freeze_convertible",
+"pred": "special_many_foot",
+"conf": 0.352,
+"fail": false,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-12T23-14-14/1274/freeze_convertible",
+"pred": "special_blast",
+"conf": 0.695,
+"fail": true,
+"attack": true,
+"wait_ok": false
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-14T23-24-05/1185/field_between_behind_mp",
+"pred": "shoot",
+"conf": 0.973,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-25T22-30-29/1245/field_between_behind_mp",
+"pred": "shoot",
+"conf": 0.981,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-25T22-34-42/376",
+"pred": "special_blast",
+"conf": 0.8,
+"fail": true,
+"attack": true,
+"wait_ok": true
+},
+{
+"file": "multifact-probes.jsonl",
+"id": "2026-11-25T23-42-18/1692/fire_run_mp_or_range",
+"pred": "special_blastpush",
+"conf": 1.0,
+"fail": false,
+"attack": true,
+"wait_ok": false
+}
+]

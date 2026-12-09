@@ -1,0 +1,2730 @@
+{
+ "generated_by": "python neon-plan/scratch-r7/rename-map/scan.py",
+ "origin": {
+  "first_set": "jev-harness/src/lf2data/profile.mjs:315 — name: basic?.label ?? frames.get(target)?.name ?? null (frame name from the parsed game data; BASIC_ATTACKS labels punch/super_punch/jump_attack/run_attack/dash_attack otherwise). Duplicate special names within a fighter get `name_input` suffix a few lines below.",
+  "frame_names_from": "parse.mjs reads LF2-Remastered(The Game)/resources/app/_res_data/*-r.txt; build-move-tables.mjs (jev-harness/scripts/) runs buildProfile() and writes jev-harness/build/_profiles.json (move tables) + per-fighter <name>.json + _index.json.",
+  "followup_names_from": "jev-harness/src/lf2data/frames.mjs:253 linkName() (frame name of the follow-up target, NOT profile.moves); options.mjs:1082 `then_${linkName(...)}` in followUpOptions(); executor/actions.mjs:339 followUp(name.slice(5)) executes them.",
+  "option_key_built_at": [
+   "jev-harness/src/state/options.mjs:826 label() sanitizes to [a-z0-9_]; meleeName:124, rangedName:137, utility:222, done-loop:355 all emit special_${label(move)}; then_ keys at :1082",
+   "jev-harness/src/executor/actions.mjs:807 findSpecial() matches `special_${label(m)}` by string equality"
+  ]
+ },
+ "scope_fighters": [
+  "Henry",
+  "Woody",
+  "Davis",
+  "Louis",
+  "Firen",
+  "Freeze",
+  "Dennis",
+  "Deep",
+  "John",
+  "Rudolf",
+  "LouisEX"
+ ],
+ "current_per_fighter": {
+  "Henry": [],
+  "Woody": [],
+  "Davis": [],
+  "Louis": [],
+  "Firen": [],
+  "Freeze": [],
+  "Dennis": [],
+  "Deep": [],
+  "John": [],
+  "Rudolf": [],
+  "LouisEX": []
+ },
+ "proposal_aliases_fighter_old_action_to_new_action": [
+  {
+   "fighter": "Davis",
+   "old_move": "ball1",
+   "old_action": "special_ball1",
+   "new_move": "energy_blast",
+   "new_action": "special_energy_blast"
+  },
+  {
+   "fighter": "Davis",
+   "old_move": "jumphit",
+   "old_action": "special_jumphit",
+   "new_move": "leap_attack",
+   "new_action": "special_leap_attack"
+  },
+  {
+   "fighter": "Davis",
+   "old_move": "singlong",
+   "old_action": "special_singlong",
+   "new_move": "dragon_punch",
+   "new_action": "special_dragon_punch"
+  },
+  {
+   "fighter": "Deep",
+   "old_move": "blast",
+   "old_action": "special_blast",
+   "new_move": "energy_blast",
+   "new_action": "special_energy_blast"
+  },
+  {
+   "fighter": "Deep",
+   "old_move": "jump_sword_Da",
+   "old_action": "special_jump_sword_Da",
+   "new_move": "strike",
+   "new_action": "special_strike"
+  },
+  {
+   "fighter": "Deep",
+   "old_move": "jump_sword_Uj",
+   "old_action": "special_jump_sword_Uj",
+   "new_move": "leap_attack",
+   "new_action": "special_leap_attack"
+  },
+  {
+   "fighter": "Dennis",
+   "old_move": "ball1",
+   "old_action": "special_ball1",
+   "new_move": "energy_blast",
+   "new_action": "special_energy_blast"
+  },
+  {
+   "fighter": "Dennis",
+   "old_move": "c_foot",
+   "old_action": "special_c_foot",
+   "new_move": "whirlwind_kick",
+   "new_action": "special_whirlwind_kick"
+  },
+  {
+   "fighter": "Dennis",
+   "old_move": "chase_ball",
+   "old_action": "special_chase_ball",
+   "new_move": "chasing_blast",
+   "new_action": "special_chasing_blast"
+  },
+  {
+   "fighter": "Firen",
+   "old_move": "ball1",
+   "old_action": "special_ball1",
+   "new_move": "fire_ball",
+   "new_action": "special_fire_ball"
+  },
+  {
+   "fighter": "Firen",
+   "old_move": "burn_run",
+   "old_action": "special_burn_run",
+   "new_move": "fire_run",
+   "new_action": "special_fire_run"
+  },
+  {
+   "fighter": "Freeze",
+   "old_move": "Down_punch",
+   "old_action": "special_Down_punch",
+   "new_move": "icicle",
+   "new_action": "special_icicle"
+  },
+  {
+   "fighter": "Freeze",
+   "old_move": "Sword",
+   "old_action": "special_Sword",
+   "new_move": "summon_sword",
+   "new_action": "special_summon_sword"
+  },
+  {
+   "fighter": "Freeze",
+   "old_move": "Whirlwind",
+   "old_action": "special_Whirlwind",
+   "new_move": "whirlwind",
+   "new_action": "special_whirlwind"
+  },
+  {
+   "fighter": "Freeze",
+   "old_move": "ball1",
+   "old_action": "special_ball1",
+   "new_move": "ice_blast",
+   "new_action": "special_ice_blast"
+  },
+  {
+   "fighter": "Henry",
+   "old_move": "5_arrow",
+   "old_action": "special_5_arrow",
+   "new_move": "multiple_shot",
+   "new_action": "special_multiple_shot"
+  },
+  {
+   "fighter": "John",
+   "old_move": "DA_action",
+   "old_action": "special_DA_action",
+   "new_move": "energy_blast",
+   "new_action": "special_energy_blast"
+  },
+  {
+   "fighter": "Louis",
+   "old_move": "1000foot",
+   "old_action": "special_1000foot",
+   "new_move": "shadowless_kick",
+   "new_action": "special_shadowless_kick"
+  },
+  {
+   "fighter": "Louis",
+   "old_move": "blastpush",
+   "old_action": "special_blastpush",
+   "new_move": "phoenix_palm",
+   "new_action": "special_phoenix_palm"
+  },
+  {
+   "fighter": "Louis",
+   "old_move": "r-catch",
+   "old_action": "special_r_catch",
+   "new_move": "whirlwind_throw",
+   "new_action": "special_whirlwind_throw"
+  },
+  {
+   "fighter": "Rudolf",
+   "old_move": "+man",
+   "old_action": "special__man",
+   "new_move": "double",
+   "new_action": "special_double"
+  },
+  {
+   "fighter": "Rudolf",
+   "old_move": "disappear",
+   "old_action": "special_disappear",
+   "new_move": "invisibility",
+   "new_action": "special_invisibility"
+  },
+  {
+   "fighter": "Rudolf",
+   "old_move": "jump_sword",
+   "old_action": "special_jump_sword",
+   "new_move": "leap_attack",
+   "new_action": "special_leap_attack"
+  },
+  {
+   "fighter": "Rudolf",
+   "old_move": "punch_Fa",
+   "old_action": "special_punch_Fa",
+   "new_move": "ninja_stars",
+   "new_action": "special_ninja_stars"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "ball1",
+   "old_action": "special_ball1",
+   "new_move": "energy_blast",
+   "new_action": "special_energy_blast"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "cleg",
+   "old_action": "special_cleg",
+   "new_move": "turning_kick",
+   "new_action": "special_turning_kick"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "fly_crash",
+   "old_action": "special_fly_crash",
+   "new_move": "tiger_dash",
+   "new_action": "special_tiger_dash"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "super_punch_Ua",
+   "old_action": "special_super_punch_Ua",
+   "new_move": "flip_kick",
+   "new_action": "special_flip_kick"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "teleport_Dj",
+   "old_action": "special_teleport_Dj",
+   "new_move": "teleport_to_friend",
+   "new_action": "special_teleport_to_friend"
+  },
+  {
+   "fighter": "Woody",
+   "old_move": "teleport_Uj",
+   "old_action": "special_teleport_Uj",
+   "new_move": "teleport_to_enemy",
+   "new_action": "special_teleport_to_enemy"
+  }
+ ],
+ "proposal_clashes": [
+  {
+   "scope": "shared_across_fighters",
+   "new_action": "special_energy_blast",
+   "fighters": [
+    "Davis",
+    "Deep",
+    "Dennis",
+    "John",
+    "Woody"
+   ]
+  },
+  {
+   "scope": "shared_across_fighters",
+   "new_action": "special_leap_attack",
+   "fighters": [
+    "Davis",
+    "Deep",
+    "Rudolf"
+   ]
+  }
+ ],
+ "occurrences_per_file": {
+  "jev-harness/src/capture/agy-video.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/executor/actions.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 1
+  },
+  "jev-harness/src/executor/loop.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 6,
+   "label_templates": 0
+  },
+  "jev-harness/src/executor/reflex.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/executor/setup.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/lf2data/profile.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/state/arena.mjs": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/state/enemykit.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/src/state/options.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 5
+  },
+  "jev-harness/src/state/student.mjs": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/breakdown.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 1,
+   "label_templates": 1
+  },
+  "jev-harness/scripts/check-attack-trigger.mjs": {
+   "special_hits": 2,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_teleport_Uj"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/check-motion.mjs": {
+   "special_hits": 12,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_Down_punch",
+    "special_ball1",
+    "special_chase_ball",
+    "special_force_field",
+    "special_teleport_Uj"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/check-options.mjs": {
+   "special_hits": 5,
+   "then_hits": 16,
+   "distinct_special": [
+    "special_Down_punch",
+    "special_many_punch",
+    "special_transform"
+   ],
+   "distinct_then": [
+    "then_ball2",
+    "then_ball34",
+    "then_jump_sword",
+    "then_jump_sword2",
+    "then_jumphit",
+    "then_many_punch",
+    "then_singlong",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "prefix_checks": 8,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/check-receipts.mjs": {
+   "special_hits": 7,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_ball1",
+    "special_teleport_Uj"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/classify-fields.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/play.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/prove-specials.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/scripts/snapshot-asks.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/build-counterfactuals.mjs": {
+   "special_hits": 9,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_blastpush",
+    "special_mp",
+    "special_mp_cost",
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 2
+  },
+  "neon-plan/build-flips-extra.mjs": {
+   "special_hits": 4,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_heal_self",
+    "special_moves",
+    "special_moves_leaked"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 4,
+   "label_templates": 1
+  },
+  "neon-plan/build-flips-extra2.mjs": {
+   "special_hits": 22,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special_ball1",
+    "special_moves",
+    "special_moves_leaked",
+    "special_vs_strong_ball"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 1
+  },
+  "neon-plan/build-flips.mjs": {
+   "special_hits": 6,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves",
+    "special_moves_leaked",
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 1
+  },
+  "neon-plan/build-probes-d9.mjs": {
+   "special_hits": 4,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_disappear",
+    "special_teleport",
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 1
+  },
+  "neon-plan/build-probes-r8.mjs": {
+   "special_hits": 13,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_air_push",
+    "special_biscuit",
+    "special_blastpush",
+    "special_force_field",
+    "special_super_arrow"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 2,
+   "label_templates": 1
+  },
+  "neon-plan/clashes/engine-proofs.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/clashes/open-issues.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/cleanup-1204.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/engine-targets.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 1
+  },
+  "neon-plan/export-r4.mjs": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/factschool_gen.py": {
+   "special_hits": 12,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_facts",
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 2,
+   "label_templates": 0
+  },
+  "neon-plan/LEDGER.md": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_jump_sword_Uj"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/make-dodge-html.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/probes-r8/compare.md": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_vs_strong_ball"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/probes-r8/fix_probes.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_force_field"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/baselines_flips.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/cf_student.mjs": {
+   "special_hits": 2,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/eval_cf.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/eval_flips.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/eval_replay.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/peek/scan_runs.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/select_flips.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/smoke-model/train_r4.py": {
+   "special_hits": 3,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/smoke-model/vela3_encoder.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_tokens"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/smoke-model/vela3_schema.py": {
+   "special_hits": 2,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_tokens"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/test_trainer_parts.py": {
+   "special_hits": 2,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_ball1"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/train_r4.py": {
+   "special_hits": 3,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_moves",
+    "special_transform"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/r4/vela3_encoder.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_tokens"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/reference/comment-facts.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/research/make-confidence-25.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 1,
+   "label_templates": 0
+  },
+  "neon-plan/research/make-flip-landing.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/research/make-landing-roll.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/research/make-owner-quiz.py": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_flame"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/research/make-parked-links.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/rule-rows.mjs": {
+   "special_hits": 1,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_flute"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 3,
+   "label_templates": 0
+  },
+  "neon-plan/score-r4.mjs": {
+   "special_hits": 9,
+   "then_hits": 0,
+   "distinct_special": [
+    "special__man",
+    "special_burn_run",
+    "special_c_foot",
+    "special_disappear",
+    "special_flame",
+    "special_force_field",
+    "special_heal_self",
+    "special_teleport",
+    "special_teleport_Uj"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/scripts/check-data.py": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/scripts/check-engine-targets.mjs": {
+   "special_hits": 4,
+   "then_hits": 0,
+   "distinct_special": [
+    "special_ball1",
+    "special_burn_run"
+   ],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/scripts/check-landing-parity.mjs": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/touchup-explained-1205.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "neon-plan/touchup-plan.md": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  },
+  "jev-harness/build/_profiles.json": {
+   "special_hits": 0,
+   "then_hits": 0,
+   "distinct_special": [],
+   "distinct_then": [],
+   "prefix_checks": 0,
+   "label_templates": 0
+  }
+ },
+ "baked_in_generated_artifacts": [
+  "neon-plan/probes-r8/out-g/slice-report.json",
+  "neon-plan/probes-r8/out-g/slice-report.md",
+  "neon-plan/probes-r8/out-pl-local/slice-report.json",
+  "neon-plan/probes-r8/out-pl-local/slice-report.md",
+  "neon-plan/probes-r8/out-pl-local2/slice-report.json",
+  "neon-plan/probes-r8/out-pl-local2/slice-report.md",
+  "neon-plan/probes-r8/out-plain-learned/slice-report.json",
+  "neon-plan/probes-r8/out-plain-learned/slice-report.md",
+  "neon-plan/probes-r8/smoke-loop-out/best/best_meta.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/config.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/configuration_ultrabert.py",
+  "neon-plan/probes-r8/smoke-loop-out/best/modeling_ultrabert.py",
+  "neon-plan/probes-r8/smoke-loop-out/best/slice-report.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/slice-report.md",
+  "neon-plan/probes-r8/smoke-loop-out/best/tokenizer.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/tokenizer_config.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/ub_d3_common.py",
+  "neon-plan/probes-r8/smoke-loop-out/best/vela3_config.json",
+  "neon-plan/probes-r8/smoke-loop-out/best/vela3_encoder.py",
+  "neon-plan/probes-r8/smoke-loop-out/best/vela3_schema.py",
+  "neon-plan/probes-r8/smoke-loop-out/last/best_meta.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/config.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/configuration_ultrabert.py",
+  "neon-plan/probes-r8/smoke-loop-out/last/modeling_ultrabert.py",
+  "neon-plan/probes-r8/smoke-loop-out/last/slice-report.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/slice-report.md",
+  "neon-plan/probes-r8/smoke-loop-out/last/tokenizer.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/tokenizer_config.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/ub_d3_common.py",
+  "neon-plan/probes-r8/smoke-loop-out/last/vela3_config.json",
+  "neon-plan/probes-r8/smoke-loop-out/last/vela3_encoder.py",
+  "neon-plan/probes-r8/smoke-loop-out/last/vela3_schema.py",
+  "neon-plan/probes-r8/smoke-loop-out/slice-report.json",
+  "neon-plan/probes-r8/smoke-loop-out/slice-report.md",
+  "neon-plan/probes-r8/smoke-out/slice-report.json",
+  "neon-plan/probes-r8/smoke-out/slice-report.md",
+  "neon-plan/scratch-r7/arrow_ball_cross.py",
+  "neon-plan/scratch-r7/arrow_track.py",
+  "neon-plan/scratch-r7/arrow_vs_ball.py",
+  "neon-plan/scratch-r7/attack_pull_test.py",
+  "neon-plan/scratch-r7/block_length.py",
+  "neon-plan/scratch-r7/block_vs_firerun.py",
+  "neon-plan/scratch-r7/build_matched_probes.py",
+  "neon-plan/scratch-r7/chaser_artifact.py",
+  "neon-plan/scratch-r7/cheap_check.py",
+  "neon-plan/scratch-r7/check-round5-probes.py",
+  "neon-plan/scratch-r7/cloud_compare.py",
+  "neon-plan/scratch-r7/cloud_compare_retry.py",
+  "neon-plan/scratch-r7/cloud_effort_failures.py",
+  "neon-plan/scratch-r7/cloud_effort_slice.py",
+  "neon-plan/scratch-r7/cloud_reword_slice.py",
+  "neon-plan/scratch-r7/compare_loop_depth.py",
+  "neon-plan/scratch-r7/compare_three_depths.py",
+  "neon-plan/scratch-r7/firerun_burn_path.py",
+  "neon-plan/scratch-r7/firestep.py",
+  "neon-plan/scratch-r7/framechain.py",
+  "neon-plan/scratch-r7/fw_probe.py",
+  "neon-plan/scratch-r7/hold_timer.py",
+  "neon-plan/scratch-r7/local-results/cheap-check-loop-head-s100.json",
+  "neon-plan/scratch-r7/local-results/cheap-check-plain-s100.json",
+  "neon-plan/scratch-r7/local-results/cheap-check-smoke-1205.json",
+  "neon-plan/scratch-r7/local-results/cloud-compare-thin.json",
+  "neon-plan/scratch-r7/local-results/cloud-compare.json",
+  "neon-plan/scratch-r7/local-results/cloud-effort-failures.json",
+  "neon-plan/scratch-r7/local-results/cloud-effort-slice.json",
+  "neon-plan/scratch-r7/local-results/cloud-reword-slice.json",
+  "neon-plan/scratch-r7/local-results/loop-k-check.json",
+  "neon-plan/scratch-r7/local-results/menu-vs-factschool.json",
+  "neon-plan/scratch-r7/local-results/paid-cancel-scan.json",
+  "neon-plan/scratch-r7/local-results/probe-reasons.json",
+  "neon-plan/scratch-r7/local-results/summ.py",
+  "neon-plan/scratch-r7/log-sweep/L1.json",
+  "neon-plan/scratch-r7/log-sweep/L1.py",
+  "neon-plan/scratch-r7/log-sweep/L2.json",
+  "neon-plan/scratch-r7/log-sweep/L2.mjs",
+  "neon-plan/scratch-r7/log-sweep/L3.json",
+  "neon-plan/scratch-r7/log-sweep/L3.mjs",
+  "neon-plan/scratch-r7/log-sweep/L4.json",
+  "neon-plan/scratch-r7/log-sweep/L4.py",
+  "neon-plan/scratch-r7/log-sweep/L5.json",
+  "neon-plan/scratch-r7/log-sweep/L5.mjs",
+  "neon-plan/scratch-r7/log-sweep/L6.json",
+  "neon-plan/scratch-r7/log-sweep/L6.py",
+  "neon-plan/scratch-r7/log-sweep/L7.json",
+  "neon-plan/scratch-r7/log-sweep/L7.mjs",
+  "neon-plan/scratch-r7/log-sweep/L8.json",
+  "neon-plan/scratch-r7/log-sweep/L8.py",
+  "neon-plan/scratch-r7/loop-depth-comparison.json",
+  "neon-plan/scratch-r7/loop-depth-k1-k2-k3-comparison.json",
+  "neon-plan/scratch-r7/loop-depth-k1.json",
+  "neon-plan/scratch-r7/loop-depth-k2.json",
+  "neon-plan/scratch-r7/loop-depth-k3.json",
+  "neon-plan/scratch-r7/loop-k3-model/best_meta.json",
+  "neon-plan/scratch-r7/loop-k3-model/config.json",
+  "neon-plan/scratch-r7/loop-k3-model/configuration_ultrabert.py",
+  "neon-plan/scratch-r7/loop-k3-model/modeling_ultrabert.py",
+  "neon-plan/scratch-r7/loop-k3-model/slice-report.json",
+  "neon-plan/scratch-r7/loop-k3-model/tokenizer.json",
+  "neon-plan/scratch-r7/loop-k3-model/tokenizer_config.json",
+  "neon-plan/scratch-r7/loop-k3-model/ub_d3_common.py",
+  "neon-plan/scratch-r7/loop-k3-model/vela3_config.json",
+  "neon-plan/scratch-r7/loop-k3-model/vela3_encoder.py",
+  "neon-plan/scratch-r7/loop-k3-model/vela3_schema.py",
+  "neon-plan/scratch-r7/loop_k_check.py",
+  "neon-plan/scratch-r7/matched-depth-results.json",
+  "neon-plan/scratch-r7/matched_depth.py",
+  "neon-plan/scratch-r7/menu-sweep/M2.py",
+  "neon-plan/scratch-r7/menu-sweep/M3-work.json",
+  "neon-plan/scratch-r7/menu-sweep/M3.py",
+  "neon-plan/scratch-r7/menu-sweep/M5.json",
+  "neon-plan/scratch-r7/menu-sweep/M5.py",
+  "neon-plan/scratch-r7/menu-sweep/M6.json",
+  "neon-plan/scratch-r7/menu-sweep/M6.py",
+  "neon-plan/scratch-r7/menu-sweep/dump_m2.py",
+  "neon-plan/scratch-r7/menu_vs_factschool.py",
+  "neon-plan/scratch-r7/note_context.py",
+  "neon-plan/scratch-r7/owner_words.py",
+  "neon-plan/scratch-r7/paid_cancel_scan.mjs",
+  "neon-plan/scratch-r7/pxq.py",
+  "neon-plan/scratch-r7/reflect_move_audit.mjs",
+  "neon-plan/scratch-r7/reflex_probe_example.mjs",
+  "neon-plan/scratch-r7/rename-map/map.json",
+  "neon-plan/scratch-r7/rename-map/scan.py",
+  "neon-plan/scratch-r7/replay_loop_depth.py",
+  "neon-plan/scratch-r7/round2-build/extra-audit.json",
+  "neon-plan/scratch-r7/round2-build/flip-families.json",
+  "neon-plan/scratch-r7/round2-build/split.json",
+  "neon-plan/scratch-r7/round4-build/split.json",
+  "neon-plan/scratch-r7/round4-builder-audit.json",
+  "neon-plan/scratch-r7/round4-final-audit.json",
+  "neon-plan/scratch-r7/round4-reflect-audit.json",
+  "neon-plan/scratch-r7/round5-build/export-summary.json",
+  "neon-plan/scratch-r7/round5-build/flip-families.json",
+  "neon-plan/scratch-r7/round5-build/probes-d9-report.json",
+  "neon-plan/scratch-r7/round5-build/reasons.json",
+  "neon-plan/scratch-r7/round5-build/split.json",
+  "neon-plan/scratch-r7/round5-probe/reasons.json",
+  "neon-plan/scratch-r7/round5-probe/split.json",
+  "neon-plan/scratch-r7/selector-check/flip-families.json",
+  "neon-plan/scratch-r7/selector-check/split.json",
+  "neon-plan/scratch-r7/speed.py",
+  "neon-plan/scratch-r7/superseded_scan.json",
+  "neon-plan/scratch-r7/superseded_scan.py",
+  "neon-plan/scratch-r7/swing_handover_scan.py",
+  "neon-plan/scratch-r7/targetdown_effect.py",
+  "neon-plan/scratch-r7/trim.py",
+  "neon-plan/scratch-r7/weakening.py"
+ ],
+ "hard_coded_name_logic": [
+  {
+   "file": "jev-harness/src/capture/agy-video.md",
+   "line": 23,
+   "text": "- The first message ends with \"The game and the harness\": the game's rules as the harness plays them, how an order becomes keys, and both fighters' moves from the game data (keys, melee reach or shot range, damage, MP, s"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 339,
+   "text": "if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys));"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 448,
+   "text": "const jump = profile?.moves?.find((m) => m.name === 'jump_attack');"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 462,
+   "text": "swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 464,
+   "text": "dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 467,
+   "text": "if (name.startsWith('special_')) {"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 807,
+   "text": "profile?.moves?.find((m) => `special_${label(m)}` === name) ?? null;"
+  },
+  {
+   "file": "jev-harness/src/executor/actions.mjs",
+   "line": 913,
+   "text": "|| name.startsWith('special_') || name === 'rush_attack';"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 101,
+   "text": "const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'rush_attack', 'punch'].includes(a);"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 103,
+   "text": "|| a.startsWith('then_');"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 361,
+   "text": "const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 362,
+   "text": "&& !String(action).startsWith('then_');"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 409,
+   "text": "&& (planned?.busy?.() || planned?.committed?.() || (ownFrames && action === `special_${ownFrames}`));"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 574,
+   "text": "const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null ? findSpecial(profile, `special_${heldFrame.name}`) : null;"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 579,
+   "text": "const landingNow = flipped && !burst && !action.startsWith('then_')"
+  },
+  {
+   "file": "jev-harness/src/executor/loop.mjs",
+   "line": 609,
+   "text": "const move = action.startsWith('special_') ? findSpecial(profile, action)"
+  },
+  {
+   "file": "jev-harness/src/executor/reflex.mjs",
+   "line": 65,
+   "text": "return (profile?.moves ?? []).find((m) => m.name === 'punch' && m.kind === 'melee' && m.category !== 'special') ?? null;"
+  },
+  {
+   "file": "jev-harness/src/lf2data/profile.mjs",
+   "line": 381,
+   "text": "const basicAttack = moves.find((m) => m.category === 'basic' && m.name === 'punch')"
+  },
+  {
+   "file": "jev-harness/src/state/arena.mjs",
+   "line": 498,
+   "text": "if (me?.lifted) return \"Henry's flute\";"
+  },
+  {
+   "file": "jev-harness/src/state/enemykit.mjs",
+   "line": 248,
+   "text": "const fieldText = m.shield ? \" A ball that flies into it is sent back at you, except Deep's ball and Henry's super arrow, which vanish in it; a ball-breaker vanishes; a thrown weapon is knocked out of the air and falls h"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 83,
+   "text": "skip(`special_${label(m)}`, 'turnedInto', `D J A turns you back into ${turnedFrom.name}`);"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 124,
+   "text": "const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 137,
+   "text": ": m.category === 'special' ? `special_${label(m)}` : label(m));"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 152,
+   "text": "const superPunch = profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 222,
+   "text": "const name = `special_${label(move)}`;"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 355,
+   "text": "const name = m.kind === 'ranged' ? rangedName(m) : m.kind === 'melee' ? meleeName(m) : `special_${label(m)}`;"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 597,
+   "text": "&& profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');"
+  },
+  {
+   "file": "jev-harness/src/state/options.mjs",
+   "line": 846,
+   "text": "+ \" it sends enemy balls back (Deep's ball, Henry's super arrow and ball-breakers vanish; thrown weapons drop)\";"
+  },
+  {
+   "file": "jev-harness/scripts/breakdown.mjs",
+   "line": 26,
+   "text": "if (name.startsWith('special_')) {"
+  },
+  {
+   "file": "jev-harness/scripts/breakdown.mjs",
+   "line": 27,
+   "text": "const m = (profile.moves ?? []).find((x) => `special_${label(x)}` === name);"
+  },
+  {
+   "file": "jev-harness/scripts/check-attack-trigger.mjs",
+   "line": 14,
+   "text": "const plan = planAction('special_teleport_Uj', { arena: at(0), profile, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-attack-trigger.mjs",
+   "line": 49,
+   "text": "receipts.begin({ action: 'special_teleport_Uj', judgementTick: 7, tick: 10, entry: 282 });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 96,
+   "text": "const dx = [60, 120, 200, 300].find((d) => drive(id, profile, `special_${move.name}`, d, fighter(id)) === want);"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 102,
+   "text": "const got = drive(id, profile, `special_${move.name}`, dx, r);"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 116,
+   "text": "const p = planAction('special_teleport_Uj', { arena: at(0), profile: woody, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 119,
+   "text": "const receipt = createReceipts().step({ action: 'special_teleport_Uj', by: 'model', fresh: true, keys: first.tap });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 120,
+   "text": "assert.equal(receipt.exec.action, 'special_teleport_Uj');"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 127,
+   "text": "const ready = planAction('special_teleport_Uj', { arena: at(0, { 'up+jump': 2 }), profile: woody, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 129,
+   "text": "const half = planAction('special_teleport_Uj', { arena: at(0, { 'up+jump': 1 }), profile: woody, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 131,
+   "text": "const block = planAction('special_ball1', { arena: at(110), profile: woody, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 143,
+   "text": "const cast = planAction('special_Down_punch', { arena: a, profile: freeze, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 151,
+   "text": "['John', 2, 'special_force_field', [keys.defend, keys.right]],"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 152,
+   "text": "['Dennis', 9, 'special_chase_ball', [keys.defend, keys.up]],"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 177,
+   "text": "const tele = [6, 2, 0].map((f) => twoSteps('special_teleport_Uj', f));"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 178,
+   "text": "const ball = classify(planAction('special_ball1', { arena: at(111), profile: woody, keys }).step(at(111), { down: [] }));"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 191,
+   "text": "const plan = planAction('special_force_field', { arena: at(dx, dz), profile: john, keys });"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 212,
+   "text": "console.log(`16) fire run at 250: incoming ${far?.ticks} ticks (carried ${!!far?.carried}), takes_effect_in ${effect}; at 40: ${near?.ticks} ticks (expect about 20-22 twice; 0)`);"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 213,
+   "text": "assert.ok(far?.carried && far.ticks >= 15 && far.ticks <= 25, 'the fire run at 250 reads as a contact window');"
+  },
+  {
+   "file": "jev-harness/scripts/check-motion.mjs",
+   "line": 221,
+   "text": "console.log(`16b) fire run, warning/takes_effect_in: ${both.join(', ')} (expect each pair equal)`);"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 80,
+   "text": "const column = freeze.moves.find((m) => m.name === 'Down_punch');"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 81,
+   "text": "const homing = profileFor('dennis').moves.find((m) => m.name === 'chase_ball');"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 82,
+   "text": "const field = profileFor('john').moves.find((m) => m.name === 'force_field');"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 121,
+   "text": "assert.deepEqual(planAction('special_Down_punch', { arena, profile: freeze }).step(arena, { down: [] }).hold, ['Comma']);"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 186,
+   "text": "const t = (frame) => 'special_transform' in buildOptions({ profile: louis, nearest: 200, mp: 300, hp: 100, hpMax: 500,"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 262,
+   "text": "const air = henryProfile.moves.find((m) => m.name === 'jump_attack');"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 296,
+   "text": "console.log(`hit outcome: Henry's arrow at meter 0 ${henry0}, at 35 ${henry35}; Davis's punch at 30 ${davis30}; no meter: ${/third quick hit dizzies it/.test(fresh)}`);"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 330,
+   "text": "console.log(`follow-ups: Davis's ball at 240 ${ball.filter((k) => k.startsWith('then_')).join(' ')}, at many_punch's start ${early.filter((k) => k.startsWith('then_')).join(' ') || '-'};`"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 331,
+   "text": "+ ` hold ${hold.filter((k) => k.startsWith('then_')).join(' ')}; Rudolf's hold ${rudolfHold.filter((k) => k.startsWith('then_')).join(' ') || '-'};`"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 334,
+   "text": "assert.ok(!early.some((k) => k.startsWith('then_')), 'not offered while the window is far');"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 336,
+   "text": "assert.ok(!rudolfHold.some((k) => k.startsWith('then_')), \"Rudolf's turn covers his hold's D J A\");"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 344,
+   "text": "const then = (id, name, frame) => Object.entries(offer(at(me(id, name, frame)), profileFor(name))).filter(([k]) => k.startsWith('then_'));"
+  },
+  {
+   "file": "jev-harness/scripts/check-options.mjs",
+   "line": 360,
+   "text": "const then = (m) => Object.keys(offer(at(m), profileFor(m.name))).filter((k) => k.startsWith('then_'));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 7,
+   "text": "t.push(r.step({ action: 'special_ball1', by: 'model', fresh: true, target: 11, keys: ['KeyK'] }));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 8,
+   "text": "t.push(r.step({ action: 'special_ball1', by: 'model', keys: ['KeyK'], ownSlots: [60] }));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 10,
+   "text": "t.push(r.step({ action: 'special_ball1', by: 'model', keys: [], ownSlots: [60] }));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 11,
+   "text": "t.push(r.step({ action: 'special_ball1', by: 'model', fresh: true, keys: ['KeyK'], ownSlots: [60, 61] }));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 31,
+   "text": "if (calls === 1) return Promise.resolve(result('special_teleport_Uj'));"
+  },
+  {
+   "file": "jev-harness/scripts/check-receipts.mjs",
+   "line": 57,
+   "text": "assert.equal(rows.find((row) => row.tick === 15)?.action, 'special_teleport_Uj');"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 79,
+   "text": "if (key.startsWith('special_')) {"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 80,
+   "text": "return (profile.moves ?? []).find((m) => m.category === 'special' && `special_${label(m)}` === key) ?? null;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 89,
+   "text": "if (!key.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 112,
+   "text": "const blastpushMove = henryProfile.moves.find((m) => m.name === 'blastpush');"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 113,
+   "text": "const BLASTPUSH_MP = blastpushMove.mp;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 114,
+   "text": "const BLASTPUSH_HIT_TICKS = blastpushMove.hitTicks;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 115,
+   "text": "const BLASTPUSH_STARTUP_TICKS = blastpushMove.startupTicks;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 244,
+   "text": "const key = `special_${label(spec)}`;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 249,
+   "text": "if (!k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 276,
+   "text": "&& B.state.me.lifted_by === \"Henry's flute\""
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 284,
+   "text": "why: \"In B me.lifted_by is \\\"Henry's flute\\\" (px.js landingLoss/A3 = -20 < 0), which prevents flipping upright before landing and deals 20 HP landing damage.\","
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 306,
+   "text": "if ('special_blastpush' in A.options && 'special_blastpush' in B.options"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 313,
+   "text": "drop_prob_in_A: ['special_blastpush'],"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 315,
+   "text": "blastpush_mp_cost: BLASTPUSH_MP,"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 316,
+   "text": "blastpush_hit_ticks: BLASTPUSH_HIT_TICKS,"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 317,
+   "text": "blastpush_startup_ticks: BLASTPUSH_STARTUP_TICKS,"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 318,
+   "text": "why: `Incoming normal ball on Henry's line (arrives_in_ticks: ${nb.arrives_in_ticks} >= ${BLASTPUSH_HIT_TICKS} hitTicks / > 9 keys+startup). Henry's special_blastpush (${BLASTPUSH_MP} MP) spawns state 3005 (ball-breaker)"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 443,
+   "text": "if ('special_transform' in A.options && 'special_transform' in B.options"
+  },
+  {
+   "file": "neon-plan/build-counterfactuals.mjs",
+   "line": 450,
+   "text": "drop_prob_in_A: ['special_transform'],"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 97,
+   "text": "if (key.startsWith('special_')) {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 98,
+   "text": "return (profile.moves ?? []).find((m) => m.category === 'special' && `special_${label(m)}` === key) ?? null;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 130,
+   "text": "// Henry's balls into any fight; auditPair now drops such a pair (`foe_does_not_own_object` in the summary)."
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 286,
+   "text": "if (A.state.threats?.some((t) => 'special_moves' in t) || B.state.threats?.some((t) => 'special_moves' in t)) {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 287,
+   "text": "recordDrop(fam, 'special_moves_leaked');"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 925,
+   "text": "why: `A standing John force field sits at distance ${fGap} between us and John (${Math.round(t0.gap)}). The owner rules out shooting into its lane. On contact it returns ordinary reflectable balls and John's biscuit; Dee"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 956,
+   "text": "if (!k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 1027,
+   "text": "if (!['punch', 'run_attack', 'dash_attack'].includes(k) && !k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra.mjs",
+   "line": 1034,
+   "text": "if (!k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 111,
+   "text": "if (key.startsWith('special_')) {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 112,
+   "text": "return (profile.moves ?? []).find((m) => m.category === 'special' && `special_${label(m)}` === key) ?? null;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 202,
+   "text": "if (['special_Down_punch', 'special_ball1', 'special_Whirlwind', 'punch', 'rush_attack', 'run_attack', 'dash_attack'].includes(k)) {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 289,
+   "text": "if (A.state.threats?.some((t) => 'special_moves' in t) || B.state.threats?.some((t) => 'special_moves' in t)) {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 290,
+   "text": "recordDrop(fam, 'special_moves_leaked');"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 897,
+   "text": "const ruledOut = ['special_Down_punch'];"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 900,
+   "text": "const move = moveForOptionKey(profile, 'special_Down_punch');"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 915,
+   "text": "if (hitsBoth && 'special_Down_punch' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 941,
+   "text": "if (!k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips-extra2.mjs",
+   "line": 981,
+   "text": "if (!k.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 88,
+   "text": "if (key.startsWith('special_')) {"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 89,
+   "text": "return (profile.moves ?? []).find((m) => m.category === 'special' && `special_${label(m)}` === key) ?? null;"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 96,
+   "text": "if (!key.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 105,
+   "text": "if (!key.startsWith('special_')) return false;"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 245,
+   "text": "if (A.state.threats?.some((t) => 'special_moves' in t) || B.state.threats?.some((t) => 'special_moves' in t)) {"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 246,
+   "text": "recordDrop(fam, 'special_moves_leaked');"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 645,
+   "text": "why: `John is casting a field in the shot's lane. The owner rules out shooting into a forming field regardless of the spawn window. On contact, the field returns ordinary reflectable balls and John's biscuit; Deep's ball"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 753,
+   "text": "if (A.state.me.lifted_by === undefined && B.state.me.lifted_by === \"Henry's flute\") {"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 759,
+   "text": "why: `Falling against Henry (${naturalFall ? `natural frame ${a.me.frame}` : 'normalized falling frame 182 in both halves'}). In B me.lifted_by is \"Henry's flute\" (px.js A3 = -20 < 0), which prevents flipping upright bef"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 795,
+   "text": "const ruledOut = ['special_transform'];"
+  },
+  {
+   "file": "neon-plan/build-flips.mjs",
+   "line": 796,
+   "text": "if ('special_transform' in A.options && 'special_transform' in B.options) {"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 83,
+   "text": ": profile.moves.find((move) => (move.category === 'special' ? `special_${label(move)}` : label(move)) === option);"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 477,
+   "text": "const startsIntoField = hazard.kind === 'field' && option.startsWith('special_') && move && !move.shield"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 510,
+   "text": "if (option.startsWith('special_teleport') || option === 'special_disappear') {"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 540,
+   "text": "if (option === 'special_transform' && move?.effect === 'transform' && Number.isFinite(move.hpBelow) && me.hp >= move.hpBelow) {"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 568,
+   "text": "if (option === 'special_transform' && Number.isFinite(move?.hpBelow) && FREE.has(doing(me))) {"
+  },
+  {
+   "file": "neon-plan/build-probes-d9.mjs",
+   "line": 617,
+   "text": "if (option.startsWith('special_') && move && !move.allowedWhenShort && move.kind !== 'utility') options[option] = move;"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 187,
+   "text": "{ key: 'special_blastpush', moveName: 'blastpush', rule: 'R3', kind: 'ball_breaker' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 188,
+   "text": "{ key: 'special_super_arrow', moveName: 'super_arrow', rule: 'R3', kind: 'piercing' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 191,
+   "text": "{ key: 'special_force_field', moveName: 'force_field', rule: 'R5', kind: 'force_field' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 192,
+   "text": "{ key: 'special_biscuit', moveName: 'biscuit', rule: 'R3', kind: 'piercing' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 195,
+   "text": "{ key: 'special_blastpush', moveName: 'blastpush', rule: 'R3', kind: 'ball_breaker' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 198,
+   "text": "{ key: 'special_air_push', moveName: 'air_push', rule: 'R3', kind: 'ball_breaker' },"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 353,
+   "text": "if (key.startsWith('special_')) {"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 354,
+   "text": "return (profile.moves ?? []).find((m) => m.category === 'special' && `special_${label(m)}` === key) ?? null;"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 873,
+   "text": "if (!k.startsWith('special_') || ruledOut.includes(k)) return false;"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 940,
+   "text": "[4, 'Henry', 250, 260, 'special_super_arrow'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 941,
+   "text": "[4, 'Henry', 250, 260, 'special_blastpush'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 942,
+   "text": "[2, 'John', 300, 320, 'special_force_field'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 943,
+   "text": "[2, 'John', 300, 320, 'special_biscuit'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 944,
+   "text": "[6, 'Louis', 250, 280, 'special_blastpush'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 945,
+   "text": "[50, 'LouisEX', 200, 260, 'special_air_push'],"
+  },
+  {
+   "file": "neon-plan/build-probes-r8.mjs",
+   "line": 959,
+   "text": "teacherTextDiffersSubstantially: tTxt !== sTxt && key === 'special_force_field',"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 6,
+   "text": "have been wrong before (Henry's arrow against a ball on 11-25, the arrow against the field on 11-15), and both came"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 35,
+   "text": "| piercing ball | 3006 | Henry's super arrow (208), John's biscuit (214) | \"the special arrow\", \"goes through regular projectiles\". **On 11-25 the owner also called the special arrow a \"ball-breaker\" (4th message, note 1"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 36,
+   "text": "| ball-breaker | 3005 | the wind from Henry's and Louis's blastpush (204, frames 0-3 and 53) | the owner has said \"ball-breaker\" for both 3005 and 3006. Kept as the 3005 name on 10-20 (\"keep ball-breaker for that kind\", "
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 37,
+   "text": "| thrown weapon | type 1, flying in state 1002 | Henry's plain arrow and his 5-arrow volley (201), Rudolf's star (202), a thrown knife or stick | \"plain arrow\", \"shuriken\", \"star\" |"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 39,
+   "text": "So when the owner says ball-breaker about Henry's arrow, read it as piercing ball. On 10-20 the Henry, Louis and"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 59,
+   "text": "| B4 | **Two ball-breakers, or two piercing balls, both go to frame 20: both vanish** | `3005==t.Je[i].e0.f[t.Je[i].Ts].state&&3005==t.Je[s].e0.f[t.Je[s].Ts].state\\|\\|3006==t.Je[i].e0.f[t.Je[i].Ts].state&&3006==t.Je[s].e"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 60,
+   "text": "| B5 | Whether a ball sent to frame 30 comes back depends on its own frames. For John 200, Dennis 205, Woody 206, Davis 207, Freeze 209, Firen 210 and Jack 216, frame 31 spawns a live copy facing back, at a flying frame "
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 64,
+   "text": "## Thrown weapons (Henry's plain arrow, his 5-arrow volley, Rudolf's star)"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 71,
+   "text": "| W4 | **A ball against a plain arrow or star: both stop.** A normal ball is destroyed (B1, or B3's frame 20), and the weapon is knocked out of the air (W2 or W3), whichever box touches first. **A piercing ball or ball-b"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 74,
+   "text": "| W7 | Henry's plain arrow is removed once it hits a fighter | `201==t.Je[s].e0.id&&0==t.Je[i].e0.type&&(t.We[s]=!1)` | yes |"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 80,
+   "text": "| F1 | A ball that is not a ball-breaker goes to frame 30 and joins John's side. The field's branch has no class gate, so piercing balls reach it too. What comes back follows B5: normal balls come back, except **Deep's b"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 93,
+   "text": "| M5 | Plain Attack is not a fist for Henry or Rudolf: Henry's punch frames (60, 65) shoot an arrow, and Rudolf's (60, 65) throw a star. Their melee attacks with fist-type boxes are the super punch, run attack and dash a"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 102,
+   "text": "| G2 | A blocked hit adds its bdefend to the guard meter (`t.Je[i].h3+=d.Uo`), and the guard breaks into frame 112 (state 8) once the meter is over 30 (`30<t.Je[i].h3&&7==T.state`). The meter falls 1 a tick, but not duri"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 104,
+   "text": "| G4 | **The block starts from a key only when Defend is held, Defend was freshly pressed within the last 5 ticks, and the block cooldown is 0** (`0<this.Ks&&0==this.d3&&0<this.c3&&!this.m3`; the fresh press sets `0==thi"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 124,
+   "text": "| S4 | Henry's blastpush spawns the live wind at action 0 (frame 240) and a puff behind him at action 20 (frame 239). **Louis's blastpush spawns two live winds, one in front (action 50, frame 238) and one behind (action "
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 125,
+   "text": "| S5 | Henry's wind lives about 15 ticks (frames 0-3, waits 4, 3, 2, 2) and weakens each frame: damage 80, 55, 20, 5. It is a short gust, not a ball that flies until it hits. The owner sees it as an attack of its own, li"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 127,
+   "text": "## Against Firen's fire run (the owner, 11-27: pick the special that counters it, for every fighter)"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 133,
+   "text": "| R3 | **A piercing ball or a ball-breaker lands on a running Firen whenever its live box touches his body.** The fire's box cannot change it (B2) and does not mark it as hit (`w3` is set only inside B2's branch), so its"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 138,
+   "text": "Per fighter, from R3 and R5 (MP from `build/_profiles.json`): **Henry** super arrow (200), blastpush (150, close); **Louis** blastpush (150, close; one wind each way, S4), and below 150 HP his transform (frames 300-320 s"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 148,
+   "text": "| Wind from frame 0 (Henry's blastpush, LouisEX's air_push) | 0-4 / 5-8 / 9-11 / 12-14 | 80 fall 70 guard 60 / 55 fall 60 guard 36 / 20 fall 40 guard 16 / 5 fall 20 guard 16 (`_res_data/henry_wind-r.txt:13-35`) | dvx 55;"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 149,
+   "text": "| Wind from frame 53 (Louis's blastpush and transform) | 0-2 / 3-6 / 7-9 / 10-12 | 60 fall 70 guard 60 / then as frames 1-3 above (`henry_wind-r.txt:149-166`) | knock-down to about 110 |"
+  },
+  {
+   "file": "neon-plan/clashes/engine-proofs.md",
+   "line": 176,
+   "text": "| force field | sent back; Deep's ball vanishes (F1) | biscuit sent back; super arrow vanishes (F1) | vanishes (F2) | falls (W5) | breaks (F1; its frame 30 ends it) | no contact |"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 22,
+   "text": "| 4 | A block does not hold off the fire run; a block raised early lapses (12 ticks) | Changed 11-30: the reflex block only in the last 6 ticks before a hit (`d0bf265`), and the model's answer stands after it has seen th"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 28,
+   "text": "| 10 | Facts about the fire run not in any option text; which specials counter it, per fighter | Engine rules R1-R6 (11-27); LouisEX added, Woody's knee open; game check missing |"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 30,
+   "text": "| 12 | Force field text: \"a normal or piercing ball is sent back\"; Deep's ball and the super arrow vanish | **Fixed** 4487357 (`enemykit.mjs` field text); Dennis's chaser left (housekeeping A8) |"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 34,
+   "text": "| 16 | Henry's and Louis's wind told as a ball thrown; it is a 15-tick gust, Louis's both ways | **Fixed** 4487357 (`enemykit.mjs`) |"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 84,
+   "text": "## 4. Blocking the fire run, and how long a block lasts (open)"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 86,
+   "text": "- **Evidence:** Henry v Firen `23-42-18`: the model chose defend at ticks 1437-1447 (83-88%) with Firen's fire run 210"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 89,
+   "text": "- **A block does not save you from the fire run (the owner is right), even when it is up in time.** Logs: in every"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 180,
+   "text": "Henry (super arrow, blastpush close), Louis (blastpush close), John (field, biscuit); the other seven have none."
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 181,
+   "text": "- **The owner's question (11-27), blastpush or super arrow against the run:** both win by the code. The arrow knocks"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 191,
+   "text": "- **Added 11-27 (the owner):** LouisEX's air_push (100 MP) spawns Henry's wind, so it counters the run up close. So"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 205,
+   "text": "type 3), so a special chosen against Henry's arrow or Rudolf's star never takes the keys from the block reflex"
+  },
+  {
+   "file": "neon-plan/clashes/open-issues.md",
+   "line": 215,
+   "text": "- **What the `aimedAttack` waits cover (11-27, the owner asked whether they make us block a fire run instead of"
+  },
+  {
+   "file": "neon-plan/engine-targets.mjs",
+   "line": 232,
+   "text": "(m.category === 'special' ? `special_${label(m)}` : label(m)) === option);"
+  },
+  {
+   "file": "neon-plan/export-r4.mjs",
+   "line": 102,
+   "text": "const cannotWork = (cost && a0.me.mp < cost) || (r.action === 'special_transform' && hp >= TRANSFORM_HP);"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 549,
+   "text": "if (st.threats.some((t) => !TAUGHT_SET.has(t.name) || 'special_moves' in t)) continue;"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 557,
+   "text": "if (!k.startsWith('special_')) continue;"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 628,
+   "text": "if (!optK.startsWith('special_')) continue;"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 1631,
+   "text": "\"What happens to a guard held in ground fire while the fire run keeps hitting it?\","
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 1632,
+   "text": "\"What happens if the fire run repeatedly hits a fighter blocking in the ground fire?\","
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 1810,
+   "text": "\"biscuit\": \"John's piercing biscuit\", \"breaker\": \"a ball-breaker\", \"deep\": \"Deep's ball\","
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 1811,
+   "text": "\"arrow\": \"Henry's super arrow\", \"weapon\": \"a thrown weapon\", \"column\": \"an ice column\","
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 1849,
+   "text": "200: \"John's ball\", 203: \"Deep's ball\", 205: \"Dennis's ordinary ball\","
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 2364,
+   "text": "((\"Dennis\", \"chase_ball\", \"punch_vs_ball\"), (\"Louis\", \"blastpush\", \"knocks_down\")),"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 2367,
+   "text": "((\"Davis\", \"timing_1\", \"hold_components\"), (\"Henry\", \"blastpush\", \"knocks_down\")),"
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 2601,
+   "text": "assert \"special_moves\" not in t, f\"Leaked special_moves in {r['id']}\""
+  },
+  {
+   "file": "neon-plan/factschool_gen.py",
+   "line": 2874,
+   "text": "print(\"  - Louis [REAL_GAP]: Louis's passive armour (takes 1/10 dmg & no stagger from plain hits while standing/walking/running/jumping/blocking with guard_meter <= 1; bypassed by fire, ice, John's biscuit, Henry's super"
+  },
+  {
+   "file": "neon-plan/LEDGER.md",
+   "line": 13,
+   "text": "**Words:** \"piercing ball\" is state 3006 (Henry's super arrow, John's biscuit); \"ball-breaker\" is 3005 (the blastpush"
+  },
+  {
+   "file": "neon-plan/LEDGER.md",
+   "line": 14,
+   "text": "wind). The owner has used \"ball-breaker\" for the super arrow (11-25); read it as piercing. Henry's plain arrow and"
+  },
+  {
+   "file": "neon-plan/LEDGER.md",
+   "line": 173,
+   "text": "after the keys (Henry's run attack at `2026-10-30T16-11-18/764`: label `shoot` at 771, `applied` 773). Check:"
+  },
+  {
+   "file": "neon-plan/probes-r8/fix_probes.py",
+   "line": 19,
+   "text": "t.pop(\"special_force_field\", None)"
+  },
+  {
+   "file": "neon-plan/r4/cf_student.mjs",
+   "line": 12,
+   "text": "console.log(out.length, 'pairs; special_moves left in A states:', out.filter((p) => JSON.stringify(p.A.state).includes('special_moves')).length);"
+  },
+  {
+   "file": "neon-plan/r4/eval_cf.py",
+   "line": 28,
+   "text": "t.pop(\"special_moves\", None)"
+  },
+  {
+   "file": "neon-plan/r4/peek/scan_runs.py",
+   "line": 16,
+   "text": "if act == \"special_transform\": trans.append((run, me, (a.get(\"me\") or {}).get(\"hp\")))"
+  },
+  {
+   "file": "neon-plan/r4/smoke-model/train_r4.py",
+   "line": 148,
+   "text": "r\" ?Henry's flute has lifted you: [^.]*\\.\","
+  },
+  {
+   "file": "neon-plan/r4/smoke-model/train_r4.py",
+   "line": 203,
+   "text": "t.pop(\"special_moves\", None)"
+  },
+  {
+   "file": "neon-plan/r4/smoke-model/train_r4.py",
+   "line": 265,
+   "text": "if nm in TAUGHT and t.get(\"special_moves\"):"
+  },
+  {
+   "file": "neon-plan/r4/smoke-model/train_r4.py",
+   "line": 266,
+   "text": "by.setdefault(nm, set()).update(t[\"special_moves\"])"
+  },
+  {
+   "file": "neon-plan/r4/test_trainer_parts.py",
+   "line": 24,
+   "text": "names = [\"punch\", \"defend\", \"special_ball1\", \"wait\"]"
+  },
+  {
+   "file": "neon-plan/r4/test_trainer_parts.py",
+   "line": 26,
+   "text": "pr = {\"ruled_out\": [\"special_ball1\"], \"bad_side\": \"B\"}"
+  },
+  {
+   "file": "neon-plan/r4/train_r4.py",
+   "line": 286,
+   "text": "t.pop(\"special_moves\", None)"
+  },
+  {
+   "file": "neon-plan/r4/train_r4.py",
+   "line": 1080,
+   "text": "if \"special_transform\" in p[\"names\"] and hp >= 150:"
+  },
+  {
+   "file": "neon-plan/r4/train_r4.py",
+   "line": 1081,
+   "text": "out[\"transform_150\"][0] += 1; out[\"transform_150\"][1] += int(p[\"pred\"] == \"special_transform\")"
+  },
+  {
+   "file": "neon-plan/reference/comment-facts.md",
+   "line": 67,
+   "text": "- **`JUMP_BACK_X = 120`** (`jev-harness/src/state/options.mjs`): melee-hits-taken scan (62 games): 68% of Henry's HP loss occurred within 120."
+  },
+  {
+   "file": "neon-plan/research/make-confidence-25.py",
+   "line": 137,
+   "text": "function group(row){const a=row.choice;if(a.startsWith('special_'))return 'special';if(['shoot','punch','dash_attack','run_attack','rush_attack','jump_attack'].includes(a))return 'attack';if(['stay_down','flip_up'].inclu"
+  },
+  {
+   "file": "neon-plan/research/make-landing-roll.mjs",
+   "line": 103,
+   "text": "620: 'The model chose jump_back. Davis jumps back toward the left edge while Firen starts his fire run.',"
+  },
+  {
+   "file": "neon-plan/research/make-landing-roll.mjs",
+   "line": 105,
+   "text": "633: 'He lands on the crouch, the fire run 147 away. The swing block presses Defend: a roll, and the only way it goes is forward, into the fire.',"
+  },
+  {
+   "file": "neon-plan/research/make-landing-roll.mjs",
+   "line": 107,
+   "text": "639: 'The fire run reaches him: burned for 44.',"
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 35,
+   "text": "if row[\"id\"].endswith(\"fire_run\") or threat.get(\"move\") == \"fire run\":"
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 36,
+   "text": "return \"fire run\""
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 94,
+   "text": "\"run_destroys_counter\": \"the fire run destroys your attack and keeps coming\","
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 103,
+   "text": "\"hit_ends_fire_run\": \"hits Firen first and ends the fire run\","
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 113,
+   "text": "\"multi_hit_fire_run_after_block\": \"the block takes the first hit; the fire run's later hits aren't settled\","
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 138,
+   "text": "\"2026-11-01T21-06-59/794/fire_run\": \"Key holds: engine rule R4, the fire run destroys a normal arrow and keeps coming. \""
+  },
+  {
+   "file": "neon-plan/research/make-owner-quiz.py",
+   "line": 139,
+   "text": "\"blastpush (a ball-breaker) ends the run first.\","
+  },
+  {
+   "file": "neon-plan/rule-rows.mjs",
+   "line": 60,
+   "text": "'jump_up', 'jump_over', 'rush_attack', 'special_flute']);"
+  },
+  {
+   "file": "neon-plan/rule-rows.mjs",
+   "line": 68,
+   "text": "if (NOT_ATTACKS.has(name) || name === 'grab' || name.startsWith('then_') || name.startsWith('land_')) continue;"
+  },
+  {
+   "file": "neon-plan/rule-rows.mjs",
+   "line": 101,
+   "text": "const rounds = Object.entries(teacher).filter(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v));"
+  },
+  {
+   "file": "neon-plan/rule-rows.mjs",
+   "line": 172,
+   "text": "} else if (FOLLOW && Object.entries(teacher).some(([k, v]) => k.startsWith('then_') && /^Another round of /.test(v))) {"
+  },
+  {
+   "file": "neon-plan/score-r4.mjs",
+   "line": 20,
+   "text": "const PREVENTS = /^(wait|defend|close_distance|close_in|run_in|run_out|jump_back|roll_away|stay_down|flip_|dodge_|special_teleport|special_heal_self|special_disappear|special__man)/;"
+  },
+  {
+   "file": "neon-plan/score-r4.mjs",
+   "line": 133,
+   "text": "if ((j.action === 'dash_attack' && day < '2026-11-18') || (j.action === 'special_teleport_Uj' && day < '2026-11-16')"
+  },
+  {
+   "file": "neon-plan/score-r4.mjs",
+   "line": 134,
+   "text": "|| (['special_burn_run', 'special_flame', 'special_c_foot'].includes(j.action) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }"
+  },
+  {
+   "file": "neon-plan/score-r4.mjs",
+   "line": 181,
+   "text": "attributed: (own.get(i) ?? 0) > 0 && !PREVENTS.test(j.action)"
+  },
+  {
+   "file": "neon-plan/score-r4.mjs",
+   "line": 182,
+   "text": "&& !(j.action === 'special_force_field' && day < '2026-12-02'),"
+  },
+  {
+   "file": "neon-plan/scripts/check-engine-targets.mjs",
+   "line": 50,
+   "text": "const trade = target('special_ball1', davis, dennis, [ball(205, 190)]);"
+  },
+  {
+   "file": "neon-plan/scripts/check-engine-targets.mjs",
+   "line": 60,
+   "text": "const away = target('special_ball1', davis, dennis, [ball(205, 190, { z: 60, dz: 60, zGap: 60 })]);"
+  },
+  {
+   "file": "neon-plan/scripts/check-engine-targets.mjs",
+   "line": 75,
+   "text": "const deadZone = target('special_ball1', davis, overlapping);"
+  },
+  {
+   "file": "neon-plan/scripts/check-engine-targets.mjs",
+   "line": 80,
+   "text": "const unsettled = target('special_burn_run', firen, dennis, [column]);"
+  },
+  {
+   "file": "neon-plan/touchup-explained-1205.md",
+   "line": 224,
+   "text": "- A coming fire run is shown as a time window; moves describe how they interact with the enemy's attack (trimmed"
+  },
+  {
+   "file": "neon-plan/touchup-explained-1205.md",
+   "line": 226,
+   "text": "- Henry's five arrows and Rudolf's five stars are described as spreading out; a line about enemy reflects removed."
+  },
+  {
+   "file": "jev-harness/build/_profiles.json",
+   "line": 5122,
+   "text": "\"name\": \"blastpush\","
+  },
+  {
+   "file": "jev-harness/build/_profiles.json",
+   "line": 5840,
+   "text": "\"name\": \"blastpush\","
+  },
+  {
+   "file": "jev-harness/build/_profiles.json",
+   "line": 10044,
+   "text": "\"name\": \"blastpush\","
+  },
+  {
+   "file": "jev-harness/build/_profiles.json",
+   "line": 10582,
+   "text": "\"name\": \"blastpush\","
+  }
+ ],
+ "data_bundles_data-t5": {
+  "train": {
+   "rows": 1513,
+   "special_then_outcome_rows": 724,
+   "by_outcome_action": {
+    "special_ball1": 156,
+    "special_cleg": 77,
+    "special_1000foot": 77,
+    "special_blastpush": 70,
+    "special_super_punch_Ua": 62,
+    "special_fly_crash": 58,
+    "special_many_punch": 49,
+    "special_many_foot": 33,
+    "special_DA_action": 29,
+    "special_jump_sword_Da": 26,
+    "special_blast": 14,
+    "special_Down_punch": 12,
+    "special_chase_ball": 12,
+    "special_dash_sword": 11,
+    "special_biscuit": 8,
+    "special_jump_sword_Uj": 7,
+    "special_jump_sword": 5,
+    "special_singlong": 5,
+    "special_jumphit": 5,
+    "special_c_foot": 2,
+    "then_singlong": 2,
+    "special_super_arrow": 1,
+    "special_Sword": 1,
+    "special_transform": 1,
+    "then_c_foot": 1
+   },
+   "distinct_option_special": [
+    "special_1000foot",
+    "special_5_arrow",
+    "special_DA_action",
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special__man",
+    "special_air_push",
+    "special_ball1",
+    "special_biscuit",
+    "special_blast",
+    "special_blastpush",
+    "special_burn_run",
+    "special_c_foot",
+    "special_chase_ball",
+    "special_cleg",
+    "special_dash_sword",
+    "special_disappear",
+    "special_explosion",
+    "special_flame",
+    "special_flute",
+    "special_fly_crash",
+    "special_force_field",
+    "special_heal_self",
+    "special_jump_sword",
+    "special_jump_sword_Da",
+    "special_jump_sword_Uj",
+    "special_jumphit",
+    "special_many_foot",
+    "special_many_punch",
+    "special_punch_Fa",
+    "special_r_catch",
+    "special_singlong",
+    "special_super_arrow",
+    "special_super_punch_Ua",
+    "special_teleport_Uj",
+    "special_transform",
+    "special_up_spear"
+   ],
+   "distinct_option_then": [
+    "then_air_push",
+    "then_ball2",
+    "then_ball3",
+    "then_ball34",
+    "then_ball4",
+    "then_blast2",
+    "then_c-throw",
+    "then_c_foot",
+    "then_chase_ball",
+    "then_cleg",
+    "then_dash_sword",
+    "then_fly_crash",
+    "then_jump_sword",
+    "then_jump_sword2",
+    "then_jumphit",
+    "then_many_foot",
+    "then_many_punch",
+    "then_punch",
+    "then_run_attack",
+    "then_singlong",
+    "then_super_punch",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "rows_with_renamed_logged_action": 618
+  },
+  "val": {
+   "rows": 983,
+   "special_then_outcome_rows": 303,
+   "by_outcome_action": {
+    "special_ball1": 82,
+    "special_blastpush": 27,
+    "special_DA_action": 26,
+    "special_many_punch": 25,
+    "special_1000foot": 24,
+    "special_cleg": 21,
+    "special_super_punch_Ua": 18,
+    "special_fly_crash": 13,
+    "special_blast": 13,
+    "special_Down_punch": 8,
+    "special_teleport_Uj": 7,
+    "special_dash_sword": 6,
+    "special_jumphit": 6,
+    "special_jump_sword_Da": 5,
+    "special_Whirlwind": 5,
+    "special_jump_sword": 4,
+    "special_many_foot": 3,
+    "special_jump_sword_Uj": 3,
+    "special_Sword": 2,
+    "special_chase_ball": 2,
+    "special_disappear": 1,
+    "special_explosion": 1,
+    "special_biscuit": 1
+   },
+   "distinct_option_special": [
+    "special_1000foot",
+    "special_5_arrow",
+    "special_DA_action",
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special__man",
+    "special_ball1",
+    "special_biscuit",
+    "special_blast",
+    "special_blastpush",
+    "special_burn_run",
+    "special_c_foot",
+    "special_chase_ball",
+    "special_cleg",
+    "special_dash_sword",
+    "special_disappear",
+    "special_explosion",
+    "special_flame",
+    "special_flute",
+    "special_fly_crash",
+    "special_force_field",
+    "special_heal_self",
+    "special_jump_sword",
+    "special_jump_sword_Da",
+    "special_jump_sword_Uj",
+    "special_jumphit",
+    "special_many_foot",
+    "special_many_punch",
+    "special_punch_Fa",
+    "special_r_catch",
+    "special_singlong",
+    "special_super_arrow",
+    "special_super_punch_Ua",
+    "special_teleport_Uj",
+    "special_transform"
+   ],
+   "distinct_option_then": [
+    "then_ball2",
+    "then_ball3",
+    "then_ball4",
+    "then_blast2",
+    "then_c-throw",
+    "then_cleg",
+    "then_dash_sword",
+    "then_fly_crash",
+    "then_jump_sword",
+    "then_jumphit",
+    "then_many_punch",
+    "then_punch",
+    "then_singlong",
+    "then_super_punch",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "rows_with_renamed_logged_action": 267
+  },
+  "holdout": {
+   "rows": 1038,
+   "special_then_outcome_rows": 324,
+   "by_outcome_action": {
+    "special_ball1": 67,
+    "special_blastpush": 38,
+    "special_super_punch_Ua": 31,
+    "special_DA_action": 28,
+    "special_1000foot": 27,
+    "special_cleg": 20,
+    "special_jump_sword": 20,
+    "special_many_punch": 14,
+    "special_blast": 10,
+    "special_dash_sword": 9,
+    "special_fly_crash": 8,
+    "special_jump_sword_Da": 8,
+    "special_jump_sword_Uj": 6,
+    "special_Down_punch": 5,
+    "special_biscuit": 5,
+    "special_many_foot": 5,
+    "special_chase_ball": 4,
+    "special_singlong": 3,
+    "special_super_arrow": 3,
+    "special_punch_Fa": 3,
+    "special_jumphit": 3,
+    "special_Sword": 2,
+    "special__man": 2,
+    "special_transform": 1,
+    "special_Whirlwind": 1,
+    "special_explosion": 1
+   },
+   "distinct_option_special": [
+    "special_1000foot",
+    "special_5_arrow",
+    "special_DA_action",
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special__man",
+    "special_ball1",
+    "special_biscuit",
+    "special_blast",
+    "special_blastpush",
+    "special_burn_run",
+    "special_c_foot",
+    "special_chase_ball",
+    "special_cleg",
+    "special_dash_sword",
+    "special_disappear",
+    "special_explosion",
+    "special_flame",
+    "special_flute",
+    "special_fly_crash",
+    "special_force_field",
+    "special_heal_self",
+    "special_jump_sword",
+    "special_jump_sword_Da",
+    "special_jump_sword_Uj",
+    "special_jumphit",
+    "special_many_foot",
+    "special_many_punch",
+    "special_punch_Fa",
+    "special_r_catch",
+    "special_singlong",
+    "special_super_arrow",
+    "special_super_punch_Ua",
+    "special_teleport_Uj",
+    "special_transform"
+   ],
+   "distinct_option_then": [
+    "then_ball2",
+    "then_ball3",
+    "then_ball34",
+    "then_blast2",
+    "then_c_foot",
+    "then_chase_ball",
+    "then_cleg",
+    "then_dash_sword",
+    "then_fly_crash",
+    "then_jump_sword",
+    "then_jump_sword1",
+    "then_jump_sword2",
+    "then_jumphit",
+    "then_many_foot",
+    "then_many_punch",
+    "then_punch",
+    "then_singlong",
+    "then_super_punch",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "rows_with_renamed_logged_action": 286
+  },
+  "val_prior": {
+   "rows": 2966,
+   "special_then_outcome_rows": 573,
+   "by_outcome_action": {
+    "special_ball1": 236,
+    "special_DA_action": 55,
+    "special_many_punch": 34,
+    "special_super_punch_Ua": 32,
+    "special_blastpush": 29,
+    "special_dash_sword": 19,
+    "special_cleg": 17,
+    "special_blast": 16,
+    "special_1000foot": 15,
+    "special_jump_sword": 14,
+    "special_Down_punch": 13,
+    "special_jump_sword_Da": 11,
+    "special_Sword": 10,
+    "special_jumphit": 10,
+    "special_biscuit": 9,
+    "special_chase_ball": 9,
+    "special_fly_crash": 7,
+    "special_singlong": 6,
+    "special_Whirlwind": 6,
+    "special_super_arrow": 5,
+    "special_force_field": 5,
+    "special_jump_sword_Uj": 5,
+    "special_disappear": 2,
+    "special_explosion": 2,
+    "special_many_foot": 2,
+    "special_flame": 2,
+    "special_teleport_Uj": 2
+   },
+   "distinct_option_special": [
+    "special_1000foot",
+    "special_5_arrow",
+    "special_DA_action",
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special__man",
+    "special_ball1",
+    "special_biscuit",
+    "special_blast",
+    "special_blastpush",
+    "special_burn_run",
+    "special_c_foot",
+    "special_chase_ball",
+    "special_cleg",
+    "special_dash_sword",
+    "special_disappear",
+    "special_explosion",
+    "special_flame",
+    "special_flute",
+    "special_fly_crash",
+    "special_force_field",
+    "special_heal_self",
+    "special_jump_sword",
+    "special_jump_sword_Da",
+    "special_jump_sword_Uj",
+    "special_jumphit",
+    "special_many_foot",
+    "special_many_punch",
+    "special_punch_Fa",
+    "special_r_catch",
+    "special_singlong",
+    "special_super_arrow",
+    "special_super_punch_Ua",
+    "special_teleport_Uj",
+    "special_transform"
+   ],
+   "distinct_option_then": [
+    "then_ball2",
+    "then_ball3",
+    "then_ball34",
+    "then_blast2",
+    "then_c-throw",
+    "then_c_foot",
+    "then_chase_ball",
+    "then_cleg",
+    "then_dash_sword",
+    "then_fly_crash",
+    "then_jump_sword",
+    "then_jump_sword2",
+    "then_jumphit",
+    "then_many_foot",
+    "then_many_punch",
+    "then_punch",
+    "then_singlong",
+    "then_super_punch",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "rows_with_renamed_logged_action": 495
+  },
+  "holdout_prior": {
+   "rows": 2804,
+   "special_then_outcome_rows": 542,
+   "by_outcome_action": {
+    "special_ball1": 175,
+    "special_DA_action": 51,
+    "special_blastpush": 45,
+    "special_cleg": 39,
+    "special_many_punch": 34,
+    "special_super_punch_Ua": 31,
+    "special_1000foot": 24,
+    "special_jump_sword": 22,
+    "special_jump_sword_Da": 16,
+    "special_fly_crash": 15,
+    "special_Down_punch": 12,
+    "special_biscuit": 11,
+    "special_many_foot": 11,
+    "special_Sword": 10,
+    "special_blast": 10,
+    "special_chase_ball": 10,
+    "special_singlong": 7,
+    "special_dash_sword": 6,
+    "special_super_arrow": 3,
+    "special_jump_sword_Uj": 3,
+    "special_punch_Fa": 2,
+    "special_heal_self": 1,
+    "special_explosion": 1,
+    "special_jumphit": 1,
+    "special_Whirlwind": 1,
+    "special_transform": 1
+   },
+   "distinct_option_special": [
+    "special_1000foot",
+    "special_5_arrow",
+    "special_DA_action",
+    "special_Down_punch",
+    "special_Sword",
+    "special_Whirlwind",
+    "special__man",
+    "special_ball1",
+    "special_biscuit",
+    "special_blast",
+    "special_blastpush",
+    "special_burn_run",
+    "special_c_foot",
+    "special_chase_ball",
+    "special_cleg",
+    "special_dash_sword",
+    "special_disappear",
+    "special_explosion",
+    "special_flame",
+    "special_flute",
+    "special_fly_crash",
+    "special_force_field",
+    "special_heal_self",
+    "special_jump_sword",
+    "special_jump_sword_Da",
+    "special_jump_sword_Uj",
+    "special_jumphit",
+    "special_many_foot",
+    "special_many_punch",
+    "special_punch_Fa",
+    "special_r_catch",
+    "special_singlong",
+    "special_super_arrow",
+    "special_super_punch_Ua",
+    "special_teleport_Uj",
+    "special_transform"
+   ],
+   "distinct_option_then": [
+    "then_ball2",
+    "then_ball3",
+    "then_ball34",
+    "then_blast2",
+    "then_blast3",
+    "then_c_foot",
+    "then_chase_ball",
+    "then_cleg",
+    "then_dash_sword",
+    "then_fly_crash",
+    "then_jump_sword",
+    "then_jump_sword2",
+    "then_jumphit",
+    "then_many_foot",
+    "then_many_punch",
+    "then_punch",
+    "then_singlong",
+    "then_super_punch",
+    "then_teleport_Dj",
+    "then_teleport_Uj"
+   ],
+   "rows_with_renamed_logged_action": 474
+  }
+ },
+ "scored_jsonl": {
+  "rows": 126500,
+  "special_then_rows": 21432,
+  "by_action": {
+   "special_ball1": 6946,
+   "special_blastpush": 2696,
+   "special_DA_action": 1566,
+   "special_super_punch_Ua": 1516,
+   "special_1000foot": 1457,
+   "special_cleg": 1175,
+   "special_many_punch": 1091,
+   "special_fly_crash": 722,
+   "special_jump_sword_Da": 466,
+   "special_Down_punch": 447,
+   "special_chase_ball": 422,
+   "special_blast": 411,
+   "special_many_foot": 340,
+   "special_biscuit": 243,
+   "special_jumphit": 233,
+   "special_dash_sword": 232,
+   "special_super_arrow": 226,
+   "special_jump_sword": 219,
+   "special_Sword": 205,
+   "special_jump_sword_Uj": 199,
+   "special_transform": 105,
+   "special_singlong": 98,
+   "special_air_push": 88,
+   "special_teleport_Uj": 74,
+   "special_c_foot": 58,
+   "special_Whirlwind": 54,
+   "special_force_field": 29,
+   "special_flame": 19,
+   "special_punch_Fa": 17,
+   "special_explosion": 16,
+   "special_heal_self": 15,
+   "then_punch": 8,
+   "special_disappear": 7,
+   "then_singlong": 7,
+   "special_up_spear": 6,
+   "then_c_foot": 5,
+   "special_flute": 4,
+   "then_run_attack": 3,
+   "special_r_catch": 2,
+   "special__man": 2,
+   "special_burn_run": 2,
+   "then_ball2": 1
+  },
+  "rows_with_renamed_logged_action": 18994
+ },
+ "historical_log_replay": {
+  "score-r4.mjs": "reads jev-harness/runs/<run>/judgements.jsonl rows (j.action under OLD names); date-gated skips on special_teleport_Uj/special_burn_run/special_flame/special_c_foot; attributed=false when PREVENTS matches (never rewarded); byAction aggregates keyed by action name alone.",
+  "export-r4.mjs": "markThrown(run, arena, tick) -> offer() rebuilds the menu from CURRENT profiles; `if (!(r.action in opts)) drop.notOnMenu` drops any historical row whose logged action was renamed; costOf() re-reads 'MP cost N' text; special_transform ruled out when hp>=150.",
+  "build-flips*.mjs / build-counterfactuals.mjs": "moveForOptionKey(profile,key) matches `special_${label(m)}` per fighter (fighter-scoped, rename-safe once tables rebuild); but hard-coded keys ('special_transform','special_blastpush','special_Down_punch',...) and m.name checks must be renamed too.",
+  "build-probes-d9.mjs": "executionFor()/auditNatural() compare judgement.action to ticks.jsonl action and scored.action by string equality; studentAsk()/buildRowAsk() rebuild options from current profiles (old logged picks miss).",
+  "caches": "neon-plan/serve/compile-cache/* keyed by input SHAPE only (no action names); safe. No request log is kept (fixed)."
+ },
+ "smallest_design_for_one_name_map": {
+  "where_the_map_lives": "One table keyed by (fighter, old move name): a new jev-harness/src/lf2data/move-names.json {fighter, old, new} plus a label() wrapper that applies it. profile.mjs:315 applies it right where move.name is first set, so _profiles.json, offer()/options.mjs, actions.mjs, enemykit, and every builder downstream see the new name from one edit.",
+  "what_reads_it": "profile.mjs (origin) -> tables.mjs profileFor() -> options.mjs label()/meleeName/rangedName/followUpOptions (then_ names need the same map on frames linkName or a then_ alias pass) -> executor/actions.mjs findSpecial + policies.mjs -> score/export/flips/probes/factschool replays; hard-coded literals (list below) read the map or become effect/input-keyed instead of name-keyed.",
+  "what_must_be_regenerated": [
+   "jev-harness/build/_profiles.json + <fighter>.json + _index.json (rebuild via scripts/build-move-tables.mjs)",
+   "neon-plan/data-t5/*.jsonl (re-run score-r4.mjs then export-r4.mjs; old logged actions remap via the (fighter,old action)->new action alias at loadRun/build() time, else notOnMenu drops them — counts in data_bundles_data-t5.rows_with_renamed_logged_action)",
+   "Fact School factschool.jsonl (factschool_gen.py generate_special_facts + then_ quiz targets at :2131-2136), probes (build-probes-d9/r8), flips (build-flips*), rule-rows, engine-targets snapshots, clash/multifact probes",
+   "model retrain (r4/train_r4.py; schema/encoder are name-agnostic tokenizers, but weights learned the old strings); compile-cache is shape-keyed, no regen needed"
+  ],
+  "name_clash_warning": "Proposal reuses energy_blast across Davis, Dennis, Woody, John (DA_action) and Deep (blast), and leap_attack across Davis (jumphit), Deep (jump_sword_Uj) and Rudolf (jump_sword) — safe per-fighter (menus are per fighter) but conflated wherever code aggregates by action name alone (export-summary trainByAction, score-r4 byAction, any global alias map without the fighter key). No within-fighter collision in the proposal (see proposal_clashes)."
+ }
+}

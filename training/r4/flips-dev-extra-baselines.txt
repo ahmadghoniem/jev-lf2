@@ -1,0 +1,26 @@
+{
+ "model": "C:/LF2-Remastered/local-model-bench/models/drex-student-FxC-bf16",
+ "families": {
+  "ball_overlap_miss": "pass 0/40, mean drop +0.007, top pick ruled out 24/40",
+  "block_from_behind": "held out  pass 1/40, mean drop +0.019, top pick ruled out 0/40",
+  "flip_air_invulnerable": "held out  pass 3/40, mean drop +0.024, top pick ruled out 12/40",
+  "incoming_piercing_vs_our_normal": "pass 4/40, mean drop +0.027, top pick ruled out 10/40",
+  "mp_unaffordable_special": "pass 36/40, mean drop +0.150, top pick ruled out 0/40",
+  "punch_back_vs_strong_ball": "pass 0/40, mean drop +0.017, top pick ruled out 0/40",
+  "standing_field_between": "pass 4/5, mean drop +0.066, top pick ruled out 5/5",
+  "unblockable_incoming": "pass 0/40, mean drop -0.001, top pick ruled out 0/40"
+ }
+}
+{
+ "model": "C:/LF2-Remastered/neon-plan/r4/models/r4A-bf16",
+ "families": {
+  "ball_overlap_miss": "pass 0/40, mean drop +0.001, top pick ruled out 3/40",
+  "block_from_behind": "held out  pass 0/40, mean drop +0.021, top pick ruled out 40/40",
+  "flip_air_invulnerable": "held out  pass 0/40, mean drop -0.003, top pick ruled out 35/40",
+  "incoming_piercing_vs_our_normal": "pass 0/40, mean drop -0.011, top pick ruled out 1/40",
+  "mp_unaffordable_special": "pass 29/40, mean drop +0.193, top pick ruled out 0/40",
+  "punch_back_vs_strong_ball": "pass 0/40, mean drop -0.007, top pick ruled out 2/40",
+  "standing_field_between": "pass 2/5, mean drop +0.035, top pick ruled out 5/5",
+  "unblockable_incoming": "pass 21/40, mean drop +0.050, top pick ruled out 39/40"
+ }
+}
