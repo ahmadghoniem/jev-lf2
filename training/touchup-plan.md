@@ -48,7 +48,7 @@ lower 95% bound is above zero and it wins at least as many.
 
 ## 3. Order
 1. Data `data-t4` from the merged code, one build (`rebuild-touchup.sh data-t4`): built on the laptop 12-04 (the owner:
-   "go ahead on laptop"), harness 5e9e181, neon-plan b87bd21, same split and row counts as data-t3. Its sealed digests
+   "go ahead on laptop"), harness 5e9e181, neon-plan cd2d4de, same split and row counts as data-t3. Its sealed digests
    count only after Neon's isolation check passes (lf2-s14), and it gets a fresh run identity.
    **Replaced by `data-t5` (12-04, `rebuild-touchup.sh data-t5`)** after the hit-credit fix in `score-r4.mjs` (LEDGER,
    "The outcome scorer's label"): same split, same games, flips and facts; 1,513 train rows instead of 1,926.

@@ -1,6 +1,6 @@
 # Undocumented engine, runtime, and measurement facts
 
-Extracted before comment stripping (`jev-harness` `805b5c4`, `neon-plan` `42be5e9`, `local-model-bench` dd78df1).
+Extracted before comment stripping (`jev-harness` `805b5c4`, `neon-plan` `ab9a3f2`, `local-model-bench` dd78df1).
 Only three categories belong here: `px.js` internals the code cannot show (verified verbatim with `python -I training/scratch-r7/pxq.py --doc training/reference/comment-facts.md`), OS/browser/CDP/ffmpeg/CUDA quirks still worked around in code, and empirical measurements behind hard-coded numbers.
 
 ## 1. `px.js` internals
