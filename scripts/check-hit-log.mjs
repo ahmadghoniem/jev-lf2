@@ -23,14 +23,17 @@ for (const h of hunks) {
     assert.equal(px.split(h.replace).length - 1, 1, `hunk "${h.why}" must be present`);
   }
 }
-const igStart = px.indexOf('function IgUc(');
-assert.ok(igStart > 0, 'IgUc found in patched px.js');
-let depth = 0, igOpen = px.indexOf('{', igStart), igEnd = igOpen;
-for (let i = igOpen; i < px.length; i++) {
-  if (px[i] === '{') depth++;
-  else if (px[i] === '}') { depth--; if (depth === 0) { igEnd = i + 1; break; } }
-}
-const igUcSrc = px.slice(igStart, igEnd);
+const fnSource = (name) => {
+  const start = px.indexOf(`function ${name}(`);
+  assert.ok(start > 0, `${name} found in patched px.js`);
+  let depth = 0;
+  for (let i = px.indexOf('{', start); i < px.length; i++) {
+    if (px[i] === '{') depth++;
+    else if (px[i] === '}') { depth--; if (depth === 0) return px.slice(start, i + 1); }
+  }
+  throw new Error(`${name} has no end`);
+};
+const igUcSrc = fnSource('IgUc');
 
 const sandbox = {
   Sh7E: { j0: 100, _hits: [] },
@@ -44,7 +47,9 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(igUcSrc, sandbox);
+vm.runInContext(fnSource('Rqv3'), sandbox);
 const IgUc = sandbox.IgUc;
+const Rqv3 = sandbox.Rqv3;
 
 const makeItr = (overrides = {}) => ({
   kind: 0, x: 0, y: 0, w: 50, t1: 50, To: 5, Co: 0, Xo: 20, vo: 3, Ao: 10,
@@ -186,6 +191,26 @@ const makeState = () => ({
   assert.equal(t.Je[55].ls, 1, 'reflected ball ls becomes reflector slot');
   assert.equal(t.Je[55].Ts, 30);
   assert.equal(sandbox.Sh7E._hits.length, 0, 'hitting a ball (type 3) does not emit a fighter hit receipt');
+}
+
+// 1f. A grab punch (cpoint injury in Rqv3) emits one receipt per punch, marked grab
+{
+  sandbox.Sh7E.j0 = 700;
+  sandbox.Sh7E._hits = [];
+  const holder = { e0: { id: 6, type: 0, f: { 121: { state: 9, Dn: 0, Vn: 0, Ln: { kind: 1, sn: 0, Ho: 131, Yo: 15, x: 0, y: 0, Jo: 10 } } } },
+    Ts: 121, $u: 121, qu: 1, waiting: 0, ls: 0, x: 300, y: 0, z: 200, As: 0, N3: 0, x3: 0 };
+  const held = { e0: { id: 4, type: 0, f: { 131: { state: 16, Dn: 0, Vn: 0, Ln: { kind: 2, x: 0, y: 0 } } } },
+    Ts: 131, t3: 0, s3: 0, fa: 0, qe: 400, $e: 500, parent: -1, ga: 0, U3: 0, x: 330, y: 0, z: 200, As: 1 };
+  const g = { xs: 2, We: [true, true], zh: [0, 0], Gh: [0, 0], Je: [holder, held] };
+  Rqv3(g);
+  assert.equal(held.qe, 385, 'held fighter lost 15 HP');
+  assert.deepStrictEqual({ ...sandbox.Sh7E._hits[0] }, {
+    tick: 700, victim: 1, hitter: 0, id: 6, frame: 121, owner: 0, hp: 15, blocked: false, guardBroken: false, grab: true,
+  });
+  Rqv3(g);
+  assert.equal(sandbox.Sh7E._hits.length, 1, 'the same punch frame (waiting=1) does not hit or emit twice');
+  const [enriched] = enrichHitReceipts([{ ...sandbox.Sh7E._hits[0] }], { live: [], arena: null });
+  assert.equal(enriched.grab, true, 'enriched receipt keeps the grab mark');
 }
 
 // 2. entities.mjs drains the queue once per read across repeated reads

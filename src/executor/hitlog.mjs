@@ -190,6 +190,7 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
       hp: h.hp,
       blocked: !!h.blocked,
       guardBroken: !!h.guardBroken,
+      ...(h.grab ? { grab: true } : {}),
       move,
       ...(row?.character ? { source: row.character } : {}),
       ...(cast != null ? { cast } : {}),
@@ -202,6 +203,7 @@ export function formatHit(h) {
   const tags = [];
   if (h.blocked) tags.push('blk');
   if (h.guardBroken) tags.push('gb');
+  if (h.grab) tags.push('grab');
   if (h.cast != null) tags.push(`cast=${h.cast}`);
   const meta = tags.length ? `,${tags.join(',')}` : '';
   return `${h.move ?? 'unknown'}(id=${h.id ?? '?'}@${h.frame ?? '?'},o=${h.owner ?? '?'},hp=${h.hp ?? '?'}${meta})`;
