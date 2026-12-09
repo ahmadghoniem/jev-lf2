@@ -314,6 +314,19 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     the get-up frame, 20 on thaw frame 202, and `1100 - next` (negative, counting up to 0) for a `next: 1100+`
     invisibility. So by the game code an invisible fighter can hit but cannot be hit; the owner remembers being hurt
     while invisible. Open until a forced game settles it (step 2).
+  - Hides, settled 12-10 (the owner, on the hide-cases page): **the falling-enemy hide is deleted entirely**, both
+    reasons ("arrives after the falling enemy lands" and "too weak to hit a falling body") and the boxless falling
+    frames counted as lying; the 55-tick arrival bug goes with the rule, unpatched ("The model should work both out on
+    its own. Don't fix the 55-tick bug; delete the rule"). So it can: the verdict line "knocks it down / dizzies it /
+    only staggers it" (`src/state/options.mjs` `hitOutcome`) becomes each hit's raw `fall` from the game files ("fall
+    20"; a multi-hit move lists each hit's); the state keeps "falling, lands in N" and each move keeps its ticks to
+    land; Fact School keeps "a hit needs fall over 40 to touch a falling body" and the per-move "which hits pass", and
+    adds "a lying fighter can't be hit"; a falling-enemy pair family from real saved moments (worse: fall 40 or less,
+    or lands after he hits the ground; better: a strong hit that lands in time, e.g. Woody vs Dennis tick 209 on
+    hide-cases, punch fall 20 against super punch). After the build, show the owner 3 real falling-enemy questions
+    with their full menu. **The lying hide and the get-up / thaw-blink hide stay** ("I want to hide what the model
+    cannot make use of ... to help the model ask faster ... the token would be lower"; the earlier measure: the enemy
+    was lying in about a fifth of asks).
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
