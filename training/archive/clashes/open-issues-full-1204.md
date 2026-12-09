@@ -41,7 +41,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 23 | `arena.mjs` (`aligned`, `lineOf`) and `options.mjs` (`lineText`) treat `<= 13` (`AIM_MAX_Z`) as "on your line", while `actions.mjs` still forces depth steps down to `AIM_MIN_Z` (9) / `ON_LINE_Z` (4) for aimed ranged specials | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run") |
 | 24 | `comboReady` (`actions.mjs`) waits up to `ARMED_WAIT = 6` idle ticks for `aheadReader` to lapse, while `px.js` `sg..dg` have no timeout at stages 1–2 and reset only on a newer key press (`fg`) | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run"); 12-04 replaced (owner: "agreed") by two-beat typing: Defend+direction, then the last key once the frame takes the combo; the leftover detection, extra Defend and give-up are gone. `check-motion.mjs` 1b: 1560/1560 leftover cases fire the intended special (one-tick typing: 1320) |
 | 25 | `weaponTip` / `weaponSwing` (`frames.mjs`) take `Math.max` over all weapons, so enemy weapon swings always read `bdefend: 60` (`weapon2`) and `swingBlockWorks` (`reflex.mjs`) refuses to block whenever `guard > 0` | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run") |
-| 26 | `train_r4.py` final eval reloads `best` backbone (`strict=False`) over last-step `HEAD_PARTS` (`head_mlp`, `head_out`), mixing `best` backbone with last-step head weights in final `eval_head` / `select_score` (served `best/model.safetensors` unaffected) | Fixed on main 0b8c38c (12-04) |
+| 26 | `train_r4.py` final eval reloads `best` backbone (`strict=False`) over last-step `HEAD_PARTS` (`head_mlp`, `head_out`), mixing `best` backbone with last-step head weights in final `eval_head` / `select_score` (served `best/model.safetensors` unaffected) | Fixed on main ecfcb40 (12-04) |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
 raised them: [feedback-1125.md](feedback-1125.md).
@@ -338,7 +338,7 @@ The sections below keep their investigation as written; the status in each headi
   "everything else steps aside"). The owner's point still stands for flying things: the waits ask only whether the
   block holds, not whether our special beats what is coming (this issue).
 
-## 18. "A block does not stop the ground fire" (fixed: harness 4487357, Fact School neon-plan eca2024)
+## 18. "A block does not stop the ground fire" (fixed: harness 4487357, Fact School neon-plan 2c02efa)
 
 - **Code (engine-proofs G1, G5):** the ground fire's hit (firen_flame frame 52: kind 0, effect 20, dvx -1, bdefend 3)
   is blocked like any hit on a fighter in state 7. Its bdefend is not over 60, and with dvx -1 it never counts as

@@ -30,3 +30,7 @@ r4/colab_r8_c.sh
 r4/colab_r8_l.sh
 /serve/.venv/
 /serve/compile-cache/
+
+# Owner words: kept locally, never published (the owner, 12-09)
+/archive/reviews/owner-words.md
+/reviews/owner-words.md
