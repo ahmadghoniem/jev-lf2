@@ -53,5 +53,10 @@
   "why": "telemetry: hit receipts (whirlwind pull)",
   "find": "15==d.kind&&(t.Je[i].x>t.Je[s].x?t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs-1:t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs+1,",
   "replace": "15==d.kind&&((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:0,blocked:!1,guardBroken:!1}),t.Je[i].x>t.Je[s].x?t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs-1:t.Je[i].Cs=t.Je[i].Qu=t.Je[i].Cs+1,"
+ },
+ {
+  "why": "telemetry: hit receipts (grab punch and throw, cpoint injury in Rqv3)",
+  "find": "0<e.Je[s].fa&&(o=Math.floor(100*o/e.Je[s].fa)),0<e.Je[s].qe&&o>=e.Je[s].qe&&-1==e.Je[s].parent",
+  "replace": "0<e.Je[s].fa&&(o=Math.floor(100*o/e.Je[s].fa)),(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:s,hitter:t,id:e.Je[t].e0.id,frame:e.Je[t].$u,owner:e.Je[t].ls,hp:o,blocked:!1,guardBroken:!1,grab:!0}),0<e.Je[s].qe&&o>=e.Je[s].qe&&-1==e.Je[s].parent"
  }
 ]
