@@ -346,7 +346,12 @@ Matchups differ between these rows except the two r7Y rows.
     this removed i don't want a filter hiding these"); the lying-enemy hide stays ("this stays"); the out-of-reach
     hide stays removed ("it's crutches for the models"). Getting up and the get-up blink are hidden as an extension
     of lying down; an invisible enemy keeps the menu ("i want these hidden as an extension to the enemy laying down
-    invisible = the menu stays", council lf2-r9 D3).
+    invisible = the menu stays", council lf2-r9 D3). Getting up and its blink are one case, and so is the thaw blink
+    ("exactly so they should be treated as one, we should use the game codebase as reference"; thaw: "hide it").
+    Check: px.js `ZLbB` skips every hit on a victim whose `es` is not 0, except itr kinds 8 and 14; `es` is 15 on
+    the get-up frame, 20 on thaw frame 202, and `1100 - next` (negative, counting up to 0) for a `next: 1100+`
+    invisibility. So by the game code an invisible fighter can hit but cannot be hit; the owner remembers being hurt
+    while invisible. Open until a forced game settles it (step 2).
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
