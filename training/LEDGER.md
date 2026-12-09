@@ -320,6 +320,28 @@ Matchups differ between these rows except the two r7Y rows.
   were mostly shots that never meet the ball. `guard_worn_vs_free_block` is retired (a block always costs chip HP, so
   it never proves waste under D8); the probes' wasteful grade is the main signal. Recount: `BUILD_DIR=<abs scratch dir>
   node build-flips-paid-cancel.mjs` (`scratch-r7/pc-mine-1206/build.log`).
+- 12-09 rulings (Hypermark on session addc8876; not built yet, one more review round first: "i'd want one more round
+  of review before passing building anything"):
+  - One repo: neon-plan merges into the harness, public, with the Liquid API key removed from history ("merge it
+    pubic that's fine and you can remove the liquid api key").
+  - Pair families never put a ball on an enemy who doesn't own it, nor a Freeze in a game without one ("shouldn't be
+    a case to begin with"); the three restored families are rebuilt and engine-checked before they join `KEEP`.
+  - The ball miss zone leaves the menu ("agreed remove it"); the filter keeps the original fixed rule, with each
+    move's own miss distance from the move data (`spawnDeadzone`, computed once) instead of the menu text ("i like
+    the original idea").
+  - Facts retired from Fact School go back into their move's description, not Fact School ("we won't be teaching
+    through fact school but teaching them alongside ... the moves desc"); shadow_clones keeps "2 copies, 10 HP each".
+  - No recoverable-HP field in the state ("no i don't want that").
+  - One stage-edge field showing only the nearer edge ("having both at the same time redundant"); flip_up next to
+    the edge is taught as a bad pick (the enemy follows up on the landing).
+  - The fixed `REACH_SLACK` goes ("agreed").
+  - Volley loop line: "Pressing Attack again while it fires adds a round: N more shots of X for M MP, taking T ticks."
+    No "as long as the MP lasts", no "N more rounds".
+  - No paid-cancel-vs-block family: paying MP against a block's chip HP is a trade, not waste ("agreed you are right").
+  - Two enemies: no second question; the code targets the nearest enemy (`arena.threats` sorted by range,
+    `jev-harness/src/state/arena.mjs` ~167; `targetOf` in `src/executor/steer.mjs`).
+  - Training arm: loop only ("loop only").
+  - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
 
 ## The owner's rules on what the ask may say
 
