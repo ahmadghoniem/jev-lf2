@@ -342,6 +342,11 @@ Matchups differ between these rows except the two r7Y rows.
     `jev-harness/src/state/arena.mjs` ~167; `targetOf` in `src/executor/steer.mjs`).
   - Training arm: loop only ("loop only").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
+  - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed ("i'd want
+    this removed i don't want a filter hiding these"); the lying-enemy hide stays ("this stays"); the out-of-reach
+    hide stays removed ("it's crutches for the models").
+  - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
+    per 100").
 
 ## The owner's rules on what the ask may say
 
