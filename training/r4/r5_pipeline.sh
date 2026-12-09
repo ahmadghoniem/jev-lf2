@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-R=C:/LF2-Remastered/neon-plan/r4; D=C:/LF2-Remastered/neon-plan/data-r5; S=r5; V=E
+R=C:/LF2-Remastered/jev-harness/training/r4; D=C:/LF2-Remastered/jev-harness/training/data-r5; S=r5; V=E
 LOG=$R/pipeline-r5.log
 export MSYS_NO_PATHCONV=1
 log() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }

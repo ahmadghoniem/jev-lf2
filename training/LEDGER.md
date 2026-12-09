@@ -58,7 +58,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 | r5E | 0.838 | 91.9% | 54.1% | `r4/models/r5E-bf16/log.jsonl`, best `S` |
 | r6C (calc) | 0.830 | 90.1% | 53.5% | same, r6C |
 | r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
-| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `git show 0b40e3e:r4/colab_r7.sh` |
+| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `git show 8c780d2:r4/colab_r7.sh` |
 
 Part 2 (five students from base, 12-01): the scores, gates, the 80-game test against r7Y and the caveats found after
 are in `archive/docs/p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
@@ -155,7 +155,7 @@ Matchups differ between these rows except the two r7Y rows.
 - **A blocked hit freezes the blocker 5 ticks, a landed hit 3** (`t.Je[s].s3=3,t.Je[i].s3=-5`), so the guard meter
   stops falling for 5 ticks after each blocked hit. Check: `runs/2026-11-18T22-56-19` ticks 583-607, guard 16 for 5
   ticks, then 15..11, then 11+16 = 27 at tick 593 (Neon, 12-04). `profile.mjs` `BLOCK_FREEZE`, `options.mjs`
-  `guardText` and `factschool_gen.py` `guardSequence` use 5 (jev-harness 805b5c4, neon-plan 1e0d845); no shown text
+  `guardText` and `factschool_gen.py` `guardSequence` use 5 (jev-harness 805b5c4, neon-plan 0190a9c); no shown text
   changed for the 10 taught fighters.
 
 ## What the training rows have shown the student (council lf2-s7 and 11-30 checks)
@@ -231,7 +231,7 @@ Matchups differ between these rows except the two r7Y rows.
   Fact School's `louis_transform` and `lift_no_flip` (`r4/select_flips.py` KEEP); the dizzy grab is the model's menu
   option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files. The head was
   then removed end to end ("do it"): trainer, encoder, the head-train/val/holdout build (`head-targets.mjs` is now
-  `engine-targets.mjs`, kept for the probes); neon-plan cf85f3a. Check: `r4/test_best_pick.py`.
+  `engine-targets.mjs`, kept for the probes); neon-plan 73e97ba. Check: `r4/test_best_pick.py`.
 - Every can't-work pair family has its Fact School fact (12-05 audit of data-t5): `mp_unaffordable_special`: `price`,
   `rule_mp`; `ball_overlap_miss`: `rule_ball_rules`; `flip_air_invulnerable`: `rule_fall`; `unblockable_incoming` and
   `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `sonata_lift`: `lift_no_flip`. Three of
@@ -278,7 +278,7 @@ Matchups differ between these rows except the two r7Y rows.
   Rudolf ninja_stars, leap_attack, invisibility, shadow_clones (his "ninja clones", or the Naruto name), transform;
   Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Applied in Neon
   round 4 (harness `4e01707`): one table, `jev-harness/src/lf2data/move-names.json`, with per-fighter aliases for
-  saved runs (`neon-plan/export-r4.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
+  saved runs (`training/export-r4.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
   five_arrows and dragon_palm (for blastpush), Firen inferno, Rudolf five_ninja_stars (one pattern with five_arrows:
   both fire five copies, `facing 50`), Louis keeps phoenix_palm;
   by look ("1x energy blast 1x sword wave 3x energy_ball"): John energy_blast, Deep sword_wave, Davis, Dennis and
@@ -307,7 +307,7 @@ Matchups differ between these rows except the two r7Y rows.
 - MP spent for nothing is taught by a checked pair family, "a free defence beats a paid cancel", where the reflex is
   proven to handle the threat in time (836eb6b2:2844, 12-06: "B"), not by push-down rows or the scorer alone: training
   keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Built in Neon round 5
-  (neon-plan `21cb0c4`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in
+  (neon-plan `254debd`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in
   `scratch-r7/round9-build/flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
 - Council lf2-r7 (12-06, sol and Neon, three rounds; `~/.mngr/council/lf2-r7/report.md`) settled C1-C14 except two
   the owner picked (Capy thread, 12-06): John's energy_shield reads "casts a force field in front that reflects most
@@ -389,7 +389,7 @@ Matchups differ between these rows except the two r7Y rows.
   touch-up build, same `split.json` as data-t3 and r8; every script default reads it). `data-t1` and then `data-t3`
   (the owner: "make sure that data-t3 is removed") followed the same day, with receipts in the same folder; their
   sealed digests stay in `r4/sealed_digests.txt` so renamed copies stay blocked.
-- Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 0b40e3e:r4/colab_r7.sh` has a retry loop and
+- Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show 8c780d2:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
 
@@ -416,7 +416,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
 4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
    - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
-   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `neon-plan/scratch-r7/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
+   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `training/scratch-r7/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
    - 12-08 (the owner): the out-of-reach hide that lf2-r7 wave 1 added is removed, the downed-enemy hide stays: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins." Check: `jev-harness/scripts/check-options.mjs` (punch offered at gap 200 and dz 79). The state carries no enemy `height` ("i think that's not worth adding"); `lands_in_ticks` stays.
    - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
 

@@ -1,14 +1,14 @@
 // L5 log sweep: attacks into downed enemies, next-hit KDs, MP waste, then_ chains, oddities.
 // Reads saved logs only. No games, no server.
 // Run from jev-harness/ (tables.mjs reads build/ relative to cwd):
-//   cd jev-harness && node ../neon-plan/scratch-r7/log-sweep/L5.mjs
+//   cd jev-harness && node training/scratch-r7/log-sweep/L5.mjs
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { framesFor } from '../../../jev-harness/src/lf2data/tables.mjs';
-import { nextWindow, findLink } from '../../../jev-harness/src/lf2data/frames.mjs';
+import { framesFor } from '../../../src/lf2data/tables.mjs';
+import { nextWindow, findLink } from '../../../src/lf2data/frames.mjs';
 
-const OUT = 'C:/LF2-Remastered/neon-plan/scratch-r7/log-sweep/L5.json';
-const SCAN = 'C:/LF2-Remastered/neon-plan/scratch-r7/local-results/paid-cancel-scan.json';
+const OUT = 'C:/LF2-Remastered/jev-harness/training/scratch-r7/log-sweep/L5.json';
+const SCAN = 'C:/LF2-Remastered/jev-harness/training/scratch-r7/local-results/paid-cancel-scan.json';
 const RUN_DIR = 'C:/LF2-Remastered/jev-harness/runs';
 
 const RUNS = ['2026-12-05T08-54-13', '2026-12-05T08-55-48', '2026-12-05T08-57-22'];
@@ -477,7 +477,7 @@ for (const run of RUNS) {
   }
 }
 
-mkdirSync('C:/LF2-Remastered/neon-plan/scratch-r7/log-sweep', { recursive: true });
+mkdirSync('C:/LF2-Remastered/jev-harness/training/scratch-r7/log-sweep', { recursive: true });
 writeFileSync(OUT, JSON.stringify(result, null, 1));
 const count = (arr, run) => arr.filter((x) => x.run === run).length;
 for (const run of RUNS) {

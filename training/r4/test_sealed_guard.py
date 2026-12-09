@@ -1,4 +1,4 @@
-"""neon-plan/serve/.venv/Scripts/python.exe -I neon-plan/r4/test_sealed_guard.py"""
+"""training/serve/.venv/Scripts/python.exe -I training/r4/test_sealed_guard.py"""
 import json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 

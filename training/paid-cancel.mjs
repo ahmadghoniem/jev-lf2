@@ -2,15 +2,15 @@
 // Proves whether an incoming live projectile can be handled for free (reflex lane_dodge, intact-guard block_thrown /
 // block_holds, invulnerable_roll, or running_track_clear) while strictly excluding emergencies (broken guard, guard
 // that would break, unblockable, homing, too late / helpless, cornered).
-import { createReflex } from '../jev-harness/src/executor/reflex.mjs';
-import { ROLL_START_TICKS } from '../jev-harness/src/executor/actions.mjs';
-import { framesFor, headerFor } from '../jev-harness/src/lf2data/tables.mjs';
-import { meet, ICE_BALL } from '../jev-harness/src/lf2data/interactions.mjs';
-import { steers } from '../jev-harness/src/lf2data/profile.mjs';
-import { doing, resetFrameMemory } from '../jev-harness/src/state/arena.mjs';
-import { MP_CAP, mpRegenPerSecond } from '../jev-harness/src/state/fields.mjs';
-import { label } from '../jev-harness/src/state/options.mjs';
-import { BOT, PRESS_EVERY } from '../jev-harness/src/state/bot.mjs';
+import { createReflex } from '../src/executor/reflex.mjs';
+import { ROLL_START_TICKS } from '../src/executor/actions.mjs';
+import { framesFor, headerFor } from '../src/lf2data/tables.mjs';
+import { meet, ICE_BALL } from '../src/lf2data/interactions.mjs';
+import { steers } from '../src/lf2data/profile.mjs';
+import { doing, resetFrameMemory } from '../src/state/arena.mjs';
+import { MP_CAP, mpRegenPerSecond } from '../src/state/fields.mjs';
+import { label } from '../src/state/options.mjs';
+import { BOT, PRESS_EVERY } from '../src/state/bot.mjs';
 import { combatMove, contacts, fighterHit, firstFrame, flight, foeStrikes, objectThing, sampleOf } from './engine-targets.mjs';
 
 const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };

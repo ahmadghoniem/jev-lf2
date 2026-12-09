@@ -15,9 +15,9 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 ROOT = Path("C:/LF2-Remastered")
-LOCAL = ROOT / "neon-plan/scratch-r7/local-results"
+LOCAL = ROOT / "training/scratch-r7/local-results"
 parser = argparse.ArgumentParser()
-parser.add_argument("--build", type=Path, default=ROOT / "neon-plan/data-t5")
+parser.add_argument("--build", type=Path, default=ROOT / "training/data-t5")
 parser.add_argument("--reasons", type=Path, default=LOCAL / "probe-reasons.json")
 args = parser.parse_args()
 all_rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl")
@@ -66,7 +66,7 @@ while len(rows) < 40 and any(buckets.values()):
             chosen[name] += 1
 if len(rows) < 40:
     raise RuntimeError(f"Only {len(rows)} distinct quiz situations are available")
-old_build = args.build.resolve() == (ROOT / "neon-plan/data-t5").resolve()
+old_build = args.build.resolve() == (ROOT / "training/data-t5").resolve()
 student = {r["id"]: r for r in json.load(open(LOCAL / "cheap-check-loop-head-s100.json"))} if old_build else {}
 reasons = json.loads(args.reasons.read_text(encoding="utf8"))
 

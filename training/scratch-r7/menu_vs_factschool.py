@@ -15,7 +15,7 @@ import torch
 model = sys.argv[1]; sys.path.insert(0, model)
 import vela3_encoder as VE
 m = VE.DecisionEncoder.load(model); m.encoder.to(torch.bfloat16)
-D = Path('C:/LF2-Remastered/neon-plan/data-t5')
+D = Path('C:/LF2-Remastered/jev-harness/training/data-t5')
 rows = [json.loads(l) for f in ('clash-probes.jsonl', 'multifact-probes.jsonl') for l in (D / f).open(encoding='utf8')]
 
 DUPES = [r'^Normal ball\.$', r'^Piercing ball\.$', r'^Ball-breaker\.$', r'^It goes through normal balls',

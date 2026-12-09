@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
-process.chdir(fileURLToPath(new URL('../../jev-harness/', import.meta.url)));
+process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
 const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection } = await import('../engine-targets.mjs');
-const { profileFor } = await import('../../jev-harness/src/lf2data/tables.mjs');
-const { meet } = await import('../../jev-harness/src/lf2data/interactions.mjs');
+const { profileFor } = await import('../../src/lf2data/tables.mjs');
+const { meet } = await import('../../src/lf2data/interactions.mjs');
 
 function fighter(id, name, x, fields = {}) {
   return {

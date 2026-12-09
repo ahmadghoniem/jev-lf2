@@ -6,9 +6,9 @@ from pathlib import Path
 src = open(Path(__file__).with_name("cloud_compare.py"), encoding="utf8").read()
 exec(src.split("def ask")[0])  # ROOT, KEY, FACTS, primer
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 16
-rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl") for l in open(ROOT / "neon-plan/data-t5" / f, encoding="utf8")]
+rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl") for l in open(ROOT / "training/data-t5" / f, encoding="utf8")]
 rows = rows[::max(1, len(rows) // n)][:n]
-student = {r["id"]: r for r in json.load(open(ROOT / "neon-plan/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
+student = {r["id"]: r for r in json.load(open(ROOT / "training/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
 out = []
 for r in rows:
     q = r["questions"]["action"]; s = r["state"]
@@ -33,7 +33,7 @@ for r in rows:
     out.append(row)
     print(r["id"][-28:], "| student", row["student"], "fail" if row["student_fail"] else "ok",
           "| none", row["none"]["pick"], row["none"]["grade"], row["none"]["ms"], "| low", row["low"]["pick"], row["low"]["grade"], row["low"]["ms"], flush=True)
-(ROOT / "neon-plan/scratch-r7/local-results/cloud-effort-slice.json").write_text(json.dumps(out, indent=1), encoding="utf8")
+(ROOT / "training/scratch-r7/local-results/cloud-effort-slice.json").write_text(json.dumps(out, indent=1), encoding="utf8")
 for e in ("none", "low"):
     g = [x[e]["grade"] for x in out]; ms = sorted(x[e]["ms"] for x in out)
     print(e, {k: g.count(k) for k in ("pass", "ungraded", "fail", None)}, "median ms", ms[len(ms) // 2],

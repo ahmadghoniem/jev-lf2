@@ -1,6 +1,6 @@
 # neon-plan: start here
 
-The student's data, training and plans. The harness that turns the game into asks is `../jev-harness` (its own
+The student's data, training and plans. The harness that turns the game into asks is `..` (its own
 `AGENTS.md`). Read in this order, and stop when you have what you need:
 
 1. `LEDGER.md`: settled facts with a check each (the model, game rules, scores, the owner's rulings with receipts,

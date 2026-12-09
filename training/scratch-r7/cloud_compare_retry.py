@@ -3,11 +3,11 @@ returned empty content: its reasoning used up the 1,500-token cap), with a 12,00
 import json, re, time, urllib.request
 from pathlib import Path
 ROOT = Path("C:/LF2-Remastered")
-KEY = [l.split("=", 1)[1].strip() for l in open(ROOT / "neon-plan/.env") if l.startswith("FIREWORKS_API_KEY=")][0]
-P = ROOT / "neon-plan/scratch-r7/local-results/cloud-compare.json"
+KEY = [l.split("=", 1)[1].strip() for l in open(ROOT / "training/.env") if l.startswith("FIREWORKS_API_KEY=")][0]
+P = ROOT / "training/scratch-r7/local-results/cloud-compare.json"
 d = json.loads(P.read_text(encoding="utf8"))
 probes = {json.loads(l)["id"]: json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl")
-          for l in open(ROOT / "neon-plan/data-t5" / f, encoding="utf8")}
+          for l in open(ROOT / "training/data-t5" / f, encoding="utf8")}
 runs = ROOT / "jev-harness/runs"
 def game_q(x):
     for l in open(runs / x["game"] / "judgements.jsonl", encoding="utf-8"):

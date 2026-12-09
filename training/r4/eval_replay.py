@@ -6,7 +6,7 @@ sys.path.insert(0, model)
 from vela3_encoder import DecisionEncoder
 
 m = DecisionEncoder.load(model)
-rows = [json.loads(l) for l in open(r"C:/LF2-Remastered/neon-plan/data-r4/val.jsonl", encoding="utf8")]
+rows = [json.loads(l) for l in open(r"C:/LF2-Remastered/jev-harness/training/data-r4/val.jsonl", encoding="utf8")]
 random.Random(0).shuffle(rows); rows = rows[:limit]
 
 

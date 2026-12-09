@@ -1,6 +1,6 @@
 """Neon Round 4 Fact School generator.
 
-python -I neon-plan/factschool_gen.py [--out PATH] [--split PATH]"""
+python -I training/factschool_gen.py [--out PATH] [--split PATH]"""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from pathlib import Path
 
-HARNESS_DIR = Path("C:/LF2-Remastered/jev-harness")
-OUT_PATH = Path("C:/LF2-Remastered/neon-plan/factschool-r4.jsonl")
+HARNESS_DIR = Path(__file__).resolve().parents[1]
+OUT_PATH = HARNESS_DIR / "training" / "factschool-r4.jsonl"
 SPLIT_PATH = OUT_PATH.parent / "data-t4" / "split.json"
 TAUGHT = [
     "Henry",
@@ -41,7 +41,7 @@ STATE_TRAIN_PER_FIGHTER = 16
 
 
 NODE_EXTRACT_FIGHTERS = r"""
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('./src', process.env.HARNESS_URL).href;
 const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
 const { enemyMoves, enemyMoveNow, specialDesc } = await import(`${H}/state/enemykit.mjs`);
 const { takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
@@ -478,7 +478,7 @@ NODE_SAMPLE_STATES = r"""
 import fs from 'node:fs';
 import path from 'node:path';
 
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('./src', process.env.HARNESS_URL).href;
 const { profileFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { semanticState } = await import(`${H}/state/arena.mjs`);
 const { offer } = await import(`${H}/executor/policies.mjs`);
@@ -486,7 +486,7 @@ const { studentCopy } = await import(`${H}/state/student.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const TAUGHT_SET = new Set(TAUGHT);
-const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const RUNS = path.join(process.env.HARNESS_DIR, 'runs');
 const NEED = Number(process.env.FS_NEED || '20');
 const MAX_PER_RUN = Number(process.env.FS_MAX_PER_RUN || '2');
 const COST = /(?:^| )MP cost (\d+)\./;
@@ -657,6 +657,8 @@ def run_node_json(script: str, env_extra: dict[str, str] | None = None) -> dict:
     import os
 
     env = os.environ.copy()
+    env["HARNESS_DIR"] = str(HARNESS_DIR)
+    env["HARNESS_URL"] = HARNESS_DIR.as_uri() + "/"
     if env_extra:
         env.update(env_extra)
     res = subprocess.run(
@@ -1780,7 +1782,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "the ball carries on and the weapon falls harmless",
         "the weapon carries on and the ball vanishes",
         "both carry on unchanged",
-    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
     facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_breaker", [
         "What happens when a ball-breaker meets a plain arrow or ninja star in flight?",
         "A thrown plain arrow or star touches a ball-breaker. What do they do?",
@@ -1789,7 +1791,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "both stop and fall",
         "the weapon carries on and the breaker vanishes",
         "both carry on unchanged",
-    ], ["neon-plan/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
     facts.append(engine_fact("whirlwind_vs_ball", "Freeze", "whirlwind", [
         "What happens when Freeze's whirlwind reaches a live ball, arrow or star?",
         "Freeze's whirlwind touches a ball or a thrown weapon in flight. What changes?",
@@ -1798,7 +1800,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "it destroys a normal ball on contact",
         "it sends the ball back toward its thrower",
         "it freezes the ball in place",
-    ], ["px.js: kinds 15/16 act only when the victim's type is 0", "neon-plan/clashes/engine-proofs.md S1"]))
+    ], ["px.js: kinds 15/16 act only when the victim's type is 0", "training/clashes/engine-proofs.md S1"]))
     facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run", [
         "Firen's fire run meets a normal ball, arrow or star: which side wins?",
         "A normal ball flies at Firen during his fire run. What decides whether it lands?",
@@ -1807,7 +1809,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "the fire always wins no matter when the boxes touch",
         "the ball always lands on Firen and ends the run",
         "both carry on and neither is affected",
-    ], ["neon-plan/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"]))
+    ], ["training/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"]))
     facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run_strong", [
         "What happens when a piercing ball or ball-breaker reaches Firen during his fire run?",
         "A strong ball flies at Firen's running fire. Does the fire stop it?",
@@ -1816,7 +1818,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "the fire destroys it before it lands",
         "both carry on and the run continues",
         "it turns into a normal ball and misses",
-    ], ["neon-plan/clashes/engine-proofs.md R2-R3", "B2"]))
+    ], ["training/clashes/engine-proofs.md R2-R3", "B2"]))
     facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
         "What happens if John heals himself while already at full HP?",
         "John picks his self-heal at full HP. How much HP does it restore?",
@@ -1870,7 +1872,7 @@ def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
         "The fighter has a body throughout the somersault but loses it after the somersault ends.",
         "The flip makes the fighter invulnerable until the next attack, regardless of body boxes.",
         "A projectile can hit the bodyless somersault but cannot hit the landing crouch.",
-    ], ["jev-harness/src/state/options.mjs:956-998", "neon-plan/clashes/engine-proofs.md T1-T2"]))
+    ], ["jev-harness/src/state/options.mjs:956-998", "training/clashes/engine-proofs.md T1-T2"]))
     facts.append(engine_fact("flip_recovery", "rules", "ordinary_fall", [
         "After an ordinary knockdown, what are the landing HP charge and recovery difference for an upright flip versus staying down?",
         "Compare an upright flip with staying down after an ordinary knockdown, in landing damage and recovery.",

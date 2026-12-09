@@ -2,16 +2,16 @@
 """L6 log sweep: attacks into downed enemies + MP waste (3 games, read-only).
 
 Reads saved logs only. No games, no server, no commits.
-Reproduce:  python neon-plan/scratch-r7/log-sweep/L6.py   (from C:/LF2-Remastered)
-Writes:     neon-plan/scratch-r7/log-sweep/L6.json
+Reproduce:  python training/scratch-r7/log-sweep/L6.py   (from C:/LF2-Remastered)
+Writes:     training/scratch-r7/log-sweep/L6.json
 """
 import json, os, re, sys
 from collections import Counter
 
 BASE = os.path.dirname(os.path.abspath(__file__))          # log-sweep/
-REPO = os.path.abspath(os.path.join(BASE, "..", "..", ".."))  # C:/LF2-Remastered
+REPO = os.path.abspath(os.path.join(BASE, "..", "..", ".."))  # repo root (jev-harness)
 RUNS = ["2026-12-05T08-58-53", "2026-12-05T09-00-10", "2026-12-05T09-01-30"]
-SCAN = os.path.join(REPO, "neon-plan", "scratch-r7", "local-results", "paid-cancel-scan.json")
+SCAN = os.path.join(REPO, "training", "scratch-r7", "local-results", "paid-cancel-scan.json")
 
 NON_ATTACK_EXACT = {
     "wait", "defend", "close_distance", "close_in", "run_in", "run_out",
@@ -55,9 +55,9 @@ def offered_attacks(pick, criteria):
     return sorted([k for k in (criteria or {}) if k != pick and is_attack(k)])
 
 def load_run(run):
-    jd = os.path.join(REPO, "jev-harness", "runs", run, "judgements.jsonl")
-    td = os.path.join(REPO, "jev-harness", "runs", run, "ticks.jsonl")
-    man = json.load(open(os.path.join(REPO, "jev-harness", "runs", run, "manifest.json")))
+    jd = os.path.join(REPO, "runs", run, "judgements.jsonl")
+    td = os.path.join(REPO, "runs", run, "ticks.jsonl")
+    man = json.load(open(os.path.join(REPO, "runs", run, "manifest.json")))
     asks = [json.loads(l) for l in open(jd) if l.strip()]
     ticks = [json.loads(l) for l in open(td) if l.strip()]
     tmap = {t["tick"]: t for t in ticks}

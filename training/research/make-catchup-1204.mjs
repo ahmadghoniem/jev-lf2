@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const ROOT = 'C:/LF2-Remastered';
 const GAME = `${ROOT}/LF2-Remastered(The Game)/resources/app`;
-const OUT = `${ROOT}/neon-plan/research/catchup-1204.html`;
+const OUT = `${ROOT}/jev-harness/training/research/catchup-1204.html`;
 const REL = path.relative(path.dirname(OUT), `${GAME}/_res_pngs`).split(path.sep).join('/');
 
 function spriteOf(name) {
@@ -51,7 +51,7 @@ for (const [name, ids] of Object.entries(want)) {
   }
 }
 
-const html = fs.readFileSync(`${ROOT}/neon-plan/research/catchup-1204.tpl.html`, 'utf8')
+const html = fs.readFileSync(`${ROOT}/jev-harness/training/research/catchup-1204.tpl.html`, 'utf8')
   .replace('/*SPRITES*/null', JSON.stringify(S));
 fs.writeFileSync(OUT, html);
 console.log(`wrote ${OUT} (${(html.length / 1024).toFixed(0)} KB)`);

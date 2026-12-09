@@ -1,4 +1,4 @@
-"""python -I neon-plan/research/make-hide-cases.py -> neon-plan/research/hide-cases.html
+"""python -I training/research/make-hide-cases.py -> training/research/hide-cases.html
 Step 2 of rebuilding hide-cases.html (step 1: make-hide-cases.mjs, run from jev-harness/).
 
 Turns hide-cases-timeline.json into a self-contained animated page: per case, a stage
@@ -152,7 +152,7 @@ removed and why. Enemy heights use the saved relative dy (up is negative); when 
 </div>
 <div class="marks" id="marks"></div>
 <div class="panel" id="panel"></div>
-<p style="color:#778;font-size:12px">Built by neon-plan/research/make-hide-cases.mjs (motion + re-offered asks from jev-harness/runs) and make-hide-cases.py (sprites + this page). Hide reasons come from hitBarFor in jev-harness/src/state/options.mjs; the lying-only scope of targetDown from jev-harness/src/executor/policies.mjs.</p>
+<p style="color:#778;font-size:12px">Built by training/research/make-hide-cases.mjs (motion + re-offered asks from jev-harness/runs) and make-hide-cases.py (sprites + this page). Hide reasons come from hitBarFor in jev-harness/src/state/options.mjs; the lying-only scope of targetDown from jev-harness/src/executor/policies.mjs.</p>
 <script type="application/json" id="data">{blob}</script>
 <script>
 const {{cases: CASES, sprites: SPR}} = JSON.parse(document.getElementById('data').textContent);

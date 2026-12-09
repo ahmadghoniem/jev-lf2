@@ -1,5 +1,5 @@
-"""python neon-plan/bench-models.py --model LiquidAI/d1-2B --quant 4bit
-python neon-plan/bench-models.py --model LiquidAI/LFM2.5-Encoder-350M --quant bf16"""
+"""python training/bench-models.py --model LiquidAI/d1-2B --quant 4bit
+python training/bench-models.py --model LiquidAI/LFM2.5-Encoder-350M --quant bf16"""
 import argparse, statistics, time
 import torch
 from transformers import AutoModel, AutoTokenizer

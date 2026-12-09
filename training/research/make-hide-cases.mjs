@@ -1,20 +1,20 @@
-// node neon-plan/research/make-hide-cases.mjs -> neon-plan/research/hide-cases-timeline.json
-// Step 1 of rebuilding neon-plan/research/hide-cases.html (step 2: make-hide-cases.py).
+// node training/research/make-hide-cases.mjs -> training/research/hide-cases-timeline.json
+// Step 1 of rebuilding training/research/hide-cases.html (step 2: make-hide-cases.py).
 // For each case in scratch-r7/local-results/hide-cases.json, takes the saved game ticks
 // around the hidden ask (20 before, 60 after) and, for every ask in that window,
 // re-offers it through today's code so the panel can show what each tick's menu hid.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { offer } from '../../jev-harness/src/executor/policies.mjs';
-import { enemyHitWindow } from '../../jev-harness/src/state/arena.mjs';
-import { profileFor } from '../../jev-harness/src/lf2data/tables.mjs';
+import { offer } from '../../src/executor/policies.mjs';
+import { enemyHitWindow } from '../../src/state/arena.mjs';
+import { profileFor } from '../../src/lf2data/tables.mjs';
 
 const ROOT = 'C:/LF2-Remastered';
 const R = `${ROOT}/jev-harness/runs`;
-const OUT = `${ROOT}/neon-plan/research/hide-cases-timeline.json`;
+const OUT = `${ROOT}/jev-harness/training/research/hide-cases-timeline.json`;
 const PRE = 20, POST = 60;
 const ATTACK = /^(shoot|punch|jump_attack|dash_attack|run_attack|rush_attack|then_|special_)/;
 
-const cases = JSON.parse(readFileSync(`${ROOT}/neon-plan/scratch-r7/local-results/hide-cases.json`, 'utf8'));
+const cases = JSON.parse(readFileSync(`${ROOT}/jev-harness/training/scratch-r7/local-results/hide-cases.json`, 'utf8'));
 
 function ballRow(b, kind) {
   return { name: b.name, dx: b.dx, dy: b.dy ?? 0, side: b.side ?? null, kind };

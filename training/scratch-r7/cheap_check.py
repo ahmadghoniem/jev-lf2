@@ -4,8 +4,8 @@ import json, sys, urllib.request, collections
 from pathlib import Path
 
 port, label = sys.argv[1], sys.argv[2]
-files = sys.argv[3:] or ["C:/LF2-Remastered/neon-plan/data-t5/clash-probes.jsonl",
-                         "C:/LF2-Remastered/neon-plan/data-t5/multifact-probes.jsonl"]
+files = sys.argv[3:] or ["C:/LF2-Remastered/jev-harness/training/data-t5/clash-probes.jsonl",
+                         "C:/LF2-Remastered/jev-harness/training/data-t5/multifact-probes.jsonl"]
 NOT_ATTACK = {"wait", "defend", "roll_away", "jump_up", "jump_over", "run_in", "run_out", "close_distance",
               "close_in", "flip_up", "stay_down", "pick_up", "drop", "turn_around"}
 is_attack = lambda a: a not in NOT_ATTACK

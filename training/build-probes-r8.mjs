@@ -1,7 +1,9 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { doing, unhittable, resetFrameMemory, Z_TOLERANCE } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
@@ -13,9 +15,9 @@ const { BOT } = await import(`${H}/state/bot.mjs`);
 if (VARIANT !== 'calc') throw new Error(`Expected STUDENT_VARIANT=calc, got ${VARIANT}`);
 if (NUMBERS !== 'shown') throw new Error(`Expected the shown copy, got ${NUMBERS}`);
 
-const SPLIT_PATH = 'C:/LF2-Remastered/neon-plan/data-t4/split.json';
-const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
-const OUT_DIR = 'C:/LF2-Remastered/neon-plan/probes-r8';
+const SPLIT_PATH = `${REPO}/training/data-t4/split.json`;
+const RUNS_DIR = `${REPO}/runs`;
+const OUT_DIR = `${REPO}/training/probes-r8`;
 
 const SPLIT = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(SPLIT.val ?? []);

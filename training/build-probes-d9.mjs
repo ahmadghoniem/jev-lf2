@@ -28,7 +28,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
 const buildDir = process.argv[2] ? resolve(process.argv[2]) : join(planDir, 'data-t4');
-const harnessDir = fileURLToPath(new URL('../jev-harness/', import.meta.url));
+const harnessDir = fileURLToPath(new URL('../', import.meta.url));
 const split = JSON.parse(readFileSync(join(buildDir, 'split.json'), 'utf8'));
 if (![split.val, split.sealed].every((runs) => Array.isArray(runs)
     && runs.every((run) => typeof run === 'string' && /^[-\w]+$/.test(run)))) {
@@ -43,19 +43,19 @@ const {
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
-const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
+const { aliasAction } = await import('../src/lf2data/move-names.mjs');
 const { classifyPaidCancelWaste, freeDefencesFor, isPurePaidCancel, resolvesFirstSameTick } = await import('./paid-cancel.mjs');
-const { buildAsk, offer } = await import('../jev-harness/src/executor/policies.mjs');
-const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../jev-harness/src/executor/actions.mjs');
-const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
-const { createReflex, inboundWeapon, incoming } = await import('../jev-harness/src/executor/reflex.mjs');
-const { doing, resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
-const { label } = await import('../jev-harness/src/state/options.mjs');
-const { NUMBERS, VARIANT } = await import('../jev-harness/src/state/student.mjs');
-const { attackReach, BOT, meleeReach, PRESS_EVERY, standoffOf } = await import('../jev-harness/src/state/bot.mjs');
-const { damagingItr, REACH_SLACK, reachGap, ticksToEnd } = await import('../jev-harness/src/lf2data/frames.mjs');
-const { ICE_BALL, ICE_TURNS, meet } = await import('../jev-harness/src/lf2data/interactions.mjs');
-const { framesFor, headerFor, index, profileFor } = await import('../jev-harness/src/lf2data/tables.mjs');
+const { buildAsk, offer } = await import('../src/executor/policies.mjs');
+const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
+const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
+const { createReflex, inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
+const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
+const { label } = await import('../src/state/options.mjs');
+const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
+const { attackReach, BOT, meleeReach, PRESS_EVERY, standoffOf } = await import('../src/state/bot.mjs');
+const { damagingItr, REACH_SLACK, reachGap, ticksToEnd } = await import('../src/lf2data/frames.mjs');
+const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
+const { framesFor, headerFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
 
 if (NUMBERS !== 'shown') throw new Error(`Expected shown copy, got ${NUMBERS}`);
 

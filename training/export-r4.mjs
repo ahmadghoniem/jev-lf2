@@ -1,7 +1,9 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
@@ -15,7 +17,7 @@ const moveForKey = (profile, k) => {
 };
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
-const OUTDIR = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4');
+const OUTDIR = arg('out', `${REPO}/training/data-r4`);
 const N = Number(arg('n', 9000)), NATURAL = 1.0, UNCERTAIN = 0, CAP_GAME = 120, RARE_MASS = 0.18;
 const BETA = 1.0, WMAX = 4, NEGW = 1.0, PRIOR = 0.3, VAL_FROM = '2026-11-22';
 let POS = 0.25, NEG = 0.75;
@@ -76,7 +78,7 @@ const stub = { model: 'export-r4', readyInMs: () => 0 };
 const judgements = new Map();
 const loadRun = (run) => {
   if (judgements.has(run)) return judgements.get(run);
-  const m = new Map(); const f = `C:/LF2-Remastered/jev-harness/runs/${run}/judgements.jsonl`;
+  const m = new Map(); const f = `${REPO}/runs/${run}/judgements.jsonl`;
   if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = JSON.parse(l); if (j.tick != null) m.set(j.tick, j); } catch {} }
   judgements.set(run, m); return m;
 };

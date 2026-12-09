@@ -1,4 +1,4 @@
-"""python -I neon-plan/scratch-r7/weakening.py [name ...]"""
+"""python -I training/scratch-r7/weakening.py [name ...]"""
 import re, sys, glob, os
 DATA = r"C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app/_res_data"
 FIGHTERS = {"bandit","bat","davis","deep","dennis","firen","firzen","freeze","henry","hunter","jack","jan","john",

@@ -1,8 +1,10 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = 'C:/LF2-Remastered';
-const H = `${ROOT}/jev-harness`, N = `${ROOT}/neon-plan`, B = `${ROOT}/neon-plan/serve`;
+const H = fileURLToPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
+const ROOT = H.slice(0, H.lastIndexOf('/'));
+const N = `${H}/training`, B = `${H}/training/serve`;
 const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
   `${N}/AGENTS.md`, `${N}/LEDGER.md`, `${N}/touchup-plan.md`, `${N}/cleanup-1204.md`, `${N}/council-research.md`,
   ...readdirSync(`${N}/research`).filter((f) => f.endsWith('.md')).map((f) => `${N}/research/${f}`),

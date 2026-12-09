@@ -259,15 +259,15 @@ Data and training:
   `qualia-results/x/lf2-save-loop/data-t5-a7f5b81c/run/loop-head/log.jsonl`, `select_score` events (`probe_mean`,
   `val_pos_top1`, hard blunders, head); question counts `qualia-results/x/data-t5-pre-run-lock.md:20-28`.
 - Passes: 18,924 draws over 1,513 (600 steps), 38,350 over 12,839 (plain-shown); `qualia-results/x/REVIEW.md:177`.
-- Version pick: `neon-plan/r4/train_r4.py:785-794`; checks `:1214-1261`; loss `:402-414`; pairs `:674-702`.
+- Version pick: `training/r4/train_r4.py:785-794`; checks `:1214-1261`; loss `:402-414`; pairs `:674-702`.
 - Loop: `train_r4.py:323`; override `qualia-results/x/REVIEW.md:185`; served config
-  `neon-plan/r4/models/t5-loop-head-bf16/config.json` (layers 9-17, 2 trips); 68.4 vs 90.7 ms `neon-plan/LEDGER.md`
-  "Looped model, compiled"; 119.1/136.4 ms `neon-plan/scratch-r7/local-results/compile-check-t5-loop-head.log`.
-- GATES_FAILED: `neon-plan/r4/colab_touchup.sh:80-107`. Rules: `neon-plan/touchup-plan.md` section 2,
-  `neon-plan/build-probes-d9.mjs` (header), `jev-harness/src/paired.mjs`, `jev-harness/scripts/paired-report.mjs:32-50`.
+  `training/r4/models/t5-loop-head-bf16/config.json` (layers 9-17, 2 trips); 68.4 vs 90.7 ms `training/LEDGER.md`
+  "Looped model, compiled"; 119.1/136.4 ms `training/scratch-r7/local-results/compile-check-t5-loop-head.log`.
+- GATES_FAILED: `training/r4/colab_touchup.sh:80-107`. Rules: `training/touchup-plan.md` section 2,
+  `training/build-probes-d9.mjs` (header), `jev-harness/src/paired.mjs`, `jev-harness/scripts/paired-report.mjs:32-50`.
 - Harness: asking `jev-harness/src/executor/loop.mjs:17-24,370-526`; reactions `src/executor/reflex.mjs:265-354`;
   menu `src/state/options.mjs:108-198`; request deadline `src/student/client.mjs:6`.
-- Server settings: `neon-plan/serve/scripts/vela_server.py:161-169`.
+- Server settings: `training/serve/scripts/vela_server.py:161-169`.
 - Cheap check proposal and the two-server readings: this session's transcript, `dacaaa54:2217`, `:2667`, `:2713`.
 - Council: `~/.mngr/council/lf2-s15/` (rounds 1-3, disputes, report).
 

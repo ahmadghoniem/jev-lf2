@@ -22,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path("C:/LF2-Remastered")
 RUNS = ROOT / "jev-harness" / "runs"
-OUT = ROOT / "neon-plan" / "scratch-r7" / "menu-sweep"
+OUT = ROOT / "jev-harness" / "training" / "scratch-r7" / "menu-sweep"
 GAMES = {
     "2026-12-05T08-47-50": "John",
     "2026-12-05T08-49-09": "John",

@@ -8,8 +8,8 @@ Reads saved logs only (no games). Covers 4 games:
   2026-12-05T09-11-59 Henry vs Woody
 
 Usage (from C:/LF2-Remastered):
-  python -I neon-plan/scratch-r7/log-sweep/L1.py
-Writes neon-plan/scratch-r7/log-sweep/L1.json
+  python -I training/scratch-r7/log-sweep/L1.py
+Writes training/scratch-r7/log-sweep/L1.json
 """
 import json
 import os
@@ -17,8 +17,8 @@ import re
 
 BASE = os.path.dirname(os.path.abspath(__file__))  # log-sweep/
 REPO = os.path.abspath(os.path.join(BASE, "..", "..", ".."))
-RUNS = os.path.join(REPO, "jev-harness", "runs")
-SCAN = os.path.join(REPO, "neon-plan", "scratch-r7", "local-results",
+RUNS = os.path.join(REPO, "runs")
+SCAN = os.path.join(REPO, "training", "scratch-r7", "local-results",
                     "paid-cancel-scan.json")
 
 GAMES = [

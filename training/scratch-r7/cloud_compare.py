@@ -7,15 +7,15 @@ import json, sys, time, random, re, urllib.request, urllib.error
 from pathlib import Path
 
 ROOT = Path("C:/LF2-Remastered")
-KEY = [l.split("=", 1)[1].strip() for l in open(ROOT / "neon-plan/.env") if l.startswith("FIREWORKS_API_KEY=")][0]
-OUT = ROOT / "neon-plan/scratch-r7/local-results/cloud-compare-primed.json"
+KEY = [l.split("=", 1)[1].strip() for l in open(ROOT / "training/.env") if l.startswith("FIREWORKS_API_KEY=")][0]
+OUT = ROOT / "training/scratch-r7/local-results/cloud-compare-primed.json"
 N_GAME = int(sys.argv[1]) if len(sys.argv) > 1 else 150
 
 # The owner, 12-05: the cloud model "doesn't have the full context as the trained local model". So each question
 # carries what the student learned from Fact School's training split: the general rules, plus every fact about the
 # two fighters in the fight (each fact once, as question and answer). The game examples it learned from are not given.
 FACTS = {}
-for l in open(ROOT / "neon-plan/data-t5/facts/train.jsonl", encoding="utf8"):
+for l in open(ROOT / "training/data-t5/facts/train.jsonl", encoding="utf8"):
     r = json.loads(l); q = r["questions"]["fact"]; t = q.get("target") or {}
     if t:
         FACTS.setdefault(re.sub(r"/w\d+/v\d+$", "", r["id"]), (r["character"], q["instructions"], max(t, key=t.get)))
@@ -51,10 +51,10 @@ def ask(state, instructions, options):
     return {"pick": None, "error": err}
 
 
-student = {r["id"]: r for r in json.load(open(ROOT / "neon-plan/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
+student = {r["id"]: r for r in json.load(open(ROOT / "training/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
 out = {"quiz": [], "game": []}
 for f in ("clash-probes.jsonl", "multifact-probes.jsonl"):
-    for l in open(ROOT / "neon-plan/data-t5" / f, encoding="utf8"):
+    for l in open(ROOT / "training/data-t5" / f, encoding="utf8"):
         r = json.loads(l); q = r["questions"]["action"]
         a = ask(r["state"], q["instructions"], q["options"])
         grade = None if a["pick"] is None else "fail" if a["pick"] in r["fails"] else \

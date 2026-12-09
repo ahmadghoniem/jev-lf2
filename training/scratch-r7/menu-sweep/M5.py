@@ -29,7 +29,7 @@ RUNS = {  # run -> our fighter (only games where Dennis/Freeze is OUR fighter)
     '2026-12-05T09-02-53': 'Freeze',   # Freeze vs Henry
 }
 SRC = 'jev-harness/src/state/options.mjs'
-FACT = 'neon-plan/data-t5/factschool.jsonl'
+FACT = 'training/data-t5/factschool.jsonl'
 
 # (verdict, shorter_wording, reason, fact_kind_and_id, source, is_nudge)
 # reason is one of: needed | state | factschool | nodecision | repeats
@@ -325,7 +325,7 @@ def main():
             'is_nudge': nudge,
             'example_run_tick': examples[n],
         })
-    out = WS / 'neon-plan' / 'scratch-r7' / 'menu-sweep' / 'M5.json'
+    out = WS / 'jev-harness' / 'training' / 'scratch-r7' / 'menu-sweep' / 'M5.json'
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(rows, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
 

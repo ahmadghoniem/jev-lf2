@@ -9,7 +9,7 @@ import statistics
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNS = ROOT / "jev-harness" / "runs"
+RUNS = ROOT / "runs"
 OUT = Path(__file__).with_name("confidence-25.html")
 PER_GROUP = 150
 

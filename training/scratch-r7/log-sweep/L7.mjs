@@ -1,7 +1,7 @@
 // L7 log sweep: attacks into downed enemies + MP waste.
 // Reads saved logs only. No games, no server.
-// Usage: node neon-plan/scratch-r7/log-sweep/L7.mjs
-// Output: neon-plan/scratch-r7/log-sweep/L7.json + text report on stdout.
+// Usage: node training/scratch-r7/log-sweep/L7.mjs
+// Output: training/scratch-r7/log-sweep/L7.json + text report on stdout.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,10 +11,10 @@ const RUNS = [
   { run: '2026-12-05T09-04-21', fighter: 'Louis', vs: 'Firen' },
   { run: '2026-12-05T09-05-39', fighter: 'Louis', vs: 'Rudolf' },
 ];
-const OUT = path.join(ROOT, 'neon-plan/scratch-r7/log-sweep/L7.json');
+const OUT = path.join(ROOT, 'training/scratch-r7/log-sweep/L7.json');
 
 // Prior scan's 79 pure reflex-cancels to leave out of Q3.
-const scan = JSON.parse(fs.readFileSync(path.join(ROOT, 'neon-plan/scratch-r7/local-results/paid-cancel-scan.json'), 'utf8'));
+const scan = JSON.parse(fs.readFileSync(path.join(ROOT, 'training/scratch-r7/local-results/paid-cancel-scan.json'), 'utf8'));
 const cancelSet = new Set((scan.wasteful || []).map(e => `${e.run}|${e.tick}`));
 
 const NON_ATTACK = new Set(['wait', 'defend', 'roll_away', 'stay_down', 'run_in', 'run_out',

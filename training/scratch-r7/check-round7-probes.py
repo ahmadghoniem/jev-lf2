@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/LF2-Remastered/neon-plan/scratch-r7/round7-build")
+D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/LF2-Remastered/jev-harness/training/scratch-r7/round7-build")
 rep = json.loads((D / "probes-d9-report.json").read_text(encoding="utf8"))
 iq = json.loads((D / "inspect-q.json").read_text(encoding="utf8"))
 
@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as td:
     first["state"]["threats"][0]["name"] = first["state"]["me"]["name"]
     first["run"] = "synthetic-mirror-run"
     (tmp / "train.jsonl").write_text(json.dumps(first) + "\n", encoding="utf8")
-    p = subprocess.run(["python", "-I", "C:/LF2-Remastered/neon-plan/scripts/check-data.py", str(tmp)],
+    p = subprocess.run(["python", "-I", "C:/LF2-Remastered/jev-harness/training/scripts/check-data.py", str(tmp)],
                        capture_output=True, text=True)
     assert p.returncode == 1 and "mirror match" in p.stdout, f"check-data did not reject mirror: {p.returncode} {p.stdout}"
 

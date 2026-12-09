@@ -6,9 +6,9 @@ import json, re, sys, time, urllib.request
 from pathlib import Path
 exec(open(Path(__file__).with_name("cloud_compare.py"), encoding="utf8").read().split("def ask")[0])  # ROOT, KEY, primer
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 40
-rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl") for l in open(ROOT / "neon-plan/data-t5" / f, encoding="utf8")]
+rows = [json.loads(l) for f in ("clash-probes.jsonl", "multifact-probes.jsonl") for l in open(ROOT / "training/data-t5" / f, encoding="utf8")]
 rows = rows[1::max(1, len(rows) // n)][:n]
-student = {r["id"]: r for r in json.load(open(ROOT / "neon-plan/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
+student = {r["id"]: r for r in json.load(open(ROOT / "training/scratch-r7/local-results/cheap-check-loop-head-s100.json"))}
 
 
 def words(d, skip=("name",)):
@@ -76,7 +76,7 @@ for r in rows:
     out.append(row)
     print(r["id"][-26:], "| student", row["student"], "FAIL" if row["student_fail"] else "ok", "| orig", row["original"]["pick"],
           row["original"]["grade"], "| reword", row["reworded"]["pick"], row["reworded"]["grade"], row["reworded"]["ms"], flush=True)
-(ROOT / "neon-plan/scratch-r7/local-results/cloud-reword-slice.json").write_text(json.dumps(out, indent=1), encoding="utf8")
+(ROOT / "training/scratch-r7/local-results/cloud-reword-slice.json").write_text(json.dumps(out, indent=1), encoding="utf8")
 for e in ("original", "reworded"):
     g = [x[e]["grade"] for x in out]; ms = sorted(x[e]["ms"] for x in out)
     print(e, {k: g.count(k) for k in ("pass", "ungraded", "fail", None)}, "median ms", ms[len(ms) // 2])

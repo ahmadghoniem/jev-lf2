@@ -1,15 +1,17 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readFileSync } from 'node:fs';
 import { markThrown } from '../history.mjs';
 
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('../../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { resetFrameMemory, doing } = await import(`${H}/state/arena.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
 const { onFighter } = await import(`${H}/lf2data/interactions.mjs`);
 
-const SPLIT = JSON.parse(readFileSync(process.argv[2] ?? 'C:/LF2-Remastered/neon-plan/data-t4/split.json', 'utf8'));
+const SPLIT = JSON.parse(readFileSync(process.argv[2] ?? `${REPO}/training/data-t4/split.json`, 'utf8'));
 const MAX = Number(process.argv[3] ?? 600);
-const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const RUNS = `${REPO}/runs`;
 const kindOf = (a) => {
   const fr = framesFor(a.me.id)?.[a.me.frame];
   if (!fr) return null;

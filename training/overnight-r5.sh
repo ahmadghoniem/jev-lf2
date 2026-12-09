@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -u
-N=C:/LF2-Remastered/neon-plan; D=$N/data-r5; T="C:/Users/Ahmed Ibrahim/tmp-rebuild"; BOX=lf2-r5; FROM=${1:-1}
+N=C:/LF2-Remastered/jev-harness/training; D=$N/data-r5; T="C:/Users/Ahmed Ibrahim/tmp-rebuild"; BOX=lf2-r5; FROM=${1:-1}
 LOG=$N/overnight-r5.log
 log() { echo "$(date '+%m-%d %H:%M') $*" >> "$LOG"; }
 die() { log "STOPPED: $*"; exit 1; }

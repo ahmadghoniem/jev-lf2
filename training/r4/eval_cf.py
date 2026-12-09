@@ -10,7 +10,7 @@ from vela3_encoder import DecisionEncoder
 TAUGHT = {"Henry", "Woody", "Davis", "Louis", "Firen", "Freeze", "Dennis", "Deep", "John", "Rudolf"}
 ATTACK = re.compile(r"punch|attack|special|shoot|kick|rush|dash|grab|throw|lift")
 m = DecisionEncoder.load(model)
-pairs = [json.loads(l) for l in open(r"C:/LF2-Remastered/neon-plan/counterfactuals-r4-student.jsonl", encoding="utf8")]
+pairs = [json.loads(l) for l in open(r"C:/LF2-Remastered/jev-harness/training/counterfactuals-r4-student.jsonl", encoding="utf8")]
 MARGIN = 0.05
 
 

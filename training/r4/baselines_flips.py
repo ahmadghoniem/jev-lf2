@@ -1,7 +1,7 @@
 """python -I r4/baselines_flips.py"""
 import json, collections, random
 
-D = "C:/LF2-Remastered/neon-plan/data-r4"
+D = "C:/LF2-Remastered/jev-harness/training/data-r4"
 HELD = {"sonata_lift", "louis_armour_hp", "block_from_behind", "flip_air_invulnerable", "mp_unaffordable_special",
         "charge_into_standing_field"}
 freq = collections.Counter()

@@ -1,6 +1,8 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 
-const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const RUNS = `${REPO}/runs`;
 const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
   return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : d;

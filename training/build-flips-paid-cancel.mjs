@@ -1,4 +1,4 @@
-// BUILD_DIR=<dir> node ../neon-plan/build-flips-paid-cancel.mjs --split <split.json>
+// BUILD_DIR=<dir> node training/build-flips-paid-cancel.mjs --split <split.json>
 // Builds the checked pair family `paid_cancel_vs_free_defence` (owner ruling 3b, 12-06: "a free defence beats a paid
 // cancel", where the reflex or roll is proven to handle an incoming projectile in time).
 //
@@ -16,13 +16,13 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
-const harnessDir = fileURLToPath(new URL('../jev-harness/', import.meta.url));
+const harnessDir = fileURLToPath(new URL('../', import.meta.url));
 process.chdir(harnessDir);
 
-const { offer, buildAsk } = await import('../jev-harness/src/executor/policies.mjs');
-const { profileFor } = await import('../jev-harness/src/lf2data/tables.mjs');
-const { resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
-const { aliasAction } = await import('../jev-harness/src/lf2data/move-names.mjs');
+const { offer, buildAsk } = await import('../src/executor/policies.mjs');
+const { profileFor } = await import('../src/lf2data/tables.mjs');
+const { resetFrameMemory } = await import('../src/state/arena.mjs');
+const { aliasAction } = await import('../src/lf2data/move-names.mjs');
 const {
   classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, liveClosingProjectiles,
   optionKeyForMove, purePaidCancelOptions,

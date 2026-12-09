@@ -16,8 +16,8 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent.parent  # C:/LF2-Remastered
-RUNS = ROOT / "jev-harness" / "runs" / "paired-t5-loop.jsonl"
+ROOT = HERE.parent.parent.parent  # repo root (jev-harness)
+RUNS = ROOT / "runs" / "paired-t5-loop.jsonl"
 
 SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 NUM_RE = re.compile(r"\d+(\.\d+)?")

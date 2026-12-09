@@ -2,15 +2,15 @@
 // then_ chains, oddities. Reads saved logs only; no games.
 // Slot games: 2026-12-05T08-47-50 (John vs Woody), 2026-12-05T08-49-09 (John vs Davis),
 // 2026-12-05T09-16-29 (John vs Woody).
-// Run from C:/LF2-Remastered:  node neon-plan/scratch-r7/log-sweep/L3.mjs
-// Writes: neon-plan/scratch-r7/log-sweep/L3.json
+// Run from C:/LF2-Remastered:  node training/scratch-r7/log-sweep/L3.mjs
+// Writes: training/scratch-r7/log-sweep/L3.json
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const ROOT = 'C:/LF2-Remastered';
 const RUNS = ['2026-12-05T08-47-50', '2026-12-05T08-49-09', '2026-12-05T09-16-29'];
 
 // ---- paid-cancel-scan exclusions (79 wasteful pairs; 14 in our 3 games) ----
-const paidScan = JSON.parse(readFileSync(`${ROOT}/neon-plan/scratch-r7/local-results/paid-cancel-scan.json`, 'utf8'));
+const paidScan = JSON.parse(readFileSync(`${ROOT}/jev-harness/training/scratch-r7/local-results/paid-cancel-scan.json`, 'utf8'));
 const PAID_WASTE = new Set((paidScan.wasteful || []).map(w => `${w.run}|${w.tick}`));
 
 // ---- option-key -> move facts for John (from jev-harness/build/_profiles.json) ----
@@ -401,8 +401,8 @@ for (const run of RUNS) {
   }
 }
 
-mkdirSync(`${ROOT}/neon-plan/scratch-r7/log-sweep`, { recursive: true });
-writeFileSync(`${ROOT}/neon-plan/scratch-r7/log-sweep/L3.json`, JSON.stringify(out, null, 1));
+mkdirSync(`${ROOT}/jev-harness/training/scratch-r7/log-sweep`, { recursive: true });
+writeFileSync(`${ROOT}/jev-harness/training/scratch-r7/log-sweep/L3.json`, JSON.stringify(out, null, 1));
 const q = (a) => a.length;
 console.log(JSON.stringify({ games: out.games, skipped: out.skipped,
   q1: q(out.q1_downed_attacks), q2: q(out.q2_next_hit_knocks_down),

@@ -2,7 +2,7 @@
 # One student at a time (the owner, 12-05): the challenger's 40 games with only its server up, then the control's.
 set -u
 CH=$1; CO=$2; LABEL=${3:-touchup}
-H=C:/LF2-Remastered/jev-harness; B=C:/LF2-Remastered/neon-plan/serve; M=C:/LF2-Remastered/neon-plan/r4/models
+H=$(cd "$(dirname "$0")/.." && pwd); B=$H/training/serve; M=$H/training/r4/models
 LOG=$H/runs/paired-games-$LABEL.log; mkdir -p $H/runs
 log() { echo "$(date '+%m-%d %H:%M') $*" | tee -a "$LOG"; }
 stop() { for p in 8090 8091; do for pid in $(netstat -ano | grep -E "127.0.0.1:$p .*LISTENING" | awk '{print $NF}' | sort -u); do taskkill //F //PID $pid > /dev/null 2>&1; done; done; }

@@ -1,3 +1,5 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,7 +13,7 @@ import { buildAsk } from '../src/executor/policies.mjs';
 const profile = profileFor('firen');
 
 {
-  const rows = readFileSync('C:/LF2-Remastered/jev-harness/runs/2026-12-02T02-50-45/judgements.jsonl', 'utf8').trim().split('\n').map(JSON.parse);
+  const rows = readFileSync(`${REPO}/runs/2026-12-02T02-50-45/judgements.jsonl`, 'utf8').trim().split('\n').map(JSON.parse);
   const arena = rows.find((row) => row.tick === 746).arena;
   assert.equal(arena.me.weaponId, undefined);
   assert.equal(semanticState({ arena, profile: profileFor('Freeze') }).me.stance, 'attacking');

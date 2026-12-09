@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import { analyzeRun } from './report-run.mjs';
 
 // 1. Apply px-patches.json in memory to px.js (never touching the game install) and compile IgUc in a vm sandbox.
 const pxPath = new URL('../../LF2-Remastered(The Game)/resources/app/px.js', import.meta.url);
-const patchesPath = new URL('../../neon-plan/game-patch/px-patches.json', import.meta.url);
+const patchesPath = new URL('../training/game-patch/px-patches.json', import.meta.url);
 let px = readFileSync(pxPath, 'utf8');
 const hunks = JSON.parse(readFileSync(patchesPath, 'utf8'));
 for (const h of hunks) {
@@ -386,7 +387,7 @@ const makeState = () => ({
       JSON.stringify({ tick: 1, me: { slot: 0, hp: 500, doing: 'neutral' }, threats: [{ slot: 1, frame: 280, doing: 'winding_up_attack', dx: 40, dz: 0 }], items: [], action: 'wait', source: 'idle' }),
       JSON.stringify({ tick: 2, me: { slot: 0, hp: 480, doing: 'staggered' }, threats: [{ slot: 1, frame: 282, doing: 'attacking', dx: 30, dz: 0 }], items: [], action: 'wait', source: 'idle', hits: [{ tick: 10, victim: 0, hitter: 1, id: 9, frame: 282, owner: 1, hp: 20, blocked: false, guardBroken: false, move: 'whirlwind_kick' }] }),
     ].join('\n'));
-    const out = execFileSync(process.execPath, ['scripts/damage-source.mjs', newRun], { encoding: 'utf8' });
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('./damage-source.mjs', import.meta.url)), newRun], { encoding: 'utf8', cwd: fileURLToPath(new URL('../', import.meta.url)) });
     assert.match(out, /whirlwind_kick/, 'damage-source shows hits when present');
 
     const oldRun = join(tmp, 'old-run');
@@ -395,7 +396,7 @@ const makeState = () => ({
       JSON.stringify({ tick: 1, me: { hp: 500, doing: 'neutral' }, threats: [{ slot: 1, frame: 280, doing: 'winding_up_attack', dx: 40, dz: 0 }], items: [], action: 'wait', source: 'idle' }),
       JSON.stringify({ tick: 2, me: { hp: 480, doing: 'staggered' }, threats: [{ slot: 1, frame: 282, doing: 'attacking', dx: 30, dz: 0 }], items: [], action: 'wait', source: 'idle' }),
     ].join('\n'));
-    const oldOut = execFileSync(process.execPath, ['scripts/damage-source.mjs', oldRun], { encoding: 'utf8' });
+    const oldOut = execFileSync(process.execPath, [fileURLToPath(new URL('./damage-source.mjs', import.meta.url)), oldRun], { encoding: 'utf8', cwd: fileURLToPath(new URL('../', import.meta.url)) });
     assert.match(oldOut, /hits=unknown/, 'damage-source reads missing receipts as unknown');
   } finally {
     rmSync(tmp, { recursive: true, force: true });

@@ -1,3 +1,5 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { arg, has } from '../src/cli.mjs';
@@ -6,10 +8,10 @@ import { resetFrameMemory } from '../src/state/arena.mjs';
 import { profileFor, index } from '../src/lf2data/tables.mjs';
 import { enemyMoves } from '../src/state/enemykit.mjs';
 
-const VAL = 'C:/LF2-Remastered/neon-plan/data-t4/val.jsonl';
+const VAL = `${REPO}/training/data-t4/val.jsonl`;
 const MOMENTS = 'snapshots/moments.json';
 const PER = 30;
-const { markThrown } = await import('file:///C:/LF2-Remastered/neon-plan/history.mjs');
+const { markThrown } = await import('../training/history.mjs');
 
 const judgements = new Map();
 function arenaOf(run, tick) {

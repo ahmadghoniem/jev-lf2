@@ -1,6 +1,8 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-const { aliasAction } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/move-names.mjs');
-const R = 'C:/LF2-Remastered/jev-harness/runs';
+const { aliasAction } = await import('../src/lf2data/move-names.mjs');
+const R = `${REPO}/runs`;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 const c = { games: 0, tenGames: 0, brokenDefendTicks: 0, brokenDefendStarts: 0, castTicks: 0, castBallStarts: 0, lyingFireStarts: 0 };

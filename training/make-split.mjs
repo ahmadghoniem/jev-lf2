@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
 const OUT = arg('out', here('./data-r5/split.json'));
-const RUNS = here('../jev-harness/runs');
+const RUNS = here('../runs');
 const SHARE = 0.1, MIN_MATCHUP = 5, TEST_WINDOW = 90, SEED = 'r5', SEALED_SEED = 'r8-sealed', MIN_FIGHTER = 4;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 

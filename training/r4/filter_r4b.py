@@ -3,7 +3,8 @@ import json, re, shutil, sys
 from collections import Counter
 from pathlib import Path
 
-D = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/LF2-Remastered/neon-plan/data-r4")
+REPO = Path(__file__).resolve().parents[2]
+D = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "training" / "data-r4"
 BACKUP = D / "pre-council-final"
 
 
@@ -11,8 +12,7 @@ def load_ball_actions():
     """Ball-move set from the move data: ranged specials whose form is a plain
     shot (form null, not burst/stream/whirlwind/charge/shield), so ice_blast is
     in and renamed moves still match."""
-    profiles = json.loads(Path(
-        "C:/LF2-Remastered/jev-harness/build/_profiles.json").read_text(encoding="utf-8"))
+    profiles = json.loads((REPO / "build" / "_profiles.json").read_text(encoding="utf-8"))
     balls = set()
     for p in profiles.values():
         for m in (p.get("moves") or []):
@@ -42,7 +42,7 @@ for name in ("train.jsonl", "val.jsonl", "holdout.jsonl", "facts/train.jsonl", "
     if not dst.exists():
         shutil.copy2(D / name, dst)
 
-test_ids = {r["id"] for r in read("C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl")}
+test_ids = {r["id"] for r in read(REPO / "training" / "counterfactuals-r4.jsonl")}
 dev_ids = {r["id"] for r in read(D / "flips-dev-all.jsonl")}
 
 

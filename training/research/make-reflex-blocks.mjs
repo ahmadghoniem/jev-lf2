@@ -5,7 +5,7 @@ import path from 'node:path';
 // give me an example"). Frame timings from jev-harness/build; the reflex rules from jev-harness/src/executor/reflex.mjs.
 const ROOT = 'C:/LF2-Remastered';
 const GAME = `${ROOT}/LF2-Remastered(The Game)/resources/app`;
-const OUT = `${ROOT}/neon-plan/research/reflex-blocks.html`;
+const OUT = `${ROOT}/jev-harness/training/research/reflex-blocks.html`;
 const REL = path.relative(path.dirname(OUT), `${GAME}/_res_pngs`).split(path.sep).join('/');
 const build = (n) => JSON.parse(fs.readFileSync(`${ROOT}/jev-harness/build/${n}.json`, 'utf8')).frames;
 

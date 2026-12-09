@@ -1,8 +1,8 @@
 import json, sys, time, torch
-sys.path.insert(0, r'C:/LF2-Remastered/neon-plan/r4/smoke-model')
+sys.path.insert(0, r'C:/LF2-Remastered/jev-harness/training/r4/smoke-model')
 from vela3_encoder import DecisionEncoder
-rows = [json.loads(l) for l, _ in zip(open(r'C:/LF2-Remastered/neon-plan/data-r4/val.jsonl', encoding='utf8'), range(3))]
-m = DecisionEncoder.load(r'C:/LF2-Remastered/neon-plan/r4/smoke-model')
+rows = [json.loads(l) for l, _ in zip(open(r'C:/LF2-Remastered/jev-harness/training/data-r4/val.jsonl', encoding='utf8'), range(3))]
+m = DecisionEncoder.load(r'C:/LF2-Remastered/jev-harness/training/r4/smoke-model')
 print('lookup on:', m.lookup, 'device', m.device)
 recs = []
 for r in rows:

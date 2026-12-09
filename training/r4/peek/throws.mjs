@@ -1,8 +1,10 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
-const { index, framesFor } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
+const { index, framesFor } = await import('../../../src/lf2data/tables.mjs');
 const idOf = (name) => index.find((r) => r.character === name && r.type === 0)?.id;
 const throwFrame = (name, frame) => { const f = framesFor(idOf(name))?.[frame]; return (f?.cpoint ?? []).some((c) => c.kind === 1 && (c.throwvx || c.throwinjury > 0)); };
-const R = 'C:/LF2-Remastered/jev-harness/runs'; const c = {};
+const R = `${REPO}/runs`; const c = {};
 for (const run of readdirSync(R).slice(-700)) {
   const p = `${R}/${run}/ticks.jsonl`; if (!existsSync(p)) continue;
   const ts = []; for (const l of readFileSync(p, 'utf8').split('\n')) { try { ts.push(JSON.parse(l)); } catch {} }

@@ -1,11 +1,11 @@
-"""python -I neon-plan/scratch-r7/owner_words.py [--since 2026-11-21]"""
+"""python -I training/scratch-r7/owner_words.py [--since 2026-11-21]"""
 import glob, json, os, re, subprocess, sys
 from datetime import datetime
 
 SINCE = sys.argv[sys.argv.index("--since") + 1] if "--since" in sys.argv else "2026-11-21"
 RECALL = "C:/Users/Ahmed Ibrahim/Documents/GitHub/skills/skills/recall/scripts/recall.py"
 FEEDBACK = os.path.expanduser("~/.hypermark/feedback")
-OUT = "C:/LF2-Remastered/neon-plan/reviews/owner-words.md"
+OUT = "C:/LF2-Remastered/jev-harness/training/reviews/owner-words.md"
 LF2_PROJECTS = ("jev-harness", "lf2-remastered", "neon-plan")
 SKIP = ("/hypermark", "<bash-input>", "<bash-stdout>", "<bash-stderr>", "<command-", "<task-notification", "[SYSTEM NOTIFICATION",
         "<system-reminder>", "Base directory for this skill", "This session is being continued", "<local-command",
@@ -61,7 +61,7 @@ items.sort(key=lambda x: x[0])
 with open(OUT, "w", encoding="utf8") as w:
     w.write(f"# The owner's own words on the LF2 work, since {SINCE} (generated)\n\n")
     w.write("Verbatim, oldest first: Hypermark comments with the passage of Claude's message they answered, and chat\n"
-            "messages. Rebuild with `python -I neon-plan/scratch-r7/owner_words.py`; do not edit by hand. A later comment\n"
+            "messages. Rebuild with `python -I training/scratch-r7/owner_words.py`; do not edit by hand. A later comment\n"
             "can overrule an earlier one, so read to the end of a topic. Reviewers: check the docs and the code against\n"
             "these words, not against Claude's summaries of them, and quote any place where the intent was missed, cut\n"
             "short or gone beyond.\n")

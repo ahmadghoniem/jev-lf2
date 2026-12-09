@@ -6,14 +6,14 @@ Games:
   2026-12-05T09-08-54  Firen (us) vs John
 
 Usage (from C:/LF2-Remastered):
-  py -I neon-plan/scratch-r7/log-sweep/L8.py
-Writes neon-plan/scratch-r7/log-sweep/L8.json
+  py -I training/scratch-r7/log-sweep/L8.py
+Writes training/scratch-r7/log-sweep/L8.json
 """
 import json
 import os
 import re
 
-BASE = os.path.dirname(os.path.abspath(__file__))  # neon-plan/scratch-r7/log-sweep/
+BASE = os.path.dirname(os.path.abspath(__file__))  # training/scratch-r7/log-sweep/
 REPO = os.path.abspath(os.path.join(BASE, "..", "..", ".."))
 RUNS = ["2026-12-05T09-07-06", "2026-12-05T09-08-54"]
 
@@ -67,7 +67,7 @@ def menu_clause(text):
 
 
 def load_run(run):
-    rd = os.path.join(REPO, "jev-harness", "runs", run)
+    rd = os.path.join(REPO, "runs", run)
     jd = [json.loads(l) for l in open(os.path.join(rd, "judgements.jsonl"))]
     tk = [json.loads(l) for l in open(os.path.join(rd, "ticks.jsonl"))]
     man = json.load(open(os.path.join(rd, "manifest.json")))
@@ -76,7 +76,7 @@ def load_run(run):
 
 
 def load_wasteful():
-    p = os.path.join(REPO, "neon-plan", "scratch-r7", "local-results",
+    p = os.path.join(REPO, "training", "scratch-r7", "local-results",
                      "paid-cancel-scan.json")
     d = json.load(open(p))
     return {(w["run"], w["tick"]) for w in d.get("wasteful", [])}

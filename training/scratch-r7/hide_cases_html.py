@@ -1,11 +1,11 @@
-"""python -I neon-plan/scratch-r7/hide_cases_html.py  (after hide_cases.mjs) -> neon-plan/research/hide-cases.html
+"""python -I training/scratch-r7/hide_cases_html.py  (after hide_cases.mjs) -> training/research/hide-cases.html
 Round 3's hide on real saved asks, one card per reason, with the game's own sprites and a tick timeline."""
 import base64, html, io, json, re
 from PIL import Image
 
 APP = "C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app"
-HERE = "C:/LF2-Remastered/neon-plan/scratch-r7"
-OUT = "C:/LF2-Remastered/neon-plan/research/hide-cases.html"
+HERE = "C:/LF2-Remastered/jev-harness/training/scratch-r7"
+OUT = "C:/LF2-Remastered/jev-harness/training/research/hide-cases.html"
 cases = json.load(open(f"{HERE}/local-results/hide-cases.json", encoding="utf8"))
 
 _frames = {}
@@ -110,7 +110,7 @@ figure.nobody{{outline:2px solid #c55}} figure.body{{outline:2px solid #4b8}} fi
 <div class="strip">{''.join(strip)}</div>
 <p style="font-size:13px;color:#99a">Falling frames 180-183 and 186-189 have a body box; 184-185, 190-191 and lying 230-231 have none. Frame 219 is getting up: it has a body box, but the get-up blink skips every hit for 15 ticks. Every fighter's frames follow the same pattern.</p>
 {''.join(cards)}
-<p style="color:#778;font-size:12px">Built by neon-plan/scratch-r7/hide_cases.mjs and hide_cases_html.py from jev-harness/runs.</p>
+<p style="color:#778;font-size:12px">Built by training/scratch-r7/hide_cases.mjs and hide_cases_html.py from jev-harness/runs.</p>
 """
 open(OUT, "w", encoding="utf8").write(page)
 print("wrote", OUT, len(page) // 1024, "KB")

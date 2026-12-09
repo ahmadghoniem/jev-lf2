@@ -9,7 +9,7 @@ def probs(h, names):
     a = a[0] if isinstance(a, tuple) else a
     return a["action"]["probabilities"]
 c = collections.defaultdict(collections.Counter)
-for line in open("C:/LF2-Remastered/neon-plan/data-r4/flips-dev-all.jsonl", encoding="utf8"):
+for line in open("C:/LF2-Remastered/jev-harness/training/data-r4/flips-dev-all.jsonl", encoding="utf8"):
     pr = json.loads(line)
     if pr["family"] not in fams: continue
     names = list(pr["A"]["options"])

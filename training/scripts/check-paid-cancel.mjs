@@ -1,13 +1,13 @@
-// Unit checks for neon-plan/paid-cancel.mjs: verifies reflex/roll free-defence proofs, pure-cancel meet() checks,
+// Unit checks for training/paid-cancel.mjs: verifies reflex/roll free-defence proofs, pure-cancel meet() checks,
 // and strict negative-control exclusions (group b, emergencies, broken/worn guard, homing, unblockable, damage-dealing).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-process.chdir(fileURLToPath(new URL('../../jev-harness/', import.meta.url)));
-const { profileFor } = await import('../../jev-harness/src/lf2data/tables.mjs');
-const { offer } = await import('../../jev-harness/src/executor/policies.mjs');
-const { resetFrameMemory } = await import('../../jev-harness/src/state/arena.mjs');
+process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
+const { profileFor } = await import('../../src/lf2data/tables.mjs');
+const { offer } = await import('../../src/executor/policies.mjs');
+const { resetFrameMemory } = await import('../../src/state/arena.mjs');
 const {
   classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, isPurePaidCancel,
   optionKeyForMove, probeReflexFor, purePaidCancelOptions, resolvesFirstSameTick, rollAvoidsProjectile,

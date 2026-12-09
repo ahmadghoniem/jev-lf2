@@ -1,7 +1,7 @@
 """Map every place a special move's name appears (investigation only; renames nothing).
 
 Reproduces the rename map:
-    python neon-plan/scratch-r7/rename-map/scan.py
+    python training/scratch-r7/rename-map/scan.py
 
 Reads the repo as-is and writes map.json next to this file.
 Covers: name origin, per-fighter current names, proposed test aliases,
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path("C:/LF2-Remastered")
 HARNESS = ROOT / "jev-harness"
-NEON = ROOT / "neon-plan"
+NEON = ROOT / "jev-harness" / "training"
 OUT = Path(__file__).parent / "map.json"
 
 # ---------------------------------------------------------------- test proposal
@@ -266,12 +266,12 @@ def main():
                          "judgement.action to ticks.jsonl action and scored.action "
                          "by string equality; studentAsk()/buildRowAsk() rebuild "
                          "options from current profiles (old logged picks miss).",
-        "caches": "neon-plan/serve/compile-cache/* keyed by input SHAPE only "
+        "caches": "training/serve/compile-cache/* keyed by input SHAPE only "
                   "(no action names); safe. No request log is kept (fixed).",
     }
 
     result = {
-        "generated_by": "python neon-plan/scratch-r7/rename-map/scan.py",
+        "generated_by": "python training/scratch-r7/rename-map/scan.py",
         "origin": {
             "first_set": "jev-harness/src/lf2data/profile.mjs:315 — "
                          "name: basic?.label ?? frames.get(target)?.name ?? null "
@@ -324,7 +324,7 @@ def main():
             "what_must_be_regenerated": [
                 "jev-harness/build/_profiles.json + <fighter>.json + _index.json "
                 "(rebuild via scripts/build-move-tables.mjs)",
-                "neon-plan/data-t5/*.jsonl (re-run score-r4.mjs then export-r4.mjs; "
+                "training/data-t5/*.jsonl (re-run score-r4.mjs then export-r4.mjs; "
                 "old logged actions remap via the (fighter,old action)->new action "
                 "alias at loadRun/build() time, else notOnMenu drops them — "
                 "counts in data_bundles_data-t5.rows_with_renamed_logged_action)",

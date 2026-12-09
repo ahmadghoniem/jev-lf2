@@ -16,8 +16,8 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WS = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
-RUNS_INDEX = os.path.join(WS, "jev-harness", "runs", "paired-t5-loop.jsonl")
-RUNS_DIR = os.path.join(WS, "jev-harness", "runs")
+RUNS_INDEX = os.path.join(WS, "runs", "paired-t5-loop.jsonl")
+RUNS_DIR = os.path.join(WS, "runs")
 
 # Slice: special_* options of Louis (incl. LouisEX after transform) and Firen.
 SLICE_OPTIONS = {

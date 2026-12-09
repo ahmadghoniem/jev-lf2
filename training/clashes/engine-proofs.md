@@ -14,14 +14,14 @@ transcript agrees: "log" means a log scan you can rerun, and "transcript" means 
 re-checked.
 
 **How to check.** Run these from `C:/LF2-Remastered`. Both read the game folder and change nothing.
-- `python -I neon-plan/scratch-r7/pxq.py "<quoted code>"` prints every place px.js has that text, with its byte
+- `python -I training/scratch-r7/pxq.py "<quoted code>"` prints every place px.js has that text, with its byte
   offset and the code around it. Each quote below is found exactly once. Search by the quote, not the offset: the
   offset moves if the game updates.
-- `python -I neon-plan/scratch-r7/framechain.py <object> <frame>` prints the frames an object plays from that frame:
+- `python -I training/scratch-r7/framechain.py <object> <frame>` prints the frames an object plays from that frame:
   its state, hit box, body box and anything it spawns.
-- `python -I neon-plan/scratch-r7/pxq.py --doc neon-plan/clashes/engine-proofs.md` checks every px.js quote in this
+- `python -I training/scratch-r7/pxq.py --doc training/clashes/engine-proofs.md` checks every px.js quote in this
   file and fails if any is not found exactly once.
-- `python -I neon-plan/scratch-r7/hold_timer.py` works out the neck hold from the code's timer and each fighter's
+- `python -I training/scratch-r7/hold_timer.py` works out the neck hold from the code's timer and each fighter's
   catching frames (H1-H3).
 
 The words in the rules: the object being hit is the victim, and the object doing the hitting is the hitter. `Ts` is
@@ -103,7 +103,7 @@ Freeze list given for ball-breakers (62dccc91:8435) was wrong, and is replaced b
 | G3 | A broken guard (state 8) is always hit: state 8 is in the list of states a hit always lands on | `100==d.Uo\|\|8==T.state` | log |
 | G4 | **The block starts from a key only when Defend is held, Defend was freshly pressed within the last 5 ticks, and the block cooldown is 0** (`0<this.Ks&&0==this.d3&&0<this.c3&&!this.m3`; the fresh press sets `0==this.js&&0<this.Ks&&(this.c3=5`). The cooldown is set to 3 while the fighter is in frame 110 or 114 (`110!=this.Ts&&114!=this.Ts\|\|(this.d3=3)`) and falls 1 a tick when keys are read (`0<this.d3&&this.d3--`). So **a block raised by a key lasts 12 ticks** (frame 110, wait 12, entered before the frame update, T5), and **the next block can start 2 ticks after it ends**. A blocked hit restarts the pose through 111, which reaches 110 by `next`, so that pose lasts 13 ticks plus the hit freeze. **Holding Defend does not keep the block up:** `js` is the last tick's Defend (the key copy, `i.Je[h].js=i.Je[h].Ks`), so a held key counts as a fresh press on its first tick only, `c3` runs out 5 ticks later, and when frame 110 ends the fighter stands unguarded until Defend is let go and pressed again | quotes in the cell | log: 12 ticks in 83 of 108 blocks; re-block 2 ticks after in 25 of 36 (`block_length.py`). Held key: transcript, "Henry's block ended and he stood up with Defend still held, so no new block started" (62dccc91:10480, 10-20), not re-checked |
 | G6 | **A blocked hit that breaks the guard is still blocked.** A blocked hit takes a tenth of its damage (`c=Math.floor(g/10)`) and knocks nothing down; the guard breaks only after it (`30<t.Je[i].h3&&7==T.state?t.Je[i].Ts=112`), into frames 112-114 (state 8, wait 2 each, so about 6 ticks plus the hit freeze). So "breaks any guard" (bdefend 31-60) means the block takes that hit at a tenth and then stands open for a moment; only bdefend over 60 goes through the block (G1). Example, Louis's rush kick (shadowless_kick, frames 250-257): four kicks of 20 (bdefend 5) and a last kick of 30 (bdefend 60, fall 70). Unblocked: 110 and a knock-down. Blocked: 11, no knock-down, the guard broken as Louis recovers (frame 258, then 115, about 8 ticks). A hit with no bdefend in the data adds 0 (`xo=0;Uo=0;Yo=0`, the hit box's defaults; only Firen 71, Rudolf 71, 72, 86, 87 and Woody 81 have none); the harness reads such a hit as 16 (`reflex.mjs` `bdefendOf`, `most \|\| 16`) | quotes; `framechain.py louis 250`, `framechain.py louis 112` | log: Freeze v Louis `2026-11-25T23-31-40`, guard broken at 888-889 by the last kick, Freeze fell at 897 (open-issues #5) |
-| G5 | **Ground fire (Firen's run trail, firen_flame frame 52: kind 0, effect 20, dvx -1, bdefend 3) is blocked like any other hit (G1)**: it is not over 60, and with dvx -1 it never counts as "from behind". Each blocked touch adds 3 to the guard. This contradicted our old text "a block does not stop it" (`enemykit.mjs` `groundFireText`, Fact School `ground_fire_block`); both say a block takes it since jev-harness 4487357 (the kit) and neon-plan 28af08f (Fact School), 12-01. That text came from an 11-19 log count (8 of 10 burns began while blocking, comment in `reflex.mjs` from `d18e5db`), not from the code | `framechain.py firen_flame 52`; G1 quote | log: the +3 steps land while the fighter shows frame 111 (blocked); the burn comes after the guard breaks (open-issues #4) |
+| G5 | **Ground fire (Firen's run trail, firen_flame frame 52: kind 0, effect 20, dvx -1, bdefend 3) is blocked like any other hit (G1)**: it is not over 60, and with dvx -1 it never counts as "from behind". Each blocked touch adds 3 to the guard. This contradicted our old text "a block does not stop it" (`enemykit.mjs` `groundFireText`, Fact School `ground_fire_block`); both say a block takes it since jev-harness 4487357 (the kit) and neon-plan eca2024 (Fact School), 12-01. That text came from an 11-19 log count (8 of 10 burns began while blocking, comment in `reflex.mjs` from `d18e5db`), not from the code | `framechain.py firen_flame 52`; G1 quote | log: the +3 steps land while the fighter shows frame 111 (blocked); the burn comes after the guard breaks (open-issues #4) |
 
 ## The neck hold
 
@@ -111,7 +111,7 @@ Freeze list given for ball-breakers (62dccc91:8435) was wrong, and is replaced b
 |---|---|---|---|
 | H1 | A catch sets the catcher's timer to 300 (`t.Je[s].qu=i,t.Je[i].t3=s,t.Je[s].i3=300`). Every tick (ALJM) it loses the current catching frame's `decrease`, and only on a frame whose decrease is negative (121, the idle grip) does a timer under 0 end the hold (`h.nn<0&&(e.Je[t].i3+=h.nn,e.Je[t].i3<0)`). A punch never ends the hold by itself: the release comes on the idle grip after it | quotes; `decrease` in frames 120-123 | log: 5 punches in 116 of 119 holds (`options.mjs:811`) |
 | H2 | On frame 121, Attack with no left or right starts a punch (aaction 122, `n.Qo`). A direction plus Attack throws (taction, `n.Ko`: frame 232; the thrown fighter takes throwinjury 30 on landing). Both need Attack held and pressed within 5 ticks (`(this.r3=5`) | ALJM, `"aaction"==i[t]){t++,n.Qo=` | log |
-| H3 | **How many punches fit depends on how fast each punch is pressed.** Pressing on the grip's first tick: 6 punches for Deep, John, Henry, Rudolf, Louis, Firen and Freeze (a punch costs the timer 47), or 5 for Davis, Dennis and Woody (50); those seven can still throw after the 5th (5 × 15 + 30 = 105), and Davis, Dennis and Woody after at most the 4th. With 1 extra tick on the grip per punch: 5 punches, and a throw is possible after the 4th at most (4 × 15 + 30 = 90). With 2 extra ticks: 4 punches and no throw after the 4th. So "the 5th punch ends the hold" holds only at the harness's current key timing | `python -I neon-plan/scratch-r7/hold_timer.py` | log: the harness's punches leave about 1 extra tick (Davis v Firen `2026-11-25T22-50-26` ticks 1161-1175) |
+| H3 | **How many punches fit depends on how fast each punch is pressed.** Pressing on the grip's first tick: 6 punches for Deep, John, Henry, Rudolf, Louis, Firen and Freeze (a punch costs the timer 47), or 5 for Davis, Dennis and Woody (50); those seven can still throw after the 5th (5 × 15 + 30 = 105), and Davis, Dennis and Woody after at most the 4th. With 1 extra tick on the grip per punch: 5 punches, and a throw is possible after the 4th at most (4 × 15 + 30 = 90). With 2 extra ticks: 4 punches and no throw after the 4th. So "the 5th punch ends the hold" holds only at the harness's current key timing | `python -I training/scratch-r7/hold_timer.py` | log: the harness's punches leave about 1 extra tick (Davis v Firen `2026-11-25T22-50-26` ticks 1161-1175) |
 
 ## Spawned objects that are not what their state suggests
 
@@ -139,7 +139,7 @@ Per fighter, from R3 and R5 (MP from `build/_profiles.json`): **Henry** super ar
 
 ## Hits that change with time or distance (the owner, 11-27: "study ... moves that go weaker by time or range or blast radius")
 
-From the data, `python -I neon-plan/scratch-r7/weakening.py` follows each spawned object's frames and prints where its
+From the data, `python -I training/scratch-r7/weakening.py` follows each spawned object's frames and prints where its
 hit changes. Ticks count from the spawn, and distance is ticks times dvx. The hit's fall is added to the target's fall meter
 (0 counts as 20): over 60 knocks down, over 40 dizzies, otherwise it staggers (ladder @903666; corrected 12-02). For the 10 taught fighters:
 

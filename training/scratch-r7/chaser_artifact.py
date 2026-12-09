@@ -1,9 +1,9 @@
-"""python -I neon-plan/scratch-r7/chaser_artifact.py"""
+"""python -I training/scratch-r7/chaser_artifact.py"""
 import base64, io, json, re
 from PIL import Image
 
 APP = "C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app"
-OUT = "C:/LF2-Remastered/neon-plan/reviews/dennis-chaser.html"
+OUT = "C:/LF2-Remastered/jev-harness/training/reviews/dennis-chaser.html"
 
 def sheet(name):
     meta = json.load(open(f"{APP}/_res_pngs/sys/{name}.json", encoding="utf8"))["frames"]
@@ -53,6 +53,6 @@ data = {
   "rudolf": crop("rudolf-r_0", rud[0]["pic"], S * 1.6),
   "foe": crop("davis-r_0", frames("davis")[0]["pic"], S * 1.6),
 }
-html = open("C:/LF2-Remastered/neon-plan/scratch-r7/chaser_template.html", encoding="utf8").read()
+html = open("C:/LF2-Remastered/jev-harness/training/scratch-r7/chaser_template.html", encoding="utf8").read()
 open(OUT, "w", encoding="utf8").write(html.replace("/*DATA*/null", json.dumps(data)))
 print("wrote", OUT, sum(len(v) if isinstance(v, list) else 1 for v in data.values()), "sprites")

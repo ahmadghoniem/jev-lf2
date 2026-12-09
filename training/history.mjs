@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { index, framesFor } from '../jev-harness/src/lf2data/tables.mjs';
+import { index, framesFor } from '../src/lf2data/tables.mjs';
 
-const RUNS = fileURLToPath(new URL('../jev-harness/runs/', import.meta.url));
+const RUNS = fileURLToPath(new URL('../runs/', import.meta.url));
 const idOf = new Map(index.filter((r) => r.type === 0).map((r) => [r.character, r.id]));
 const throwFrame = (name, frame) => (framesFor(idOf.get(name))?.[frame]?.cpoint ?? [])
   .some((c) => c.kind === 1 && (c.throwvx || c.throwinjury > 0));

@@ -13,7 +13,7 @@ import vela3_encoder as VE
 m = VE.DecisionEncoder.load(model_dir)
 m.encoder.to(torch.bfloat16)
 assert m.loop is not None, "not a looped model"
-FILES = ["C:/LF2-Remastered/neon-plan/data-t5/clash-probes.jsonl", "C:/LF2-Remastered/neon-plan/data-t5/multifact-probes.jsonl"]
+FILES = ["C:/LF2-Remastered/jev-harness/training/data-t5/clash-probes.jsonl", "C:/LF2-Remastered/jev-harness/training/data-t5/multifact-probes.jsonl"]
 rows = [(f.rsplit("/", 1)[-1], json.loads(l)) for f in FILES for l in open(f, encoding="utf-8")]
 recs = []
 for _, r in rows:

@@ -2,7 +2,7 @@
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
 tick is logged so games can be compared. Since 2026-12-01 games are played by the local student only (council lf2-s8
-D5): the default provider `local` asks the distilled student served by the vela server in `neon-plan/serve` at
+D5): the default provider `local` asks the distilled student served by the vela server in `training/serve` at
 `STUDENT_URL` (default 127.0.0.1:8090), in the student's copy of each ask (`src/state/student.mjs`) with the student's
 timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/executor/policies.mjs`: live play,
 `scripts/replay-asks.mjs` and the data builders. The client is `src/student/client.mjs`; the policy is
@@ -117,14 +117,14 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 
 ## Ledgers
 
-- `../neon-plan/clashes/open-issues.md`: every open cause behind the user's game notes, with runs, ticks, a rerunnable
+- `training/clashes/open-issues.md`: every open cause behind the user's game notes, with runs, ticks, a rerunnable
   check and fix status. Read it before analysing new notes, and update it after.
-- `../neon-plan/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
+- `training/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
   Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
   label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs.
-- `../neon-plan/touchup-plan.md`: the next run (two students), its order of work and its bar. Older plans, each
-  past fix with its check and part 2's game test are in `../neon-plan/archive/docs/`.
-- `node ../neon-plan/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
+- `training/touchup-plan.md`: the next run (two students), its order of work and its bar. Older plans, each
+  past fix with its check and part 2's game test are in `training/archive/docs/`.
+- `node training/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 
 ## Running games
 

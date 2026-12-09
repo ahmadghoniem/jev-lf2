@@ -1,7 +1,8 @@
 
 import { readFileSync } from 'node:fs';
 
-const load = (name) => JSON.parse(readFileSync(`build/${name}.json`, 'utf8'));
+const BUILD = new URL('../../build/', import.meta.url);
+const load = (name) => JSON.parse(readFileSync(new URL(`${name}.json`, BUILD), 'utf8'));
 
 export const profiles = load('_profiles');
 export const weapons = load('_weapons');

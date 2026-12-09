@@ -1,6 +1,8 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { markThrown } from '../../history.mjs';
-const R = 'C:/LF2-Remastered/jev-harness/runs'; let n = 0, fallAsk = 0; const acts = {};
+const R = `${REPO}/runs`; let n = 0, fallAsk = 0; const acts = {};
 for (const run of readdirSync(R)) {
   const p = `${R}/${run}/judgements.jsonl`; if (!existsSync(p)) continue;
   for (const l of readFileSync(p, 'utf8').split('\n')) {

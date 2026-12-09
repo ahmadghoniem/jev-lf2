@@ -25,7 +25,7 @@ if (steps is None) != (batch is None):
     sys.exit("provide both --steps and --batch")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "r4"))
 from exposure import exposure
-RUNS_DIR = Path(__file__).resolve().parents[2] / "jev-harness" / "runs"
+RUNS_DIR = Path(__file__).resolve().parents[2] / "runs"
 problems = Counter()
 examples = {}
 _run_matchup_cache = {}

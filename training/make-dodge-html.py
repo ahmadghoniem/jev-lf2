@@ -2,7 +2,7 @@ import base64, io
 from PIL import Image
 
 GAME = 'C:/LF2-Remastered/LF2-Remastered(The Game)/resources/app'
-OUT = 'C:/LF2-Remastered/neon-plan/dodge-up-down.html'
+OUT = 'C:/LF2-Remastered/jev-harness/training/dodge-up-down.html'
 sheet = Image.open(f'{GAME}/_res_pngs/sys/davis-r_0.png')
 
 def pic(n):

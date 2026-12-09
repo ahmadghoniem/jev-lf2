@@ -1,8 +1,8 @@
 // Paid-cancel scan: how often did the model spend MP on a cancel the reflex would have handled?
 // Reads 25 games in jev-harness/runs (paired-t5-loop.jsonl, run && status==0).
 // Imports harness code ONLY from the frozen worktree C:/LF2-Remastered/jev-harness-paidcancel.
-// Run from C:/LF2-Remastered:  node neon-plan/scratch-r7/paid_cancel_scan.mjs
-// Writes: neon-plan/scratch-r7/local-results/paid-cancel-scan.json
+// Run from C:/LF2-Remastered:  node training/scratch-r7/paid_cancel_scan.mjs
+// Writes: training/scratch-r7/local-results/paid-cancel-scan.json
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness-paidcancel/src';
@@ -460,7 +460,7 @@ for (const w of wasteful) {
 const top5 = [...wasteful].sort((a, b) => b.mp - a.mp || a.pGap - b.pGap).slice(0, 5);
 
 // ---- assemble + write JSON ----
-mkdirSync(`${ROOT}/neon-plan/scratch-r7/local-results`, { recursive: true });
+mkdirSync(`${ROOT}/jev-harness/training/scratch-r7/local-results`, { recursive: true });
 const summary = {
   games: games.length,
   q1: {
@@ -489,8 +489,8 @@ const summary = {
 const out = {
   meta: {
     games: games.map((g) => ({ run: g.run, fighter: g.fighter, vs: g.vs })),
-    command: 'node neon-plan/scratch-r7/paid_cancel_scan.mjs   (run from C:/LF2-Remastered)',
-    code: 'C:/LF2-Remastered/jev-harness-paidcancel (frozen worktree) + C:/LF2-Remastered/neon-plan/scratch-r7/paid_cancel_scan.mjs',
+    command: 'node training/scratch-r7/paid_cancel_scan.mjs   (run from C:/LF2-Remastered)',
+    code: 'C:/LF2-Remastered/jev-harness-paidcancel (frozen worktree) + C:/LF2-Remastered/jev-harness/training/scratch-r7/paid_cancel_scan.mjs',
   },
   summary,
   q1: {
@@ -513,7 +513,7 @@ const out = {
     probe: r.handledHow, log: r.log, deprivedBy: r.deprivedBy,
   })),
 };
-writeFileSync(`${ROOT}/neon-plan/scratch-r7/local-results/paid-cancel-scan.json`, JSON.stringify(out, null, 1));
+writeFileSync(`${ROOT}/jev-harness/training/scratch-r7/local-results/paid-cancel-scan.json`, JSON.stringify(out, null, 1));
 console.log(JSON.stringify(summary, null, 1));
 
 // ---- stdout tables ----

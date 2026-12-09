@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const ROOT = 'C:/LF2-Remastered';
 const GAME = `${ROOT}/LF2-Remastered(The Game)/resources/app`;
-const OUT = `${ROOT}/neon-plan/research/flip-landing.html`;
+const OUT = `${ROOT}/jev-harness/training/research/flip-landing.html`;
 const REL = path.relative(path.dirname(OUT), `${GAME}/_res_pngs`).split(path.sep).join('/');
 const GRAVITY = 1.7;
 const TEN = ['davis', 'woody', 'dennis', 'freeze', 'firen', 'louis', 'rudolf', 'henry', 'deep', 'john'];

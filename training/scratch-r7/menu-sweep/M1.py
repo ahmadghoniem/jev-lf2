@@ -13,7 +13,7 @@ Never the top-level criteria.action (unstripped teacher copy).
 Clause splitting (per brief): split on (?<=[.!?])\\s+, then on '; ' only where
 both halves stand alone. Normalise numbers (\\d+(\\.\\d+)? -> N).
 
-Outputs neon-plan/scratch-r7/menu-sweep/M1.json: one row per distinct
+Outputs training/scratch-r7/menu-sweep/M1.json: one row per distinct
 normalised clause, sorted by count desc.
 
 Verdict meanings: keep (always shown, needed) / cut / shorten /
@@ -27,7 +27,7 @@ from pathlib import Path
 WS = Path("C:/LF2-Remastered")
 HARNESS = WS / "jev-harness"
 RUNS_FILE = HARNESS / "runs" / "paired-t5-loop.jsonl"
-OUT = WS / "neon-plan" / "scratch-r7" / "menu-sweep" / "M1.json"
+OUT = WS / "jev-harness" / "training" / "scratch-r7" / "menu-sweep" / "M1.json"
 
 SPLIT_SENT = re.compile(r"(?<=[.!?])\s+")
 NUM = re.compile(r"\d+(\.\d+)?")

@@ -1,3 +1,5 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 // node scripts/check-one-question.mjs: one question at a time, end to end (CLAUDE.md, the owner 12-05: "so batching
 // never comes back"). Fails if the harness can keep more than one question waiting, puts more than one question in an
 // ask, or offers a flag for either, or if the server batches asks or compiles more than one row per width.
@@ -10,7 +12,7 @@ const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const loop = read('../src/executor/loop.mjs');
 const play = read('../scripts/play.mjs');
 const policies = read('../src/executor/policies.mjs');
-const server = fs.readFileSync('C:/LF2-Remastered/neon-plan/serve/scripts/vela_server.py', 'utf8');
+const server = fs.readFileSync(`${REPO}/training/serve/scripts/vela_server.py`, 'utf8');
 
 assert.equal(MAX_IN_FLIGHT, 1, 'MAX_IN_FLIGHT must stay 1');
 let finish;

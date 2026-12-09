@@ -7,14 +7,14 @@ Games:
   2026-12-05T08-52-51  Deep  (us) vs Davis
 
 Usage:
-  python -I neon-plan/scratch-r7/log-sweep/L4.py
-Writes neon-plan/scratch-r7/log-sweep/L4.json
+  python -I training/scratch-r7/log-sweep/L4.py
+Writes training/scratch-r7/log-sweep/L4.json
 """
 import json
 import os
 import re
 
-BASE = os.path.dirname(os.path.abspath(__file__))  # neon-plan/scratch-r7/log-sweep/
+BASE = os.path.dirname(os.path.abspath(__file__))  # training/scratch-r7/log-sweep/
 REPO = os.path.abspath(os.path.join(BASE, "..", "..", ".."))
 RUNS = ["2026-12-05T08-50-35", "2026-12-05T08-51-44", "2026-12-05T08-52-51"]
 
@@ -64,7 +64,7 @@ def menu_clause(text):
 
 
 def load_run(run):
-    rd = os.path.join(REPO, "jev-harness", "runs", run)
+    rd = os.path.join(REPO, "runs", run)
     jd = [json.loads(l) for l in open(os.path.join(rd, "judgements.jsonl"))]
     tk = [json.loads(l) for l in open(os.path.join(rd, "ticks.jsonl"))]
     man = json.load(open(os.path.join(rd, "manifest.json")))
@@ -73,7 +73,7 @@ def load_run(run):
 
 
 def load_wasteful():
-    p = os.path.join(REPO, "neon-plan", "scratch-r7", "local-results",
+    p = os.path.join(REPO, "training", "scratch-r7", "local-results",
                      "paid-cancel-scan.json")
     d = json.load(open(p))
     return {(w["run"], w["tick"]) for w in d.get("wasteful", [])}

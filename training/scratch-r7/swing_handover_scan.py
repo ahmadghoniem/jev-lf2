@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-RUNS = Path(__file__).resolve().parents[2] / "jev-harness" / "runs"
+RUNS = Path(__file__).resolve().parents[2] / "runs"
 
 
 def rows(path):

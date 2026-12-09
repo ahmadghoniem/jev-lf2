@@ -1,7 +1,7 @@
 // L2 sweep: attacks into a downed enemy + MP waste (Rudolf games, 4 runs).
 // Reads saved logs only. Run from C:/LF2-Remastered:
-//   node neon-plan/scratch-r7/log-sweep/L2.mjs
-// Writes: neon-plan/scratch-r7/log-sweep/L2.json
+//   node training/scratch-r7/log-sweep/L2.mjs
+// Writes: training/scratch-r7/log-sweep/L2.json
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
@@ -102,7 +102,7 @@ function attackOptions(menu) {
 }
 
 // ---- prior scan exclusion (79 pure cancels) ----
-const paid = JSON.parse(readFileSync(`${ROOT}/neon-plan/scratch-r7/local-results/paid-cancel-scan.json`, 'utf8'));
+const paid = JSON.parse(readFileSync(`${ROOT}/jev-harness/training/scratch-r7/local-results/paid-cancel-scan.json`, 'utf8'));
 const wastefulSet = new Set((paid.wasteful || []).map((w) => `${w.run}:${w.tick}`));
 
 const out = { slot: 'L2', games: RUNS, skipped: { no_choice: 0, first_ask: 0 },
@@ -260,8 +260,8 @@ for (const run of RUNS) {
   }
 }
 
-mkdirSync(`${ROOT}/neon-plan/scratch-r7/log-sweep`, { recursive: true });
-writeFileSync(`${ROOT}/neon-plan/scratch-r7/log-sweep/L2.json`, JSON.stringify(out, null, 1));
+mkdirSync(`${ROOT}/jev-harness/training/scratch-r7/log-sweep`, { recursive: true });
+writeFileSync(`${ROOT}/jev-harness/training/scratch-r7/log-sweep/L2.json`, JSON.stringify(out, null, 1));
 const per = {};
 for (const r of RUNS) per[r] = { q1: 0, q2: 0, q3: 0, q4: 0, q5: 0 };
 for (const e of out.q1_downed_attacks) per[e.run].q1++;
@@ -272,4 +272,4 @@ for (const e of out.q5_odd) per[e.run].q5++;
 console.log(JSON.stringify({ skipped: out.skipped, perRun: per,
   q1: out.q1_downed_attacks.length, q2: out.q2_next_hit_knocks_down.length,
   q3: out.q3_mp_waste.length, q4: out.q4_chains.length, q5: out.q5_odd.length }, null, 1));
-console.log('wrote neon-plan/scratch-r7/log-sweep/L2.json');
+console.log('wrote training/scratch-r7/log-sweep/L2.json');

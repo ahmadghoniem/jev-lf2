@@ -1,7 +1,9 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 
-const H = 'file:///C:/LF2-Remastered/jev-harness/src';
+const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label, canFlip } = await import(`${H}/state/options.mjs`);
@@ -13,12 +15,12 @@ const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`)
 const { takesCombo } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
-const RUNS_DIR = 'C:/LF2-Remastered/jev-harness/runs';
-const TEST_CF_PATH = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
+const RUNS_DIR = `${REPO}/runs`;
+const TEST_CF_PATH = `${REPO}/training/counterfactuals-r4.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const R5 = !!SPLIT;
-const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || (R5 ? 'C:/LF2-Remastered/neon-plan/data-r5' : 'C:/LF2-Remastered/neon-plan/data-r4');
+const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || (R5 ? `${REPO}/training/data-r5` : `${REPO}/training/data-r4`);
 const TRAIN_OUT = `${OUT_DIR}/flips-train.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22';

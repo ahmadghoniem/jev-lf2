@@ -1,6 +1,8 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readFileSync, writeFileSync } from 'node:fs';
-const { studentCopy } = await import('file:///C:/LF2-Remastered/jev-harness/src/state/student.mjs');
-const src = 'C:/LF2-Remastered/neon-plan/counterfactuals-r4.jsonl';
+const { studentCopy } = await import('../../src/state/student.mjs');
+const src = `${REPO}/training/counterfactuals-r4.jsonl`;
 const rows = readFileSync(src, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const half = (h, names) => {
   const arena = { me: { name: names.me }, threats: (names.threats || []).map((n) => ({ name: n })) };

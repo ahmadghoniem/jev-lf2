@@ -1,4 +1,4 @@
-"""python -I neon-plan/scratch-r7/firestep.py"""
+"""python -I training/scratch-r7/firestep.py"""
 import json,glob,sys
 tot=0
 for p in sorted(glob.glob('C:/LF2-Remastered/jev-harness/runs/*/ticks.jsonl')):

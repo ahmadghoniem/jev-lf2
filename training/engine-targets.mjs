@@ -6,22 +6,22 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const harness = fileURLToPath(new URL('../jev-harness/', import.meta.url));
+const harness = fileURLToPath(new URL('../', import.meta.url));
 
 const { markThrown } = await import('./history.mjs');
-const { offer, buildAsk } = await import('../jev-harness/src/executor/policies.mjs');
-const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../jev-harness/src/state/arena.mjs');
-const { ballSpent, ticksToMeet } = await import('../jev-harness/src/state/enemykit.mjs');
-const { inboundWeapon, incoming, punchBack } = await import('../jev-harness/src/executor/reflex.mjs');
-const { framesFor, index, profileFor, weapons } = await import('../jev-harness/src/lf2data/tables.mjs');
+const { offer, buildAsk } = await import('../src/executor/policies.mjs');
+const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../src/state/arena.mjs');
+const { ballSpent, ticksToMeet } = await import('../src/state/enemykit.mjs');
+const { inboundWeapon, incoming, punchBack } = await import('../src/executor/reflex.mjs');
+const { framesFor, index, profileFor, weapons } = await import('../src/lf2data/tables.mjs');
 const { damagingItr, lifeTicks, nextHit, reachGap, REACH_SLACK, ticksToEnd } =
-  await import('../jev-harness/src/lf2data/frames.mjs');
-const { BOT, PRESS_EVERY, meleeReach } = await import('../jev-harness/src/state/bot.mjs');
-const { planAction } = await import('../jev-harness/src/executor/actions.mjs');
-const { P4_KEYS } = await import('../jev-harness/src/executor/keyboard.mjs');
-const { label } = await import('../jev-harness/src/state/options.mjs');
-const { swingSpan } = await import('../jev-harness/src/lf2data/swing.mjs');
-const { CHASER, meet, onFighter } = await import('../jev-harness/src/lf2data/interactions.mjs');
+  await import('../src/lf2data/frames.mjs');
+const { BOT, PRESS_EVERY, meleeReach } = await import('../src/state/bot.mjs');
+const { planAction } = await import('../src/executor/actions.mjs');
+const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
+const { label } = await import('../src/state/options.mjs');
+const { swingSpan } = await import('../src/lf2data/swing.mjs');
+const { CHASER, meet, onFighter } = await import('../src/lf2data/interactions.mjs');
 
 const DISPOSITIONS = new Set(['no_meeting', 'goes_on', 'stops', 'sent_back', 'turned_sent_back', 'sent_back_homes']);
 const BALL = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };

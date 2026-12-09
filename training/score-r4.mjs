@@ -1,16 +1,18 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const RUNS = 'C:/LF2-Remastered/jev-harness/runs';
+const RUNS = `${REPO}/runs`;
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
-const OUT = arg('out', 'C:/LF2-Remastered/neon-plan/data-r4/scored.jsonl');
+const OUT = arg('out', `${REPO}/training/data-r4/scored.jsonl`);
 const SINCE = arg('since', '2026-10-22');
 const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5, GAMMA = 0.93;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
-const { framesFor, index } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
-const { aliasAction } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/move-names.mjs');
+const { framesFor, index } = await import('../src/lf2data/tables.mjs');
+const { aliasAction } = await import('../src/lf2data/move-names.mjs');
 const idOf = (name) => index.find((r) => r.type === 0 && r.character === name)?.id;
 const DAMAGING = new Set([0, 15, 16]);
 const hitsFrom = (frames, f) => !!frames?.[f] && ((frames[f].itr ?? []).some((i) => DAMAGING.has(i.kind ?? 0) && (i.injury ?? 0) > 0)

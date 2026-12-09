@@ -39,12 +39,12 @@ for p in sorted(D.rglob("*.jsonl")):
     if bad:
         leaks[rel] = bad
 
-H = Path("C:/LF2-Remastered/jev-harness/build")
+H = R4.parents[1] / "build"
 tables = hashlib.sha256()
 for p in sorted(H.glob("*.json")):
     tables.update(p.name.encode())
     tables.update(p.read_bytes())
-neon = subprocess.run(["git", "-C", str(R4.parent), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+neon = subprocess.run(["git", "-C", str(R4.parents[1]), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 files = {}
 for p in sorted(D.rglob("*")):
     if p.is_file() and p.name not in ("manifest.json", "bundle.txt"):

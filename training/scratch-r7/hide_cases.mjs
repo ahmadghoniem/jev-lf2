@@ -1,9 +1,9 @@
-// node neon-plan/scratch-r7/hide_cases.mjs  (run from jev-harness/) -> local-results/hide-cases.json
+// node training/scratch-r7/hide_cases.mjs  (run from jev-harness/) -> local-results/hide-cases.json
 // Re-offers saved asks through today's code and keeps, per case, what round 3's hide removed and what stayed.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { offer } from '../../jev-harness/src/executor/policies.mjs';
-import { enemyHitWindow, semanticState } from '../../jev-harness/src/state/arena.mjs';
-import { profileFor } from '../../jev-harness/src/lf2data/tables.mjs';
+import { offer } from '../../src/executor/policies.mjs';
+import { enemyHitWindow, semanticState } from '../../src/state/arena.mjs';
+import { profileFor } from '../../src/lf2data/tables.mjs';
 
 const R = 'C:/LF2-Remastered/jev-harness/runs';
 const asks = (run) => readFileSync(`${R}/${run}/judgements.jsonl`, 'utf8').split('\n').filter(Boolean).map(JSON.parse);
@@ -47,5 +47,5 @@ const juggle = kept.find((c) => c.run === '2026-12-05T08-51-44' && c.tick === 20
 juggle.kept = Object.fromEntries(Object.entries(juggle.kept).filter(([k]) => STRIKE.test(k)));
 cases.push(juggle);
 console.log('falling asks with an attack kept:', kept.length, 'by fighter', JSON.stringify(kept.reduce((m, c) => (m[c.fighter] = (m[c.fighter] ?? 0) + 1, m), {})));
-writeFileSync('C:/LF2-Remastered/neon-plan/scratch-r7/local-results/hide-cases.json', JSON.stringify(cases, null, 1));
+writeFileSync('C:/LF2-Remastered/jev-harness/training/scratch-r7/local-results/hide-cases.json', JSON.stringify(cases, null, 1));
 for (const c of cases) console.log(c.label, c.run, c.tick, c.fighter, 'v', c.foe, 'frame', c.foeFrame, 'hidden', c.hidden.length, 'kept', Object.keys(c.kept).join(','));

@@ -1,8 +1,10 @@
+import { fileURLToPath as repoPath } from 'node:url';
+const REPO = repoPath(new URL('../../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { readFileSync, readdirSync } from 'node:fs';
-const { semanticState, resetFrameMemory } = await import('file:///C:/LF2-Remastered/jev-harness/src/state/arena.mjs');
-const { profileFor } = await import('file:///C:/LF2-Remastered/jev-harness/src/lf2data/tables.mjs');
-const { studentCopy } = await import('file:///C:/LF2-Remastered/jev-harness/src/state/student.mjs');
-const R = 'C:/LF2-Remastered/jev-harness/runs'; const seen = {};
+const { semanticState, resetFrameMemory } = await import('../../../src/state/arena.mjs');
+const { profileFor } = await import('../../../src/lf2data/tables.mjs');
+const { studentCopy } = await import('../../../src/state/student.mjs');
+const R = `${REPO}/runs`; const seen = {};
 for (const run of readdirSync(R).filter((r) => r.startsWith('2026-11-19'))) {
   let lines; try { lines = readFileSync(`${R}/${run}/judgements.jsonl`, 'utf8').split('\n'); } catch { continue; }
   for (const l of lines) {
