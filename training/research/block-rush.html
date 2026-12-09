@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blocking a multi-hit rush</title>
+<style>
+body{font:15px/1.55 system-ui,sans-serif;background:#14161a;color:#e6e6e6;max-width:980px;margin:28px auto;padding:0 18px}
+h1{font-size:23px;margin:0 0 6px} h2{font-size:18px;margin:30px 0 8px} p{margin:8px 0}
+.sub{color:#9aa}
+.card{background:#1d2026;border-radius:8px;padding:14px 16px;margin:12px 0}
+.lane{display:grid;grid-template-columns:150px repeat(6,1fr);gap:6px;align-items:stretch;margin:6px 0}
+.lane .lbl{color:#bbc;font-size:13px;align-self:center}
+.cell{border-radius:6px;padding:6px 8px;font-size:12.5px;background:#262a33;min-height:58px}
+.cell b{display:block;font-size:13px}
+.hit{border-left:3px solid #f5a524} .big{border-left:3px solid #f2557a} .open{border-left:3px solid #8b7bf0}
+.meter{height:8px;border-radius:4px;background:#333;margin-top:5px;position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:#4b8}
+.meter i.over{background:#f2557a}
+.head .cell{background:none;min-height:0;color:#99a;font-size:12px;padding:0 8px}
+table{border-collapse:collapse;width:100%;font-size:14px} td,th{padding:7px 10px;border-bottom:1px solid #2c313b;text-align:left}
+th{color:#aab;font-weight:600}
+.good{color:#7d7} .bad{color:#f88} .q{background:#272040;border:1px solid #5b4b9a}
+code{background:#262a33;padding:1px 5px;border-radius:4px;font-size:13px}
+</style>
+</head>
+<body>
+<h1>Blocking a multi-hit rush</h1>
+<p class="sub">Open game issue #5, explained. The example is a real game: Freeze against Louis, where Louis's rush kick broke Freeze's block and Freeze was knocked down a few ticks later. A tick is one game frame, about 1/30 of a second.</p>
+
+<h2>Three game rules you need first</h2>
+<div class="card">
+<p><b>1. The guard meter.</b> Every hit you block adds a number to your guard meter. Each hit has its own number in the game files, called its <i>block cost</i> here (the files call it <code>bdefend</code>). The meter drains by 1 every tick.</p>
+<p><b>2. When the guard breaks.</b> When the meter goes over 30, the guard breaks <i>after</i> that hit. The hit that breaks it is still blocked: you take a tenth of its damage and you are not knocked down. Then you stand open for about 6 ticks, and any hit in that window lands in full.</p>
+<p><b>3. What goes through a block.</b> Only a hit whose block cost is over 60 ignores the block completely, and so does any hit from behind.</p>
+</div>
+
+<h2>Louis's rush kick, hit by hit</h2>
+<p>Louis's rush kick is four small kicks and one big last kick. Below, the meter starts empty and each blocked hit is drawn with the meter after it (the green bar; red once it is over 30).</p>
+<div class="card">
+<div class="lane head"><div></div><div class="cell">kick 1</div><div class="cell">kick 2</div><div class="cell">kick 3</div><div class="cell">kick 4</div><div class="cell">last kick</div><div class="cell">next ~6 ticks</div></div>
+<div class="lane"><div class="lbl">Block cost of the hit</div>
+<div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell big"><b>60</b>knock-down power 70</div><div class="cell open"><b>—</b></div></div>
+<div class="lane"><div class="lbl">If Freeze blocks</div>
+<div class="cell hit">blocked, a tenth of the damage<div class="meter"><i style="width:6%"></i></div></div>
+<div class="cell hit">blocked<div class="meter"><i style="width:11%"></i></div></div>
+<div class="cell hit">blocked<div class="meter"><i style="width:16%"></i></div></div>
+<div class="cell hit">blocked<div class="meter"><i style="width:21%"></i></div></div>
+<div class="cell big">still blocked (60 is not over 60), a tenth of the damage, then the guard breaks<div class="meter"><i class="over" style="width:90%"></i></div></div>
+<div class="cell open">guard broken: <b>open</b>, any hit lands in full</div></div>
+<div class="lane"><div class="lbl">If Freeze doesn't block</div>
+<div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell big">full damage and <b>knocked down</b></div><div class="cell">lying on the ground</div></div>
+</div>
+
+<table>
+<tr><th></th><th>Blocking the rush</th><th>Not blocking it</th></tr>
+<tr><td>HP lost to the rush itself</td><td class="good">about 11</td><td class="bad">about 110</td></tr>
+<tr><td>Knocked down by it</td><td class="good">no</td><td class="bad">yes</td></tr>
+<tr><td>Afterwards</td><td>guard broken, open for about 6 ticks</td><td>lying down, can't act until he gets up</td></tr>
+</table>
+
+<h2>What happened in the game</h2>
+<div class="card">
+<ul>
+<li>The <b>reflex</b> (the harness code that blocks on its own when a hit is too close for the model to answer in time) raised Freeze's block when the kick was 4-5 ticks away.</li>
+<li>The small kicks were blocked, the last kick broke the guard, and while Freeze stood open a further hit knocked him down about 8 ticks later.</li>
+<li>Later in the same game the model found the way out itself: from the block it cast Freeze's ice column, and Louis was frozen.</li>
+</ul>
+</div>
+
+<h2>So what is still open</h2>
+<div class="card">
+<p>First I proposed that the block should give up early against a rush that will break it. The game code says that's wrong: <b>blocking the rush costs about 11 HP instead of about 110</b>, even though the guard breaks. So I withdrew that.</p>
+<p>The harness has the opposite habit today: the reflex <b>refuses to block</b> when it sees the next hit would break the guard. On the numbers above, that refusal can cost more than blocking.</p>
+<div class="card q"><b>The open question:</b> across all saved games, when a block ended with the guard broken, how much HP was lost in the next 30 ticks, compared with the same moves hitting an unblocked fighter? If blocking loses less, the refusal goes. This is a count over saved games; nothing needs to be played.</div>
+</div>
+</body>
+</html>
