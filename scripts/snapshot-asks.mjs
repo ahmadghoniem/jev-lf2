@@ -8,7 +8,7 @@ import { resetFrameMemory } from '../src/state/arena.mjs';
 import { profileFor, index } from '../src/lf2data/tables.mjs';
 import { enemyMoves } from '../src/state/enemykit.mjs';
 
-const VAL = `${REPO}/training/data-t4/val.jsonl`;
+const VAL = `${REPO}/training/data-t5/val.jsonl`;
 const MOMENTS = 'snapshots/moments.json';
 const PER = 30;
 const { markThrown } = await import('../training/history.mjs');

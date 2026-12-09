@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
-const buildDir = process.argv[2] ? resolve(process.argv[2]) : join(planDir, 'data-t4');
+const buildDir = process.argv[2] ? resolve(process.argv[2]) : join(planDir, 'data-t5');
 const harnessDir = fileURLToPath(new URL('../', import.meta.url));
 const split = JSON.parse(readFileSync(join(buildDir, 'split.json'), 'utf8'));
 if (![split.val, split.sealed].every((runs) => Array.isArray(runs)

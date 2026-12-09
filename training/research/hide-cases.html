@@ -77,14 +77,21 @@ function selectCase(i) {
     a.onclick = (e) => { e.preventDefault(); ti = j; render(); };
     marks.appendChild(a);
   });
+  panel.style.minHeight = '';
+  let tallest = 0;
+  c.ticks.forEach((t, j) => { if (c.asks[t.t]) { ti = j; render(); tallest = Math.max(tallest, panel.offsetHeight); } });
+  panel.style.minHeight = (tallest + 40) + 'px';
+  ti = Math.max(0, c.ticks.findIndex((t) => t.t === c.tick));
   render();
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, (m) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m])); }
 function render() {
   const c = CASES[ci], t = c.ticks[ti];
   scrub.value = ti;
-  const ask = c.asks[t.t];
-  tickread.textContent = 'tick ' + t.t + (t.t === c.tick ? ' (focal)' : '') + (ask ? ' · asked: ' + ask.action : ' · no question');
+  const askT = Math.max(-1, ...Object.keys(c.asks).map(Number).filter((k) => k <= t.t));
+  const ask = askT >= 0 ? c.asks[askT] : null;
+  const live = askT === t.t;
+  tickread.textContent = 'tick ' + t.t + (t.t === c.tick ? ' (focal)' : '') + (live ? ' · asked: ' + ask.action : ' · no question');
   stage.querySelectorAll('.fighter,.tag,.ball').forEach((e) => e.remove());
   for (const side of ['me', 'foe']) {
     const f = t[side], name = side === 'me' ? c.fighter : f.name;
@@ -114,8 +121,9 @@ function render() {
   const gap = Math.abs(t.foe.x - t.me.x);
   let h = `<div>tick ${t.t}: ${esc(c.fighter)} (${esc(t.me.doing)}, frame ${t.me.frame}) vs ${esc(t.foe.name)} (${esc(t.foe.doing)}, frame ${t.foe.frame}), ${gap} apart.</div>`;
   if (!ask) {
-    h += '<p class="noask">No question this tick &mdash; the game is animating between asks. Step or scrub to a gold dot for a question.</p>';
+    h += '<p class="noask">No question yet &mdash; the game is animating before the first ask. Step or scrub to a gold dot for a question.</p>';
   } else {
+    if (!live) h += `<p class="noask">No question this tick. Below is the last one, asked at tick ${askT}.</p>`;
     const w = ask.window || {};
     const line = w.lying ? 'lying (no body box)' : w.falling ? `falling, lands in ${w.landsIn}` : w.rising ? `rising, hittable in ${w.hittableIn}` : 'standing';
     h += `<div>Enemy: ${esc(line)}. Model picked <span class="picked">${esc(ask.action)}</span>${ask.menu[ask.action] === undefined ? ' (not on today\u2019s menu)' : ''}</div>`;

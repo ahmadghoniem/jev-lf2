@@ -17,7 +17,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | Where: Qualia H100 (or Colab), Drive for checkpoints; the smoke run decides `--checkpointing` | lf2-s12 |
 | Menu text: repeated guard, clash and force-field prose trimmed, per-move numbers kept; `Compiled.max_len` 2,560 | lf2-s12 D3; lf2-s14 D2 |
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
-| Shown copy only; plain-shown (`r4/models/r8-plain-shown-bf16`) is the champion to beat | owner 12-02 |
+| Shown copy only; plain-shown was the champion to beat (deleted 12-10: trained for an older harness) | owner 12-02 |
 
 The clash and multi-fact probe files (D9) are built on the laptop and passed to the launcher, so the checkpoint pick
 does not rest on val's 215 good-move rows: recipe and the bar changes that came with it in `build-probes-d9.mjs`'s header (agreed with

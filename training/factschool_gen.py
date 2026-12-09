@@ -17,7 +17,7 @@ from pathlib import Path
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 OUT_PATH = HARNESS_DIR / "training" / "factschool-r4.jsonl"
-SPLIT_PATH = OUT_PATH.parent / "data-t4" / "split.json"
+SPLIT_PATH = OUT_PATH.parent / "data-t5" / "split.json"
 TAUGHT = [
     "Henry",
     "Woody",

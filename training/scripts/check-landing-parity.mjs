@@ -9,7 +9,7 @@ const { resetFrameMemory, doing } = await import(`${H}/state/arena.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
 const { onFighter } = await import(`${H}/lf2data/interactions.mjs`);
 
-const SPLIT = JSON.parse(readFileSync(process.argv[2] ?? `${REPO}/training/data-t4/split.json`, 'utf8'));
+const SPLIT = JSON.parse(readFileSync(process.argv[2] ?? `${REPO}/training/data-t5/split.json`, 'utf8'));
 const MAX = Number(process.argv[3] ?? 600);
 const RUNS = `${REPO}/runs`;
 const kindOf = (a) => {

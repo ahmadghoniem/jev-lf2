@@ -23,7 +23,7 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 - **Options come first, the state last, and each option is scored against one average of the whole state.** Input:
   `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`; readout: cosine of the option's `[O]`
   vector (plus the `[Q]` vector) with the mean over the state's tokens, plus an MLP on `[O]`
-  (`r4/models/r7Y-bf16/vela3_encoder.py:12-15`: `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean H over
+  (`r4/vela3_encoder.py:128`, `:193`: `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean H over
   [SEG_user] .. state))) / tau + MLP(H[O_i])`). So
   comparing "MP cost 200" in an option with "mp: 165" in the state, hundreds of tokens apart, rests on the 8 global
   layers. This is why sentences that put both numbers inside the option ("MP cost 200. MP you have 165.") help.
@@ -44,57 +44,19 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   Main point: CLEF never averages the state into one vector; each option attends over every token. Our r4B lookup
   was a much smaller version, so its null result does not rule the design out.
 - **The per-option lookup head (round 4) bought nothing and was dropped:** r4A (none) and r4B (lookup) matched on
-  counterfactuals 212/89/134 against 208/89/137 and replay 150/456 against 154/456 (`archive/reviews/council-r4.md:97-99`).
-  r4B and r4C have `"lookup": true` in `config.json`; r5E onward do not.
+  counterfactuals 212/89/134 against 208/89/137 and replay 150/456 against 154/456 (council round 4's review, deleted
+  12-10 with the owner's yes; the numbers are copied here).
 - **The calc head (round 6):** per option, `mp` (MP you have minus cost), `hp` (HP limit minus your HP), `gap`
   (distance minus dead zone), each as sign/zero bits plus tanh scales, added to the `[O]` embedding and the logit
   r6C, r7Y and r8-calc-* have `"calc": true` in `config.json` `decision`. Removed end to end 12-04 (the owner: "i'd
-  remove it end to end"); the code is in neon-plan git before that day and in each calc model's own folder.
+  remove it end to end"); the code is in git history before that day.
 
-## Results so far
+## The last run (12-05, Qualia A100s, data-t5)
 
-| Model | Selection score S | Fact pass (trained families) | Good-move top pick | Check |
-|---|---|---|---|---|
-| r5E | 0.838 | 91.9% | 54.1% | `r4/models/r5E-bf16/log.jsonl`, best `S` |
-| r6C (calc) | 0.830 | 90.1% | 53.5% | same, r6C |
-| r6S (said) | 0.842 | 93.3% | 54.0% | same, r6S |
-| r7Y (r6C + 450 steps, Fact School full weight) | 0.870 | 100% (rel_pass) | 56.5% | same, r7Y; recipe `git show ef52ba8:r4/colab_r7.sh` |
-
-Part 2 (five students from base, 12-01): the scores, gates, the 80-game test against r7Y and the caveats found after
-are in `archive/docs/p2-games-1202.md` and `probes-r8/compare.md`; plain-shown won.
-
-**Read these with two corrections (council lf2-s8, 12-01):**
-- **The "held-out" score is not held out.** data-r6-calc's holdout.jsonl was a byte-for-byte copy of its val.jsonl (check:
-  both have one hash in `archive/data-receipts-2026-12-04/sha256-of-deleted.txt`; `rebuild-r5.sh:12` copies it), and val picks the
-  checkpoint. It has no Deep or Rudolf rows. From part 2 on, `make-split.mjs` seals whole games and `export-r4.mjs`
-  writes their rows to holdout.jsonl (3,838 rows over all ten fighters in the part 2 build, `data-r8-shown/`).
-- **r7Y's 100% is the trained families' relative pass, not the Fact School quiz.** On the quiz (`facts_test`, 1,182
-  questions) it scored 68.0%, from Deep 55.5% to Freeze 79.6% (`r4/models/r7Y-bf16/log.jsonl:49`), and the quiz's KL
-  rose from 0.959 to 1.148 during the 450 extra steps (Seat C).
-- **Calc status:** removed 12-04, retired after part 2: calc-shown (69.8%) did not beat plain-shown (71.6%) on identical data
-  (`probes-r8/compare.md`), and the touch-up run has no calc arm (`touchup-plan.md`). It had been kept as an add-on arm
-  (the owner, 11-29: "we can keep it in consideration ... add add-ons like the calculator", c20dcd73:682).
-
-r7Y's S and fact pass are not on the same scale as the rows above: round 7 switched the selection score's fact pass
-from `pass` (bad-half probability lower by more than 0.05) to `rel_pass` (at most half the good-half probability),
-`r4/train_r4.py` (`rel_pass`, today around :691). On the old `pass`, r7Y's families range from 0.225 (ball_overlap_miss) to 1.0
-(`r4/models/r7Y-bf16/log.jsonl`, last `eval_flips`); Seat B of council lf2-s3 round 4 put the mean at 85.2% (S 0.825).
-Only the good-move column compares directly. The calc head was not better than said or plain Vela at round 6 (lf2-s3
-round 4, Q1), nor in part 2 (calc status above).
-
-The good-move column above is `val_pos_top1` at the selected step; the 54.9% / 55.3% quoted on 11-25 for r6C / r6S
-were on all 2,699 practice rows (31baf90f:224).
-
-CRAZY games (count wins with `outcome` in each run's `manifest.json` by `label`):
-
-| Model / arm | Record | Runs |
-|---|---|---|
-| r7Y | 13-7 (65%) | label `r7Y-1126`, 2026-11-25T22-21 to 22-53 |
-| r7Y + setup hold (`f5fb099`) | 9-5 after 14 of 20 | label `r7Y-hold-1126`; the same 14 in `r7Y-1126`: 8-6 |
-| elephant (Baseten 9B teacher), two nights of 10 | 11-9 (55%) | `archive/bench-results/morning-1119.md:11` |
-| old students Fx / FxC | 7-13 / 8-12 | `archive/bench-results/morning-1119.md:9-26` |
-
-Matchups differ between these rows except the two r7Y rows.
+Both arms, plain and loop-head, scored best at their first checkpoint (step 100) and failed the run's gates (the
+`GATES_FAILED` marker in each folder); the owner dropped the gates for the next run. Logs:
+`r4/models/t5-plain-bf16/log.jsonl`, `r4/models/t5-loop-head-bf16/log.jsonl`. Older students' scores and game records
+were deleted 12-10 with their models (the owner: "i want stuff to be as if we are doing this from nuclear start").
 
 ## Game rules we kept working out (px.js offsets: `python -I scratch-r7/pxq.py "<quote>"`)
 
@@ -147,7 +109,7 @@ Matchups differ between these rows except the two r7Y rows.
   Henry Attack in the dash away (81). `research/flip-landing.html`.
 - **Follow-up windows:** the first frame along `next` of the move under way whose key links start something else,
   outside standing, walking, running and the block (`jev-harness/src/lf2data/frames.mjs` `nextWindow`); a plain jump
-  lands on 215 like a flip, and a block rolled on 155 of 3,376 plain-jump landings (`research/landing-roll.html`).
+  lands on 215 like a flip, and a block rolled on 155 of 3,376 plain-jump landings (counted over the saved games, 12-0x).
 - **HP refills 1 every 12 ticks, 2.5 HP a second** (not 5), only below the dark-red HP; MP refills every 3 ticks
   (`this.Fl=(this.Fl+1)%12`, `this.yl=(this.yl+1)%3`). Check: 135 steps of +1 HP in `runs/2026-11-18T22-56-19`
   averaged 11.95 ticks apart (Neon, 12-04). Between reading the state and a 3-key special landing (7-12 ticks), HP
@@ -172,8 +134,8 @@ Matchups differ between these rows except the two r7Y rows.
 - `score-r4.mjs` `r`: HP traded with the nearest enemy at the moment the answer applied, in full until another move
   starts, then discounted by 0.93 a tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45`
   and `r30`. On the logs it agrees in sign with `r45` on 92.6% of the moves `r45` scored non-zero
-  (`archive/data-receipts-2026-12-04/data-r8/scored-summary.json`). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
-  training games' stratum mean (`archive/data-receipts-2026-12-04/data-r8-shown/export-summary.json`).
+  (part 2's scored summary). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
+  training games' stratum mean (part 2's export summary; both summaries were deleted 12-10 with the old receipts).
 - **What `pos` meant in part 2 (council lf2-s10 round 8, re-counted by all four seats of lf2-s11):** better than the
   stratum, not a good trade: 1,122 of 3,710 outcome-positive train rows have `r <= 0`, 2,362 have `rClean <= 0`, `wait`
   is the most common positive move (445), and val top-1 is 1,553 `pos` with 1,584 `prior` rows. Nothing ties the HP
@@ -185,7 +147,7 @@ Matchups differ between these rows except the two r7Y rows.
   on the log line of the move's first frame; a reflex there credits nobody. Casts use the same walk from the tick the
   object appears. The tick log's label is used, not `applied`: `applied` comes from the clock and can land 1-2 ticks
   after the keys (Henry's run attack at `2026-10-30T16-11-18/764`: label `shoot` at 771, `applied` 773). Check:
-  `data-t5/scored.jsonl` against `data-t4/scored.jsonl`: 830 picks lose credit and 913 gain it (of 126,500);
+  `data-t5/scored.jsonl` against data-t4's (deleted 12-10): 830 picks lose credit and 913 gain it (of 126,500);
   data-t5 train 1,513 rows (493 of data-t4's 1,926 dropped, 80 added), val `pos` 174 (was 215), 874 of 88,570
   head-train rows lose or change the enemy outcome; flips, facts, split and both D9 probe files are byte-identical.
   Unattributed HP drops 855 (was 249): hits from moves a reflex or a non-row pick started.
@@ -370,7 +332,7 @@ Matchups differ between these rows except the two r7Y rows.
 
 - **2026-11-26, the owner:** heavy work (data builds, scans of every run, evals) goes to an instabox. The pause on games
   that day was lifted on 11-27 ("remove that rule we can run games"). Use the instabox (`instabox` CLI, signed in; `npx instabox@latest help`). Data builds have run
-  there since 11-24 (`archive/data-receipts-2026-12-04/data-r6-calc/build-info.json`: `"built_on":"instabox-lf2-r6, node v22.23.3"`). Boxes delete or pause themselves:
+  there since 11-24. Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
   own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
@@ -380,20 +342,14 @@ Matchups differ between these rows except the two r7Y rows.
   median 90.7 ms, slowest tenth 123.3 (`archive/bench-results/compile-check-loop-1202.log`). Plain-shown without the
   loop on the same asks: median 68.4, slowest tenth 90.9 (`compile-check-plain-1202.log`): K=2 costs a third more, as
   its 37 layer passes against 28 predict. First compile about 14 minutes.
-- **Model weights on the laptop (12-02):** `r4/models/r8-plain-shown-bf16/` (the champion, 761 MB) and
-  `r4/models/r7Y-bf16/` (kept on disk, not uploaded, and no longer servable once `legacy` went: the owner, 12-02). The
-  other part 2 students' weights are on Drive (`gdrive:lf2-r8/models/`); the laptop copy of plain-learned was deleted
-  12-02 with the owner's yes.
-- **11-27, the owner: delete old models:** r4A-D, r5E and r6S, and `local-model-bench`'s drex-student Fx, FxC and F0 (archive),
-  kept their code, configs and training logs, but not their weights (about 6.6 GB freed). Results stay in the tables
-  above. The old student data `local-model-bench/data/drex-1111`, `drex-1111-s1` and `drex-F0` (411 MB) went too. The
-  owner is not sure about the other data builds (`data-r4`, `data-r5`, `data-r6-said`, local-model-bench's data/train.jsonl), so they stayed (all deleted 12-04).
+- **Model weights on the laptop (12-10):** only `r4/models/t5-plain-bf16/` and `r4/models/t5-loop-head-bf16/`, the
+  12-05 run. Every older model was deleted 12-09/12-10, plain-shown last: it was trained for a harness and menu that
+  have since changed, so a game against it no longer measures anything (the owner agreed, 12-10).
 - **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
-  `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). Their summaries, logs and
-  split files, and a SHA-256 of every deleted file, are in `archive/data-receipts-2026-12-04/`. Left: `data-t4` (the
-  touch-up build, same `split.json` as data-t3 and r8; every script default reads it). `data-t1` and then `data-t3`
-  (the owner: "make sure that data-t3 is removed") followed the same day, with receipts in the same folder; their
-  sealed digests stay in `r4/sealed_digests.txt` so renamed copies stay blocked.
+  `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). `data-t1` and `data-t3`
+  followed the same day, and `data-t4` on 12-10 (same `split.json` as data-t5, which every script default now reads).
+  Their receipts went with the workspace `archive/` on 12-10. The sealed digests stay in `r4/sealed_digests.txt` so
+  renamed copies stay blocked.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show ef52ba8:r4/colab_r7.sh` has a retry loop and
   the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).

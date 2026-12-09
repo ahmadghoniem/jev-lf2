@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 N=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$N/.." && pwd)
-NAME=${1:?usage: rebuild-touchup.sh <build name, e.g. data-t4> [split.json]}; S=${2:-$N/data-t4/split.json}
+NAME=${1:?usage: rebuild-touchup.sh <build name, e.g. data-t4> [split.json]}; S=${2:-$N/data-t5/split.json}
 PY=${PY:-python}
 D=$N/$NAME.building
 cd "$REPO" || exit 1
