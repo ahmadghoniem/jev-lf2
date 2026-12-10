@@ -44,7 +44,7 @@ NODE_EXTRACT_FIGHTERS = r"""
 const H = new URL('./src', process.env.HARNESS_URL).href;
 const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
 const { enemyMoves, enemyMoveNow, specialDesc } = await import(`${H}/state/enemykit.mjs`);
-const { takesCombo, nextWindow, linkName, laneSpeed, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
+const { takesCombo, nextWindow, linkName, laneSpeed } = await import(`${H}/lf2data/frames.mjs`);
 const { renameLink } = await import(`${H}/lf2data/move-names.mjs`);
 const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
 const { F } = await import(`${H}/state/fields.mjs`);
@@ -169,22 +169,6 @@ function groundFireInfo(chain) {
           guard: hit.bdefend ?? 0,
         };
       }
-    }
-  }
-  return null;
-}
-
-function deadzoneOf(move, frames) {
-  if (move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
-  for (const { frame } of chainOf(frames, move.entry)) {
-    for (const op of frame.opoint ?? []) {
-      if (!move.spawns.includes(op.oid)) continue;
-      const pf = framesFor(op.oid)?.[op.action ?? 0];
-      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
-      if (!pit) continue;
-      const pLeft = (op.x - (frame.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0));
-      const dead = Math.round(pLeft - BODY_HALF);
-      return dead >= 10 ? dead : null;
     }
   }
   return null;
@@ -424,7 +408,9 @@ for (const name of TAUGHT) {
         { bdefend: m.bdefend }, { blocking: true }).result,
       groundFire: groundFireInfo(chain),
       weapon,
-      deadzone: deadzoneOf(m, fr),
+      // One miss distance per move, read off the move (computed once in
+      // src/lf2data/profile.mjs). Never recomputed here.
+      deadzone: m.spawnDeadzone ?? null,
       noBody: noBodyOf(chain),
       fromGuard: takesCombo(fr, 110, m.input),
       ...attackFacts(fr, { ...m, header, by: id }, chain),

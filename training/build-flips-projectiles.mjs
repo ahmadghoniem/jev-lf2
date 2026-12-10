@@ -13,7 +13,7 @@ const { isNormalBallMove, isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { reachGap, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
+const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -103,30 +103,9 @@ function moveForOptionKey(profile, key) {
   return (profile.moves ?? []).find((m) => m.category !== 'special' && !m.needsWeapon && label(m) === key) ?? null;
 }
 
-function spawnDeadzoneFor(move, myId) {
-  if (!move || myId == null || move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
-  const fdata = framesFor(myId);
-  if (!fdata?.[move.entry]) return null;
-  let f = move.entry;
-  const seen = new Set();
-  for (let hop = 0; hop < 20 && fdata[f] && !seen.has(f); hop++) {
-    seen.add(f);
-    const fr = fdata[f];
-    for (const op of fr.opoint ?? []) {
-      if (!move.spawns.includes(op.oid)) continue;
-      const pf = framesFor(op.oid)?.[op.action ?? 0];
-      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
-      if (!pit) continue;
-      const pLeft = (op.x - (fr.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0));
-      const dead = Math.round(pLeft - BODY_HALF);
-      return dead >= 10 ? dead : null;
-    }
-    const next = fr.next;
-    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
-    f = next;
-  }
-  return null;
-}
+// One miss distance per move, read off the move (computed once in
+// src/lf2data/profile.mjs). Never recomputed here.
+const spawnDeadzoneFor = (move) => move?.spawnDeadzone ?? null;
 
 // Data check (the owner, 12-05: "i'd want some data checks so we don't run into problems like these"): an injected
 // projectile must be one the enemy can fire, from his own frames' opoints. The retired piercing family put John's and
@@ -741,7 +720,7 @@ for (const info of orderedCatalog) {
       const deadMoves = {};
       for (const k of Object.keys(A.options)) {
         const m = moveForOptionKey(profile, k);
-        const dead = spawnDeadzoneFor(m, a.me.id);
+        const dead = spawnDeadzoneFor(m);
         if (!dead) continue;
         const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
         if (affordable && gapA < dead - 1 && gapB > dead + 4) deadMoves[k] = dead;
@@ -818,7 +797,7 @@ for (const info of orderedCatalog) {
         && (tDoing === 'neutral' || tDoing === 'walking')
         && cleanLane
         && canCollect(split, 'punch_back_vs_strong_ball', info.run, tick, 20)) {
-      const pReach = reachGap(profile.basicAttack);
+      const pReach = contactReach(profile.basicAttack);
       const pHit = profile.basicAttack?.hitTicks ?? 3;
       const tGap = Math.max(62, pReach - (varIdx % 4));
       const bGap = tGap - 3;
@@ -1020,7 +999,7 @@ for (const info of orderedCatalog) {
         && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking')
         && cleanLane
-        && t0.gap <= reachGap(profile.basicAttack)
+        && t0.gap <= contactReach(profile.basicAttack)
         && canCollect(split, 'flip_air_invulnerable', info.run, tick, 25)) {
       const standT = syncThreat({ ...t0, frame: 0, waiting: 0 });
       const flipT = syncThreat({ ...t0, frame: 100, waiting: 0 });

@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REACH_SLACK } from '../src/lf2data/frames.mjs';
+import { contactReach } from '../src/lf2data/frames.mjs';
 import { profiles } from '../src/lf2data/tables.mjs';
+import { meleeReach as punchContact } from '../src/state/bot.mjs';
 import { isAttackOption } from '../src/executor/actions.mjs';
 import { readJsonl } from '../src/cli.mjs';
 
@@ -16,13 +17,13 @@ export function analyzeRun(runDir) {
 
   const charName = manifest.character ?? 'Deep';
   const profile = profiles[charName.toLowerCase()] ?? null;
-  const meleeReach = profile?.meleeReach ?? 50;
-  const basicReach = profile?.basicAttack?.reach ?? (profile?.basicAttack?.kind === 'ranged' ? Infinity : 30);
-
-  const effectiveMeleeReach = meleeReach + REACH_SLACK;
-  const effectiveBasicReach = (basicReach === Infinity || basicReach === null)
+  // One contact basis (the owner's 12-08 D3 ruling): the punch contact, and each
+  // basic attack's own contact. No extra slack on top.
+  const effectiveMeleeReach = punchContact(profile) || 50;
+  const basic = profile?.basicAttack;
+  const effectiveBasicReach = basic?.kind === 'ranged' || basic?.reach == null
     ? Infinity
-    : basicReach + REACH_SLACK;
+    : contactReach(basic);
 
   const ticks = readJsonl(join(fullDir, 'ticks.jsonl'));
   const judgements = readJsonl(join(fullDir, 'judgements.jsonl'));

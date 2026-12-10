@@ -1,6 +1,6 @@
 
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, REACH_SLACK, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -16,7 +16,7 @@ export function incoming(arena, { within = 6 } = {}) {
     if (!hit) continue;
     const facesUs = (t.facing === 'right') === (t.dx < 0);
     const reach = facesUs ? Math.max(hit.reach, hit.sweep ?? 0) : hit.reach;
-    if (t.gap > reach + REACH_SLACK) continue;
+    if (t.gap > reach + BODY_HALF) continue;
     const contact = carriedTicks(framesFor(t.id), t);
     const carried = contact != null;
     const ticks = carried ? contact : hit.ticks;

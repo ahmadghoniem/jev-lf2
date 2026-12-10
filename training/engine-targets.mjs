@@ -14,7 +14,7 @@ const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../s
 const { ballSpent, ticksToMeet } = await import('../src/state/enemykit.mjs');
 const { inboundWeapon, incoming, punchBack } = await import('../src/executor/reflex.mjs');
 const { framesFor, index, profileFor, weapons } = await import('../src/lf2data/tables.mjs');
-const { damagingItr, lifeTicks, nextHit, reachGap, REACH_SLACK, ticksToEnd } =
+const { damagingItr, lifeTicks, nextHit, contactReach, BODY_HALF, ticksToEnd } =
   await import('../src/lf2data/frames.mjs');
 const { BOT, PRESS_EVERY, meleeReach } = await import('../src/state/bot.mjs');
 const { planAction } = await import('../src/executor/actions.mjs');
@@ -249,7 +249,7 @@ export function combatMove(option, arena, profile) {
   const punch = option === 'punch' && move.kind === 'melee' && !held;
   const back = punch ? punchBack(arena, profile, { delay: arena.answerTicks ?? 10 }) : null;
   const linesUp = foe.zGap <= BOT.AIM_MAX_Z && (!fromBlock || foe.infront);
-  const inReach = foe.gap <= (swing ? swing.reach + REACH_SLACK : reachGap(move));
+  const inReach = foe.gap <= (swing ? swing.reach + BODY_HALF : contactReach(move));
   if (!move.shield && !fromBlock && !linesUp && !back?.inTime) return null;
   if (move.range && foe.gap > move.range && !fromBlock) return null;
   if (move.kind === 'melee' && !move.shield && !inReach && !fromBlock
@@ -356,7 +356,7 @@ export function foeStrikes(arena) {
     const weapon = (arena.items ?? []).find((item) => item.holder != null && item.holder === fighter.slot);
     const estimate = nextHit(frames, fighter.frame, fighter.waiting ?? 0, HORIZON, weapon?.id);
     if (!estimate || !target || !finite(fighter.gap, fighter.zGap)) return [];
-    if (fighter.gap > Math.max(estimate.reach, estimate.sweep ?? 0) + REACH_SLACK) return [];
+    if (fighter.gap > Math.max(estimate.reach, estimate.sweep ?? 0) + BODY_HALF) return [];
     const first = firstFrame(frames, fighter.frame, (frame) => damagingItr(frame).length > 0, fighter.waiting ?? 0);
     const initial = first && sampleOf(fighter, first.frame);
     if (!initial || !first.ground) return [];

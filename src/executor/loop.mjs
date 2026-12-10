@@ -2,7 +2,7 @@
 import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK, dangerFlying } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow, BODY_HALF } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
@@ -143,7 +143,6 @@ const ROLL_OWNS_MS = 1000;
 
 const loopSets = new Map();
 const LOOP_FALL_CLEAR = 100;
-const LOOP_REACH_SLACK = 25;
 function inMpLoop(frames, id, frame) {
   if (!frames) return false;
   let set = loopSets.get(id);
@@ -646,7 +645,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const loopReach = loopMove?.range ?? loopMove?.reach ?? null;
     const heldEnd = !burst && !!loopMove && !!loopTarget
       && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
-        || (loopReach != null && loopTarget.gap > loopReach + LOOP_REACH_SLACK && (loopTarget.xComing ?? 0) < 0));
+        || (loopReach != null && loopTarget.gap > loopReach + BODY_HALF && (loopTarget.xComing ?? 0) < 0));
     if (landing && !isStampValid(landing, epoch, nowMs, staleMs)) {
       if (nowMs - landing.askedAtMs > staleMs) counts.stale++;
       else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;

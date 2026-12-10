@@ -1,7 +1,7 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { REACH_SLACK, contactReach, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
+import { contactReach, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { ballNow, ballSpent, specialDesc } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
@@ -87,7 +87,7 @@ export function liftInReach(move, gap, depth, infront = true) {
   const boxes = move?.lift?.boxes;
   if (!boxes?.length) return false;
   const behind = move.lift.behind ?? 0;
-  return boxes.some((b) => depth <= b.depth && gap <= (infront ? b.front : Math.max(b.front, behind)) + REACH_SLACK);
+  return boxes.some((b) => depth <= b.depth && gap <= (infront ? b.front : Math.max(b.front, behind)) + BODY_HALF);
 }
 
 function shotArrival(move, nearest, depth, profile, answerTicks) {
@@ -430,53 +430,14 @@ export function mpLine(move, mp = null) {
   return parts.join(' ');
 }
 
-// Forward travel the caster has already made when the ball spawns: the spawn point
-// rides along, so the overlap zone starts that far further out. Counts every frame
-// from the cast entry through the spawn frame itself.
-function carriedTravel(fdata, entry, spawnFrame) {
-  let carried = 0;
-  const seen = new Set();
-  for (let f = entry, hop = 0; hop < 20 && fdata[f] && !seen.has(f); hop++) {
-    seen.add(f);
-    carried += Math.abs(fdata[f].dvx ?? 0) * ((fdata[f].wait ?? 0) + 1);
-    if (f === spawnFrame) break;
-    const next = fdata[f].next;
-    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
-    f = next;
-  }
-  return carried;
-}
-function spawnDeadzone(move, myId) {
-  if (myId == null || move.kind !== 'ranged' || move.form || !move.spawns?.length) return null;
-  const fdata = framesFor(myId);
-  if (!fdata?.[move.entry]) return null;
-  let f = move.entry;
-  const seen = new Set();
-  for (let hop = 0; hop < 20 && fdata[f] && !seen.has(f); hop++) {
-    seen.add(f);
-    const fr = fdata[f];
-    for (const op of fr.opoint ?? []) {
-      if (!move.spawns.includes(op.oid)) continue;
-      const pf = framesFor(op.oid)?.[op.action ?? 0];
-      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
-      if (!pit) continue;
-      const carried = carriedTravel(fdata, move.entry, f);
-      const pLeft = (op.x - (fr.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0)) + carried;
-      const dead = Math.round(pLeft - BODY_HALF);
-      return dead >= 10 ? dead : null;
-    }
-    const next = fr.next;
-    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
-    f = next;
-  }
-  return null;
-}
-
+// The point-blank miss distance lives on the move (move.spawnDeadzone, computed
+// once in src/lf2data/profile.mjs). The menu no longer prints it (the owner,
+// 12-09); the row filter reads the move data instead of this text.
 function dashDepthText(profile, move, depth) {
   const header = headerFor(profile.name);
   const band = dashBand(profile);
   if (!header?.dash_distancez || !band) return 'You are not level with the enemy, so this needs you to line up first.';
-  const deepest = header.dash_distancez * Math.ceil((band.far - (move.reach ?? 0) - REACH_SLACK) / header.dash_distance);
+  const deepest = header.dash_distancez * Math.ceil((band.far - (move.reach ?? 0) - BODY_HALF) / header.dash_distance);
   const off = Math.round(depth);
   return depth <= deepest
     ? `The enemy is ${off} off your line: the dash goes diagonally and crosses it on the way in.`
@@ -549,20 +510,17 @@ function fireText(move, myId = null, distance = null) {
   if (move.kind === 'utility') return '';
   if (move.shield) return '';
   if (move.kind !== 'ranged' && move.hits > 1 && impactsText(move)) return '';
-  const dead = spawnDeadzone(move, myId);
-  const away = Number.isFinite(distance) ? `; the enemy is ${Math.round(distance)} away` : '';
-  const minNote = dead ? ` Misses if overlapping (under ${dead} away${away}).` : '';
   const at = fireTicks(move);
-  if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.${minNote}`;
+  if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.`;
   const lead = move.form === 'charge' ? 0 : move.boxlessTicks ?? 0;
   const live = lead > 0 ? `; its hit is live from ${at + lead} ticks` : '';
   const there = Number.isFinite(distance) && move.speed && !move.homes && !move.area && !move.form && (!move.range || distance <= move.range)
     ? `At the enemy's distance now it gets there ${at + Math.max(lead, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed))} ticks after the keys.` : '';
-  if (move.form === 'charge') return `Its hit is live from ${at} ticks after the keys.${minNote}`;
-  if (there) return `${there}${minNote}`;
+  if (move.form === 'charge') return `Its hit is live from ${at} ticks after the keys.`;
+  if (there) return there;
   return move.speed
-    ? `It leaves ${at} ticks after the keys${live}, and flies ${move.speed} a tick.${minNote}`
-    : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.${minNote}`;
+    ? `It leaves ${at} ticks after the keys${live}, and flies ${move.speed} a tick.`
+    : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.`;
 }
 
 function reachText(move, distance, myDoing, myFrame, myId = null) {
@@ -619,9 +577,11 @@ function runText(move, profile, mp, hp, roomAhead = Infinity) {
 const areaLine = (myId, move) => (myId != null ? `, ${areaZWidth(myId, move)} off line` : '');
 const FORM_TEXT = {
   burst: (move, myId) => `Reaches ${move.area.front} in front and ${move.area.back} behind${areaLine(myId, move)}.`,
-  stream: (move, myId) => `Reaches ${move.area.front}${areaLine(myId, move)}.`,
+  stream: (move, myId) => (move.area?.front ?? move.range) != null
+    ? `Reaches ${move.area?.front ?? move.range}${areaLine(myId, move)}.`
+    : `Keeps firing while held${areaLine(myId, move)}.`,
   charge: () => '',
-  whirlwind: (move, myId) => `Reaches ${move.area?.front ?? move.range}${areaLine(myId, move)}.`,
+  whirlwind: (move, myId) => `Reaches ${move.area?.front ?? move.range} in front and ${move.area?.back ?? move.range} behind${areaLine(myId, move)}.`,
 };
 
 export function fireTicks(move) {
