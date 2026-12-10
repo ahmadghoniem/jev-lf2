@@ -1493,9 +1493,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
             "mp",
             "held_move_mp",
             [
-                "How does a held special (such as fire_run, flame, or whirlwind_kick) keep going after it starts, and when does it stop?",
+                "How does a held special (such as fire_run, inferno, or whirlwind_kick) keep going after it starts, and when does it stop?",
                 "After a held special starts, what governs how long it keeps running?",
-                "What is the general MP rule for held specials like fire_run, flame, and whirlwind_kick?",
+                "What is the general MP rule for held specials like fire_run, inferno, and whirlwind_kick?",
             ],
             "it keeps going until your MP runs out or it is interrupted, draining MP each loop while MP refills",
             [
@@ -1559,9 +1559,9 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "Hitting an enemy that is lying down:",
                 "Is a knocked-down fighter hittable while lying on the floor?",
             ],
-            "no: nothing can hit it until it gets up (it lies for about 31 ticks)",
+            "no: a lying fighter can't be hit until it gets up (it lies for about 31 ticks)",
             [
-                "no: nothing can hit it until it gets up (it lies for about 31 ticks)",
+                "no: a lying fighter can't be hit until it gets up (it lies for about 31 ticks)",
                 "yes: any melee or ball hits it on the floor",
                 "yes: it takes double damage while lying down",
                 "only ranged specials can hit a lying fighter",
@@ -1580,6 +1580,22 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "all hits pass the fall check once the fighter is airborne",
                 "the move's combined fall must exceed 40, then every hit in it can touch",
                 "every hit needs fall of at least 40, including lift boxes",
+            ],
+        ),
+        (
+            "combat_states",
+            "rising_unhittable",
+            [
+                "Can a fighter that is getting up (or blinking as it thaws) be hit?",
+                "Getting up, the get-up blink and the thaw blink: which of them can be hit?",
+                "The state shows hittable_in_ticks on a rising or thawing enemy: what does it mean?",
+            ],
+            "no: getting up and its blink are one case, and so is the thaw blink, so a rising fighter can't be hit until its hittable_in_ticks reaches 0",
+            [
+                "no: getting up and its blink are one case, and so is the thaw blink, so a rising fighter can't be hit until its hittable_in_ticks reaches 0",
+                "yes: once it starts getting up it can be hit again",
+                "only the thaw blink can be hit, the get-up blink cannot",
+                "getting up can be hit but thawing cannot",
             ],
         ),
         (
@@ -1723,7 +1739,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
 
     chaser = "Dennis's chasing ball"
     result = rules["chaserMelee"]
-    facts.append(engine_fact("ball_reflect", "Dennis", "chasing_blast_melee", [
+    facts.append(engine_fact("ball_reflect", "Dennis", "chasing_ball_melee", [
         f"What happens when an ordinary non-ice melee special hits {chaser}?",
         f"A non-ice melee special with a fist or kick hits {chaser}. What does the ball do?",
         f"How does {chaser} respond to a hit from a fighter's normal melee special?",
@@ -1821,13 +1837,13 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     ], ["training/clashes/engine-proofs.md R2-R3", "B2"]))
     facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
         "What happens if John heals himself while already at full HP?",
-        "John picks his self-heal at full HP. How much HP does it restore?",
+        "John picks his self-heal at full HP. How much HP does it restore, and what does it cost?",
         "Healing at full HP does what?",
     ], "it restores nothing but still costs its 350 MP: at full HP there is no HP to restore", [
         "it restores 100 HP above the maximum",
         "it fails to start and the pick is refused",
         "it drains MP but heals an ally instead",
-    ], ["jev-harness/src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
+    ], ["src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
     facts.append(engine_fact("ally_needed", "rules", "ally_moves", [
         "When can a teleport to an ally or a heal of an ally do anything?",
         "What does a teleport-to-ally or heal-ally move need before it has anything to act on?",
@@ -1836,25 +1852,25 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "they work with no ally by targeting the enemy instead",
         "they work with no ally by targeting yourself",
         "state phase.allies must be 0 for them to work",
-    ], ["jev-harness/src/state/options.mjs:334-337", "state phase.allies"]))
+    ], ["src/state/options.mjs:334-337", "state phase.allies"]))
     facts.append(engine_fact("turn_back", "Rudolf", "turn_back", [
         "When does Rudolf's turn-back into his old self work?",
         "Rudolf picks turn-back. When does it have anything to turn back from?",
         "How does the state show whether Rudolf can turn back?",
-    ], "only while transformed: state me.name shows the caught fighter's name, not Rudolf", [
+    ], "only while transformed, when the menu offers it: state me.name shows the caught fighter's name, not Rudolf", [
         "at any time, turning him into a random fighter",
         "only below half HP",
         "only while holding an enemy",
-    ], ["jev-harness/src/state/options.mjs turn_back", "state me.name"]))
+    ], ["src/state/options.mjs turn_back", "src/executor/actions.mjs turn_back", "state me.name"]))
     facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
-        "What does a ranged special say when the enemy is off the screen?",
-        "The enemy is off the screen and a ranged special is offered. What does its text admit?",
-        "Firing a ranged special at an enemy off the screen: what does the option itself say?",
-    ], "its text says the enemy is off the screen: there is no on-screen target, so the shot cannot be aimed to land", [
-        "it is hidden from the menu until the enemy returns",
-        "it automatically turns to face the enemy off screen",
+        "The enemy is off the screen and a ranged special is offered. What does the ask say, and what does the pick do?",
+        "How does the ask mark an enemy that is off the screen, and what happens when a ranged special is picked at it?",
+        "Firing a ranged special at an enemy off the screen: what does the ask admit, and what does the fighter do?",
+    ], "the ask instructions say the enemy is off the screen: there is no on-screen target, so the shot cannot be aimed to land and the fighter holds instead of firing", [
+        "the shot is hidden from the menu until the enemy returns",
+        "the option text aims the shot off screen and fires it blind",
         "it deals double damage when the enemy walks back on",
-    ], ["jev-harness/src/state/options.mjs:253", "offScreen"]))
+    ], ["src/executor/policies.mjs instructions", "src/state/arena.mjs inSight", "src/executor/actions.mjs out-of-sight hold"]))
     facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
         "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
@@ -2413,6 +2429,22 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         for f in TAUGHT
     }
 
+    # Split state-reading rows by game, not by row index: a game (run dir or
+    # synth id) that teaches the train split must not also teach the test split,
+    # in any (kind, fighter) bucket. The first bucket to claim a game keeps it;
+    # later buckets reuse that split, so a bucket's train count can shift by a
+    # row where its samples reuse games claimed by another bucket.
+    game_split: dict[str, str] = {}
+    bucket_train: dict[tuple[str, str], int] = defaultdict(int)
+
+    def take_split(game: str, bucket: tuple[str, str]) -> str:
+        if game not in game_split:
+            game_split[game] = "train" if bucket_train[bucket] < STATE_TRAIN_PER_FIGHTER else "test"
+        split = game_split[game]
+        if split == "train":
+            bucket_train[bucket] += 1
+        return split
+
     for f in TAUGHT:
         f_samples = samples["price"][f]
         logged_n = sum(1 for s in f_samples if s["source"] == "logged")
@@ -2422,7 +2454,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         stats["price_per_fighter"][f] = {"logged": logged_n, "synthesized": synth_n}
 
         for i, s in enumerate(f_samples):
-            split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
+            split = take_split(s["run"], ("price", f))
             flip = (i % 2) == 1
             rng = random.Random(stable_seed("price", f, s["run"], s["tick"], i))
 
@@ -2472,7 +2504,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         other_lines = [l for other_f in TAUGHT if other_f != f for l in unique_lines[other_f]]
 
         for i, s in enumerate(f_samples):
-            split = "train" if i < STATE_TRAIN_PER_FIGHTER else "test"
+            split = take_split(s["run"], ("recall", f))
             rng = random.Random(stable_seed("recall", f, s["run"], s["tick"], i))
             ans = own_lines[i % len(own_lines)]
             distractors = rng.sample(other_lines, 3)
@@ -2607,6 +2639,15 @@ def validate_rows(
     for k, te_runs in sr_test_runs.items():
         ov = te_runs & sr_train_runs.get(k, set())
         assert not ov, f"State-reading train/test run overlap for {k}: {ov}"
+
+    sr_train_games: set[str] = set()
+    sr_test_games: set[str] = set()
+    for r in rows:
+        if r["group"] == "state_reading":
+            (sr_train_games if r["split"] == "train" else sr_test_games).add(
+                r["id"].split("/")[3].rsplit("_t", 1)[0])
+    game_ov = sr_train_games & sr_test_games
+    assert not game_ov, f"State-reading train/test game overlap: {sorted(game_ov)[:5]}"
 
     by_sp = defaultdict(set)
     for r in rows:
