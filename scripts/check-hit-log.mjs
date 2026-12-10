@@ -49,8 +49,14 @@ const sandbox = {
 vm.createContext(sandbox);
 vm.runInContext(igUcSrc, sandbox);
 vm.runInContext(fnSource('Rqv3'), sandbox);
+vm.runInContext(fnSource('PMGc'), sandbox);
+vm.runInContext(fnSource('EAyD'), sandbox);
 const IgUc = sandbox.IgUc;
 const Rqv3 = sandbox.Rqv3;
+const PMGc = sandbox.PMGc;
+const EAyD = sandbox.EAyD;
+sandbox.TIJj = { Dr: 10000 };
+sandbox.T7ES.ke = [{ hs: -50, ss: 1000 }];
 
 const makeItr = (overrides = {}) => ({
   kind: 0, x: 0, y: 0, w: 50, t1: 50, To: 5, Co: 0, Xo: 20, vo: 3, Ao: 10,
@@ -646,6 +652,131 @@ const makeState = () => ({
     projectiles: [{ slot: 61, id: 200, frame: 0, x: 200, z: 300 }],
   });
   assert.equal(later.owners[61], undefined, 'stale frame-30 projectile is cleared on zero-projectile tick');
+}
+
+// 7. New HP-record kinds execute in the real patched engine code (sandboxed PMGc, EAyD, IgUc kind 8).
+// Burn ticks and John's S3 countdown live in VuC1's giant per-tick update, too heavy to sandbox;
+// they are covered by the patch-once assertion above, the kind unit tests below, and a live game.
+// 7a. Transform split (PMGc, floored /2) emits one halve record with the actual HP lost
+{
+  sandbox.Sh7E.j0 = 900;
+  sandbox.Sh7E._hits = [];
+  sandbox.T7ES.de = 3;
+  sandbox.T7ES.e0 = [{ id: 6 }, { id: 7 }, { id: 51 }].map((r) => ({
+    ...r, f: { 0: { state: 0 }, 8: { state: 0 }, 112: { state: 0 }, 290: { state: 0 } },
+  }));
+  const Je = new Array(20).fill(0);
+  const We = new Array(20).fill(false);
+  Je[10] = {
+    e0: { id: 51, type: 0 }, Iu: 1, Ts: 8, Cu: 0, Tu: 11, Xu: 6, vu: 7,
+    qe: 400, $e: 400, Ke: 500, je: 100, group: 10, x: 100, z: 300, As: 0, Cs: 0, Lu: 0, ku: 0, ls: 10,
+  };
+  Je[11] = { x3: 0, U3: 0, Y3: 0, N3: 0, R3: 0, Qe(dat) { this.e0 = dat; } };
+  We[10] = true;
+  PMGc({ xs: 20, Je, We });
+  assert.equal(Je[10].qe, 200, 'split halves the surviving fighter 400 -> 200');
+  assert.equal(Je[10].Iu, -1, 'split clears the transform timer');
+  assert.equal(Je[11].qe, 200, 'split-off copy starts at half');
+  assert.equal(We[11], true, 'split-off copy is spawned');
+  assert.equal(sandbox.Sh7E._hits.length, 1);
+  assert.deepStrictEqual({ ...sandbox.Sh7E._hits[0] }, {
+    tick: 900, kind: 'halve', victim: 10, hp: 200,
+  });
+}
+
+// 7b. Milk drink (EAyD, id 122) emits one heal record with the actual HP gained; beer (123) is MP only
+{
+  sandbox.Sh7E.j0 = 910;
+  sandbox.Sh7E._hits = [];
+  const sFrame = { state: 17, kn: null };
+  const holder = {
+    e0: { id: 5, type: 0, f: { 60: sFrame } }, Ts: 60, dh: 5, _h: 0,
+    qe: 400, $e: 500, Ke: 500, je: 100, x: 100, y: 0, z: 300, ns: 300, As: 0,
+  };
+  const milk = {
+    e0: { id: 122, type: 6 }, dh: -1, e3: 1, qe: 6, Ts: 0,
+    x: 120, y: -30, z: 299, ns: 299, os: 120, rs: -30, As: 0,
+  };
+  EAyD({ xs: 2, Le: 0, We: [true, true], Je: [milk, holder] });
+  assert.equal(milk.qe, 5, 'milk ticks down one per drink tick');
+  assert.equal(holder.qe, 404, 'drinker gains 4 HP on every 5th milk tick');
+  assert.equal(holder.$e, 500, 'dark HP clamps at the max');
+  assert.equal(sandbox.Sh7E._hits.length, 1);
+  assert.deepStrictEqual({ ...sandbox.Sh7E._hits[0] }, {
+    tick: 910, kind: 'heal', victim: 1, hp: 4, src: 'drink',
+  });
+
+  sandbox.Sh7E._hits = [];
+  const holder2 = { ...holder, qe: 400, $e: 500, je: 100, dh: 5, _h: 0, Ts: 60, e0: { id: 5, type: 0, f: { 60: sFrame } } };
+  const beer = { ...milk, e0: { id: 123, type: 6 }, qe: 10, e3: 1 };
+  EAyD({ xs: 2, Le: 0, We: [true, true], Je: [beer, holder2] });
+  assert.equal(beer.qe, 8, 'beer ticks down two per drink tick');
+  assert.equal(holder2.je, 103, 'beer restores 3 MP');
+  assert.equal(holder2.qe, 400, 'beer restores no HP');
+  assert.equal(sandbox.Sh7E._hits.length, 0, 'beer emits no HP heal record');
+}
+
+// 7c. John's heal ball (IgUc, itr kind 8) sets the S3 timer and emits no record: the HP gains come later
+{
+  sandbox.Sh7E.j0 = 920;
+  sandbox.Sh7E._hits = [];
+  const t = makeState();
+  t.Vc = makeItr({ kind: 8, Yo: 100, To: 0 });
+  t.Je[0] = makeEntity(0, 200, 3, 0, { group: 10, ls: 0, M3: 1, V3: [1], B3: [0] });
+  t.Je[0].e0.f[0] = baseFrame(3000, { In: [makeItr({ kind: 8, Yo: 100, To: 0 })] });
+  t.Je[1] = makeEntity(1, 5, 0, 0, { group: 10, qe: 400 });
+  t.We[0] = t.We[1] = true;
+  IgUc(t, 0);
+  assert.equal(t.Je[1].S3, 1100, 'kind 8 itr sets the heal timer from its injury');
+  assert.equal(t.Je[1].qe, 400, 'setting the timer changes no HP');
+  assert.equal(sandbox.Sh7E._hits.length, 0, 'timer set emits no hit record');
+}
+
+// 8. New kinds enrich, print, and reconcile; consumers ignore the fields they do not read
+{
+  const raw = [
+    { tick: 100, kind: 'burn', victim: 1, hp: 9 },
+    { tick: 104, kind: 'heal', victim: 1, hp: 8, src: 'john' },
+    { tick: 108, kind: 'halve', victim: 0, hp: 200 },
+    { tick: 112, kind: 'heal', victim: 0, hp: 4, src: 'drink' },
+  ];
+  const [burn, john, halve, drink] = enrichHitReceipts(raw, { live: [], arena: null });
+  assert.equal(burn.move, 'burn');
+  assert.equal(burn.blocked, false);
+  assert.equal(john.move, 'heal');
+  assert.equal(john.source, 'john');
+  assert.equal(halve.move, 'halve');
+  assert.equal(drink.source, 'drink');
+  assert.match(hitsText({ hits: [burn] }), /burn/);
+  assert.match(hitsText({ hits: [john, halve, drink] }), /heal.*halve.*heal/);
+  // Old kinds enrich exactly as before (no renames)
+  const [old] = enrichHitReceipts(
+    [{ tick: 1, victim: 1, hitter: 52, id: 201, frame: 40, owner: 0, hp: 25, blocked: false, guardBroken: false }],
+    { live: [], arena: null },
+  );
+  assert.equal(old.move, 'arrow');
+  assert.equal(old.source, 'henry_arrow1');
+
+  const tmp = mkdtempSync(join(tmpdir(), 'hitlog-reconcile-'));
+  try {
+    const dir = join(tmp, 'rec');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ character: 'Firen', loop: { hitReceipts: true } }));
+    writeFileSync(join(dir, 'ticks.jsonl'), [
+      JSON.stringify({ tick: 1, me: { slot: 0, hp: 500, doing: 'neutral' }, threats: [{ slot: 1, name: 'John', hp: 500, doing: 'neutral', dx: 100, dz: 0 }], items: [], action: 'wait', source: 'student' }),
+      JSON.stringify({ tick: 2, me: { slot: 0, hp: 500, doing: 'neutral' }, threats: [{ slot: 1, name: 'John', hp: 475, doing: 'staggered', dx: 100, dz: 0 }], items: [], action: 'wait', source: 'student', hits: [{ tick: 32, victim: 1, hitter: 0, id: 210, frame: 0, owner: 0, hp: 25, blocked: false, guardBroken: false, move: 'fire_ball', source: 'fire_ball' }] }),
+      JSON.stringify({ tick: 3, me: { slot: 0, hp: 500, doing: 'neutral' }, threats: [{ slot: 1, name: 'John', hp: 466, doing: 'burning', dx: 100, dz: 0 }], items: [], action: 'wait', source: 'student', hits: [{ tick: 33, kind: 'burn', victim: 1, hp: 9, move: 'burn' }] }),
+      JSON.stringify({ tick: 4, me: { slot: 0, hp: 300, doing: 'neutral' }, threats: [{ slot: 1, name: 'John', hp: 474, doing: 'neutral', dx: 100, dz: 0 }], items: [], action: 'wait', source: 'student', hits: [{ tick: 34, kind: 'heal', victim: 1, hp: 8, src: 'john', move: 'heal', source: 'john' }, { tick: 34, kind: 'halve', victim: 0, hp: 200, move: 'halve' }] }),
+    ].join('\n'));
+    const drops = { foe: 500 - 474, me: 500 - 300 };
+    assert.equal(drops.foe, 25 + 9 - 8, 'foe HP drop equals hit + burn - john heal');
+    assert.equal(drops.me, 200, 'own HP drop equals the halve record');
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('./damage-source.mjs', import.meta.url)), dir], { encoding: 'utf8', cwd: fileURLToPath(new URL('../', import.meta.url)) });
+    assert.match(out, /halve/, 'damage-source shows halve records without crashing');
+    analyzeRun(dir);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 console.log('hit log checks: ok');

@@ -57,6 +57,12 @@ const OBJECT_DEFAULTS = {
   212: (frame) => (frame >= 150 ? 'whirlwind' : 'icicle'),
 };
 
+const KIND_MOVE = {
+  burn: 'burn',
+  halve: 'halve',
+  heal: 'heal',
+};
+
 function fighterMoveMap(fighterId) {
   if (fighterFrameCache.has(fighterId)) return fighterFrameCache.get(fighterId);
   const row = byId.get(fighterId);
@@ -177,7 +183,7 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
   if (!Array.isArray(rawHits) || !rawHits.length) return [];
   return rawHits.map((h) => {
     const row = byId.get(h.id);
-    const move = resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena });
+    const move = h.kind ? (KIND_MOVE[h.kind] ?? h.kind) : resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena });
     const cast = typeof castOf === 'function' ? castOf(h.hitter) : null;
     return {
       tick: h.tick,
@@ -190,8 +196,9 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
       blocked: !!h.blocked,
       guardBroken: !!h.guardBroken,
       ...(h.grab ? { grab: true } : {}),
+      ...(h.kind ? { kind: h.kind } : {}),
       move,
-      ...(row?.character ? { source: row.character } : {}),
+      ...(h.src ? { source: h.src } : row?.character ? { source: row.character } : {}),
       ...(cast != null ? { cast } : {}),
     };
   });
