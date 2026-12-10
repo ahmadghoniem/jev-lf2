@@ -63,7 +63,7 @@ for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 1
     items: [{ id: 100, holder: 1 }], flying: [], energy: [], walls: [] };
   assert.equal(incoming(a).bdefend, 16);
   assert.equal(createReflex()(a)?.kind, 'block_swing');
-  assert.equal(createReflex()({ ...a, me: { ...a.me, guard: 15 } }), null);
+  assert.equal(createReflex()({ ...a, me: { ...a.me, guard: 15 } })?.kind, 'block_swing');
   assert.equal(incoming({ ...a, items: [{ id: 100, holder: null }] }), null);
   const between = heavy.reach + 25 + 1;
   assert.equal(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 101, holder: 1 }] }), null);

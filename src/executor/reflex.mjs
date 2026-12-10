@@ -260,7 +260,7 @@ function swingBlockWorks(me, threat) {
   if (ROLLS_FROM.has(mine)) return true;
   if (!defendWorks(me)) return false;
   const bdefend = threat.bdefend ?? 0;
-  return bdefend <= UNBLOCKABLE && Math.max(0, (me.guard ?? 0) - threat.ticks) + bdefend <= GUARD_BREAK;
+  return bdefend <= UNBLOCKABLE;
 }
 
 export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
@@ -292,19 +292,14 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       .filter((l) => !l.homes && l.eta <= Math.max(VOLLEY_TICKS, lane.eta)) : [];
     if (volley.length) {
       const z = arena.me.z;
-      const worn = (arena.me.guard ?? 0) + bdefendOf(lane.id, lane.frame) > GUARD_BREAK + Math.floor(lane.eta);
       const roomOf = (d) => Math.min(room(d, z), wallRoom(arena, d));
       const stepFor = (d, how) => stepToClear(volley, d, roomOf(d), how);
-      let up = stepFor('up');
-      let down = stepFor('down');
-      if (worn && !Number.isFinite(up) && !Number.isFinite(down)) {
-        up = stepFor('up', { timed: false });
-        down = stepFor('down', { timed: false });
-      }
+      const up = stepFor('up');
+      const down = stepFor('down');
       const kept = evade && Number.isFinite(evade.dir === 'up' ? up : down) ? evade.dir : null;
       const dir = kept ?? (up < down ? 'up' : down < up ? 'down'
         : (roomOf('up') >= roomOf('down') ? 'up' : 'down'));
-      if (!evade && !worn && Number.isFinite(stepFor(dir, { late: DODGE_MARGIN }))) laneWait = true;
+      if (!evade && Number.isFinite(stepFor(dir, { late: DODGE_MARGIN }))) laneWait = true;
       else if (Number.isFinite(dir === 'up' ? up : down)) {
         if (evade?.dir === dir) {
           evade.still = Math.abs(z - evade.z) < 0.5 ? evade.still + 1 : 0;
@@ -324,9 +319,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       if (!defendWorks(arena.me)) return null;
       if (ROLLS_FROM.has(doing(arena.me)) && rollEndsInReach(arena)) return null;
       const when = Number.isFinite(thrown.eta) ? `~${thrown.eta.toFixed(0)} ticks out` : 'closing';
-      const worn = !guardHolds(arena.me, thrown);
-      return { action: 'defend', thrown: true, worn, threat: null, slot: thrown.slot, eta: thrown.eta, kind: 'block_thrown',
-               reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it${worn ? ' (guard worn)' : ''}` };
+      return { action: 'defend', thrown: true, threat: null, slot: thrown.slot, eta: thrown.eta, kind: 'block_thrown',
+               reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it` };
     }
 
     const threat = incoming(arena, opts);

@@ -1,5 +1,5 @@
 """python -I train/train.py --model <dir> --data <dir> --out <dir> [--select val] [--extra ...] [--facts ...] [--eval-only]"""
-import argparse, collections, contextlib, json, math, os, random, re, shutil, sys, time
+import argparse, collections, contextlib, json, math, os, random, re, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure
@@ -1536,10 +1536,16 @@ except ValueError as error:
 
 log(event="flips", train=len(flips_train), dev=len(flips_dev), held_out=sorted(HELD), select_skip=sorted(SKIP),
     per_step=args.flips_per_step)
-_info = Path(args.data) / "rebuild-info.json"
-if not _info.exists():
-    _info = Path(args.data) / "build-info.json"
-log(event="data_version", **(json.loads(_info.read_text(encoding="utf8")) if _info.exists() else {"harness_commit": "unknown"}))
+_manifest = Path(args.data) / "manifest.json"
+_info = dict(json.loads(_manifest.read_text(encoding="utf8"))) if _manifest.exists() else {}
+try:
+    _head = subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[2]), "rev-parse", "HEAD"],
+                           capture_output=True, text=True, timeout=30).stdout.strip()
+except Exception:
+    _head = ""
+if _head:
+    _info.setdefault("harness_head", _head)
+log(event="data_version", **(_info if _info else {"harness_commit": "unknown"}))
 
 if step == 0 and not args.no_step0_eval:
     init_res = eval_all(step_num=0)

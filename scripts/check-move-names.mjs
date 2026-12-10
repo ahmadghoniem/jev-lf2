@@ -7,7 +7,40 @@ import { offer } from '../src/executor/policies.mjs';
 
 const TEN = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const SCOPE = [...TEN, 'LouisEX'];
-const RETIRED_RE = /\b(ball1|DA_action|force_field|biscuit|singlong|jumphit|jump_sword_Da|jump_sword_Uj|c_foot|chase_ball|burn_run|Down_punch|Sword|5_arrow|flute|1000foot|r-catch|r_catch|punch_Fa|\+man|_man|super_punch_Ua|cleg|teleport_Uj|teleport_Dj|fly_crash|disappear|Whirlwind|special_flame|multiple_shot|ninja_stars|chasing_blast|energy_blast_2|energy_blast_3|energy_blast_4)\b/;
+const RETIRED_RE = /(?:\b|_)(ball1|DA_action|force_field|biscuit|singlong|jumphit|jump_sword_Da|jump_sword_Uj|c_foot|chase_ball|burn_run|Down_punch|Sword|5_arrow|flute|1000foot|r-catch|r_catch|punch_Fa|\+man|_man|super_punch_Ua|cleg|teleport_Uj|teleport_Dj|fly_crash|disappear|Whirlwind|special_flame|multiple_shot|ninja_stars|blastpush|chasing_blast|energy_blast_2|energy_blast_3|energy_blast_4)\b/;
+
+// A retired-name match counts only when it is not part of a name that is current
+// for that fighter. Old names are fighter-specific (move-names.json): energy_blast_2
+// is retired for Davis/Dennis but current for Deep, and ninja_stars lives on inside
+// Rudolf's current five_ninja_stars. Returns the offending match, or null.
+const _currentCache = new Map();
+function currentNames(fighter) {
+  if (!_currentCache.has(fighter)) {
+    const table = fighter.toLowerCase() === 'louisex' ? 'louis' : fighter.toLowerCase();
+    const names = new Set(profileFor(fighter).moves.map((m) => m.name));
+    for (const group of [MOVE_NAMES.specials[table], MOVE_NAMES.followups[table],
+                         MOVE_NAMES.aliases.specials?.[table], MOVE_NAMES.aliases.followups?.[table]]) {
+      for (const n of Object.values(group ?? {})) names.add(n);
+    }
+    _currentCache.set(fighter, [...names].filter(Boolean));
+  }
+  return _currentCache.get(fighter);
+}
+function retiredHit(fighter, str) {
+  const current = currentNames(fighter);
+  const re = new RegExp(RETIRED_RE.source, 'g');
+  for (let m; (m = re.exec(str));) {
+    const at = m.index + m[0].length - m[1].length;
+    const end = at + m[1].length;
+    const covered = current.some((n) => {
+      let i = -1;
+      while ((i = str.indexOf(n, i + 1)) !== -1) if (i <= at && end <= i + n.length) return true;
+      return false;
+    });
+    if (!covered) return m[0];
+  }
+  return null;
+}
 
 // 1. Every fighter's special keys and follow-up (then_*) keys are unique within each fighter and window.
 for (const fighter of SCOPE) {
@@ -31,7 +64,7 @@ for (const fighter of SCOPE) {
       } else {
         byName.set(k, l.to);
       }
-      assert.ok(!RETIRED_RE.test(k), `${fighter} frame ${fid} retired then_* key: ${k}`);
+      assert.ok(!retiredHit(fighter, k), `${fighter} frame ${fid} retired then_* key: ${k}`);
     }
   }
 }
@@ -68,8 +101,8 @@ for (const fighter of SCOPE) {
   const arena = { me, threats: [foe.name === fighter ? { ...foe, id: 2, name: 'John' } : foe], allies: [], held: null, items: [], energy: [], ownEnergy: [], walls: [], flying: [], nearest: 180, answerTicks: 3 };
   const opts = offer(arena, profileFor(fighter));
   for (const [k, text] of Object.entries(opts)) {
-    assert.ok(!RETIRED_RE.test(k), `${fighter} retired key in offer(): ${k}`);
-    assert.ok(!RETIRED_RE.test(text), `${fighter} retired name in menu text for ${k}: ${text}`);
+    assert.ok(!retiredHit(fighter, k), `${fighter} retired key in offer(): ${k}`);
+    assert.ok(!retiredHit(fighter, text), `${fighter} retired name in menu text for ${k}: ${text}`);
     if (fighter === 'Louis') {
       assert.ok(!/blastpush/.test(k) && !/blastpush/.test(text), `Louis still mentions blastpush in ${k}`);
     }
@@ -98,6 +131,14 @@ assert.equal(aliasAction('Davis', 'special_multiple_shot'), 'special_five_arrows
 assert.equal(aliasAction('Davis', 'then_singlong'), 'then_dragon_punch');
 assert.equal(aliasAction('Woody', 'then_teleport_Uj'), 'then_teleport_to_enemy');
 assert.equal(renameMove('Firen', 'burn_run'), 'fire_run');
+
+// Positive and negative controls for the retired-name matcher itself: a retired name
+// after _ (or at a boundary) is a hit, unless it sits inside a name current for
+// that fighter (five_ninja_stars for Rudolf; energy_blast_2 for Deep).
+assert.ok(retiredHit('Henry', 'special_blastpush'), 'retired blastpush after _ must be a hit');
+assert.ok(retiredHit('Dennis', 'then_chasing_blast'), 'retired chasing_blast after _ must be a hit');
+assert.equal(retiredHit('Rudolf', 'special_five_ninja_stars'), null, 'current five_ninja_stars is not retired');
+assert.equal(retiredHit('Deep', 'then_energy_blast_2'), null, 'energy_blast_2 is current for Deep');
 
 // 5. Woody hitGaps preserved on renamed moves.
 const woody = profileFor('Woody');
