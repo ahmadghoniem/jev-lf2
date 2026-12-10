@@ -1,4 +1,4 @@
-# neon-plan: start here
+# training: start here
 
 The student's data, training and plans. The harness that turns the game into asks is `..` (its own
 `AGENTS.md`). Read in this order, and stop when you have what you need:
@@ -7,15 +7,14 @@ The student's data, training and plans. The harness that turns the game into ask
    where work runs, the house rules for what an ask may say).
 2. `plan.md`: the current run, its decisions, its bar and its order of work.
 3. `cleanup-log.md`: every cleanup item the owner approved, with its status.
-4. `council-research.md`: open research items (R1-R12) waiting on a council or the owner.
+4. `council-research.md`: the still-open research items waiting on a council or the owner.
 5. `clashes/open-issues.md`: open causes behind the owner's game notes; `clashes/engine-proofs.md` before saying what
    happens when two things meet.
 
 Everything under `archive/` is history: earlier plans, reviews, councils and fixed issues. Read it only when a live
 doc cites it. Code facts live in the code; the docs cite `file:line` rather than copy it.
 
-Layout: `train/` the trainer, launchers and sealed-file guard; `serve/` the local student server and its checks;
-`qualia/` the packager for the Qualia context repo; `data-*/` data builds (gitignored); `factschool_gen.py`,
+Layout: `train/` the trainer, launchers and sealed-file guard; `serve/` the local student server and its checks; `data-*/` data builds (gitignored); `factschool_gen.py`,
 `build-flips*.mjs`, `build-data.sh` build the data.
 `test-moments.jsonl` is a frozen input: the retired `archive/build-counterfactuals.mjs` wrote it once, and `build-flips*.mjs`, `make-split.mjs` and `train/filter.py` still read it.
 

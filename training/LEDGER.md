@@ -126,8 +126,7 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   each combat option says its damage and MP cost (movement and utility options have none) (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
   learned in part 2 (`archive/part2-student-scores.md`; the owner: "just switch to our proven shown").
 - The MP cost was in every row from rounds 4-7 that offered a paid move (9,266 rows); run F and Fx took it out of half.
-- The shown copy still cuts each melee move's opening description and its reach (`student.mjs:24,25,40`), so the
-  force field and the burning run lose what they do; fix in `archive/docs/housekeeping-1202.md` A1.
+- The student's copy (`jev-harness/src/state/student.mjs` `LEARNED`, :20-24) strips only knock-down/stagger verdict sentences. Each hit prints its raw fall from the game files (`src/state/options.mjs:733-734`).
 
 ## The outcome scorer's label (council lf2-s8 D3, 12-01)
 
@@ -201,46 +200,38 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   `data-t5/facts/train.jsonl`.
 - The flip's landing: the normal menu plus the crouch's moves, asked mid-air, no landing-only menu (lf2-s7); plain jumps
   the same, "a consistency thing rather than urgency" (c20dcd73:8531).
-- Attacks on a falling enemy are not hidden; the menu says which hits can touch a falling body (12-01, Hypermark on
-  c20dcd73's report: "remove it"). Superseded in code by Neon round 3 (harness `08afc6d`), which hides an attack that
-  would arrive after the body lands or is too weak (fall 40 or less) to touch it; the owner (12-06) leans to hiding
-  ("might as well hide a few like sommersault ... it's small and would save us teaching smth in the data"), and again
-  after the council question was put: "i lean towards hiding since geniunely the model can't act on them so hiding them
-  is the default"; teaching the model to hold off with everything on the menu would make the experiment complete, "yet
-  i don't want it". Attacks that can't connect stay hidden; no rows teach them.
-- Games are the local student's; the cloud model only for relabelling, through the same ask (12-01: "agreed").
+- Attacks on a falling enemy are not hidden (12-01, Hypermark on
+  c20dcd73's report: "remove it"). Superseded 12-10: the falling-enemy hide is deleted entirely, see below.
+- Games are the local student's (12-01: "agreed"). Superseded 12-04: the relabeller was removed; no cloud model relabels.
 - The scorer's label is Seat C's hybrid (12-01: "agreed"). For the touch-up, a good moment also needs a contact
   receipt (`archive/docs/housekeeping-1202.md` D2).
 - r6C's weights deleted (c20dcd73:8844, "agreed we remove it").
 - Account for lane steering, ours and the enemy's, "and also see if this could apply to other specials" (c20dcd73:9068).
 - Councils quote the owner's original words (3bb7ae7e:5764, 11-27; `C:/LF2-Remastered/CLAUDE.md`).
 - `downed_enemy_hittable` stays out of the flips: the live menu removes attacks on a downed enemy
-  (`jev-harness/src/state/options.mjs:110`), so the student never sees those options (95fca229, Hypermark 12-03:
-  "agreed").
+  (`jev-harness/src/state/options.mjs:116-122` `hitBarFor`, `hittableIn`), so the student never sees those options in live play (95fca229, Hypermark 12-03:
+  "agreed"); the hide also covers lying and getting-up/thaw arrivals that land before the enemy can be hit.
 - No defensive-credit rows (R2): good-move rows stay attacks that dealt HP (95fca229, 12-04: "Leave R2 out"; earlier
   "i'd add them tbh", less what the reflex does anyway: "teaching the model to do smth that the harness does it on it's
-  behalf is kind of redundant"). Check: on data-t3 train segment starts (data-t4 has the same rows) (val and sealed runs out), threatened or danger
+  behalf is kind of redundant"). Check: on data-t5 train segment starts (val and sealed runs out), threatened or danger
   on screen, no HP lost and no knockdown over 45 ticks, against the other moves of the same `coarse` stratum, defend's
   951 rows "saved" 26.4 HP, jump back 387 / 40.2, roll 132 / 31.1, wait 86 / 15.3, and the placebos punch 27 / 34.1 and
   dash attack 28 / 28.5: picking by "no HP lost" makes any move look protective (lf2-s12 D1 found the same: placebo
   `wait` +14.3, `punch` +22.5). The real saves, observed block holds (lf2-s12 Seat A, 80), are blocks the reflex makes
-  itself (`jev-harness/src/executor/reflex.mjs:320-336`); the head's block-hold asks show them (`--head-mix` slot 2).
-- No mirror matches anywhere: no fighter against itself in games, fight rows, pairs, probes or Fact School examples
+  itself (`jev-harness/src/executor/reflex.mjs:320-336`).
+- No mirror matches anywhere in future builds: no fighter against itself in games, fight rows, pairs, probes or Fact School examples
   (dacaaa54:3589, 12-05: "all the possible combination we could do except character facing the same character";
   repeated in the quiz dictation, `~/.mngr/codex/briefs/lf2-1205b/quiz-feedback.md` part 3: "remove that please").
   Check, 12-05: data-t5 still holds 5 of 70 clash probes (synthetic John-John `field_counters`), 23 of 2,680 train
   and 4 of 380 dev flips, and 9 of 1,513 good-move rows that are mirrors (sol, quiz review round 1).
 - `archetype` is out of the state (harness `5c83ac0`, 12-05); older rows still carry `me.archetype`.
 - Special-move names, one rename everywhere before the final training run (836eb6b2:2844, 12-06; names from the
-  remaster guide he shared 11-11, session 20f1ef6a, keeping game names that read well): John energy_blast,
-  energy_shield, energy_disk, heal_self/heal_other; Davis energy_blast, dragon_punch, leap_attack, many_punch; Deep
-  energy_blast, strike, leap_attack, dash_sword; Dennis energy_blast, whirlwind_kick, chasing_blast, many_foot; Firen
-  fire_ball, fire_run, flame, explosion; Freeze ice_blast, icicle, summon_sword, whirlwind; Henry blastpush,
-  super_arrow, multiple_shot, sonata_of_the_death; Louis phoenix_palm, shadowless_kick, whirlwind_throw, transform;
-  Rudolf ninja_stars, leap_attack, invisibility, shadow_clones (his "ninja clones", or the Naruto name), transform;
-  Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Applied in Neon
-  round 4 (harness `4e01707`): one table, `jev-harness/src/lf2data/move-names.json`, with per-fighter aliases for
-  saved runs (`training/export.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
+  remaster guide he shared 11-11, session 20f1ef6a, keeping game names that read well). The current names are the ones in
+  `jev-harness/src/lf2data/move-names.json`: John energy_blast/energy_shield/energy_disk, Davis/Dennis/Woody energy_ball,
+  Deep sword_wave, Dennis chasing_ball, Firen inferno, Henry dragon_palm/five_arrows, Rudolf five_ninja_stars,
+  Louis phoenix_palm; `many_foot` survives only as an unrenamed internal name in `build/_profiles.json`; Deep's
+  follow-ups were renamed to `sword_wave_2/3`. Applied in Neon
+  round 4 (harness `4e01707`): one table, `jev-harness/src/lf2data/move-names.json`, with conversion at read time in `src/lf2data/saved-runs.mjs`. Changes for round 7 (12-06): Henry
   five_arrows and dragon_palm (for blastpush), Firen inferno, Rudolf five_ninja_stars (one pattern with five_arrows:
   both fire five copies, `facing 50`), Louis keeps phoenix_palm;
   by look ("1x energy blast 1x sword wave 3x energy_ball"): John energy_blast, Deep sword_wave, Davis, Dennis and
@@ -259,8 +250,8 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
 - No bottles or weapon pick-ups for our side (12-06: "i won't do it ... i want to get over with this porject").
 - Reach in the menu reads "<N> short of reach." / "In reach." (12-06: "it would be better").
 - `rush_attack` (walk in and hit) leaves the menu: `close_in` then `punch` does the same, and the model picked it 0
-  times in 5,928 answers on 12-05 (`jev-harness/runs/2026-12-05T*/judgements.jsonl`); saved picks need an alias or an
-  explicit drop in the rebuild. Its "Walking in takes Infinity ticks" text goes with it (12-06).
+  times in 5,928 answers on 12-05 (`jev-harness/runs/2026-12-05T*/judgements.jsonl`); done at export: `training/export.mjs:106`
+  drops `rush_attack` picks and `src/lf2data/saved-runs.mjs` converts the rest. Its "Walking in takes Infinity ticks" text went with it (12-06).
 - A homing ball in `danger` says it chases (12-06: "i'd use chases instead of homes since the move is called chasing
   ball").
 - Order of work from 12-06: sol reviews its own last work and Neon's rounds 2-6 (medium, reviewer only); then a fresh
@@ -268,9 +259,8 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   agrees; Claude and Neon review ("no need for sol review for that").
 - MP spent for nothing is taught by a checked pair family, "a free defence beats a paid cancel", where the reflex is
   proven to handle the threat in time (836eb6b2:2844, 12-06: "B"), not by push-down rows or the scorer alone: training
-  keeps only positive rows, so pure paid cancels never reach it (`export.mjs` `goodMove`). Built in Neon round 5
-  (neon-plan `05e456c`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in the round-9 build's
-  `flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
+  keeps only positive rows, so pure paid cancels never reach it (`export.mjs` `goodMove`). Superseded: the fixed builder
+  (see next entry) replaces the round-5 counts; check `node training/scripts/check-paid-cancel.mjs`.
 - Council lf2-r7 (12-06, sol and Neon, three rounds; `~/.mngr/council/lf2-r7/report.md`) settled C1-C14 except two
   the owner picked (Capy thread, 12-06): John's energy_shield reads "casts a force field in front that reflects most
   balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)", the same in the menu and
@@ -282,29 +272,32 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   were mostly shots that never meet the ball. `guard_worn_vs_free_block` is retired (a block always costs chip HP, so
   it never proves waste under D8); the probes' wasteful grade is the main signal. Recount: `BUILD_DIR=<abs scratch dir>
   node build-flips-paid-cancel.mjs` (`engine-tools/pc-mine-1206/build.log`).
-- 12-09 rulings (Hypermark on session addc8876; not built yet, one more review round first: "i'd want one more round
+- 12-09 rulings (Hypermark on session addc8876; built items are built, the rest are ruled, not built yet: "i'd want one more round
   of review before passing building anything"):
-  - One repo: neon-plan merges into the harness, public, with the Liquid API key removed from history ("merge it
+  - One repo: neon-plan merges into the harness, public, with the Liquid API key removed from history (built 12-09,
+    `ef3523e`; "merge it
     pubic that's fine and you can remove the liquid api key").
   - Pair families never put a ball on an enemy who doesn't own it, nor a Freeze in a game without one ("shouldn't be
     a case to begin with"); the three restored families are rebuilt and engine-checked before they join `KEEP`.
-  - The ball miss zone leaves the menu ("agreed remove it"); the filter keeps the original fixed rule, with each
+  - The ball miss zone leaves the menu ("agreed remove it"; ruled, not built yet: `src/state/options.mjs:552-554` still prints the miss note); the filter keeps the original fixed rule, with each
     move's own miss distance from the move data (`spawnDeadzone`, computed once) instead of the menu text ("i like
     the original idea").
   - Facts retired from Fact School go back into their move's description, not Fact School ("we won't be teaching
     through fact school but teaching them alongside ... the moves desc"); shadow_clones keeps "2 copies, 10 HP each".
   - No recoverable-HP field in the state ("no i don't want that").
-  - One stage-edge field showing only the nearer edge ("having both at the same time redundant"); flip_up next to
-    the edge is taught as a bad pick (the enemy follows up on the landing).
-  - The fixed `REACH_SLACK` goes ("agreed").
-  - Volley loop line: "Pressing Attack again while it fires adds a round: N more shots of X for M MP, taking T ticks."
+  - One stage-edge field showing only the nearer edge ("having both at the same time redundant"; ruled, not built yet:
+    `src/executor/policies.mjs:95-96` still computes both `roomBehind` and `roomAhead`); flip_up next to
+    the edge is taught as a bad pick (ruled, not built yet: no flip-up-at-edge teaching found).
+  - The fixed `REACH_SLACK` goes ("agreed"; ruled, not built yet: still `src/lf2data/frames.mjs:7`, used in `actions.mjs`, `reflex.mjs`, `options.mjs`).
+  - Volley loop line (ruled, not built yet: `src/state/options.mjs:719` still prints the old wording): "Pressing Attack again while it fires adds a round: N more shots of X for M MP, taking T ticks."
     No "as long as the MP lasts", no "N more rounds".
   - No paid-cancel-vs-block family: paying MP against a block's chip HP is a trade, not waste ("agreed you are right").
   - Two enemies: no second question; the code targets the nearest enemy (`arena.threats` sorted by range,
     `jev-harness/src/state/arena.mjs` ~167; `targetOf` in `src/executor/steer.mjs`).
-  - Training arm: loop only ("loop only").
+  - Training arm: loop only ("loop only"; confirmed 12-11 with the speed-up list: "go"). The final review runs one council round, a second only if a seat says NO-GO.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
-  - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed ("i'd want
+  - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
+    `df4ad87`, which deleted the rule and prints raw fall; "i'd want
     this removed i don't want a filter hiding these"); the lying-enemy hide stays ("this stays"); the out-of-reach
     hide stays removed ("it's crutches for the models"). Getting up and the get-up blink are hidden as an extension
     of lying down; an invisible enemy keeps the menu ("i want these hidden as an extension to the enemy laying down
@@ -316,8 +309,8 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     while invisible. Settled 12-10 by a forced game (`scratch/clashrig.mjs`, Davis v Rudolf, easy, gap 30, 6 punches,
     one run each, `scratch/clashrig.jsonl` labels `rudolf-0 g30` / `rudolf-257 g30`): visible Rudolf 500 -> 461, Rudolf
     put into frame 257 (invisible) 500 -> 500 while he hit Davis 500 -> 465. So he can hit and can't be hit (the 11-11
-    note.com guide agrees: "invincible", about 8 s; the game code says 180 ticks, 6 s). The code already hides attacks
-    on him like the get-up blink (`src/state/arena.mjs` `enemyHitWindow` takes `Math.abs(t.blink)`), against D3's
+    note.com guide agrees: "invincible"; the game code says 180 ticks, 6 s). Fixed in `df4ad87`: `src/state/arena.mjs:407`
+    is now `blinkLeft = Math.max(0, t.blink)`, so an invisible (negative-blink) fighter no longer hides attacks, against D3's
     "invisible = the menu stays". Settled 12-11 (the owner): "state it as a fact" that every hit passes through him,
     and "The only reason we are hiding options is for when the model is laying down or getting up ... nothing else":
     the menu stays for an invisible Rudolf, so the `Math.abs` reading must stop hiding it (to fix). Rolling and
@@ -328,16 +321,17 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     its own. Don't fix the 55-tick bug; delete the rule"). So it can: the verdict line "knocks it down / dizzies it /
     only staggers it" (`src/state/options.mjs` `hitOutcome`) becomes each hit's raw `fall` from the game files ("fall
     20"; a multi-hit move lists each hit's); the state keeps "falling, lands in N" and each move keeps its ticks to
-    land; Fact School keeps "a hit needs fall over 40 to touch a falling body" and the per-move "which hits pass", and
-    adds "a lying fighter can't be hit"; a falling-enemy pair family from real saved moments (worse: fall 40 or less,
+    land (built in `df4ad87`: `src/state/options.mjs:733-734` prints raw `Fall N`; `scripts/check-options.mjs:385-394`
+    asserts fall-20 balls are offered against falling enemies with no hide). Ruled, not built yet: Fact School keeping
+    "a hit needs fall over 40 to touch a falling body" and the per-move "which hits pass", plus "a lying fighter can't be hit";
+    a falling-enemy pair family from real saved moments (worse: fall 40 or less,
     or lands after he hits the ground; better: a strong hit that lands in time, e.g. Woody vs Dennis tick 209 on
-    hide-cases, punch fall 20 against super punch). After the build, show the owner 3 real falling-enemy questions
+    hide-cases, punch fall 20 against super punch); showing the owner 3 real falling-enemy questions
     with their full menu. **The lying hide and the get-up / thaw-blink hide stay** ("I want to hide what the model
     cannot make use of ... to help the model ask faster ... the token would be lower"; the earlier measure: the enemy
     was lying in about a fifth of asks).
   - Hides, 12-10 (the owner, correcting a misreading): the lying and get-up / thaw-blink hides stay exactly as they are
-    in live play. On top, the training data teaches the model to behave right when they are off: a share of rows keep
-    those attacks on the menu (filter off) with the pick the saved game made, which never spends MP or swings at a
+    in live play. Ruled, not built yet: a share of rows keeping those attacks on the menu (filter off) with the pick the saved game made, which never spends MP or swings at a
     lying or getting-up fighter, plus the Fact School line "a lying fighter can't be hit". Labels stay engine-graded.
     Earlier notes behind it: 12-05 dacaaa54:3589 ("swap it with some training so a model doesn't [do] needless stuff"),
     12-06 836eb6b2:4048 ("ignore downed enemy ... even if there's no filter hiding it's attacks"). Other filters:
@@ -347,7 +341,8 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     over"): the reflex blocks every hit that is not a pass-through (block cost over 60, or from behind). The guard-meter
     refusal goes from `swingBlockWorks`, and the same test in `guardHolds` (thrown things) and the lane-dodge `worn`
     test (`src/executor/reflex.mjs`) goes with it. A count of HP lost in the 30 ticks after a guard-breaking block
-    versus unblocked decides any per-move exception. Not built yet.
+    versus unblocked decides any per-move exception. Built in `142c3d6`: `swingBlockWorks` now returns `bdefend <= UNBLOCKABLE` only
+    (`src/executor/reflex.mjs:258-264`); `guardHolds` remains only for punch-back's yield test (`src/executor/reflex.mjs:126-131`), not for any block.
   - Game telemetry, 12-10 (the owner: "its a cheap telemetry we can add it"; idea from markovstudios.com
     clash-royale-bench): each game logs the average MP when a special is cast, the average answer time per ask and the
     total model time per game; paired results also get an Elo-style rating from the games. Not built yet.
@@ -359,7 +354,7 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     Sol 6.2 high, Grok 4.7 medium (the owner: "both on high effort", "we can also add grok 4.7 on med effort").
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
-  - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
+  - Run length (ruled, not built yet: `train/run.sh:30` still runs `--steps 600 --warmup 60 --eval-every 100 --save-every 100`): 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
     per 100").
 
 ## The owner's rules on what the ask may say
@@ -378,12 +373,12 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   there since 11-24. Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
-  own full weights). Its code, configs and logs stay in `train/models/r6C-bf16/`.
+  own full weights).
 - **Looped model, compiled (12-02):** plain-shown's weights with `"loop": {9, 17, k 2}` in the config
   (`plain-shown-as-loop`, deleted 12-04; the trained loop's weights are on Drive only), 400 data-r8-shown val
   asks one at a time: compiled against plain bf16, top pick differs on 2 of 400, largest probability change 0.0092;
-  median 90.7 ms, slowest tenth 123.3 (`archive/bench-results/compile-check-loop-1202.log`). Plain-shown without the
-  loop on the same asks: median 68.4, slowest tenth 90.9 (`compile-check-plain-1202.log`): K=2 costs a third more, as
+  median 90.7 ms, slowest tenth 123.3 (`archive/bench-results/compile-check-loop-1202.log`). The plain-shown comparison
+  log was deleted in the 12-09 prune; no plain-shown numbers are verifiable from the repo. K=2 costs a third more, as
   its 37 layer passes against 28 predict. First compile about 14 minutes.
 - **Model weights on the laptop (12-10):** only `train/models/t5-plain-bf16/` and `train/models/t5-loop-head-bf16/`, the
   12-05 run. Every older model was deleted 12-09/12-10, plain-shown last: it was trained for a harness and menu that
@@ -393,15 +388,13 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   followed the same day, and `data-t4` on 12-10 (same `split.json` as data-t5, which every script default now reads).
   Their receipts went with the workspace `archive/` on 12-10. The sealed digests stay in `train/sealed_digests.txt` so
   renamed copies stay blocked.
-- Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show ef52ba8:r4/colab_r7.sh` has a retry loop and
-  the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`.
+- Training runs on Qualia first (last run: Qualia A100s; `plan.md:17-18`), Colab as fallback (`colab` CLI). An A100 is often unavailable; the launcher retries and copies to Drive. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`. The last Colab launcher with the retry loop is in history (`git show 3a1918e:training/r4/colab_touchup.sh`; round-8 scripts removed 12-04, 2e31fc5).
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
 
 ## House rules for asks (moved from PLAN.md section 1, 12-04)
 
 Still in force, with later rulings: the shown copy prints each combat option's damage and MP cost (12-02), so move
-facts come from the menu as well as from Fact School; attacks on a falling enemy stay on the menu, with the facts on
-which hits can touch it (12-01). Receipts above, in the owner's rulings; the touch-up's text fixes in
+facts come from the menu as well as from Fact School; each hit prints its raw fall, and the menu says which hits land in time (12-10: the falling-enemy hide is deleted entirely). Receipts above, in the owner's rulings; the touch-up's text fixes in
 `archive/docs/housekeeping-1202.md` phase 3.
 
 Every sentence or field in an ask must pass these four rules before it is allowed into code:
@@ -420,7 +413,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
 4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
    - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
-   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `training/engine-tools/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
+   - Speed filter: lying, plus arrivals that land before a getting-up enemy can be hit. The live menu hides attacks whose arrival lands before `hittableIn` (`src/state/options.mjs:119-120`), i.e. lying and getting-up/thaw arrivals. `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `training/engine-tools/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
    - 12-08 (the owner): the out-of-reach hide that lf2-r7 wave 1 added is removed, the downed-enemy hide stays: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins." Check: `jev-harness/scripts/check-options.mjs` (punch offered at gap 200 and dz 79). The state carries no enemy `height` ("i think that's not worth adding"); `lands_in_ticks` stays.
    - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
 

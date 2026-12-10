@@ -22,7 +22,7 @@ Never print API keys.
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
-  (the least gap between asks, default 33), `--in-flight` (asks out at once, default 1),
+  (the least gap between asks, default 33),
   `--stale-ms` (250), `--deadline-ms` (300 for the student). Every call from any script draws
   on one request budget, kept in the temp folder (`src/student/client.mjs`).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
@@ -49,17 +49,17 @@ Never print API keys.
   8-10 minutes each and hit the 600 s limit. Grok is not used for clip review: it sees no
   video, only the digest and still crops (removed 2026-10-22). Crops place
   the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
-- Offline checks, no game needed: `node scripts/check-{options,dodge,motion}.mjs`.
+- Offline checks, no game needed: `node scripts/check-*.mjs` (notably `check-options`, `check-one-question`, `check-paired`, `check-hit-log`, `check-punch-back`, `check-menu-dispatch`, `check-move-names`).
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
   pick share, picks that moved, options added or gone. Run it after an option, note or rule
-  change, before games; on elephant 73 asks take about 9 s.
+  change, before games.
 - Dead code: `npx knip --no-gitignore` (scratch/ is gitignored, so the flag is needed).
 
 ## How it works
 
 Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
-grouped options, `policies.mjs` asks the model (up to three asks out, the newest answer wins; an
+grouped options, `policies.mjs` asks the model (one ask out; a newer answer supersedes an older one; an
 answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and
 `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
@@ -107,8 +107,7 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 
 ## Findings not to redo
 
-- Star dodges (2026-09-27, 161 runs vs Rudolf; `scratch/star-flights.mjs`, `star-episodes.mjs`,
-  `dodge-vz.mjs`): stars are aimed in depth, moving the same way as the dodge step in 127 of 141
+- Star dodges (2026-09-27, 161 runs vs Rudolf; `scratch/star-flights.mjs`, `star-episodes.mjs`): stars are aimed in depth, moving the same way as the dodge step in 127 of 141
   dodges (90%). Average damage per star within 45 px: block 3.7, lane dodge 9.7, already staggered
   14.6, broken guard 20.9, knocked down 0. Over a whole barrage no first answer clearly wins; the
   HP goes in the chain while staggered. User: evading done wrong costs more than falling and
@@ -122,7 +121,7 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 - `training/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
   Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
   label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs.
-- `training/plan.md`: the next run (two students), its order of work and its bar. Older plans, each
+- `training/plan.md`: the next run (loop arm only, 12-11), its order of work and its bar. Older plans, each
   past fix with its check and part 2's game test are in `training/archive/docs/`.
 - `node training/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 
@@ -131,9 +130,9 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 - Confirm a batch is really playing: check the game is open and the first asks are answered
   before saying games are running.
 - Rotate fighters and matchups across a batch unless told otherwise.
-- Prefer Colab over the user's laptop for training and heavy evals.
+- Prefer Qualia/Colab over the user's laptop for training and heavy evals.
 - After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-series.mjs`,
-  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first.
+  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first. Loop arm only (12-11); the paired games need a second arm, open.
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
