@@ -58,6 +58,24 @@ Both arms, plain and loop-head, scored best at their first checkpoint (step 100)
 `train/models/t5-plain-bf16/log.jsonl`, `train/models/t5-loop-head-bf16/log.jsonl`. Older students' scores and game records
 were deleted 12-10 with their models (the owner: "i want stuff to be as if we are doing this from nuclear start").
 
+What the scores showed (dacaaa54:2021, Qualia's probe evals): every trained checkpoint scored below the model it started
+from. Probe mean fell from 46.8% to 29.6% (plain) and 37.5% (loop-head); multi-fact fell from 53.6% to 18% and 32%,
+while val_pos rose to 67%. Training on the game rows wore down what the model knew; the first checkpoint was the best.
+
+How Qualia went, 12-04/05 (the owner, 12-11: "start fresh on qualia with recalling context about the last time"; the
+next run uses a new workspace):
+- Two budgets: GPU credits, and the agent's own AI usage. The AI usage ran out mid-run (dacaaa54:1860) while the GPUs
+  kept training; the workspace terminal still works without it, so commands went in by hand through ego lite. Check
+  both before launch (12-11: 11.89 credits, AI usage 0%, resetting in 5 days).
+- Every GPU needs the owner's approval, and a node keeps charging for up to 15 idle minutes after its job (about
+  1.3 credits) unless it is removed from the compute panel (dacaaa54:426). We removed the last A100 by hand
+  (dacaaa54:2365). Outputs live in the workspace's shared storage, so removing a GPU loses nothing.
+- A temporary download link broke the handoff's timing (a free Instabox stops after 2 hours and pauses after 30 idle
+  minutes, dacaaa54:736). Upload the data archive straight into the workspace; the code is cloned from the public repo.
+- Qualia's review (dacaaa54:426) found that the pick took the strict best probe score although its standard error is
+  about 5 points on 98 probes, and that `--keep-evals` keeps every eval checkpoint (about 1.45 GB each) so the pick
+  can be redone here without retraining.
+
 ## Game rules we kept working out (px.js offsets: `python -I engine-tools/pxq.py "<quote>"`)
 
 - **John's standing force field:** it sends Firen's fireball back at him, but his flame breath goes through it
