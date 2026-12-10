@@ -313,7 +313,13 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     Check: px.js `ZLbB` skips every hit on a victim whose `es` is not 0, except itr kinds 8 and 14; `es` is 15 on
     the get-up frame, 20 on thaw frame 202, and `1100 - next` (negative, counting up to 0) for a `next: 1100+`
     invisibility. So by the game code an invisible fighter can hit but cannot be hit; the owner remembers being hurt
-    while invisible. Open until a forced game settles it (step 2).
+    while invisible. Settled 12-10 by a forced game (`scratch/clashrig.mjs`, Davis v Rudolf, easy, gap 30, 6 punches,
+    one run each, `scratch/clashrig.jsonl` labels `rudolf-0 g30` / `rudolf-257 g30`): visible Rudolf 500 -> 461, Rudolf
+    put into frame 257 (invisible) 500 -> 500 while he hit Davis 500 -> 465. So he can hit and can't be hit (the 11-11
+    note.com guide agrees: "invincible", about 8 s; the game code says 180 ticks, 6 s). The code already hides attacks
+    on him like the get-up blink (`src/state/arena.mjs` `enemyHitWindow` takes `Math.abs(t.blink)`), against D3's
+    "invisible = the menu stays"; which one stands is the owner's call, put to him 12-10. The same guide says a rolling fighter and a recovery roll (ukemi) are invincible until they
+    stand or land; not checked against px.js yet (council lf2-final-review A4).
   - Hides, settled 12-10 (the owner, on the hide-cases page): **the falling-enemy hide is deleted entirely**, both
     reasons ("arrives after the falling enemy lands" and "too weak to hit a falling body") and the boxless falling
     frames counted as lying; the 55-tick arrival bug goes with the rule, unpatched ("The model should work both out on
@@ -343,6 +349,12 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   - Game telemetry, 12-10 (the owner: "its a cheap telemetry we can add it"; idea from markovstudios.com
     clash-royale-bench): each game logs the average MP when a special is cast, the average answer time per ask and the
     total model time per game; paired results also get an Elo-style rating from the games. Not built yet.
+  - Data builds, 12-10 (the owner: "agreed" to naming builds by date): one `training/data/<date>/` folder per build, at
+    most two kept. Not moved yet (`data-t5` stays until the next build).
+  - Data gaps such as the ice sword (2 swings in 72 questions, about 32 rows): the owner, 12-10, "We can synthesize
+    data". Rows come from scripted or forced games graded by the engine, never written by a model (12-05 rule above).
+  - Final review, 12-10: council `~/.mngr/council/lf2-final-review/` after steps 1-8, before upload; seats Neon high,
+    Sol 6.2 high, Grok 4.7 medium (the owner: "both on high effort", "we can also add grok 4.7 on med effort").
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
