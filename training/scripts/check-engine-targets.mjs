@@ -47,7 +47,7 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
 }
 assert.equal(fighterResult({ injury: 20, fall: 20, bdefend: 0, effect: 0, dvx: 1 },
   { id: 11, dir: 1 }, { dir: -1 }, fighter(6, 'Louis', 42, { frame: 19, guard: 0, doing: 'attacking' }), false), null);
-const trade = target('special_energy_blast', davis, dennis, [ball(205, 190)]);
+const trade = target('special_energy_ball', davis, dennis, [ball(205, 190)]);
 assert.deepEqual(trade?.values, { meet_ours: 'stops', meet_theirs: 'stops' });
 
 const homing = target('punch', davis, dennis, [ball(215, 53, { speed: 3, pace: 3, y: -39 })]);
@@ -57,7 +57,7 @@ const freeze = fighter(8, 'Freeze', 0);
 const turned = target('punch', freeze, dennis, [ball(207, 59)]);
 assert.deepEqual(turned?.values, { meet_ours: 'goes_on', meet_theirs: 'turned_sent_back' });
 
-const away = target('special_energy_blast', davis, dennis, [ball(205, 190, { z: 60, dz: 60, zGap: 60 })]);
+const away = target('special_energy_ball', davis, dennis, [ball(205, 190, { z: 60, dz: 60, zGap: 60 })]);
 assert.deepEqual(away?.values, { meet_ours: 'no_meeting', meet_theirs: 'no_meeting' });
 
 const deep = fighter(1, 'Deep', 42, { frame: 86, doing: 'attacking' });
@@ -72,7 +72,7 @@ const jumpingDeep = fighter(1, 'Deep', 42, { frame: 86, doing: 'in_the_air', dy:
 assert.equal(target('defend', davis, jumpingDeep), undefined);
 
 const overlapping = fighter(9, 'Dennis', 5, { frame: 110, doing: 'blocking' });
-const deadZone = target('special_energy_blast', davis, overlapping);
+const deadZone = target('special_energy_ball', davis, overlapping);
 assert.deepEqual(deadZone?.values, { enemy: 'no_contact' });
 
 const firen = fighter(7, 'Firen', 0);

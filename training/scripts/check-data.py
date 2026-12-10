@@ -8,7 +8,18 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
 - a pair whose sides offer different moves, whose ruled-out move is not offered on both sides, or whose sides are equal;
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
-- a run in both train and val or sealed.
+- a game in more than one split of its family: natural rows (train/val/holdout and the
+  split's val/sealed lists), Fact School state rows (facts/train vs facts/test) or
+  flips (train vs dev). Cross-family reuse is by design (flips are mined from the
+  same games as the rows; Fact School samples states from them), so only splits
+  within one family must be disjoint. Synthetic Fact School games ("synth_N") are
+  generated states, not games, and are skipped;
+- a mirror match anywhere: no fighter against itself in games, fight rows, pairs,
+  probes or Fact School examples (12-05). The one game-real exception is Rudolf's
+  transform: after he turns into the caught fighter, state me.name is that fighter's
+  name, so a mirror both sides share with one side transformed is not flagged;
+- a holdout file (holdout.jsonl, holdout_prior.jsonl, head-holdout.jsonl) listed in
+  bundle.txt, the upload set (sealed.json holds only ids and stays listed).
 The builder checks what this cannot see: an injected unnamed ball the enemy cannot fire (build-flips-projectiles.mjs OWNERS).
 
 Prints, without failing, what the training will lean on: the kinds of move the good-move rows credit and how many
@@ -89,15 +100,24 @@ def check_mirror(state, where, run=None):
     if assigned_me and assigned_vs and assigned_me.lower() == assigned_vs.lower():
         bad("mirror match", f"{where}: run {run} ({assigned_me} vs {assigned_vs})")
         return
-    if me_name and any(me_name.lower() == t.lower() for t in threats):
-        rudolf_transform = (
-            run is not None
-            and assigned_me and assigned_vs
-            and assigned_me.lower() != assigned_vs.lower()
-            and ("rudolf" in (assigned_me.lower(), assigned_vs.lower()))
-        )
-        if not rudolf_transform:
-            bad("mirror match", f"{where}: {me_name} vs {threats}")
+    if not (me_name and any(me_name.lower() == t.lower() for t in threats)):
+        return
+    if (assigned_me and assigned_vs and assigned_me.lower() != assigned_vs.lower()
+            and "rudolf" in (assigned_me.lower(), assigned_vs.lower())):
+        # Rudolf's transform renames the transformed side to the caught fighter's
+        # name: a mirror both sides share with one side transformed is game-real,
+        # not a builder bug. Only the side Rudolf is on can explain it: ours turned
+        # into the foe he caught, or their Rudolf turned into us.
+        mirror_names = {me_name.lower()} & {t.lower() for t in threats}
+        ours_changed = me_name.lower() != assigned_me.lower()
+        foe_changed = any(t.lower() != assigned_vs.lower()
+                          for t in threats if t.lower() in mirror_names)
+        if (assigned_me.lower() == "rudolf" and ours_changed
+                and mirror_names == {assigned_vs.lower()}):
+            return
+        if assigned_vs.lower() == "rudolf" and not ours_changed and foe_changed:
+            return
+    bad("mirror match", f"{where}: {me_name} vs {threats}")
 
 
 def rows(name):
@@ -138,6 +158,27 @@ def check_question(q, where):
             bad("target names a move not offered", f"{where}: {sorted(set(tgt) - set(opts))[:3]}")
 
 
+split_games: dict[tuple[str, str], dict[str, str]] = {}
+
+
+def note_game(family, split, game, where):
+    if game:
+        split_games.setdefault((family, split), {}).setdefault(game, where)
+
+
+def game_of_row(r):
+    run = r.get("run")
+    return run if run and run != "facts" else None
+
+
+def game_of_factschool(r):
+    if r.get("group") != "state_reading":
+        return None
+    game = r["id"].split("/")[3].rsplit("_t", 1)[0]
+    # Synthetic Fact School games are generated states, not games.
+    return None if game.startswith("synth_") else game
+
+
 # Natural rows
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
 for name in ("train.jsonl", "val.jsonl"):
@@ -145,11 +186,13 @@ for name in ("train.jsonl", "val.jsonl"):
         check_state(r["state"], f"{name} {r['id']}")
         check_mirror(r["state"], f"{name} {r['id']}", r.get("run"))
         check_question(r["questions"]["action"], f"{name} {r['id']}")
-train_runs = {r["run"] for r in rows("train.jsonl")}
-for other in ("val", "sealed"):
-    leak = train_runs & set(split.get(other) or [])
-    if leak:
-        bad(f"run in train and {other}", sorted(leak)[0])
+        note_game("natural", "train" if name == "train.jsonl" else "val", game_of_row(r), f"{name} {r['id']}")
+for r in rows("holdout.jsonl"):
+    note_game("natural", "holdout", game_of_row(r), f"holdout.jsonl {r['id']}")
+for run in split.get("val") or []:
+    note_game("natural", "val", run, "split.json val")
+for run in split.get("sealed") or []:
+    note_game("natural", "sealed", run, "split.json sealed")
 
 # Pairs: the files the trainer reads (flips-*-all) and the families kept out of it
 for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
@@ -165,6 +208,7 @@ for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
             bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
+        note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)
 
 # Probes
 for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
@@ -185,12 +229,38 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
             bad("probe wasteful overlaps fails", where)
 
 # Fact School
-for name in ("factschool.jsonl",):
+for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
     for r in rows(name):
         st = r.get("state")
         if st:
             check_state(st, f"{name} {r.get('id')}")
             check_mirror(st, f"{name} {r.get('id')}", r.get("run"))
+        note_game("facts", r.get("split"), game_of_factschool(r), f"{name} {r.get('id')}")
+
+# One game, one split per family. Cross-family reuse is by design, so each
+# family is checked on its own: natural (train/val/holdout/sealed), Fact School
+# (train/test) and flips (train/dev).
+for (family, a, b, kind) in (
+    ("natural", "train", "val", "game in train and val"),
+    ("natural", "train", "holdout", "game in train and holdout"),
+    ("natural", "train", "sealed", "game in train and sealed"),
+    ("natural", "val", "holdout", "game in val and holdout"),
+    ("natural", "val", "sealed", "game in val and sealed"),
+    ("facts", "train", "test", "game in facts train and test"),
+    ("flips", "train", "dev", "game in flips train and dev"),
+):
+    games_a = split_games.get((family, a), {})
+    games_b = split_games.get((family, b), {})
+    for game in sorted(set(games_a) & set(games_b)):
+        bad(kind, f"{game}: {games_a[game]} vs {games_b[game]}")
+
+# Nothing held out may sit in the upload set.
+HOLDOUT_FILES = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")
+if (D / "bundle.txt").exists():
+    bundled = {l.strip().split("/")[-1] for l in open(D / "bundle.txt", encoding="utf8") if l.strip()}
+    for name in HOLDOUT_FILES:
+        if name in bundled:
+            bad("holdout file in upload set", f"bundle.txt lists {name}")
 
 # What the training leans on (printed, never a failure)
 good = rows("train.jsonl")
