@@ -42,7 +42,7 @@
  {
   "why": "telemetry: hit receipts (lift)",
   "find": "else if(10==d.kind||11==d.kind&&t.Je[i].A3<0)0==t.Je[i].e0.type?(t.Je[i].A3=-20,",
-  "replace": "else if(10==d.kind||11==d.kind&&t.Je[i].A3<0)0==t.Je[i].e0.type?((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:0,blocked:!1,guardBroken:!1}),t.Je[i].A3=-20,"
+  "replace": "else if(10==d.kind||11==d.kind&&t.Je[i].A3<0)0==t.Je[i].e0.type?((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:i,hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls,hp:0,blocked:!1,guardBroken:!1}),(Sh7E._liftBy||(Sh7E._liftBy={}))[i]={hitter:s,id:t.Je[s].e0.id,frame:t.Je[s].$u,owner:t.Je[s].ls},t.Je[i].A3=-20,"
  },
  {
   "why": "telemetry: hit receipts (whirlwind freeze)",
@@ -60,9 +60,9 @@
   "replace": "0<e.Je[s].fa&&(o=Math.floor(100*o/e.Je[s].fa)),(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,victim:s,hitter:t,id:e.Je[t].e0.id,frame:e.Je[t].$u,owner:e.Je[t].ls,hp:o,blocked:!1,guardBroken:!1,grab:!0}),0<e.Je[s].qe&&o>=e.Je[s].qe&&-1==e.Je[s].parent"
  },
  {
-  "why": "telemetry: hit receipts (burn damage tick, A3 burn dot in VuC1)",
+  "why": "telemetry: hit receipts (post-lift damage tick, A3 dot in VuC1)",
   "find": "a.Je[J].A3<0&&0==a.Fl&&(u=9,0<a.Je[J].fa&&(u=Math.floor(100*u/a.Je[J].fa)),a.Je[J].qe-=u,a.Je[J].$e-=Math.floor(u/3),a.Je[J].qe<0&&(a.Je[J].qe=0),a.Je[J].$e<0&&(a.Je[J].$e=0),a.Je[J].U3+=9)",
-  "replace": "a.Je[J].A3<0&&0==a.Fl&&(u=9,0<a.Je[J].fa&&(u=Math.floor(100*u/a.Je[J].fa)),Sh7E._hb=a.Je[J].qe,a.Je[J].qe-=u,a.Je[J].$e-=Math.floor(u/3),a.Je[J].qe<0&&(a.Je[J].qe=0),a.Je[J].$e<0&&(a.Je[J].$e=0),a.Je[J].U3+=9,Sh7E._hb>a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'burn',victim:J,hp:Sh7E._hb-a.Je[J].qe}))"
+  "replace": "a.Je[J].A3<0&&0==a.Fl&&(u=9,0<a.Je[J].fa&&(u=Math.floor(100*u/a.Je[J].fa)),Sh7E._hb=a.Je[J].qe,a.Je[J].qe-=u,a.Je[J].$e-=Math.floor(u/3),a.Je[J].qe<0&&(a.Je[J].qe=0),a.Je[J].$e<0&&(a.Je[J].$e=0),a.Je[J].U3+=9,Sh7E._hb>a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push(Object.assign({tick:Sh7E.j0,kind:'lift_damage',victim:J,blocked:!1,guardBroken:!1,hp:Sh7E._hb-a.Je[J].qe},Sh7E._liftBy&&Sh7E._liftBy[J])))"
  },
  {
   "why": "telemetry: hit receipts (HP halving on transform split, direct division)",
@@ -76,12 +76,32 @@
  },
  {
   "why": "telemetry: hit receipts (John's heal over time, S3 countdown in VuC1)",
-  "find": "1==Math.floor(a.Je[J].S3/1e3)&&0<a.Je[J].qe&&(a.Je[J].S3--,a.Je[J].S3%8==0&&(a.Je[J].qe<a.Je[J].$e?a.Je[J].qe<a.Je[J].$e-8?a.Je[J].qe+=8:a.Je[J].qe=a.Je[J].$e:a.Je[J].S3=0),a.Je[J].S3%1e3==0)&&(a.Je[J].S3=0)",
-  "replace": "1==Math.floor(a.Je[J].S3/1e3)&&0<a.Je[J].qe&&(a.Je[J].S3--,Sh7E._hb=a.Je[J].qe,a.Je[J].S3%8==0&&(a.Je[J].qe<a.Je[J].$e?a.Je[J].qe<a.Je[J].$e-8?a.Je[J].qe+=8:a.Je[J].qe=a.Je[J].$e:a.Je[J].S3=0),a.Je[J].S3%1e3==0)&&(a.Je[J].S3=0),Sh7E._hb<a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'heal',victim:J,hp:a.Je[J].qe-Sh7E._hb,src:'john'})"
+  "find": "XYSz.mg()),1==Math.floor(a.Je[J].S3/1e3)&&0<a.Je[J].qe&&(a.Je[J].S3--,a.Je[J].S3%8==0&&(a.Je[J].qe<a.Je[J].$e?a.Je[J].qe<a.Je[J].$e-8?a.Je[J].qe+=8:a.Je[J].qe=a.Je[J].$e:a.Je[J].S3=0),a.Je[J].S3%1e3==0)&&(a.Je[J].S3=0)",
+  "replace": "XYSz.mg()),Sh7E._hb=a.Je[J].qe,1==Math.floor(a.Je[J].S3/1e3)&&0<a.Je[J].qe&&(a.Je[J].S3--,a.Je[J].S3%8==0&&(a.Je[J].qe<a.Je[J].$e?a.Je[J].qe<a.Je[J].$e-8?a.Je[J].qe+=8:a.Je[J].qe=a.Je[J].$e:a.Je[J].S3=0),a.Je[J].S3%1e3==0)&&(a.Je[J].S3=0),Sh7E._hb<a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'heal',victim:J,blocked:!1,guardBroken:!1,hp:a.Je[J].qe-Sh7E._hb,src:'john'})"
  },
  {
   "why": "telemetry: hit receipts (milk drink heals HP in EAyD)",
-  "find": "e.Je[t].qe%5==0&&(e.Je[s].$e+=2,e.Je[s].qe+=4,e.Je[s].$e>e.Je[s].Ke&&(e.Je[s].$e=e.Je[s].Ke),e.Je[s].qe>e.Je[s].$e)&&(e.Je[s].qe=e.Je[s].$e),e.Je[t].qe%6==0",
-  "replace": "e.Je[t].qe%5==0&&(e.Je[s].$e+=2,Sh7E._hb=e.Je[s].qe,e.Je[s].qe+=4,e.Je[s].$e>e.Je[s].Ke&&(e.Je[s].$e=e.Je[s].Ke),e.Je[s].qe>e.Je[s].$e)&&(e.Je[s].qe=e.Je[s].$e),Sh7E._hb<e.Je[s].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'heal',victim:s,hp:e.Je[s].qe-Sh7E._hb,src:'drink'}),e.Je[t].qe%6==0"
+  "find": "e.Je[t].qe,e.Je[t].qe%5==0&&(e.Je[s].$e+=2,e.Je[s].qe+=4,e.Je[s].$e>e.Je[s].Ke&&(e.Je[s].$e=e.Je[s].Ke),e.Je[s].qe>e.Je[s].$e)&&(e.Je[s].qe=e.Je[s].$e),e.Je[t].qe%6==0",
+  "replace": "e.Je[t].qe,Sh7E._hb=e.Je[s].qe,e.Je[t].qe%5==0&&(e.Je[s].$e+=2,e.Je[s].qe+=4,e.Je[s].$e>e.Je[s].Ke&&(e.Je[s].$e=e.Je[s].Ke),e.Je[s].qe>e.Je[s].$e)&&(e.Je[s].qe=e.Je[s].$e),Sh7E._hb<e.Je[s].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'heal',victim:s,hp:e.Je[s].qe-Sh7E._hb,blocked:!1,guardBroken:!1,src:'drink'}),e.Je[t].qe%6==0"
+ },
+ {
+  "why": "telemetry: hit receipts (landing converts residual A3 to damage)",
+  "find": "let e=this.A3;0<this.fa&&(e=100*e/this.fa),this.qe=this.qe-e,this.$e=this.$e-e,this.A3=0,this.U3+=this.A3}",
+  "replace": "let e=this.A3;0<this.fa&&(e=100*e/this.fa),Sh7E._hb=this.qe,this.qe=this.qe-e,this.$e=this.$e-e,this.A3=0,this.U3+=this.A3,Sh7E._hb>this.qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'land',victim:this.index,blocked:!1,guardBroken:!1,hp:Sh7E._hb-this.qe})}"
+ },
+ {
+  "why": "telemetry: hit receipts (frozen body shatters for 10 when smashed)",
+  "find": "17<this.Xs||9<this.Cs||this.Cs<-9?(0==this.fa?this.qe=this.qe-10:this.qe=this.qe-1e3/this.fa,this.rs=0,this.Xs=-3.5,7<this.Cs&&(this.Cs=7),this.Cs<-7&&(this.Cs=-7),this.Ts=185)",
+  "replace": "17<this.Xs||9<this.Cs||this.Cs<-9?(Sh7E._hb=this.qe,0==this.fa?this.qe=this.qe-10:this.qe=this.qe-1e3/this.fa,this.rs=0,this.Xs=-3.5,7<this.Cs&&(this.Cs=7),this.Cs<-7&&(this.Cs=-7),this.Ts=185,Sh7E._hb>this.qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'shatter',victim:this.index,blocked:!1,guardBroken:!1,hp:Sh7E._hb-this.qe}))"
+ },
+ {
+  "why": "telemetry: hit receipts (negative cpoint injury, e.g. Louis grab punch -20, in Rqv3)",
+  "find": "(e.Je[s].qe+=a.Yo,e.Je[s].$e+=Math.floor(a.Yo/3),e.Je[t].waiting=1)",
+  "replace": "((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'cpoint',victim:s,hitter:t,id:e.Je[t].e0.id,frame:e.Je[t].$u,owner:e.Je[t].ls,hp:-a.Yo,blocked:!1,guardBroken:!1,grab:!0}),e.Je[s].qe+=a.Yo,e.Je[s].$e+=Math.floor(a.Yo/3),e.Je[t].waiting=1)"
+ },
+ {
+  "why": "telemetry: hit receipts (Deep's life-steal +8, Gs countdown in VuC1)",
+  "find": ",0<a.Je[J].Gs&&0<a.Je[J].qe&&(a.Je[J].Gs--,a.Je[J].Gs%8==0)&&a.Je[J].qe<a.Je[J].$e&&(a.Je[J].qe+=8,a.Je[J].qe>a.Je[J].$e)&&(a.Je[J].qe=a.Je[J].$e,a.Je[J].Gs=0)",
+  "replace": ",(Sh7E._hb=a.Je[J].qe)&&0<a.Je[J].qe&&(a.Je[J].Gs--,a.Je[J].Gs%8==0)&&a.Je[J].qe<a.Je[J].$e&&(a.Je[J].qe+=8,a.Je[J].qe>a.Je[J].$e)&&(a.Je[J].qe=a.Je[J].$e,a.Je[J].Gs=0),Sh7E._hb<a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'leech',victim:J,blocked:!1,guardBroken:!1,hp:a.Je[J].qe-Sh7E._hb})"
  }
 ]

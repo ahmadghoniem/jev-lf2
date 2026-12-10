@@ -59,8 +59,13 @@ const OBJECT_DEFAULTS = {
 
 const KIND_MOVE = {
   burn: 'burn',
+  lift_damage: 'lift_damage',
   halve: 'halve',
   heal: 'heal',
+  land: 'land',
+  shatter: 'shatter',
+  cpoint: 'cpoint',
+  leech: 'leech',
 };
 
 function fighterMoveMap(fighterId) {
@@ -183,7 +188,7 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
   if (!Array.isArray(rawHits) || !rawHits.length) return [];
   return rawHits.map((h) => {
     const row = byId.get(h.id);
-    const move = h.kind ? (KIND_MOVE[h.kind] ?? h.kind) : resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena });
+    const move = h.id != null ? resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena }) : (KIND_MOVE[h.kind] ?? h.kind ?? 'unknown');
     const cast = typeof castOf === 'function' ? castOf(h.hitter) : null;
     return {
       tick: h.tick,

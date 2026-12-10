@@ -703,8 +703,23 @@ const makeState = () => ({
   assert.equal(holder.$e, 500, 'dark HP clamps at the max');
   assert.equal(sandbox.Sh7E._hits.length, 1);
   assert.deepStrictEqual({ ...sandbox.Sh7E._hits[0] }, {
-    tick: 910, kind: 'heal', victim: 1, hp: 4, src: 'drink',
+    tick: 910, kind: 'heal', victim: 1, hp: 4, blocked: false, guardBroken: false, src: 'drink',
   });
+
+  // Non-5th milk tick: HP unchanged, no record (guards against stale-temp phantoms)
+  sandbox.Sh7E._hits = [];
+  const holder0 = {
+    e0: { id: 5, type: 0, f: { 60: sFrame } }, Ts: 60, dh: 5, _h: 0,
+    qe: 400, $e: 500, Ke: 500, je: 100, x: 100, y: 0, z: 300, ns: 300, As: 0,
+  };
+  const milk0 = {
+    e0: { id: 122, type: 6 }, dh: -1, e3: 1, qe: 7, Ts: 0,
+    x: 120, y: -30, z: 299, ns: 299, os: 120, rs: -30, As: 0,
+  };
+  EAyD({ xs: 2, Le: 0, We: [true, true], Je: [milk0, holder0] });
+  assert.equal(milk0.qe, 6, 'milk ticks down one per drink tick');
+  assert.equal(holder0.qe, 400, 'no heal on a non-5th milk tick');
+  assert.equal(sandbox.Sh7E._hits.length, 0, 'no phantom record from a stale temp');
 
   sandbox.Sh7E._hits = [];
   const holder2 = { ...holder, qe: 400, $e: 500, je: 100, dh: 5, _h: 0, Ts: 60, e0: { id: 5, type: 0, f: { 60: sFrame } } };
@@ -732,6 +747,53 @@ const makeState = () => ({
   assert.equal(sandbox.Sh7E._hits.length, 0, 'timer set emits no hit record');
 }
 
+// 7d. Lift (IgUc, itr kind 10) emits the hp:0 record and stashes the lifter for the later ticks
+{
+  sandbox.Sh7E.j0 = 930;
+  sandbox.Sh7E._hits = [];
+  sandbox.Sh7E._liftBy = undefined;
+  const t = makeState();
+  t.Vc = makeItr({ kind: 10, Yo: 0, To: 0 });
+  t.Je[0] = makeEntity(0, 4, 0, 253, { group: 10, ls: 0, M3: 1, V3: [1], B3: [0] });
+  t.Je[0].e0.f[253] = baseFrame(15, { In: [makeItr({ kind: 10, Yo: 0 })] });
+  t.Je[1] = makeEntity(1, 11, 0, 0, { group: 20, qe: 500 });
+  t.We[0] = t.We[1] = true;
+  IgUc(t, 0);
+  assert.equal(t.Je[1].A3, -20, 'lift sets A3 to -20');
+  assert.equal(sandbox.Sh7E._hits.length, 1);
+  assert.equal(sandbox.Sh7E._hits[0].hp, 0, 'lift itself records hp 0');
+  assert.deepStrictEqual({ ...sandbox.Sh7E._liftBy[1] }, {
+    hitter: 0, id: 4, frame: 253, owner: 0,
+  });
+  const [lifted] = enrichHitReceipts(
+    [{ tick: 930, kind: 'lift_damage', victim: 1, hp: 9, ...sandbox.Sh7E._liftBy[1] }],
+    { live: [], arena: null },
+  );
+  assert.equal(lifted.move, 'sonata_of_the_death', 'stashed lifter resolves the lift move');
+  assert.equal(lifted.hitter, 0);
+}
+
+// 7e. Negative cpoint injury (Rqv3 else branch, e.g. Louis -20) emits a cpoint record with the loss
+{
+  sandbox.Sh7E.j0 = 940;
+  sandbox.Sh7E._hits = [];
+  const holder = { e0: { id: 6, type: 0, f: { 121: { state: 9, Dn: 0, Vn: 0, Ln: { kind: 1, sn: 0, Ho: 131, Yo: -20, x: 0, y: 0, Jo: 10 } } } },
+    Ts: 121, $u: 121, qu: 1, waiting: 0, ls: 0, x: 300, y: 0, z: 200, As: 0, N3: 0, x3: 0 };
+  const held = { e0: { id: 4, type: 0, f: { 131: { state: 16, Dn: 0, Vn: 0, Ln: { kind: 2, x: 0, y: 0 } } } },
+    Ts: 131, t3: 0, s3: 0, fa: 0, qe: 400, $e: 500, parent: -1, ga: 0, U3: 0, x: 330, y: 0, z: 200, As: 1 };
+  const g = { xs: 2, We: [true, true], zh: [0, 0], Gh: [0, 0], Je: [holder, held] };
+  Rqv3(g);
+  assert.equal(held.qe, 380, 'held fighter lost 20 HP');
+  assert.deepStrictEqual({ ...sandbox.Sh7E._hits[0] }, {
+    tick: 940, kind: 'cpoint', victim: 1, hitter: 0, id: 6, frame: 121, owner: 0, hp: 20, blocked: false, guardBroken: false, grab: true,
+  });
+  Rqv3(g);
+  assert.equal(sandbox.Sh7E._hits.length, 1, 'the same punch frame does not emit twice');
+  const [neg] = enrichHitReceipts([{ ...sandbox.Sh7E._hits[0] }], { live: [], arena: null });
+  assert.equal(neg.move, 'catching', 'cpoint record resolves the grab move from id/frame');
+  assert.equal(neg.grab, true);
+}
+
 // 8. New kinds enrich, print, and reconcile; consumers ignore the fields they do not read
 {
   const raw = [
@@ -741,8 +803,24 @@ const makeState = () => ({
     { tick: 112, kind: 'heal', victim: 0, hp: 4, src: 'drink' },
   ];
   const [burn, john, halve, drink] = enrichHitReceipts(raw, { live: [], arena: null });
+  // Old kind 'burn' still enriches (backward compatibility with saved runs)
   assert.equal(burn.move, 'burn');
   assert.equal(burn.blocked, false);
+  // New kinds: id-carrying records resolve real move names, the rest use kind labels
+  const [lifted2, landed, shattered, cpointed, leeched] = enrichHitReceipts([
+    { tick: 200, kind: 'lift_damage', victim: 1, hp: 9, blocked: false, guardBroken: false, hitter: 0, id: 4, frame: 253, owner: 0 },
+    { tick: 204, kind: 'land', victim: 1, hp: 14, blocked: false, guardBroken: false },
+    { tick: 208, kind: 'shatter', victim: 1, hp: 10, blocked: false, guardBroken: false },
+    { tick: 212, kind: 'cpoint', victim: 1, hp: 20, blocked: false, guardBroken: false, grab: true, hitter: 0, id: 6, frame: 261, owner: 0 },
+    { tick: 216, kind: 'leech', victim: 0, hp: 8, blocked: false, guardBroken: false },
+  ], { live: [], arena: null });
+  assert.equal(lifted2.move, 'sonata_of_the_death');
+  assert.equal(landed.move, 'land');
+  assert.equal(shattered.move, 'shatter');
+  assert.equal(cpointed.move, 'c-throw');
+  assert.equal(cpointed.grab, true);
+  assert.equal(leeched.move, 'leech');
+  assert.match(hitsText({ hits: [lifted2, landed, shattered, cpointed, leeched] }), /sonata_of_the_death.*land.*shatter.*c-throw.*leech/);
   assert.equal(john.move, 'heal');
   assert.equal(john.source, 'john');
   assert.equal(halve.move, 'halve');
