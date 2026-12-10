@@ -327,6 +327,13 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     with their full menu. **The lying hide and the get-up / thaw-blink hide stay** ("I want to hide what the model
     cannot make use of ... to help the model ask faster ... the token would be lower"; the earlier measure: the enemy
     was lying in about a fifth of asks).
+  - Hides, 12-10 (the owner, correcting a misreading): the lying and get-up / thaw-blink hides stay exactly as they are
+    in live play. On top, the training data teaches the model to behave right when they are off: a share of rows keep
+    those attacks on the menu (filter off) with the pick the saved game made, which never spends MP or swings at a
+    lying or getting-up fighter, plus the Fact School line "a lying fighter can't be hit". Labels stay engine-graded.
+    Earlier notes behind it: 12-05 dacaaa54:3589 ("swap it with some training so a model doesn't [do] needless stuff"),
+    12-06 836eb6b2:4048 ("ignore downed enemy ... even if there's no filter hiding it's attacks"). Other filters:
+    only these two notes exist; the legality filters (`cannotStart`, `room`) stay as the 12-05 rule above says.
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of

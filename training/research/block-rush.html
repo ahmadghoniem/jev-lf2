@@ -39,16 +39,17 @@ code{background:#262a33;padding:1px 5px;border-radius:4px;font-size:13px}
 <div class="card">
 <div class="lane head"><div></div><div class="cell">kick 1</div><div class="cell">kick 2</div><div class="cell">kick 3</div><div class="cell">kick 4</div><div class="cell">last kick</div><div class="cell">next ~6 ticks</div></div>
 <div class="lane"><div class="lbl">Block cost of the hit</div>
-<div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell hit"><b>5</b>small</div><div class="cell big"><b>60</b>knock-down power 70</div><div class="cell open"><b>—</b></div></div>
+<div class="cell hit"><b>adds 5</b>damage 20, fall 1</div><div class="cell hit"><b>adds 5</b>damage 20, fall 1</div><div class="cell hit"><b>adds 5</b>damage 20, fall 1</div><div class="cell hit"><b>adds 5</b>damage 20, fall 1</div><div class="cell big"><b>adds 60</b>damage 30, fall 70 (a hit with fall over 40 knocks you down)</div><div class="cell open"><b>—</b></div></div>
 <div class="lane"><div class="lbl">If Freeze blocks</div>
-<div class="cell hit">blocked, a tenth of the damage<div class="meter"><i style="width:6%"></i></div></div>
-<div class="cell hit">blocked<div class="meter"><i style="width:11%"></i></div></div>
-<div class="cell hit">blocked<div class="meter"><i style="width:16%"></i></div></div>
-<div class="cell hit">blocked<div class="meter"><i style="width:21%"></i></div></div>
-<div class="cell big">still blocked (60 is not over 60), a tenth of the damage, then the guard breaks<div class="meter"><i class="over" style="width:90%"></i></div></div>
+<div class="cell hit"><b>−2 HP</b>meter 5<div class="meter"><i style="width:6%"></i></div></div>
+<div class="cell hit"><b>−2 HP</b>meter 10<div class="meter"><i style="width:11%"></i></div></div>
+<div class="cell hit"><b>−2 HP</b>meter 15<div class="meter"><i style="width:16%"></i></div></div>
+<div class="cell hit"><b>−2 HP</b>meter 20<div class="meter"><i style="width:21%"></i></div></div>
+<div class="cell big"><b>−3 HP, no knock-down</b>meter 80 is over 30, so the guard breaks after this hit (60 is not over 60, so it is still blocked)<div class="meter"><i class="over" style="width:90%"></i></div></div>
 <div class="cell open">guard broken: <b>open</b>, any hit lands in full</div></div>
 <div class="lane"><div class="lbl">If Freeze doesn't block</div>
-<div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell hit">full damage</div><div class="cell big">full damage and <b>knocked down</b></div><div class="cell">lying on the ground</div></div>
+<div class="cell hit"><b>−20 HP</b></div><div class="cell hit"><b>−20 HP</b></div><div class="cell hit"><b>−20 HP</b></div><div class="cell hit"><b>−20 HP</b></div><div class="cell big"><b>−30 HP and knocked down</b>nothing blocked it, so its fall 70 (over 40) applies</div><div class="cell">lying on the ground</div></div>
+<p>Why the numbers differ: a blocked hit does a tenth of its damage (20 becomes 2, 30 becomes 3) and its fall is ignored. Blocked total 2+2+2+2+3 = <b>11 HP</b>. Unblocked total 20+20+20+20+30 = <b>110 HP</b>, ending in a knock-down.</p>
 </div>
 
 <table>
@@ -67,11 +68,28 @@ code{background:#262a33;padding:1px 5px;border-radius:4px;font-size:13px}
 </ul>
 </div>
 
-<h2>So what is still open</h2>
+<h2>How the block rule changed over time</h2>
 <div class="card">
-<p>First I proposed that the block should give up early against a rush that will break it. The game code says that's wrong: <b>blocking the rush costs about 11 HP instead of about 110</b>, even though the guard breaks. So I withdrew that.</p>
-<p>The harness has the opposite habit today: the reflex <b>refuses to block</b> when it sees the next hit would break the guard. On the numbers above, that refusal can cost more than blocking.</p>
-<div class="card q"><b>The open question:</b> across all saved games, when a block ended with the guard broken, how much HP was lost in the next 30 ticks, compared with the same moves hitting an unblocked fighter? If blocking loses less, the refusal goes. This is a count over saved games; nothing needs to be played.</div>
+<ul>
+<li><b>Sep 23, the first version:</b> the harness read the guard meter. If the block could not hold (the next hit would break it), it dropped the block and let an attack or roll take over. That is the "give up early" idea.</li>
+<li><b>Sep 25:</b> a related step (stepping away when the guard was worn) was removed after 12 on/off games showed no benefit.</li>
+<li><b>Sep 28:</b> one count on Deep's block-cost-60 swings: 33.0 HP lost over 30 ticks with the block, 33.9 without. Equal, so blocking did not hurt.</li>
+<li><b>Nov 25:</b> a model-chosen attack stopped waiting out a block that could not take the hit.</li>
+<li><b>Nov 27:</b> you asked to be sure about hits that break any guard. The game code showed a guard-breaking hit is still blocked (a tenth of the damage), so the Nov 27 notes withdrew the "give up early" plan.</li>
+<li><b>Today:</b> the code still has a leftover of the Sep 23 idea. The reflex (<code>swingBlockWorks</code>) does not raise the block if the next hit would take the meter over 30. Against Louis's rush it stands there taking 110 HP instead of 11.</li>
+</ul>
+</div>
+
+<h2>The decision</h2>
+<div class="card">
+<p>Only the last line is live. The choices:</p>
+<table>
+<tr><th></th><th>What the reflex does</th><th>Against Louis's rush</th></tr>
+<tr><td><b>A. Keep today's rule</b></td><td>No block if the meter would go over 30</td><td class="bad">about 110 HP and a knock-down</td></tr>
+<tr><td><b>B. Always block</b></td><td>Block anything that is not a pass-through hit (block cost over 60, or from behind)</td><td class="good">about 11 HP, guard broken for ~6 ticks</td></tr>
+<tr><td><b>C. Count first</b></td><td>Run an offline count over saved games, then pick A or B</td><td>no change until the count is back</td></tr>
+</table>
+<div class="card q"><b>My lean: B, with C as the check.</b> The game rule says a broken guard still saves about 90% of the damage. The only loss is the ~6 open ticks afterwards, and the count (HP lost in the 30 ticks after a guard-breaking block vs unblocked) would show whether those cost more. The count needs no games, only the saved ones.</div>
 </div>
 </body>
 </html>
