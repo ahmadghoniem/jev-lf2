@@ -323,6 +323,11 @@ next run uses a new workspace):
   - Two enemies: no second question; the code targets the nearest enemy (`arena.threats` sorted by range,
     `jev-harness/src/state/arena.mjs` ~167; `targetOf` in `src/executor/steer.mjs`).
   - Training arm: loop only ("loop only"; confirmed 12-11 with the speed-up list: "go"). The final review runs one council round, a second only if a seat says NO-GO. Paired-games opponent: `t5-loop-head` (owner 12-11: "go ahead").
+  - Recipe after council lf2-recipe (owner 12-11: "agreed" to B plus C's step-0 baseline; on the learning rate "i'd
+    raise it a little"): the landed-attack fight rows train at weight 0 this run, so the run trains Fact School and the
+    can't-work pairs; step 0 (the untrained start) is scored and competes in the checkpoint pick, and if a trained
+    checkpoint wins, the paired games play it against step 0 (served at the same loop depth) instead of `t5-loop-head`.
+    Learning rate 1e-5 (was 8e-6), warmup 20, the 15% ungraded check kept with the other gates off.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want

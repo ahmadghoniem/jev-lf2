@@ -132,7 +132,7 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 - Rotate fighters and matchups across a batch unless told otherwise.
 - Prefer Qualia/Colab over the user's laptop for training and heavy evals.
 - After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-series.mjs`,
-  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first. Loop arm only (12-11); the paired games play the new looped model against `t5-loop-head`, the previous looped model (owner 12-11: "go ahead").
+  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first. Loop arm only (12-11); the paired games play the picked checkpoint against step 0, the untrained start (council lf2-recipe, owner 12-11).
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
