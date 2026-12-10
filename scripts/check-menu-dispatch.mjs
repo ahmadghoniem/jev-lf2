@@ -9,29 +9,31 @@ import { profileFor } from '../src/lf2data/tables.mjs';
 const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf8')
   .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === tick);
 
-// 1. Saved asks: hide attacks that can't land
+// 1. Saved asks: falling enemies hide nothing; lying/rising still hide striking moves.
 {
-  // 00-46-57 tick 258: Henry vs falling Rudolf (lands in 9 ticks); attacks arriving after landing are withheld.
+  // 00-46-57 tick 258: Henry vs falling Rudolf (lands in 9 ticks); every attack stays
+  // offered with its raw fall, even ones that arrive after the landing.
   const r258 = savedAt('2026-12-05T00-46-57', 258);
   assert.ok(r258?.arena, '00-46-57 tick 258 missing');
   const ex258 = {};
   const o258 = offer(r258.arena, profileFor('Henry'), ex258);
   for (const k of ['shoot', 'dash_attack', 'run_attack', 'special_dragon_palm', 'special_super_arrow', 'special_five_arrows', 'special_sonata_of_the_death']) {
-    assert.ok(!(k in o258), `00-46-57 t258 must hide ${k}`);
-    assert.ok(ex258.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /after the falling enemy lands/.test(w.because)),
-      `00-46-57 t258 withheld reason for ${k}`);
+    assert.ok(k in o258, `00-46-57 t258 still offers ${k} against a falling enemy`);
   }
+  assert.ok(!(ex258.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
+    '00-46-57 t258 withholds nothing for falling-enemy reasons');
   assert.ok('wait' in o258 && 'defend' in o258, 'non-attacks stay on 00-46-57 t258');
+  assert.match(o258.special_super_arrow ?? '', /Fall [0-9]+\./, 't258 arrow carries its raw fall');
 
-  // 00-57-11 tick 380: Rudolf vs falling John; fall-20 shots/follow-ups hidden as too weak.
+  // 00-57-11 tick 380: Rudolf vs falling John; fall-20 shots/follow-ups stay offered.
   const r380 = savedAt('2026-12-05T00-57-11', 380);
   const ex380 = {};
   const o380 = offer(r380.arena, profileFor('Rudolf'), ex380);
   for (const k of ['shoot', 'then_punch', 'special_five_ninja_stars']) {
-    assert.ok(!(k in o380), `00-57-11 t380 must hide weak-fall ${k}`);
-    assert.ok(ex380.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /too weak/.test(w.because)),
-      `00-57-11 t380 weak-fall reason for ${k}`);
+    assert.ok(k in o380, `00-57-11 t380 still offers weak-fall ${k} against a falling enemy`);
   }
+  assert.ok(!(ex380.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
+    '00-57-11 t380 withholds nothing for falling-enemy reasons');
 
   // Rudolf then_punch into lying John (00-57-11 t390 and 09-13-14 t363) & Firen then_fire_ball_2 into lying Henry (09-07-06 t1999).
   for (const [run, tick, fighter, key] of [
@@ -67,10 +69,14 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   }
   assert.ok('special_energy_shield' in o542 && 'special_heal_self' in o542, 'shield and heal stay on rising enemy');
 
-  // John vs falling Woody (09-16-29 t728): punch hidden as too weak, shield & heal stay.
+  // John vs falling Woody (09-16-29 t728): weak punch and dash attack stay offered, shield & heal stay.
   const r728 = savedAt('2026-12-05T09-16-29', 728);
-  const o728 = offer(r728.arena, profileFor('John'));
-  assert.ok(!('punch' in o728) && !('dash_attack' in o728), '09-16-29 t728 hides weak/late attacks');
+  const ex728 = {};
+  const o728 = offer(r728.arena, profileFor('John'), ex728);
+  assert.ok('punch' in o728 && 'dash_attack' in o728, '09-16-29 t728 offers weak/late attacks on a falling enemy');
+  assert.match(o728.punch ?? '', /Fall 20\./, 't728 punch carries its raw fall');
+  assert.ok(!(ex728.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
+    '09-16-29 t728 withholds nothing for falling-enemy reasons');
   assert.ok('special_energy_shield' in o728 && 'special_heal_self' in o728, 'shield and heal stay on falling enemy');
 }
 
@@ -90,10 +96,18 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const rollLand = offer(wrap(meJohn, foeBase({ frame: 219, doing: 'landing', blink: 0 })), profileFor('John'));
   assert.ok('punch' in rollLand, 'frame 219 with blink=0 (roll landing) keeps punch offered');
 
-  // Boxless falling frame 185 (bdy: []) treated as lying/unhittable even if doing label is not knocked_down.
+  // Invisible (blink counts up from -180 to 0): the menu stays, the model decides (owner 12-11).
+  const invisible = offer(wrap(meJohn, foeBase({ frame: 0, blink: -150 })), profileFor('John'));
+  assert.ok('punch' in invisible, 'an invisible enemy keeps the menu: negative blink hides nothing');
+  assert.equal(enemyHitWindow(foeBase({ frame: 0, blink: -150 })).hittableIn, 0, 'negative blink is not a get-up blink');
+
+  // Boxless falling frame 185 (bdy: []) counts as falling, not lying: nothing hidden.
   const boxlessWin = enemyHitWindow(foeBase({ frame: 185, doing: 'falling' }));
-  assert.equal(boxlessWin.lying, true, 'boxless falling frame 185 is unhittable (lying)');
-  assert.ok(boxlessWin.hittableIn >= 45, 'frame 185 hittableIn spans 185 -> 230 -> 219 + 15 blink');
+  assert.equal(boxlessWin.lying, false, 'boxless falling frame 185 is not lying');
+  assert.equal(boxlessWin.falling, true, 'boxless falling frame 185 counts as falling');
+  assert.equal(boxlessWin.hittableIn, 0, 'falling frames never hide: hittableIn is 0');
+  const boxlessMenu = offer(wrap(meJohn, foeBase({ frame: 185, doing: 'falling' })), profileFor('John'));
+  assert.ok('punch' in boxlessMenu, 'punch offered against boxless falling frame 185');
 
   // Lying frame 230 keeps John energy shield and Woody non-striking then_teleport_*.
   const johnLying = offer(wrap(meJohn, foeBase({ frame: 230, doing: 'knocked_down' })), profileFor('John'));

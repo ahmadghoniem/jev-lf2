@@ -1,6 +1,6 @@
 
 import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping, followUpOptions } from '../state/options.mjs';
-import { semanticState, doing, unhittable, inSight, painWindow, fallMeter, enemyHitWindow } from '../state/arena.mjs';
+import { semanticState, doing, unhittable, inSight, painWindow, enemyHitWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
 import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
@@ -69,7 +69,6 @@ export function offer(arena, profile, explain = null) {
     threatened: !!incoming(arena, { within: 12 }),
     helpless: !!near?.helpless,
     pain: painWindow(near),
-    enemyFall: !near ? null : near.doing === 'frozen' ? Infinity : fallMeter(near),
     depth: near?.zGap ?? 0,
     dz: near?.dz ?? 0,
     flying: arena.flying ?? [],

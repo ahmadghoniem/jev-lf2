@@ -318,8 +318,10 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     put into frame 257 (invisible) 500 -> 500 while he hit Davis 500 -> 465. So he can hit and can't be hit (the 11-11
     note.com guide agrees: "invincible", about 8 s; the game code says 180 ticks, 6 s). The code already hides attacks
     on him like the get-up blink (`src/state/arena.mjs` `enemyHitWindow` takes `Math.abs(t.blink)`), against D3's
-    "invisible = the menu stays"; which one stands is the owner's call, put to him 12-10. The same guide says a rolling fighter and a recovery roll (ukemi) are invincible until they
-    stand or land; not checked against px.js yet (council lf2-final-review A4).
+    "invisible = the menu stays". Settled 12-11 (the owner): "state it as a fact" that every hit passes through him,
+    and "The only reason we are hiding options is for when the model is laying down or getting up ... nothing else":
+    the menu stays for an invisible Rudolf, so the `Math.abs` reading must stop hiding it (to fix). Rolling and
+    recovery rolls are not hidden either ("We won't be hiding those").
   - Hides, settled 12-10 (the owner, on the hide-cases page): **the falling-enemy hide is deleted entirely**, both
     reasons ("arrives after the falling enemy lands" and "too weak to hit a falling body") and the boxless falling
     frames counted as lying; the 55-tick arrival bug goes with the rule, unpatched ("The model should work both out on

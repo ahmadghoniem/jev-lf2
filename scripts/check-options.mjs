@@ -288,25 +288,22 @@ for (const x of [60, 250]) {
   assert.strictEqual(plan.step(other).hold.length, 0, 'never walks to another enemy');
 }
 {
-  const opts = (name, id, enemyFall) => buildOptions({ profile: profileFor(name), myId: id, nearest: 60, mp: 200, hp: 450,
-    hpMax: 500, hasTarget: true, plainReach: 60, xGap: 60, enemyFall, answerTicks: 3 });
-  const said = (text) => (/its hit (knocks it down|dizzies it|only staggers it)/.exec(text) ?? [])[1] ?? '-';
-  const henry0 = said(opts('Henry', 4, 0).shoot);
-  const henry35 = said(opts('Henry', 4, 35).shoot);
-  const davis30 = said(opts('Davis', 11, 30).punch);
-  const fresh = opts('Davis', 11, null).punch;
-  console.log(`hit outcome: Henry's arrow at meter 0 ${henry0}, at 35 ${henry35}; Davis's punch at 30 ${davis30}; no meter: ${/third quick hit dizzies it/.test(fresh)}`);
-  assert.strictEqual(henry0, 'dizzies it');
-  assert.strictEqual(henry35, 'knocks it down');
-  assert.strictEqual(davis30, 'dizzies it');
-  assert.ok(/third quick hit dizzies it/.test(fresh));
+  const opts = (name, id) => buildOptions({ profile: profileFor(name), myId: id, nearest: 60, mp: 200, hp: 450,
+    hpMax: 500, hasTarget: true, plainReach: 60, xGap: 60, answerTicks: 3 });
+  const henry = opts('Henry', 4).shoot;
+  const davis = opts('Davis', 11).punch;
+  console.log(`hit fall: Henry's arrow "${/Fall [0-9]+\./.exec(henry)?.[0]}"; Davis's punch "${/Fall [0-9]+\./.exec(davis)?.[0]}"`);
+  assert.match(henry, /Fall 60\./);
+  assert.match(davis, /Fall 20\./);
+  assert.doesNotMatch(henry, /knocks it down|dizzies it|only staggers it/i);
+  assert.doesNotMatch(davis, /knocks it down|dizzies it|only staggers it/i);
 }
 {
   const o = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 40, mp: 300, hp: 450, hpMax: 500, hasTarget: true,
-    plainReach: 60, xGap: 40, enemyFall: 52, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
+    plainReach: 60, xGap: 40, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
   const t = o.special_many_punch ?? '';
-  console.log('many_punch on a dizzy enemy:', (t.match(/On the enemy as it is now[^.]*\./) ?? ['-'])[0]);
-  assert.ok(/its 4 hits knock it down with the last/.test(t));
+  console.log('many_punch on a dizzy enemy:', (t.match(/Falls [0-9, ]+\./) ?? ['-'])[0]);
+  assert.ok(/Falls 1, 1, 1, 70\./.test(t));
 }
 {
   const { offer } = await import('../src/executor/policies.mjs');
@@ -385,18 +382,16 @@ for (const x of [60, 250]) {
   assert.ok(Object.values(firen).every((text) => !/\babout \d/.test(text)), 'menu numbers omit about');
   const davisExplain = {};
   const davis = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'), davisExplain);
-  assert.ok(!('special_energy_ball' in davis), 'a fall-20 ball is hidden against a falling body');
-  assert.ok(davisExplain.withheld.some((w) => w.option === 'special_energy_ball' && w.rule === 'targetDown' && /too weak/.test(w.because)),
-    'fall-20 ball withheld reason cites weak fall');
-  setMenuFiltersOff(['targetDown']);
-  const davisUnfiltered = offer(at(me(11, 'Davis', 0), falling), profileFor('Davis'));
-  setMenuFiltersOff([]);
+  assert.ok('special_energy_ball' in davis, 'a fall-20 ball is offered against a falling body');
+  assert.ok(!(davisExplain.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
+    'no falling-enemy hide reason withholds anything');
   const firenBall = firen.special_fire_ball ?? '';
-  const davisBall = davisUnfiltered.special_energy_ball ?? '';
+  const davisBall = davis.special_energy_ball ?? '';
   const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
-  console.log(`falling enemy 200 away: Firen's ball "${firenBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Davis's ball (hidden by default, unfiltered): "${davisBall.match(/The enemy is falling[^.]*\./)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
-  assert.ok(!/strong enough to touch a falling body/.test(firenBall), 'moot falling-body sentence omitted when targetDown filter is on');
-  assert.ok(/too weak to touch a falling body/.test(davisBall), 'a fall-20 ball passes through when filter is off');
+  console.log(`falling enemy 200 away: Firen's ball "${/Fall [0-9]+\./.exec(firenBall)?.[0]}"; Davis's ball "${/Fall [0-9]+\./.exec(davisBall)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
+  assert.match(firenBall, /Fall 70\./);
+  assert.match(davisBall, /Fall 20\./);
+  assert.ok(!/falling body|lands in \d+ ticks/.test(`${firenBall} ${davisBall}`.replace(/lands in \d+ ticks after the keys/g, '')), 'no falling-body verdict sentences');
   assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
 {
@@ -524,9 +519,8 @@ for (const x of [60, 250]) {
     assert.ok(key in o, `${key} stays offered to intercept ball at range 120`);
   }
 
-  // 6. shotArrival uses running_speedz for form 'charge' (fire_run)
-  // At gap=40, depth=30: zWalk is ceil(17/1.58)=11 with running_speedz (arrives 3+11+7=21 > landsIn 19)
-  // whereas with walking_speedz (2.5) it would be ceil(17/2.5)=7 (3+7+7=17 <= 19).
+  // 6. falling enemies no longer hide anything: fire_run is offered with its raw fall,
+  // even though it arrives after the falling enemy lands.
   const falling30 = { ...foe(40, 30), id: 2, frame: 181, doing: 'falling', y: -195, vy: -4, dy: -195 };
   const exCharge = {};
   const firenFall = offer({
@@ -534,8 +528,10 @@ for (const x of [60, 250]) {
     threats: [falling30],
     items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 40, answerTicks: 3,
   }, profileFor('Firen'), exCharge);
-  assert.ok(!('special_fire_run' in firenFall), 'fire_run at depth 30 uses running_speedz and arrives in 21 ticks');
-  assert.ok(exCharge.withheld.some((w) => w.option === 'special_fire_run' && /arrives in 21 ticks, after the falling enemy lands in 19/.test(w.because)));
+  assert.ok('special_fire_run' in firenFall, 'fire_run stays offered against a falling enemy');
+  assert.match(firenFall.special_fire_run ?? '', /Fall [0-9]+\./);
+  assert.ok(!(exCharge.withheld ?? []).some((w) => /after the falling enemy lands|too weak/.test(w.because ?? '')),
+    'no falling-enemy hide reason withholds anything');
 
   // C7: held weapon modes (punch: standing 30; run_attack: running 40; summon_sword keeps both)
   const iceHeld = { id: 213, name: 'weapon7' };

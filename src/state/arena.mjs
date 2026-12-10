@@ -404,7 +404,7 @@ export function enemyHitWindow(t) {
   const hasBdy = (fr.bdy?.length ?? 0) > 0;
   let blinkLeft = 0;
   if (Number.isFinite(t.blink)) {
-    blinkLeft = Math.abs(t.blink);
+    blinkLeft = Math.max(0, t.blink);
   } else if (t.frame === 219) {
     // Legacy saved arenas predate reading `blink` (`es`). On frame 219 (crouch2, wait 2)
     // rising from lying (230/231 -> 219), es starts at 15 and decrements each tick.
@@ -415,15 +415,8 @@ export function enemyHitWindow(t) {
 
   let firstBdyAt = hasBdy ? 0 : null;
   let blinkAt = blinkLeft;
-  let entersLying = fr.state === 14 || (fr.state === 12 && !hasBdy);
-  if (!hasBdy && fr.state === 12) {
-    // Boxless falling frames (184/185/190/191) have next=0 in LF2 data; engine physics advances
-    // them straight into lying (230/231, wait 30) and then 219 with es=15 get-up blink.
-    const rem = Math.max(0, (fr.wait ?? 0) + 1 - (t.waiting ?? 0));
-    const lyingTicks = (frames[230]?.wait ?? frames[231]?.wait ?? 30) + 1;
-    blinkAt = Math.max(blinkAt, rem + lyingTicks + GET_UP_BLINK);
-    firstBdyAt = rem + lyingTicks;
-  } else if (!hasBdy) {
+  let entersLying = fr.state === 14;
+  if (!hasBdy && fr.state !== 12) {
     let id = t.frame;
     let elapsed = -(t.waiting ?? 0);
     let sawLying = fr.state === 14;
@@ -451,8 +444,8 @@ export function enemyHitWindow(t) {
     }
   }
   const hittableIn = Math.max(firstBdyAt ?? 0, blinkAt);
-  const lying = fr.state === 14 || (!hasBdy && fr.state === 12 && entersLying);
-  const falling = fr.state === 12 && hasBdy;
+  const lying = fr.state === 14;
+  const falling = fr.state === 12;
   const rising = !lying && !falling && hittableIn > 0;
   const lands = falling && Number.isFinite(t.y) && Number.isFinite(t.vy)
     ? (t.y >= 0 && t.vy >= 0 ? 0 : landsIn(t)) : null;

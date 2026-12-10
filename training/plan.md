@@ -15,6 +15,7 @@ its own, not that we would give it optimal answers". The owner, 12-02: "i don't 
 | Fact School `0:20:0.40,350:10:0.10` in both arms, own denominator; dizzy, the hold, Louis's transform and Louis's armour are facts | lf2-s12; lf2-s14 D1 ("Teach it in Fact School") |
 | ~~Head: weight 1.0, 16 asks a step by kind `--head-mix 2,1,5,8`~~ dropped 12-05 (above); `run.sh` arms are `plain` and `loop` | lf2-s12 D5; owner 12-05 |
 | Where: Qualia H100 (or Colab), Drive for checkpoints; the smoke run decides `--checkpointing` | lf2-s12 |
+| Handoff (next run): Qualia clones a pinned commit of the public repo and gets one uploaded data archive; the sealed holdout never leaves this machine and is read once per locked model | lf2-r9; owner 12-09 |
 | Menu text: repeated guard, clash and force-field prose trimmed, per-move numbers kept; `Compiled.max_len` 2,560 | lf2-s12 D3; lf2-s14 D2 |
 | fix/open-21-25 (#21-25) merged before the data build, so this run trains on it | owner 12-04: "i want them merged and going into the next run" |
 | Shown copy only; plain-shown was the champion to beat (deleted 12-10: trained for an older harness) | owner 12-02 |
