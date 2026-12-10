@@ -7,7 +7,7 @@ const H = new URL('../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { profileFor } = await import(`${H}/lf2data/tables.mjs`);
-const { aliasAction } = await import(`${H}/lf2data/move-names.mjs`);
+const { readSavedRow } = await import(`${H}/lf2data/saved-runs.mjs`);
 const { label } = await import(`${H}/state/options.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 const { isBallShotMove } = await import('./paid-cancel.mjs');
@@ -39,7 +39,7 @@ let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 214748364
 const shuffle = (a, r = rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 let valSeed = 11; const valRnd = () => ((valSeed = (valSeed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
-const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => readSavedRow(JSON.parse(l)));
 const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r) && !nearTest(r));
 if (SPLIT) {
   const agg = (f, field) => { const m = new Map(); for (const r of rows) if (r.fold !== f && trainRow(r)) { const a = m.get(r[field]) || [0, 0]; a[0] += r.r; a[1]++; m.set(r[field], a); } return m; };
@@ -79,7 +79,7 @@ const judgements = new Map();
 const loadRun = (run) => {
   if (judgements.has(run)) return judgements.get(run);
   const m = new Map(); const f = `${REPO}/runs/${run}/judgements.jsonl`;
-  if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = JSON.parse(l); if (j.tick != null) m.set(j.tick, j); } catch {} }
+  if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = readSavedRow(JSON.parse(l)); if (j.tick != null) m.set(j.tick, j); } catch {} }
   judgements.set(run, m); return m;
 };
 const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0, rushAttackRetired: 0 };
@@ -102,7 +102,7 @@ const build = (r, split) => {
     const costOf = (n) => Number(/MP cost (\d+)/.exec(String((qs.action.criteria || options)[n]))?.[1] ?? 0);
     let target, weight, rk;
     const hp = a0.me.hp ?? 0;
-    const act = aliasAction(name, r.action);
+    const act = r.action;
     if (act === 'rush_attack') { drop.rushAttackRetired++; return; }
     if (!(act in opts)) { drop.notOnMenu[act] = (drop.notOnMenu[act] || 0) + 1; return; }
     const cost = costOf(act);

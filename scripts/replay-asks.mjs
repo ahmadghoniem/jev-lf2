@@ -4,7 +4,7 @@ import { arg, readJsonl } from '../src/cli.mjs';
 import { createClient } from '../src/student/client.mjs';
 import { offer, buildAsk } from '../src/executor/policies.mjs';
 import { profileFor } from '../src/lf2data/tables.mjs';
-import { aliasAction } from '../src/lf2data/move-names.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 
 const N = Number(arg('n', 200));
 const dirs = process.argv.slice(2).filter((a, i, all) => !a.startsWith('--') && !['--n'].includes(all[i - 1]));
@@ -14,7 +14,7 @@ for (const dir of dirs) {
   const m = `${dir}/manifest.json`;
   if (!existsSync(m)) { console.error(`${dir}: no manifest`); continue; }
   const { character } = JSON.parse(readFileSync(m, 'utf8'));
-  for (const j of readJsonl(`${dir}/judgements.jsonl`)) if (j.arena && j.action) rows.push({ j, character });
+  for (const j of readJsonl(`${dir}/judgements.jsonl`)) if (j.arena && j.action) rows.push({ j: readSavedRow(j, character), character });
 }
 const step = Math.max(1, Math.floor(rows.length / N));
 const sample = rows.filter((_, i) => i % step === 0).slice(0, N);
@@ -41,9 +41,7 @@ for (const { j, character } of sample) {
     done++;
     const then = j.answers?.action?.probabilities, now = a.answers?.action?.probabilities;
     if (then && now) {
-      // Retired move names alias to today's keys so renames do not read as drift.
-      const norm = (probs) => { const out = {}; for (const [k, v] of Object.entries(probs)) { const nk = aliasAction(character, k); out[nk] = (out[nk] ?? 0) + v; } return out; };
-      const wasP = norm(then), isP = norm(now);
+      const wasP = then, isP = now;
       const labels = new Set([...Object.keys(wasP), ...Object.keys(isP)]);
       let d = 0;
       for (const k of labels) {
@@ -53,8 +51,8 @@ for (const { j, character } of sample) {
       }
       tvd += d / 2; tvdN++;
     }
-    // Saved picks may use retired move names; compare through the alias table.
-    if (aliasAction(character, pick) === aliasAction(character, j.action)) same++;
+    // Saved picks were converted at the read boundary.
+    if (pick === j.action) same++;
     else count(shifts, `${j.action} -> ${pick}`);
   } catch (e) { failed++; console.error(String(e.message).slice(0, 120)); }
 }

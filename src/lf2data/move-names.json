@@ -65,8 +65,8 @@
       "jumphit": "leap_attack"
     },
     "deep": {
-      "blast2": "energy_blast_2",
-      "blast3": "energy_blast_3",
+      "blast2": "sword_wave_2",
+      "blast3": "sword_wave_3",
       "jump_sword": "leap_attack",
       "jump_sword@260": "strike",
       "jump_sword@275": "strike",
@@ -148,6 +148,10 @@
       },
       "rudolf": {
         "ninja_stars": "five_ninja_stars"
+      },
+      "deep": {
+        "energy_blast_2": "sword_wave_2",
+        "energy_blast_3": "sword_wave_3"
       }
     }
   }

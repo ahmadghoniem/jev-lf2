@@ -12,7 +12,7 @@ const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Den
 const JOHN_CAST = new Set([270, 273, 274, 275, 276, 277]);
 
 const { framesFor, index } = await import('../src/lf2data/tables.mjs');
-const { aliasAction } = await import('../src/lf2data/move-names.mjs');
+const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const idOf = (name) => index.find((r) => r.type === 0 && r.character === name)?.id;
 const DAMAGING = new Set([0, 15, 16]);
 const hitsFrom = (frames, f) => !!frames?.[f] && ((frames[f].itr ?? []).some((i) => DAMAGING.has(i.kind ?? 0) && (i.injury ?? 0) > 0)
@@ -55,11 +55,11 @@ for (const d of dirs) {
   if (mf.difficulty !== 'crazy') { skip.notCrazy = (skip.notCrazy || 0) + 1; continue; }
   const ticks = new Map(); let maxTick = 0;
   for (const l of readFileSync(p('ticks.jsonl'), 'utf8').split('\n')) {
-    if (!l) continue; try { const t = JSON.parse(l); if (t.tick != null) { ticks.set(t.tick, t); maxTick = Math.max(maxTick, t.tick); } } catch {}
+    if (!l) continue; try { const t = readSavedRow(JSON.parse(l), mf.character); if (t.tick != null) { ticks.set(t.tick, t); maxTick = Math.max(maxTick, t.tick); } } catch {}
   }
   const js = [];
   for (const l of readFileSync(p('judgements.jsonl'), 'utf8').split('\n')) {
-    if (!l) continue; try { const j = JSON.parse(l); if (j.action && j.tick != null) js.push(j); } catch {}
+    if (!l) continue; try { const j = readSavedRow(JSON.parse(l), mf.character); if (j.action && j.tick != null) js.push(j); } catch {}
   }
   if (!js.some((j) => j.arena?.me)) { skip.noArena++; continue; }
   games++;
@@ -132,10 +132,10 @@ for (const d of dirs) {
   skip.unattributedHpDrops = (skip.unattributedHpDrops || 0) + unattributed.n;
   for (let i = 0; i < ex.length; i++) {
     const j = ex[i], t0 = ticks.get(j.applied); if (!t0?.me || !t0.threats?.[0]) continue;
-    const act = aliasAction(j.arena?.me?.name || mf.character, j.action);
+    const act = j.action;
     const day = d.slice(0, 10);
     if ((act === 'dash_attack' && day < '2026-11-18') || (act === 'special_teleport_to_enemy' && day < '2026-11-16')
-      || (['special_fire_run', 'special_flame', 'special_whirlwind_kick'].includes(act) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }
+      || (['special_fire_run', 'special_inferno', 'special_whirlwind_kick'].includes(act) && day < '2026-11-16')) { skip.oldExecution = (skip.oldExecution || 0) + 1; continue; }
     const end = Math.min(maxTick, j.applied + CAP);
     const seg = i === 0 || ex[i - 1].action !== j.action || j.tick - ex[i - 1].tick > 15;
     const score = (endTick) => {

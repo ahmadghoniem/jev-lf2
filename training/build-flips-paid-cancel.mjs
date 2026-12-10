@@ -22,7 +22,7 @@ process.chdir(harnessDir);
 const { offer, buildAsk } = await import('../src/executor/policies.mjs');
 const { profileFor } = await import('../src/lf2data/tables.mjs');
 const { resetFrameMemory } = await import('../src/state/arena.mjs');
-const { aliasAction } = await import('../src/lf2data/move-names.mjs');
+const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const {
   classifyPaidCancelWaste, freeDefencesFor, isEmergencyProjectile, liveClosingProjectiles,
   optionKeyForMove, purePaidCancelOptions,
@@ -151,7 +151,7 @@ for (const run of runDirs) {
   for (const line of text.split('\n')) {
     if (!line) continue;
     let j;
-    try { j = JSON.parse(line); } catch { continue; }
+    try { j = readSavedRow(JSON.parse(line)); } catch { continue; }
     const a = j.arena;
     if (!a?.me || !a.threats?.[0] || j.tick == null) continue;
     if (nearTest(run, j.tick)) continue;
@@ -170,8 +170,8 @@ for (const run of runDirs) {
     // Explicit negative-control audit on group b asks from paid-cancel-scan.json
     if (SCAN_GROUP_B.has(id)) {
       scanAudit.group_b_checked++;
-      const gb = SCAN_GROUP_B.get(id);
-      const gbAct = aliasAction(meName, gb.choice);
+      const gb = readSavedRow(SCAN_GROUP_B.get(id), meName);
+      const gbAct = gb.choice;
       const sTmp = renderStudent(aB, prof);
       const pc = purePaidCancelOptions(aB, prof, Object.keys(sTmp.options), P);
       if (pc.some((x) => x.key === gbAct)) {
@@ -203,8 +203,8 @@ for (const run of runDirs) {
     const ruledOut = wasteful.map((x) => x.key);
 
     // Track coverage of the 79 and 13 from paid-cancel-scan.json
-    const scanHit = SCAN_79.get(id);
-    const isScan79 = !!scanHit && ruledOut.includes(aliasAction(meName, scanHit.choice));
+    const scanHit = readSavedRow(SCAN_79.get(id), meName);
+    const isScan79 = !!scanHit && ruledOut.includes(scanHit.choice);
     const isScan13 = isScan79 && SCAN_13.has(id);
 
     // clear_lane_vs_free_defence (covers lane_dodge and invulnerable_roll)

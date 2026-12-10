@@ -43,7 +43,7 @@ const {
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
-const { aliasAction } = await import('../src/lf2data/move-names.mjs');
+const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const { classifyPaidCancelWaste, freeDefencesFor, isPurePaidCancel, resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { buildAsk, offer } = await import('../src/executor/policies.mjs');
 const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
@@ -124,7 +124,8 @@ for (const [run, ticks] of Object.entries(split.test ?? {})) {
 const scoredByRun = new Map();
 const scoredPath = join(buildDir, 'scored.jsonl');
 if (existsSync(scoredPath)) {
-  for await (const row of jsonLines(scoredPath)) {
+  for await (const raw of jsonLines(scoredPath)) {
+    const row = readSavedRow(raw);
     if (!valRuns.has(row.run)) continue;
     if (!scoredByRun.has(row.run)) scoredByRun.set(row.run, new Map());
     scoredByRun.get(row.run).set(Number(row.id.split('/')[1]), row);
@@ -831,7 +832,7 @@ function executionFor(judgement, ticks) {
     }
     if (start != null) end = tick;
   }
-  return start == null ? null : { action: aliasAction(judgement.arena?.me?.name, judgement.action), appliedAfter: start - judgement.tick,
+  return start == null ? null : { action: judgement.action, appliedAfter: start - judgement.tick,
     cleanTicks: end - start, cleanEnd: 'cap' };
 }
 
@@ -846,9 +847,8 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
   for (let tick = candidate.tick; tick <= candidate.tick + candidate.active.arrival.tick; tick++) {
     if (executedReflex(ticks.get(tick))) return skip('reflex');
   }
-  const fighter = judgement.arena?.me?.name;
-  const jAction = aliasAction(fighter, judgement.action);
-  const scoredAction = scored ? aliasAction(fighter, scored.action) : null;
+  const jAction = judgement.action;
+  const scoredAction = scored?.action ?? null;
   const execution = scored && ['cap', 'move'].includes(scored.cleanEnd) && scoredAction === jAction
     ? { ...scored, action: scoredAction } : executionFor(judgement, ticks);
   if (!execution) return skip('no_clean_execution');
@@ -911,13 +911,13 @@ for (const run of [...valRuns].sort()) {
     runCounts.missing_logs++;
     continue;
   }
-  const judgements = readRows(judgementPath, (j) => !!j.arena?.me);
+  const judgements = new Map([...readRows(judgementPath, (j) => !!j.arena?.me)].map(([tick, row]) => [tick, readSavedRow(row)]));
   if (!judgements.size) {
     runCounts.empty_logs++;
     continue;
   }
   runCounts.with_logs++;
-  const ticks = readRows(ticksPath);
+  const ticks = new Map([...readRows(ticksPath)].map(([tick, row]) => [tick, readSavedRow(row)]));
   let assignedMirror = false;
   const manifestPath = join(runDir, 'manifest.json');
   if (existsSync(manifestPath)) {

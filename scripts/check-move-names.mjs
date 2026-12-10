@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { profileFor, framesFor, index } from '../src/lf2data/tables.mjs';
-import { MOVE_NAMES, aliasAction, renameMove } from '../src/lf2data/move-names.mjs';
+import { MOVE_NAMES, renameMove } from '../src/lf2data/move-names.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 import { label } from '../src/state/options.mjs';
 import { nextWindow, linkName } from '../src/lf2data/frames.mjs';
 import { offer } from '../src/executor/policies.mjs';
@@ -11,7 +12,7 @@ const RETIRED_RE = /(?:\b|_)(ball1|DA_action|force_field|biscuit|singlong|jumphi
 
 // A retired-name match counts only when it is not part of a name that is current
 // for that fighter. Old names are fighter-specific (move-names.json): energy_blast_2
-// is retired for Davis/Dennis but current for Deep, and ninja_stars lives on inside
+// is retired for Davis, Dennis, and Deep, and ninja_stars lives on inside
 // Rudolf's current five_ninja_stars. Returns the offending match, or null.
 const _currentCache = new Map();
 function currentNames(fighter) {
@@ -19,7 +20,7 @@ function currentNames(fighter) {
     const table = fighter.toLowerCase() === 'louisex' ? 'louis' : fighter.toLowerCase();
     const names = new Set(profileFor(fighter).moves.map((m) => m.name));
     for (const group of [MOVE_NAMES.specials[table], MOVE_NAMES.followups[table],
-                         MOVE_NAMES.aliases.specials?.[table], MOVE_NAMES.aliases.followups?.[table]]) {
+                         {}]) {
       for (const n of Object.values(group ?? {})) names.add(n);
     }
     _currentCache.set(fighter, [...names].filter(Boolean));
@@ -110,35 +111,43 @@ for (const fighter of SCOPE) {
 }
 
 // 4. Per-fighter alias check (including shared old names like special_ball1 & special_blastpush and Rudolf transforms).
-assert.equal(aliasAction('Firen', 'special_ball1'), 'special_fire_ball');
-assert.equal(aliasAction('Freeze', 'special_ball1'), 'special_ice_blast');
-assert.equal(aliasAction('Davis', 'special_ball1'), 'special_energy_ball');
-assert.equal(aliasAction('Dennis', 'special_ball1'), 'special_energy_ball');
-assert.equal(aliasAction('Woody', 'special_ball1'), 'special_energy_ball');
-assert.equal(aliasAction('John', 'special_DA_action'), 'special_energy_blast');
-assert.equal(aliasAction('Henry', 'special_blastpush'), 'special_dragon_palm');
-assert.equal(aliasAction('Louis', 'special_blastpush'), 'special_phoenix_palm');
-assert.equal(aliasAction('Henry', 'special_5_arrow'), 'special_five_arrows');
-assert.equal(aliasAction('Rudolf', 'special_punch_Fa'), 'special_five_ninja_stars');
-assert.equal(aliasAction('Firen', 'special_flame'), 'special_inferno');
-assert.equal(aliasAction('Davis', 'then_ball2'), 'then_energy_ball_2');
-assert.equal(aliasAction('Dennis', 'then_ball34'), 'then_energy_ball_3');
-assert.equal(aliasAction('Rudolf', 'special__man'), 'special_shadow_clones');
-assert.equal(aliasAction('Rudolf', 'special_jump_sword_Da'), 'special_strike');
-assert.equal(aliasAction('Rudolf', 'special_jump_sword'), 'special_leap_attack');
-assert.equal(aliasAction('Firen', 'then_ball2'), 'then_fire_ball_2');
-assert.equal(aliasAction('Davis', 'special_multiple_shot'), 'special_five_arrows', 'unique old names map fighter-agnostically');
-assert.equal(aliasAction('Davis', 'then_singlong'), 'then_dragon_punch');
-assert.equal(aliasAction('Woody', 'then_teleport_Uj'), 'then_teleport_to_enemy');
+assert.equal(readSavedRow({ action: 'special_ball1' }, 'Firen').action, 'special_fire_ball');
+assert.equal(readSavedRow({ action: 'special_ball1' }, 'Freeze').action, 'special_ice_blast');
+assert.equal(readSavedRow({ action: 'special_ball1' }, 'Davis').action, 'special_energy_ball');
+assert.equal(readSavedRow({ action: 'special_ball1' }, 'Dennis').action, 'special_energy_ball');
+assert.equal(readSavedRow({ action: 'special_ball1' }, 'Woody').action, 'special_energy_ball');
+assert.equal(readSavedRow({ action: 'special_DA_action' }, 'John').action, 'special_energy_blast');
+assert.equal(readSavedRow({ action: 'special_blastpush' }, 'Henry').action, 'special_dragon_palm');
+assert.equal(readSavedRow({ action: 'special_blastpush' }, 'Louis').action, 'special_phoenix_palm');
+assert.equal(readSavedRow({ action: 'special_5_arrow' }, 'Henry').action, 'special_five_arrows');
+assert.equal(readSavedRow({ action: 'special_punch_Fa' }, 'Rudolf').action, 'special_five_ninja_stars');
+assert.equal(readSavedRow({ action: 'special_flame' }, 'Firen').action, 'special_inferno');
+assert.equal(readSavedRow({ action: 'then_ball2' }, 'Davis').action, 'then_energy_ball_2');
+assert.equal(readSavedRow({ action: 'then_ball34' }, 'Dennis').action, 'then_energy_ball_3');
+assert.equal(readSavedRow({ action: 'special__man' }, 'Rudolf').action, 'special_shadow_clones');
+assert.equal(readSavedRow({ action: 'special_jump_sword_Da' }, 'Rudolf').action, 'special_strike');
+assert.equal(readSavedRow({ action: 'special_jump_sword' }, 'Rudolf').action, 'special_leap_attack');
+assert.equal(readSavedRow({ action: 'then_ball2' }, 'Firen').action, 'then_fire_ball_2');
+assert.equal(readSavedRow({ action: 'special_multiple_shot' }, 'Davis').action, 'special_five_arrows', 'unique old names map fighter-agnostically');
+assert.equal(readSavedRow({ action: 'then_singlong' }, 'Davis').action, 'then_dragon_punch');
+assert.equal(readSavedRow({ action: 'then_teleport_Uj' }, 'Woody').action, 'then_teleport_to_enemy');
 assert.equal(renameMove('Firen', 'burn_run'), 'fire_run');
 
 // Positive and negative controls for the retired-name matcher itself: a retired name
 // after _ (or at a boundary) is a hit, unless it sits inside a name current for
-// that fighter (five_ninja_stars for Rudolf; energy_blast_2 for Deep).
+// that fighter (five_ninja_stars for Rudolf; energy_blast for John).
 assert.ok(retiredHit('Henry', 'special_blastpush'), 'retired blastpush after _ must be a hit');
 assert.ok(retiredHit('Dennis', 'then_chasing_blast'), 'retired chasing_blast after _ must be a hit');
 assert.equal(retiredHit('Rudolf', 'special_five_ninja_stars'), null, 'current five_ninja_stars is not retired');
-assert.equal(retiredHit('Deep', 'then_energy_blast_2'), null, 'energy_blast_2 is current for Deep');
+assert.ok(retiredHit('Deep', 'then_energy_blast_2'), 'Deep energy_blast_2 is retired');
+assert.equal(readSavedRow({ action: 'then_energy_blast_2' }, 'Deep').action, 'then_sword_wave_2');
+assert.equal(readSavedRow({ action: 'special_energy_blast' }, 'John').action, 'special_energy_blast');
+const saved = readSavedRow({ action: 'special_blastpush', criteria: { action: { special_blastpush: 'old' } }, answers: { action: { choice: 'special_blastpush', probabilities: { special_blastpush: 0.4, special_dragon_palm: 0.6 } } }, withheld: [{ option: 'special_blastpush' }] }, 'Henry');
+assert.equal(saved.action, 'special_dragon_palm');
+assert.deepEqual(Object.keys(saved.criteria.action), ['special_dragon_palm']);
+assert.equal(saved.answers.action.probabilities.special_dragon_palm, 1);
+assert.equal(saved.answers.action.choice, 'special_dragon_palm');
+assert.equal(saved.withheld[0].option, 'special_dragon_palm');
 
 // 5. Woody hitGaps preserved on renamed moves.
 const woody = profileFor('Woody');
