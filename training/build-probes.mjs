@@ -1,7 +1,7 @@
-// node build-probes-d9.mjs <build dir>: the two checkpoint-pick probe files, clash-probes.jsonl and
-// multifact-probes.jsonl (D9, agreed 12-04 by the chair and Neon; the owner: "PICK THE RECOMMENDED AND LETS GET THIS
-// OVER WITH"). The trainer takes them as --clash-probes/--multifact-probes and `touchup_pick` ranks checkpoints on the
-// equal mean of the two scores (r4/train_r4.py `probe_score`, `touchup_pick`). Folded in from d9-probes.md on 12-05.
+// node build-probes.mjs <build dir>: the two checkpoint-pick probe files, clash-probes.jsonl and
+// multifact-probes.jsonl (the probe-file decision, agreed 12-04 by the chair and Neon; the owner: "PICK THE RECOMMENDED AND LETS GET THIS
+// OVER WITH"). The trainer takes them as --clash-probes/--multifact-probes and `probe_pick` ranks checkpoints on the
+// equal mean of the two scores (train/train.py `probe_score`, `probe_pick`). Folded in from the probe-design note on 12-05.
 //
 // Both files:
 // - Material: split.json `val` runs only; never a sealed run, never a sealed clash group (`groupSplit(key) ===
@@ -1302,7 +1302,7 @@ const missingRules = {
   G2: 'No retained held block had a gradeable guard-meter change.',
   G3: 'A guard still broken at contact leaves few independently verified passes on the same ask.',
   G4: 'No fresh, timed guard with no competing contact survived the selection checks.',
-  G5: 'Ground-fire blocking has no dedicated D9 generator. A flame between fighters alone does not establish a ground-fire hit on our body.',
+  G5: 'Ground-fire blocking has no dedicated probe generator. A flame between fighters alone does not establish a ground-fire hit on our body.',
   G6: 'No verified single blocked hit and its guard result survived the selection checks.',
   R1: 'No gradeable running Firen reached the fighter in the selected asks.',
   R2: 'No supported attack reached Firen before his moving fire hitbox contacted us.',
@@ -1471,7 +1471,7 @@ const report = {
   before_lock: { baseline_eval_only_run: false, wait_only_max: { clash: 0.25, multifact: 0.5 }, ungraded_pick_share_max: 0.15 },
   open_questions: ['Can arenas be recovered for the val runs whose judgement files contain no logged arena?'],
 };
-writeFileSync(join(buildDir, 'probes-d9-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
+writeFileSync(join(buildDir, 'build-probes-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));
 if (!parity.compared || parity.mismatches.length) throw new Error('Val render parity failed');
 if (verification.rate == null || verification.rate > verification.max_rate) throw new Error('Clean natural engine-vs-log check failed');

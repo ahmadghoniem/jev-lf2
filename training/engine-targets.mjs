@@ -1,5 +1,5 @@
 // The engine's verdict on what each offered move meets (clashes, blocks, hits), and the clash groups' split. Read by
-// build-probes-d9.mjs and scripts/check-engine-targets.mjs. The consequence head these once labelled was removed on
+// build-probes.mjs and scripts/check-engine-targets.mjs. The consequence head these once labelled was removed on
 // 2026-12-05, and with it the head-train/val/holdout build.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';

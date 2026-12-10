@@ -172,7 +172,7 @@ def main():
     STATS["variant"] = dc.get("variant", "calc")
     STATS["numbers"] = dc.get("numbers", "unknown")
     STATS["loop"] = dc.get("loop")
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "r4"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "train"))
     from sealed_lock import model_digest
     STATS["sha256"] = model_digest(a.model)
     STATS["bf16"], STATS["compile"] = bool(a.bf16), bool(a.compile)

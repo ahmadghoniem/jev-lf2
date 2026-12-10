@@ -380,7 +380,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepStrictEqual(rollPlan.step(cornered, { down: [] }), { hold: [] }, 'rollAway ready phase refuses to roll into edge');
 }
 {
-  // run_in steers onto the enemy's lane and brakes at meleeReach + RUN_SKID (council lf2-r8).
+  // run_in steers onto the enemy's lane and brakes at meleeReach + RUN_SKID (walk-in timing review).
   const { meleeReach } = await import('../src/state/bot.mjs');
   const firen = profileFor('Firen');
   const stop = meleeReach(firen) + 40;

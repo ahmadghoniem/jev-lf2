@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -u
 N=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$N/.." && pwd)
-NAME=${1:?usage: rebuild-touchup.sh <build name, e.g. data-t4> [split.json]}; S=${2:-$N/data-t5/split.json}
+NAME=${1:?usage: build-data.sh <build name, e.g. data-t4> [split.json]}; S=${2:-$N/data-t5/split.json}
 PY=${PY:-python}
 D=$N/$NAME.building
 cd "$REPO" || exit 1
@@ -12,16 +12,16 @@ rm -rf "$D"; mkdir -p "$D/facts"
 L=$D/rebuild.log; : > "$L"
 run() { echo "=== $(date +%T) $*" >> "$L"; "$@" >> "$L" 2>&1 || { echo "FAILED $*" >> "$L"; echo "FAILED: $* (log $L)"; exit 1; }; }
 cp "$S" "$D/split.json"
-run node --max-old-space-size=10240 training/score-r4.mjs --out "$D/scored.jsonl"
-run node --max-old-space-size=10240 training/export-r4.mjs --out "$D" --split "$S"
+run node --max-old-space-size=10240 training/score.mjs --out "$D/scored.jsonl"
+run node --max-old-space-size=10240 training/export.mjs --out "$D" --split "$S"
 export BUILD_DIR=$D
 run node --max-old-space-size=10240 training/build-flips.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-extra.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-extra2.mjs --split "$S"
+run node --max-old-space-size=10240 training/build-flips-projectiles.mjs --split "$S"
+run node --max-old-space-size=10240 training/build-flips-elements.mjs --split "$S"
 run node --max-old-space-size=10240 training/build-flips-paid-cancel.mjs --split "$S"
-cat "$D/flips-train.jsonl" "$D/flips-train-extra.jsonl" "$D/flips-train-extra2.jsonl" "$D/flips-train-paid-cancel.jsonl" > "$D/flips-train-all.jsonl"
-cat "$D/flips-dev.jsonl" "$D/flips-dev-extra.jsonl" "$D/flips-dev-extra2.jsonl" "$D/flips-dev-paid-cancel.jsonl" > "$D/flips-dev-all.jsonl"
-run $PY -I training/r4/select_flips.py "$D"
+cat "$D/flips-train.jsonl" "$D/flips-train-projectiles.jsonl" "$D/flips-train-elements.jsonl" "$D/flips-train-paid-cancel.jsonl" > "$D/flips-train-all.jsonl"
+cat "$D/flips-dev.jsonl" "$D/flips-dev-projectiles.jsonl" "$D/flips-dev-elements.jsonl" "$D/flips-dev-paid-cancel.jsonl" > "$D/flips-dev-all.jsonl"
+run $PY -I training/train/select_flips.py "$D"
 run $PY -I training/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
 run $PY -I - "$D" <<'PYEOF'
 import json, sys, pathlib
@@ -33,10 +33,10 @@ print("facts", {s: sum(r["split"] == s for r in rows) for s in ("train", "test")
 PYEOF
 run node training/scripts/check-landing-parity.mjs "$S" 100000
 run node training/scripts/check-engine-targets.mjs
-run $PY -I training/r4/filter_r4b.py "$D"
-run node --max-old-space-size=10240 training/build-probes-d9.mjs "$D"
+run $PY -I training/train/filter.py "$D"
+run node --max-old-space-size=10240 training/build-probes.mjs "$D"
 run $PY -I training/scripts/check-data.py "$D"
-run $PY -I training/r4/seal_build.py "$D" "$COMMIT"
+run $PY -I training/train/seal_build.py "$D" "$COMMIT"
 echo "=== $(date +%T) BUILD DONE" >> "$L"
 mv "$D" "$N/$NAME"
 echo "BUILD DONE: $N/$NAME"

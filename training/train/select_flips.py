@@ -1,4 +1,4 @@
-"""python -I r4/select_flips.py <build dir>"""
+"""python -I train/select_flips.py <build dir>"""
 import json, sys
 from collections import Counter, defaultdict
 from pathlib import Path

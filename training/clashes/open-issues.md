@@ -7,7 +7,7 @@ or a check fails; delete it when it is closed and committed. Runs are in `jev-ha
 Series: `r7Y-1126` (20 games, 13 won, 2026-11-25T22-21 to 22-53), `r7Y-blockworn-1126` (2 Deep v Henry, both lost),
 `r7Y-hold-1126` (stopped at game 14 of 20: 9 won, against 8 on the same 14 matchups in `r7Y-1126`).
 
-**How to read a note:** `python -I training/scratch-r7/note_context.py jev-harness/runs/<id> --before 90` (run from
+**How to read a note:** `python -I training/engine-tools/note_context.py jev-harness/runs/<id> --before 90` (run from
 `jev-harness`) prints every ask in the 90 ticks before each note (state, top 4 choices, withheld options and their rule)
 and tick by tick who held the keys (`student` the model, `drex` before 12-04, `reflex`, `idle`), the keys, frame, HP and the foe. Check who
 pressed the keys before blaming the model: in the notes below the reflex, not the model, raised two of the blocks.
@@ -41,7 +41,7 @@ pressed the keys before blaming the model: in the notes below the reflex, not th
 | 23 | `arena.mjs` (`aligned`, `lineOf`) and `options.mjs` (`lineText`) treat `<= 13` (`AIM_MAX_Z`) as "on your line", while `actions.mjs` still forces depth steps down to `AIM_MIN_Z` (9) / `ON_LINE_Z` (4) for aimed ranged specials | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run") |
 | 24 | `comboReady` (`actions.mjs`) waits up to `ARMED_WAIT = 6` idle ticks for `aheadReader` to lapse, while `px.js` `sg..dg` have no timeout at stages 1–2 and reset only on a newer key press (`fg`) | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run"); 12-04 replaced (owner: "agreed") by two-beat typing: Defend+direction, then the last key once the frame takes the combo; the leftover detection, extra Defend and give-up are gone. `check-motion.mjs` 1b: 1560/1560 leftover cases fire the intended special (one-tick typing: 1320) |
 | 25 | `weaponTip` / `weaponSwing` (`frames.mjs`) take `Math.max` over all weapons, so enemy weapon swings always read `bdefend: 60` (`weapon2`) and `swingBlockWorks` (`reflex.mjs`) refuses to block whenever `guard > 0` | Fixed; merged into main 12-04 for the touch-up run (owner: "i want them merged and going into the next run") |
-| 26 | `train_r4.py` final eval reloads `best` backbone (`strict=False`) over last-step `HEAD_PARTS` (`head_mlp`, `head_out`), mixing `best` backbone with last-step head weights in final `eval_head` / `select_score` (served `best/model.safetensors` unaffected) | Fixed on main c23f379 (12-04) |
+| 26 | `train.py` final eval reloads `best` backbone (`strict=False`) over last-step `HEAD_PARTS` (`head_mlp`, `head_out`), mixing `best` backbone with last-step head weights in final `eval_head` / `select_score` (served `best/model.safetensors` unaffected) | Fixed on main c23f379 (12-04) |
 
 Engine rules behind 11-17, each with a check: [engine-proofs.md](engine-proofs.md). The owner's 11-25 comments that
 raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
@@ -87,7 +87,7 @@ raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
   to 110 away. The block went up at 1440, the pose ended at 1452 (frame 0, no key), and the run hit at 1453 (burning,
   318 to 274 HP). In this case the block had already lapsed before the run arrived.
 - **A block does not save you from the fire run (the owner is right), even when it is up in time.** Logs: in every
-  block against the run (34, `python -I training/scratch-r7/block_vs_firerun.py 40`), the first touch is blocked
+  block against the run (34, `python -I training/engine-tools/block_vs_firerun.py 40`), the first touch is blocked
   (frame 111) in 30, but our fighter is burning within 40 ticks (1.3 s) in 33 of 34.
 - **How, by the code (engine-proofs G1-G3, G5):** each run touch (frames 257-261: bdefend 16, effect 2) is blocked
   and adds 16 to the guard. Firen runs on through the blocker and lays ground fire under them (firen_flame frame 52:
@@ -95,14 +95,14 @@ raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
   Two run touches plus a few chips pass 30, the guard breaks into state 8, which every hit lands on, and the ground
   fire or the run then burns. Logs agree tick by tick: `2026-11-18T22-56-19` 583-604 reads 16, then 15 down to 11,
   then 27, 30, 31 (broken, frame 112), then 45 (the value a landed hit sets) and burning. Of the 33 burns, 20 began
-  with the guard broken (`python -I training/scratch-r7/firerun_burn_path.py 40`).
+  with the guard broken (`python -I training/engine-tools/firerun_burn_path.py 40`).
   - (Corrected 11-26: this said the second run touch alone breaks the guard. Two touches reach about 27, so the
     ground-fire chips are what push it over 30.)
 - **How long a block lasts, now from the code (engine-proofs G4, T5):** a block raised by a key lasts 12 ticks
   (frame 110, wait 12, entered before the frame update). The next can start 2 ticks after it ends: the cooldown `d3`
   is 3 while in 110, falls 1 a tick, and Defend must be held and freshly pressed within 5 ticks. A blocked hit
   restarts the pose through frame 111, and that pose lasts 13 ticks plus the hit freeze. The logs agree: 12 ticks in
-  83 of 108 blocks, and a re-block 2 ticks later in 25 of 36 (`python -I training/scratch-r7/block_length.py
+  83 of 108 blocks, and a re-block 2 ticks later in 25 of 36 (`python -I training/engine-tools/block_length.py
   2026-11-25T2`). The comment at `actions.mjs:72` ("lasts 13 ticks") is right only for a pose renewed by a hit.
 - **Proposal:** add to the defend text: the block lasts 12 ticks from the press, then it can go up again about 2
   ticks later; and for a move that hits again every N ticks, that its repeated hits add up on the guard meter. Facts
@@ -150,7 +150,7 @@ raised them: [feedback-1125.md](../archive/clashes/feedback-1125.md).
 - **For the next build (owner, 11-25: facts, not move text):** hold rules as Fact School facts; action rows labelled
   punch at 0-3 punches started and throw at 4, which is 4 punches, then the throw; relabel or drop the 18
   throw-at-3 rows. `archive/clashes/feedback-1125.md` 3.1-3.3.
-- **From the code (engine-proofs H1-H3, `python -I training/scratch-r7/hold_timer.py`):** the hold is a 300 timer
+- **From the code (engine-proofs H1-H3, `python -I training/engine-tools/hold_timer.py`):** the hold is a 300 timer
   that loses 7 a tick in the idle grip and about 50 a punch, and it ends only on the idle grip. At the harness's
   current key timing (about 1 extra idle tick per punch), every fighter gets 5 punches and can throw after at most the
   4th, so 4 + throw (90) is the best there. With a punch pressed on the grip's first tick, 7 of 10 fighters get 6 and

@@ -2,11 +2,11 @@
 .env*
 # Generated data, models and bundles (rebuilt by the scripts here; too big for git)
 data-*/
-r4/models/
-r4/base-data/
-r4/smoke-data/
-r4/smoke-model/
-r4/*.jsonl
+train/models/
+train/base-data/
+train/smoke-data/
+train/smoke-model/
+train/*.jsonl
 lat/
 *.tgz
 *.tar
@@ -14,20 +14,14 @@ lat/
 *.bin
 *.pt
 # Generated outputs at the top level (the scripts rebuild them); factschool-additions.jsonl is hand-written and stays
-/counterfactuals*.jsonl
-/factschool-r4.jsonl
+/test-moments.jsonl
+/factschool.jsonl
 # Logs and caches
 *.log
 __pycache__/
-probes-r8/*/
-probes-r8/*.jsonl
-probes-r8/*.log
-r4/probes.tgz
-r4/*-progress.txt
-r4/launch*.txt
-r4/colab_r8_vm.sh
-r4/colab_r8_c.sh
-r4/colab_r8_l.sh
+train/probes.tgz
+train/*-progress.txt
+train/launch*.txt
 /serve/.venv/
 /serve/compile-cache/
 

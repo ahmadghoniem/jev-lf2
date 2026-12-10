@@ -635,7 +635,7 @@ for (const x of [60, 250]) {
   console.log('C7-C10 option/state checks: ok');
 }
 {
-  // run_in offer gate: past the brake-start stop with room ahead; its text states the stop (council lf2-r8).
+  // run_in offer gate: past the brake-start stop with room ahead; its text states the stop (walk-in timing review).
   const { meleeReach } = await import('../src/state/bot.mjs');
   const firen = profileFor('Firen');
   const stop = meleeReach(firen) + 40;
@@ -694,5 +694,5 @@ for (const x of [60, 250]) {
       for (const [k, text] of Object.entries(opts)) assert.doesNotMatch(text, badReach, `${name} ${k} has no reach verdict`);
     }
   }
-  console.log('r8 reach, room and walk-in checks: ok');
+  console.log('reach, room and walk-in checks: ok');
 }

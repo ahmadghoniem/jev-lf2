@@ -1,4 +1,4 @@
-"""training/serve/.venv/Scripts/python.exe -I training/r4/test_sealed_guard.py"""
+"""training/serve/.venv/Scripts/python.exe -I training/train/test_sealed_guard.py"""
 import json, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -6,7 +6,7 @@ R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R))
 from sealed_lock import model_digest, sha256_of
 
-TRAIN = R / "train_r4.py"
+TRAIN = R / "train.py"
 CC = R.parent / "serve" / "scripts" / "compile_check.py"
 tmp = Path(tempfile.mkdtemp())
 model, data = tmp / "m", tmp / "d"

@@ -1,4 +1,4 @@
-"""python -I train_r4.py --model <dir> --data <dir> --out <dir> [--select val] [--extra ...] [--facts ...] [--eval-only]"""
+"""python -I train/train.py --model <dir> --data <dir> --out <dir> [--select val] [--extra ...] [--facts ...] [--eval-only]"""
 import argparse, collections, contextlib, json, math, os, random, re, shutil, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -40,8 +40,8 @@ p.add_argument("--taught", default="Henry,Woody,Davis,Louis,Firen,Freeze,Dennis,
 p.add_argument("--facts", default="", help="folder with the fact school's train.jsonl and test.jsonl")
 p.add_argument("--facts-per-step", type=int, default=0)
 p.add_argument("--seed", type=int, default=0)
-p.add_argument("--flips", default="", help="round 4b: flipped-fact pairs, train file name in --data (flips-train)")
-p.add_argument("--flips-dev", default="", help="round 4b: flipped-fact dev pairs in --data (flips-dev), used to pick the checkpoint")
+p.add_argument("--flips", default="", help="flipped-fact pairs, train file name in --data (flips-train)")
+p.add_argument("--flips-dev", default="", help="flipped-fact dev pairs in --data (flips-dev), used to pick the checkpoint")
 p.add_argument("--flips-per-step", type=int, default=0)
 p.add_argument("--flip-weight", type=float, default=0.5, help="weight of the mean flip loss next to the outcome loss")
 p.add_argument("--flip-margin", type=float, default=1.0)
@@ -56,22 +56,22 @@ p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
 p.add_argument("--no-step0-eval", action="store_true",
                help="skip the eval of the untrained model at step 0 (the plain arm's step 0 is the base model's reference)")
-p.add_argument("--pick", choices=["part2", "touchup"], default="part2",
-               help="touchup (E1, E4; touchup-plan.md section 3): gates on hard blunders by type, state-only flip joint "
+p.add_argument("--pick", choices=["part2", "probes"], default="part2",
+               help="probes (E1, E4; plan.md section 3): gates on hard blunders by type, state-only flip joint "
                     "pass per can't-work family; score = mean of the clash and multi-fact scores, val_pos ties")
 p.add_argument("--tie-band", type=float, default=0.0,
-               help="touchup pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
-                    "among them (build-probes-d9.mjs header: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
+               help="probe pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
+                    "among them (build-probes.mjs header: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
 p.add_argument("--blunder-files", default="", help="more --data files whose picks count for the hard-blunder gate (val_prior)")
-p.add_argument("--clash-probes", default="", help="clash asks with every option verified (D9): rows carry `fails`")
-p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (D9): rows carry `fails`")
+p.add_argument("--clash-probes", default="", help="clash asks with every option verified (checkpoint-pick probes): rows carry `fails`")
+p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (checkpoint-pick probes): rows carry `fails`")
 p.add_argument("--loop-ks", default="", help="touch-up (E3): K values whose losses are averaged on the same rows each step, "
                                              "e.g. 1,2,3,4 (layers before the block run once); empty: part 2's one random K")
-p.add_argument("--variant", default="", help="round 6: which student copy the data was built as (calc | said), saved in "
+p.add_argument("--variant", default="", help="which student copy the data was built as (calc | said), saved in "
                "the model's config.json decision.variant so play uses the same copy (STUDENT_VARIANT)")
 p.add_argument("--select-skip", default="mp_unaffordable_special",
                help="trained flip families left out of the selection score because the old student already passes them "
-                    "(mp_unaffordable_special: FxC 36/40, r4/flips-dev-extra-baselines.txt)")
+                    "(mp_unaffordable_special: FxC 36/40)")
 p.add_argument("--steps", type=int, default=0, help="optimizer steps, overriding --epochs when > 0")
 p.add_argument("--warmup", type=int, default=0, help="warmup steps (0 = 5% of total)")
 p.add_argument("--lr-schedule", choices=["", "linear", "cosine"], default="",
@@ -1018,11 +1018,11 @@ _ff = Path(args.data) / "flip-families.json"
 PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
                     if _ff.exists() else set(_dev_fams)) - HELD
 flips_train = [x for x in flips_train if x["family"] not in HELD]
-USE_GUARDED = bool(flips_dev or clash_probes or multifact_probes or args.steps > 0 or args.pick == "touchup")
-if args.pick == "touchup" and args.steps > 0 and not (clash_probes and multifact_probes):
-    sys.exit("--pick touchup needs both --clash-probes and --multifact-probes (build-probes-d9.mjs)")
-if args.tie_band > 0 and args.steps > 0 and not (args.keep_evals and args.pick == "touchup"):
-    sys.exit("--tie-band needs --pick touchup and --keep-evals: an earlier checkpoint can become the pick, so each must be kept")
+USE_GUARDED = bool(flips_dev or clash_probes or multifact_probes or args.steps > 0 or args.pick == "probes")
+if args.pick == "probes" and args.steps > 0 and not (clash_probes and multifact_probes):
+    sys.exit("--pick probes needs both --clash-probes and --multifact-probes (build-probes.mjs)")
+if args.tie_band > 0 and args.steps > 0 and not (args.keep_evals and args.pick == "probes"):
+    sys.exit("--tie-band needs --pick probes and --keep-evals: an earlier checkpoint can become the pick, so each must be kept")
 
 
 def file_digest(name):
@@ -1128,7 +1128,7 @@ def probe_score(rows_, name):
     return res
 
 
-def touchup_pick(step_num, fl, res, val_preds):
+def probe_pick(step_num, fl, res, val_preds):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
@@ -1182,10 +1182,10 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
             if final:
                 evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
         return res
-    if USE_GUARDED and args.pick == "touchup":
+    if USE_GUARDED and args.pick == "probes":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-        rec = touchup_pick(step_num, fl, res, val_preds)
+        rec = probe_pick(step_num, fl, res, val_preds)
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
@@ -1436,7 +1436,9 @@ def save_resume_state(step_, total_, extended_, train_order_, train_pos_, fact_o
 def validate_resume_selection(ckpt, log_path):
     current = {"pick": args.pick, "guarded": USE_GUARDED}
     saved = ckpt.get("selection_settings")
-    if (not isinstance(saved, dict) or saved.get("pick") not in ("touchup", "part2")
+    if isinstance(saved, dict) and saved.get("pick") == "touchup":
+        saved = {**saved, "pick": "probes"}  # renamed 12-10; old resume dirs still use the old name
+    if (not isinstance(saved, dict) or saved.get("pick") not in ("probes", "part2")
             or type(saved.get("guarded")) is not bool):
         raise RuntimeError("Cannot resume: invalid or incomplete saved selection settings; start a fresh run")
     if saved.get("head_gate_required"):
@@ -1638,7 +1640,7 @@ while step < total:
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
-            if args.pick == "touchup" and args.tie_band > 0:
+            if args.pick == "probes" and args.tie_band > 0:
                 win, tied_steps = banded_pick(eval_history, args.tie_band)
                 if best_ckpt is None or win["step"] != best_ckpt["step"]:
                     best_ckpt = win

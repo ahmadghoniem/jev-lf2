@@ -21,7 +21,7 @@ for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done
 for f in clash-probes.jsonl multifact-probes.jsonl manifest.json; do
-  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: build-probes-d9.mjs)" >&2; exit 1; }
+  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: build-probes.mjs)" >&2; exit 1; }
 done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke
@@ -52,13 +52,13 @@ for ARM in ${ARMS:-plain}; do
     exit 1
   }
   train() {
-    python3 -I "$HERE/train_r4.py" \
+    python3 -I "$HERE/train.py" \
       --model "$WORK/vela3-fast" --data "$D" --out "$WORK/t-$TAG-$ARM" --save-dir "$ARM_DRIVE" --resume \
       --select val --extra-evals "" \
       --facts "$D/facts" --facts-schedule "0:20:0.40,350:10:0.10" --fact-denominator own \
       --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 16 --flip-weight 0.5 --flip-loss push_down \
       --held-out "" --select-skip "" \
-      --brier 0.5 --numbers shown --pick touchup --tie-band 0.05 --keep-evals --blunder-files val_prior \
+      --brier 0.5 --numbers shown --pick probes --tie-band 0.05 --keep-evals --blunder-files val_prior \
       --clash-probes clash-probes --multifact-probes multifact-probes \
       $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
       --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \

@@ -5,7 +5,7 @@ import { dirname } from 'node:path';
 
 const RUNS = `${REPO}/runs`;
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i >= 0 ? process.argv[i + 1] : d; };
-const OUT = arg('out', `${REPO}/training/data-r4/scored.jsonl`);
+const OUT = arg('out', `${REPO}/training/data-t5/scored.jsonl`);
 const SINCE = arg('since', '2026-10-22');
 const CAP = 45, MIN = 10, KD = 20, WASTE_DIV = 5, GAMMA = 0.93;
 const TEN = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);

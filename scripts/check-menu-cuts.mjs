@@ -22,8 +22,8 @@ const FORBIDDEN = {
   cat10_special_prose: /Charge forward on fire, hitting anything|Turn invisible for \d+ ticks; your MP|Create copies of yourself|Pour fire out in front|Set off a blast around you|Raise a whirlwind in front of you|Heal yourself: you stand still|Grab an enemy within reach and throw it|Make a weapon in your hands to fight with/,
   extra_whirlwind_frozen: /starts its freeze again|lands but does not freeze it again/,
   extra_falling_body: /strong enough to touch a falling body|too weak to touch a falling body|can touch a falling body/,
-  r7_held_keeps_going: /keeps going until your MP runs out/,
-  r7_ranged_up_close: /Damage is \d+ up close/,
+  held_keeps_going: /keeps going until your MP runs out/,
+  ranged_up_close: /Damage is \d+ up close/,
 };
 
 const hits = Object.fromEntries(Object.keys(FORBIDDEN).map((k) => [k, 0]));

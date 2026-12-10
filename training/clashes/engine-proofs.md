@@ -14,14 +14,14 @@ transcript agrees: "log" means a log scan you can rerun, and "transcript" means 
 re-checked.
 
 **How to check.** Run these from `C:/LF2-Remastered`. Both read the game folder and change nothing.
-- `python -I training/scratch-r7/pxq.py "<quoted code>"` prints every place px.js has that text, with its byte
+- `python -I training/engine-tools/pxq.py "<quoted code>"` prints every place px.js has that text, with its byte
   offset and the code around it. Each quote below is found exactly once. Search by the quote, not the offset: the
   offset moves if the game updates.
-- `python -I training/scratch-r7/framechain.py <object> <frame>` prints the frames an object plays from that frame:
+- `python -I training/engine-tools/framechain.py <object> <frame>` prints the frames an object plays from that frame:
   its state, hit box, body box and anything it spawns.
-- `python -I training/scratch-r7/pxq.py --doc training/clashes/engine-proofs.md` checks every px.js quote in this
+- `python -I training/engine-tools/pxq.py --doc training/clashes/engine-proofs.md` checks every px.js quote in this
   file and fails if any is not found exactly once.
-- `python -I training/scratch-r7/hold_timer.py` works out the neck hold from the code's timer and each fighter's
+- `python -I training/engine-tools/hold_timer.py` works out the neck hold from the code's timer and each fighter's
   catching frames (H1-H3).
 
 The words in the rules: the object being hit is the victim, and the object doing the hitting is the hitter. `Ts` is
@@ -111,7 +111,7 @@ Freeze list given for ball-breakers (62dccc91:8435) was wrong, and is replaced b
 |---|---|---|---|
 | H1 | A catch sets the catcher's timer to 300 (`t.Je[s].qu=i,t.Je[i].t3=s,t.Je[s].i3=300`). Every tick (ALJM) it loses the current catching frame's `decrease`, and only on a frame whose decrease is negative (121, the idle grip) does a timer under 0 end the hold (`h.nn<0&&(e.Je[t].i3+=h.nn,e.Je[t].i3<0)`). A punch never ends the hold by itself: the release comes on the idle grip after it | quotes; `decrease` in frames 120-123 | log: 5 punches in 116 of 119 holds (`options.mjs:811`) |
 | H2 | On frame 121, Attack with no left or right starts a punch (aaction 122, `n.Qo`). A direction plus Attack throws (taction, `n.Ko`: frame 232; the thrown fighter takes throwinjury 30 on landing). Both need Attack held and pressed within 5 ticks (`(this.r3=5`) | ALJM, `"aaction"==i[t]){t++,n.Qo=` | log |
-| H3 | **How many punches fit depends on how fast each punch is pressed.** Pressing on the grip's first tick: 6 punches for Deep, John, Henry, Rudolf, Louis, Firen and Freeze (a punch costs the timer 47), or 5 for Davis, Dennis and Woody (50); those seven can still throw after the 5th (5 × 15 + 30 = 105), and Davis, Dennis and Woody after at most the 4th. With 1 extra tick on the grip per punch: 5 punches, and a throw is possible after the 4th at most (4 × 15 + 30 = 90). With 2 extra ticks: 4 punches and no throw after the 4th. So "the 5th punch ends the hold" holds only at the harness's current key timing | `python -I training/scratch-r7/hold_timer.py` | log: the harness's punches leave about 1 extra tick (Davis v Firen `2026-11-25T22-50-26` ticks 1161-1175) |
+| H3 | **How many punches fit depends on how fast each punch is pressed.** Pressing on the grip's first tick: 6 punches for Deep, John, Henry, Rudolf, Louis, Firen and Freeze (a punch costs the timer 47), or 5 for Davis, Dennis and Woody (50); those seven can still throw after the 5th (5 × 15 + 30 = 105), and Davis, Dennis and Woody after at most the 4th. With 1 extra tick on the grip per punch: 5 punches, and a throw is possible after the 4th at most (4 × 15 + 30 = 90). With 2 extra ticks: 4 punches and no throw after the 4th. So "the 5th punch ends the hold" holds only at the harness's current key timing | `python -I training/engine-tools/hold_timer.py` | log: the harness's punches leave about 1 extra tick (Davis v Firen `2026-11-25T22-50-26` ticks 1161-1175) |
 
 ## Spawned objects that are not what their state suggests
 
@@ -139,7 +139,7 @@ Per fighter, from R3 and R5 (MP from `build/_profiles.json`): **Henry** super ar
 
 ## Hits that change with time or distance (the owner, 11-27: "study ... moves that go weaker by time or range or blast radius")
 
-From the data, `python -I training/scratch-r7/weakening.py` follows each spawned object's frames and prints where its
+From the data, `python -I training/engine-tools/weakening.py` follows each spawned object's frames and prints where its
 hit changes. Ticks count from the spawn, and distance is ticks times dvx. The hit's fall is added to the target's fall meter
 (0 counts as 20): over 60 knocks down, over 40 dizzies, otherwise it staggers (ladder @903666; corrected 12-02). For the 10 taught fighters:
 

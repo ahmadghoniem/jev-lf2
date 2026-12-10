@@ -1,11 +1,11 @@
-"""python -I r4/test_trainer_parts.py"""
+"""python -I train/test_trainer_parts.py"""
 import ast, sys, types
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 
-R4 = Path(__file__).resolve().parent
+TRAIN_DIR = Path(__file__).resolve().parent
 fails = []
 
 
@@ -15,14 +15,14 @@ def check(name, ok, detail=""):
         fails.append(name)
 
 
-src = (R4 / "train_r4.py").read_text(encoding="utf8")
+src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
-want = {"flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "touchup_pick"}
+want = {"flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
       "log": lambda **kw: logged.append(kw)}
-exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train_r4", "exec"), ns)
+exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train", "exec"), ns)
 
 names = ["punch", "defend", "special_energy_blast", "wait"]
 recs = [{"names": names}, {"names": names}]
@@ -100,7 +100,7 @@ check("C13 all-ungraded suite gives no score",
       f"{s_all_ungraded}")
 
 # C13: checkpoint selection rejects suite with ungraded_rate > 0.15 or zero graded picks
-def run_touchup(pred_by_suite):
+def run_probe_pick(pred_by_suite):
     ns.update(BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES=set(),
               clash_probes=mixed_rows, multifact_probes=mixed_rows[:1])
     def fake_eval(rows_, name, **kw):
@@ -110,13 +110,13 @@ def run_touchup(pred_by_suite):
             return {}, [{"row": r, "pred": pr} for r, pr in zip(rows_, pred_by_suite["multi"])]
         return {"action": {"top1": 1.0, "kl": 0.0}}, [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}}, "hit": 1, "blocked": [], "names": [], "pred": "defend"}]
     ns["evaluate"] = fake_eval
-    return ns["touchup_pick"](10, {}, {"action": {"top1": 1.0, "kl": 0.0}},
+    return ns["probe_pick"](10, {}, {"action": {"top1": 1.0, "kl": 0.0}},
                               [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}}, "hit": 1, "blocked": [], "names": [], "pred": "defend"}])
 
-pk_ok = run_touchup({"clash": ["defend", "defend", "defend", "defend"], "multi": ["defend"]})
-pk_high_ungraded = run_touchup({"clash": ["defend", "defend", "defend", "special_shadow_clones"], "multi": ["defend"]})
-pk_zero_graded = run_touchup({"clash": ["special_shadow_clones"] * 4, "multi": ["defend"]})
-check("C13 touchup_pick accepts <=0.15 ungraded and rejects >0.15 or 0 graded",
+pk_ok = run_probe_pick({"clash": ["defend", "defend", "defend", "defend"], "multi": ["defend"]})
+pk_high_ungraded = run_probe_pick({"clash": ["defend", "defend", "defend", "special_shadow_clones"], "multi": ["defend"]})
+pk_zero_graded = run_probe_pick({"clash": ["special_shadow_clones"] * 4, "multi": ["defend"]})
+check("C13 probe_pick accepts <=0.15 ungraded and rejects >0.15 or 0 graded",
       pk_ok["eligible"] is True and pk_ok["gate_probes"] is True
       and pk_high_ungraded["eligible"] is False and pk_high_ungraded["gate_probes"] is False
       and pk_zero_graded["eligible"] is False and pk_zero_graded["gate_probes"] is False,

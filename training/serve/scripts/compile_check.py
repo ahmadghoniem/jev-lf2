@@ -5,7 +5,7 @@ import torch
 
 model_dir, asks, n = sys.argv[1], sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 400
 TRAINING = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(TRAINING / "r4"))
+sys.path.insert(0, str(TRAINING / "train"))
 from sealed_lock import is_sealed, sealed_ids
 _holdouts = sorted(TRAINING.glob("data-*/holdout.jsonl")) or [Path("holdout.jsonl")]
 _ids = set().union(*(sealed_ids(h.parent) for h in _holdouts))

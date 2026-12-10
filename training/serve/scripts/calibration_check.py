@@ -7,7 +7,7 @@ DUMP = sys.argv[sys.argv.index("--dump") + 1] if "--dump" in sys.argv else None
 argv = [a for i, a in enumerate(sys.argv) if a != "--dump" and (i == 0 or sys.argv[i - 1] != "--dump")]
 model_dir, asks, n = argv[1], argv[2], int(argv[3]) if len(argv) > 3 else 10**9
 TRAINING = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(TRAINING / "r4"))
+sys.path.insert(0, str(TRAINING / "train"))
 from sealed_lock import is_sealed, sealed_ids
 _holdouts = sorted(TRAINING.glob("data-*/holdout.jsonl")) or [Path("holdout.jsonl")]
 _ids = set().union(*(sealed_ids(h.parent) for h in _holdouts))

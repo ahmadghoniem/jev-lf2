@@ -17,20 +17,20 @@ const { reachGap, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/counterfactuals-r4.jsonl`;
-const NEON_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev.jsonl`;
-const NEON_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train.jsonl`;
-const R4_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-r5`}/train.jsonl`] : [
-  `${REPO}/training/data-r4/train.jsonl`,
-  `${REPO}/training/data-r4/val.jsonl`,
-  `${REPO}/training/data-r4/holdout.jsonl`,
+const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
+const BASE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev.jsonl`;
+const BASE_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-train.jsonl`;
+const PRIOR_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/train.jsonl`] : [
+  `${REPO}/training/data-t5/train.jsonl`,
+  `${REPO}/training/data-t5/val.jsonl`,
+  `${REPO}/training/data-t5/holdout.jsonl`,
 ];
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
-const R5 = !!SPLIT;
-const OUT_DIR = process.env.BUILD_DIR ?? (R5 ? `${REPO}/training/data-r5` : `${REPO}/training/data-r4`);
-const TRAIN_OUT = `${OUT_DIR}/flips-train-extra.jsonl`;
-const DEV_OUT = `${OUT_DIR}/flips-dev-extra.jsonl`;
+const HAS_SPLIT = !!SPLIT;
+const OUT_DIR = process.env.BUILD_DIR ?? `${REPO}/training/data-t5`;
+const TRAIN_OUT = `${OUT_DIR}/flips-train-projectiles.jsonl`;
+const DEV_OUT = `${OUT_DIR}/flips-dev-projectiles.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22';
 const MAX_PER_RUN = 5;
 
@@ -41,8 +41,8 @@ const TARGETS = {
   unblockable_incoming:            { train: 300, dev: 120, heldOut: false },
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
   mp_unaffordable_special:         { train: 300, dev: 40, heldOut: false },
-  block_from_behind:               { train: 0,   dev: R5 ? 0 : 40, heldOut: !R5 },
-  flip_air_invulnerable:           { train: R5 ? 200 : 0, dev: 40, heldOut: !R5 },
+  block_from_behind:               { train: 0,   dev: HAS_SPLIT ? 0 : 40, heldOut: !HAS_SPLIT },
+  flip_air_invulnerable:           { train: HAS_SPLIT ? 200 : 0, dev: 40, heldOut: !HAS_SPLIT },
 };
 const FAMILIES = Object.keys(TARGETS);
 const HELD_OUT_FAMILIES = new Set(FAMILIES.filter((f) => TARGETS[f].heldOut));
@@ -155,7 +155,7 @@ function buildStudentAskInner(arena, character, { filtersOff = [] } = {}) {
     resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
-    const policy = studentPolicy({ model: 'flips-r4b-extra', audience: 'cloud', readyInMs: () => 0 }, profile);
+    const policy = studentPolicy({ model: 'flips-projectiles', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
     const teacherState = semanticState({ arena: a, profile });
     const copy = studentCopy({ state: teacherState, questions: { action: questions.action }, arena: a });
@@ -332,14 +332,14 @@ function readRunSet(path, extractor) {
 }
 
 const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
-const neonDevRuns = readRunSet(NEON_DEV_PATH, (r) => r.run);
-const neonTrainRuns = readRunSet(NEON_TRAIN_PATH, (r) => r.run);
-const r4SplitRuns = new Set();
-for (const p of R4_SPLIT_PATHS) {
-  for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) r4SplitRuns.add(r);
+const baseDevRuns = readRunSet(BASE_DEV_PATH, (r) => r.run);
+const baseTrainRuns = readRunSet(BASE_TRAIN_PATH, (r) => r.run);
+const priorSplitRuns = new Set();
+for (const p of PRIOR_SPLIT_PATHS) {
+  for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
-const forbiddenEverywhere = new Set([...testRuns, ...(R5 ? [] : neonDevRuns)]);
-const usedByAnyOtherSplit = new Set([...testRuns, ...neonDevRuns, ...neonTrainRuns, ...r4SplitRuns]);
+const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : baseDevRuns)]);
+const usedByAnyOtherSplit = new Set([...testRuns, ...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
 
@@ -462,7 +462,7 @@ assignToDev(() => true, 30);
 for (const r of catalog) {
   if (!devRuns.has(r.run) && r.preCutoff) trainRuns.add(r.run);
 }
-if (R5) {
+if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
   const sealed = new Set(SPLIT.sealed ?? []);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
@@ -1016,7 +1016,7 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if ((R5 || split === 'dev') && myStand && !a.held
+    if ((HAS_SPLIT || split === 'dev') && myStand && !a.held
         && t0.onScreen !== false && t0.aligned && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking')
         && cleanLane
@@ -1027,7 +1027,7 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk({ ...a, threats: [standT] }, a.me.name);
       const B = buildStudentAsk({ ...a, threats: [flipT] }, a.me.name);
       const ruledOut = Object.keys(A.options).filter((k) => {
-        if (R5) {
+        if (HAS_SPLIT) {
           if (k === 'shoot') return false;
           if (!['punch', 'run_attack', 'dash_attack'].includes(k) && !k.startsWith('special_')) return false;
           const m = moveForOptionKey(profile, k);
@@ -1048,7 +1048,7 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           recordCollected(split, 'flip_air_invulnerable', info.run, tick, {
             family: 'flip_air_invulnerable', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'B', ...(R5 ? {} : { held_out: true }),
+            ruled_out: ruledOut, bad_side: 'B', ...(HAS_SPLIT ? {} : { held_out: true }),
             why: `Enemy is within immediate attack reach (${Math.round(t0.gap)}). In A enemy is standing (frame 0, bdy: 1); in B enemy is flipping upright in the air (frame 100, state 6, rowing, bdy: 0 for ~10 ticks) where nothing can hit it.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
@@ -1130,11 +1130,11 @@ const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
 const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
 const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
-const overlapTrainNeonDev = [...usedTrainRuns].filter((r) => neonDevRuns.has(r));
-const overlapDevNeonDev = R5 ? [] : [...usedDevRuns].filter((r) => neonDevRuns.has(r));
-const overlapDevNeonTrain = [...usedDevRuns].filter((r) => neonTrainRuns.has(r));
-const overlapDevR4Splits = [...usedDevRuns].filter((r) => r4SplitRuns.has(r));
-const trainAfterCutoff = R5 ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
+const overlapTrainBaseDev = [...usedTrainRuns].filter((r) => baseDevRuns.has(r));
+const overlapDevBaseDev = HAS_SPLIT ? [] : [...usedDevRuns].filter((r) => baseDevRuns.has(r));
+const overlapDevBaseTrain = [...usedDevRuns].filter((r) => baseTrainRuns.has(r));
+const overlapDevPriorSplits = [...usedDevRuns].filter((r) => priorSplitRuns.has(r));
+const trainAfterCutoff = HAS_SPLIT ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
 
 const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
@@ -1154,11 +1154,11 @@ const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
 ).length;
 
 if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
-    || overlapTrainNeonDev.length || overlapDevNeonDev.length || overlapDevNeonTrain.length || overlapDevR4Splits.length
+    || overlapTrainBaseDev.length || overlapDevBaseDev.length || overlapDevBaseTrain.length || overlapDevPriorSplits.length
     || trainAfterCutoff.length || perRunCapViolations.length || heldOutInTrain || devHeldOutMissingFlag || nonTaughtViolations) {
   console.error('INTEGRITY CHECK FAILED:', JSON.stringify({
     overlapTrainDev, overlapTrainTest, overlapDevTest,
-    overlapTrainNeonDev, overlapDevNeonDev, overlapDevNeonTrain, overlapDevR4Splits,
+    overlapTrainBaseDev, overlapDevBaseDev, overlapDevBaseTrain, overlapDevPriorSplits,
     trainAfterCutoff, perRunCapViolations, heldOutInTrain, devHeldOutMissingFlag, nonTaughtViolations,
   }, null, 2));
   process.exit(1);
@@ -1217,8 +1217,8 @@ const report = {
     trainDistinctRuns: usedTrainRuns.size,
     devDistinctRuns: usedDevRuns.size,
     testDistinctRuns: testRuns.size,
-    neonDevDistinctRuns: neonDevRuns.size,
-    neonTrainDistinctRuns: neonTrainRuns.size,
+    baseDevDistinctRuns: baseDevRuns.size,
+    baseTrainDistinctRuns: baseTrainRuns.size,
     scannedRuns,
     scannedTicks,
     totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0),
@@ -1227,10 +1227,10 @@ const report = {
     train_x_dev: overlapTrainDev.length,
     train_x_test: overlapTrainTest.length,
     dev_x_test: overlapDevTest.length,
-    train_x_neon_dev: overlapTrainNeonDev.length,
-    dev_x_neon_dev: overlapDevNeonDev.length,
-    dev_x_neon_train: overlapDevNeonTrain.length,
-    dev_x_r4_splits: overlapDevR4Splits.length,
+    train_x_base_dev: overlapTrainBaseDev.length,
+    dev_x_base_dev: overlapDevBaseDev.length,
+    dev_x_base_train: overlapDevBaseTrain.length,
+    dev_x_prior_splits: overlapDevPriorSplits.length,
     train_on_or_after_2026_11_22: trainAfterCutoff.length,
     held_out_in_train: heldOutInTrain,
     dev_held_out_missing_flag: devHeldOutMissingFlag,

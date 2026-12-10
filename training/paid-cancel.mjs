@@ -1,4 +1,4 @@
-// Shared paid-cancel vs free-defence checker used by build-probes-d9.mjs and build-flips-paid-cancel.mjs.
+// Shared paid-cancel vs free-defence checker used by build-probes.mjs and build-flips-paid-cancel.mjs.
 // Proves whether an incoming live projectile can be handled for free (reflex lane_dodge, intact-guard block_thrown /
 // block_holds, invulnerable_roll, or running_track_clear) while strictly excluding emergencies (broken guard, guard
 // that would break, unblockable, homing, too late / helpless, cornered).

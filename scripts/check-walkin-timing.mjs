@@ -1,4 +1,4 @@
-// Council lf2-r8 item 7: for saved off-lane, out-of-punch asks, report the first
+// Walk-in timing check: for saved off-lane, out-of-punch asks, report the first
 // castable tick and the number of asks for steered run_in vs close_in vs line_up,
 // plus Firen's MP saved by running onto the lane before lighting fire_run.
 //

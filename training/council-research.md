@@ -17,7 +17,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   and `incoming_piercing_vs_our_normal` (300/40, state-only) from the retired flips, the defensive credit of R2 (left out, 12-04: `LEDGER.md` "The owner's rulings").
   `downed_enemy_hittable` is ruled out (the owner, 12-03: "agreed"; `LEDGER.md` "The owner's rulings").
   Evidence: plain-shown beat r7Y (more Fact School) 22-10 (`archive/docs/p2-games-1202.md`); flips it never trained on scored low
-  (`probes-r8/compare.md`). The owner, 12-03, against teaching "close in" when the enemy is down: "closing in to melee
+  (`archive/part2-student-scores.md`). The owner, 12-03, against teaching "close in" when the enemy is down: "closing in to melee
   range which we don't excel at is not a good idea tbh".
 - **R4. The looped student's recipe.** K averaged over 1-4 costs ~5x plain per step (123 layer passes against 24) and
   needs checkpointing; 1-3 averaged is 81 (34% less); one random K in 1-3 per step (part 2's way) is ~33 on average and
@@ -25,7 +25,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   behind R5. Where each recipe comes from: random K in 1-3 is our cheap version of RELOAD (`research/vela-addons.md:24`,
   11-30: "RELOAD's all-K loss is about 4x"); part 2 trained it and it scored 69.2 against plain's 71.6. Council lf2-s10
   named one K per step as a departure from RELOAD and asked for the joint loss (its `report.md:97,131`), so
-  touchup-plan.md:49 locked the mean over 1-4. lf2-s12 went back to random 1-3 on cost alone; its brief did not carry
+  the plan then locked the mean over 1-4. lf2-s12 went back to random 1-3 on cost alone (`plan.md:11`); its brief did not carry
   lf2-s10's reason. The owner, 12-03: "why not 1 to 4 like before?"
 - **R5. The looped student's speed on the laptop.** Compiled K=2: p90 123 ms against the 100 ms bar (`LEDGER.md`
   "Looped model, compiled"), and the touch-up asks are ~29% longer. To try: CUDA graphs, FP8 or int8 weights (the
@@ -39,7 +39,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   counts unchanged). A seed per family would keep a family's sample stable when another changes.
 - **R8. A data audit with Qualia's Lemma agent**, then a council review of what it finds. After the harness
   housekeeping pass the owner will specify.
-- **R9. Is `incoming_piercing_vs_our_normal` genuine?** (`build-flips-extra.mjs:789-835`, 300/40 in
+- **R9. Is `incoming_piercing_vs_our_normal` genuine?** (`build-flips-projectiles.mjs:789-835`, 300/40 in
   `data-t3/flips-*-retired.jsonl`). The clash rule it teaches matches engine-proofs B2, but the builder injects John's
   energy disk, Henry's arrow or Henry's wind whatever the foe: 17 of 340 pairs put the ball with a foe who owns it. The
   owner, 12-03: "evaluate if it authentic and genuinie and doesn't have false / incorrect a data this goes to council
@@ -55,10 +55,10 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
 - **R12. Step count, Neon's review (12-04, agy conversation c00c1c01).** The owner: "pass it to neon only not worth the
   whole council"; seed averaging dropped ("nope i'm not doing that"). 600 steps at batch 32 makes 9.85 passes over the
   1,926 good-move rows, 3.96 over Fact School (not ~5), 5.24 over flips, 2.84 and 3.53 over the head's two small
-  pools. Every r8 run picked its last step (1,200) on fight val, but no past run went past ~3.3 passes over fight
-  rows; Fact School test KL bottomed at step 450 in all five r8 runs. Neon: keep 600, eval every 100 instead of 150;
+  pools. Every part-2 loop run picked its last step (1,200) on fight val, but no past run went past ~3.3 passes over fight
+  rows; Fact School test KL bottomed at step 450 in all five part-2 loop runs. Neon: keep 600, eval every 100 instead of 150;
   450 is the floor (with warmup and the Fact School taper moved); batch 16 halves good-move passes (untested). Found:
-  `colab_touchup.sh` passes no `--clash-probes`/`--multifact-probes`, so `touchup_pick` ranks on val good-move top-1
-  (`train_r4.py:1162`, 215 `pos` rows in data-t3 val, checked); a resume keeps the old total (`train_r4.py:1635`) and
+  `train/run.sh` passes no `--clash-probes`/`--multifact-probes`, so `probe_pick` ranks on val good-move top-1
+  (`train/train.py:1148`, 215 `pos` rows in data-t3 val, checked); a resume keeps the old total (`train/train.py:1500`) and
   the resume check does not guard steps, schedule, batch or head mix; `block_broken_guard` has 28 val asks, so one
   blunder trips the 1% gate. Open: probes before the run or a re-pick after (`--keep-evals`), eval cadence, R2 timing.

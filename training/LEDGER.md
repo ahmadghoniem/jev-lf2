@@ -17,13 +17,13 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 ## The student model (vela3-fast, UltraBERT-380M backbone)
 
 - **24 layers; 16 see only 128 tokens either side, 8 (every third) see the whole ask.** Not "18 of 24".
-  Check: `config.json` of any model in `r4/models/*/`: `attention_windows` is `[128, 128, None] x 8`; `rope_theta`
+  Check: `config.json` of any model in `train/models/*/`: `attention_windows` is `[128, 128, None] x 8`; `rope_theta`
   10,000 local, 2,560,000 global. Neon raised it on 11-21 (`archive/docs/neon-review-2026-11-21.md:170`); argon confirmed
   (`archive/argon/argon-pass1-writeup.md:16`); not acted on until 11-25 (31baf90f:926).
 - **Options come first, the state last, and each option is scored against one average of the whole state.** Input:
   `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`; readout: cosine of the option's `[O]`
   vector (plus the `[Q]` vector) with the mean over the state's tokens, plus an MLP on `[O]`
-  (`r4/vela3_encoder.py:128`, `:193`: `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean H over
+  (`train/vela3_encoder.py:128`, `:193`: `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean H over
   [SEG_user] .. state))) / tau + MLP(H[O_i])`). So
   comparing "MP cost 200" in an option with "mp: 165" in the state, hundreds of tokens apart, rests on the 8 global
   layers. This is why sentences that put both numbers inside the option ("MP cost 200. MP you have 165.") help.
@@ -33,12 +33,12 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
   uncompiled, at their own length. The padding is masked and doesn't
   change the answer. The model itself pads to 128-token blocks only on its blocked path, for inputs of 4096 tokens or
   more on CUDA (`modeling_ultrabert.py` `BLOCK = 128`, `BLOCKED_FROM = 4096`). (Corrected 11-26 from the code: the
-  11-08 transcript, 34f543d3:4747, described the compiled path, which r5-era models used.)
+  11-08 transcript, 34f543d3:4747, described the compiled path, which the earlier models used.)
   **What it means (the owner asked, 11-27):** neither good nor bad for the answers, since padding is masked. It is
   only speed. On r7Y, 400 asks one at a time: median 47.4 ms compiled against 58.2 plain, slowest tenth
   57.5 against 71.4, top pick changed on 2 of 400, largest probability change 0.018, warm-up 553 s the first time
   (`results/compile-check-1127.log`; the calc-model path it measured was removed 12-04). Also found: the r7Y games ran
-  without `--bf16 --compile` at all (`jev-harness/scratch/r7-games.sh`, now fixed). The rule for any new model is in
+  without `--bf16 --compile` at all (`jev-harness/scratch/comparison-games.sh`, now fixed). The rule for any new model is in
   `C:/LF2-Remastered/CLAUDE.md`.
 - **Decision-model design notes (CLEF's head, Jev's backbone, the Decision Index), 11-27:** `archive/docs/decision-models-notes.md`.
   Main point: CLEF never averages the state into one vector; each option attends over every token. Our r4B lookup
@@ -55,10 +55,10 @@ Rudolf's star are thrown weapons (type 1), not balls (`clashes/engine-proofs.md`
 
 Both arms, plain and loop-head, scored best at their first checkpoint (step 100) and failed the run's gates (the
 `GATES_FAILED` marker in each folder); the owner dropped the gates for the next run. Logs:
-`r4/models/t5-plain-bf16/log.jsonl`, `r4/models/t5-loop-head-bf16/log.jsonl`. Older students' scores and game records
+`train/models/t5-plain-bf16/log.jsonl`, `train/models/t5-loop-head-bf16/log.jsonl`. Older students' scores and game records
 were deleted 12-10 with their models (the owner: "i want stuff to be as if we are doing this from nuclear start").
 
-## Game rules we kept working out (px.js offsets: `python -I scratch-r7/pxq.py "<quote>"`)
+## Game rules we kept working out (px.js offsets: `python -I engine-tools/pxq.py "<quote>"`)
 
 - **John's standing force field:** it sends Firen's fireball back at him, but his flame breath goes through it
   (`clashes/engine-proofs.md` F1, F4). Seen in the game on 12-05 (`jev-harness/scratch/clashrig.mjs`, gap 150, John
@@ -124,14 +124,14 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
 
 - Damage was out of the fight questions from 11-07 to part 2 (the learned copy). Since 12-02 there is one copy, shown:
   each combat option says its damage and MP cost (movement and utility options have none) (`jev-harness/src/state/student.mjs`, `NUMBERS = 'shown'`), after shown beat
-  learned in part 2 (`probes-r8/compare.md`; the owner: "just switch to our proven shown").
-- The MP cost was in every r4-r7 row that offered a paid move (9,266 rows); run F and Fx took it out of half.
+  learned in part 2 (`archive/part2-student-scores.md`; the owner: "just switch to our proven shown").
+- The MP cost was in every row from rounds 4-7 that offered a paid move (9,266 rows); run F and Fx took it out of half.
 - The shown copy still cuts each melee move's opening description and its reach (`student.mjs:24,25,40`), so the
   force field and the burning run lose what they do; fix in `archive/docs/housekeeping-1202.md` A1.
 
 ## The outcome scorer's label (council lf2-s8 D3, 12-01)
 
-- `score-r4.mjs` `r`: HP traded with the nearest enemy at the moment the answer applied, in full until another move
+- `score.mjs` `r`: HP traded with the nearest enemy at the moment the answer applied, in full until another move
   starts, then discounted by 0.93 a tick, up to 45 ticks. No knock-down bonus and no waste term; the old label is `r45`
   and `r30`. On the logs it agrees in sign with `r45` on 92.6% of the moves `r45` scored non-zero
   (part 2's scored summary). Part 2's export cut it at z > +0.107 (`pos`) and z < −0.487 (`unlike`) against the
@@ -161,7 +161,7 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
 - No "N ticks to afford" sentence in the asks: "tbh i think it shoudn't be added again" (c20dcd73:5855).
 - Damage and MP: test learned against shown, "testing both theories" (c20dcd73:7363). Settled 12-02: shown only.
 - The touch-up run's rulings (12-02: two students, from scratch, no rule rows, can't-work flips only, the head):
-  `touchup-plan.md` section 1.
+  `plan.md` section 1.
 - 12-05 (session dacaaa54): the laptop's 100 ms p90 bar is dropped ("i'd drop this rule"); the "no games if none
   passes" rule too ("ignore that rule"); one student served at a time, baked into `jev-harness/scripts/paired-series.mjs`
   (no flag: "i don't wnat a flag for it as i always want it done"); bf16 and compile are `vela_server.py`'s defaults
@@ -172,28 +172,28 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   because it's what teaches clashes"), rebuilt on foes who own that ball: lf2-s12 dropped it only as built (17 of 340
   pairs had a foe who owns the ball, `~/.mngr/council/lf2-s12/disputes.md`; sol's 12-05 recount of data-t5: 14, all
   John). It is a can't-work pair (a normal shot is wiped out by a piercing one), so lf2-s10 D10's "no winner-action
-  flips" allows it. Since 12-05 `build-flips-extra.mjs` drops any pair whose injected ball the enemy cannot fire
+  flips" allows it. Since 12-05 `build-flips-projectiles.mjs` drops any pair whose injected ball the enemy cannot fire
   (`foe_does_not_own_object`); on data-t5's split that leaves 33 train and 2 dev pairs, all John, so the family needs
-  more John material or a rebuilt generator. Check: `BUILD_DIR=<copy> node build-flips-extra.mjs --split <split>`.
+  more John material or a rebuilt generator. Check: `BUILD_DIR=<copy> node build-flips-projectiles.mjs --split <split>`.
 - Bundle data checks (the owner, 12-05: "i'd want some data checks"): `python -I scripts/check-data.py <build>`, run by
-  `rebuild-touchup.sh` before sealing; data-t5 passes. It also prints that no good-move row credits a grab or a
+  `build-data.sh` before sealing; data-t5 passes. It also prints that no good-move row credits a grab or a
   defensive move, and that 600 steps at batch 32 show each good-move row about 12.7 times.
 - Training rows come from the game engine and the logs, never written by a model (the owner, 12-05: "agreed", on
   sthiti's finding that a model writing its own study questions learned answers tied to the question type, not the
-  subject). Check: the builders (`build-flips-extra*.mjs`, `factschool_gen.py`, `build-probes-d9.mjs`) read engine
+  subject). Check: the builders (`build-flips*.mjs`, `factschool_gen.py`, `build-probes.mjs`) read engine
   tables and run logs only.
 - `stay_down` over `flip_up` (99% in the 25 games): no natural training row offers either, and the only pairs that
   touch `flip_up` are the 88 `sonata_lift` pairs, which all push it down. `sonata_lift` leaves the pairs for the next run.
   Check: `flips-train-all.jsonl` `ruled_out`, `train.jsonl` options, data-t5.
-- The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `r4/train_r4.py:323`; data-t5's
-  `r4/models/t5-loop-head-bf16/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
-  run) was removed from `r4/colab_touchup.sh` on 12-05 so the docs and the launcher agree.
+- The looped arm trains one random K in {1,2,3} per step and serves K = 2. Check: `train/train.py:316`; data-t5's
+  `train/models/t5-loop-head-bf16/log.jsonl` args `"loop_ks": ""`. The stock launcher's `--loop-ks 1,2,3,4` (a mean over four depths, never
+  run) was removed from `train/run.sh` on 12-05 so the docs and the launcher agree.
 - 12-05 (session dacaaa54, Hypermark): no head from now on ("in essence i won't be training a with head variant
-  again"; arms `plain`/`loop` in `r4/colab_touchup.sh`); `louis_armour_hp` and `sonata_lift` leave the pairs, taught by
-  Fact School's `louis_transform` and `lift_no_flip` (`r4/select_flips.py` KEEP); the dizzy grab is the model's menu
+  again"; arms `plain`/`loop` in `train/run.sh`); `louis_armour_hp` and `sonata_lift` leave the pairs, taught by
+  Fact School's `louis_transform` and `lift_no_flip` (`train/select_flips.py` KEEP); the dizzy grab is the model's menu
   option, no reflex ("i'd want to remove this automatic reflex"; harness 3e8bb34). Check: those files. The head was
   then removed end to end ("do it"): trainer, encoder, the head-train/val/holdout build (`head-targets.mjs` is now
-  `engine-targets.mjs`, kept for the probes); neon-plan f4dd388. Check: `r4/test_best_pick.py`.
+  `engine-targets.mjs`, kept for the probes); neon-plan f4dd388. Check: `train/test_best_pick.py`.
 - Every can't-work pair family has its Fact School fact (12-05 audit of data-t5): `mp_unaffordable_special`: `price`,
   `rule_mp`; `ball_overlap_miss`: `rule_ball_rules`; `flip_air_invulnerable`: `rule_fall`; `unblockable_incoming` and
   `our_guard_broken`: `rule_guard`; `louis_armour_hp`: `louis_transform`; `sonata_lift`: `lift_no_flip`. Three of
@@ -240,7 +240,7 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   Rudolf ninja_stars, leap_attack, invisibility, shadow_clones (his "ninja clones", or the Naruto name), transform;
   Woody energy_blast, flip_kick, turning_kick, teleport_to_enemy/teleport_to_friend, tiger_dash. Applied in Neon
   round 4 (harness `4e01707`): one table, `jev-harness/src/lf2data/move-names.json`, with per-fighter aliases for
-  saved runs (`training/export-r4.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
+  saved runs (`training/export.mjs` drops picks no longer on the menu). Changes for round 7 (12-06): Henry
   five_arrows and dragon_palm (for blastpush), Firen inferno, Rudolf five_ninja_stars (one pattern with five_arrows:
   both fire five copies, `facing 50`), Louis keeps phoenix_palm;
   by look ("1x energy blast 1x sword wave 3x energy_ball"): John energy_blast, Deep sword_wave, Davis, Dennis and
@@ -268,9 +268,9 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   agrees; Claude and Neon review ("no need for sol review for that").
 - MP spent for nothing is taught by a checked pair family, "a free defence beats a paid cancel", where the reflex is
   proven to handle the threat in time (836eb6b2:2844, 12-06: "B"), not by push-down rows or the scorer alone: training
-  keeps only positive rows, so pure paid cancels never reach it (`export-r4.mjs` `goodMove`). Built in Neon round 5
-  (neon-plan `05e456c`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in
-  `scratch-r7/round9-build/flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
+  keeps only positive rows, so pure paid cancels never reach it (`export.mjs` `goodMove`). Built in Neon round 5
+  (neon-plan `05e456c`): `paid_cancel_vs_free_defence`, 300 train / 80 dev pairs in the round-9 build's
+  `flips-{train,dev}-paid-cancel.jsonl`; check `node scripts/check-paid-cancel.mjs`.
 - Council lf2-r7 (12-06, sol and Neon, three rounds; `~/.mngr/council/lf2-r7/report.md`) settled C1-C14 except two
   the owner picked (Capy thread, 12-06): John's energy_shield reads "casts a force field in front that reflects most
   balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)", the same in the menu and
@@ -281,7 +281,7 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   fixed builder gives 29 train / 3 dev candidates (22 / 3 selected), all `clear_lane_vs_free_defence`; the old 300/80
   were mostly shots that never meet the ball. `guard_worn_vs_free_block` is retired (a block always costs chip HP, so
   it never proves waste under D8); the probes' wasteful grade is the main signal. Recount: `BUILD_DIR=<abs scratch dir>
-  node build-flips-paid-cancel.mjs` (`scratch-r7/pc-mine-1206/build.log`).
+  node build-flips-paid-cancel.mjs` (`engine-tools/pc-mine-1206/build.log`).
 - 12-09 rulings (Hypermark on session addc8876; not built yet, one more review round first: "i'd want one more round
   of review before passing building anything"):
   - One repo: neon-plan merges into the harness, public, with the Liquid API key removed from history ("merge it
@@ -364,23 +364,23 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
   there since 11-24. Boxes delete or pause themselves:
   copy results off before the session ends (74038d82:208).
 - **r6C's weights deleted 12-01** (the owner: "agreed we remove it"; it was only r7Y's starting point, and r7Y has its
-  own full weights). Its code, configs and logs stay in `r4/models/r6C-bf16/`.
+  own full weights). Its code, configs and logs stay in `train/models/r6C-bf16/`.
 - **Looped model, compiled (12-02):** plain-shown's weights with `"loop": {9, 17, k 2}` in the config
   (`plain-shown-as-loop`, deleted 12-04; the trained loop's weights are on Drive only), 400 data-r8-shown val
   asks one at a time: compiled against plain bf16, top pick differs on 2 of 400, largest probability change 0.0092;
   median 90.7 ms, slowest tenth 123.3 (`archive/bench-results/compile-check-loop-1202.log`). Plain-shown without the
   loop on the same asks: median 68.4, slowest tenth 90.9 (`compile-check-plain-1202.log`): K=2 costs a third more, as
   its 37 layer passes against 28 predict. First compile about 14 minutes.
-- **Model weights on the laptop (12-10):** only `r4/models/t5-plain-bf16/` and `r4/models/t5-loop-head-bf16/`, the
+- **Model weights on the laptop (12-10):** only `train/models/t5-plain-bf16/` and `train/models/t5-loop-head-bf16/`, the
   12-05 run. Every older model was deleted 12-09/12-10, plain-shown last: it was trained for a harness and menu that
   have since changed, so a game against it no longer measures anything (the owner agreed, 12-10).
 - **12-04, the owner: "remove old data folder".** The seven older neon-plan builds went (`data-r4`, `data-r5`,
   `data-r6-calc`, `data-r6-said`, `data-r8`, `data-r8-learned`, `data-r8-shown`; 2.1 GB). `data-t1` and `data-t3`
   followed the same day, and `data-t4` on 12-10 (same `split.json` as data-t5, which every script default now reads).
-  Their receipts went with the workspace `archive/` on 12-10. The sealed digests stay in `r4/sealed_digests.txt` so
+  Their receipts went with the workspace `archive/` on 12-10. The sealed digests stay in `train/sealed_digests.txt` so
   renamed copies stay blocked.
 - Training runs on Colab (`colab` CLI). An A100 is often unavailable; `git show ef52ba8:r4/colab_r7.sh` has a retry loop and
-  the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `r4/models/`.
+  the Drive copy. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`.
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
 
 ## House rules for asks (moved from PLAN.md section 1, 12-04)
@@ -406,7 +406,7 @@ Every sentence or field in an ask must pass these four rules before it is allowe
 4. **Menu filters are for physical legality or proven speed savings only — never to hide "bad" ideas.**
    - Physical legality: moves the game engine literally cannot start on the current frame (`cannotStart` for transforms/Defend combos, `turnedInto`, `cannotEvade`, hold/fall mode locks, `room` against a stage edge, `executor` has no plan).
    - Things that are legal to press even if useless — like unaffordable specials or `defend` while guard is broken — **stay on the menu** and are taught in Fact School and reinforced by outcome scoring.
-   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `training/scratch-r7/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
+   - Speed filter (superseded 12-01: attacks on a falling enemy stay on the menu with the falling-body facts; LEDGER): `targetDown` stays because it hides ~11.3 options in 25% of asks (saving ~2.8 options per ask overall). Every other judgement filter (`inBand`) is removed. 12-05: only while the enemy lies knocked down (`policies.mjs` `lyingDown`); the jumping-enemy part went ("if it ain't saving much we could remove it": 88 of 5,386 asks in the 25 loop-head games, about 84 ms each; 819 of 30,063 since 12-01; `training/engine-tools/targetdown_effect.py`). Lying down: 19% of asks, about 1,000 tokens and 100 ms each.
    - 12-08 (the owner): the out-of-reach hide that lf2-r7 wave 1 added is removed, the downed-enemy hide stays: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins." Check: `jev-harness/scripts/check-options.mjs` (punch offered at gap 200 and dz 79). The state carries no enemy `height` ("i think that's not worth adding"); `lands_in_ticks` stays.
    - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
 

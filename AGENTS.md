@@ -122,7 +122,7 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 - `training/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
   Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
   label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs.
-- `training/touchup-plan.md`: the next run (two students), its order of work and its bar. Older plans, each
+- `training/plan.md`: the next run (two students), its order of work and its bar. Older plans, each
   past fix with its check and part 2's game test are in `training/archive/docs/`.
 - `node training/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 

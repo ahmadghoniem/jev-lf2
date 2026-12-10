@@ -1,5 +1,5 @@
 """python -I scripts/check-data.py <build dir> [--steps N --batch N]: data checks on a built bundle, run by
-rebuild-touchup.sh after the build (the owner, 12-05: "i'd want some data checks so we don't run into problems like
+build-data.sh after the build (the owner, 12-05: "i'd want some data checks so we don't run into problems like
 these"; the problem was a pair family showing the enemy throwing a ball he doesn't own, 326 of 340 pairs).
 
 Fails (exit 1) on rows the game could not produce or that contradict themselves:
@@ -9,7 +9,7 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
 - a run in both train and val or sealed.
-The builder checks what this cannot see: an injected unnamed ball the enemy cannot fire (build-flips-extra.mjs OWNERS).
+The builder checks what this cannot see: an injected unnamed ball the enemy cannot fire (build-flips-projectiles.mjs OWNERS).
 
 Prints, without failing, what the training will lean on: the kinds of move the good-move rows credit and how many
 times each row is shown at the given steps and batch (the owner, 12-05: at most 3-4 showings each)."""
@@ -23,7 +23,7 @@ steps = int(args[args.index("--steps") + 1]) if "--steps" in args else None
 batch = int(args[args.index("--batch") + 1]) if "--batch" in args else None
 if (steps is None) != (batch is None):
     sys.exit("provide both --steps and --batch")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "r4"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
 from exposure import exposure
 RUNS_DIR = Path(__file__).resolve().parents[2] / "runs"
 problems = Counter()

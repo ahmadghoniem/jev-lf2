@@ -1,10 +1,10 @@
-"""python -I r4/seal_build.py <build dir> <harness commit>"""
+"""python -I train/seal_build.py <build dir> <harness commit>"""
 import hashlib, json, subprocess, sys
 from pathlib import Path
 
 D, COMMIT = Path(sys.argv[1]), sys.argv[2]
-R4 = Path(__file__).resolve().parent
-sys.path.insert(0, str(R4))
+TRAIN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TRAIN_DIR))
 from sealed_lock import sha256_of
 
 SEALED = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")

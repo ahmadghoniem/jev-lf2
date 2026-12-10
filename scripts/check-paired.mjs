@@ -9,7 +9,7 @@ let bad = 0;
 const ok = (cond, what) => { console.log(`${cond ? 'ok ' : 'BAD'} ${what}`); if (!cond) bad++; };
 const throws = (f) => { try { f(); return false; } catch { return true; } };
 const arms = [{ name: 'challenger', url: 'u1', model: 'new-a', sha256: 'aaa', bf16: true, compile: true },
-  { name: 'control', url: 'u2', model: 'r8-plain-shown-bf16', sha256: 'bbb', bf16: true, compile: true }];
+  { name: 'control', url: 'u2', model: 't5-plain-bf16', sha256: 'bbb', bf16: true, compile: true }];
 
 ok(throws(() => checkArms([arms[0]])), 'one arm refused');
 ok(throws(() => checkArms([arms[0], { ...arms[1], model: 'new-a' }])), 'two arms on one model refused');
@@ -23,7 +23,7 @@ ok(!sameSpec(spec, seriesSpec({ arms, reps: 3, seconds: 300, renderer: 'tree1' }
 ok(checkSpec({ ...spec, reps: 1 }).length > 0, 'B6: a spec with 1 rep fails its check');
 ok(checkSpec({ ...spec, fixtures: FIXTURES.slice(0, 10) }).length > 0, 'B6: a spec with fewer fixtures fails its check');
 ok(checkSpec(seriesSpec({ arms: [arms[0], { ...arms[1], compile: false }], seconds: 300, renderer: 'tree1' })).length > 0, 'an arm served without --compile fails the check');
-const half = seriesSpec({ arms: [arms[0], { name: 'control', model: 'r8-plain-shown-bf16' }], seconds: 300, renderer: 'tree1' });
+const half = seriesSpec({ arms: [arms[0], { name: 'control', model: 't5-plain-bf16' }], seconds: 300, renderer: 'tree1' });
 ok(checkStarted(half).length === 0 && checkSpec(half).length > 0, 'one student at a time: the series starts with one arm served, the report needs both');
 ok(sameSeries(half, spec) && mergePins(half, spec).arms[1].sha256 === 'bbb', 'the second arm is pinned when its turn comes');
 ok(!sameSeries(spec, { ...half, arms: [{ ...arms[0], sha256: 'zzz' }, half.arms[1]] }), 'a served arm with other weights refused');
@@ -68,8 +68,8 @@ ok(r.status === 0 && JSON.parse(r.stdout).valid === true && JSON.parse(r.stdout)
 
 const check = () => validGames(readJournal(`${dir}/paired-${label}.jsonl`), spec, dir);
 const caught = (key, re) => check().problems.some((p) => p.key === key && re.test(p.why));
-game(keys[0], { model: 'r7Y-bf16' });
-ok(caught(keys[0], /played by r7Y-bf16/), 'a game played by another model is caught');
+game(keys[0], { model: 't5-loop-head-bf16' });
+ok(caught(keys[0], /played by t5-loop-head-bf16/), 'a game played by another model is caught');
 game(keys[0]);
 ok(!check().problems.some((p) => p.key === keys[0]), 'B11: replayed with a good run, the key is good again');
 game(keys[1], { sha: 'zzz' }); ok(caught(keys[1], /model digest/), 'B9: other weights under the pinned folder name are caught'); game(keys[1]);

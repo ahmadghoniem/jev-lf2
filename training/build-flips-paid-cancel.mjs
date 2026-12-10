@@ -32,7 +32,7 @@ const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
   return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : d;
 };
-const BUILD_DIR = resolve(process.env.BUILD_DIR || join(planDir, 'data-r4'));
+const BUILD_DIR = resolve(process.env.BUILD_DIR || join(planDir, 'data-t5'));
 const SPLIT_PATH = resolve(arg('split', join(BUILD_DIR, 'split.json')));
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
@@ -42,7 +42,7 @@ const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', '
 const RUNS_DIR = join(harnessDir, 'runs');
 
 // Load paid-cancel-scan.json (if present) for coverage accounting & negative-control audit (never leaks into val/sealed).
-const SCAN_PATH = join(planDir, 'scratch-r7/local-results/paid-cancel-scan.json');
+const SCAN_PATH = join(planDir, 'engine-tools/local-results/paid-cancel-scan.json');
 const scanData = existsSync(SCAN_PATH) ? JSON.parse(readFileSync(SCAN_PATH, 'utf8')) : null;
 const SCAN_79 = new Map((scanData?.wasteful ?? []).map((x) => [`${x.run}/${x.tick}`, x]));
 const SCAN_13 = new Set((scanData?.wasteful ?? []).filter((x) => x.deprivedBy?.length).map((x) => `${x.run}/${x.tick}`));

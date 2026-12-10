@@ -16,11 +16,11 @@ const { takesCombo } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/counterfactuals-r4.jsonl`;
+const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
-const R5 = !!SPLIT;
-const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || (R5 ? `${REPO}/training/data-r5` : `${REPO}/training/data-r4`);
+const HAS_SPLIT = !!SPLIT;
+const OUT_DIR = process.env.FLIPS_OUT || process.env.BUILD_DIR || `${REPO}/training/data-t5`;
 const TRAIN_OUT = `${OUT_DIR}/flips-train.jsonl`;
 const DEV_OUT = `${OUT_DIR}/flips-dev.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22';
@@ -32,9 +32,9 @@ const TARGETS = {
   downed_enemy_hittable: { train: 500, dev: 60 },
   ground_fire:           { train: 300, dev: 40 },
   enemy_guard_worn:      { train: 500, dev: 60 },
-  sonata_lift:           { train: R5 ? 200 : 0, dev: 60 },
-  louis_armour_hp:       { train: R5 ? 200 : 0, dev: 60 },
-  ...(R5 && { thrown_fall: { train: 200, dev: 40 } }),
+  sonata_lift:           { train: HAS_SPLIT ? 200 : 0, dev: 60 },
+  louis_armour_hp:       { train: HAS_SPLIT ? 200 : 0, dev: 60 },
+  ...(HAS_SPLIT && { thrown_fall: { train: 200, dev: 40 } }),
 };
 const FAMILIES = Object.keys(TARGETS);
 
@@ -118,7 +118,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
     resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
-    const policy = studentPolicy({ model: 'flips-r4b', audience: 'cloud', readyInMs: () => 0 }, profile);
+    const policy = studentPolicy({ model: 'flips', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
     const teacherState = semanticState({ arena: a, profile });
     const copy = studentCopy({ state: teacherState, questions: { action: questions.action }, arena: a });
@@ -404,7 +404,7 @@ assignToDev((r) => r.source === 'arena' && r.foe !== 'John' && r.foe !== 'Firen'
 for (const r of catalog) {
   if (!devRuns.has(r.run) && r.preCutoff) trainRuns.add(r.run);
 }
-if (R5) {
+if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
   const sealed = new Set(SPLIT.sealed ?? []);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
@@ -546,8 +546,8 @@ const orderedCatalog = [...catalog].sort(
 const needTicksRunsFor = (split, info) => {
   if (info.foe === 'John' && TARGETS.energy_shield_forming[split] > 0) return true;
   if (info.foe === 'Firen' && TARGETS.ground_fire[split] > 0) return true;
-  if ((R5 || split === 'dev') && info.me === 'Louis') return true;
-  if ((R5 || split === 'dev') && info.foe === 'Henry') return true;
+  if ((HAS_SPLIT || split === 'dev') && info.me === 'Louis') return true;
+  if ((HAS_SPLIT || split === 'dev') && info.foe === 'Henry') return true;
   return false;
 };
 
@@ -565,7 +565,7 @@ for (const info of orderedCatalog) {
   if (!frames.length) continue;
   scannedRuns[split]++;
 
-  const runHasNaturalFall = (R5 || split === 'dev') && info.foe === 'Henry'
+  const runHasNaturalFall = (HAS_SPLIT || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
 
   for (const { tick, arena: a, source } of frames) {
@@ -745,7 +745,7 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if ((R5 || split === 'dev') && t0.id === 4) {
+    if ((HAS_SPLIT || split === 'dev') && t0.id === 4) {
       const henryOnFluteItr = !!framesFor(4)?.[t0.frame]?.itr?.some((i) => i.kind === 10 || i.kind === 11);
       const naturalFall = canFlip(framesFor(a.me.id), a.me);
       const allowFallback = !naturalFall && !runHasNaturalFall && source === 'arena' && !a.held && myStand && t0.onScreen !== false;
@@ -769,7 +769,7 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if (R5 && !a.me.lifted && canFlip(framesFor(a.me.id), a.me) && !(a.flying ?? []).length
+    if (HAS_SPLIT && !a.me.lifted && canFlip(framesFor(a.me.id), a.me) && !(a.flying ?? []).length
         && canCollect(split, 'thrown_fall', info.run, tick, 8)) {
       const A = buildStudentAsk({ ...a, me: { ...a.me, thrown: false } }, a.me.name);
       const B = buildStudentAsk({ ...a, me: { ...a.me, thrown: true } }, a.me.name);
@@ -789,7 +789,7 @@ for (const info of orderedCatalog) {
     }
 
     const realLow = typeof a.me.hp === 'number' && a.me.hp >= 60 && a.me.hp <= 145;
-    if ((R5 || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
+    if ((HAS_SPLIT || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
         && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
         && canCollect(split, 'louis_armour_hp', info.run, tick, 25, realLow)) {
       const hpA = LOUIS_HP_A_GRID[gridIdx % LOUIS_HP_A_GRID.length];
@@ -887,7 +887,7 @@ const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
 const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
 const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
-const trainAfterCutoff = R5 ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
+const trainAfterCutoff = HAS_SPLIT ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
 
 const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
@@ -900,7 +900,7 @@ for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.de
   }
 }
 
-const heldOutInTrain = R5 ? 0 : trainOutRows.filter((r) => r.family === 'sonata_lift' || r.family === 'louis_armour_hp').length;
+const heldOutInTrain = HAS_SPLIT ? 0 : trainOutRows.filter((r) => r.family === 'sonata_lift' || r.family === 'louis_armour_hp').length;
 const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
   (r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))
 ).length;

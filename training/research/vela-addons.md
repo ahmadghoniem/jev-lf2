@@ -1,15 +1,15 @@
 # Looped layers for Vela 3: the evidence and what we found
 
 The loop runs a block of middle layers (9-17) more than once, `h <- h + (G(h) - h) / K`, so the model reads the ask
-longer with no new weights. The code is the recipe: `r4/vela3_encoder.py` `_Loop`, `r4/train_r4.py --loop 9,17,2`
-(one K drawn from {1, 2, 3} per step, `train_r4.py:323`), served at K = 2 from the model's `config.json`.
+longer with no new weights. The code is the recipe: `train/vela3_encoder.py` `_Loop`, `train/train.py --loop 9,17,2`
+(one K drawn from {1, 2, 3} per step, `train.py:316`), served at K = 2 from the model's `config.json`.
 The calculator half of this file went with the calc head (removed end to end 12-04).
 
 ## What we found
-- Part 2 (12-02): plain-shown-loop, one K per step, 69.2% against plain-shown's 71.6% (`probes-r8/compare.md`).
-- Touch-up (12-05): loop-head step 100 failed 60 of the 98 D9 quiz rows, plain step 100 failed 64 (`scratch-r7/local-results/
+- Part 2 (12-02): plain-shown-loop, one K per step, 69.2% against plain-shown's 71.6% (`archive/part2-student-scores.md`).
+- Touch-up (12-05): loop-head step 100 failed 60 of the 98 quiz rows, plain step 100 failed 64 (`engine-tools/local-results/
   cheap-check-*.json`): inside the noise.
-- The owner's cheap test (12-05, `scratch-r7/loop_k_check.py`, `scratch-r7/local-results/loop-k-check.log`): the same
+- The owner's cheap test (12-05, `engine-tools/loop_k_check.py`, `engine-tools/local-results/loop-k-check.log`): the same
   loop-head run at 1, 2, 3 and 4 trips fails 61, 60, 59 and 61 of the 98 rows; 1 and 2 trips pick the same move on
   92 of 98. Each extra trip lowers the median confidence (0.84, 0.75, 0.56, 0.42) without changing the picks. So at
   this data size the extra trips buy nothing at play time. Whether training with the loop helped is a separate
@@ -33,7 +33,7 @@ What this adds up to:
 - **Helps a pretrained non-looped model:** a damped update over a mid-stack block, **trained** on several K at once.
 - **Does not help:** gated / ReZero loops; training-free loops on encoders; retrofits without the damped rule.
 - **Where gains go:** decisions that chain several facts; little to one-glance classification. For Vela that points
-  at the multi-fact flip families and the held-out family (r7 passed `louis_passive_armour`; the family is `louis_armour_hp`).
+  at the multi-fact flip families and the held-out family (the round-7 student passed `louis_passive_armour`; the family is `louis_armour_hp`).
 
 ## Other sources read (less useful)
 

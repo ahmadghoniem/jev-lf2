@@ -17,7 +17,7 @@ const moveForKey = (profile, k) => {
 };
 
 const arg = (k, d) => (process.argv.includes(`--${k}`) ? process.argv[process.argv.indexOf(`--${k}`) + 1] : d);
-const OUTDIR = arg('out', `${REPO}/training/data-r4`);
+const OUTDIR = arg('out', `${REPO}/training/data-t5`);
 const N = Number(arg('n', 9000)), NATURAL = 1.0, UNCERTAIN = 0, CAP_GAME = 120, RARE_MASS = 0.18;
 const BETA = 1.0, WMAX = 4, NEGW = 1.0, PRIOR = 0.3, VAL_FROM = '2026-11-22';
 let POS = 0.25, NEG = 0.75;
@@ -74,7 +74,7 @@ for (const r of pool) { picked.set(r.id, r); got.natural++; }
 const rareGot = {};
 for (const r of rarePool) { if (picked.has(r.id)) continue; picked.set(r.id, r); r.rareRow = true; got.rare++; for (const t of [...r.tags.filter((t) => RARE_TAGS.includes(t)), ...(r.guardBroken ? ['our_guard_broken'] : [])]) rareGot[t] = (rareGot[t] || 0) + 1; }
 
-const stub = { model: 'export-r4', readyInMs: () => 0 };
+const stub = { model: 'export', readyInMs: () => 0 };
 const judgements = new Map();
 const loadRun = (run) => {
   if (judgements.has(run)) return judgements.get(run);
@@ -129,7 +129,7 @@ const build = (r, split) => {
     }
     const blocked = names.filter((n) => costOf(n) > a0.me.mp);
     out[split].push({
-      id: r.id, run: r.run, character: name, version: 'r4', names: { me: name, threats: [r.vs] }, state,
+      id: r.id, run: r.run, character: name, version: 'v1', names: { me: name, threats: [r.vs] }, state,
       questions: { action: { instructions: qa.instructions ?? qs.action.instructions, options: opts, target, blocked } },
       weight: +(weight * (r.rareRow && split === 'train' ? 1 / (r.runLen || 1) : 1)).toFixed(4), rk,
       cat: r.rareRow ? 'rare' : 'natural',

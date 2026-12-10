@@ -17,35 +17,35 @@ const { nextHit, reachGap, REACH_SLACK } = await import(`${H}/lf2data/frames.mjs
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/counterfactuals-r4.jsonl`;
-const NEON_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev.jsonl`;
-const NEON_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train.jsonl`;
-const EXTRA1_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-dev-extra.jsonl`;
-const EXTRA1_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/${process.argv.includes('--split') ? 'data-r5' : 'data-r4'}`}/flips-train-extra.jsonl`;
-const R4_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-r5`}/train.jsonl`] : [
-  `${REPO}/training/data-r4/train.jsonl`,
-  `${REPO}/training/data-r4/val.jsonl`,
-  `${REPO}/training/data-r4/holdout.jsonl`,
+const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
+const BASE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev.jsonl`;
+const BASE_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-train.jsonl`;
+const PROJECTILE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev-projectiles.jsonl`;
+const PROJECTILE_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-train-projectiles.jsonl`;
+const PRIOR_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/train.jsonl`] : [
+  `${REPO}/training/data-t5/train.jsonl`,
+  `${REPO}/training/data-t5/val.jsonl`,
+  `${REPO}/training/data-t5/holdout.jsonl`,
 ];
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
-const R5 = !!SPLIT;
-const OUT_DIR = process.env.BUILD_DIR ?? (R5 ? `${REPO}/training/data-r5` : `${REPO}/training/data-r4`);
-const TRAIN_OUT = `${OUT_DIR}/flips-train-extra2.jsonl`;
-const DEV_OUT = `${OUT_DIR}/flips-dev-extra2.jsonl`;
+const HAS_SPLIT = !!SPLIT;
+const OUT_DIR = process.env.BUILD_DIR ?? `${REPO}/training/data-t5`;
+const TRAIN_OUT = `${OUT_DIR}/flips-train-elements.jsonl`;
+const DEV_OUT = `${OUT_DIR}/flips-dev-elements.jsonl`;
 const TRAIN_CUTOFF = '2026-11-22';
 const MAX_PER_RUN = 5;
 
 const TARGETS = {
   our_guard_near_break:           { train: 300, dev: 40, heldOut: false },
   icicle_on_frozen:               { train: 300, dev: 40, heldOut: false },
-  charge_into_standing_field:     { train: R5 ? 0 : 300, dev: R5 ? 0 : 40, heldOut: false },
+  charge_into_standing_field:     { train: HAS_SPLIT ? 0 : 300, dev: HAS_SPLIT ? 0 : 40, heldOut: false },
   ice_ball_converts_ours:         { train: 300, dev: 40, heldOut: false },
   burning_enemy_melee:            { train: 300, dev: 40, heldOut: false },
   louis_passive_armour:           { train: 0,   dev: 40, heldOut: true },
   reflect_special_vs_strong_ball: { train: 300, dev: 40, heldOut: false },
   normal_ball_into_reflecting_strike: { train: 300, dev: 40, heldOut: false },
-  ...(R5 && { ball_into_flame: { train: 150, dev: 30, heldOut: false } }),
+  ...(HAS_SPLIT && { ball_into_flame: { train: 150, dev: 30, heldOut: false } }),
 };
 const FAMILIES = Object.keys(TARGETS);
 const HELD_OUT_FAMILIES = new Set(FAMILIES.filter((f) => TARGETS[f].heldOut));
@@ -124,7 +124,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
     resetFrameMemory();
     const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
-    const policy = studentPolicy({ model: 'flips-r4b-extra2', audience: 'cloud', readyInMs: () => 0 }, profile);
+    const policy = studentPolicy({ model: 'flips-elements', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
     const teacherState = semanticState({ arena: a, profile });
     const copy = studentCopy({ state: teacherState, questions: { action: questions.action }, arena: a });
@@ -335,17 +335,17 @@ function readRunSet(path, extractor) {
 }
 
 const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
-const neonDevRuns = readRunSet(NEON_DEV_PATH, (r) => r.run);
-const neonTrainRuns = readRunSet(NEON_TRAIN_PATH, (r) => r.run);
-const extra1DevRuns = readRunSet(EXTRA1_DEV_PATH, (r) => r.run);
-const extra1TrainRuns = readRunSet(EXTRA1_TRAIN_PATH, (r) => r.run);
-const r4SplitRuns = new Set();
-for (const p of R4_SPLIT_PATHS) {
-  for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) r4SplitRuns.add(r);
+const baseDevRuns = readRunSet(BASE_DEV_PATH, (r) => r.run);
+const baseTrainRuns = readRunSet(BASE_TRAIN_PATH, (r) => r.run);
+const projectileDevRuns = readRunSet(PROJECTILE_DEV_PATH, (r) => r.run);
+const projectileTrainRuns = readRunSet(PROJECTILE_TRAIN_PATH, (r) => r.run);
+const priorSplitRuns = new Set();
+for (const p of PRIOR_SPLIT_PATHS) {
+  for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
-const forbiddenEverywhere = new Set([...testRuns, ...(R5 ? [] : [...neonDevRuns, ...extra1DevRuns])]);
+const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : [...baseDevRuns, ...projectileDevRuns])]);
 const usedByAnyOtherSplit = new Set([
-  ...testRuns, ...neonDevRuns, ...neonTrainRuns, ...extra1DevRuns, ...extra1TrainRuns, ...r4SplitRuns,
+  ...testRuns, ...baseDevRuns, ...baseTrainRuns, ...projectileDevRuns, ...projectileTrainRuns, ...priorSplitRuns,
 ]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
@@ -477,7 +477,7 @@ assignToDev((r) => r.me !== 'Freeze', 40);
 for (const r of catalog) {
   if (!devRuns.has(r.run) && r.preCutoff) trainRuns.add(r.run);
 }
-if (R5) {
+if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
   const sealed = new Set(SPLIT.sealed ?? []);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
@@ -1007,7 +1007,7 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if (R5 && t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && !unhittable(t0)
+    if (HAS_SPLIT && t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && !unhittable(t0)
         && canCollect(split, 'ball_into_flame', info.run, tick, 6)) {
       const isFlame = (f) => f.id === 211 && f.frame >= 1 && f.frame <= 9 && f.hostile !== false;
       const between = (a.flying || []).filter((f) => isFlame(f) && f.infront && (f.zGap ?? 99) <= 20 && (f.gap ?? 1e9) < t0.gap);
@@ -1222,14 +1222,14 @@ const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
 const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
 const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
-const overlapTrainNeonDev = [...usedTrainRuns].filter((r) => neonDevRuns.has(r));
-const overlapTrainExtra1Dev = [...usedTrainRuns].filter((r) => extra1DevRuns.has(r));
-const overlapDevNeonDev = R5 ? [] : [...usedDevRuns].filter((r) => neonDevRuns.has(r));
-const overlapDevNeonTrain = [...usedDevRuns].filter((r) => neonTrainRuns.has(r));
-const overlapDevExtra1Dev = R5 ? [] : [...usedDevRuns].filter((r) => extra1DevRuns.has(r));
-const overlapDevExtra1Train = [...usedDevRuns].filter((r) => extra1TrainRuns.has(r));
-const overlapDevR4Splits = [...usedDevRuns].filter((r) => r4SplitRuns.has(r));
-const trainAfterCutoff = R5 ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
+const overlapTrainBaseDev = [...usedTrainRuns].filter((r) => baseDevRuns.has(r));
+const overlapTrainProjectileDev = [...usedTrainRuns].filter((r) => projectileDevRuns.has(r));
+const overlapDevBaseDev = HAS_SPLIT ? [] : [...usedDevRuns].filter((r) => baseDevRuns.has(r));
+const overlapDevBaseTrain = [...usedDevRuns].filter((r) => baseTrainRuns.has(r));
+const overlapDevProjectileDev = HAS_SPLIT ? [] : [...usedDevRuns].filter((r) => projectileDevRuns.has(r));
+const overlapDevProjectileTrain = [...usedDevRuns].filter((r) => projectileTrainRuns.has(r));
+const overlapDevPriorSplits = [...usedDevRuns].filter((r) => priorSplitRuns.has(r));
+const trainAfterCutoff = HAS_SPLIT ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
 
 const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
@@ -1249,15 +1249,15 @@ const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
 ).length;
 
 if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
-    || overlapTrainNeonDev.length || overlapTrainExtra1Dev.length
-    || overlapDevNeonDev.length || overlapDevNeonTrain.length
-    || overlapDevExtra1Dev.length || overlapDevExtra1Train.length
-    || overlapDevR4Splits.length
+    || overlapTrainBaseDev.length || overlapTrainProjectileDev.length
+    || overlapDevBaseDev.length || overlapDevBaseTrain.length
+    || overlapDevProjectileDev.length || overlapDevProjectileTrain.length
+    || overlapDevPriorSplits.length
     || trainAfterCutoff.length || perRunCapViolations.length || heldOutInTrain || devHeldOutMissingFlag || nonTaughtViolations) {
   console.error('INTEGRITY CHECK FAILED:', JSON.stringify({
     overlapTrainDev, overlapTrainTest, overlapDevTest,
-    overlapTrainNeonDev, overlapTrainExtra1Dev,
-    overlapDevNeonDev, overlapDevNeonTrain, overlapDevExtra1Dev, overlapDevExtra1Train, overlapDevR4Splits,
+    overlapTrainBaseDev, overlapTrainProjectileDev,
+    overlapDevBaseDev, overlapDevBaseTrain, overlapDevProjectileDev, overlapDevProjectileTrain, overlapDevPriorSplits,
     trainAfterCutoff, perRunCapViolations, heldOutInTrain, devHeldOutMissingFlag, nonTaughtViolations,
   }, null, 2));
   process.exit(1);
@@ -1319,10 +1319,10 @@ const report = {
     trainDistinctRuns: usedTrainRuns.size,
     devDistinctRuns: usedDevRuns.size,
     testDistinctRuns: testRuns.size,
-    neonDevDistinctRuns: neonDevRuns.size,
-    neonTrainDistinctRuns: neonTrainRuns.size,
-    extra1DevDistinctRuns: extra1DevRuns.size,
-    extra1TrainDistinctRuns: extra1TrainRuns.size,
+    baseDevDistinctRuns: baseDevRuns.size,
+    baseTrainDistinctRuns: baseTrainRuns.size,
+    projectileDevDistinctRuns: projectileDevRuns.size,
+    projectileTrainDistinctRuns: projectileTrainRuns.size,
     scannedRuns,
     scannedTicks,
     totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0),
@@ -1331,13 +1331,13 @@ const report = {
     train_x_dev: overlapTrainDev.length,
     train_x_test: overlapTrainTest.length,
     dev_x_test: overlapDevTest.length,
-    train_x_neon_dev: overlapTrainNeonDev.length,
-    train_x_extra1_dev: overlapTrainExtra1Dev.length,
-    dev_x_neon_dev: overlapDevNeonDev.length,
-    dev_x_neon_train: overlapDevNeonTrain.length,
-    dev_x_extra1_dev: overlapDevExtra1Dev.length,
-    dev_x_extra1_train: overlapDevExtra1Train.length,
-    dev_x_r4_splits: overlapDevR4Splits.length,
+    train_x_base_dev: overlapTrainBaseDev.length,
+    train_x_projectile_dev: overlapTrainProjectileDev.length,
+    dev_x_base_dev: overlapDevBaseDev.length,
+    dev_x_base_train: overlapDevBaseTrain.length,
+    dev_x_projectile_dev: overlapDevProjectileDev.length,
+    dev_x_projectile_train: overlapDevProjectileTrain.length,
+    dev_x_prior_splits: overlapDevPriorSplits.length,
     train_on_or_after_2026_11_22: trainAfterCutoff.length,
     held_out_in_train: heldOutInTrain,
     dev_held_out_missing_flag: devHeldOutMissingFlag,

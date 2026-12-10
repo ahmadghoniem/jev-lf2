@@ -6,13 +6,13 @@ const H = fileURLToPath(new URL('../', import.meta.url)).split(String.fromCharCo
 const ROOT = H.slice(0, H.lastIndexOf('/'));
 const N = `${H}/training`, B = `${H}/training/serve`;
 const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
-  `${N}/AGENTS.md`, `${N}/LEDGER.md`, `${N}/touchup-plan.md`, `${N}/cleanup-1204.md`, `${N}/council-research.md`,
+  `${N}/AGENTS.md`, `${N}/LEDGER.md`, `${N}/plan.md`, `${N}/cleanup-log.md`, `${N}/council-research.md`,
   ...readdirSync(`${N}/research`).filter((f) => f.endsWith('.md')).map((f) => `${N}/research/${f}`),
   ...readdirSync(`${N}/clashes`).filter((f) => f.endsWith('.md')).map((f) => `${N}/clashes/${f}`),
   `${ROOT}/CLAUDE.md`, `${H}/AGENTS.md`, ...readdirSync(`${H}/docs`).filter((f) => f.endsWith('.md')).map((f) => `${H}/docs/${f}`),
 ];
 const BASES = [N, H, `${H}/src`, `${H}/src/state`, `${H}/src/executor`, `${H}/src/lf2data`, `${H}/src/student`, `${H}/scripts`,
-  `${H}/scratch`, `${H}/build`, ROOT, B, `${B}/scripts`, `${N}/clashes`, `${N}/r4`, `${N}/scratch-r7`,
+  `${H}/scratch`, `${H}/build`, ROOT, B, `${B}/scripts`, `${N}/clashes`, `${N}/train`, `${N}/engine-tools`,
   `${ROOT}/LF2-Remastered(The Game)/resources/app`, `${ROOT}/LF2-Remastered(The Game)/resources/app/_res_data`];
 const lines = new Map();
 const lengthOf = (p) => { if (!lines.has(p)) lines.set(p, readFileSync(p, 'utf8').split('\n').length); return lines.get(p); };

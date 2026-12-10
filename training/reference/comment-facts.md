@@ -1,7 +1,7 @@
 # Undocumented engine, runtime, and measurement facts
 
 Extracted before comment stripping (`jev-harness` `805b5c4`, `neon-plan` `ab9a3f2`, `local-model-bench` dd78df1).
-Only three categories belong here: `px.js` internals the code cannot show (verified verbatim with `python -I training/scratch-r7/pxq.py --doc training/reference/comment-facts.md`), OS/browser/CDP/ffmpeg/CUDA quirks still worked around in code, and empirical measurements behind hard-coded numbers.
+Only three categories belong here: `px.js` internals the code cannot show (verified verbatim with `python -I training/engine-tools/pxq.py --doc training/reference/comment-facts.md`), OS/browser/CDP/ffmpeg/CUDA quirks still worked around in code, and empirical measurements behind hard-coded numbers.
 
 ## 1. `px.js` internals
 
@@ -47,13 +47,13 @@ Only three categories belong here: `px.js` internals the code cannot show (verif
   - `ffmpeg` is DPI-unaware (Windows reports monitors scaled to 96 dpi from their origin, e.g. 1920 not 2880 on a 150% monitor), and DPI-unaware PowerShell returned inconsistent coordinates for an unmoved window (`2560,206` then `1707,137`, 2026-10-14); `window-rect.ps1` assumes the primary monitor is at 100%.
   - `ffmpeg` encoder init slows CDP pool reads for ~0.5 s (first tick delayed to 1.3–2.4 s vs 0.7–0.9 s without video, 2026-10-13 to 10-16).
   - `ffmpeg`'s `concat` demuxer drops the last frame's duration unless the final `file '...'` line is repeated in `list.txt`.
-- **PyTorch / CUDA graphs / Inductor quirks** (`training/serve/scripts/vela_server.py` `Compiled` / `gpu_worker`, `training/r4/vela3_encoder.py` `_Loop`, `training/r4/colab_touchup.sh`):
+- **PyTorch / CUDA graphs / Inductor quirks** (`training/serve/scripts/vela_server.py` `Compiled` / `gpu_worker`, `training/train/vela3_encoder.py` `_Loop`, `training/train/run.sh`):
   - `TORCHINDUCTOR_CACHE_DIR` is kept out of `%TEMP%` because Windows Disk Cleanup can wipe `%TEMP%`.
   - `Compiled._run` creates `position_ids` on GPU because `UltrabertModel.forward` otherwise builds them on CPU and transfers `.to(device)`, breaking CUDA graphs under `torch.compile(..., mode="reduce-overhead")`.
   - `Compiled.forward` clones `self._run(...)[:, :w]` because CUDA graph output buffers are overwritten in place on the next replay (and `[:, :w]` is a view when padded width equals `w`).
   - `Compiled.warm_up` must run inside the `gpu_worker` thread (not `main()`) because CUDA graphs are recorded per OS thread.
   - `_Loop` replaces `enc.forward` rather than using PyTorch forward hooks because `UltrabertLayer` inherits `GradientCheckpointingLayer` and `torch.compile` cannot trace hook-looped layers cleanly without nested checkpoints.
-  - `colab_touchup.sh` sets `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` against allocator fragmentation and enables `--checkpointing` on L4 or `loop-head` for VRAM.
+  - `run.sh` sets `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` against allocator fragmentation and enables `--checkpointing` on L4 or `loop-head` for VRAM.
 
 ## 3. Measurements behind hard-coded numbers
 
@@ -77,4 +77,4 @@ Only three categories belong here: `px.js` internals the code cannot show (verif
 - **`ROLL_DZ = 30`** (`jev-harness/src/executor/actions.mjs`): Steered roll measured z 323 -> 352 and 359 -> 388 (29 units) vs 0 unsteered.
 - **`HELPLESS_SKID = 20`** (`jev-harness/src/executor/actions.mjs`): pain-rush-swing scan (since 2026-09-28): 19/20 landed within reach + 19 vs 11/19 from 20–49 past; 2026-10-04T18-30-32 tick 549.
 - **Video/clip constants (`hevc_nvenc -cq 30`, `-r 1`, `130`, `±300 * k`, `scale=960:-2 -crf 30`)** (`jev-harness/src/capture/recorder.mjs`, `jev-harness/scripts/review-clips.mjs`): HEVC cq 30 was 1.3 MB vs 6.8 MB for H.264 cq 23 over 30 s (2026-10-18); `agy` samples video at 1 fps (a 30 fps clip showed frames 14, 44, 74, ...); 2026-10-13 recordings placed ground `z` 130 game px above picture top and `±300 * k` horizontal margin covered camera turn lag (`21-21-46` tick 1082); `scale=960:-2 -crf 30 -tune stillimage` cut clip size to 1/3 (2026-10-18).
-- **Scorer constants (`NEAR_X = 130`, `CAP = 45`, `factChanged`)** (`training/score-r4.mjs`): `NEAR_X = 130` accounts for wind hitboxes reaching ~100 px past entity centre (Henry v Firen 11-25: hits with shots 42–74 px from centre); `CAP = 45` fixed window kept over next-decision truncation (49% sign agreement), removing `KD` flipped 1,486/35,434 signs (317 strict), `45 -> 30` flipped 5,093, and 70.3% of enemy HP drops (464 drops in 25 runs) occurred after another move started; `factChanged` drops rows where `broken(me)`/`John casting`/`down(enemy)` changed because 71% of asked-broken-guard `defend`s recovered before the applied tick.
+- **Scorer constants (`NEAR_X = 130`, `CAP = 45`, `factChanged`)** (`training/score.mjs`): `NEAR_X = 130` accounts for wind hitboxes reaching ~100 px past entity centre (Henry v Firen 11-25: hits with shots 42–74 px from centre); `CAP = 45` fixed window kept over next-decision truncation (49% sign agreement), removing `KD` flipped 1,486/35,434 signs (317 strict), `45 -> 30` flipped 5,093, and 70.3% of enemy HP drops (464 drops in 25 runs) occurred after another move started; `factChanged` drops rows where `broken(me)`/`John casting`/`down(enemy)` changed because 71% of asked-broken-guard `defend`s recovered before the applied tick.

@@ -136,8 +136,8 @@ class DecisionEncoder(nn.Module):
             nn.init.normal_(self.lo[2].weight, std=1e-3); nn.init.zeros_(self.lo[2].bias)
         self.last_lookup = None
         if (getattr(cfg, "decision", None) or {}).get("calc"):
-            raise ValueError("a calc-head model (r6C, r7Y, r8-calc-*): the calc head was removed on 2026-12-04; "
-                             "load it with the vela3_encoder.py in its own folder")
+            raise ValueError("a model with the removed calc head (`\"calc\"`: true in config `decision`, "
+                             "removed 2026-12-04): load it with the vela3_encoder.py in its own folder")
         if (getattr(cfg, "decision", None) or {}).get("head"):
             raise ValueError("a consequence-head config: the head was removed on 2026-12-05 (served models never had it)")
         lp = (getattr(cfg, "decision", None) or {}).get("loop")

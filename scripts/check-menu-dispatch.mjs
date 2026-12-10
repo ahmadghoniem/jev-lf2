@@ -519,4 +519,4 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   }
 }
 
-console.log('round 3 checks: ok');
+console.log('menu dispatch checks: ok');

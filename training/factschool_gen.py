@@ -1,4 +1,4 @@
-"""Neon Round 4 Fact School generator.
+"""Fact School generator.
 
 python -I training/factschool_gen.py [--out PATH] [--split PATH]"""
 
@@ -16,7 +16,7 @@ from itertools import combinations
 from pathlib import Path
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]
-OUT_PATH = HARNESS_DIR / "training" / "factschool-r4.jsonl"
+OUT_PATH = HARNESS_DIR / "training" / "factschool.jsonl"
 SPLIT_PATH = OUT_PATH.parent / "data-t5" / "split.json"
 TAUGHT = [
     "Henry",
@@ -1764,7 +1764,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
     return facts
 
 
-def generate_touchup_facts(fighters: dict, rules: dict) -> list[dict]:
+def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     facts = []
     facts.append(engine_fact("on_frozen", "Freeze", "whirlwind", [
         "What happens when Freeze's whirlwind hits an already frozen enemy?",
@@ -2912,7 +2912,7 @@ def main() -> int:
 
     special_facts = generate_special_facts(fighters)
     rule_facts = (generate_game_rule_facts(fighters) + generate_part2_facts(fighters)
-                  + generate_collision_facts(rules) + generate_touchup_facts(fighters, rules))
+                  + generate_collision_facts(rules) + generate_meeting_facts(fighters, rules))
 
     rows: list[dict] = []
     rows.extend(materialize_fact_rows(special_facts))

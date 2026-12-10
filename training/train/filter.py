@@ -1,10 +1,10 @@
-"""python -I r4/filter_r4b.py [data dir, default data-r4]"""
+"""python -I train/filter.py [data dir, default data-t5]"""
 import json, re, shutil, sys
 from collections import Counter
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-D = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "training" / "data-r4"
+D = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "training" / "data-t5"
 BACKUP = D / "pre-council-final"
 
 
@@ -42,7 +42,7 @@ for name in ("train.jsonl", "val.jsonl", "holdout.jsonl", "facts/train.jsonl", "
     if not dst.exists():
         shutil.copy2(D / name, dst)
 
-test_ids = {r["id"] for r in read(REPO / "training" / "counterfactuals-r4.jsonl")}
+test_ids = {r["id"] for r in read(REPO / "training" / "test-moments.jsonl")}
 dev_ids = {r["id"] for r in read(D / "flips-dev-all.jsonl")}
 
 

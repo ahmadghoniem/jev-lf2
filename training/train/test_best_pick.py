@@ -1,14 +1,14 @@
-"""python -I r4/test_best_pick.py: the touchup checkpoint pick, its saved best model, resume and the final reload, run
-from train_r4.py's own code on a tiny model (replaces test_best_head.py with the head, removed 2026-12-05)."""
+"""python -I train/test_best_pick.py: the probe-gated checkpoint pick, its saved best model, resume and the final reload, run
+from train.py's own code on a tiny model (replaces test_best_head.py with the head, removed 2026-12-05)."""
 import ast, hashlib, json, os, random, shutil, tempfile, types
 from pathlib import Path
 
 import torch
 from safetensors.torch import load_file, save_file
 
-R4 = Path(__file__).resolve().parent
-tree = ast.parse((R4 / "train_r4.py").read_text(encoding="utf8"))
-names = {"save", "best_meta", "banded_pick", "promote", "pick_key", "hard_blunders", "touchup_pick", "eval_all",
+TRAIN_DIR = Path(__file__).resolve().parent
+tree = ast.parse((TRAIN_DIR / "train.py").read_text(encoding="utf8"))
+names = {"save", "best_meta", "banded_pick", "promote", "pick_key", "hard_blunders", "probe_pick", "eval_all",
          "save_resume_state", "validate_resume_selection"}
 functions = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
 loop = next(n for n in tree.body if isinstance(n, ast.While))
@@ -17,7 +17,7 @@ scheduled = next(n for n in loop.body if isinstance(n, ast.If) and any(
 resume = next(n for n in tree.body if isinstance(n, ast.If) and isinstance(n.test, ast.Compare)
               and isinstance(n.test.left, ast.Name) and n.test.left.id == "resume_file")
 final_start = next(i for i, n in enumerate(tree.body) if isinstance(n, ast.ImportFrom) and n.module == "safetensors.torch")
-compile_nodes = lambda nodes: compile(ast.Module(body=nodes, type_ignores=[]), str(R4 / "train_r4.py"), "exec")
+compile_nodes = lambda nodes: compile(ast.Module(body=nodes, type_ignores=[]), str(TRAIN_DIR / "train.py"), "exec")
 scheduled_code, resume_code, final_code = compile_nodes([scheduled]), compile_nodes([resume]), compile_nodes(tree.body[final_start:])
 
 
@@ -38,7 +38,7 @@ def run(case):
         m = Tiny()
         opt = torch.optim.AdamW(m.parameters())
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda _: 1)
-        args = types.SimpleNamespace(model=str(model), data=str(root), variant="", numbers="", select="val", pick="touchup",
+        args = types.SimpleNamespace(model=str(model), data=str(root), variant="", numbers="", select="val", pick="probes",
                                      keep_evals=False, eval_every=1, sealed="off", tie_band=0.0, no_step0_eval=False)
 
         def log(**kw):
@@ -74,7 +74,7 @@ def run(case):
 
         ns.update(evaluate=evaluate, eval_flips=eval_flips, probe_score=probe_score)
         exec(compile_nodes(functions), ns)
-        log(event="start", args={"pick": "touchup", "steps": 2})
+        log(event="start", args={"pick": "probes", "steps": 2})
         with torch.no_grad():
             m.backbone.weight.fill_(1)
         exec(scheduled_code, ns)
