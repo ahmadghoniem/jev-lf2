@@ -667,11 +667,15 @@ for (const x of [60, 250]) {
     allies: [], held: null, flying: [], energy: [], ownEnergy: [], walls: [], nearest: 150 }, profile });
   assert.ok(!('room_behind' in noWidth.me), 'no room_behind without a stage width');
 
-  // Freeze ice_blast counts the caster's forward step: miss zone near 20, fact printed.
+  // Freeze ice_blast counts the caster's forward step: the miss zone lives on the
+  // move (move.spawnDeadzone, computed once and shared), not in the menu text
+  // (the owner, 12-09: the miss zone leaves the menu).
   const freeze = profileFor('Freeze');
+  assert.equal(freeze.moves.find((m) => m.name === 'ice_blast')?.spawnDeadzone, 19,
+    'ice_blast miss zone counts the caster step');
   const iceText = buildOptions({ profile: freeze, myId: 8, nearest: 60, mp: 300, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true }).special_ice_blast;
-  assert.match(iceText, /Misses if overlapping \(under 19 away/, 'ice_blast miss zone counts the caster step');
+  assert.doesNotMatch(iceText, /Misses if overlapping/, 'no miss-zone clause in the menu');
 
   // Area moves print their up/down reach; no binary reach verdicts anywhere.
   const firenArea = buildOptions({ profile: firen, myId: 7, nearest: 60, mp: 300, hp: 400, hpMax: 500,

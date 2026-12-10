@@ -289,9 +289,25 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
       const strike = !effect && projectiles.length === 0
         ? strikeOf([...(followUp ? chain : []), ...tail, ...(held ? [...held.loop, ...held.loop] : [])])
         : null;
+      // One miss distance per move, from the move data (the owner's 12-09
+      // ruling): how close the enemy can stand before a plain shot spawns its
+      // hitbox past his body and misses. Read from the profile; never recomputed.
+      const deadzone = spawnDeadzone(frames, objects, target,
+        { kind: effect ? 'utility' : projectiles.length > 0 ? 'ranged' : 'melee',
+          form, spawns: projectiles.map((p) => p.oid) });
       if (effect === 'grab') {
-        const box = chain.flatMap((f) => (f.itr ?? []).filter((it) => it.kind === 3).map((it) => ({ f, it })))[0];
-        m = { ...m, reach: box ? Math.round(Math.max(0, box.it.x + box.it.w - box.f.centerx)) : 0 };
+        // The lunge carries the catch box forward: the furthest the box ever
+        // gets, counting travel so far plus the box extent, raw. contactReach
+        // adds the enemy's half-width once.
+        let travel = 0, best = 0;
+        for (const f of chain) {
+          travel += Math.abs(f.dvx ?? 0) * ((f.wait ?? 0) + 1);
+          for (const it of f.itr ?? []) {
+            if (it.kind !== 3) continue;
+            best = Math.max(best, travel + it.x + it.w - f.centerx);
+          }
+        }
+        m = { ...m, reach: Math.round(Math.max(0, best)) };
       }
       if (effect === 'lift') {
         const at = chain.findIndex((f) => (f.itr ?? []).some((it) => it.kind === 10));
@@ -355,6 +371,10 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
         ...flightOf(projectiles),
         volley: projectiles.length > 0 ? volleyOf(frames, target, spawnInfo, isProjectile) : null,
         spawns: projectiles.map((p) => p.oid),
+        // The point-blank miss distance, computed once here from the move data
+        // (the owner's 12-09 ruling). The menu no longer prints it; the data
+        // builders and the row filter read this field instead.
+        ...(deadzone != null ? { spawnDeadzone: deadzone } : {}),
         ...(strike ? { hits: strike.hits, totalDamage: strike.damage, travel: strike.travel, leaps: strike.leaps, hitDamages: strike.hitDamages,
                        hitFalls: strike.hitFalls, hitAt: strike.hitAt, hitGuard: strike.hitGuard,
                        ...(strike.breaksBlockAt ? { breaksBlockAt: strike.breaksBlockAt } : {}),
@@ -654,6 +674,53 @@ function changeOf(chain) {
   return null;
 }
 
+// Forward travel the caster has already made when the ball spawns: the spawn
+// point rides along, so the overlap zone starts that far further out. Counts
+// every frame from the cast entry through the spawn frame itself.
+function carriedTravel(frames, entry, spawnFrame) {
+  let carried = 0;
+  const seen = new Set();
+  for (let f = entry, hop = 0; hop < 20 && frames.get(f) && !seen.has(f); hop++) {
+    seen.add(f);
+    const fr = frames.get(f);
+    carried += Math.abs(fr.dvx ?? 0) * ((fr.wait ?? 0) + 1);
+    if (f === spawnFrame) break;
+    const next = fr.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    f = next;
+  }
+  return carried;
+}
+
+// The single computation of a plain shot's point-blank miss distance: the spawn
+// point plus the shot's own left edge, minus the enemy's half-width. Computed
+// once per move in buildProfile and stored on the move; the menu, the builders
+// and the row filter all read move.spawnDeadzone instead of recomputing it.
+function spawnDeadzone(frames, objects, entry, move) {
+  if (move?.kind !== 'ranged' || move?.form || !move?.spawns?.length) return null;
+  if (entry == null || !frames?.get(entry)) return null;
+  let f = entry;
+  const seen = new Set();
+  for (let hop = 0; hop < 20 && frames.get(f) && !seen.has(f); hop++) {
+    seen.add(f);
+    const fr = frames.get(f);
+    for (const op of fr.opoint ?? []) {
+      if (!move.spawns.includes(op.oid)) continue;
+      const pf = objects.get(op.oid)?.frameAt?.(op.action ?? 0);
+      const pit = pf?.itr?.find((i) => i.kind === 0 && (i.injury ?? 0) > 0);
+      if (!pit) continue;
+      const carried = carriedTravel(frames, entry, f);
+      const pLeft = (op.x - (fr.centerx ?? 0)) + (pit.x - (pf.centerx ?? 0)) + carried;
+      const dead = Math.round(pLeft - BODY_HALF);
+      return dead >= 10 ? dead : null;
+    }
+    const next = fr.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    f = next;
+  }
+  return null;
+}
+
 function chainFrom(frames, entry, maxDepth = 40) {
   const out = [];
   const seen = new Set();
@@ -756,6 +823,7 @@ export function buildObjectIndex(parsedById) {
       travels: moving && damage > 0,
       heals: [...frames.values()].some((f) => (f.itr ?? []).some((it) => it.kind === 8)),
       at: (action) => (frames.has(action) ? fromAction(frames, action) : null),
+      frameAt: (action) => frames.get(action) ?? null,
       hiddenAt: (action) => hiddenHit(frames, action, damage),
       laidAt: (action) => laidHit(frames, action, id),
       chasesAt: (action) => chases(frames, action),

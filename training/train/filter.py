@@ -1,5 +1,5 @@
 """python -I train/filter.py [data dir, default data-t5]"""
-import json, re, shutil, sys
+import json, shutil, sys
 from collections import Counter
 from pathlib import Path
 
@@ -22,6 +22,24 @@ def load_ball_actions():
 
 
 BALL_ACTIONS = load_ball_actions()
+
+
+def load_deadzone():
+    """Point-blank miss distance per (fighter, option) from the move data
+    (move.spawnDeadzone, computed once in src/lf2data/profile.mjs), so the
+    rule no longer depends on the menu printing the miss clause."""
+    profiles = json.loads((REPO / "build" / "_profiles.json").read_text(encoding="utf-8"))
+    dead = {}
+    for p in profiles.values():
+        fname = str(p.get("name") or "").lower()
+        for m in (p.get("moves") or []):
+            if m.get("spawnDeadzone"):
+                key = f"special_{m['name']}" if m.get("category") == "special" else m["name"]
+                dead[(fname, key)] = m["spawnDeadzone"]
+    return dead
+
+
+DEADZONE = load_deadzone()
 MELEE = {"punch", "run_attack", "run_in"}
 IMITATE = {"pos", "prior", "pair"}
 
@@ -59,8 +77,8 @@ def ruled_out(r):
             d.get("what") == "force field" and d.get("side") == "front" and d.get("line") == "on your line"
             and d.get("distance", 1e9) < t0.get("distance", 0) for d in st.get("danger") or []):
         return "standing_field_between"
-    dead = re.search(r"Misses if overlapping \(under (\d+) away", txt)
-    if dead and t0.get("distance", 99) < int(dead.group(1)):
+    dead = DEADZONE.get((str(r.get("character", "")).lower(), act))
+    if dead and t0.get("distance", 99) < dead:
         return "ball_overlap_miss"
     if st.get("me", {}).get("thrown") is True and act == "stay_down":
         return "thrown_fall"

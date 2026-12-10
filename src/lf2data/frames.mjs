@@ -4,13 +4,11 @@ import { renameLink } from './move-names.mjs';
 
 const HURTS = new Set([0, 6]);
 
-export const REACH_SLACK = 25;
-
-export const reachGap = (move) => move?.hitGap ?? (move?.reach ?? 0) + REACH_SLACK;
-
-// One physical number for every melee swing: the centre-to-centre gap at which it
-// connects on a standing enemy (the owner's 12-08 D3 ruling). Measured hit gaps
-// (hit-gaps.json) win; otherwise the hitbox extent plus the enemy's half-width.
+// One physical number for every melee swing and lunge: the centre-to-centre gap at
+// which it connects on a standing enemy (the owner's 12-08 D3 ruling). Measured
+// hit gaps (hit-gaps.json) win; otherwise the hitbox extent plus the enemy's
+// half-width (BODY_HALF). No extra slack anywhere: the executor, the menu and
+// the graders all use this one basis.
 export const contactReach = (move) => move?.hitGap ?? (move?.reach ?? 0) + BODY_HALF;
 
 const DASH_PRESS_TICKS = 5;
@@ -22,7 +20,7 @@ export function dashBand(profile) {
   if (!header || !move) return null;
   const near = DASH_CROUCH_TICKS * header.running_speed
     + header.dash_distance * (DASH_PRESS_TICKS + (move.startupTicks ?? 0));
-  return { near, far: near + (move.reach ?? 0) + REACH_SLACK };
+  return { near, far: near + contactReach(move) };
 }
 
 export const damagingItr = (frame) =>
@@ -96,7 +94,7 @@ export function nextHit(frames, frameId, waiting = 0, horizon = 12, weaponId = n
   return null;
 }
 
-export function carriedTicks(frames, t, slack = REACH_SLACK) {
+export function carriedTicks(frames, t, slack = BODY_HALF) {
   const hit = frames && nextHit(frames, t.frame, t.waiting ?? 0, 0);
   if (!hit || hit.ticks !== 0 || !(hit.speed > 0)) return null;
   const facesUs = (t.facing === 'right') === (t.dx < 0);

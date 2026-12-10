@@ -7,7 +7,7 @@ import { createItemMotion, doing, readArena, semanticState } from '../src/state/
 import { planAction } from '../src/executor/actions.mjs';
 import { createReflex, incoming } from '../src/executor/reflex.mjs';
 import { profileFor, framesFor } from '../src/lf2data/tables.mjs';
-import { nextHit } from '../src/lf2data/frames.mjs';
+import { nextHit, BODY_HALF } from '../src/lf2data/frames.mjs';
 import { buildAsk } from '../src/executor/policies.mjs';
 
 const profile = profileFor('firen');
@@ -65,7 +65,9 @@ for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 1
   assert.equal(createReflex()(a)?.kind, 'block_swing');
   assert.equal(createReflex()({ ...a, me: { ...a.me, guard: 15 } })?.kind, 'block_swing');
   assert.equal(incoming({ ...a, items: [{ id: 100, holder: null }] }), null);
-  const between = heavy.reach + 25 + 1;
+  // One contact basis: just past raw reach plus half a body width is out of
+  // reach for the reflex block check.
+  const between = heavy.reach + BODY_HALF + 1;
   assert.equal(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 101, holder: 1 }] }), null);
   assert.ok(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 100, holder: 1 }] }));
 }

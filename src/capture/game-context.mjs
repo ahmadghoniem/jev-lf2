@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { profileFor } from '../lf2data/tables.mjs';
 import { GUARD_BREAK } from '../executor/reflex.mjs';
 import { MP_CAP } from '../state/fields.mjs';
-import { REACH_SLACK } from '../lf2data/frames.mjs';
+import { BODY_HALF } from '../lf2data/frames.mjs';
 
 const DIR = { F: 'forward', U: 'up', D: 'down' };
 const KEY = { a: 'A', j: 'J' };
@@ -73,7 +73,7 @@ export function gameContext({ repo, us, foe, manifest }) {
 - A model (the student) is asked what to do every ${decide} ms and answers with one of the options offered; the band calls the result the order, with the source "student" ("drex" in runs before 2026-12-04). An answer takes effect a few ticks after its ask and is dropped if it arrives too late.
 - Reflexes act faster than the model: block an attack about to land, step off the line of a shot, hold an attack that would miss. When a reflex has the keys, the source is "reflex" and the log gives its reason. "idle" means nothing pressed keys.
 - An order is carried out as keys; an order whose keys are "-" pressed nothing that tick.
-- A melee reach in the log is from the game data; the harness allows ${REACH_SLACK} px of slack on it.
+- A melee reach in the log is from the game data; the harness counts a hit as connecting at reach plus half a body width (${BODY_HALF} px).
 - Options can be withheld from the model by the harness's rules, and the log names the rule:
 
 ${glossary(repo)}

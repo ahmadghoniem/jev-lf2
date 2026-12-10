@@ -13,7 +13,7 @@ const { isNormalBallMove } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { nextHit, reachGap, REACH_SLACK } = await import(`${H}/lf2data/frames.mjs`);
+const { nextHit, contactReach } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -669,7 +669,7 @@ const CHARGING_SPECIAL_CHECK = (profile, m, tGap, fGap) => {
   if (!m || m.category !== 'special') return false;
   if (m.form === 'charge') return tGap > fGap + 15;
   if (m.kind === 'melee' && (m.leaps || (m.travel ?? 0) > 60)) {
-    return tGap > fGap + 15 && tGap <= reachGap(m);
+    return tGap > fGap + 15 && tGap <= contactReach(m);
   }
   return false;
 };
@@ -1112,7 +1112,7 @@ for (const info of orderedCatalog) {
         return isReflectingMeleeSpecial(m) && ((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort);
       });
       if (affordableReflectors.length) {
-        const maxReach = Math.max(...affordableReflectors.map((k) => reachGap(moveForOptionKey(profile, k))));
+        const maxReach = Math.max(...affordableReflectors.map((k) => contactReach(moveForOptionKey(profile, k))));
         const useGap = t0.gap > bgap && t0.gap <= maxReach ? t0.gap : Math.min(maxReach, bgap + 25 + (varIdx % 25));
         const tNear = syncThreat({
           ...t0, x: a.me.x + sign * useGap, dx: sign * useGap, gap: useGap, range: Math.hypot(useGap, t0.dz),
@@ -1129,7 +1129,7 @@ for (const info of orderedCatalog) {
           const m = moveForOptionKey(profile, k);
           if (!isReflectingMeleeSpecial(m)) return false;
           const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-          const inReach = useGap <= reachGap(m);
+          const inReach = useGap <= contactReach(m);
           const keysTicks = 2 * String(m.input ?? '').length;
           const hitT = m.hitTicks ?? m.startupTicks ?? 0;
           return affordable && inReach && inbA && keysTicks + hitT < Math.min(etaA, inbA.eta);

@@ -344,15 +344,23 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     [keys.defend, keys.up], 'whirlwind fires at gap 100, dz 20',
   );
 
-  // 4. Interceptable projection in hasInterceptable & form-based interceptors
-  const ball180 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 180, z: 0, dx: 180, dz: 0,
-    range: 180, speed: 14, infront: true, hostile: true, closing: true };
-  const aDragonBall = { me: { ...me, id: 11, name: 'Davis', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball180] };
+  // 4. Interceptable projection in hasInterceptable & form-based interceptors.
+  // One contact basis (step 2): the intercept fires out to contact (dist 136 =
+  // dragon_punch contact 136) and refuses past it, with no slack on top.
+  const ball178 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 178, z: 0, dx: 178, dz: 0,
+    range: 178, speed: 14, infront: true, hostile: true, closing: true };
+  const aDragonBall = { me: { ...me, id: 11, name: 'Davis', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball178] };
   assert.deepStrictEqual(
     planAction('special_dragon_punch', { arena: aDragonBall, profile: davis, keys }).step(aDragonBall, { down: [] }).tap,
-    [keys.defend, keys.up], 'dragon_punch intercepts projected ball at range 180 speed 14',
+    [keys.defend, keys.up], 'dragon_punch intercepts projected ball at dist 136 (contact)',
   );
-  const ball120 = { ...ball180, x: 120, dx: 120, range: 120 };
+  const ballPast = { ...ball178, x: 180, dx: 180, range: 180 };
+  const aDragonPast = { ...aDragonBall, flying: [ballPast] };
+  assert.equal(
+    planAction('special_dragon_punch', { arena: aDragonPast, profile: davis, keys }).step(aDragonPast, { down: [] }).tap,
+    undefined, 'dragon_punch does not start past contact (dist 138)',
+  );
+  const ball120 = { ...ball178, x: 120, dx: 120, range: 120 };
   for (const [name, id, action, expected] of [
     ['Firen', 7, 'special_inferno', [keys.defend, keys.down]],
   ]) {

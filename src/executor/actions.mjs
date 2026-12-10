@@ -1,7 +1,7 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne, groundFireUnder } from '../state/arena.mjs';
-import { REACH_SLACK, contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks, filterOn } from '../state/options.mjs';
@@ -87,7 +87,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
     const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
-    const xLimit = needReach ? reachTo(t) + REACH_SLACK : null;
+    const xLimit = needReach ? reachTo(t) : null;
     const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
       || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
     if (!inSight(t, profile)) {
@@ -505,7 +505,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
         return stance(aimedAttack(keys, { seq, entry, profile,
                                           canReach: move.effect === 'lift' && move.lift?.boxes?.length
                                             ? (t, dz) => liftInReach(move, t.gap, Math.abs(dz), t.infront) : null,
-                                          needReach: true, reach: move.reach ?? 0,
+                                          needReach: true, reach: contactReach(move),
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
       return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
@@ -515,7 +515,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const melee = move.kind === 'melee' && !field;
     const isHeldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
     const hasArea = move.form === 'burst' || move.form === 'whirlwind';
-    const areaReach = (t) => (t.infront ? move.area?.front : move.area?.back) ?? move.range ?? 0;
+    // The press turns to face the enemy first, so the starting gate always uses
+    // the front reach (Freeze's whirlwind: 195), even when it starts behind us.
+    // The back reach covers enemies that end up behind once the whirlwind is out.
+    const areaReach = (t) => move.area?.front ?? move.range ?? 0;
     return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
                                       maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
                                       startup: fireTicks(move),
@@ -714,7 +717,7 @@ function runOutDrift(a, keys) {
 }
 function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, header = null }) {
   const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
-  const dashReach = (dashMove?.reach ?? reach) + REACH_SLACK;
+  const dashReach = (dashMove?.reach ?? reach) + BODY_HALF;
   const startup = dashMove?.startupTicks ?? 0;
   let phase = 'ready';
   let dir = null;

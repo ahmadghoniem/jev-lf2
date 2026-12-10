@@ -4,7 +4,7 @@ import { label } from '../src/state/options.mjs';
 import { isAttackOption } from '../src/executor/actions.mjs';
 import { profiles } from '../src/lf2data/tables.mjs';
 import { arg, has, readJsonl } from '../src/cli.mjs';
-import { REACH_SLACK } from '../src/lf2data/frames.mjs';
+import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
 const WINDOW_MS = Number(arg('window', 1500));
 
@@ -112,7 +112,7 @@ function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
     if (miss) add('miss', 'no answer (deadline)', 'red');
     if (j.latencyMs >= 1200) add('slow', `slow ${j.latencyMs}ms`, 'amber');
     if (reflexTicks > 0 && j.answers) add('reflex', `reflex overruled ${reflexTicks} ticks`, 'amber');
-    if (action.attack && gapAtAdoption > action.reach + REACH_SLACK) {
+    if (action.attack && gapAtAdoption > action.reach + BODY_HALF) {
       add('whiff', action.ranged ? 'attack from range' : 'out of reach', 'amber');
     }
     if (dmgTaken > 0) add('hurt', `took ${dmgTaken}`, dmgTaken >= 60 ? 'red' : 'amber');

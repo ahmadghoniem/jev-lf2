@@ -53,7 +53,7 @@ const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
 const { attackReach, BOT, meleeReach, PRESS_EVERY, standoffOf } = await import('../src/state/bot.mjs');
-const { damagingItr, REACH_SLACK, reachGap, ticksToEnd } = await import('../src/lf2data/frames.mjs');
+const { damagingItr, BODY_HALF, contactReach, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { framesFor, headerFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
 
@@ -511,7 +511,7 @@ function approachSpec(option, arena, profile, move) {
   if (option === 'run_attack') return run ? { stopGap: meleeReach(profile) + (foe.helpless ? 20 : 40), speed: run, runDelay: 2, travel: 0 } : null;
   if (option === 'dash_attack') {
     const dashMove = profile.moves?.find((m) => m.name === 'dash_attack');
-    return run ? { stopGap: (dashMove?.reach ?? meleeReach(profile)) + REACH_SLACK, speed: run, runDelay: 2, travel: 0 } : null;
+    return run ? { stopGap: (dashMove?.reach ?? meleeReach(profile)) + BODY_HALF, speed: run, runDelay: 2, travel: 0 } : null;
   }
   if (!move) return null;
   if (move.shield) return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
@@ -521,7 +521,7 @@ function approachSpec(option, arena, profile, move) {
       moveSpeed: chargeSpeed, startup: move.startupTicks ?? 6 };
   }
   if (move.kind === 'melee') {
-    return walk ? { stopGap: reachGap(move), speed: walk, runDelay: 0, travel: move.travel ?? 0,
+    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: move.travel ?? 0,
       moveSpeed: Math.max(walk, run ?? walk), startup: move.startupTicks ?? 3 } : null;
   }
   if (move.kind === 'ranged' && move.range) {
@@ -529,7 +529,7 @@ function approachSpec(option, arena, profile, move) {
   }
   if (move.kind === 'ranged') return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
   if (move.kind === 'utility' && (move.effect === 'grab' || move.effect === 'lift')) {
-    return walk ? { stopGap: move.reach ?? 0, speed: walk, runDelay: 0, travel: 0 } : null;
+    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: 0 } : null;
   }
   return null;
 }
