@@ -58,9 +58,14 @@ Both arms, plain and loop-head, scored best at their first checkpoint (step 100)
 `train/models/t5-plain-bf16/log.jsonl`, `train/models/t5-loop-head-bf16/log.jsonl`. Older students' scores and game records
 were deleted 12-10 with their models (the owner: "i want stuff to be as if we are doing this from nuclear start").
 
-What the scores showed (dacaaa54:2021, Qualia's probe evals): every trained checkpoint scored below the model it started
-from. Probe mean fell from 46.8% to 29.6% (plain) and 37.5% (loop-head); multi-fact fell from 53.6% to 18% and 32%,
-while val_pos rose to 67%. Training on the game rows wore down what the model knew; the first checkpoint was the best.
+What the scores showed (each arm's `log.jsonl`; the start model is `vela3-fast`, the step-0 row of `t5-plain-bf16`):
+- Fact School test top-1 rose from 39% (step 0) to 72% at step 100 and 83% at step 600 (plain), and val_pos from 5% to
+  67-78%. Clash probes rose from 31% (what always waiting scores) to 37-43%.
+- Multi-fact probes (28 asks) fell from 46% to 4-18% in plain and to 4-32% in loop-head. Always waiting scores 50% on
+  them, so the start model's 46% is close to waiting; whether training lost knowledge there or only stopped waiting is
+  open (council lf2-recipe).
+- The probe mean, which picked the checkpoint, is the mean of those two sets, so the falling multi-fact set made step 100
+  the pick in both arms. 600 steps of 32 asks went over the 1,513 game rows about 13 times.
 
 How Qualia went, 12-04/05 (the owner, 12-11: "start fresh on qualia with recalling context about the last time"; the
 next run uses a new workspace):
