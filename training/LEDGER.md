@@ -59,13 +59,18 @@ Both arms, plain and loop-head, scored best at their first checkpoint (step 100)
 were deleted 12-10 with their models (the owner: "i want stuff to be as if we are doing this from nuclear start").
 
 What the scores showed (each arm's `log.jsonl`; the start model is `vela3-fast`, the step-0 row of `t5-plain-bf16`):
+Council lf2-recipe (12-11, `~/.mngr/council/lf2-recipe/report.md`) read the logs and the code that scored them:
 - Fact School test top-1 rose from 39% (step 0) to 72% at step 100 and 83% at step 600 (plain), and val_pos from 5% to
-  67-78%. Clash probes rose from 31% (what always waiting scores) to 37-43%.
-- Multi-fact probes (28 asks) fell from 46% to 4-18% in plain and to 4-32% in loop-head. Always waiting scores 50% on
-  them, so the start model's 46% is close to waiting; whether training lost knowledge there or only stopped waiting is
-  open (council lf2-recipe).
-- The probe mean, which picked the checkpoint, is the mean of those two sets, so the falling multi-fact set made step 100
-  the pick in both arms. 600 steps of 32 asks went over the 1,513 game rows about 13 times.
+  67-78%: the facts and the attack rows were learned.
+- Multi-fact probes fell from 13/28 to 5/28 (plain, step 100), about three standard errors: a real drop, not noise. On
+  the 809 val rows whose recorded action was a bad one, the model avoided it 84.6% of the time at step 0 and about 70%
+  after. The clash rise (31% to 37-43%) is not real: the 12-05 scorer gave an ungraded pick full credit (fixed in
+  `61dec71`, `probe_credit` returns None for it; ungraded picks leave the score, 15% gate).
+- Why: all 1,513 fight rows are attacks that dealt HP (no wait, block, jump or roll; the R2 ruling below keeps
+  defensive-credit rows out), so training pushes every answer toward attacking. 600 steps of 32 asks went over them
+  about 13 times.
+- The pick dropped step 0 (`train/train.py` `banded_pick`), so a checkpoint worse than the start was exported. The
+  looped arm never scored its own step 0 (`--no-step0-eval`).
 
 How Qualia went, 12-04/05 (the owner, 12-11: "start fresh on qualia with recalling context about the last time"; the
 next run uses a new workspace):
