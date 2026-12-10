@@ -334,6 +334,12 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     Earlier notes behind it: 12-05 dacaaa54:3589 ("swap it with some training so a model doesn't [do] needless stuff"),
     12-06 836eb6b2:4048 ("ignore downed enemy ... even if there's no filter hiding it's attacks"). Other filters:
     only these two notes exist; the legality filters (`cannotStart`, `room`) stay as the 12-05 rule above says.
+    Getting up and the thaw blink are one case everywhere (hide, filter-off rows, Fact School), as the game code has it.
+  - Block rule, 12-10 (the owner: "so we got by the nov 27 consensus that give up early is removed, cleanup the left
+    over"): the reflex blocks every hit that is not a pass-through (block cost over 60, or from behind). The guard-meter
+    refusal goes from `swingBlockWorks`, and the same test in `guardHolds` (thrown things) and the lane-dodge `worn`
+    test (`src/executor/reflex.mjs`) goes with it. A count of HP lost in the 30 ticks after a guard-breaking block
+    versus unblocked decides any per-move exception. Not built yet.
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
