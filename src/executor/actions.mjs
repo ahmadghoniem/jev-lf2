@@ -2,24 +2,12 @@
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne, groundFireUnder } from '../state/arena.mjs';
 import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks, filterOn } from '../state/options.mjs';
-import { incoming, inboundWeapon, laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, itemUnderHand, STANDING, upperHand, punchBack } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_OUT_MAX_X, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
-
-const SPECIAL_SEQUENCE = {
-  a: ['attack'],
-  j: ['jump'],
-  d: ['defend'],
-  Fa: ['defend', 'forward', 'attack'],
-  Ua: ['defend', 'up', 'attack'],
-  Da: ['defend', 'down', 'attack'],
-  Uj: ['defend', 'up', 'jump'],
-  Fj: ['defend', 'forward', 'jump'],
-  Dj: ['defend', 'down', 'jump'],
-  ja: ['defend', 'jump', 'attack'],
-};
+import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand, punchBack } from './reflex.mjs';
+import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
 const hasRoll = (profile) => profile?.canRoll !== false;
@@ -29,7 +17,6 @@ const standoffFor = (profile, mp = Infinity) =>
 
 const MIN_GAP = BODY_HALF;
 const APART_TICKS = 10;
-const LYING_GAP = 2 * MIN_GAP;
 
 function keepApart(until = MIN_GAP) {
   let away = null;
@@ -66,14 +53,12 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
                              maxZ = BOT.AIM_MAX_Z, canReach = null, startup = 0,
                              profile = null, homes = false, anyDepth = false, mp = 0, meetBall = false,
                              inPlace = false, intercepts = false }) {
-  const groups = pressGroups(seq, entry);
-  const heads = headGroups(seq, entry);
+  const plan = pressPlan(seq, entry);
+  const { groups, heads } = plan;
   const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   let step = 0;
   let jumped = false;
-  const apart = keepApart();
-  const apartLying = keepApart(LYING_GAP);
-  const started = () => step > 0 && step < pressSpan(groups, heads);
+  const started = () => step > 0 && step < plan.span;
   const run = (a, { down = [] } = {}) => {
     const t = enemy(a);
     if (!t) return { hold: [] };
@@ -96,10 +81,8 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     }
     if (unhittable(t)) {
       if (started()) step = 0;
-      return apartLying(a, keys, t) ?? { hold: [] };
+      return { hold: [] };
     }
-    const apartKeys = started() || t.infront ? null : apart(a, keys, t);
-    if (apartKeys) return apartKeys;
     const dz = t.z - a.me.z;
     const allowAnyDepth = anyDepth || homes || inPlace;
     if (canReach) {
@@ -120,21 +103,19 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
       if (step > 0 && step < heads * PRESS_EVERY) step = 0;
       return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
-    if (step < pressSpan(groups, heads)) {
-      const tickIdx = atPress(groups, heads, step);
+    if (step < plan.span) {
+      const tickIdx = plan.at(step);
       const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
       const index = resume ? heads - 1 : tickIdx;
       if (index < 0 || index >= groups.length) { step++; return { hold: [] }; }
       if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
       const presses = resume ?? groups[index];
       if (!presses || !comboOpen(a.me, seq, entry, presses)) return { hold: [] };
-      const item = seq.length === 1 && presses[0] === 'attack' ? itemUnderHand(a, dirTo(a.me, t)) : null;
-      if (item) return { hold: [item.dz >= 0 ? keys.up : keys.down] };
       const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
       if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
       if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
       if (presses.includes('jump')) jumped = true;
-      step = pressTick(groups, heads, index) + 1;
+      step = plan.tickAt(index) + 1;
       return { hold: [], tap: codes, special: seq.length > 1,
                trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
     }
@@ -145,31 +126,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   return faced(keys, run);
 }
 
-const DIRECTIONS = new Set(['forward', 'up', 'down']);
-const twoBeat = (seq, entry) => entry === 3 && !!comboOf(seq) && DIRECTIONS.has(seq[1]);
-const headGroups = (seq, entry) => (twoBeat(seq, entry) ? 2 : 1);
-// A 3-key special types as Defend+direction, then the last key one tick later (the owner, 12-08);
-// every press after the entry key keeps the old PRESS_EVERY spacing.
-const pressTick = (groups, heads, i) => (heads > 1 && i > 0 ? 1 + (i - 1) * PRESS_EVERY : i * PRESS_EVERY);
-const pressSpan = (groups, heads) => (heads > 1 ? pressTick(groups, heads, groups.length - 1) + 1 : groups.length * PRESS_EVERY);
-const atPress = (groups, heads, step) => {
-  if (heads <= 1) return step % PRESS_EVERY === 0 ? step / PRESS_EVERY : -1;
-  if (step === 0) return 0;
-  return (step - 1) % PRESS_EVERY === 0 ? 1 + (step - 1) / PRESS_EVERY : -1;
-};
-
-function pressGroups(seq, entry) {
-  if (seq.length < 2) return seq.map((p) => [p]);
-  const head = twoBeat(seq, entry) ? [seq.slice(0, 2), [seq[2]]] : [seq.slice(0, entry)];
-  return [...head, ...seq.slice(entry).map((p) => [p])];
-}
-
+// (press timing lives in ./press-plan.mjs, shared with the training graders)
 function resumeAt(me, seq, entry, forward) {
   if (entry !== 3 || !comboOf(seq)) return null;
   const dir = seq[1] === 'forward' ? forward : seq[1];
+  // Stage 2 only: the game reader already holds our own Defend+direction.
+  // The stage-1 shortcut (re-pressing direction, then the key) caused wrong
+  // specials (69/268 against px.js) and is removed; type both keys instead.
   const stage = me.readers?.[`${dir}+${seq[2]}`] ?? 0;
   if (stage === 2) return [seq[2]];
-  if (stage === 1) return seq.slice(1, 3);
   return null;
 }
 
@@ -241,8 +206,8 @@ const JUMP_TO_ATTACK = 7;
 const JUMP_STATE = 4;
 const DIZZY_STATE = 16;
 function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
-  const groups = pressGroups(seq, entry);
-  const heads = headGroups(seq, entry);
+  const plan = pressPlan(seq, entry);
+  const { groups, heads } = plan;
   let step = 0;
   let fromBlock = false;
   const prep = { stepped: false };
@@ -264,8 +229,8 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
       const wait = heads > 1 ? (canStart(a.me, mine, seq) ? null : { hold: [] }) : comboReady(a.me, mine, seq, keys, prep, down);
       if (wait) return wait;
     }
-    if (step >= pressSpan(groups, heads)) return { hold: [] };
-    const tickIdx = atPress(groups, heads, step);
+    if (step >= plan.span) return { hold: [] };
+    const tickIdx = plan.at(step);
     const t = enemy(a);
     const forward = t ? dirTo(a.me, t) : a.me.facing;
     const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
@@ -277,32 +242,37 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
     const codes = presses.map((p) => (p === 'forward' ? keys[forward] : keys[p]));
     if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
     if (presses.includes('jump')) jumped = true;
-    step = pressTick(groups, heads, index) + 1;
+    step = plan.tickAt(index) + 1;
     return { hold: [], tap: codes, special: seq.length > 1,
              trigger: presses.includes(seq[entry - 1]) ? codes[presses.indexOf(seq[entry - 1])] : null };
   };
-  run.busy = () => (step > 0 && step < pressSpan(groups, heads)) || (step === 0 && prep.stepped);
-  run.committed = () => seq.length > 1 && step > 0 && step < pressSpan(groups, heads);
+  run.busy = () => (step > 0 && step < plan.span) || (step === 0 && prep.stepped);
+  run.committed = () => seq.length > 1 && step > 0 && step < plan.span;
   return run;
 }
 
 function followUp(want, keys) {
+  let plan = null;
+  let seq = null;
+  let link = null;
   let step = 0;
   const run = (a) => {
     const frames = framesFor(a.me.id);
     const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
-    const link = findLink(frames, win, want, a.me.name);
-    const seq = link && SPECIAL_SEQUENCE[link.key];
-    if (!seq || step >= seq.length * PRESS_EVERY) return { hold: [] };
+    link = findLink(frames, win, want, a.me.name);
+    const keys2 = link && SPECIAL_SEQUENCE[link.key];
+    if (!keys2) return { hold: [] };
+    if (!seq || keys2 !== seq) { seq = keys2; plan = pressPlan(seq, seq.length); }
+    if (step >= plan.span) return { hold: [] };
     const target = frames[link.to];
     if (step === 0 && target.mp > 0 && (a.me.mp ?? 0) < target.mp % 1000) return { hold: [], short: true };
     if (step === 0 && link.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
-    if (step % PRESS_EVERY === 0) {
-      const key = seq[step / PRESS_EVERY];
-      const code = key === 'forward' ? keys[a.me.facing] : keys[key];
-      const trigger = step / PRESS_EVERY === seq.length - 1 ? code : null;
-      step++;
-      return { hold: [], tap: [code], special: seq.length > 1, trigger, entry: link.to };
+    const group = plan.at(step);
+    if (group >= 0) {
+      const codes = plan.groups[group].map((key) => key === 'forward' ? keys[a.me.facing] : keys[key]);
+      const trigger = group === plan.groups.length - 1 ? codes[codes.length - 1] : null;
+      step = plan.tickAt(group) + 1;
+      return { hold: [], tap: codes, special: seq.length > 1, trigger, entry: link.to };
     }
     step++;
     return { hold: [] };
@@ -312,11 +282,6 @@ function followUp(want, keys) {
 }
 const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
 const CAN_START = new Set(['neutral', 'walking']);
-function canStart(me, mine, seq) {
-  const combo = comboOf(seq);
-  if (!combo) return CAN_START.has(mine);
-  return takesCombo(framesFor(me.id), me.frame, combo) || (DIRECTIONS.has(seq[1]) && CAN_START.has(mine));
-}
 
 const WALK_FRAME = 5;
 const FRAME_LEFT = 2;
@@ -339,10 +304,10 @@ function comboReady(me, mine, seq, keys, prep, down = []) {
   return null;
 }
 
-const COMBO_LETTER = { up: 'U', down: 'D', forward: 'F', jump: 'j', attack: 'a' };
-function comboOf(seq) {
-  if (seq.length < 3 || seq[0] !== 'defend') return null;
-  return `${COMBO_LETTER[seq[1]]}${COMBO_LETTER[seq[2]]}`;
+function canStart(me, mine, seq) {
+  const combo = comboOf(seq);
+  if (!combo) return CAN_START.has(mine);
+  return takesCombo(framesFor(me.id), me.frame, combo) || (['forward', 'up', 'down'].includes(seq[1]) && CAN_START.has(mine));
 }
 
 const BLOCK_FRAMES = new Set([110, 111]);
@@ -357,26 +322,22 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys));
 
   if (name === 'wait') {
-    return stance((a) => {
-      const t = enemy(a);
-      return t && !t.infront && ['neutral', 'walking'].includes(doing(a.me))
-        ? { hold: [], tap: [keys[dirTo(a.me, t)]] } : { hold: [] };
-    });
+    // Hold position and do nothing this instant: no auto-turn. The menu says
+    // it holds position, so the executor must not turn behind its back.
+    return stance(() => ({ hold: [] }));
   }
   if (name === 'defend') {
+    // Manual defend holds the block facing the current front. No threat gate:
+    // the model picked it, the executor carries it out (M1).
     const block = (a, { down = [], before = null } = {}) => {
       const t = enemy(a);
-      const weapon = inboundWeapon(a);
-      if (!incoming(a, { within: 12 }) && !weapon) return { hold: [] };
-      const side = weapon ? (Math.abs(weapon.dx) > PASSING_DX ? (weapon.dx > 0 ? 'right' : 'left') : a.me.facing)
-        : t ? dirTo(a.me, t) : a.me.facing;
+      const side = t ? dirTo(a.me, t) : a.me.facing;
       const turn = side !== a.me.facing ? [keys[side]] : [];
       if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
       return { hold: [...turn, keys.defend] };
     };
     const stopped = stopRunFirst(block, keys);
-    return stance((a, o) => (doing(a.me) === 'running' && (incoming(a, { within: 12 }) || inboundWeapon(a))
-      ? { hold: [keys.defend] } : stopped(a, o)), { stop: false });
+    return stance((a, o) => (doing(a.me) === 'running' ? { hold: [keys.defend] } : stopped(a, o)), { stop: false });
   }
 
   if (name === 'close_distance' || name === 'close_in') {
@@ -478,9 +439,10 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
   if (name === 'jump_attack') {
+    // No reach or lane refusal: a jump that starts is the model's pick; the
+    // stance below only fires the shot once airborne.
+    if (!target) return null;
     const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
-    if (jump?.kind === 'melee' && (!target || target.zGap > BOT.HIT_Z
-        || target.gap > (jump.reach ?? 0) + BODY_HALF)) return null;
     return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
   }
 
@@ -617,7 +579,7 @@ function jumpBack(keys) {
     if (phase === 'ready') {
       if (!t || !CAN_START.has(doing(a.me))
           || !STANDING.has(framesFor(a.me.id)?.[a.me.frame]?.state ?? 0)) return { hold: [] };
-      if (t.gap > RUN_OUT_MAX_X) { phase = 'done'; return { hold: [] }; }
+      // No gap cutoff: a jump back from any distance is the model's pick.
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
       if (down.includes(keys[opposite(dir)])) return { hold: [] };
       phase = 'takeoff'; ticks = 0;
@@ -850,7 +812,6 @@ const DASH_START_TICKS = 4;
 const aheadOf = (a, t) => (a.me.facing === 'left' ? -t.dx : t.dx);
 const CLOSING_MIN = 8;
 const NOT_CLOSING_TICKS = 6;
-const PASSING_DX = 12;
 const RUN_TICKS = 16;
 const RUN_EDGE = 80;
 const HELPLESS_SKID = 20;
@@ -886,10 +847,7 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
       const fits = (s) => onStage(arena, wall.z + s * clear) === wall.z + s * clear
         && !(arena.walls ?? []).some((o) => o !== wall && Math.abs(o.dx - wall.dx) < o.half + wall.half + BODY_HALF
           && Math.abs(o.z - (wall.z + s * clear)) < o.zHalf + WALL_Z_MARGIN);
-      if (!fits(near) && !fits(-near) && wall.breaks && Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT
-          && breakSafe(arena)) {
-        return ['neutral', 'walking', 'running'].includes(doing(arena.me)) ? [keys.attack] : [];
-      }
+      // No auto-attack on breakable walls: steer around; breaking is the model's pick.
       const side = fits(near) || !fits(-near) ? near : -near;
       out.push(keys[side > 0 ? 'down' : 'up']);
       if (Math.abs(wall.dx) <= wall.half + BODY_HALF + WALL_CONTACT) out.push(keys[dx >= 0 ? 'left' : 'right']);
@@ -933,10 +891,6 @@ function wallBetween(arena, t) {
     && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
 }
 
-const BREAK_CLEAR_GAP = 100;
-const breakSafe = (arena) => !laneDanger(arena)
-  && !arena.threats.some((e) => e.doing === 'attacking' && e.gap <= BREAK_CLEAR_GAP);
-
 function onStage(arena, z) {
   const { top = -Infinity, bottom = Infinity } = arena.stageDepth ?? {};
   return Math.min(bottom, Math.max(top, z));
@@ -957,11 +911,8 @@ function depthBlock(arena, step) {
 function depthStep(arena, keys, step) {
   const wall = depthBlock(arena, step);
   if (!wall) return [keys[step < 0 ? 'up' : 'down']];
+  // A wall is a wall: step around it, never auto-attack it.
   const side = wall.dx >= 0 ? 'right' : 'left';
-  if (wall.breaks && breakSafe(arena)) {
-    if (!['neutral', 'walking'].includes(doing(arena.me))) return [];
-    return arena.me.facing === side ? [keys.attack] : [keys[side], keys.attack];
-  }
   return doing(arena.me) === 'running' ? [] : [keys[side === 'right' ? 'left' : 'right']];
 }
 

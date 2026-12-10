@@ -122,13 +122,15 @@ assert.match(server, /jobs = \[q\.get\(\)\]\n\s+t0 = time\.perf_counter\(\)/, 'g
     tap: async (k) => { tapped.push({ tick, key: k }); return true; },
     releaseAll: async () => {}, quickDouble: async () => {} };
   let result;
+  const rows = [];
+  const run = { tick: (row) => rows.push(row), judgement: () => {}, note: () => {}, useSchema: (q) => ({}) };
   try {
-    result = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb, policy,
+    result = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb, policy, run,
       name: 'Woody', seconds: 0.35, decideEveryMs: 0, verifyInput: false });
   } finally { Date.now = realNow; }
   assert.equal(peak, 1, 'C1 invalidation must keep MAX_IN_FLIGHT = 1');
-  assert.equal(result.droppedDelayed, 1, 'ask settling on same tick as threat change is invalidated');
-  assert.equal(tapped.filter((x) => x.tick === 4).length, 0, 'invalidated reply on tick 4 emits zero tap keys');
-  assert.deepStrictEqual(held.find((x) => x.tick === 4)?.keys, [], 'invalidated reply on tick 4 holds zero keys');
+  assert.equal(result.droppedDelayed ?? 0, 0, 'a threat change alone invalidates nothing');
+  assert.ok(result.answers.used >= 1, 'each settled answer lands in exactly one bucket');
+  assert.equal(rows.find((r) => r.tick === 4)?.action, 'punch', 'reply settling on the threat-change tick executes');
 }
 console.log('one question at a time, end to end: ok');

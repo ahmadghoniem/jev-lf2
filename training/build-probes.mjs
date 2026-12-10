@@ -52,7 +52,8 @@ const { createReflex, inboundWeapon, incoming } = await import('../src/executor/
 const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
-const { attackReach, BOT, meleeReach, PRESS_EVERY, standoffOf } = await import('../src/state/bot.mjs');
+const { attackReach, BOT, meleeReach, standoffOf } = await import('../src/state/bot.mjs');
+const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { damagingItr, BODY_HALF, contactReach, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { framesFor, headerFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
@@ -368,7 +369,7 @@ function attackTracks(option, arena, profile) {
       if (caster) {
         const forward = ops.find((op) => op.facing % 2 === 0);
         const shot = spawnOf(caster, forward);
-        const start = arena.answerTicks + (move.followUp?.length ?? 0) * PRESS_EVERY + (move.hitTicks ?? spawn.tick);
+        const start = arena.answerTicks + followUpSpan(move.followUp) + (move.hitTicks ?? spawn.tick);
         parts = [{ samples: flight(shot, start), thing: objectThing }];
       }
     }
@@ -630,7 +631,7 @@ function gradeActive(option, ask, track, engine, keys, body) {
       ? firstFrame(fields(me), move?.entry, (f) => f.opoint?.some((op) => op.oid === me.id))?.tick
       : null;
     const startup = spawnTick ?? move?.bodyTicks ?? move?.hitTicks ?? move?.startupTicks;
-    return Number.isFinite(startup) && delay + startup + (move.followUp?.length ?? 0) * PRESS_EVERY > tick
+    return Number.isFinite(startup) && delay + startup + followUpSpan(move.followUp) > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
   }
   if (isAttackOption(option)) return gradeAttack(option, ask, track, engine, body);

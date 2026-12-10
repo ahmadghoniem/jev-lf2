@@ -1,11 +1,11 @@
 
-import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK, dangerFlying } from '../state/arena.mjs';
+import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow, BODY_HALF } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
-import { createReceipts, createAttackReceipts, observeBurstKeys } from './receipts.mjs';
+import { createReceipts, createAttackReceipts } from './receipts.mjs';
 import { enrichHitReceipts } from './hitlog.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, landingStep } from './actions.mjs';
@@ -29,61 +29,33 @@ export function supersedeRequest(inFlight) {
 }
 const REPLY_GUESS_MS = 55;
 const IDLE_REASK_TICKS = 4;
-const SETUP_HOLD_TICKS = 15;
-const CLOSE_CALL = 0.5;
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
 const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
 const PLAIN_JUMP = new Set([212]);
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
-const SWINGS = new Set(['winding_up_attack', 'attacking', 'shooting']);
 
+// Late-answer rule (council lf2-r9 step 3): an answer counts as late only when
+// it is over STALE_MS old, or the reflex took the keys, or we were hit. One
+// record per answer: each settled answer lands in exactly one of the
+// counts.used / counts.stale / counts.invalidated buckets below.
 export function createInvalidationCounter() {
   let epoch = 0;
-  let prevDanger = new Set();
-  let prevSwings = new Set();
-  let prevDizzy = new Set();
+  let prevHp = null;
   let prevMeDown = false;
-  let prevThreatsDown = new Set();
-  let prevFoeSlot = null;
-  let activeDefence = null;
-
-  const setChanged = (now, prev) => now.size !== prev.size || [...now].some((s) => !prev.has(s));
 
   return {
     get epoch() { return epoch; },
     observeArena(arena, myDoing = doing(arena.me)) {
-      const dangerNow = new Set(dangerFlying(arena).map((i) => i.slot));
-      const swingsNow = new Set((arena.threats ?? []).filter((t) => SWINGS.has(t.doing ?? doing(t))).map((t) => t.slot));
-      const dizzyNow = new Set((arena.threats ?? []).filter((t) => (t.doing ?? doing(t)) === 'dizzy').map((t) => t.slot));
+      const hp = arena.me.hp;
       const meDownNow = DOWN.has(myDoing);
-      const threatsDownNow = new Set((arena.threats ?? []).filter((t) => DOWN.has(t.doing ?? doing(t))).map((t) => t.slot));
-      const foeSlot = arena.threats?.[0]?.slot ?? null;
-
-      const changed = setChanged(dangerNow, prevDanger)
-        || setChanged(swingsNow, prevSwings)
-        || [...dizzyNow].some((s) => !prevDizzy.has(s))
-        || (!prevMeDown && meDownNow)
-        || [...threatsDownNow].some((s) => !prevThreatsDown.has(s))
-        || foeSlot !== prevFoeSlot;
-
-      prevDanger = dangerNow;
-      prevSwings = swingsNow;
-      prevDizzy = dizzyNow;
+      const hit = (prevHp != null && hp != null && hp < prevHp) || (!prevMeDown && meDownNow);
+      prevHp = hp;
       prevMeDown = meDownNow;
-      prevThreatsDown = threatsDownNow;
-      prevFoeSlot = foeSlot;
-
-      if (changed) epoch++;
+      if (hit) epoch++;
       return epoch;
     },
-    observeReflex(reflex, source) {
-      const key = reflex && DEFENCE.has(reflex.kind)
-        ? `${reflex.kind}:${reflex.slot ?? reflex.threat?.slot ?? ''}`
-        : null;
-      if (key != null && (source !== 'reflex' || key !== activeDefence)) {
-        epoch++;
-      }
-      activeDefence = key;
+    observeReflex(reflex) {
+      if (reflex) epoch++;
       return epoch;
     },
   };
@@ -142,7 +114,6 @@ const DECIDED_TICKS = 90;
 const ROLL_OWNS_MS = 1000;
 
 const loopSets = new Map();
-const LOOP_FALL_CLEAR = 100;
 function inMpLoop(frames, id, frame) {
   if (!frames) return false;
   let set = loopSets.get(id);
@@ -208,7 +179,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let idleWhy = 'no answer yet';
   let prevKeys = [];
   let stance = null;
-  let burst = null;
   let inFlight = [];
   const unlogged = new Set();
   let appliedMs = 0;
@@ -236,8 +206,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let confirmedDead = false;
   let noEnemyStreak = 0;
   let idleTicks = 0;
-  const counts = { ticks: 0, decisions: 0, misses: 0, reflexes: 0, stale: 0, bursts: 0, dead: 0,
+  const counts = { ticks: 0, decisions: 0, misses: 0, reflexes: 0, stale: 0, dead: 0,
                    defused: 0, unstuck: 0, outcome: 'time',
+                   answers: { used: 0, stale: 0, invalidated: 0 },
                    control: { ticks: {}, presses: {} }, foes: {} };
   const controlOf = (src, reflexNow, struck) => (src === 'reflex' ? `reflex:${reflexNow?.kind ?? 'other'}`
     : src === policy.name ? (struck ? 'block_strike' : 'model') : src);
@@ -278,10 +249,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const pressed = () => {
     if (attackOf && pressedOf !== attackTick) { pressedOf = attackTick; counts.attacksPressed = (counts.attacksPressed ?? 0) + 1; }
   };
-  let released = false;
-  let lastMyHp = null;
-  const settingUp = (now) => !!attackOf && attackOf === action && source === policy.name && pressedOf !== attackTick
-    && now - attackTick < SETUP_HOLD_TICKS && !released;
   let inputProven = !verifyInput;
   let pressedTicks = 0;
   let latencyMs = null;
@@ -441,9 +408,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (!result?.action) {
         counts.misses++;
       } else if (nowMs - askedAtMs > staleMs) {
+        // Over 250 ms old: late no matter what changed since the ask.
         counts.stale++;
+        counts.answers.stale++;
       } else if (askedEpoch !== epoch) {
+        // Invalidated since the ask: the reflex took the keys or we were hit.
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+        counts.answers.invalidated++;
       } else {
         answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
         idleTicks = 0;
@@ -452,13 +423,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
         if (result.action === 'roll_away' && rolling && action === 'roll_away') {
           counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
-        } else if (result.action !== action && settingUp(tick)
-                 && (result.answers?.action?.probabilities?.[action] ?? 0)
-                   >= CLOSE_CALL * (result.answers?.action?.probabilities?.[result.action] ?? 1)) {
-          counts.keptSetup = (counts.keptSetup ?? 0) + 1;
-          standing = { action, askedAtMs, askedAt: actionAskedAt, epoch: askedEpoch }; deferred = null;
+          counts.answers.used++;
         } else if (result.action !== action && source === policy.name
                  && planned?.committed?.()) {
+          if (deferred) counts.answers.invalidated++;
           deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
           counts.deferred = (counts.deferred ?? 0) + 1;
         } else if (!(reflex?.thrown || reflex?.kind === 'block_swing')) {
@@ -472,7 +440,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
 
           standing = { action, askedAtMs, askedAt: actionAskedAt, epoch: askedEpoch }; deferred = null;
+          counts.answers.used++;
         } else {
+          // Parked while the reflex owns the keys; its record lands on restore.
           standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch }; deferred = null;
         }
       }
@@ -494,11 +464,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         action = deferred.action; stance = null;
         actionAskedAt = deferred.askedAt;
         plannedFor = null;
+        counts.answers.used++;
         if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
       } else if (nowMs - deferred.askedAtMs > staleMs) {
         counts.stale++;
+        counts.answers.stale++;
       } else {
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+        counts.answers.invalidated++;
       }
       deferred = null;
     }
@@ -517,11 +490,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         action = standing.action; source = policy.name; stance = null;
         actionAskedAt = standing.askedAt;
         plannedFor = null; freshExec = true;
+        counts.answers.used++;
         if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
       } else {
         if (standing) {
-          if (nowMs - standing.askedAtMs > staleMs) counts.stale++;
-          else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+          if (nowMs - standing.askedAtMs > staleMs) { counts.stale++; counts.answers.stale++; }
+          else { counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1; counts.answers.invalidated++; }
         }
         action = 'wait'; source = 'idle'; stance = null;
         plannedFor = null;
@@ -577,21 +551,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     wasFalling = falling;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     const ownOk = ownFor <= lead || (win?.links ?? []).some((l) => l.startsIn <= linkLead(l));
-    const dropped = changeNow && inFlight.length >= inFlightMax && !burst
+    const dropped = changeNow && inFlight.length >= inFlightMax
       && downFor <= lead && ownOk && budgetOk
       ? supersedeRequest(inFlight) : null;
     if (dropped) {
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
-    if (lastMyHp != null && arena.me.hp < lastMyHp) released = true;
-    lastMyHp = arena.me.hp;
-    const setupHold = settingUp(tick);
-    const due = inFlight.length < inFlightMax && !burst && !over
-      && (changeNow || (!setupHold && Date.now() - lastAsk >= gapMs));
-    if (setupHold && !changeNow && inFlight.length < inFlightMax && Date.now() - lastAsk >= gapMs) {
-      counts.setupHolds = (counts.setupHolds ?? 0) + 1;
-    }
+    const due = inFlight.length < inFlightMax && !over
+      && (changeNow || Date.now() - lastAsk >= gapMs);
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && !ownOk) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     if (due && downFor <= lead && ownOk && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
@@ -639,19 +607,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     };
     const steerLane = (hold, a) => steerAt(hold, a, keys ?? P4_KEYS, moveTarget);
     const heldFrame = framesFor(arena.me.id)?.[arena.me.frame];
-    const loopTarget = targetOf(arena, moveTarget);
-    const loopMove = heldFrame?.mp < 0 && heldFrame.transitions?.d != null
-      ? findSpecial(profile, `special_${renameMove(arena.me.name, heldFrame.name)}`) : null;
-    const loopReach = loopMove?.range ?? loopMove?.reach ?? null;
-    const heldEnd = !burst && !!loopMove && !!loopTarget
-      && (loopTarget.doing === 'knocked_down' || (loopTarget.frame >= 180 && loopTarget.frame <= 191 && loopTarget.gap >= LOOP_FALL_CLEAR)
-        || (loopReach != null && loopTarget.gap > loopReach + BODY_HALF && (loopTarget.xComing ?? 0) < 0));
     if (landing && !isStampValid(landing, epoch, nowMs, staleMs)) {
       if (nowMs - landing.askedAtMs > staleMs) counts.stale++;
       else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       landing = null;
     }
-    const landingNow = flipped && !burst && !action.startsWith('then_')
+    const landingNow = flipped && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (landingNow) {
       counts.landings = counts.landings ?? {};
@@ -662,20 +623,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
       if (step.tap?.length) landingTappedFor = fallSince;
-    } else if (heldEnd) {
-      counts.heldEnds = (counts.heldEnds ?? 0) + 1;
-      await kb.hold([]);
-      await kb.tap((keys ?? P4_KEYS).defend);
-    } else if (!burst && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
+    } else if (inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
       counts.loopHolds = (counts.loopHolds ?? 0) + 1;
       await kb.hold(steerLane([], arena));
-    } else if (!burst && heldFrame?.name === 'teleport') {
+    } else if (heldFrame?.name === 'teleport') {
       counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
       await kb.hold([]);
-    } else if (!burst) {
+    } else {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
-        if (attackOf !== action) { attackTick = tick; released = false; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
+        if (attackOf !== action) { attackTick = tick; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
         attackOf = action;
       }
       if (plannedFor !== action) {
@@ -694,24 +651,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         idleTicks = 0;
       }
       const plan = planned;
-      if (plan?.kind === 'burst') {
-        counts.bursts++;
-        plannedFor = null;
-        const move = findSpecial(profile, action);
-        const triggerKey = move?.input?.endsWith('j') ? (keys ?? P4_KEYS).jump : attackCode;
-        const burstKeys = observeBurstKeys(kb, triggerKey, (key) => {
-          attackReceipts.trigger({ tick, key });
-          pressed();
-        });
-        burst = kb.hold([]).then(() => plan.run(burstKeys)).finally(() => { burst = null; });
-      } else if (plan?.kind === 'stance') {
+      if (plan?.kind === 'stance') {
         stance = plan.step;
         const step = stance(aimedArena(arena, moveTarget), { down: kb.unseen, before: doingBefore });
         if (step.short && source === policy.name) {
           attackReceipts.close('short_mp', tick); trackedAction = null;
           counts.shortDrops = (counts.shortDrops ?? 0) + 1;
           action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'short of MP for it';
-          lastAsk = 0; released = true;
+          lastAsk = 0;
         }
         if (step.run) await kb.quickDouble(step.run);
         await kb.hold(steerLane(steadyShot(step.hold ?? [], arena, myDoing), arena), { again: !!plan.runs });
@@ -730,7 +677,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (triggerSent) pressed();
         if (empty && source === policy.name && action !== 'wait' && !plan.busy?.()
             && !DOWN.has(myDoing) && !OWN_MOVE.has(myDoing)) {
-          if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; released = true; }
+          if (++idleTicks >= IDLE_REASK_TICKS) { lastAsk = 0; idleTicks = 0; }
         } else idleTicks = 0;
       } else {
         await kb.hold([]);

@@ -82,7 +82,10 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     }
     return null;
   };
-  const leftovers = [[], ['u3'], ['g3'], ['f3'], ['_3'], null];
+  // Leftover direction presses (stage 1) were removed with resumeAt: typing
+  // both keys at once is the only supported path besides a clean reader.
+  // The simultaneous Defend+direction leftover is our own combo already held.
+  const leftovers = [[], null];
   const cases = [];
   const skipped = [];
   for (const id of Object.keys(index).map(Number)) {
@@ -107,7 +110,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const bad = cases.filter((c) => !c.ok);
   console.log(`1b) two-beat typing on the game's combo readers: ${cases.length - bad.length}/${cases.length} fire the intended special; not reached in the fixture: ${skipped.join(', ') || 'none'}`);
   assert.deepEqual(bad.map((c) => c.what), []);
-  assert.ok(cases.length >= 1000 && skipped.length <= 8, `${cases.length} cases, skipped ${skipped.length}`);
+  assert.ok(cases.length >= 400 && skipped.length <= 8, `${cases.length} cases, skipped ${skipped.length}`);
 }
 
 {
@@ -127,7 +130,8 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const ready = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 2 }), profile: woody, keys });
   assert.deepEqual(ready.step(at(0, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
   const half = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 1 }), profile: woody, keys });
-  assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.up, keys.jump]);
+  // Stage 1 is gone: a half-typed combo retypes both keys instead of resuming.
+  assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.defend, keys.up]);
   const block = planAction('special_energy_ball', { arena: at(110), profile: woody, keys });
   assert.deepEqual(block.step(at(110), { down: [keys.defend] }).hold, []);
   assert.deepEqual(block.step(at(110), { down: [] }).tap, [keys.defend, keys.right]);

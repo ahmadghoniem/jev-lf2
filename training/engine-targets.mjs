@@ -16,7 +16,8 @@ const { inboundWeapon, incoming, punchBack } = await import('../src/executor/ref
 const { framesFor, index, profileFor, weapons } = await import('../src/lf2data/tables.mjs');
 const { damagingItr, lifeTicks, nextHit, contactReach, BODY_HALF, ticksToEnd } =
   await import('../src/lf2data/frames.mjs');
-const { BOT, PRESS_EVERY, meleeReach } = await import('../src/state/bot.mjs');
+const { BOT, meleeReach } = await import('../src/state/bot.mjs');
+const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { planAction } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { label } = await import('../src/state/options.mjs');
@@ -239,7 +240,7 @@ export function combatMove(option, arena, profile) {
   if (!CAN_START.has(stance) && !fromBlock) return null;
   if (plain && arena.items?.some((item) => item.pickable && item.gap <= 55 && item.zGap <= BOT.HIT_Z)) return null;
   const frames = framesFor(me.id);
-  const delay = (arena.answerTicks ?? 10) + (move.followUp?.length ?? 0) * PRESS_EVERY;
+  const delay = (arena.answerTicks ?? 10) + followUpSpan(move.followUp);
   if (fromBlock && blocksAt(me, delay) !== true) return null;
   const dir = fromBlock || move.shield ? direction(me.facing) : Math.sign(foe.x - me.x) || direction(me.facing);
   if (!dir) return null;
