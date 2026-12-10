@@ -79,4 +79,4 @@ export function entrySpan(seq, entry = seq.length) {
 
 // Ticks to type follow-up keys after the entry key, one key per PRESS_EVERY,
 // the same rhythm the executor's follow-up stance types them.
-export const followUpSpan = (followUp = []) => followUp.length * PRESS_EVERY;
+export const followUpSpan = (followUp) => (followUp?.length ?? 0) * PRESS_EVERY;
