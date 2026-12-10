@@ -340,6 +340,9 @@ were deleted 12-10 with their models (the owner: "i want stuff to be as if we ar
     refusal goes from `swingBlockWorks`, and the same test in `guardHolds` (thrown things) and the lane-dodge `worn`
     test (`src/executor/reflex.mjs`) goes with it. A count of HP lost in the 30 ticks after a guard-breaking block
     versus unblocked decides any per-move exception. Not built yet.
+  - Game telemetry, 12-10 (the owner: "its a cheap telemetry we can add it"; idea from markovstudios.com
+    clash-royale-bench): each game logs the average MP when a special is cast, the average answer time per ask and the
+    total model time per game; paired results also get an Elo-style rating from the games. Not built yet.
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 200 steps with an eval every 40 (5 snapshots), and a stronger eval suite ("check per step instead of
