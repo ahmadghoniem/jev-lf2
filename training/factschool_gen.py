@@ -1702,8 +1702,8 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"]))
 
     field_targets = {
-        "normal": "Firen's fire ball", "chaser": "Dennis's chasing blast",
-        "energy_disk": "John's piercing energy disk", "breaker": "a ball-breaker", "deep": "Deep's energy blast",
+        "normal": "Firen's fire ball", "chaser": "Dennis's chasing ball",
+        "energy_disk": "John's piercing energy disk", "breaker": "a ball-breaker", "deep": "Deep's sword wave",
         "arrow": "Henry's super arrow", "weapon": "a thrown weapon", "column": "an ice column",
     }
     for key, name in field_targets.items():
@@ -1721,7 +1721,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
             "it knocks out the field and continues in the same direction",
         ], result["rules"]))
 
-    chaser = "Dennis's chasing blast"
+    chaser = "Dennis's chasing ball"
     result = rules["chaserMelee"]
     facts.append(engine_fact("ball_reflect", "Dennis", "chasing_blast_melee", [
         f"What happens when an ordinary non-ice melee special hits {chaser}?",
@@ -1742,8 +1742,8 @@ def generate_collision_facts(rules: dict) -> list[dict]:
 
     ice_labels = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist", "ice_sword": "a held ice sword"}
     target_names = {
-        200: "John's energy blast", 203: "Deep's energy blast", 205: "Dennis's energy blast",
-        206: "Woody's energy blast", 207: "Davis's energy blast", 215: chaser, 216: "Jack's ball",
+        200: "John's energy blast", 203: "Deep's sword wave", 205: "Dennis's energy ball",
+        206: "Woody's energy ball", 207: "Davis's energy ball", 215: chaser, 216: "Jack's ball",
     }
     for target in rules["iceTargets"]:
         name = target_names[target["id"]]
@@ -2338,10 +2338,10 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
 
 def materialize_never_together(facts: list[dict], train_rows: list[dict]) -> list[dict]:
     pairs = [
-        (("Dennis", "chasing_blast", "punch_vs_ball"), ("Louis", "phoenix_palm", "knocks_down")),
+        (("Dennis", "chasing_ball", "punch_vs_ball"), ("Louis", "phoenix_palm", "knocks_down")),
         (("Freeze", "ice_sword_215", "ball_reflect"), ("Davis", "many_punch", "blocked_hits")),
         (("John", "chaser", "field_vs_object"), ("rules", "recovery", "dizzy_duration")),
-        (("Davis", "timing_1", "hold_components"), ("Henry", "blastpush", "knocks_down")),
+        (("Davis", "timing_1", "hold_components"), ("Henry", "dragon_palm", "knocks_down")),
         (("Louis", "transform", "louis_transform"), ("rules", "landing_loss", "throw_landing")),
         (("Freeze", "ice_ball_215", "ball_clash"), ("Woody", "turning_kick", "dizzy_impacts")),
         (("John", "arrow", "field_vs_object"), ("Louis", "shadowless_kick", "blocked_hits")),

@@ -375,7 +375,7 @@ const makeState = () => ({
 {
   assert.equal(hitsText({ tick: 10, me: { hp: 400 } }), 'unknown');
   assert.equal(resolveMoveName({ id: 9, frame: 282, owner: 1 }), 'whirlwind_kick');
-  assert.equal(resolveMoveName({ id: 215, frame: 0, owner: 1 }), 'chasing_blast');
+  assert.equal(resolveMoveName({ id: 215, frame: 0, owner: 1 }), 'chasing_ball');
   const txt = hitsText({ hits: enrichHitReceipts([{ tick: 10, victim: 0, hitter: 1, id: 9, frame: 282, owner: 1, hp: 20, blocked: false, guardBroken: false }]) });
   assert.match(txt, /whirlwind_kick/);
 

@@ -29,16 +29,16 @@ const SPECIAL_FIGHTER_FRAMES = {
 };
 
 const OBJECT_DEFAULTS = {
-  201: (frame) => (frame >= 140 && frame < 160 ? 'multiple_shot' : 'arrow'),
-  202: () => 'ninja_stars',
+  201: (frame) => (frame >= 140 && frame < 160 ? 'five_arrows' : 'arrow'),
+  202: () => 'five_ninja_stars',
   208: () => 'super_arrow',
   214: () => 'energy_disk',
-  215: () => 'chasing_blast',
+  215: () => 'chasing_ball',
   200: (frame) => (frame >= 60 && frame <= 69 ? 'energy_shield' : 'energy_blast'),
-  203: () => 'energy_blast',
-  205: (frame) => (frame >= 50 ? 'energy_blast_3' : 'energy_blast'),
-  206: () => 'energy_blast',
-  207: () => 'energy_blast',
+  203: () => 'sword_wave',
+  205: (frame) => (frame >= 50 ? 'energy_ball_3' : 'energy_ball'),
+  206: () => 'energy_ball',
+  207: () => 'energy_ball',
   209: () => 'ice_blast',
   210: () => 'fire_ball',
   216: () => 'energy_blast',
@@ -51,10 +51,9 @@ const OBJECT_DEFAULTS = {
   204: (frame, ownerId) => {
     if (ownerId === 6 || frame === 53) return 'phoenix_palm';
     if (ownerId === 50) return 'air_push';
-    if (ownerId === 35 || frame >= 80) return 'blastpush';
-    return 'blastpush';
+    return 'dragon_palm';
   },
-  211: (frame) => (frame >= 50 && frame < 80 ? 'fire_run' : frame >= 109 ? 'explosion' : 'flame'),
+  211: (frame) => (frame >= 50 && frame < 80 ? 'fire_run' : frame >= 109 ? 'explosion' : 'inferno'),
   212: (frame) => (frame >= 150 ? 'whirlwind' : 'icicle'),
 };
 
