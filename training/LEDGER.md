@@ -312,7 +312,7 @@ next run uses a new workspace):
   - No paid-cancel-vs-block family: paying MP against a block's chip HP is a trade, not waste ("agreed you are right").
   - Two enemies: no second question; the code targets the nearest enemy (`arena.threats` sorted by range,
     `jev-harness/src/state/arena.mjs` ~167; `targetOf` in `src/executor/steer.mjs`).
-  - Training arm: loop only ("loop only"; confirmed 12-11 with the speed-up list: "go"). The final review runs one council round, a second only if a seat says NO-GO.
+  - Training arm: loop only ("loop only"; confirmed 12-11 with the speed-up list: "go"). The final review runs one council round, a second only if a seat says NO-GO. Paired-games opponent: `t5-loop-head` (owner 12-11: "go ahead").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
