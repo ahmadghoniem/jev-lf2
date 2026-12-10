@@ -11,6 +11,7 @@ import { doing, resetFrameMemory } from '../src/state/arena.mjs';
 import { MP_CAP, mpRegenPerSecond } from '../src/state/fields.mjs';
 import { label } from '../src/state/options.mjs';
 import { BOT, PRESS_EVERY } from '../src/state/bot.mjs';
+import { twoBeat, SPECIAL_SEQUENCE, followUpSpan } from '../src/executor/press-plan.mjs';
 import { combatMove, contacts, fighterHit, firstFrame, flight, foeStrikes, objectThing, sampleOf } from './engine-targets.mjs';
 
 const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
@@ -326,9 +327,11 @@ function guardCanTakeFollowUps(arena, P, pArrival, meBody) {
 
 function castTimingTicks(move, delay) {
   if (!move) return delay;
-  const twoBeat = move.category === 'special' && /^[FUD][aj]$/.test(move.input ?? '');
-  const presses = (twoBeat ? 2 : 1) + (move.followUp?.length ?? 0);
-  return delay + Math.max(0, presses - 1) * PRESS_EVERY;
+  // One press plan with the executor (press-plan.mjs): a 3-key special types
+  // as Defend+direction, then the key a tick later; follow-ups type on.
+  const seq = SPECIAL_SEQUENCE[move.input] ?? [move.input];
+  const head = move.category === 'special' && twoBeat(seq, seq.length) ? PRESS_EVERY : 0;
+  return delay + head + followUpSpan(move.followUp);
 }
 
 // D8 ruling: wasteful only when a proven free defence leaves HP >= the cast path, guard able to take every known

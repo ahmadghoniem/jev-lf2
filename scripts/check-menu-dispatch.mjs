@@ -152,7 +152,10 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.deepStrictEqual(semanticState({ arena: liveArena }).own_projectiles, liveShots);
 }
 
-// 4. C1 invalidation counter and dispatch-route guards in loop.mjs
+// 4. The two-rule invalidation counter and dispatch-route guards in loop.mjs.
+// An answer is late only when it is over 250 ms old, or the reflex took the
+// keys, or we were hit. Swings, wind-ups, dizzies, danger lines and foe
+// switches do not invalidate.
 {
   const makeArena = (me, threats, { items = [], energy = [] } = {}) => ({
     me, threats, allies: [], held: null, items, energy, ownEnergy: [], walls: [],
@@ -166,49 +169,42 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     ...extra,
   });
 
-  // 4a. Exact event list on createInvalidationCounter
+  // 4a. The two-rule event list on createInvalidationCounter: only a hit or
+  // the reflex taking the keys advances the epoch.
   {
     const c = createInvalidationCounter();
     let e = c.observeArena(makeArena(meStand, [foeBase(1)]));
     c.observeReflex(null, 'idle');
     assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'unchanged arena does not advance');
 
-    // Relevant threat enters and leaves
+    // None of the old triggers advance any more: danger, swings, dizzies,
+    // foe-down states and foe switches.
     const star52 = { slot: 52, id: 202, name: 'rudolf_weapon', frame: 40, x: 520, z: 400, dx: 120, dz: 0, range: 120, inFlight: true, hurts: true, closing: true, hostile: true, speed: 18, pace: 18, vz: 0 };
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)], { items: [star52] })), ++e, 'relevant threat enters');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)], { items: [star52] })), e, 'threat staying does not advance');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), ++e, 'relevant threat leaves');
-
-    // Enemy wind-up / swing starts & ends, with wind-up -> swing as one threat (including shooting wind-up)
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 60, doing: 'winding_up_attack' })])), ++e, 'wind-up starts');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 61, doing: 'attacking' })])), e, 'wind-up -> swing is one threat');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 0, doing: 'neutral' })])), ++e, 'swing ends');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { id: 9, name: 'Dennis', frame: 298, doing: 'shooting' })])), ++e, 'projectile wind-up (shooting) starts');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { id: 9, name: 'Dennis', frame: 298, doing: 'shooting' })])), e, 'repeated shooting tick stays one threat');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 60, doing: 'winding_up_attack' })])), e, 'shooting <-> swing stays one threat');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 0, doing: 'neutral' })])), ++e, 'shooting/swing ends');
-
-    // Enemy enters down state, then dizzy window starts (staggered -> dizzy still triggers dizzy start)
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 220, doing: 'staggered' })])), ++e, 'foe enters down state');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 226, doing: 'dizzy' })])), ++e, 'dizzy window starts');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 226, doing: 'dizzy' })])), e, 'repeated dizzy tick does not advance');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 0, doing: 'neutral' })])), e, 'leaving dizzy/down does not advance');
-
-    // Me enters down state, while expected flip -> landing does not advance
-    assert.equal(c.observeArena(makeArena({ ...meStand, frame: 180 }, [foeBase(1)])), ++e, 'me enters down state (falling)');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)], { items: [star52] })), e, 'danger entering does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)], { items: [star52] })), e, 'danger staying does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'danger leaving does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 60, doing: 'winding_up_attack' })])), e, 'wind-up starts do not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 61, doing: 'attacking' })])), e, 'swing starts do not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { id: 9, name: 'Dennis', frame: 298, doing: 'shooting' })])), e, 'projectile wind-up does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 220, doing: 'staggered' })])), e, 'foe entering down does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1, { frame: 226, doing: 'dizzy' })])), e, 'dizzy window does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(2), foeBase(1, { gap: 350, range: 350 })])), e, 'focused foe changing does not advance');
     assert.equal(c.observeArena(makeArena({ ...meStand, frame: 100 }, [foeBase(1)])), e, 'flipping does not advance');
-    assert.equal(c.observeArena(makeArena({ ...meStand, frame: 215 }, [foeBase(1)])), e, 'expected landing on frame 215 does not advance');
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'landing -> neutral does not advance');
+    assert.equal(c.observeArena(makeArena({ ...meStand, frame: 215 }, [foeBase(1)])), e, 'landing on frame 215 does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'return to neutral does not advance');
 
-    // Focused foe changes
-    assert.equal(c.observeArena(makeArena(meStand, [foeBase(2), foeBase(1, { gap: 350, range: 350 })])), ++e, 'focused foe changes');
+    // A hit advances: an HP drop, or entering a down state.
+    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390 }, [foeBase(1)])), ++e, 'HP drop advances');
+    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390 }, [foeBase(1)])), e, 'same HP does not advance again');
+    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390, frame: 180 }, [foeBase(1)])), ++e, 'entering down advances');
+    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390, frame: 181 }, [foeBase(1)])), e, 'staying down does not advance');
+    assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'getting back up advances nothing by itself');
 
-    // Defensive reflex takes the keys, repeats without advance, switches threat, then ends without advance
+    // The reflex taking the keys advances, every tick it holds them.
     assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 3 }, 'idle'), ++e, 'defence reflex takes keys');
-    assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 2 }, 'reflex'), e, 'repeated tick of same defence does not advance');
-    assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 53, thrown: true, eta: 4 }, 'reflex'), ++e, 'defence reflex switches threat');
-    assert.equal(c.observeReflex({ kind: 'block_swing', action: 'defend', threat: { slot: 2 } }, 'reflex'), ++e, 'defence reflex switches to swing');
-    assert.equal(c.observeReflex(null, 'reflex'), e, 'defence reflex ending does not advance');
+    assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 2 }, 'reflex'), ++e, 'same defence still holds the keys');
+    assert.equal(c.observeReflex({ kind: 'block_swing', action: 'defend', threat: { slot: 2 } }, 'reflex'), ++e, 'switched defence still holds the keys');
+    assert.equal(c.observeReflex(null, 'reflex'), e, 'reflex ending advances nothing');
 
     // Stamp & age check (> 250 ms discarded, matching stamp <= 250 ms valid)
     assert.equal(isStampValid({ epoch: e, askedAtMs: 1000 }, e, 1000 + STALE_MS), true);
@@ -279,7 +275,10 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1, ...extra,
   });
 
-  // 4c. Immediate route: unchanged context executes; same-tick threat change & defensive takeover emit zero keys
+  // 4c. Immediate route: unchanged context executes; a threat change on the
+  // settle tick no longer invalidates (only age, reflex or a hit do), so the
+  // answer executes. Defensive takeover still parks the model answer: only
+  // the reflex keys go out.
   {
     // Unchanged context executes
     let resolveOk;
@@ -291,19 +290,21 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       decide: (t) => (t === 1 ? new Promise((r) => { resolveOk = r; }) : new Promise(() => {})),
     });
     assert.ok(ok.taps.some((x) => x.tick === 2 && x.key === P4_KEYS.attack), 'immediate unchanged-context reply executes');
+    assert.equal(ok.counts.answers.used, 1, 'one record per answer: used');
 
-    // Threat change on settle tick emits zero keys
+    // Threat change on settle tick executes too: one used record, model keys out
     let resolveThreat;
-    const threatDrop = await runScripted({
+    const threatGo = await runScripted({
       frames: (t) => {
         if (t === 3) resolveThreat?.({ action: 'close_distance' });
         return [woodyEnt(), davisEnt({ x: 400, Ts: t >= 3 ? 60 : 0 })];
       },
       decide: (t) => (t === 1 ? new Promise((r) => { resolveThreat = r; }) : new Promise(() => {})),
     });
-    assert.equal(threatDrop.counts.droppedDelayed, 1, 'immediate threat-change reply discarded');
-    assert.equal(threatDrop.taps.filter((x) => x.tick === 3).length, 0, 'immediate threat-change emits zero tap keys');
-    assert.deepStrictEqual(threatDrop.holds.find((x) => x.tick === 3)?.keys, [], 'immediate threat-change holds zero keys');
+    assert.equal(threatGo.counts.droppedDelayed ?? 0, 0, 'threat change alone drops nothing');
+    assert.equal(threatGo.counts.answers.used, 1, 'one record per answer: used');
+    assert.equal(threatGo.rows.find((r) => r.tick === 3)?.action, 'close_distance', 'threat-change reply executes');
+    assert.deepStrictEqual(threatGo.holds.find((x) => x.tick === 3)?.keys, [P4_KEYS.right], 'threat-change reply holds walk-in keys');
 
     // Defensive takeover on settle tick emits zero model keys (only reflex defend)
     let resolveDef;
@@ -317,16 +318,18 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
       decide: (t) => (t === 1 ? new Promise((r) => { resolveDef = r; }) : new Promise(() => {})),
     });
-    assert.equal(defDrop.counts.droppedDelayed, 1, 'immediate defensive-takeover reply discarded');
     assert.equal(defDrop.rows.find((r) => r.tick === 3)?.source, 'reflex', 'reflex holds the keys on takeover tick');
     assert.deepStrictEqual(defDrop.holds.find((x) => x.tick === 3)?.keys, [P4_KEYS.defend], 'only reflex defend held, zero model keys');
+    assert.ok(!defDrop.rows.some((r) => r.source === 'student' && r.action === 'close_distance'), 'parked answer never dispatches while the reflex owns the keys');
   }
 
-  // 4d. Deferred route: unchanged executes; same-tick threat change / queued invalidation emits zero keys
+  // 4d. Deferred route: an answer that lands mid-typing queues, then
+  // dispatches once the keys are free. A threat change in between no longer
+  // discards it; only age, reflex or a hit do.
   {
     let resolveSecond;
     let calls = 0;
-    const defInvalid = await runScripted({
+    const defQueued = await runScripted({
       seconds: 0.35,
       frames: (t) => {
         if (t === 3) resolveSecond?.({ action: 'close_distance' });
@@ -340,17 +343,16 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
       onTick: (row, kb) => { if (row.tick === 2) kb.unseen = []; },
     });
-    assert.equal(defInvalid.counts.deferred ?? 0, 0, 'deferred reply settling on threat-change tick is discarded before queuing');
-    assert.ok((defInvalid.counts.droppedDelayed ?? 0) >= 1, 'deferred reply settling on threat-change tick increments droppedDelayed');
-    assert.ok(!defInvalid.rows.some((r) => r.action === 'close_distance'), 'invalidated deferred action never dispatches');
-    assert.equal(defInvalid.taps.filter((x) => x.tick >= 3).length, 0);
-    assert.ok(defInvalid.holds.filter((x) => x.tick >= 3).every((x) => x.keys.length === 0), 'zero keys emitted after deferred invalidation');
+    assert.ok((defQueued.counts.deferred ?? 0) <= 1, 'at most one queued answer');
+    assert.ok(defQueued.rows.some((r) => r.action === 'close_distance' && r.source === 'student'), 'queued answer dispatches despite the threat change');
+    assert.equal(defQueued.counts.answers.used, 2, 'both answers recorded used');
 
     // Queued in deferred first (tick 3, while the dash-in is still running),
-    // then invalidated at tick 4 when the threat changes before dispatch.
+    // still dispatched after the threat change at tick 4: the keys are free
+    // and nothing hit us or took them.
     let resolveQueued;
     let calls2 = 0;
-    const queuedInvalid = await runScripted({
+    const queuedGo = await runScripted({
       seconds: 0.4,
       frames: (t) => {
         if (t === 3) resolveQueued?.({ action: 'close_distance' });
@@ -364,17 +366,17 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
       onTick: (row, kb) => { if (row.tick === 2) kb.unseen = []; },
     });
-    assert.equal(queuedInvalid.counts.deferred, 1, 'answer settling mid-typing queues into deferred');
-    assert.ok((queuedInvalid.counts.droppedDelayed ?? 0) >= 1, 'queued deferred discarded when threat changes before dispatch');
-    assert.ok(!queuedInvalid.rows.some((r) => r.action === 'close_distance'), 'invalidated queued deferred emits zero keys');
-    assert.equal(queuedInvalid.taps.filter((x) => x.tick >= 4).length, 0, 'zero keys emitted after deferred invalidation');
+    assert.equal(queuedGo.counts.deferred, 1, 'answer settling mid-typing queues into deferred');
+    assert.equal(queuedGo.counts.droppedDelayed ?? 0, 0, 'the threat change at tick 4 discards nothing');
   }
 
-  // 4e. Kept-setup route: threat change on settle tick skips keptSetup & emits zero keys; standing from keptSetup also guarded
+  // 4e. No setup hold, no close call: a new answer takes over at once while
+  // the keys are free, whatever its probability. Standing still restores only
+  // after the reflex releases the keys, and only if nothing hit us since.
   {
     let resolveKept;
     let calls = 0;
-    const keptInvalid = await runScripted({
+    const keptGone = await runScripted({
       seconds: 0.25,
       frames: (t) => {
         if (t === 3) resolveKept?.({
@@ -390,10 +392,12 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(keptInvalid.counts.keptSetup ?? 0, 0, 'kept-setup must not fire on threat-change tick');
-    assert.ok((keptInvalid.counts.droppedDelayed ?? 0) >= 1, 'kept-setup reply invalidated on threat-change tick');
+    assert.equal(keptGone.counts.keptSetup ?? 0, 0, 'no setup hold: the close call is gone');
+    assert.equal(keptGone.counts.answers.used, 2, 'both answers recorded used');
+    assert.equal(keptGone.rows.find((r) => r.tick === 3)?.action, 'close_distance', 'the new answer takes over at once');
 
-    // Kept-setup succeeds on unchanged tick 3, then standing is invalidated after defensive reflex on tick 4 -> wait on tick 5
+    // New answer takes over on unchanged tick 3, then the reflex parks it at
+    // tick 4 and the restore fails: the reflex took the keys since the ask.
     let resolveKept2;
     let calls2 = 0;
     const keptStanding = await runScripted({
@@ -412,13 +416,14 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(keptStanding.counts.keptSetup, 1, 'unchanged context triggers keptSetup');
-    assert.equal(keptStanding.rows.find((r) => r.tick === 5)?.action, 'wait', 'keptSetup standing invalidated after reflex');
-    assert.equal(keptStanding.taps.filter((x) => x.tick === 5).length, 0, 'invalidated keptSetup standing emits zero tap keys');
-    assert.deepStrictEqual(keptStanding.holds.find((x) => x.tick === 5)?.keys, [], 'invalidated keptSetup standing holds zero keys');
+    assert.equal(keptStanding.rows.find((r) => r.tick === 3)?.action, 'close_distance', 'new answer takes over on unchanged tick 3');
+    assert.equal(keptStanding.rows.find((r) => r.tick === 5)?.action, 'wait', 'parked answer invalidated after the reflex took the keys');
+    assert.equal(keptStanding.taps.filter((x) => x.tick === 5).length, 0, 'invalidated parked answer emits zero tap keys');
+    assert.deepStrictEqual(keptStanding.holds.find((x) => x.tick === 5)?.keys, [], 'invalidated parked answer holds zero keys');
   }
 
-  // 4f. Landing route: survives expected landing and rolls on frame 215; invalidated on threat change emits zero keys
+  // 4f. Landing route: a valid land_* answer rolls on frame 215, and a threat
+  // change in between no longer cancels it. Only age, reflex or a hit do.
   {
     // Expected landing: flipping frame 100 -> FLIP_LANDING 215 still rolls!
     let resolveLand;
@@ -438,10 +443,10 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(landOk.counts.landings?.land_roll, 1, 'valid land_roll survives expected landing onto frame 215');
     assert.ok(landOk.taps.some((x) => x.tick === 2 && x.key === P4_KEYS.defend), 'land_roll taps defend on frame 215');
 
-    // Threat change on frame 215 when land_roll settles: zero keys!
+    // Threat change on frame 215 when land_roll settles: still rolls.
     let resolveLandDrop;
     let callsDrop = 0;
-    const landDrop = await runScripted({
+    const landKept = await runScripted({
       seconds: 0.2,
       frames: (t) => {
         if (t === 2) resolveLandDrop?.({ action: 'land_roll' });
@@ -453,15 +458,14 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(landDrop.counts.landings?.land_roll ?? 0, 0, 'invalidated land_roll does not roll on frame 215');
-    assert.ok((landDrop.counts.droppedDelayed ?? 0) >= 1);
-    assert.equal(landDrop.taps.filter((x) => x.tick === 2).length, 0, 'invalidated landing reply emits zero tap keys on frame 215');
-    assert.deepStrictEqual(landDrop.holds.find((x) => x.tick === 2)?.keys, [], 'invalidated landing reply holds zero keys on frame 215');
+    assert.equal(landKept.counts.landings?.land_roll, 1, 'land_roll survives the threat change on frame 215');
+    assert.ok(landKept.taps.some((x) => x.tick === 2 && x.key === P4_KEYS.defend), 'kept landing reply taps defend on frame 215');
+    assert.equal(landKept.counts.answers.used, 1, 'one record per answer: used');
 
-    // Settled before landing, then threat change on frame 215: zero keys!
+    // Settled before landing, threat change on frame 215: still rolls.
     let resolveLandPre;
     let callsPre = 0;
-    const landPreDrop = await runScripted({
+    const landPreKept = await runScripted({
       seconds: 0.25,
       frames: (t) => {
         if (t === 2) resolveLandPre?.({ action: 'land_roll' });
@@ -473,12 +477,11 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(landPreDrop.counts.landings?.land_roll ?? 0, 0, 'stored landing invalidated by threat change on frame 215');
-    assert.equal(landPreDrop.taps.filter((x) => x.tick === 3).length, 0, 'stored landing emits zero tap keys on frame 215');
-    assert.deepStrictEqual(landPreDrop.holds.find((x) => x.tick === 3)?.keys, [], 'stored landing holds zero keys on frame 215');
+    assert.equal(landPreKept.counts.landings?.land_roll, 1, 'stored landing survives the threat change on frame 215');
+    assert.ok(landPreKept.taps.some((x) => x.key === P4_KEYS.defend), 'stored landing taps defend for the roll');
   }
 
-  // 4g. Unplanned roll_away does not set rollUntil or suppress defence reflexes; Dennis shooting invalidates on start
+  // 4g. Unplanned roll_away does not set rollUntil or suppress defence reflexes; Dennis shooting no longer drops a reply by itself
   {
     // No enemy -> planAction('roll_away') returns null -> rollUntil stays 0 -> reflex on tick 3 is NOT suppressed
     let resolveRoll;
@@ -517,9 +520,10 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     });
     assert.equal(plannedRoll.rows.find((r) => r.tick === 3)?.source, 'student', 'planned roll_away sets rollUntil and keeps ownership');
 
-    // Dennis starting chasing-ball shooting wind-up (frame 298) on settle tick invalidates pre-wind-up reply
+    // Dennis starting chasing-ball shooting wind-up (frame 298) on the settle
+    // tick drops nothing by itself: no reflex took the keys and nobody was hit.
     let resolveShoot;
-    const shootDrop = await runScripted({
+    const shootGo = await runScripted({
       seconds: 0.2,
       frames: (t) => {
         if (t === 3) resolveShoot?.({ action: 'close_distance' });
@@ -527,9 +531,9 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
       decide: (t) => (t === 1 ? new Promise((r) => { resolveShoot = r; }) : new Promise(() => {})),
     });
-    assert.equal(shootDrop.counts.droppedDelayed, 1, 'enemy projectile wind-up (shooting) invalidates pre-cast reply');
-    assert.equal(shootDrop.taps.filter((x) => x.tick === 3).length, 0, 'invalidated reply on shooting wind-up emits zero tap keys');
-    assert.deepStrictEqual(shootDrop.holds.find((x) => x.tick === 3)?.keys, [], 'invalidated reply on shooting wind-up holds zero keys');
+    assert.equal(shootGo.counts.droppedDelayed ?? 0, 0, 'enemy wind-up alone drops nothing');
+    assert.equal(shootGo.counts.answers.used, 1, 'one record per answer: used');
+    assert.equal(shootGo.rows.find((r) => r.tick === 3)?.action, 'close_distance', 'reply survives the shooting wind-up');
   }
 }
 

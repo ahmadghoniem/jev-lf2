@@ -122,7 +122,10 @@ export function forcePolicy(move) {
     name: 'force',
     questions: (options) => ({ action: { type: 'choice', instructions: 'force', criteria: options } }),
     async decide({ options }) {
-      return { action: move in options ? move : 'wait' };
+      // Loud, never silent: a missing move is recorded as a miss on the
+      // judgement row (and play.mjs fails the run if it never fires).
+      if (!(move in options)) return { action: 'wait', miss: `force ${move} not on the menu` };
+      return { action: move };
     },
   };
 }

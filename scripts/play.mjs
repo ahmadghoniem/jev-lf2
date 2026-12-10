@@ -102,10 +102,12 @@ console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${se
 console.log('ctrl-c releases the keys and closes the run\n');
 
 let lastShown = '';
+let forcedFired = false;
 const counts = await runLoop({
   cdp, pool, kb, run, name, policy, overlay, hz, decideEveryMs, seconds, staleMs, keys,
   noSync: has('no-sync'), verifyInput: !has('no-verify'),
   onTick: ({ arena, action, source }) => {
+    if (kind === 'force' && source === 'force' && action === arg('move', 'shoot')) forcedFired = true;
     const line = `${source.padEnd(9)} ${action.padEnd(24)} hp ${String(arena.me.hp).padStart(4)}  mp ${String(arena.me.mp).padStart(4)}  nearest ${Math.round(arena.nearest)}`;
     if (line !== lastShown) { console.log(line); lastShown = line; }
   },
@@ -131,7 +133,7 @@ const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording &&
 await cdp.close();
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `
-  + `${counts.stale} stale, ${counts.reflexes} reflex ticks, ${counts.bursts} bursts, ${counts.dead} dead ticks, `
+  + `${counts.stale} stale, ${counts.reflexes} reflex ticks, ${counts.dead} dead ticks, `
   + `${counts.defused} specials defused — ${counts.outcome}`);
 console.log(`run: ${run.dir} (${manifest.counts.judgements} judgement rows)`);
 if (counts.timing) console.log(`loop: ${JSON.stringify(counts.timing)}`);
@@ -147,3 +149,7 @@ console.log(blind.length
   ? `BLIND SPOTS: ${blind.map((b) => `${b.name} (type ${b.type}, ${b.notOurs} ticks unread, first at tick ${b.firstTick})`).join('; ')}`
   : 'blind spots: none');
 if (counts.error) { console.error(`stopped: ${counts.error}`); process.exit(4); }
+if (kind === 'force' && !forcedFired) {
+  console.error(`force policy: ${arg('move', 'shoot')} never fired — the move never became available`);
+  process.exit(5);
+}
