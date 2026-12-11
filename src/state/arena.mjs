@@ -753,6 +753,13 @@ export function semanticState({ arena, profile = null }) {
         vulnerable: t.vulnerable,
         ...(openTicks(t, arena.items) != null && { open_ticks: openTicks(t, arena.items) }),
         ...(hitIn != null && { hittable_in_ticks: hitIn }),
+        // Rudolf's invisibility: frame 257 plays `next 1280`, which sets the
+        // blink counter to 1100 - 1280 = -180, counting back up to 0 over 6 s
+        // (px.js a.Je[J].es=1100-a.Je[J].Ts). While it is negative every hit
+        // except itr kinds 8 and 14 passes through him. Raw neutral fact like
+        // the other enemy fields: present only while invisible, no verdict.
+        ...(Number.isFinite(t.blink) && t.blink < 0
+          ? { invisible_ticks: Math.abs(Math.round(t.blink)) } : {}),
         ...(bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
         ...(louisArmour(t) && { armour: louisArmour(t) }),
         hp: health(t),
