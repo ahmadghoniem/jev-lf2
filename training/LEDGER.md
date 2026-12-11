@@ -358,7 +358,7 @@ next run uses a new workspace):
     is now `blinkLeft = Math.max(0, t.blink)`, so an invisible (negative-blink) fighter no longer hides attacks, against D3's
     "invisible = the menu stays". Settled 12-11 (the owner): "state it as a fact" that every hit passes through him,
     and "The only reason we are hiding options is for when the model is laying down or getting up ... nothing else":
-    the menu stays for an invisible Rudolf, so the `Math.abs` reading must stop hiding it (to fix). Rolling and
+    the menu stays for an invisible Rudolf (built in `df4ad87`: `Math.max(0, t.blink)`). Rolling and
     recovery rolls are not hidden either ("We won't be hiding those").
   - Hides, settled 12-10 (the owner, on the hide-cases page): **the falling-enemy hide is deleted entirely**, both
     reasons ("arrives after the falling enemy lands" and "too weak to hit a falling body") and the boxless falling
