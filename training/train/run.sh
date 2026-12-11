@@ -20,8 +20,8 @@ D=${DATA:-$WORK/data/data-t5}
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done
-for f in clash-probes.jsonl multifact-probes.jsonl manifest.json; do
-  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick needs it: build-probes.mjs)" >&2; exit 1; }
+for f in clash-probes.jsonl multifact-probes.jsonl scenarios.jsonl manifest.json; do
+  [ -s "$D/$f" ] || { echo "ERROR: $D/$f is missing (the checkpoint pick and the scenario eval need it: build-probes.mjs / build-scenarios.mjs)" >&2; exit 1; }
 done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke

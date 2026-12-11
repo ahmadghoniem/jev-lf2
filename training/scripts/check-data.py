@@ -410,6 +410,34 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
         if wasteful & set(r["fails"]):
             bad("probe wasteful overlaps fails", where)
 
+# Scenarios: the per-eval suite (owner 12-11). Every board is a val moment, every option carries an
+# engine grade, edited boards carry their receipt, and the Henry group proves the super arrow.
+for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
+    where = f"scenarios.jsonl {r['id']}"
+    check_state(r["state"], where)
+    check_mirror(r["state"], where, r.get("run"))
+    q = r["questions"]["action"]
+    check_question(q, where)
+    grades = r.get("grades") or {}
+    if set(grades) - set(q["options"]):
+        bad("scenario grade names a move not offered", where)
+    if set(q["options"]) - set(grades):
+        bad("scenario option has no engine grade", where)
+    if r.get("edited") and not (r.get("edit") or {}).get("field"):
+        bad("edited scenario board has no edit receipt", where)
+    if r.get("group") == "henry_vs_firen_firerun":
+        if grades.get("special_super_arrow", {}).get("value") != "works":
+            bad("henry group board without working super arrow", where)
+        if grades.get("shoot", {}).get("value") != "fails":
+            bad("henry group board without failing plain arrow", where)
+    if r.get("run") not in val_runs:
+        bad("scenario board from outside split.val", where)
+    check_run_refs(_l, where, flip_runs["train"] | flip_runs["dev"] | train_nat_runs | sealed_runs,
+                   "scenario board references non-val run")
+    check_test_ticks(_l, where)
+if not raw_lines("scenarios.jsonl"):
+    bad("scenarios.jsonl missing or empty", "build")
+
 # Fact School
 for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
     for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):

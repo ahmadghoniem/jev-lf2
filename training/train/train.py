@@ -1217,7 +1217,89 @@ def probe_pick(step_num, fl, res, val_preds):
     return rec
 
 
+def report_scenarios(step_num):
+    """Scenario eval suite report (owner 12-11): at every eval and at the end, per group, the boards,
+    the pick rate of options that work, fail and are ungraded, the top picks, and the same for step 0.
+    Report only: it never changes the checkpoint pick."""
+    from safetensors.torch import load_file as _load_file
+    scen_path = Path(args.data) / "scenarios.jsonl"
+    if not scen_path.exists():
+        log(event="scenarios", step=step_num, error="scenarios.jsonl missing")
+        print(f"[scenarios] step {step_num}: scenarios.jsonl missing in {args.data}", flush=True)
+        return None
+    rows = [json.loads(l) for l in scen_path.read_text(encoding="utf8").splitlines() if l.strip()]
+
+    def score_with_current_weights():
+        set_eval_loop()
+        m.eval()
+        out = {}
+        try:
+            with torch.no_grad():
+                for r in rows:
+                    its = [it for it in items(r, train=False, list_on=True) if it[4] == "action"]
+                    if not its:
+                        out[r["id"]] = None
+                        continue
+                    rec = its[0][0]
+                    lg = logits_of([rec])[0]
+                    names = rec["names"]
+                    pred = names[int(lg.float().argmax().item())]
+                    out[r["id"]] = (pred, (r.get("grades") or {}).get(pred, {}).get("value"))
+        finally:
+            m.train()
+        return out
+
+    def summarize(preds):
+        by_group, skipped = {}, 0
+        for r in rows:
+            got = preds.get(r["id"])
+            if got is None:
+                skipped += 1
+                continue
+            pred, grade = got
+            g = by_group.setdefault(r["group"], {"boards": 0, "works": 0, "fails": 0, "ungraded": 0,
+                                                   "top": collections.Counter()})
+            g["boards"] += 1
+            g["top"][pred] += 1
+            g["works" if grade == "works" else "fails" if grade == "fails" else "ungraded"] += 1
+        summary = {}
+        for group, g in sorted(by_group.items()):
+            n = g["boards"]
+            summary[group] = {"boards": n,
+                              "works_rate": round(g["works"] / n, 4) if n else None,
+                              "fails_rate": round(g["fails"] / n, 4) if n else None,
+                              "ungraded_rate": round(g["ungraded"] / n, 4) if n else None,
+                              "top_picks": [[p, c] for p, c in g["top"].most_common(3)]}
+        return summary, skipped
+
+    current = score_with_current_weights()
+    groups, skipped = summarize(current)
+    if step_num == 0:
+        step0, step0_note = groups, "current weights are step 0"
+    else:
+        eval0 = OUT / "eval-0" / "model.safetensors"
+        if not eval0.exists() and SAVE_DIR is not None:
+            eval0 = SAVE_DIR / "eval-0" / "model.safetensors"
+        if eval0.exists():
+            saved = {k: v.detach().cpu() for k, v in m.state_dict().items()}
+            m.load_state_dict(_load_file(str(eval0), device=str(DEV)), strict=False)
+            step0, _ = summarize(score_with_current_weights())
+            m.load_state_dict(saved, strict=False)
+            step0_note = "eval-0 weights"
+        else:
+            step0, step0_note = None, "no eval-0 checkpoint kept"
+    log(event="scenarios", step=step_num, groups=groups, step0=step0, step0_note=step0_note, skipped=skipped)
+    for group, g in sorted(groups.items()):
+        s0 = (step0 or {}).get(group, {})
+        print(f"[scenarios] step {step_num} {group} n={g['boards']} "
+              f"works={g['works_rate']} fails={g['fails_rate']} ungraded={g['ungraded_rate']} "
+              f"top={g['top_picks']} | step0 n={s0.get('boards')} works={s0.get('works_rate')} "
+              f"top={s0.get('top_picks')}", flush=True)
+    return {"groups": groups, "step0": step0}
+
+
 def eval_all(step_num=0, final=False, recorded_pick=None):
+    report_scenarios(step_num)
     set_eval_loop()
     if recorded_pick is not None:
         if flips_dev:

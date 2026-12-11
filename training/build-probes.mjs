@@ -215,14 +215,17 @@ function threatsFor(arena) {
   }
   const swingSlots = new Set();
   for (const fighter of arena.threats) {
-    if (runSlots.has(fighter.slot) || !['attacking', 'burning'].includes(fighter.doing)) continue;
+    // A merely burning fighter (state 18) is not an active swing threat on its own: no engine proof that our
+    // melee loses to a burning body (council lf2-final-review D16; the dropped burning_enemy_melee family).
+    // Proven strikes from foeStrikes below still count, as do fire-run tracks above.
+    if (runSlots.has(fighter.slot) || !['attacking'].includes(fighter.doing)) continue;
     const track = strikeTrack(arena, fighter);
     if (!track.arrival) continue;
     swingSlots.add(fighter.slot);
     active.push(track);
   }
   for (const { fighter, sample, hit, thing } of foeStrikes(arena)) {
-    if (!hit || runSlots.has(fighter.slot) || swingSlots.has(fighter.slot) || !['attacking', 'burning'].includes(fighter.doing)) continue;
+    if (!hit || runSlots.has(fighter.slot) || swingSlots.has(fighter.slot) || !['attacking'].includes(fighter.doing)) continue;
     active.push({ type: 'swing', entity: fighter, samples: [sample], arrival: sample, thing: () => thing });
   }
   const forming = formingField(foe);
@@ -546,10 +549,6 @@ function staticVerdict(option, ask, tracks) {
   if (option === 'jump_over') return body ? staticJumpOver(arena, tracks, body) : unknown('static_action_path_unavailable');
   if (!isAttackOption(option) && !MOVING_IN.has(option)) return unknown('static_action_path_unavailable');
   const parts = isAttackOption(option) ? attackTracks(option, arena, profile) : null;
-  const field = tracks.find((track) => objectThing(track.samples[0])?.kind === 'field');
-  const shootsBall = move?.kind === 'ranged' && !move.form && (move.spawns ?? []).some((id) =>
-    Object.values(framesFor(id) ?? {}).some((frame) => [3000, 3005, 3006].includes(frame.state)
-      && frame.itr?.some((hit) => hit.kind === 0)));
   for (const track of tracks) {
     const hazard = objectThing(track.samples[0]);
     if (!hazard || !parts) continue;
@@ -562,13 +561,15 @@ function staticVerdict(option, ask, tracks) {
         const result = meet(attack, thing);
         if (result.ours === 'unsettled' && attack.kind !== 'strike') return verdict('unsettled', 'unsettled_engine_meeting');
         if (STOPPED.has(result.ours)) {
-          return { ...fromMeeting(attack, thing, result, ours.tick, false, 'static_stops_attack'),
-            ...(hazard.kind === 'field' && shootsBall ? { policy: 'owner_field_shot' } : {}), track };
+          // Engine-proven: the meeting stops our attack (F1/F2/F3/M4 via the engine table). No policy tag:
+          // a shot at a standing field is graded only by what the engine says happens (council D16).
+          return { ...fromMeeting(attack, thing, result, ours.tick, false, 'static_stops_attack'), track };
         }
       }
     }
   }
-  if (field && shootsBall) return { ...fail('field_shot_policy'), policy: 'owner_field_shot', track: field };
+  // No policy-only shot failure: without an engine meeting above, a shot past a field is graded by what
+  // actually happens below (walk-in timing, lane geometry), never by 'field_shot_policy' (council D16).
   const spec = approachSpec(option, arena, profile, move);
   if (!spec || !body) return unknown('static_action_path_unavailable');
   const needsMove = foe.gap > spec.stopGap + 0.5 || spec.travel > 0;
@@ -615,7 +616,12 @@ function gradeActive(option, ask, track, engine, keys, body) {
   if (option === 'close_distance' && /(?:Already at|already at) its stop distance/.test(ask.options[option])) {
     return gradeStance('wait', ask, track, keys, body);
   }
-  if (approach(option, arena, profile)) return fail('moving_into_incoming_threat', [], null, tick);
+  if (approach(option, arena, profile)) {
+    // No policy-only walk-in failure (council D16): an attack that walks in is graded by the engine like
+    // any other attack; a pure walk-in with no traced meeting is ungraded, not failed.
+    if (isAttackOption(option)) return gradeAttack(option, ask, track, engine, body);
+    return unknown('walk_in_vs_incoming_unproven');
+  }
   if (option === 'roll_away') {
     const begin = delay + ROLL_START_TICKS;
     const duration = rollInvulnerability(me);
@@ -682,7 +688,9 @@ function judge(ask, tracks, keys) {
           recordFact('strong_ball_vs_normal_or_melee', option);
         }
         if (result.rules.includes('B6') && active.entity.id === ICE_BALL) recordFact('ice_ball_vs_convertible', option);
-        if (active.entity.doing === 'burning' && move?.kind === 'melee') recordFact('burning_enemy_melee', option);
+        // No blanket burning_enemy_melee tag (council D16; the family was dropped 12-11): a merely burning foe
+        // is not a proven multi-fact. Engine-proven burns, misses and trades still grade above (fighter_hit,
+        // run_hits_us, hit_ends_fire_run, ball_overlap) and keep their own tags.
       }
       verdicts[option] = result;
     } else {
@@ -697,9 +705,7 @@ function judge(ask, tracks, keys) {
         verdicts[option] = result;
       }
       if (result.value === 'fail' || result.value === 'unsettled') {
-        if (result.reason === 'field_shot_policy') {
-          recordFact(result.track.forming ? 'field_forming_vs_shot' : 'field_between_vs_shot', option);
-        }
+        // field_shot_policy is gone (council D16): only engine rules (F1/F2) name the field fact.
         if (result.rules.some((rule) => ['F1', 'F2'].includes(rule))) {
           recordFact(result.track.forming ? 'field_forming_vs_shot' : 'field_between_vs_shot', option);
         }
@@ -713,10 +719,16 @@ function judge(ask, tracks, keys) {
     }
     if (!foeBody || !move || !isAttackOption(option) || !foe.aligned || verdicts[option].value === 'unsettled') continue;
     const parts = (targetFlipping || foe.gap < 45 && move.kind === 'ranged') ? attackParts(option) : [];
-    if (targetFlipping && flipEnd && move.kind === 'melee' && !move.shield && parts.some((part) =>
-      part.samples.some((sample) => sample.tick < flipEnd.tick && contacts(sample,
-        { ...foeBody, frame: fields(foe)[0] }).length))) {
-      verdicts[option] = recordFact('flip_air_invuln', option, { ...verdicts[option], value: 'fail', reason: 'attack_hits_boxless_flip' });
+    if (targetFlipping && flipEnd && move.kind === 'melee' && !move.shield
+        && parts.some((part) => part.samples.length) && !parts.some((part) => part.partial)) {
+      const reaches = (after) => parts.some((part) => part.samples.some((sample) =>
+        (sample.tick >= flipEnd.tick) === after
+        && contacts(sample, { ...foeBody, frame: fields(foe)[0] }).length));
+      // Fail only with full timing and later-hit proof (council D16): the swing provably arrives during the
+      // boxless window (an early sample reaches) and no later hit can land after the body returns.
+      if (reaches(false) && !reaches(true)) {
+        verdicts[option] = recordFact('flip_air_invuln', option, { ...verdicts[option], value: 'fail', reason: 'attack_hits_boxless_flip' });
+      }
     }
     if (!targetFlipping && FREE.has(foe.doing) && move.kind === 'ranged' && parts.some((part) => {
       const first = part.samples[0];
@@ -1194,7 +1206,9 @@ function trySynthetic(base, scenario, config) {
 
 const output = { clash: [], multifact: [] }, keptTicks = new Map(), syntheticTicks = new Map();
 const selectedIds = new Set();
-const waitPasses = (c) => !c.row.fails.includes('wait');
+// A wait that the engine leaves ungraded is not a verified pass (council D16): only a verified pass
+// counts here. Ungraded waits are still reported separately (ungraded_rate, wait_only uses probe_credit).
+const waitPasses = (c) => c.verdicts?.wait?.value === 'pass';
 const waitLimit = (list, candidate, max) =>
   (list.filter(waitPasses).length + Number(waitPasses(candidate))) / (list.length + 1) <= max;
 const gapOK = (candidate, gapMap, gap) => distanceOK(gapMap.get(candidate.run) ?? [], candidate.tick, gap);

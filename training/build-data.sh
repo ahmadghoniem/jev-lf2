@@ -12,14 +12,14 @@ rm -rf "$D"; mkdir -p "$D/facts"
 L=$D/rebuild.log; : > "$L"
 run() { echo "=== $(date +%T) $*" >> "$L"; "$@" >> "$L" 2>&1 || { echo "FAILED $*" >> "$L"; echo "FAILED: $* (log $L)"; exit 1; }; }
 cp "$S" "$D/split.json"
-run node --max-old-space-size=10240 training/score.mjs --out "$D/scored.jsonl"
-run node --max-old-space-size=10240 training/export.mjs --out "$D" --split "$S"
+run node --max-old-space-size=6144 training/score.mjs --out "$D/scored.jsonl"
+run node --max-old-space-size=6144 training/export.mjs --out "$D" --split "$S"
 export BUILD_DIR=$D
-run node --max-old-space-size=10240 training/build-flips.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-projectiles.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-elements.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-paid-cancel.mjs --split "$S"
-run node --max-old-space-size=10240 training/build-flips-knowledge.mjs --split "$S"
+run node --max-old-space-size=6144 training/build-flips.mjs --split "$S"
+run node --max-old-space-size=6144 training/build-flips-projectiles.mjs --split "$S"
+run node --max-old-space-size=6144 training/build-flips-elements.mjs --split "$S"
+run node --max-old-space-size=6144 training/build-flips-paid-cancel.mjs --split "$S"
+run node --max-old-space-size=6144 training/build-flips-knowledge.mjs --split "$S"
 cat "$D/flips-train.jsonl" "$D/flips-train-projectiles.jsonl" "$D/flips-train-elements.jsonl" "$D/flips-train-paid-cancel.jsonl" "$D/flips-train-knowledge.jsonl" > "$D/flips-train-all.jsonl"
 cat "$D/flips-dev.jsonl" "$D/flips-dev-projectiles.jsonl" "$D/flips-dev-elements.jsonl" "$D/flips-dev-paid-cancel.jsonl" "$D/flips-dev-knowledge.jsonl" > "$D/flips-dev-all.jsonl"
 run $PY -I training/train/select_flips.py "$D"
@@ -35,7 +35,8 @@ PYEOF
 run node training/scripts/check-landing-parity.mjs "$S" 100000
 run node training/scripts/check-engine-targets.mjs
 run $PY -I training/train/filter.py "$D"
-run node --max-old-space-size=10240 training/build-probes.mjs "$D"
+run node --max-old-space-size=6144 training/build-probes.mjs "$D"
+run node --max-old-space-size=6144 training/build-scenarios.mjs "$D"
 run $PY -I training/train/seal_build.py "$D" "$COMMIT"
 # After the seal, so bundle.txt exists and the holdout-in-bundle check actually runs.
 run $PY -I training/scripts/check-data.py "$D"

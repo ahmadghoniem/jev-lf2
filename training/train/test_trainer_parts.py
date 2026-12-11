@@ -18,7 +18,7 @@ def check(name, ok, detail=""):
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
-        "flip_two_options", "flip_margin_of", "flip_good_loss"}
+        "flip_two_options", "flip_margin_of", "flip_good_loss", "report_scenarios"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
@@ -211,6 +211,78 @@ gl = ns["flip_good_loss"](two_pr, two_recs, g3, bm); gl.backward()
 check("D20 good board: flip_up pulled up", float(g3.grad[0]) < 0 and float(g3.grad[1]) > 0, f"{g3.grad.tolist()}")
 far = ns["flip_good_loss"](two_pr, two_recs, torch.tensor([5.0, 0.0]), bm)
 check("D20 good-board half small once the boards differ by the margin", float(far) < 0.05, f"{float(far):.4f}")
+
+# Scenario eval report: per group boards, pick rates of works / fails / ungraded, top picks, and step 0.
+# Report only: the return value never feeds the checkpoint pick (train.py report_scenarios).
+import collections as _collections, json as _json, tempfile as _tempfile
+_scen_dir = Path(_tempfile.mkdtemp())
+_scen_rows = [
+    {"id": "r1/10#gA", "group": "gA", "run": "r1", "tick": 10, "edited": False, "edit": None,
+     "state": {}, "questions": {"action": {"instructions": "i", "options": {"a": "A", "b": "B"},
+     "blocked": [], "target": {"a": 0.5, "b": 0.5}}},
+     "grades": {"a": {"value": "works"}, "b": {"value": "fails"}}},
+    {"id": "r1/30#gA", "group": "gA", "run": "r1", "tick": 30, "edited": False, "edit": None,
+     "state": {}, "questions": {"action": {"instructions": "i", "options": {"a": "A", "b": "B"},
+     "blocked": [], "target": {"a": 0.5, "b": 0.5}}},
+     "grades": {"a": {"value": "ungraded"}, "b": {"value": "works"}}},
+    {"id": "r2/10#gB", "group": "gB", "run": "r2", "tick": 10, "edited": True,
+     "edit": {"field": "mp"}, "state": {},
+     "questions": {"action": {"instructions": "i", "options": {"a": "A", "b": "B"},
+     "blocked": [], "target": {"a": 0.5, "b": 0.5}}},
+     "grades": {"a": {"value": "fails"}, "b": {"value": "fails"}}},
+]
+(_scen_dir / "scenarios.jsonl").write_text("\n".join(_json.dumps(r) for r in _scen_rows) + "\n", encoding="utf8")
+ns["args"].data = str(_scen_dir)
+ns["OUT"] = _scen_dir
+ns["SAVE_DIR"] = None
+ns["DEV"] = "cpu"
+ns["collections"] = _collections
+ns["json"] = _json
+ns["Path"] = Path
+
+
+class _FakeM:
+    def eval(self): pass
+    def train(self): pass
+    def state_dict(self): return {}
+    def load_state_dict(self, *a, **k): pass
+
+
+ns["m"] = _FakeM()
+ns["set_eval_loop"] = lambda: None
+ns["items"] = lambda row, train=False, list_on=True: [(({"names": ["a", "b"]}), None, None, 1.0, "action")]
+# Route the stubbed pick per row in file order: a(works), b(works), a(fails).
+_pick_order = [0, 1, 0]
+_call = {"i": 0}
+
+
+def _fake_logits(recs):
+    i = _call["i"]
+    _call["i"] += 1
+    pick = _pick_order[i]
+    return [torch.tensor([3.0, 0.0]) if pick == 0 else torch.tensor([0.0, 3.0])]
+
+
+ns["logits_of"] = _fake_logits
+logged.clear()
+_rep = ns["report_scenarios"](0)
+_gA, _gB = _rep["groups"]["gA"], _rep["groups"]["gB"]
+check("scenarios per-group boards counted", _gA["boards"] == 2 and _gB["boards"] == 1, f"{_rep['groups']}")
+check("scenarios pick rates split works/fails/ungraded",
+      _gA["works_rate"] == 1.0 and _gA["fails_rate"] == 0.0 and _gA["ungraded_rate"] == 0.0
+      and _gB["fails_rate"] == 1.0,
+      f"gA={_gA} gB={_gB}")
+check("scenarios top picks listed", _gA["top_picks"] == [["a", 1], ["b", 1]], f"{_gA['top_picks']}")
+check("scenarios step 0 reported alongside", _rep["step0"]["gA"]["boards"] == 2 and _rep["step0"]["gB"]["boards"] == 1,
+      f"{(_rep['step0'] or {}).keys()}")
+check("scenarios logged the report event",
+      any(e.get("event") == "scenarios" and e.get("step") == 0 and "groups" in e and "step0" in e for e in logged),
+      f"{[e.get('event') for e in logged]}")
+# Missing file: reported, never a crash, never a pick.
+(_scen_dir / "scenarios.jsonl").unlink()
+logged.clear()
+check("scenarios missing file returns None", ns["report_scenarios"](40) is None
+      and any(e.get("event") == "scenarios" and "error" in e for e in logged), f"{logged}")
 
 
 print(f"\n{len(fails)} failed" if fails else "\nall ok")

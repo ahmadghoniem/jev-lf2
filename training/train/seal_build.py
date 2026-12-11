@@ -66,7 +66,7 @@ manifest = {"harness_commit": COMMIT, "neon_plan_commit": neon, "split_sha256": 
 BUNDLE_KEEP = {"train.jsonl", "val.jsonl", "val_prior.jsonl",
                "flips-train-all.jsonl", "flips-dev-all.jsonl",
                "facts/train.jsonl", "facts/test.jsonl",
-               "clash-probes.jsonl", "multifact-probes.jsonl",
+               "clash-probes.jsonl", "multifact-probes.jsonl", "scenarios.jsonl",
                "flip-families.json", "split.json"}
 bundle = sorted(rel for rel in files if rel in BUNDLE_KEEP)
 (D / "bundle.txt").write_text("\n".join(bundle + ["manifest.json", "sealed.json"]) + "\n", encoding="utf8")
