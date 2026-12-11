@@ -130,7 +130,7 @@ console.log('attack trigger: final Jump and actual keyboard dispatch verified');
   assert.ok(fires('special_dragon_punch', mk(11, 'Davis', 136), davis), 'dragon_punch fires at 136');
   assert.ok(!fires('special_dragon_punch', mk(11, 'Davis', 137), davis), 'dragon_punch holds at 137');
   assert.match(buildOptions({ profile: firen, myId: 7, nearest: 93, mp: 500, hp: 500, hpMax: 500,
-    hasTarget: true, aligned: true }).special_explosion, /Reaches 93 in front and 93 behind/, 'explosion prints 93');
+    hasTarget: true, aligned: true }).special_explosion, /within 93 in front and 93 behind/, 'explosion prints 93');
   assert.ok(fires('special_explosion', mk(7, 'Firen', 93), firen), 'explosion fires at 93');
   assert.ok(!fires('special_explosion', mk(7, 'Firen', 94), firen), 'explosion holds at 94');
   console.log('one-number reach: printed reach and fire gate agree');

@@ -192,26 +192,7 @@ function roomAhead(arena) {
 }
 
 function situationNotes(options, arena, profile) {
-  if ('flip_up' in options) {
-    return ' You were knocked into the air and are falling.'
-      + (inboundWeapon(arena) ? ' A thrown weapon or ball is closing on you.' : '');
-  }
-  const near = arena.threats[0];
-  const swing = incoming(arena, { within: 12 });
-  return [
-    [near && !inSight(near, profile),
-      'The enemy is off the screen.'],
-    [near?.helpless,
-      'The enemy cannot move or block right now.'],
-    [near?.vulnerable && !near.helpless,
-      'The enemy is in the recovery frames of an attack.'],
-    [unhittable(near),
-      'The enemy is on the floor.'],
-    [swing && !swing.carried,
-      `An enemy swing is coming and lands in ${swing?.ticks} ticks.`],
-    [swing?.carried,
-      `An enemy attack is coming with its hit already out: it reaches you in ${swing?.ticks} ticks if it holds its line; steering changes that.`],
-  ].filter(([when]) => when).map(([, text]) => ` ${text}`).join('');
+  return '';
 }
 
 function questionSet(options, arena, profile) {
