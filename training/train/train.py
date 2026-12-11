@@ -18,6 +18,9 @@ p.add_argument("--token-budget", type=int, default=32768, help="padded tokens pe
 p.add_argument("--max-len", type=int, default=8192, help="longer inputs are skipped")
 p.add_argument("--limit", type=int, default=0, help="use only the first N training asks")
 p.add_argument("--eval-limit", type=int, default=0, help="smoke-test only: cap val/holdout/flips-dev/facts-test to first N rows (0 = all)")
+p.add_argument("--skip-fight-rows", action="store_true",
+               help="leave the train.jsonl fight rows out of the training batches entirely (they still load for "
+                    "the evals that use them); each step then trains Fact School and the can't-work flip pairs only")
 p.add_argument("--eval-every", type=int, default=250, help="optimiser steps between eval checks")
 p.add_argument("--weights", default="action=1,if_blocked=0.5,on_landing=0.5,fact=0.5,recall=0.5,price=0.5")
 p.add_argument("--hard", type=float, default=0.0)
@@ -54,11 +57,10 @@ p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
                help="own (E7): Fact School's loss is its own mean times its weight; pooled: part 2's shared weight sum")
 p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
-p.add_argument("--no-step0-eval", action="store_true",
-               help="skip the eval of the untrained model at step 0 (the plain arm's step 0 is the base model's reference)")
 p.add_argument("--pick", choices=["part2", "probes"], default="part2",
-               help="probes (E1, E4; plan.md section 3): gates on hard blunders by type, state-only flip joint "
-                    "pass per can't-work family; score = mean of the clash and multi-fact scores, val_pos ties")
+               help="probes (E1, E4; plan.md section 3): the only eligibility rule is the 15% ungraded-picks check "
+                    "(flip and blunder gates are diagnostics logged per eval); score = mean of the clash and "
+                    "multi-fact scores, val_pos ties")
 p.add_argument("--tie-band", type=float, default=0.0,
                help="probe pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
                     "among them (build-probes.mjs header: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
@@ -540,6 +542,8 @@ fact_test = read("test", args.eval_limit, folder=args.facts) if args.facts else 
 train = read("train", args.limit)
 for n in filter(None, args.extra.split(",")):
     train += read(n)
+if args.skip_fight_rows:
+    train = []
 
 
 def flip_recs(pr, shuffle_opts):
@@ -697,7 +701,8 @@ def pick_key(rec):
 
 
 def banded_pick(history, band):
-    cands = [h for h in history if h["step"] > 0]
+    # Step 0 (the untrained start) always competes: no step filter (council lf2-recipe).
+    cands = list(history)
     pool = [h for h in cands if h["eligible"]] or cands
     top = max(h["probe_mean"] for h in pool)
     tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
@@ -1032,7 +1037,7 @@ def file_digest(name):
 
 RUN_SETTINGS = {k: getattr(args, k) for k in ("steps", "warmup", "batch", "lr", "head_lr", "facts_schedule", "flips_per_step", "flip_weight", "brier",
                                               "seed", "loop", "loop_ks", "blunder_files", "lr_schedule", "min_lr_ratio",
-                                              "tie_band")}
+                                              "tie_band", "skip_fight_rows")}
 RUN_SETTINGS.update({"clash_probes": file_digest(f"{args.clash_probes}.jsonl") if args.clash_probes else None,
                      "multifact_probes": file_digest(f"{args.multifact_probes}.jsonl") if args.multifact_probes else None,
                      "manifest": file_digest("manifest.json")})
@@ -1153,7 +1158,9 @@ def probe_pick(step_num, fl, res, val_preds):
     gate_probes = len(failing_probes) == 0
     scores = [s["score"] for _, s in probe_suites if s.get("score") is not None]
     score = round(sum(scores) / len(probe_suites), 4) if probe_suites else val_pos_top1
-    eligible = bool(gate_blunder and gate_flips and gate_probes)
+    eligible = bool(gate_probes)
+    # Recipe after council lf2-recipe: the flip, blunder and head gates are diagnostics logged per eval
+    # (gate_blunder, gate_flips above); the only eligibility rule is the 15% ungraded-picks check.
     rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "probe_mean": score,
            "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi,
@@ -1530,7 +1537,12 @@ try:
     planned_total = total
     if args.steps > 0 and args.extend == "auto" and not extended:
         planned_total = max(planned_total, base_total + args.extend_steps)
-    enforce_exposure(train, planned_total, args.batch)
+    if train:
+        enforce_exposure(train, planned_total, args.batch)
+    else:
+        log(event="exposure", fight_rows="skipped: with the fight rows out of the training batches the pass cap "
+            "has nothing to count for them", fact_rows=len(facts), flip_rows=len(flips_train),
+            steps=planned_total, flips_per_step=args.flips_per_step)
 except ValueError as error:
     sys.exit(str(error))
 
@@ -1547,10 +1559,13 @@ if _head:
     _info.setdefault("harness_head", _head)
 log(event="data_version", **(_info if _info else {"harness_commit": "unknown"}))
 
-if step == 0 and not args.no_step0_eval:
+if step == 0:
     init_res = eval_all(step_num=0)
     if init_res.get("pick") is not None:
         eval_history.append(init_res["pick"])
+    if args.keep_evals:
+        # Step 0 competes in the pick, so its weights are kept like every other eval's.
+        save(OUT / "eval-0", meta={"step": 0})
 
 while step < total:
     if train_pos >= len(train_order):
@@ -1692,7 +1707,7 @@ if DEV == "cuda":
 if USE_GUARDED and best_ckpt is not None:
     if not best_ckpt["eligible"]:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=False, score=best_ckpt["score"],
-            note="no checkpoint met all gates; picked best score")
+            note="no checkpoint passed the ungraded-picks check; picked best score")
     else:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=True, score=best_ckpt["score"],
             note="picked best eligible checkpoint")
