@@ -379,17 +379,15 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.equal(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
     undefined, 'whirlwind does not fire at a ball');
 
-  // 5. roll_away enforces ROLL_ROOM = 180 in planFor and rollAway ready phase
+  // 5. roll_away has no wall refusal (the owner, 12-11): planned and pressed with 50 behind.
   const cornered = {
     me: { ...me, id: 11, name: 'Davis', x: 50, z: 300, frame: 0 },
     threats: [{ slot: 11, x: 200, z: 300, y: 0, dx: 150, dz: 0, gap: 150, zGap: 0, range: 150, infront: true, aligned: true }],
     items: [], held: null, flying: [], stageWidth: 1800,
   };
-  assert.equal(planAction('roll_away', { arena: cornered, profile: davis, keys }), null, 'roll_away plan rejected with roomBehind < 180');
-  const roomy = { ...cornered, me: { ...cornered.me, x: 300 } };
-  const rollPlan = planAction('roll_away', { arena: roomy, profile: davis, keys });
-  assert.ok(rollPlan, 'roll_away planned when roomBehind >= 180');
-  assert.deepStrictEqual(rollPlan.step(cornered, { down: [] }), { hold: [] }, 'rollAway ready phase refuses to roll into edge');
+  const rollPlan = planAction('roll_away', { arena: cornered, profile: davis, keys });
+  assert.ok(rollPlan, 'roll_away planned with roomBehind < 180');
+  assert.ok((rollPlan.step(cornered, { down: [] }).hold ?? []).length > 0, 'rollAway presses its keys at the edge');
 }
 {
   // run_in steers onto the enemy's lane and brakes at meleeReach + RUN_SKID (walk-in timing review).
@@ -452,17 +450,4 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepStrictEqual(holds(outArena([farBall(51, 120, 0)]), 'run_out').slice(1),
     ['KeyJ', 'KeyJ', 'KeyJ'], 'run_out holds straight when the ball is too close to clear');
 
-  // The offline room filter exposes roll_away past its gate, but the runtime check stays live.
-  const { setMenuFiltersOff } = await import('../src/state/options.mjs');
-  const davisProfile = profileFor('Davis');
-  const tight = {
-    me: { slot: 0, id: 11, name: 'Davis', x: 50, z: 300, frame: 0, facing: 'right' },
-    threats: [{ slot: 11, x: 200, z: 300, y: 0, dx: 150, dz: 0, gap: 150, zGap: 0, range: 150, infront: true, aligned: true }],
-    items: [], held: null, flying: [], stageWidth: 1800,
-  };
-  setMenuFiltersOff(['room']);
-  const unfilteredRoll = planAction('roll_away', { arena: tight, profile: davisProfile, keys });
-  setMenuFiltersOff([]);
-  assert.ok(unfilteredRoll, 'roll_away plans with the room filter off');
-  assert.deepStrictEqual(unfilteredRoll.step(tight, { down: [] }), { hold: [] }, 'rollAway ready phase still refuses the edge');
 }

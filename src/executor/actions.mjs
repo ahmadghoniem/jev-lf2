@@ -5,7 +5,7 @@ import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindo
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { label, canFlip, ROLL_ROOM, areaZWidth, liftInReach, fireTicks, filterOn } from '../state/options.mjs';
+import { label, canFlip, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
 import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
 
@@ -365,8 +365,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
   if (name === 'roll_away') {
+    // No refusal at the wall (the owner, 12-11): the roll is pressed and the game decides how far it goes.
     if (!target || !hasRoll(profile)) return null;
-    if (filterOn('room') && roomTo(arena, opposite(dirTo(arena.me, target))) < ROLL_ROOM) return null;
     return stance(faced(keys, rollAway(keys)), { runs: true });
   }
   if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
@@ -518,7 +518,6 @@ function rollAway(keys) {
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
       dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
-      if (filterOn('room') && roomTo(a, dir) < ROLL_ROOM) return { hold: [] };
       side = rollSide(a);
       phase = 'tap'; ticks = 0;
     }

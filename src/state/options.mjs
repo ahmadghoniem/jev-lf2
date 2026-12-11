@@ -296,17 +296,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (hasTarget && nearest > meleeReach(profile) + RUN_SKID && roomAhead >= RUN_START_ROOM) {
     options.run_in = `Run at the enemy. It stops ${runStop} away, with a 6-tick skid to stop.`;
   } else if (hasTarget) {
-    skip('run_in', roomAhead < RUN_START_ROOM ? 'room' : 'executor',
-      roomAhead < RUN_START_ROOM ? `${Math.round(roomBehind)} of ground behind, needs ${RUN_START_ROOM} to start` : `already ${Math.round(nearest)} away, inside the ${runStop} run-in stop`);
+    skip('run_in', 'executor',
+      roomAhead < RUN_START_ROOM ? `${Math.round(roomAhead)} of ground ahead, needs ${RUN_START_ROOM} to start` : `already ${Math.round(nearest)} away, inside the ${runStop} run-in stop`);
   }
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  if (hasTarget && (roomBehind >= RUN_OUT_ROOM || !filterOn('room'))) {
+  // The retreats stay on the menu at the wall, with their room need in the text (the owner, 12-11: the menu hides
+  // nothing beyond a lying or getting-up enemy and moves the executor has no plan for).
+  if (hasTarget) {
     options.run_out = 'Run away from the enemy — double-tap away from it. '
       + `Needs ${RUN_OUT_ROOM} of ground behind you.`;
-  } else if (hasTarget) {
-    skip('run_out', 'room', `${Math.round(roomBehind)} of ground behind, needs ${RUN_OUT_ROOM}`);
   }
 
   const closeIdle = hasTarget && targetOnScreen && atCloseStop;
@@ -340,26 +340,22 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} away, facing it. `
       + `You leave the ground ${takeoff} ticks after the keys${swingNote}. Needs ${carry} of ground behind you.`
     : `Jump back: you land ${carry} further away, facing it. Needs ${carry} of ground behind you.`);
-  if (hasTarget && (roomBehind >= ROLL_ROOM || !filterOn('room'))) {
+  if (hasTarget) {
     options.roll_away = [
       'Roll away from the enemy: a run, then a tumble along the ground, ending 200 further away.',
       `The tumble starts 9 ticks after the keys${swingNote}.`,
       `Needs ${ROLL_ROOM} of ground behind you.`,
     ].join(' ');
-  } else if (hasTarget) {
-    skip('roll_away', 'room', `${Math.round(roomBehind)} of ground behind, needs ${ROLL_ROOM}`);
   }
-  if (downJump && (roomBehind >= carry || !filterOn('room'))) {
+  if (downJump) {
     options.jump_back = [
       `Jump back: you land ${carry} away, facing it.`,
       `Needs ${carry} of ground behind you.`,
     ].join(' ');
-  } else if (hasTarget && (roomBehind >= carry || !filterOn('room')) && nearest <= RUN_OUT_MAX_X) {
+  } else if (hasTarget && nearest <= RUN_OUT_MAX_X) {
     options.jump_back = jumpBackFacts();
-  } else if (hasTarget && (roomBehind >= carry || !filterOn('room'))) {
-    skip('jump_back', 'executor', `already ${Math.round(nearest)} away, past the ${RUN_OUT_MAX_X} a jump back starts from`);
   } else if (hasTarget) {
-    skip('jump_back', 'room', `${Math.round(roomBehind)} of ground behind, needs the jump's ${carry}`);
+    skip('jump_back', 'executor', `already ${Math.round(nearest)} away, past the ${RUN_OUT_MAX_X} a jump back starts from`);
   }
   if (hasTarget) {
     const air = Math.round((2 * Math.abs(header.jump_height)) / GRAVITY);

@@ -195,7 +195,7 @@ for (const x of [60, 250]) {
   const jbRes = [jb(101), jb(250)];
   console.log(`transform at standing 0, walking 6, punch 60, injured 220, crouch 215: ${tRes.join(' ')}; jump_back: ${jbRes.join(' ')}`);
   assert.deepStrictEqual(tRes, [true, true, true, true, true]);
-  assert.deepStrictEqual(jbRes, [false, true]);
+  assert.deepStrictEqual(jbRes, [true, true]);
 }
 
 {
@@ -652,15 +652,11 @@ for (const x of [60, 250]) {
   assert.match(menuAt(stop + 1, 500).roll_away, /Needs 180 of ground behind you\./, 'roll_away text states its room need');
   assert.match(menuAt(stop + 1, 500).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
 
-  // The room filter stays live but exposes the retreats offline for teaching rows.
-  const { setMenuFiltersOff } = await import('../src/state/options.mjs');
+  // No wall hide (the owner, 12-11): all three retreats stay on the menu with 50 behind, their room need in the text.
   const short = (extra = {}) => buildOptions({ profile: firen, nearest: 100, mp: 400, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true, roomAhead: 500, roomBehind: 50, ...extra });
-  assert.ok(!('run_out' in short()) && !('roll_away' in short()) && !('jump_back' in short()), 'retreats hidden live with 50 behind');
-  setMenuFiltersOff(['room']);
-  const unfiltered = short();
-  setMenuFiltersOff([]);
-  assert.ok('run_out' in unfiltered && 'roll_away' in unfiltered && 'jump_back' in unfiltered, 'room filter off exposes all three retreats');
+  const atWall = short();
+  assert.ok('run_out' in atWall && 'roll_away' in atWall && 'jump_back' in atWall, 'retreats offered with 50 behind');
 
   // room_behind is a number on state.me only.
   const { semanticState } = await import('../src/state/arena.mjs');
