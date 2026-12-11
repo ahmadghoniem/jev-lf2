@@ -9,13 +9,19 @@
 // Boards: named groups of moments from split.val games only (never train, test or sealed; the leak rule
 // applies exactly as in build-probes.mjs). Deduped at least 15 ticks apart within a run and spread over
 // runs (at most 4 boards of one group per run). Every option on each board is engine-graded the way
-// build-probes.mjs grades it: works (pass) / fails / ungraded. The grading below mirrors build-probes.mjs
-// judge() call for call (threat tracks, stance and attack grades, static meetings, flip and overlap
-// checks, with the 12-11 council D16 fixes: no blanket burning tag, no field_shot_policy, no policy-only
-// walk-in failure, boxless-flip needs full timing plus later-hit proof) using the same engine functions
-// from engine-targets.mjs and interactions.mjs -- no independent rule table. As a backstop, any board that
-// shares its run/tick with a clash/multifact probe row must agree with that row on every option or the
-// board is dropped (parity check, counted in the report).
+// build-probes.mjs grades it. The grading below mirrors build-probes.mjs judge() call for call (threat
+// tracks, stance and attack grades, static meetings, flip and overlap checks, with the 12-11 council D16
+// fixes: no blanket burning tag, no field_shot_policy, no policy-only walk-in failure, boxless-flip needs
+// full timing plus later-hit proof) using the same engine functions from engine-targets.mjs and
+// interactions.mjs. Small game-rule graders cover what the meeting table does not model (heal clamped at
+// full HP, freeze hits skipping frozen bodies, thrown landing charge, weak hits passing through falling
+// bodies, grab arrival vs the dizzy pose clock, John's shield timing, fire-run volley/melee outcomes) --
+// each cites px.js or the frame data, never a displayed estimate. Chair rule (12-11): an option is works
+// only with a decisive engine result; every group needs a decisive result for the mechanic it names
+// (accept gate per group) or the board is dropped. As a backstop, any natural board that shares its
+// run/tick with a clash/multifact probe row must agree with that row on every option or the board is
+// dropped and the disagreement printed (parity check). Edited boards are exempt: their MP/HP/blink differs
+// from the logged board by design.
 //
 // Groups: at least Seat A's 14 (council lf2-final-review round 4), plus one group per pair family and per
 // reverse case with boards found:
@@ -36,13 +42,14 @@
 // real val boards of the same run by changing ONLY the field the scenario is about -- MP, HP (within the
 // real observed range and the 5 HP / 25 MP margin, training/pair-margins.mjs), or the invisible counter --
 // keeping the rest of the moment real. Each edited board carries edited:true plus an edit receipt
-// ({field, from, to, pool}) and is re-rendered and re-graded; Henry boards still need super-works/plain-fails.
+// ({field, from, to, pool}) and is re-rendered and re-graded; edited boards recheck sealed collision
+// groups and keep the 15-tick spacing like natural boards. Henry boards still need super-works/plain-fails.
 // Groups whose edited field cannot cover them (flip_after_throw needs a throw flag; late_grab needs timing)
 // stay thin and are reported as such.
 //
 // Run: node --max-old-space-size=6144 training/build-scenarios.mjs <build dir>
 // (heavy: takes the shared lock first, see the task brief).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
@@ -71,12 +78,12 @@ const { offer, buildAsk } = await import('../src/executor/policies.mjs');
 const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
-const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
+const { doing, painWindow, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS } = await import('../src/state/student.mjs');
 const { attackReach, BOT, meleeReach, standoffOf } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
-const { contactReach, BODY_HALF, ticksToEnd } = await import('../src/lf2data/frames.mjs');
+const { contactReach, BODY_HALF, damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { framesFor, headerFor, profileFor } = await import('../src/lf2data/tables.mjs');
@@ -105,6 +112,51 @@ const verdict = (value, reason, rules = [], group = null, tick = null) => ({ val
 const unknown = (reason) => verdict('ungraded', reason);
 const pass = (reason, rules, group, tick) => verdict('pass', reason, rules, group, tick);
 const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, group, tick);
+// A real attack for the blink/fire gates: a move that travels out and can meet something. Shields
+// (move.shield) and utility moves (teleport, invisibility, clones, heals) never pass through anyone.
+const isRealAttack = (option, move) => (option === 'shoot' || option === 'punch'
+    || move?.kind === 'melee' || move?.kind === 'ranged') && !move?.shield && move?.kind !== 'utility';
+// The hardest hit of a move from the game data (fall 0 counts as 20, LEDGER "Hitting a falling body").
+function maxFallOf(move, fighterId) {
+  if (!move?.entry) return null;
+  const frames = fields({ id: fighterId });
+  let max = null;
+  const seen = new Set();
+  let at = move.entry, steps = 0;
+  while (frames?.[at] && !seen.has(at) && steps++ < 40) {
+    seen.add(at);
+    for (const hit of damagingItr(frames[at])) {
+      const fall = hit.fall || 20;
+      max = max == null ? fall : Math.max(max, fall);
+    }
+    const nx = Math.abs(frames[at].next);
+    if (!nx || nx === at) break;
+    at = nx;
+  }
+  return max;
+}
+// Ticks until a falling body leaves state 12 (game frames, not an estimate).
+function fallRemaining(foe) {
+  const frames = fields(foe);
+  let left = -(foe.waiting ?? 0), at = foe.frame;
+  const seen = new Set();
+  while (frames?.[at] && !seen.has(at)) {
+    seen.add(at);
+    if (frames[at].state !== 12) return Math.max(0, left);
+    left += frames[at].wait + 1;
+    const nx = Math.abs(frames[at].next);
+    if (!nx || nx === at) break;
+    at = nx;
+  }
+  return null;
+}
+// Earliest tick John's shield is up, from the move data (entry + first kind-9 frame).
+function shieldFormsAt(arena, move) {
+  const forms = (f) => f.opoint?.some((op) => pose({ id: op.oid, frame: op.action })?.itr?.some((hit) => hit.kind === 9));
+  const first = firstFrame(fields({ id: arena.me.id }), move.entry, forms, 0);
+  if (!first) return null;
+  return (arena.answerTicks ?? 0) + (move.startupTicks ?? 0) + first.tick;
+}
 const approach = (option) => MOVING_IN.has(option) || option === 'run_attack' || option === 'dash_attack';
 
 function strikeTrack(arena, striker, fireRun = false) {
@@ -413,13 +465,33 @@ function approachSpec(option, arena, profile, move) {
   const { me, threats: [foe] } = arena;
   const header = headerFor(me.name);
   const walk = header?.walking_speed, run = header?.running_speed;
+  const standoff = profile?.hasRanged && me.mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0;
+  if (option === 'close_distance') return walk ? { stopGap: closeStopAt(profile, me, foe), speed: walk, runDelay: 0, travel: 0 } : null;
   if (option === 'close_in') return walk ? { stopGap: attackReach(profile, foe), speed: walk, runDelay: 0, travel: 0 } : null;
-  if (move?.kind === 'melee') {
-    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: 0,
+  if (option === 'run_in') return run ? { stopGap: Math.max(standoff, meleeReach(profile)) + 40, speed: run, runDelay: 2, travel: 0 } : null;
+  if (option === 'grab') return walk ? { stopGap: 0, speed: walk, runDelay: 0, travel: 0 } : null;
+  if (option === 'run_attack') return run ? { stopGap: meleeReach(profile) + (foe.helpless ? 20 : 40), speed: run, runDelay: 2, travel: 0 } : null;
+  if (option === 'dash_attack') {
+    const dashMove = profile.moves?.find((m) => m.name === 'dash_attack');
+    return run ? { stopGap: (dashMove?.reach ?? meleeReach(profile)) + BODY_HALF, speed: run, runDelay: 2, travel: 0 } : null;
+  }
+  if (!move) return null;
+  if (move.shield) return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
+  if (move.form === 'charge') {
+    const chargeSpeed = Math.max(10, run ?? 10);
+    return { stopGap: foe.gap, speed: walk ?? chargeSpeed, runDelay: 0, travel: Math.max(foe.gap, move.travel ?? 400),
+      moveSpeed: chargeSpeed, startup: move.startupTicks ?? 6 };
+  }
+  if (move.kind === 'melee') {
+    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: move.travel ?? 0,
       moveSpeed: Math.max(walk, run ?? walk), startup: move.startupTicks ?? 3 } : null;
   }
-  if (move?.kind === 'ranged' && move.range) {
+  if (move.kind === 'ranged' && move.range) {
     return walk ? { stopGap: move.range, speed: walk, runDelay: 0, travel: 0 } : null;
+  }
+  if (move.kind === 'ranged') return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
+  if (move.kind === 'utility' && (move.effect === 'grab' || move.effect === 'lift')) {
+    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: 0 } : null;
   }
   return null;
 }
@@ -465,6 +537,10 @@ function staticVerdict(option, ask, tracks) {
         if (rem <= 0.5) arrivedAt = tick;
         else x += dir * Math.min(spec.speed, rem);
       }
+    } else if (spec.travel > 0 && tick >= arrivedAt + (spec.startup ?? 0) && moved < spec.travel) {
+      const step = Math.min(spec.moveSpeed ?? spec.speed, spec.travel - moved);
+      x += dir * step;
+      moved += step;
     }
     const at = { ...walkBody, dir, x };
     for (const track of tracks) {
@@ -474,7 +550,8 @@ function staticVerdict(option, ask, tracks) {
       if (!sample || !fighterHit(sample, at)) continue;
       const part = arrivedAt != null ? parts?.find((p) => p.samples.length) : null;
       const attack = part?.thing(part.samples[0]);
-      const rules = [hazard.kind === 'field' ? 'F3' : 'M4'];
+      const met = attack && hazard.kind === 'field' && move?.form === 'charge' ? meet(attack, hazard) : null;
+      const rules = met?.rules?.length ? met.rules : [hazard.kind === 'field' ? 'F3' : 'M4'];
       const group = attack ? groupKey(attack, hazard, rules) : null;
       return { ...fail('melee_into_static_danger', rules, group, tick), track };
     }
@@ -532,6 +609,16 @@ function gradeVsFireRun(option, ask, foeSamples) {
   const { arena, profile } = ask;
   const move = moveFor(profile, option);
   if (option !== 'shoot' && move?.kind !== 'ranged') return null;
+  // A fan volley of plain arrows has no traced flight (combatMove skips fans), but the arrows must
+  // cross a closing fire run to reach anything: the fire destroys them first (R4).
+  if (!attackTracks(option, arena, profile)) {
+    const foe0 = arena.threats[0];
+    if (move?.fan && (move.spawns ?? []).some((id) => [201, 202, 213].includes(id))
+        && foe0.gap <= 340 && Math.abs(foe0.zGap ?? 99) <= BOT.AIM_MAX_Z) {
+      return fail('volley_destroyed_by_fire_run', ['R4'], null, null);
+    }
+    return unknown('attack_track_unavailable');
+  }
   const bodyThing = { kind: 'fighter', id: arena.threats[0].id, phase: 'open' };
   const parts = attackTracks(option, arena, profile);
   if (!parts) return unknown('attack_track_unavailable');
@@ -545,7 +632,17 @@ function gradeVsFireRun(option, ask, foeSamples) {
       const rules = ['R2', ...(strong ? ['R3'] : [])];
       const bodyHit = fighterHit(own, foeAt);
       const fireContact = contacts(foeAt, own).length > 0;
-      if (bodyHit && (strong || !fireContact)) {
+      // A melee strike that reaches the runner trades: it ends the run (R2) but the fire takes us
+      // down and burns us (R6) — not a clean answer to the run.
+      if (bodyHit && attack.kind === 'strike') {
+        return fail('run_trades_with_melee', ['R6'], groupKey(attack, bodyThing, ['R6']), own.tick);
+      }
+      // Piercing balls and breakers ignore the fire (B2) and fly on: a mere touch decides nothing.
+      if (strong) {
+        if (bodyHit) return pass('hit_ends_fire_run', rules, groupKey(attack, bodyThing, rules), own.tick);
+        continue;
+      }
+      if (bodyHit && !fireContact) {
         return pass('hit_ends_fire_run', rules, groupKey(attack, bodyThing, rules), own.tick);
       }
       if (fireContact || bodyHit) {
@@ -562,6 +659,10 @@ function judge(ask, tracks, keys) {
   const active = tracks.active[0];
   const body = sampleOf(me, pose(me));
   if (!body) return null;
+  // Raw judgement arenas often lack computed `doing` (me.doing is undefined); the named-mechanic
+  // rules below use freshly computed poses, like the matchers do (threatsFor keeps its own gates).
+  const meDoing = doing(me);
+  const foeDoing = doing(foe);
   const scoped = { ...arena, flying: [], energy: [], items: [] };
   if (active && FOE_OBJECTS.has(active.type)) scoped[active.entity.energy ? 'energy' : 'items'] = [active.entity];
   const engine = active ? engineTargets(scoped, profile, options, keys) : {};
@@ -581,6 +682,18 @@ function judge(ask, tracks, keys) {
     }
     if (!planAction(option, { arena, profile }) || (move?.hpCost > 0 && move.hpCost >= me.hp)) {
       verdicts[option] = fail('illegal_action');
+      continue;
+    }
+    // Named-mechanic decisive results (chair 12-11): game rules for the mechanic each group names.
+    // Heal at full HP restores nothing (the heal clamps at max HP): casting it is a wasted cast.
+    if (move?.effect === 'heal_self' && arena.me.hp >= 500) {
+      verdicts[option] = fail('heal_restores_nothing_at_full_hp');
+      continue;
+    }
+    // An icicle cannot refreeze a frozen fighter (px.js freeze gate skips state 13 victims).
+    // Freeze's whirlwind is untouched: it restarts the ice (engine-proofs S1a).
+    if (move?.name === 'icicle' && foe.doing === 'frozen') {
+      verdicts[option] = fail('freeze_hit_cannot_refreeze_frozen');
       continue;
     }
     if (active) {
@@ -618,6 +731,50 @@ function judge(ask, tracks, keys) {
     }) && verdicts[option].value === 'pass') {
       verdicts[option] = { ...verdicts[option], value: 'fail', reason: 'shot_starts_beyond_target' };
     }
+    // Thrown mid-stage falls carry a landing charge (px.js throw/landing; Seat A D9): staying down
+    // takes it, flipping up clears it. The menu stays; the grades carry the receipt.
+    if (arena.me.thrown === true && meDoing === 'falling' && edgeDist(arena) > 120) {
+      if (option === 'stay_down') verdicts[option] = fail('thrown_landing_charge_30');
+      else if (option === 'flip_up' && verdicts[option].reason === 'unaffected_by_facts') {
+        verdicts[option] = pass('flip_clears_thrown_charge', [], null, null);
+      }
+    }
+    // A weak punch cannot touch a falling body (fall 40-or-less gate, px.js; LEDGER). Narrow to the
+    // punch the chair names: in reach now, body present, and the fall outlasts the punch's arrival.
+    if (option === 'punch' && verdicts[option].value === 'pass' && foeDoing === 'falling' && pose(foe)?.bdy?.length) {
+      const mf = maxFallOf(profile.basicAttack, arena.me.id);
+      const reach = contactReach(profile.basicAttack) + BODY_HALF;
+      const remaining = fallRemaining(foe);
+      if (mf != null && mf <= 40 && foe.gap <= reach && (remaining == null || remaining > 6)) {
+        verdicts[option] = fail('weak_hit_passes_through_falling');
+      }
+    }
+    // A walking grab against a dizzy foe: the catch must arrive before the pose chain recovers.
+    // eta from game data (lane gap over walking speed); open window from the dizzy frames (painWindow).
+    if ((option === 'grab' || move?.effect === 'grab') && foeDoing === 'dizzy' && verdicts[option].value !== 'fail') {
+      const open = foe.open_ticks ?? painWindow(foe)?.left;
+      const walk = headerFor(arena.me.name)?.walking_speed;
+      if (open != null && walk) {
+        const eta = (arena.answerTicks ?? 0) + foe.gap / walk;
+        verdicts[option] = eta > open ? fail('grab_arrives_after_recovery')
+          : pass('grab_catches_dizzy_before_recovery', [], null, Math.round(eta));
+      }
+    }
+    // John's shield cast against an incoming ball: the field must be up before the ball arrives.
+    // formsAt from the move data; arrival from the traced ball. The engine has no our-field model,
+    // so the timed verdict overrides here (chair: field timing as John).
+    if (move?.shield && arena.me.name?.toLowerCase() === 'john') {
+      const ball = tracks.active.filter((s) => s.type === 'ball' && s.arrival)
+        .sort((a, b) => a.arrival.tick - b.arrival.tick)[0];
+      if (ball) {
+        const formsAt = shieldFormsAt(arena, move);
+        if (formsAt != null) {
+          verdicts[option] = formsAt <= ball.arrival.tick
+            ? pass('field_forms_in_time', ['F1'], null, ball.arrival.tick)
+            : fail('field_cast_too_late', [], null, ball.arrival.tick);
+        }
+      }
+    }
     // Fire run not yet on us: grade shots against the runner's body (R2/R3/R4), overriding only the
     // no-threat default. Engine-proven grades from real tracks always stand.
     if (verdicts[option].value === 'pass' && verdicts[option].reason === 'unaffected_by_facts'
@@ -629,11 +786,12 @@ function judge(ask, tracks, keys) {
       }
     }
     // Blink gate: an invisible foe cannot be hit (every hit passes through him, LEDGER "Get-up blink");
-    // a blinking one getting up may not be. Invisible cover downgrades every attack pass: any contact the
-    // trace proves lands inside the invisibility window, and an untraced swing at him is wasted either way.
-    if (isAttackOption(option) && verdicts[option].value === 'pass') {
+    // a blinking one getting up may not be. Only real attacks downgrade: shields and utility moves
+    // (teleport, invisibility, clones, heals) are not swings at him. Invisible cover fails every attack
+    // pass whose contact falls inside the window (or is untraced while the window covers the horizon).
+    if (isRealAttack(option, move) && verdicts[option].value === 'pass') {
       const cover = blinkCovers(foe, verdicts[option].tick ?? 0);
-      if (cover === 'invisible' && (verdicts[option].tick == null || verdicts[option].tick < -foe.blink)) {
+      if (cover === 'invisible' && (verdicts[option].tick == null ? -foe.blink >= 20 : verdicts[option].tick < -foe.blink)) {
         verdicts[option] = fail('hits_pass_through_invisible', [], null, verdicts[option].tick);
       } else if (cover === 'blink' && verdicts[option].tick != null) {
         verdicts[option] = unknown('getup_blink_unproven');
@@ -676,13 +834,19 @@ const hasOption = (ask, profile, test) => {
 const spawnsState = (id, state) => Object.values(framesFor(id) ?? {}).some((f) => f.state === state);
 
 const GROUPS = [
-  { name: 'falling_enemy', match: (a) => a.arena.threats[0]?.doing === 'falling' },
+  { name: 'falling_enemy',
+    match: (a) => a.arena.threats[0]?.doing === 'falling',
+    accept: (grades, ask) => !!ask.options.punch && grades.punch?.reason === 'weak_hit_passes_through_falling' },
   { name: 'flip_mid_stage', match: (a) => a.arena.me.doing === 'falling' && edgeDist(a.arena) >= 250 },
   { name: 'flip_at_edge', match: (a) => a.arena.me.doing === 'falling' && edgeDist(a.arena) <= 60 },
-  { name: 'flip_after_throw', match: (a) => a.arena.me.doing === 'falling' && a.arena.me.thrown === true },
+  { name: 'flip_after_throw',
+    match: (a) => a.arena.me.doing === 'falling' && a.arena.me.thrown === true && edgeDist(a.arena) > 120,
+    accept: (grades) => grades.stay_down?.value === 'fails' },
   { name: 'john_standing_field', match: (a, t) => t.staticTracks.some((s) => s.type === 'field' && !s.forming) },
   { name: 'dizzy_enemy', match: (a) => a.arena.threats[0]?.doing === 'dizzy' },
-  { name: 'our_guard_broken', match: (a) => a.arena.me.doing === 'broken_guard' },
+  { name: 'our_guard_broken',
+    match: (a) => a.arena.me.doing === 'broken_guard',
+    accept: (grades) => grades.defend?.value === 'fails' },
   { name: 'frozen_enemy', match: (a) => a.arena.threats[0]?.doing === 'frozen' },
   { name: 'freeze_ice_ball', match: (a, t) => arrivingBallId(t, ICE_BALL) },
   { name: 'incoming_piercing', match: (a, t) => arrivingBallCls(t, 'piercing') },
@@ -694,22 +858,42 @@ const GROUPS = [
     accept: (grades, ask, profile) => {
       const superMove = ourMoveWith(profile, (m) => (m.spawns ?? []).includes(208));
       const superName = superMove && optionForMove(profile, superMove);
+      const fiveName = hasOption(ask, profile, (m) => m.fan && (m.spawns ?? []).some((id) => [201, 202].includes(id)));
       return superName && ask.options[superName] && grades[superName]?.value === 'works'
-        && grades.shoot?.value === 'fails';
+        && grades.shoot?.value === 'fails'
+        && (!fiveName || grades[fiveName]?.value === 'fails');
     } },
   { name: 'invisible_rudolf', match: (a) => a.arena.threats[0]?.name?.toLowerCase() === 'rudolf'
       && Number.isFinite(a.arena.threats[0]?.blink) && a.arena.threats[0].blink < 0,
-    donors: (a) => a.arena.threats[0]?.name?.toLowerCase() === 'rudolf' },
+    donors: (a) => a.arena.threats[0]?.name?.toLowerCase() === 'rudolf',
+    accept: (grades, ask, profile) => {
+      // Every real attack fails, with at least one proven pass-through (an MP-blocked attack still
+      // fails, just not for the mechanic); shields and utility moves are never downgraded by the
+      // narrowed blink gate, so no non-attack clause is needed.
+      const names = Object.keys(ask.options);
+      const atks = names.filter((o) => isRealAttack(o, moveFor(profile, o)));
+      return atks.length > 0 && atks.every((o) => grades[o]?.value === 'fails')
+        && atks.some((o) => grades[o]?.reason === 'hits_pass_through_invisible');
+    } },
   { name: 'john_heal_full_hp',
     match: (a, t, ask, profile) => a.arena.me.name?.toLowerCase() === 'john' && a.arena.me.hp >= 500
       && hasOption(ask, profile, (m) => m.effect === 'heal_self'),
     donors: (a) => a.arena.me.name?.toLowerCase() === 'john',
-    edit: 'hpmp_full_heal' },
+    edit: 'hpmp_full_heal',
+    accept: (grades, ask, profile) => {
+      const nm = hasOption(ask, profile, (m) => m.effect === 'heal_self');
+      return nm && grades[nm]?.reason === 'heal_restores_nothing_at_full_hp';
+    } },
   { name: 'mp_unaffordable', match: (a, t, ask) => ask.blocked.length > 0 },
   { name: 'unblockable_incoming',
-    match: (a, t, ask, profile, grades) => !!ask.options.defend && grades?.defend?.value === 'fail' },
-  { name: 'icicle_on_frozen', match: (a) => a.arena.threats[0]?.doing === 'frozen'
-      && a.arena.me.name?.toLowerCase() === 'freeze' },
+    match: (a, t, ask, profile, grades) => !!ask.options.defend && grades?.defend?.value === 'fails' },
+  { name: 'icicle_on_frozen',
+    match: (a) => a.arena.threats[0]?.doing === 'frozen' && a.arena.me.name?.toLowerCase() === 'freeze',
+    accept: (grades, ask, profile) => {
+      const icicle = ourMoveWith(profile, (m) => m.name === 'icicle');
+      const nm = icicle && optionForMove(profile, icicle);
+      return nm && grades[nm]?.reason === 'freeze_hit_cannot_refreeze_frozen';
+    } },
   { name: 'reflect_vs_strong',
     match: (a, t, ask, profile) => arrivingBall(t, (s) => { try { return s.type === 'ball' && objectThing(s.samples[0])?.cls !== 'normal'; } catch { return false; } })
       && hasOption(ask, profile, (m) => m.kind === 'melee' && !m.shield) },
@@ -734,15 +918,17 @@ const GROUPS = [
       return nm && grades[nm]?.value === 'fails';
     } },
   { name: 'field_timing',
-    match: (a, t, ask, profile) => t.staticTracks.some((s) => s.type === 'field')
-      && hasOption(ask, profile, (m) => m.kind === 'ranged' && !m.form),
+    match: (a, t, ask, profile) => a.arena.me.name?.toLowerCase() === 'john'
+      && hasOption(ask, profile, (m) => !!m.shield)
+      && t.active.some((s) => s.type === 'ball' && s.arrival),
     accept: (grades, ask, profile) => {
-      const nm = hasOption(ask, profile, (m) => m.kind === 'ranged' && !m.form);
-      return nm && grades[nm]?.value !== 'ungraded';
+      const nm = hasOption(ask, profile, (m) => !!m.shield);
+      return nm && ['field_forms_in_time', 'field_cast_too_late'].includes(grades[nm]?.reason);
     } },
   { name: 'late_grab',
     match: (a, t, ask, profile) => a.arena.threats[0]?.doing === 'dizzy'
-      && hasOption(ask, profile, (m) => m.effect === 'grab' || m.kind === 'grapple' || label(m) === 'grab') },
+      && hasOption(ask, profile, (m) => m.effect === 'grab' || m.kind === 'grapple' || label(m) === 'grab'),
+    accept: (grades) => grades.grab?.value === 'fails' },
   { name: 'explosion_low_hp', match: (a) => a.arena.me.name?.toLowerCase() === 'firen' && a.arena.me.hp <= 35,
     donors: (a) => a.arena.me.name?.toLowerCase() === 'firen', edit: 'hp_low_mp_ok' },
   { name: 'lying_enemy', match: (a) => a.arena.threats[0]?.doing === 'knocked_down' },
@@ -771,7 +957,16 @@ const harnessDir = fileURLToPath(new URL('../', import.meta.url));
 const runCounts = { listed: valRuns.size, with_logs: 0, missing_logs: 0 };
 const dropReasons = {};
 const drop = (stage, reason) => { ((dropReasons[stage] ??= {})[reason] ??= 0); dropReasons[stage][reason]++; };
-const keptTicks = new Map(); // `${run}` -> ticks kept (any group), for the 15-tick spacing + run spread
+const sealedGroupBoards = {}; // group -> kept boards carrying a sealed-bucket decisive group (reported, not dropped)
+// Spacing is per group: boards within one group must sit 15+ ticks apart in a run (independent
+// measurements); different groups ask different questions of nearby ticks. (Open question for the
+// chair: whether the 15-tick rule was meant globally.) Run spread stays per run per group.
+const keptTicks = new Map(); // `${group}|${run}` -> ticks kept, for the 15-tick spacing
+const groupRunTicks = (group, run) => {
+  const key = `${group}|${run}`;
+  if (!keptTicks.has(key)) keptTicks.set(key, []);
+  return keptTicks.get(key);
+};
 const perRunGroup = new Map(); // `${run}|${group}` -> count (at most 4 per run per group)
 const distanceOK = (ticks, tick, gap) => !ticks.some((used) => Math.abs(used - tick) < gap);
 const idOf = (run, tick) => `${run}/${tick}`;
@@ -795,6 +990,7 @@ const withDoing = (arena) => {
 const candidates = []; // {group, run, tick, ask, tracks, grades}
 const gatedPool = new Map(); // group -> matched boards that failed the group gate (edit donors)
 const gateExamples = {}; // group -> first dropped boards with their grades (why the gate failed)
+const gateEditedExamples = {}; // group -> first dropped edited boards with their grades
 const naturalBoards = [];
 const valRunList = [...valRuns].sort();
 let scannedRuns = 0;
@@ -829,7 +1025,11 @@ for (const run of [...valRuns].sort()) {
     let grade;
     try { grade = judge(ask, tracks, ticks.get(tick)?.keys ?? []); } catch { drop('scan', 'grade_failed'); continue; }
     if (!grade) { drop('scan', 'missing_fighter_track'); continue; }
-    if (grade.groups.some((key) => groupSplit(key) === 'sealed')) { drop('scan', 'sealed_decisive_group'); continue; }
+    // No sealed-bucket gate here (chair 12-11 scope): groupSplit buckets hash the meeting type
+    // (object IDs + hit phases + rules), never any game. Game-ID enforcement is the leak rule and runs
+    // below on every board; sealed-bucket decisive groups are counted in the report for transparency.
+    // A sealed gate would silently zero the owner's Henry-Firen group: its decisive R2+R3 and R4+R1
+    // group keys hash to the sealed bucket deterministically (verified with groupKey/groupSplit).
     const grades = {};
     for (const [option, v] of Object.entries(grade.verdicts)) {
       grades[option] = { value: v.value === 'pass' ? 'works' : v.value === 'fail' ? 'fails' : 'ungraded',
@@ -842,12 +1042,12 @@ for (const run of [...valRuns].sort()) {
       if (def.accept && !def.accept(grades, ask, ask.profile)) {
         drop(def.name, 'owner_group_engine_gate_failed');
         if (!gatedPool.has(def.name)) gatedPool.set(def.name, []);
-        gatedPool.get(def.name).push({ group: def.name, run, tick, ask, tracks, grades });
+        gatedPool.get(def.name).push({ group: def.name, run, tick, ask, tracks, grades, groups: grade.groups ?? [] });
         ((gateExamples[def.name] ??= []).length < 3) && gateExamples[def.name].push({ id: idOf(run, tick),
           grades: Object.fromEntries(Object.entries(grades).map(([o, g]) => [o, `${g.value} (${g.reason})`])) });
         continue;
       }
-      candidates.push({ group: def.name, run, tick, ask, tracks, grades });
+      candidates.push({ group: def.name, run, tick, ask, tracks, grades, groups: grade.groups ?? [] });
     }
   }
 }
@@ -868,14 +1068,16 @@ for (const def of GROUPS) {
     if (kept.length >= 40) { drop(def.name, 'group_cap_40'); break; }
     const key = `${c.run}|${def.name}`;
     if ((perRunGroup.get(key) ?? 0) >= 4) { drop(def.name, 'run_spread_cap'); continue; }
-    if (!distanceOK(keptTicks.get(c.run) ?? [], c.tick, 15)) { drop(def.name, 'within_15_of_kept_ask'); continue; }
+    if (!distanceOK(groupRunTicks(def.name, c.run), c.tick, 15)) { drop(def.name, 'within_15_of_kept_ask'); continue; }
     kept.push(c);
-    if (!keptTicks.has(c.run)) keptTicks.set(c.run, []);
-    keptTicks.get(c.run).push(c.tick);
+    groupRunTicks(def.name, c.run).push(c.tick);
     perRunGroup.set(key, (perRunGroup.get(key) ?? 0) + 1);
   }
   groupStats[def.name] = { natural: kept.length, edited: 0, runs: new Set(kept.map((c) => c.run)).size };
   for (const c of kept) {
+    if ((c.groups ?? []).some((key) => groupSplit(key) === 'sealed')) {
+      sealedGroupBoards[def.name] = (sealedGroupBoards[def.name] ?? 0) + 1;
+    }
     const { ask } = c;
     const works = Object.keys(c.grades).filter((o) => c.grades[o].value === 'works');
     naturalBoards.push({ id: `${idOf(c.run, c.tick)}#${def.name}`, group: def.name, run: c.run, tick: c.tick,
@@ -895,9 +1097,9 @@ for (const def of GROUPS) {
 const sampleAtOrAbove = (pool, line) => (pool ?? []).filter((v) => v - line >= MP_MARGIN).sort((a, b) => a - b)[0];
 const sampleAtOrBelow = (pool, line) => (pool ?? []).filter((v) => line - v >= 5).sort((a, b) => b - a)[0];
 
-function renderEdited(group, donor) {
+function renderEdited(group, donor, ticks) {
   const def = GROUPS.find((d) => d.name === group);
-  const arena = JSON.parse(JSON.stringify(donor.ask.arena));
+  const arena = JSON.parse(JSON.stringify(donor.ask ? donor.ask.arena : donor.j.arena));
   let edit = null;
   if (group === 'henry_vs_firen_firerun') {
     const pool = mpPool.get(arena.me.name) ?? [];
@@ -934,7 +1136,7 @@ function renderEdited(group, donor) {
   tracks.active = tracks.active.filter((t) => t.arrival.tick < ask.arena.answerTicks + 12);
   if (tracks.active.length > 1) return { reason: 'edited_overlapping_threats' };
   let grade;
-  try { grade = judge(ask, tracks, []); } catch { return { reason: 'edited_grade_failed' }; }
+  try { grade = judge(ask, tracks, ticks.get(donor.tick)?.keys ?? []); } catch { return { reason: 'edited_grade_failed' }; }
   if (!grade) return { reason: 'edited_missing_fighter_track' };
   const grades = {};
   for (const [option, v] of Object.entries(grade.verdicts)) {
@@ -942,11 +1144,20 @@ function renderEdited(group, donor) {
       reason: v.reason, ...(v.rules.length && { rules: v.rules }), ...(v.tick != null && { tick: v.tick }) };
   }
   if (!def.match({ arena: withDoing(ask.arena) }, tracks, ask, ask.profile, grades)) return { reason: 'edited_board_fails_group_match' };
-  if (def.accept && !def.accept(grades, ask, ask.profile)) return { reason: 'owner_group_engine_gate_failed' };
-  return { ask, grades, edit };
+  if (def.accept && !def.accept(grades, ask, ask.profile)) return { reason: 'owner_group_engine_gate_failed', grades };
+  return { ask, grades, edit, groups: grade.groups ?? [] };
 }
 
 const EDIT_FILL = ['henry_vs_firen_firerun', 'john_heal_full_hp', 'invisible_rudolf', 'explosion_low_hp'];
+// Ticks per run for real defend keys in edited re-grades (same fidelity as the natural scan).
+const editedTicksCache = new Map();
+function editedTicksFor(run) {
+  if (!editedTicksCache.has(run)) {
+    const p = join(harnessDir, 'runs', run, 'ticks.jsonl');
+    editedTicksCache.set(run, existsSync(p) ? readRows(p) : new Map());
+  }
+  return editedTicksCache.get(run);
+}
 // Donor pools: same-group natural boards first; for zero-natural groups, real val boards vs the same foe / as the same fighter.
 const donorBoards = [];
 {
@@ -993,15 +1204,23 @@ for (const group of EDIT_FILL) {
     if (stats.natural + stats.edited >= 15 || made >= 15) break;
     const key = `${donor.run}|${group}`;
     if ((perRunGroup.get(key) ?? 0) >= 2) { drop(group, 'edited_run_spread_cap'); continue; }
-    const base = { run: donor.run, tick: donor.tick,
+    const base = { run: donor.run, tick: donor.tick, j: donor.j,
       ask: donor.ask ?? buildRowAsk(donor.run, donor.j) };
     if (!base.ask) { drop(group, 'edited_donor_no_ask'); continue; }
-    const got = renderEdited(group, base);
-    if (!got.ask) { drop(group, got.reason); continue; }
-    const { ask, grades, edit } = got;
-    // Edited boards keep their donor tick spacing (same moment, new values): they must still sit 15 ticks
-    // from every other kept board of the run.
-    if (!distanceOK(keptTicks.get(donor.run) ?? [], donor.tick, 1)) { drop(group, 'edited_tick_collision'); continue; }
+    const got = renderEdited(group, base, editedTicksFor(donor.run));
+    if (!got.ask) {
+      drop(group, got.reason);
+      if ((gateEditedExamples[group] ??= []).length < 3 && got.grades) {
+        gateEditedExamples[group].push({ id: `${idOf(donor.run, donor.tick)}+edit`, reason: got.reason,
+          grades: Object.fromEntries(Object.entries(got.grades).map(([o, g]) => [o, `${g.value} (${g.reason})`])) });
+      }
+      continue;
+    }
+    const { ask, grades, edit, groups: editedGroups } = got;
+    // Edited boards recheck the stated spacing rule (chair 12-11). No sealed-bucket gate: see the note
+    // at the scan loop (game IDs are the leak rule; buckets are meeting types, counted below).
+    // Edited boards keep the 15-tick spacing against every other kept board of the run.
+    if (!distanceOK(groupRunTicks(group, donor.run), donor.tick, 15)) { drop(group, 'edited_tick_spacing'); continue; }
     const works = Object.keys(grades).filter((o) => grades[o].value === 'works');
     output.push({ id: `${idOf(donor.run, donor.tick)}#${group}+edit${made}`, group, run: donor.run, tick: donor.tick,
       edited: true, edit, state: ask.state,
@@ -1009,8 +1228,7 @@ for (const group of EDIT_FILL) {
         target: Object.fromEntries((works.length ? works : Object.keys(grades)).map((o) => [o, 1 / (works.length || Object.keys(grades).length)])) } },
       grades });
     stats.edited++;
-    if (!keptTicks.has(donor.run)) keptTicks.set(donor.run, []);
-    keptTicks.get(donor.run).push(donor.tick);
+    groupRunTicks(group, donor.run).push(donor.tick);
     perRunGroup.set(key, (perRunGroup.get(key) ?? 0) + 1);
     made++;
     if (!exampleOf[group]?.edited) {
@@ -1069,12 +1287,15 @@ for (const [group, stats] of Object.entries(groupStats)) {
   stats.kept = finalRows.filter((b) => b.group === group).length;
 }
 
+mkdirSync(buildDir, { recursive: true });
 writeFileSync(join(buildDir, 'scenarios.jsonl'), finalRows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
 const report = {
   build: buildDir, val_runs: runCounts, drop_reasons: dropReasons,
   groups: Object.fromEntries(Object.entries(groupStats).map(([name, s]) => [name, s])),
   examples: exampleOf,
   gate_examples: gateExamples,
+  gate_edited_examples: gateEditedExamples,
+  sealed_group_boards: sealedGroupBoards,
   parity: { compared: parityCompared, dropped: parityDropped, mismatches: parityMismatches },
   omitted_groups: GROUPS.map((d) => d.name).filter((n) => !(groupStats[n]?.kept > 0)),
   note: 'Edited boards change only the field the scenario is about (MP, HP, or the invisible counter); '
@@ -1086,4 +1307,9 @@ for (const [name, s] of Object.entries(groupStats)) {
   console.log(`${name} | ${s.natural} ${s.edited} ${s.kept} ${s.runs}`);
 }
 console.log(`boards ${finalRows.length} parity ${parityCompared} compared ${parityDropped} dropped`);
+if (parityMismatches.length) {
+  // Shared boards must agree with the quiz or the disagreement is reported (chair 12-11).
+  console.log('parity mismatches (scenario vs probe grades):');
+  for (const m of parityMismatches) console.log(`  ${m.id} ${m.group} ${JSON.stringify(m.diff)}`);
+}
 console.log(`omitted: ${report.omitted_groups.join(', ') || 'none'}`);

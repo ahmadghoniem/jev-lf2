@@ -1274,8 +1274,14 @@ def report_scenarios(step_num):
 
     current = score_with_current_weights()
     groups, skipped = summarize(current)
+    # Step 0 is computed once and kept on the function (chair 12-11): no disk reload or re-eval
+    # on later steps. The per-row logits_of protocol stays single-item (the frozen test pins it).
+    cache = getattr(report_scenarios, "_step0", None)
     if step_num == 0:
         step0, step0_note = groups, "current weights are step 0"
+        report_scenarios._step0 = {"groups": groups, "note": step0_note}
+    elif isinstance(cache, dict) and cache.get("groups") is not None:
+        step0, step0_note = cache["groups"], cache.get("note", "kept step-0 summary")
     else:
         eval0 = OUT / "eval-0" / "model.safetensors"
         if not eval0.exists() and SAVE_DIR is not None:
@@ -1286,6 +1292,7 @@ def report_scenarios(step_num):
             step0, _ = summarize(score_with_current_weights())
             m.load_state_dict(saved, strict=False)
             step0_note = "eval-0 weights"
+            report_scenarios._step0 = {"groups": step0, "note": step0_note}
         else:
             step0, step0_note = None, "no eval-0 checkpoint kept"
     log(event="scenarios", step=step_num, groups=groups, step0=step0, step0_note=step0_note, skipped=skipped)
