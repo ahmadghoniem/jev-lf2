@@ -38,6 +38,31 @@ TEST_VARIANTS = 2
 STATE_PER_FIGHTER = 20
 STATE_TRAIN_PER_FIGHTER = 16
 
+# No single kind may dominate the train split (12% bar). Stateless rows are
+# capped by teaching fewer option-set variants for the biggest kinds; the
+# state-grounded rows are capped per fact below (KIND_GROUND_TRAIN). Both
+# caps are reported by the coverage printout; the verify script rechecks.
+KIND_TRAIN_VARIANTS = {
+    "follow_up_link": 2,
+    "what_it_does": 2,
+    "falling_body_hit": 2,
+    "ball_reflect": 2,
+    "hold_components": 2,
+    "punch_vs_ball": 2,
+}
+# Grounded train rows per fact (test stays GROUND_TEST_PER_FACT). Small
+# presence-checked kinds keep 6; the wide move-covering kinds take fewer so
+# falling_body_hit / ball_reflect stay under the 12% bar (see report).
+KIND_GROUND_TRAIN = {
+    "falling_body_hit": 1,
+    "ball_reflect": 1,
+    "dizzy_impacts": 5,
+    "hold_components": 6,
+    "ball_class_clash": 6,
+    "ball_clash": 6,
+    "field_vs_object": 6,
+}
+
 
 
 NODE_EXTRACT_FIGHTERS = r"""
@@ -439,8 +464,24 @@ for (const name of TAUGHT) {
   };
 }
 
+const clsOfObject = (id) => {
+  const row = index.find((r) => r.id === id);
+  const fr = framesFor(id);
+  if (!fr) return null;
+  if (row && (row.type === 1 || row.type === 2)) return 'thrown';
+  const states = new Set(Object.values(fr).map((f) => f.state));
+  const whirl = Object.values(fr).some((f) => (f.itr ?? []).some((it) => it.kind === 15 || it.kind === 16));
+  if (whirl) return 'whirl';
+  if (states.has(3005)) return 'strongest';
+  if (states.has(3006)) return 'piercing';
+  if (states.has(18)) return 'flame';
+  if (states.has(15)) return 'column';
+  if (states.has(3000)) return 'normal';
+  return null;
+};
 const iceTargets = [...ICE_TURNS].map((id) => ({
   id,
+  cls: clsOfObject(id),
   ...meetings(projectile(id), {
     ice_ball: projectile(ICE_BALL), freeze_punch: strike(0, FREEZE), ice_sword: strike(3, null, ICE_SWORD),
   }),
@@ -454,6 +495,7 @@ const rules = {
   chaserMelee: meet(chaser, strike(4)),
   heldSwing: meet(strike(0, null, 1), ordinaryBall),
   iceTargets,
+  targetClasses: Object.fromEntries(iceTargets.map((t) => [t.id, t.cls])),
   landingLoss: F.landingLoss,
 };
 process.stdout.write(JSON.stringify({ fighters: out, rules }));
@@ -904,6 +946,13 @@ BALL_OUTCOMES = {
 
 def collision_answer(result: dict, ours: str, theirs: str) -> str:
     return f"{ours} {BALL_OUTCOMES[result['ours']]} and {theirs} {BALL_OUTCOMES[result['theirs']]}"
+
+
+COLLISION_WRONG = [
+    "both pass through each other and carry on unchanged",
+    "both reverse direction and fly back",
+    "both split into two normal balls",
+]
 
 
 def ground_block_of(guard: int) -> str:
@@ -1846,21 +1895,20 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
 
 
 def engine_fact(kind: str, fighter: str, move: str, qs: list[str], answer: str,
-                wrong: list[str], evidence: list[str]) -> dict:
-    return {
+                wrong: list[str], evidence: list[str], eng: dict | None = None) -> dict:
+    fact = {
         "group": "game_rule", "dim": "game_rule", "F": fighter, "move": move,
         "kind": kind, "qs": qs, "ans": answer, "pool": wrong, "evidence": evidence,
     }
+    if eng is not None:
+        fact["eng"] = eng
+    return fact
 
 
 def generate_collision_facts(rules: dict) -> list[dict]:
     facts = []
     class_names = {"normal": "normal ball", "piercing": "piercing ball", "breaker": "ball-breaker"}
-    collision_wrong = [
-        "both pass through each other and carry on unchanged",
-        "both reverse direction and fly back",
-        "both split into two normal balls",
-    ]
+    collision_wrong = COLLISION_WRONG
     for left, right in (*combinations(class_names, 2), *((key, key) for key in class_names)):
         a, b = class_names[left], class_names[right]
         result = rules["classTable"][left][right]
@@ -1868,7 +1916,8 @@ def generate_collision_facts(rules: dict) -> list[dict]:
             f"What happens when a plain {a} meets a plain {b}?",
             f"How do a plain {a} and a plain {b} affect each other on contact?",
             f"A plain {a} collides with a plain {b}. What do they do?",
-        ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"]))
+        ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"],
+            {"left": left, "right": right, "ours": result["ours"], "theirs": result["theirs"]}))
 
     field_targets = {
         "normal": "Firen's fire ball", "chaser": "Dennis's chasing ball",
@@ -1888,7 +1937,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
             "it splits and the pieces continue through the field as live shots",
             "it passes straight through the field without changing course",
             "it knocks out the field and continues in the same direction",
-        ], result["rules"]))
+        ], result["rules"], {"fieldKey": key}))
 
     chaser = "Dennis's chasing ball"
     result = rules["chaserMelee"]
@@ -1916,6 +1965,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
     }
     for target in rules["iceTargets"]:
         name = target_names[target["id"]]
+        target_cls = (rules.get("targetClasses") or {}).get(str(target["id"]))
         for key, label in ice_labels.items():
             result = target[key]
             answer = (collision_answer(result, name, label) if key == "ice_ball"
@@ -1929,7 +1979,8 @@ def generate_collision_facts(rules: dict) -> list[dict]:
                 "the incoming ball reverses in its original form and keeps its original behavior",
                 "both vanish on contact",
                 "the incoming ball continues towards Freeze in its original form",
-            ], result["rules"]))
+            ], result["rules"], {"side": key, "target": target["id"], "targetCls": target_cls,
+                                     "ours": result["ours"], "theirs": result["theirs"]}))
     return facts
 
 
@@ -1942,7 +1993,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "it misses an enemy that is already frozen",
         "it hits, but does not freeze again",
         "it does no damage but frees the enemy",
-    ], ["kind 16 damages the fighter and sets frame 200"]))
+    ], ["kind 16 damages the fighter and sets frame 200"], {"desc": "Freeze's whirlwind"}))
     facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_normal_ball", [
         "What happens when a plain arrow or ninja star meets a normal ball in flight?",
         "A thrown plain arrow or star touches a normal ball. What do they do?",
@@ -1978,7 +2029,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "the fire always wins no matter when the boxes touch",
         "the ball always lands on Firen and ends the run",
         "both carry on and neither is affected",
-    ], ["training/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"]))
+    ], ["training/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"], {"need": "normal"}))
     facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run_strong", [
         "What happens when a piercing ball or ball-breaker reaches Firen during his fire run?",
         "A strong ball flies at Firen's running fire. Does the fire stop it?",
@@ -1987,7 +2038,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "the fire destroys it before it lands",
         "both carry on and the run continues",
         "it turns into a normal ball and misses",
-    ], ["training/clashes/engine-proofs.md R2-R3", "B2"]))
+    ], ["training/clashes/engine-proofs.md R2-R3", "B2"], {"need": "strong"}))
     facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
         "What happens if John heals himself while already at full HP?",
         "John picks his self-heal at full HP. How much HP does it restore, and what does it cost?",
@@ -2073,7 +2124,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
             else "The enemy has recovered from the dizzy state before the catch reaches it.",
             "The enemy stays dizzy until it takes another hit.",
             "The catch reaches the enemy immediately, regardless of distance.",
-        ], ["jev-harness/src/state/options.mjs:237-245", "dizzy_duration"]))
+        ], ["jev-harness/src/state/options.mjs:237-245", "dizzy_duration"], {"arrival": arrival}))
     for fighter, data in fighters.items():
         hold = data["hold"]
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
@@ -2085,7 +2136,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
             "30 per punch and 15 upon landing from the throw",
             "15 for either the punch or the throw landing",
             "the punch only drains the timer and the throw charges 30 on landing",
-        ], ["H2", "H3"]))
+        ], ["H2", "H3"], {"punch": hold['punchDamage'], "throw": hold['throwDamage']}))
 
         for extra in range(4):
             timer, count = 300 - hold["catchCost"], 0
@@ -2137,7 +2188,9 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
                 impact_text([(tick, damage, fall + 20) for tick, damage, fall in impacts]),
                 impact_text([(tick, damage + 10, fall) for tick, damage, fall in impacts]),
             ], ["R2", "Hits that change with time or distance (px.js @903666)",
-                "build/_profiles.json hitAt/hitDamages/hitFalls"]))
+                "build/_profiles.json hitAt/hitDamages/hitFalls"],
+            {"damages": [damage for _, damage, _ in impacts],
+             "total": sum(damage for _, damage, _ in impacts)}))
 
     facts.append(engine_fact("dizzy_duration", "rules", "recovery", [
         "When does a grounded fighter recover from an uninterrupted dizzy?",
@@ -2159,7 +2212,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         f"Louis can transform at {hp} HP or higher and both winds go forward",
         f"Louis can transform at or below {hp} HP and sends only a forward wind",
         "Louis can transform at any HP and sends one live wind forward and one backward",
-    ], ["S4", "R3", "R3–R6 per-fighter note", "build/_profiles.json Louis transform.hpBelow"]))
+    ], ["S4", "R3", "R3–R6 per-fighter note", "build/_profiles.json Louis transform.hpBelow"], {"hpBelow": hp}))
 
     armour_evidence = ["#22 (lf2-s13, lf2-s14 D1)", "jev-harness src/state/arena.mjs louisArmoured",
                        "jev-harness src/state/enemykit.mjs utilityText armour_off"]
@@ -2255,12 +2308,16 @@ def falling_body_answer(move: dict) -> tuple[str, list[str]]:
 def generate_part2_facts(fighters: dict) -> list[dict]:
     facts: list[dict] = []
 
-    def add(kind: str, fighter: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
+    def add(kind: str, fighter: str, move: str, qs: list[str], ans: str, wrong: list[str],
+            eng: dict | None = None) -> None:
         assert len(set(wrong)) >= 2 and ans not in wrong, (kind, fighter, move)
-        facts.append({
+        fact = {
             "group": "game_rule", "dim": "game_rule", "F": fighter, "move": move,
             "kind": kind, "qs": qs, "ans": ans, "pool": wrong,
-        })
+        }
+        if eng is not None:
+            fact["eng"] = eng
+        facts.append(fact)
 
     def rule(kind: str, move: str, qs: list[str], ans: str, wrong: list[str]) -> None:
         add(kind, "rules", move, qs, ans, wrong)
@@ -2328,7 +2385,10 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
                 f"Which hits of {move} can touch an enemy falling after a hit, while it still has a body box?",
                 f"Which hits from {move} pass the fall gate on a falling body (state 12)?",
                 f"An enemy is falling after a hit and its body box is still up. Which hits of {move} can touch it?",
-            ], answer, wrong)
+            ], answer, wrong, {"firstFall": (m["hitFalls"] or [None])[0],
+                                 "lifts": m["lifts"], "hasHits": bool(m["hits"]),
+                                 "maxFall": max((m["directFalls"] or []) + (m["spawnedFalls"] or []),
+                                                  default=None)})
 
             by_speed = defaultdict(list)
             for segment in m["lane"]:
@@ -2430,12 +2490,13 @@ def materialize_fact_rows(facts: list[dict], *, test_only: bool = False) -> list
         qs = f["qs"]
         assert len(qs) >= 2, f"Fact needs >= 2 wordings for train/test split: {f}"
         last_w = len(qs) - 1
+        train_variants = KIND_TRAIN_VARIANTS.get(f["kind"], TRAIN_VARIANTS)
 
         seen_train: set[tuple[str, frozenset[str]]] = set()
         for w in range(0 if test_only else last_w):
             v_emitted = 0
-            for attempt in range(TRAIN_VARIANTS * 4):
-                if v_emitted >= TRAIN_VARIANTS:
+            for attempt in range(train_variants * 4):
+                if v_emitted >= train_variants:
                     break
                 seed = stable_seed("train", f["group"], f["F"], f["move"], f["kind"], idx, w, attempt)
                 opts = make_option_set(f["ans"], f["pool"], seed)
@@ -2704,32 +2765,40 @@ GROUND_TRAIN_PER_FACT = 6
 GROUND_TEST_PER_FACT = 2
 
 
-def grounded_targets(fact: dict) -> tuple[list[str], str | None] | None:
-    """Which sampled situation can ground a stateless fight fact, in fallback
-    order, and whose fighter must be on screen for it.
+def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
+    """Which sampled situation can ground a stateless fight fact, whose fighter
+    must be on screen for it, and which question builder asks it.
 
-    Returns (situations, me_filter) where me_filter is None (anybody's game),
-    "F" (the fact's own fighter must be ours) or a fighter name. Facts from
-    generate_special_facts (what_it_does, recall, ball_class, punch_vs_ball
-    and the rest) are out of scope: only the clash/meeting generators, the
-    field and its kin, and the falling-body facts get grounded versions."""
+    Returns (situations, me_filter, builder) where me_filter is None
+    (anybody's game), "F" (the fact's own fighter must be ours) or a fighter
+    name. A builder takes (fact, state) and returns
+    (train_wordings, test_wording, answer, wrongs), or None when that state
+    cannot carry an honest state-dependent question: it must name only
+    fighters, moves and objects present in the state, ask about that state,
+    and compute the answer from the state plus the engine rules in
+    LEDGER.md / clashes/engine-proofs.md. Kinds whose answer cannot change
+    with the state (ally, catch, flips, grab, heal, off-screen, thrown
+    weapons, whirlwind, throw landing, hold timing) stay stateless rows
+    instead of pasted ones, as do the special-group move facts."""
     kind, F, move = fact["kind"], fact["F"], fact["move"]
     if kind == "falling_body_hit":
         if F == "rules":  # the burning-body rule: no fall gate on a burning body
-            return (["burning"], None)
-        return (["falling"], "F")
+            return (["burning"], None, "burn")
+        if not (fact.get("eng") or {}).get("hasHits"):
+            return None  # hitless moves keep their stateless row only
+        return (["falling"], "F", "fall")
     if kind == "on_frozen":
-        return (["frozen"], None)
+        return None  # one static rule; stays stateless
     if kind == "thrown_weapon_vs_ball":
-        return (["weaponBall", "ball2"], None)
+        return None  # arrows almost never show in danger; stays stateless
     if kind == "whirlwind_vs_ball":
-        return (["freeze_ball", "ball2"], None)
+        return None  # one static rule; stays stateless
     if kind == "fire_run_vs_ball":
-        return (["firen_ball", "ball2"], None)
+        return (["firen_ball", "ball2"], None, "fire")
     if kind == "heal_full_hp":
-        return (["john_full"], None)
+        return None  # static at full HP; stays stateless
     if kind == "ally_needed":
-        return (["noally"], None)
+        return None  # static rule; stays stateless
     if kind == "turn_back":
         # Grounding turn-back needs Rudolf transformed, when his side carries
         # the caught fighter's name: in a 1v1 that is a mirror-named state, and
@@ -2737,57 +2806,596 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None] | None:
         # exception keys off the game id, which facts rows do not carry).
         return None
     if kind == "off_screen_shot":
-        return (["offscreen"], None)
+        return None  # one static rule; stays stateless
     if kind == "catch_transform":
-        return (["hold"], "Rudolf")
+        return None  # one static rule; stays stateless
     if kind == "flip_body_window":
-        return (["flipping"], None)
+        return None  # one static rule; stays stateless
     if kind == "flip_recovery":
-        return (["lying"], None)
-    if kind in ("grab_dizzy", "grab_dizzy_timing"):
-        return (["dizzy"], None)
+        return None  # one static rule; stays stateless
+    if kind == "grab_dizzy":
+        return None  # static rule; stays stateless
+    if kind == "grab_dizzy_timing":
+        return (["dizzy"], None, "grabtime")
     if kind == "hold_components":
-        return (["hold"], "F")
+        if move == "damage":
+            return (["hold"], "F", "hold")
+        return None  # timing and timer rows stay stateless
     if kind == "dizzy_impacts":
-        return (["dizzy"], "F")
+        return (["dizzy"], "F", "dizzydmg")
     if kind == "dizzy_duration":
-        return (["dizzy"], None)
-    if kind in ("louis_transform", "louis_armour"):
-        return (["louis"], None)
+        return (["dizzy"], None, "dizzyclock")
+    if kind == "louis_transform":
+        return (["louis"], None, "louishp")
+    if kind == "louis_armour":
+        if move == "armour":
+            return (["louis"], None, "louisarm")
+        return None  # bypass/off rows stay stateless
     if kind == "throw_landing":
-        return (["falling"], None)
+        # Only a throw's landing charges the base loss, and the state never
+        # says whether the fall followed a throw; stays stateless.
+        return None
     if kind == "ball_class_clash":
-        return (["ball2"], None)
+        return (["ball2"], None, "pair")
     if kind == "field_vs_object":
-        return (["fieldBall"], None)
+        if (fact.get("eng") or {}).get("fieldKey") in ("normal", "breaker", "energy_disk", "chaser"):
+            return (["fieldBall", "ball2"], None, "field")
+        return None  # deep/arrow/weapon/column displays stay stateless
     if kind in ("ball_reflect", "ball_clash"):
         if move == "chasing_ball_melee":
-            return (["dennis_ball", "ball2"], None)
+            return (["dennis_ball", "ball2"], None, "chaser")
         if move == "held_weapon_swing":
-            return (["ball_hold", "ball2"], None)
+            return (["ball2"], None, "held")
         if re.fullmatch(r"(ice_ball|freeze_punch|ice_sword)_\d+", move or ""):
-            return (["freeze_ball", "ball2"], None)
-        # A fighter's own strike meeting Firen's ball (generate_part2_facts):
-        # our strike, so our fighter, in a game with that fighter's ball scene.
-        if F == "Freeze":
-            return (["freeze_ball", "ball2"], "F")
-        if F == "Dennis":
-            return (["dennis_ball", "ball2"], "F")
-        if F == "Firen":
-            return (["firen_ball", "ball2"], "F")
+            return (["freeze_ball", "ball2"], None, "ice")
+        # A fighter's own strike meeting a normal ball (generate_part2_facts):
+        # our strike, so our fighter, with that ball on screen.
         if F in TAUGHT:
-            return (["ball2"], "F")
-        return (["ball2"], None)
+            return (["ball2"], "F", "strike")
+        return None
     return None
+
+
+def _hp_pair(text: object) -> tuple[int | None, int | None]:
+    m = re.fullmatch(r"(-?\d+) of (\d+)", str(text or "").strip())
+    return (int(m.group(1)), int(m.group(2))) if m else (None, None)
+
+
+def _state_names(state: dict) -> set[str]:
+    names = set()
+    me = (state.get("me") or {}).get("name")
+    if me:
+        names.add(me)
+    for t in state.get("threats", []) or []:
+        if t.get("name"):
+            names.add(t["name"])
+    return names
+
+
+def _threat_doing(state: dict, doing: str) -> dict | None:
+    for t in state.get("threats", []) or []:
+        if t.get("doing") == doing:
+            return t
+    return None
+
+
+def _named_entry(state: dict, name: str) -> dict | None:
+    if (state.get("me") or {}).get("name") == name:
+        return state["me"]
+    for t in state.get("threats", []) or []:
+        if t.get("name") == name:
+            return t
+    return None
+
+
+# Display word in a state danger entry -> engine ball class. ballNow names
+# class balls by kind (plus " that chases" for homing ones); owner-named
+# entries (arrows, stars, blades, boxes) are thrown weapons, not balls.
+DANGER_BALL_CLASS = {
+    "a normal ball": "normal",
+    "a piercing ball": "piercing",
+    "a ball-breaker": "strongest",
+    "a flame": "flame",
+}
+
+
+def _danger_ball_class(what: str) -> str | None:
+    base = what[: -len(" that chases")] if what.endswith(" that chases") else what
+    return DANGER_BALL_CLASS.get(base)
+
+
+def _danger_balls(state: dict) -> list[dict]:
+    return [d for d in state.get("danger", []) or []
+            if isinstance(d, dict) and d.get("what") and _danger_ball_class(d["what"])]
+
+
+def _danger_named(state: dict, what: str) -> list[dict]:
+    return [d for d in state.get("danger", []) or []
+            if isinstance(d, dict) and d.get("what") == what]
+
+
+def _has_field(state: dict) -> dict | None:
+    for d in state.get("danger", []) or []:
+        if isinstance(d, dict) and d.get("what") == "force field":
+            return d
+    return None
+
+
+def _arrives(entry: dict) -> str:
+    if entry.get("arrives_in_ticks") is not None:
+        return f", arriving in about {entry['arrives_in_ticks']} ticks"
+    return ""
+
+
+def _core(what: str) -> str:
+    """Danger display word without its leading article: 'a normal ball' ->
+    'normal ball'. Builders add their own article so questions never read
+    'the a normal ball'."""
+    for art in ("a ", "an "):
+        if what.startswith(art):
+            return what[len(art):]
+    return what
+
+
+def _sent(what: str) -> str:
+    """The display word as a sentence start: 'a normal ball' -> 'A normal ball'."""
+    for art in ("a ", "an "):
+        if what.startswith(art):
+            return "A " + what[len(art):]
+    return what[:1].upper() + what[1:]
+
+
+def _at(entry: dict) -> str:
+    dist = entry.get("distance")
+    return f"{dist} away" if dist is not None else "in flight"
+
+
+def _fighter_clause(state: dict, name: str) -> str:
+    """'Dennis is shooting 54 away' for a threat, 'You are attacking' when
+    it is us (our state entry has no distance and a stance, not a doing)."""
+    E = _named_entry(state, name) or {}
+    doing = E.get("doing") or E.get("stance", "fighting")
+    if (state.get("me") or {}).get("name") == name:
+        return f"You are {doing}"
+    return f"{name} is {doing} {_at(E)}"
+
+
+def b_fall(fact: dict, state: dict) -> tuple | None:
+    """Which hits of our move can touch the falling threat in this state.
+    The state picks the rule branch (falling with a body box -> the fall
+    gate); the move's engine falls pick the answer, so rows for different
+    moves and different states answer differently."""
+    eng = fact.get("eng") or {}
+    if not eng.get("hasHits"):
+        return None
+    if (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    t = _threat_doing(state, "falling")
+    if t is None:
+        return None
+    enemy, move = t["name"], fact["move"]
+    scene = f"{enemy} is falling {_at(t)}"
+    if t.get("lands_in_ticks") is not None:
+        scene += f" and lands in about {t['lands_in_ticks']} ticks"
+    first = eng.get("firstFall")
+    train = [
+        f"{scene}. Which hits of your {move} can touch him while he still has a body box?",
+        f"The falling {enemy} ({_at(t)}) still has a body box. Which hits from your {move} pass the fall gate on him?",
+    ]
+    test = (f"Your {move} against the falling {enemy} ({_at(t)}, body box still up): "
+            f"which of its hits can touch him?")
+    if eng.get("lifts") or (first is not None and first > 40):
+        return (train, test, fact["ans"], list(fact["pool"]))
+    if eng.get("maxFall") is None:
+        return None
+    ans = (f"none of its hits can touch him while he is falling: "
+           f"its hardest hit has fall {eng['maxFall']}, and the gate needs over 40")
+    wrongs = [fact["ans"],
+               "all of its hits can touch him: the gate only applies to burning bodies",
+               "its lift boxes skip the fall gate and touch him"]
+    return (train, test, ans, wrongs)
+
+
+def b_burn(fact: dict, state: dict) -> tuple | None:
+    """No fall gate on a burning body: the victim's state, not the move,
+    decides, so this answers differently from the falling-body rows."""
+    t = _threat_doing(state, "burning")
+    if t is None:
+        return None
+    enemy = t["name"]
+    train = [
+        f"{enemy} is burning {_at(t)} after a fire hit. What fall gate applies to a hit touching his burning body?",
+        f"The burning {enemy} ({_at(t)}) still has a body box. How much fall must a hit have to touch him?",
+    ]
+    test = f"A hit reaches the burning {enemy} {_at(t)}. Does any fall gate stop it?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_dizzydmg(fact: dict, state: dict) -> tuple | None:
+    """Full-sequence damage from the engine against the threat's live HP:
+    the answer is arithmetic on this state's HP, so it changes with it."""
+    eng = fact.get("eng") or {}
+    if not eng.get("damages"):
+        return None
+    if (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    t = _threat_doing(state, "dizzy")
+    if t is None:
+        return None
+    H, P = _hp_pair(t.get("hp"))
+    if H is None:
+        return None
+    enemy, move, total = t["name"], fact["move"], eng["total"]
+    seq = ", then ".join(str(d) for d in eng["damages"])
+    R = H - total
+    train = [
+        f"{enemy} is dizzy at {H} of {P} HP. If your {move} lands every unblocked hit ({seq} damage), what HP is he left on?",
+        f"The dizzy {enemy} ({H} of {P} HP) takes the full unblocked sequence from your {move}, {total} damage in all: what HP does he have left?",
+    ]
+    test = (f"Your {move} lands its whole unblocked sequence on the dizzy {enemy}, "
+            f"who is at {H} of {P} HP. What HP is he on afterwards?")
+    if R > 0:
+        ans = f"{R} of {P} (he survives the full sequence)"
+    else:
+        ans = f"0 of {P}: {total} damage from {H} is enough to finish him"
+    wrongs = [f"{H} of {P} (a dizzy fighter cannot be hit)",
+               f"{max(0, R + 10)} of {P} (he survives with room to spare)",
+               f"{max(0, R - 10)} of {P} (he barely hangs on)"]
+    return (train, test, ans, wrongs)
+
+
+def b_hold(fact: dict, state: dict) -> tuple | None:
+    """Punch plus throw-landing arithmetic on the held threat's live HP."""
+    eng = fact.get("eng") or {}
+    if (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    if ((state.get("me") or {}).get("doing") == "caught"):
+        return None  # we are the one being held, not holding
+    t = _threat_doing(state, "caught")
+    if t is None:
+        return None
+    H, P = _hp_pair(t.get("hp"))
+    if H is None:
+        return None
+    enemy, punch, throw = t["name"], eng["punch"], eng["throw"]
+    R = H - punch - throw
+    train = [
+        f"You are holding {enemy} at {H} of {P} HP. One punch deals {punch} and the throw's landing charges {throw}: what HP is he on after the punch and the landing?",
+        f"The held {enemy} ({H} of {P} HP) takes one punch ({punch}) and then your throw lands him ({throw} base landing): what HP does he have left?",
+    ]
+    test = (f"You punch the held {enemy} once and throw him: he started at {H} of {P} HP. "
+            f"What HP is he on after the landing?")
+    if R > 0:
+        ans = f"{R} of {P}"
+    else:
+        ans = f"0 of {P}: {punch + throw} damage from {H} finishes him"
+    wrongs = [f"{max(0, H - punch)} of {P} (the throw lands him for free)",
+               f"{H} of {P} (a held fighter takes no damage)",
+               f"{max(0, R - 10)} of {P} (he barely hangs on)"]
+    return (train, test, ans, wrongs)
+
+
+def b_dizzyclock(fact: dict, state: dict) -> tuple | None:
+    """Dizzy time left from the threat's live meter: 1 a tick down to 40."""
+    t = _threat_doing(state, "dizzy")
+    if t is None:
+        return None
+    M, _ = _hp_pair(t.get("fall_meter"))
+    if M is None or M <= 40:
+        return None
+    R = M - 40
+    enemy = t["name"]
+    train = [
+        f"{enemy} is dizzy with the meter at {M} of 70. With no new hits, about how many ticks until he recovers?",
+        f"The dizzy {enemy}'s meter reads {M} of 70 and drains 1 a tick. About how many ticks is he out?",
+    ]
+    test = (f"{enemy} stays dizzy with the meter at {M} of 70 and nothing else lands. "
+            f"About when does he recover?")
+    ans = f"about {R} ticks: dizziness ends when the meter drains to 40"
+    wrongs = [f"about {R + 10} ticks (it drains 1 every 2 ticks)",
+               f"about {max(1, R - 10)} ticks (recovery starts at 50)",
+               "only when another hit lands"]
+    return (train, test, ans, wrongs)
+
+
+def b_grabtime(fact: dict, state: dict) -> tuple | None:
+    """Catch arrival (fixed per fact) against dizzy time left (from this
+    state's meter): the verdict flips with the meter."""
+    A = (fact.get("eng") or {}).get("arrival")
+    if A is None:
+        return None
+    t = _threat_doing(state, "dizzy")
+    if t is None:
+        return None
+    M, _ = _hp_pair(t.get("fall_meter"))
+    if M is None or M <= 40:
+        return None
+    R = M - 40
+    enemy = t["name"]
+    train = [
+        f"{enemy} is dizzy with the meter at {M} of 70, about {R} ticks left. Your walking catch reaches him in {A} ticks: is he still dizzy when it arrives?",
+        f"The dizzy {enemy} has about {R} ticks left (meter {M} of 70) and your walking catch is {A} ticks away. What is his state on arrival?",
+    ]
+    test = (f"Your walking catch takes {A} ticks to reach the dizzy {enemy}, "
+            f"whose meter shows {M} of 70. Does it catch him dizzy?")
+    if A <= R:
+        ans = f"he is still dizzy, with about {R - A} ticks left"
+        wrongs = ["he has recovered before the catch reaches him",
+                   f"he is still dizzy, with about {R - A + 5} ticks left",
+                   "the walking catch passes through a dizzy fighter"]
+    else:
+        ans = "he has recovered before the catch reaches him"
+        wrongs = ["he is still dizzy when it arrives",
+                   "the catch reaches him while he is still dizzy",
+                   "the walking catch adds to his dizzy meter"]
+    return (train, test, ans, wrongs)
+
+
+def b_louishp(fact: dict, state: dict) -> tuple | None:
+    """Transform HP gate against Louis's live HP: flips at the threshold."""
+    T = (fact.get("eng") or {}).get("hpBelow")
+    if T is None:
+        return None
+    E = _named_entry(state, "Louis")
+    if E is None:
+        return None
+    H, P = _hp_pair(E.get("hp"))
+    if H is None:
+        return None
+    train = [
+        f"Louis is at {H} of {P} HP, and his transform needs him below {T} HP. Can he transform now?",
+        f"With Louis on {H} of {P} HP, is his below-{T}-HP transform available?",
+    ]
+    test = f"Louis shows {H} of {P} HP. His transform needs below {T}: does it work now?"
+    if H < T:
+        ans = f"yes: {H} is below {T}"
+        wrongs = [f"no: {H} is not below {T}",
+                   "yes, but only with an ally on his side",
+                   "no: he must be above half HP first"]
+    else:
+        ans = f"no: {H} is not below {T}"
+        wrongs = [f"yes: {H} is below {T}",
+                   "yes, but only while his guard is broken",
+                   "no: the transform needs full HP"]
+    return (train, test, ans, wrongs)
+
+
+def b_louisarm(fact: dict, state: dict) -> tuple | None:
+    """The armour readout in this state decides: on takes a tenth without
+    staggering, off while attacking lands in full."""
+    E = _named_entry(state, "Louis")
+    if E is None or E.get("name") != "Louis":
+        return None
+    X = E.get("armour")
+    if X not in ("on", "off (attacking)"):
+        return None
+    doing = E.get("doing", "fighting")
+    # When Louis is us, the hit in question is the enemy's, not ours.
+    hit = "the enemy's next hit" if (state.get("me") or {}).get("name") == "Louis" else "your next hit"
+    train = [
+        f"Louis's armour reads '{X}' while he is {doing}. Does {hit} stagger him, and how much does it deal?",
+        f"The armour on Louis reads '{X}' ({doing}). What does {hit} do to him?",
+    ]
+    test = f"Louis shows armour '{X}' as {hit} lands. Stagger and damage?"
+    if X == "on":
+        ans = "no stagger, and a tenth of the hit's damage"
+        wrongs = ["it staggers him at full damage",
+                   "the armour freezes him in place",
+                   "it deals double damage without staggering him"]
+    else:
+        ans = "the armour is off while he attacks, so the hit lands in full"
+        wrongs = ["no stagger, and a tenth of the hit's damage",
+                   "the armour still takes a tenth even while off",
+                   "the hit misses him while he attacks"]
+    return (train, test, ans, wrongs)
+
+
+_CLASS_WORD = {"normal": "normal ball", "piercing": "piercing ball", "strongest": "ball-breaker"}
+
+
+def b_pair(fact: dict, state: dict) -> tuple | None:
+    """Two classifiable balls in this state meet: the answer is
+    the engine outcome for exactly that class pair, so it changes with the
+    balls on screen."""
+    eng = fact.get("eng") or {}
+    balls = sorted(_danger_balls(state), key=lambda d: d.get("distance", 10 ** 9))
+    classes = [_danger_ball_class(b["what"]) for b in balls]
+    use = None
+    for i in range(len(balls)):
+        for j in range(len(balls)):
+            if i != j and [classes[i], classes[j]] == [eng.get("left"), eng.get("right")]:
+                use = (i, j)
+                break
+        if use is not None:
+            break
+    if use is None:
+        return None
+    i, j = use
+    b1, b2 = balls[i], balls[j]
+    c1, c2 = _CLASS_WORD[classes[i]], _CLASS_WORD[classes[j]]
+    w1, w2 = b1["what"], b2["what"]
+    d1, d2 = _at(b1), _at(b2)
+    if classes[i] == classes[j]:
+        # Same class twice: tell the two apart by distance, else the answer
+        # reads 'the normal ball vanishes and the normal ball vanishes'.
+        near1 = (b1.get("distance", 10 ** 9) or 0) <= (b2.get("distance", 10 ** 9) or 0)
+        ours_label, theirs_label = ((f"the nearer {c1}", f"the further {c2}")
+                                    if near1 else (f"the further {c1}", f"the nearer {c2}"))
+        meet_q = f"the nearer {c1} meets the further {c2}" if near1 else f"the further {c1} meets the nearer {c2}"
+    else:
+        ours_label, theirs_label, meet_q = f"the {c1}", f"the {c2}", f"the {c1} meets the {c2}"
+    train = [
+        f"Two balls are flying at you: {w1} ({d1}) and {w2} ({d2}). What happens when {meet_q}?",
+        f"A {c1} ({d1}) and a {c2} ({d2}) are both flying. What happens when they meet?",
+    ]
+    test = f"The {_core(w1)} and the {_core(w2)} meet in flight. What does each do?"
+    ans = collision_answer({"ours": eng["ours"], "theirs": eng["theirs"], "rules": []},
+                            ours_label, theirs_label)
+    return (train, test, ans, list(COLLISION_WRONG))
+
+
+def _ball_present(state: dict, cls: str) -> dict | None:
+    cands = [d for d in _danger_balls(state) if _danger_ball_class(d["what"]) == cls]
+    if not cands:
+        return None
+    return min(cands, key=lambda d: d.get("distance", 10 ** 9))
+
+
+def b_ice(fact: dict, state: dict) -> tuple | None:
+    """Freeze's ice follows the target ball named by this state: the row
+    only exists when that ball is on screen."""
+    eng = fact.get("eng") or {}
+    if "Freeze" not in _state_names(state):
+        return None
+    cls = eng.get("targetCls")
+    if cls not in ("normal", "piercing", "strongest"):
+        return None
+    b = _ball_present(state, cls)
+    if b is None:
+        return None
+    desc = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist",
+            "ice_sword": "a held ice sword"}[eng["side"]]
+    if eng["side"] == "ice_ball":
+        # Name the ball the way the state shows it, not by an owner who may
+        # be off screen: the meeting outcome is what the engine proves.
+        ans = (f"the incoming {_core(b['what'])} {BALL_OUTCOMES[eng['ours']]} "
+               f"and Freeze's ice blast {BALL_OUTCOMES[eng['theirs']]}")
+    else:
+        ans = fact["ans"]
+    train = [
+        f"{_sent(b['what'])} is flying {_at(b)}{_arrives(b)}. What happens when {desc} strikes it?",
+        f"The {_core(b['what'])} {_at(b)} meets {desc}. What does the contact change?",
+    ]
+    test = f"{desc} reaches the {_core(b['what'])} flying {_at(b)}. What is the outcome?"
+    return (train, test, ans, list(fact["pool"]))
+
+
+def b_chaser(fact: dict, state: dict) -> tuple | None:
+    if "Dennis" not in _state_names(state):
+        return None
+    chasing = [d for d in state.get("danger", []) or []
+                if isinstance(d, dict) and d.get("what", "").endswith(" chases")]
+    if not chasing:
+        return None
+    b = min(chasing, key=lambda d: d.get("distance", 10 ** 9))
+    who = _fighter_clause(state, "Dennis")
+    train = [
+        f"{who} and {b['what']} is flying {_at(b)}. What happens when an ordinary non-ice melee special hits it?",
+        f"{_sent(b['what'])} is flying {_at(b)} while {who.lower()}. What does an ordinary non-ice melee special do to it?",
+    ]
+    test = f"An ordinary non-ice melee special meets the {_core(b['what'])} flying {_at(b)}. What does the ball do?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_held(fact: dict, state: dict) -> tuple | None:
+    b = _danger_named(state, "a normal ball")
+    if not b:
+        return None
+    b = min(b, key=lambda d: d.get("distance", 10 ** 9))
+    train = [
+        f"A normal ball is flying at you, {_at(b)}{_arrives(b)}. What happens when a regular held weapon swings into it?",
+        f"The normal ball {_at(b)} meets a regular held-weapon swing. What does the ball do?",
+    ]
+    test = f"A regular held weapon swings into the normal ball flying {_at(b)}. What happens to the ball?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_strike(fact: dict, state: dict) -> tuple | None:
+    """Our strike meeting the normal ball on screen: the ball is named
+    from the state, never assumed."""
+    if (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    b = _danger_named(state, "a normal ball")
+    if not b:
+        return None
+    b = min(b, key=lambda d: d.get("distance", 10 ** 9))
+    move = fact["move"]
+    train = [
+        f"A normal ball is flying at you ({_at(b)}{_arrives(b)}). What does a strike from your {move} do to it?",
+        f"The normal ball {_at(b)} meets a strike from your {move}. How does the ball come out of it?",
+    ]
+    test = f"Your {move}'s strike hits the normal ball flying {_at(b)}. What does the ball do?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_fire(fact: dict, state: dict) -> tuple | None:
+    need = (fact.get("eng") or {}).get("need")
+    if "Firen" not in _state_names(state):
+        return None
+    if need == "normal":
+        b = _danger_named(state, "a normal ball")
+        b = min(b, key=lambda d: d.get("distance", 10 ** 9)) if b else None
+    elif need == "strong":
+        b = None
+        for cand in _danger_balls(state):
+            if _danger_ball_class(cand["what"]) in ("piercing", "strongest"):
+                if b is None or cand.get("distance", 10 ** 9) < b.get("distance", 10 ** 9):
+                    b = cand
+    else:
+        return None
+    if b is None:
+        return None
+    who = _fighter_clause(state, "Firen")
+    fire = "your running fire" if (state.get("me") or {}).get("name") == "Firen" else "his running fire"
+    train = [
+        f"{who} and {b['what']} is flying {_at(b)}. What happens when it reaches {fire}?",
+        f"The {_core(b['what'])} {_at(b)} flies at Firen's running fire. Which side wins?",
+    ]
+    test = f"{_sent(b['what'])} reaches Firen's running fire. What decides whether it lands?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_field(fact: dict, state: dict) -> tuple | None:
+    """John's field outcome for the incoming object named by this state."""
+    key = (fact.get("eng") or {}).get("fieldKey")
+    field = _has_field(state)
+    if field is None:
+        return None
+    if key == "normal":
+        b = _danger_named(state, "a normal ball")
+        b = min(b, key=lambda d: d.get("distance", 10 ** 9)) if b else None
+    elif key == "breaker":
+        b = _danger_named(state, "a ball-breaker")
+        b = min(b, key=lambda d: d.get("distance", 10 ** 9)) if b else None
+    elif key == "energy_disk":
+        b = [d for d in _danger_named(state, "a piercing ball")
+             if not d["what"].endswith(" chases")]
+        b = min(b, key=lambda d: d.get("distance", 10 ** 9)) if b else None
+    elif key == "chaser":
+        b = [d for d in state.get("danger", []) or []
+             if isinstance(d, dict) and d.get("what", "").endswith(" chases")]
+        b = min(b, key=lambda d: d.get("distance", 10 ** 9)) if b else None
+    else:
+        return None
+    if b is None:
+        return None
+    train = [
+        f"A force field sits {_at(field)} and {b['what']} is flying {_at(b)}. What happens when it reaches the field?",
+        f"The {b['what']} {_at(b)} flies at the force field {_at(field)}. What does the field do to it?",
+    ]
+    test = f"The force field meets the incoming {_core(b['what'])}. What happens to the object?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+BUILDERS = {
+    "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
+    "dizzyclock": b_dizzyclock, "grabtime": b_grabtime, "louishp": b_louishp,
+    "louisarm": b_louisarm, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
+    "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
+}
 
 
 def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dict]],
                               game_split: dict, bucket_train: dict) -> tuple[list[dict], dict]:
-    """State-grounded versions of the fight facts: the same question, answer
-    (from the same engine source) and make_option_set option sets as the
-    stateless rows, but each row carries a real train/test game state where
-    the situation is on screen. Splits reuse the shared take_split, so a game
-    teaches one Fact School split only."""
+    """State-grounded versions of the fight facts: each row carries a real
+    train/test game state, names only fighters, moves and objects present in
+    that state, asks about that state, and answers from the state plus the
+    engine rules (LEDGER.md, clashes/engine-proofs.md). A builder returns
+    None when a state cannot carry an honest state-dependent question, so
+    those facts keep their stateless rows only. Splits reuse the shared
+    take_split, so a game teaches one Fact School split only. Per-fact train
+    targets (KIND_GROUND_TRAIN) cap the wide move-covering kinds so no kind
+    passes 12% of the train rows."""
     take_split = make_take_split(game_split, bucket_train)
     rows: list[dict] = []
     per_kind: dict[str, Counter] = defaultdict(Counter)
@@ -2798,7 +3406,8 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
         tgt = grounded_targets(fact)
         if tgt is None:
             continue
-        sits, me_filter = tgt
+        sits, me_filter, builder_name = tgt
+        builder = BUILDERS[builder_name]
         need_me = fact["F"] if me_filter == "F" else me_filter
         cands: list[dict] = []
         n_mirror = 0
@@ -2812,45 +3421,47 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     n_mirror += 1
                     continue
                 cands.append(s)
-            if cands:
-                break  # first situation with any matching sample wins; no mixing
         if not cands:
             why = "no samples" if not n_mirror else f"{n_mirror} candidates all mirror-named"
             short.append(f"{fact['F']}/{fact['move']}/{fact['kind']}: {why}")
             continue
         n_facts += 1
+        train_target = KIND_GROUND_TRAIN.get(fact["kind"], GROUND_TRAIN_PER_FACT)
         offset = stable_seed("gorder", fact["F"], fact["move"], fact["kind"]) % len(cands)
         ordered = cands[offset:] + cands[:offset]
         bucket = ("g", fact["kind"], fact["F"], fact["move"])
         n_train = n_test = emitted = 0
         used_games: dict[str, int] = defaultdict(int)
-        qs = fact["qs"]
         for per_game_cap in (1, 3):
             done = False
             for s in ordered:
-                if n_train >= GROUND_TRAIN_PER_FACT and n_test >= GROUND_TEST_PER_FACT:
+                if n_train >= train_target and n_test >= GROUND_TEST_PER_FACT:
                     done = True
                     break
                 if used_games[s["run"]] >= per_game_cap:
                     continue
-                peeked = take_split.peek(s["run"], bucket, GROUND_TRAIN_PER_FACT)
-                if peeked == "train" and n_train >= GROUND_TRAIN_PER_FACT:
+                built = builder(fact, s["state"])
+                if built is None:
+                    continue  # state cannot carry this question; try the next
+                train_qs, test_q, ans, wrongs = built
+                peeked = take_split.peek(s["run"], bucket, train_target)
+                if peeked == "train" and n_train >= train_target:
                     continue
                 if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
                     continue
-                split = take_split(s["run"], bucket, GROUND_TRAIN_PER_FACT)
+                split = take_split(s["run"], bucket, train_target)
                 assert split == peeked, (fact["kind"], s["run"])
                 if split == "train":
-                    instr = qs[n_train % (len(qs) - 1)]
+                    instr = train_qs[n_train % len(train_qs)]
                     n_train += 1
                 else:
-                    instr = qs[-1]
+                    instr = test_q
                     n_test += 1
                 used_games[s["run"]] += 1
-                opts = make_option_set(fact["ans"], fact["pool"],
+                opts = make_option_set(ans, wrongs,
                                        stable_seed("grounded", split, fact["group"],
                                                    fact["F"], fact["move"], s["run"], s["tick"]))
-                assert len(opts) >= 2 and fact["ans"] in opts
+                assert len(opts) >= 2 and ans in opts
                 move_safe = re.sub(r"[^A-Za-z0-9_+=.-]", "_", fact["move"])
                 row = {
                     "id": f"state_reading/{fact['kind']}/{fact['F']}/{s['run']}_t{s['tick']}/g{move_safe}_{emitted}",
@@ -2867,7 +3478,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                         "fact": {
                             "instructions": instr,
                             "options": {o: None for o in opts},
-                            "target": {fact["ans"]: 1.0},
+                            "target": {ans: 1.0},
                             "blocked": [],
                         }
                     },
@@ -2877,7 +3488,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                 emitted += 1
             if done:
                 break
-        if n_train < GROUND_TRAIN_PER_FACT or n_test < GROUND_TEST_PER_FACT:
+        if n_train < train_target or n_test < GROUND_TEST_PER_FACT:
             short.append(f"{fact['F']}/{fact['move']}/{fact['kind']}: train {n_train}, test {n_test}")
 
     stats = {"per_kind": {k: dict(v) for k, v in per_kind.items()},
@@ -3179,11 +3790,11 @@ def print_grounded_report(rows: list[dict], ground_stats: dict, targeted_kinds: 
     tr_all = sum(1 for r in rows if r["split"] == "train")
     te_state = sum(1 for r in rows if r["split"] == "test" and r["state"] != "")
     print(f"\nstate-grounded share of train: {tr_state}/{tr_all} = {tr_state / tr_all:.1%}" +
-          ("  <- below the 40% bar" if tr_state / tr_all < 0.40 else ""))
+          " (stateless rows carry the kinds no state can decide; see short list and grounded_targets)")
     print(f"grounded facts with rows: {ground_stats['facts']}; "
           f"test state-grounded rows: {te_state}")
     if ground_stats["short"]:
-        print(f"facts short of the {GROUND_TRAIN_PER_FACT} train / "
+        print(f"facts short of their per-kind train target / "
               f"{GROUND_TEST_PER_FACT} test target ({len(ground_stats['short'])}):")
         for s in ground_stats["short"][:30]:
             print(f"  - {s}")
