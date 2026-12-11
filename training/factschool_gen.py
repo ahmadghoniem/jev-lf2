@@ -472,7 +472,8 @@ const { studentCopy } = await import(`${H}/state/student.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const TAUGHT_SET = new Set(TAUGHT);
-const RUNS = path.join(process.env.HARNESS_DIR, 'runs');
+// Saved games live outside this worktree (read-only); RUNS_DIR points at them.
+const RUNS = process.env.RUNS_DIR || path.join(process.env.HARNESS_DIR, 'runs');
 const NEED = Number(process.env.FS_NEED || '20');
 const MAX_PER_RUN = Number(process.env.FS_MAX_PER_RUN || '2');
 const COST = /(?:^| )MP cost (\d+)\./;
@@ -494,9 +495,14 @@ for (const d of dirs) {
   let meta;
   try {
     meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
-    if (!meta?.endedAt) continue;
   } catch { continue; }
-  if (meta.character && meta.vs && meta.character.toLowerCase() === meta.vs.toLowerCase()) continue;
+  // Fact School samples only scored-calibre games: crazy, never forced, never a
+  // mirror, new enough to have full manifests (the same bar make-split rules).
+  if (!meta?.endedAt) continue;
+  if (meta.difficulty !== 'crazy' || meta.policy === 'force') continue;
+  if (d.slice(0, 10) < '2026-10-22') continue;
+  if (!meta.character || !meta.vs || !TAUGHT_SET.has(meta.character) || !TAUGHT_SET.has(meta.vs)) continue;
+  if (meta.character.toLowerCase() === meta.vs.toLowerCase()) continue;
   const raw = fs.readFileSync(jf, 'utf8');
   const lines = raw.split('\n').filter(Boolean);
   if (!lines.length) continue;
@@ -636,6 +642,167 @@ for (const f of TAUGHT) {
 }
 
 process.stdout.write(JSON.stringify({ price: priceSamples, recall: recallSamples }));
+"""
+
+
+NODE_SAMPLE_GROUNDED = r"""
+import fs from 'node:fs';
+import path from 'node:path';
+
+const H = new URL('./src', process.env.HARNESS_URL).href;
+const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
+const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
+const { studentCopy } = await import(`${H}/state/student.mjs`);
+const { ICE_BALL } = await import(`${H}/lf2data/interactions.mjs`);
+
+const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
+const TAUGHT_SET = new Set(TAUGHT);
+// Saved games live outside this worktree (read-only); RUNS_DIR points at them.
+const RUNS = process.env.RUNS_DIR || path.join(process.env.HARNESS_DIR, 'runs');
+const EXCLUDED = new Set(JSON.parse(process.env.FS_EXCLUDED_RUNS || '[]'));
+const TEST_TICKS = JSON.parse(process.env.FS_TEST_TICKS || '{}');
+const TEST_WINDOW = Number(process.env.FS_TEST_WINDOW || '0');
+// At most PER_GAME samples of one situation from a game, SPACING ticks apart, so
+// one game cannot dominate a situation pool. PER_SIT(_ME) bounds stdout.
+const SPACING = 45;
+const PER_GAME = 3;
+// Holds and falls last long enough to show several distinct moments per game.
+const PER_GAME_SIT = { hold: 6, falling: 5, dizzy: 5 };
+const SPACING_SIT = { hold: 30 };
+const PER_SIT = 900;
+const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80 };
+const SIT_CAP = { noally: 60, john_full: 60, louis: 200, rudolf_transformed: 150,
+  frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
+  fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
+  dennis_ball: 300, ball_hold: 200 };
+
+const out = [];
+const totals = {};
+const totalsMe = {};
+const seen = {};
+let gamesScanned = 0;
+
+const dirs = fs.readdirSync(RUNS).filter((d) => /^2026-/.test(d)).sort();
+
+for (const d of dirs) {
+  if (EXCLUDED.has(d)) continue;
+  const mf = path.join(RUNS, d, 'manifest.json');
+  const jf = path.join(RUNS, d, 'judgements.jsonl');
+  if (!fs.existsSync(mf) || !fs.existsSync(jf)) continue;
+  let meta;
+  try {
+    meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
+  } catch { continue; }
+  // Same scored-calibre bar as the state-reading sampler: train-split games
+  // only (val/sealed excluded above, test ticks guarded per tick), crazy,
+  // never forced, never a mirror matchup.
+  if (!meta?.endedAt) continue;
+  if (meta.difficulty !== 'crazy' || meta.policy === 'force') continue;
+  if (d.slice(0, 10) < '2026-10-22') continue;
+  if (!meta.character || !meta.vs || !TAUGHT_SET.has(meta.character) || !TAUGHT_SET.has(meta.vs)) continue;
+  if (meta.character.toLowerCase() === meta.vs.toLowerCase()) continue;
+  const raw = fs.readFileSync(jf, 'utf8');
+  const lines = raw.split('\n').filter(Boolean);
+  if (!lines.length) continue;
+  gamesScanned++;
+  resetFrameMemory();
+
+  for (const line of lines) {
+    let j;
+    try { j = JSON.parse(line); } catch { continue; }
+    if (Object.hasOwn(TEST_TICKS, d) && TEST_TICKS[d].some((tick) => Math.abs(j.tick - tick) <= TEST_WINDOW)) continue;
+    const a = j.arena;
+    if (!a?.me || !a.threats?.length) continue;
+    const mn = a.me.name;
+    // Transformed Rudolf keeps turnedFrom set while changed; every other
+    // transitional catch frame is skipped, as in the state-reading sampler.
+    const rudolfTransformed = meta.character === 'Rudolf' && mn !== 'Rudolf';
+    if (a.me.turnedFrom != null && !rudolfTransformed) continue;
+    if (!TAUGHT_SET.has(mn)) continue;
+    const th = a.threats;
+    if (th.some((t) => !TAUGHT_SET.has(t.name))) continue;
+    // No mirror states, except Rudolf's transform: after he turns into the
+    // caught fighter his side carries that fighter's name (game-real).
+    if (th.some((t) => t.name.toLowerCase() === mn.toLowerCase()) && meta.character !== 'Rudolf') continue;
+
+    const balls = [...(a.energy ?? []).filter((e) => e.inFlight && e.onScreen !== false),
+                   ...(a.ownEnergy ?? []).filter((e) => e.inFlight && e.onScreen !== false)];
+    const hurtItems = (a.items ?? []).filter((x) => x.hurts && x.inFlight && !x.carried && x.onScreen !== false);
+    const field = (a.walls ?? []).some((w) => w.field);
+    const has = (name) => mn === name || th.some((t) => t.name === name);
+    const falling = th.some((t) => t.doing === 'falling'
+      && ((framesFor(t.id)?.[t.frame]?.bdy ?? []).length > 0));
+    const dizzy = th.some((t) => t.doing === 'dizzy');
+    const frozen = th.some((t) => t.doing === 'frozen');
+    const flipping = th.some((t) => t.doing === 'flipping');
+    const lying = th.some((t) => t.doing === 'knocked_down');
+    const burning = th.some((t) => t.doing === 'burning');
+    const hold = a.held != null || th.some((t) => t.doing === 'caught');
+    const offscreen = th.some((t) => t.onScreen === false);
+    const noally = !(a.allies ?? []).length;
+    const johnFull = mn === 'John' && (a.me.hp ?? 0) >= (a.me.hpMax ?? 500);
+
+    const cands = [];
+    if (falling) cands.push(['falling', {}]);
+    if (dizzy) cands.push(['dizzy', {}]);
+    if (frozen && has('Freeze')) cands.push(['frozen', {}]);
+    if (hold) cands.push(['hold', {}]);
+    if (flipping) cands.push(['flipping', {}]);
+    if (lying) cands.push(['lying', {}]);
+    if (burning) cands.push(['burning', {}]);
+    if (balls.length >= 2) cands.push(['ball2', { nBalls: balls.length }]);
+    if (balls.length >= 1 && hurtItems.length >= 1) cands.push(['weaponBall', {}]);
+    if (field && (balls.length >= 1 || hurtItems.length >= 1)) cands.push(['fieldBall', {}]);
+    if (offscreen) cands.push(['offscreen', {}]);
+    if (noally) cands.push(['noally', {}]);
+    if (johnFull) cands.push(['john_full', {}]);
+    if (has('Louis')) cands.push(['louis', {}]);
+    if (has('Firen') && balls.length >= 1) cands.push(['firen_ball', { nBalls: balls.length }]);
+    if (has('Freeze') && balls.length >= 1) cands.push(['freeze_ball',
+      { nBalls: balls.length, ice: balls.some((b) => b.id === ICE_BALL) }]);
+    if (has('Dennis') && balls.length >= 1) cands.push(['dennis_ball', { nBalls: balls.length }]);
+    if (balls.length >= 1 && a.held != null) cands.push(['ball_hold', {}]);
+    if (!cands.length) continue;
+
+    // The state is the one the student would see at that tick: the same
+    // builder the asks use (semanticState, then the student's copy).
+    const buildState = () => {
+      let prof;
+      try { prof = profileFor(mn); } catch { return null; }
+      if (!prof) return null;
+      const arena = { ...a, nearest: a.threats[0]?.gap ?? Infinity };
+      let st;
+      try {
+        const rawSt = semanticState({ arena, profile: prof });
+        st = studentCopy({ state: rawSt, questions: {}, arena }).state;
+      } catch { return null; }
+      if (!st?.me?.name || !Array.isArray(st?.threats) || !st.threats.length) return null;
+      if (st.threats.some((t) => !TAUGHT_SET.has(t.name) || 'special_moves' in t)) return null;
+      return st;
+    };
+
+    const wanted = cands.filter(([sit]) => {
+      if ((totals[sit] ?? 0) >= (SIT_CAP[sit] ?? PER_SIT)) return false;
+      if ((totalsMe[sit + '|' + mn] ?? 0) >= (PER_SIT_ME[sit] ?? Infinity)) return false;
+      const perGame = PER_GAME_SIT[sit] ?? PER_GAME;
+      const spacing = SPACING_SIT[sit] ?? SPACING;
+      const s = seen[sit + '|' + d] ?? { n: 0, last: -1e9 };
+      return s.n < perGame && j.tick - s.last >= spacing;
+    });
+    if (!wanted.length) continue;
+    const st = buildState();
+    if (!st) continue;
+    for (const [sit, extra] of wanted) {
+      out.push({ sit, me: mn, run: d, tick: j.tick, state: st, ...extra });
+      totals[sit] = (totals[sit] ?? 0) + 1;
+      totalsMe[sit + '|' + mn] = (totalsMe[sit + '|' + mn] ?? 0) + 1;
+      const key = sit + '|' + d;
+      seen[key] = { n: (seen[key]?.n ?? 0) + 1, last: j.tick };
+    }
+  }
+}
+
+process.stdout.write(JSON.stringify({ samples: out, totals, gamesScanned }));
 """
 
 
@@ -2395,7 +2562,32 @@ RECALL_TRAIN = [
 RECALL_TEST = "Based on who the enemy is in the state, which of these specials is theirs?"
 
 
-def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[dict], dict]:
+def make_take_split(game_split: dict[str, str], bucket_train: dict) -> callable:
+    """Shared Fact School splitter: a game (run dir or synth id) teaches one
+    split only, whichever bucket claims it first. Later buckets reuse that
+    split. bucket_train counts each bucket's own train takes; the cap only
+    gates unclaimed games, so a bucket's train count can shift where its
+    samples reuse games claimed by another bucket."""
+
+    def peek_split(game: str, bucket: tuple, cap: int) -> str:
+        if game in game_split:
+            return game_split[game]
+        return "train" if bucket_train[bucket] < cap else "test"
+
+    def take_split(game: str, bucket: tuple, cap: int) -> str:
+        split = peek_split(game, bucket, cap)
+        if game not in game_split:
+            game_split[game] = split
+        if split == "train":
+            bucket_train[bucket] += 1
+        return split
+
+    take_split.peek = peek_split  # type: ignore[attr-defined]
+    return take_split
+
+
+def materialize_state_reading_rows(samples: dict, fighters: dict,
+                                   game_split: dict, bucket_train: dict) -> tuple[list[dict], dict]:
     rows: list[dict] = []
     stats = {
         "price_logged": 0,
@@ -2415,21 +2607,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         for f in TAUGHT
     }
 
-    # Split state-reading rows by game, not by row index: a game (run dir or
-    # synth id) that teaches the train split must not also teach the test split,
-    # in any (kind, fighter) bucket. The first bucket to claim a game keeps it;
-    # later buckets reuse that split, so a bucket's train count can shift by a
-    # row where its samples reuse games claimed by another bucket.
-    game_split: dict[str, str] = {}
-    bucket_train: dict[tuple[str, str], int] = defaultdict(int)
-
-    def take_split(game: str, bucket: tuple[str, str]) -> str:
-        if game not in game_split:
-            game_split[game] = "train" if bucket_train[bucket] < STATE_TRAIN_PER_FIGHTER else "test"
-        split = game_split[game]
-        if split == "train":
-            bucket_train[bucket] += 1
-        return split
+    take_split = make_take_split(game_split, bucket_train)
 
     for f in TAUGHT:
         f_samples = samples["price"][f]
@@ -2440,7 +2618,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         stats["price_per_fighter"][f] = {"logged": logged_n, "synthesized": synth_n}
 
         for i, s in enumerate(f_samples):
-            split = take_split(s["run"], ("price", f))
+            split = take_split(s["run"], ("price", f), STATE_TRAIN_PER_FIGHTER)
             flip = (i % 2) == 1
             rng = random.Random(stable_seed("price", f, s["run"], s["tick"], i))
 
@@ -2490,7 +2668,7 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
         other_lines = [l for other_f in TAUGHT if other_f != f for l in unique_lines[other_f]]
 
         for i, s in enumerate(f_samples):
-            split = take_split(s["run"], ("recall", f))
+            split = take_split(s["run"], ("recall", f), STATE_TRAIN_PER_FIGHTER)
             rng = random.Random(stable_seed("recall", f, s["run"], s["tick"], i))
             ans = own_lines[i % len(own_lines)]
             distractors = rng.sample(other_lines, 3)
@@ -2519,6 +2697,191 @@ def materialize_state_reading_rows(samples: dict, fighters: dict) -> tuple[list[
                 }
             )
 
+    return rows, stats
+
+
+GROUND_TRAIN_PER_FACT = 6
+GROUND_TEST_PER_FACT = 2
+
+
+def grounded_targets(fact: dict) -> tuple[list[str], str | None] | None:
+    """Which sampled situation can ground a stateless fight fact, in fallback
+    order, and whose fighter must be on screen for it.
+
+    Returns (situations, me_filter) where me_filter is None (anybody's game),
+    "F" (the fact's own fighter must be ours) or a fighter name. Facts from
+    generate_special_facts (what_it_does, recall, ball_class, punch_vs_ball
+    and the rest) are out of scope: only the clash/meeting generators, the
+    field and its kin, and the falling-body facts get grounded versions."""
+    kind, F, move = fact["kind"], fact["F"], fact["move"]
+    if kind == "falling_body_hit":
+        if F == "rules":  # the burning-body rule: no fall gate on a burning body
+            return (["burning"], None)
+        return (["falling"], "F")
+    if kind == "on_frozen":
+        return (["frozen"], None)
+    if kind == "thrown_weapon_vs_ball":
+        return (["weaponBall", "ball2"], None)
+    if kind == "whirlwind_vs_ball":
+        return (["freeze_ball", "ball2"], None)
+    if kind == "fire_run_vs_ball":
+        return (["firen_ball", "ball2"], None)
+    if kind == "heal_full_hp":
+        return (["john_full"], None)
+    if kind == "ally_needed":
+        return (["noally"], None)
+    if kind == "turn_back":
+        # Grounding turn-back needs Rudolf transformed, when his side carries
+        # the caught fighter's name: in a 1v1 that is a mirror-named state, and
+        # the data checks forbid mirror matches anywhere (their Rudolf
+        # exception keys off the game id, which facts rows do not carry).
+        return None
+    if kind == "off_screen_shot":
+        return (["offscreen"], None)
+    if kind == "catch_transform":
+        return (["hold"], "Rudolf")
+    if kind == "flip_body_window":
+        return (["flipping"], None)
+    if kind == "flip_recovery":
+        return (["lying"], None)
+    if kind in ("grab_dizzy", "grab_dizzy_timing"):
+        return (["dizzy"], None)
+    if kind == "hold_components":
+        return (["hold"], "F")
+    if kind == "dizzy_impacts":
+        return (["dizzy"], "F")
+    if kind == "dizzy_duration":
+        return (["dizzy"], None)
+    if kind in ("louis_transform", "louis_armour"):
+        return (["louis"], None)
+    if kind == "throw_landing":
+        return (["falling"], None)
+    if kind == "ball_class_clash":
+        return (["ball2"], None)
+    if kind == "field_vs_object":
+        return (["fieldBall"], None)
+    if kind in ("ball_reflect", "ball_clash"):
+        if move == "chasing_ball_melee":
+            return (["dennis_ball", "ball2"], None)
+        if move == "held_weapon_swing":
+            return (["ball_hold", "ball2"], None)
+        if re.fullmatch(r"(ice_ball|freeze_punch|ice_sword)_\d+", move or ""):
+            return (["freeze_ball", "ball2"], None)
+        # A fighter's own strike meeting Firen's ball (generate_part2_facts):
+        # our strike, so our fighter, in a game with that fighter's ball scene.
+        if F == "Freeze":
+            return (["freeze_ball", "ball2"], "F")
+        if F == "Dennis":
+            return (["dennis_ball", "ball2"], "F")
+        if F == "Firen":
+            return (["firen_ball", "ball2"], "F")
+        if F in TAUGHT:
+            return (["ball2"], "F")
+        return (["ball2"], None)
+    return None
+
+
+def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dict]],
+                              game_split: dict, bucket_train: dict) -> tuple[list[dict], dict]:
+    """State-grounded versions of the fight facts: the same question, answer
+    (from the same engine source) and make_option_set option sets as the
+    stateless rows, but each row carries a real train/test game state where
+    the situation is on screen. Splits reuse the shared take_split, so a game
+    teaches one Fact School split only."""
+    take_split = make_take_split(game_split, bucket_train)
+    rows: list[dict] = []
+    per_kind: dict[str, Counter] = defaultdict(Counter)
+    short: list[str] = []
+    n_facts = 0
+
+    for fact in fight_facts:
+        tgt = grounded_targets(fact)
+        if tgt is None:
+            continue
+        sits, me_filter = tgt
+        need_me = fact["F"] if me_filter == "F" else me_filter
+        cands: list[dict] = []
+        n_mirror = 0
+        for sit in sits:
+            for s in pools.get(sit, []):
+                if need_me is not None and s["me"] != need_me:
+                    continue
+                # No mirror matches anywhere, even in transformed states.
+                if any(t.get("name", "").lower() == s["me"].lower()
+                       for t in s["state"].get("threats", [])):
+                    n_mirror += 1
+                    continue
+                cands.append(s)
+            if cands:
+                break  # first situation with any matching sample wins; no mixing
+        if not cands:
+            why = "no samples" if not n_mirror else f"{n_mirror} candidates all mirror-named"
+            short.append(f"{fact['F']}/{fact['move']}/{fact['kind']}: {why}")
+            continue
+        n_facts += 1
+        offset = stable_seed("gorder", fact["F"], fact["move"], fact["kind"]) % len(cands)
+        ordered = cands[offset:] + cands[:offset]
+        bucket = ("g", fact["kind"], fact["F"], fact["move"])
+        n_train = n_test = emitted = 0
+        used_games: dict[str, int] = defaultdict(int)
+        qs = fact["qs"]
+        for per_game_cap in (1, 3):
+            done = False
+            for s in ordered:
+                if n_train >= GROUND_TRAIN_PER_FACT and n_test >= GROUND_TEST_PER_FACT:
+                    done = True
+                    break
+                if used_games[s["run"]] >= per_game_cap:
+                    continue
+                peeked = take_split.peek(s["run"], bucket, GROUND_TRAIN_PER_FACT)
+                if peeked == "train" and n_train >= GROUND_TRAIN_PER_FACT:
+                    continue
+                if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
+                    continue
+                split = take_split(s["run"], bucket, GROUND_TRAIN_PER_FACT)
+                assert split == peeked, (fact["kind"], s["run"])
+                if split == "train":
+                    instr = qs[n_train % (len(qs) - 1)]
+                    n_train += 1
+                else:
+                    instr = qs[-1]
+                    n_test += 1
+                used_games[s["run"]] += 1
+                opts = make_option_set(fact["ans"], fact["pool"],
+                                       stable_seed("grounded", split, fact["group"],
+                                                   fact["F"], fact["move"], s["run"], s["tick"]))
+                assert len(opts) >= 2 and fact["ans"] in opts
+                move_safe = re.sub(r"[^A-Za-z0-9_+=.-]", "_", fact["move"])
+                row = {
+                    "id": f"state_reading/{fact['kind']}/{fact['F']}/{s['run']}_t{s['tick']}/g{move_safe}_{emitted}",
+                    "run": "facts",
+                    "character": fact["F"],
+                    "move": fact["move"],
+                    "version": "fact",
+                    "group": "state_reading",
+                    "kind": fact["kind"],
+                    "split": split,
+                    "state": s["state"],
+                    **({"evidence": fact["evidence"]} if "evidence" in fact else {}),
+                    "questions": {
+                        "fact": {
+                            "instructions": instr,
+                            "options": {o: None for o in opts},
+                            "target": {fact["ans"]: 1.0},
+                            "blocked": [],
+                        }
+                    },
+                }
+                rows.append(row)
+                per_kind[fact["kind"]][split] += 1
+                emitted += 1
+            if done:
+                break
+        if n_train < GROUND_TRAIN_PER_FACT or n_test < GROUND_TEST_PER_FACT:
+            short.append(f"{fact['F']}/{fact['move']}/{fact['kind']}: train {n_train}, test {n_test}")
+
+    stats = {"per_kind": {k: dict(v) for k, v in per_kind.items()},
+             "facts": n_facts, "short": short}
     return rows, stats
 
 
@@ -2788,6 +3151,64 @@ def audit_move_line(F: str, m: dict) -> list[tuple[str, str, str]]:
     return findings
 
 
+def print_grounded_report(rows: list[dict], ground_stats: dict, targeted_kinds: set[str]) -> None:
+    by_kind: dict[str, Counter] = defaultdict(Counter)
+    for r in rows:
+        if r["group"] == "never_together":
+            continue
+        side = "state" if r["group"] == "state_reading" else "stateless"
+        by_kind[r["kind"]][(side, r["split"])] += 1
+    print("\n" + "=" * 114)
+    print("STATE-GROUNDED FIGHT FACTS — PER-KIND COUNTS (stateless vs state)")
+    print("=" * 114)
+    print(f"{'kind':<24}{'stateless tr/te':>16}{'state tr/te':>16}{'grounded facts':>16}")
+    gk = ground_stats["per_kind"]
+    for kind in sorted(set(by_kind) | set(gk)):
+        sl_tr = by_kind[kind][("stateless", "train")]
+        sl_te = by_kind[kind][("stateless", "test")]
+        st_tr = by_kind[kind][("state", "train")]
+        st_te = by_kind[kind][("state", "test")]
+        if kind in gk:
+            mark = ""
+        elif kind in targeted_kinds:
+            mark = " (in scope but ungroundable: see short list)"
+        else:
+            mark = " (not grounded: price/recall or out of scope)"
+        print(f"{kind:<24}{sl_tr:>7}/{sl_te:<8}{st_tr:>7}/{st_te:<8}" + mark)
+    tr_state = sum(1 for r in rows if r["split"] == "train" and r["state"] != "")
+    tr_all = sum(1 for r in rows if r["split"] == "train")
+    te_state = sum(1 for r in rows if r["split"] == "test" and r["state"] != "")
+    print(f"\nstate-grounded share of train: {tr_state}/{tr_all} = {tr_state / tr_all:.1%}" +
+          ("  <- below the 40% bar" if tr_state / tr_all < 0.40 else ""))
+    print(f"grounded facts with rows: {ground_stats['facts']}; "
+          f"test state-grounded rows: {te_state}")
+    if ground_stats["short"]:
+        print(f"facts short of the {GROUND_TRAIN_PER_FACT} train / "
+              f"{GROUND_TEST_PER_FACT} test target ({len(ground_stats['short'])}):")
+        for s in ground_stats["short"][:30]:
+            print(f"  - {s}")
+
+    print("\n5 SAMPLE STATE-GROUNDED ROWS (state trimmed):")
+    shown = 0
+    for r in rows:
+        if r["group"] != "state_reading" or r["kind"] in ("price", "recall"):
+            continue
+        st = r["state"]
+        trim = {
+            "me": {k: st["me"].get(k) for k in ("name", "stance", "hp", "mp")},
+            "threats": [{k: t.get(k) for k in ("name", "doing", "distance", "hp")} for t in st.get("threats", [])],
+            "danger": st.get("danger", []),
+            "own_projectiles": st.get("own_projectiles", []),
+        }
+        print(f"\n  [{r['split']}] {r['id']}")
+        print(f"  Q: {r['questions']['fact']['instructions']}")
+        print(f"  A: {list(r['questions']['fact']['target'])[0]}")
+        print(f"  state: {json.dumps(trim, ensure_ascii=False)[:600]}")
+        shown += 1
+        if shown >= 5:
+            break
+
+
 def print_coverage_and_audit(
     fighters: dict,
     special_facts: list[dict],
@@ -2945,8 +3366,29 @@ def main() -> int:
     rows.extend(materialize_fact_rows(special_facts))
     rows.extend(materialize_fact_rows(rule_facts))
     rows.extend(materialize_never_together(special_facts + rule_facts, [r for r in rows if r["split"] == "train"]))
-    state_rows, sample_stats = materialize_state_reading_rows(samples, fighters)
+    game_split: dict[str, str] = {}
+    bucket_train: dict = defaultdict(int)
+    state_rows, sample_stats = materialize_state_reading_rows(samples, fighters, game_split, bucket_train)
     rows.extend(state_rows)
+
+    print("Sampling state-grounded fight moments (same game bar, same builders)...")
+    grounded = run_node_json(
+        NODE_SAMPLE_GROUNDED,
+        env_extra={
+            "FS_EXCLUDED_RUNS": json.dumps(sorted(excluded_runs)),
+            "FS_TEST_TICKS": json.dumps(test_ticks, separators=(",", ":")),
+            "FS_TEST_WINDOW": str(test_window),
+        },
+    )
+    pools: dict[str, list[dict]] = defaultdict(list)
+    for s in grounded["samples"]:
+        pools[s["sit"]].append(s)
+    print(f"  grounded moments: {len(grounded['samples'])} states from "
+          f"{grounded['gamesScanned']} games; per situation: "
+          f"{dict(sorted(grounded['totals'].items()))}")
+    fight_facts = [f for f in rule_facts if grounded_targets(f) is not None]
+    ground_rows, ground_stats = materialize_grounded_rows(fight_facts, pools, game_split, bucket_train)
+    rows.extend(ground_rows)
 
     print("Running strict validation checks...")
     validate_rows(rows, fighters, excluded_runs, test_ticks, test_window)
@@ -2959,6 +3401,10 @@ def main() -> int:
 
     print(f"Wrote {len(rows)} rows to {args.out}\n")
     print_coverage_and_audit(fighters, special_facts, rule_facts, rows, sample_stats)
+    targeted = {f["kind"] for f in fight_facts}
+    # turn_back is in scope (a generate_meeting_facts fact) but ungroundable.
+    targeted.add("turn_back")
+    print_grounded_report(rows, ground_stats, targeted)
     return 0
 
 
