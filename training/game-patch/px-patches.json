@@ -98,10 +98,5 @@
   "why": "telemetry: hit receipts (negative cpoint injury, e.g. Louis grab punch -20, in Rqv3)",
   "find": "(e.Je[s].qe+=a.Yo,e.Je[s].$e+=Math.floor(a.Yo/3),e.Je[t].waiting=1)",
   "replace": "((Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'cpoint',victim:s,hitter:t,id:e.Je[t].e0.id,frame:e.Je[t].$u,owner:e.Je[t].ls,hp:-a.Yo,blocked:!1,guardBroken:!1,grab:!0}),e.Je[s].qe+=a.Yo,e.Je[s].$e+=Math.floor(a.Yo/3),e.Je[t].waiting=1)"
- },
- {
-  "why": "telemetry: hit receipts (Deep's life-steal +8, Gs countdown in VuC1)",
-  "find": ",0<a.Je[J].Gs&&0<a.Je[J].qe&&(a.Je[J].Gs--,a.Je[J].Gs%8==0)&&a.Je[J].qe<a.Je[J].$e&&(a.Je[J].qe+=8,a.Je[J].qe>a.Je[J].$e)&&(a.Je[J].qe=a.Je[J].$e,a.Je[J].Gs=0)",
-  "replace": ",(Sh7E._hb=a.Je[J].qe)&&0<a.Je[J].qe&&(a.Je[J].Gs--,a.Je[J].Gs%8==0)&&a.Je[J].qe<a.Je[J].$e&&(a.Je[J].qe+=8,a.Je[J].qe>a.Je[J].$e)&&(a.Je[J].qe=a.Je[J].$e,a.Je[J].Gs=0),Sh7E._hb<a.Je[J].qe&&(Sh7E._hits||(Sh7E._hits=[])).push({tick:Sh7E.j0,kind:'leech',victim:J,blocked:!1,guardBroken:!1,hp:a.Je[J].qe-Sh7E._hb})"
  }
 ]
