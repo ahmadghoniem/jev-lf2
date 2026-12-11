@@ -93,6 +93,11 @@ next run uses a new workspace):
   into frame 270, keys at 700 ms; `scratch/clashrig.jsonl`, videos in `scratch/clashrig-video/`): fireball D,F,A cost
   Firen 45 HP and John nothing; flame D,N,J took John 500 to 415 and set him on fire, and the field stayed up. The owner,
   12-05: "the fire ball is fired back at us so good to know".
+- **HP cost of a move:** a frame's `mp` above 1000 also costs HP: the last three digits are MP and the thousands are
+  tens of HP (`this.qe>10*Math.floor(s/1e3)`), so Firen's explosion (`mp` 4300) costs 300 MP and 40 HP and needs more
+  than 40 HP to start. It is the only such frame in the ten fighters' data (65a5618e:6496). The menu prints it as "HP
+  cost 40." It is a cast cost, like MP, not a hit, so the hit log does not record it (the owner, 12-11: "that's how
+  it's supposed to be").
 - **MP:** a frame's positive MP is charged only when a key leads into it (`ug`, around @859354); a negative MP is taken
   as the frame plays, entered by `next` (@861133): with enough it is taken, short it clamps at 0, or the frame's
   `hit_d` is followed if it has one. So a round that runs back into a paid frame by `next` comes free (Dennis's last
