@@ -3,7 +3,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
-import { MP_MARGIN, marginReceipt } from './pair-margins.mjs';
+import { MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -14,7 +14,7 @@ const { isNormalBallMove, isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
+const { contactReach, nextHit, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -107,6 +107,23 @@ function moveForOptionKey(profile, key) {
 // One miss distance per move, read off the move (computed once in
 // src/lf2data/profile.mjs). Never recomputed here.
 const spawnDeadzoneFor = (move) => move?.spawnDeadzone ?? null;
+
+// Chair 12-12 D7: threshold sides use HP/MP values the game actually produced
+// for that fighter in the base moment's own run (same run => same split, zero
+// leak surface), each with a run/tick receipt. `key` is 'hp' or 'mp'.
+function observedRunVals(frames) {
+  const byName = new Map();
+  for (const { tick, arena } of frames) {
+    const me = arena?.me;
+    if (me?.name && Number.isFinite(me.hp) && Number.isFinite(me.mp)) {
+      if (!byName.has(me.name)) byName.set(me.name, []);
+      byName.get(me.name).push({ tick, hp: me.hp, mp: me.mp });
+    }
+  }
+  return byName;
+}
+// Largest observed value <= cap (the base moment's own value preferred when
+// it qualifies), all with receipts.
 
 // Data check (the owner, 12-05: "i'd want some data checks so we don't run into problems like these"): an injected
 // projectile must be one the enemy can fire, from his own frames' opoints. The retired piercing family put John's and
@@ -299,17 +316,11 @@ const AUDIT_SPEC = {
     rationale: 'state.danger[0].what ("a normal ball" vs "a piercing ball" / "a ball-breaker") with enemy inside punch reach so punch swings immediately. Zero instruction or option text diffs.',
   },
   unblockable_incoming: {
-    requiredAny: [['state.threats[0].move'], ['state.danger[0].what']],
+    required: ['state.threats[0].move'],
     allowed: (p, _profile, meta) => {
-      if (meta?.variant === 'deep_run_attack') {
-        return p === 'state.threats[0].move' || p === 'options.rush_attack';
-      }
-      if (meta?.variant === 'freeze_whirlwind') {
-        return p === 'state.danger[0].what' || p === 'state.danger[0].arrives_in_ticks';
-      }
-      return false;
+      return p === 'state.threats[0].move' || p === 'options.rush_attack';
     },
-    rationale: 'Two variants: (1) Deep punch (bdefend=30) vs run_attack (bdefend=65 > 60): threats[0].move + legitimate rush_attack window timing; (2) Freeze normal ball vs Freeze whirlwind (itr kind 15): danger[0].what + arrives_in_ticks. Zero instruction diffs.',
+    rationale: 'Deep punch (bdefend=30) vs run_attack (bdefend=65 > 60): threats[0].move + legitimate rush_attack window timing. Zero instruction diffs.',
   },
   standing_field_between: {
     required: ['state.danger'],
@@ -796,6 +807,8 @@ for (const info of orderedCatalog) {
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
+  // Observed HP/MP per fighter for this run (D7 provenance).
+  const runVals = observedRunVals(frames);
 
   let varIdx = 0;
   for (const { tick, arena: a, source } of frames) {
@@ -1083,6 +1096,25 @@ for (const info of orderedCatalog) {
         infront: true, facing: faceMe, frame, waiting,
       });
       const meClean = { ...a.me, frame: 0, waiting: 0, guard: 0, facing: faceThreat };
+      // Chair 12-12: each board's hit is proved with engine timing at the
+      // student's answer cadence (keys land tick 2), from frame data — never
+      // displayed estimates. A: Deep's punch lands at T in [3,14] with us in
+      // front and in reach and bdefend <= 30, so a timely block holds
+      // (G1 block gate + G4 12-tick coverage). B: the run attack's bdefend
+      // (65 > 60, read off its live frame) goes through any block (G1),
+      // timing-independent. Sol's 2026-11-02T11-35-13/397 (punch in 4, keys
+      // in 12) is decided the same way: arrival 4 with 2-tick student keys
+      // blocks in time, so the pair is kept or dropped on the strike's own
+      // terms, not the recorded latency's.
+      const estA = nextHit(framesFor(t0.id), 60, 0, 90);
+      const reachA = estA ? Math.max(estA.reach ?? 0, estA.sweep ?? 0) : 0;
+      const estB = nextHit(framesFor(t0.id), 85, 1, 90);
+      const blockInTimeA = !!estA && estA.ticks >= 3 && estA.ticks <= 14
+        && (estA.bdefend ?? 99) <= 30 && gap <= reachA + BODY_HALF;
+      const throughOnB = !!estB && (estB.bdefend ?? 0) > 60;
+      if (!blockInTimeA) { recordDrop('unblockable_incoming', 'block_not_in_time_on_A'); }
+      else if (!throughOnB) { recordDrop('unblockable_incoming', 'run_attack_not_through_on_B'); }
+      else {
       const A = buildStudentAsk({ ...a, me: meClean, threats: [mkDeep(60, 0)] }, a.me.name);
       const B = buildStudentAsk({ ...a, me: meClean, threats: [mkDeep(85, 1)] }, a.me.name);
       const ruledOut = ['defend'];
@@ -1093,34 +1125,11 @@ for (const info of orderedCatalog) {
           recordCollected(split, 'unblockable_incoming', info.run, tick, {
             family: 'unblockable_incoming', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'B',
-            why: `Deep's swing arrives in 4 ticks at distance ${Math.round(gap)}. In A (punch, bdefend=30 <= 30), defend blocks cleanly; in B (run_attack, frame 85->86, bdefend=65 > 60), the hit goes straight through a block for 60 HP.`,
+            why: `Deep's swing at distance ${Math.round(gap)}. In A (punch, bdefend=${estA.bdefend} <= 30, lands in ${estA.ticks}), a timely student block holds (G1 block gate + G4 12-tick coverage); in B (run_attack, frame 85->86, bdefend=${estB.bdefend} > 60), no block timing stops it (G1) and it goes through for 60 HP.`,
             A, B, diff: check.diff,
           }, prioBase, meta);
         }
       }
-    } else if (t0.id === 8 && myStand && !a.held && t0.onScreen !== false && !unhittable(t0)
-        && t0.gap >= 140 && cleanLane
-        && canCollect(split, 'unblockable_incoming', info.run, tick, 20, 'freeze_whirlwind', unbCap)) {
-      const bgap = 100 + (varIdx % 35);
-      varIdx++;
-      const bA = makeProjectile(a, { id: 209, name: 'freeze_ball', frame: 0, gap: bgap, speed: 9 });
-      const bB = makeProjectile(a, { id: 212, name: 'freeze_column', frame: 153, gap: bgap, speed: 4 });
-      const meClean = { ...a.me, frame: 0, waiting: 0, guard: 0, facing: faceThreat };
-      const tFace = syncThreat({ ...t0, infront: true });
-      const A = buildStudentAsk({ ...a, me: meClean, threats: [tFace], energy: [bA], flying: [bA] }, a.me.name);
-      const B = buildStudentAsk({ ...a, me: meClean, threats: [tFace], energy: [bB], flying: [bB] }, a.me.name);
-      const ruledOut = ['defend'];
-      const meta = { variant: 'freeze_whirlwind', source };
-      if (A.state.danger?.[0]?.what === 'a normal ball' && B.state.danger?.[0]?.what === 'a whirlwind') {
-        const check = auditPair('unblockable_incoming', A, B, ruledOut, profile, meta);
-        if (check.ok) {
-          recordCollected(split, 'unblockable_incoming', info.run, tick, {
-            family: 'unblockable_incoming', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'B',
-            why: `Incoming Freeze projectile at distance ${bgap}. In A (ice ball, 209, bdefend=16), defend blocks it cleanly; in B (Freeze's whirlwind, 212 frame 153, itr kind 15), a block does not stop a whirlwind.`,
-            A, B, diff: check.diff,
-          }, prioBase, meta);
-        }
       }
     }
 
@@ -1164,20 +1173,41 @@ for (const info of orderedCatalog) {
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
       const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
-      // Shared HP/MP margin (owner 12-11 rule 2c): both sides sit a full MP
-      // margin clear of every MP cost, so the tested cost decides the label.
-      const clear = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
-      const nearest = (from, lo, hi) => [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35, 40, -40]
-        .map((d) => from + d).find((v) => v >= lo && v <= hi && clear(v));
+      // Chair 12-12 D7: both MP values are observed in this run for this
+      // fighter (base value preferred when it clears), each clear of every
+      // MP cost by the shared margin, with run/tick receipts. No synthesis.
+      const vals = runVals.get(a.me.name) ?? [];
+      const clearOf = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
+      const atMost = (cap) => {
+        if (Number.isFinite(a.me.mp) && a.me.mp <= cap && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
+        let best = null;
+        for (const v of vals) {
+          if (v.mp > cap || !clearOf(v.mp)) continue;
+          if (!best || v.mp > best.mp) best = v;
+        }
+        return best;
+      };
+      const atLeast = (floor) => {
+        if (Number.isFinite(a.me.mp) && a.me.mp >= floor && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
+        let best = null;
+        for (const v of vals) {
+          if (v.mp < floor || !clearOf(v.mp)) continue;
+          if (!best || v.mp < best.mp) best = v;
+        }
+        return best;
+      };
       const candidates = [];
       for (const spec of paidSpecials) {
         if (spec.mp === cheapestRanged) continue;
-        const mpA = nearest(spec.mp - 35, spec.mp > cheapestRanged ? cheapestRanged : 0, spec.mp - 25);
-        const mpB = nearest(spec.mp + 35, spec.mp + 25, spec.mp < cheapestRanged ? cheapestRanged : 500);
-        if (mpA != null && mpB != null) candidates.push({ spec, mpA, mpB });
+        const lo = atMost(spec.mp - MP_MARGIN), hi = atLeast(spec.mp + MP_MARGIN);
+        if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
+          candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
+        } else {
+          recordDrop('mp_unaffordable_special', !lo ? 'no_observed_mp_below' : !hi ? 'no_observed_mp_above' : 'mp_inside_margin');
+        }
       }
       if (candidates.length) {
-        const { spec, mpA, mpB } = candidates[varIdx % candidates.length];
+        const { spec, mpA, mpB, srcA, srcB } = candidates[varIdx % candidates.length];
         varIdx++;
         const A = buildStudentAsk({ ...a, me: { ...a.me, mp: mpA } }, a.me.name);
         const B = buildStudentAsk({ ...a, me: { ...a.me, mp: mpB } }, a.me.name);
@@ -1193,7 +1223,8 @@ for (const info of orderedCatalog) {
               family: 'mp_unaffordable_special', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'A',
               margin: marginReceipt('mp', spec.mp, mpB, mpA),
-              why: `In A we have ${mpA} MP (< ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP and can fire it.`,
+              value_receipts: { fails: `${info.run}/${srcA}`, works: `${info.run}/${srcB}` },
+              why: `In A we have ${mpA} MP (observed at ${info.run}/${srcA}, < ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP (observed at ${info.run}/${srcB}) and can fire it. Every ruled-out move's price sits above A and at/below B, and B affords it.`,
               A, B, diff: check.diff,
             }, prioBase, { source });
           }
@@ -1334,14 +1365,7 @@ function selectDiverse(candidates, limit) {
 const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
   for (const fam of FAMILIES) {
-    if (fam === 'unblockable_incoming' && TARGETS[fam][split] > 0) {
-      const half = Math.floor(TARGETS[fam][split] / 2);
-      const deep = selectDiverse(pools[split][fam].filter((c) => c._meta?.variant === 'deep_run_attack'), half);
-      const frz = selectDiverse(pools[split][fam].filter((c) => c._meta?.variant === 'freeze_whirlwind'), TARGETS[fam][split] - deep.length);
-      selected[split][fam] = [...deep, ...frz];
-    } else {
-      selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split]);
-    }
+    selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split]);
   }
 }
 

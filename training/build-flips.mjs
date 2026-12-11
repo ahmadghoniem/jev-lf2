@@ -5,16 +5,16 @@ import { markThrown } from './history.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
-const { semanticState, doing, unhittable, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
+const { semanticState, doing, unhittable, resetFrameMemory, enemyHitWindow } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label, canFlip } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
-const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { takesCombo, contactReach } = await import(`${H}/lf2data/frames.mjs`);
+const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
+const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
-import { marginOk, marginReceipt } from './pair-margins.mjs';
+import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -111,6 +111,21 @@ function isAttackKey(profile, key) {
 // Falling-body frames with a body box (LEDGER "Hitting a falling body":
 // 180-183 and 186-189 have one; 184-185, 190-191 and lying 230-231 do not).
 const FALL_BOX_FRAMES = new Set([180, 181, 182, 183, 186, 187, 188, 189]);
+
+// Chair 12-12 D7: threshold sides use HP values the game actually produced for
+// that fighter in the base moment's own run (same run => same split, zero leak
+// surface), each with a run/tick receipt. Base value preferred when it clears.
+function observedRunVals(frames) {
+  const byName = new Map();
+  for (const { tick, arena } of frames) {
+    const me = arena?.me;
+    if (me?.name && Number.isFinite(me.hp) && Number.isFinite(me.mp)) {
+      if (!byName.has(me.name)) byName.set(me.name, []);
+      byName.get(me.name).push({ tick, hp: me.hp, mp: me.mp });
+    }
+  }
+  return byName;
+}
 
 // Every hit of the move, from the game data (not just the samples that
 // overlap one body at one gap): kind 10/11 never counts, and every injuring
@@ -259,9 +274,9 @@ const AUDIT_SPEC = {
     required: ['state.me.room_behind'],
     allowed: (p) => (
       p === 'state.me.room_behind'
-      || p === 'options.run_out' || p === 'options.jump_back'
+      || p === 'options.run_out'
     ),
-    rationale: 'Same fighters at matched gaps, mid-stage vs backed against the edge, both with the room hide off. Only the nearer-edge field and the room-dependent retreat text may differ.',
+    rationale: 'Same fighters at matched gaps, mid-stage vs backed against the edge, both with the room hide off. Only the nearer-edge field and the run_out retreat text may differ. jump_back is not ruled out: it leaves the ground, so its edge failure needs a full (x,y,t) trajectory proof against strike heights that this family does not do.',
   },
   flip_up_edge: {
     required: ['state.me.room_behind'],
@@ -629,8 +644,6 @@ function loadArenas(info) {
 
 const GUARD_A_GRID = [0, 0, 4, 8, 12];
 const GUARD_B_GRID = [22, 24, 26, 28];
-const LOUIS_HP_A_GRID = [160, 180, 210, 250, 300];
-const LOUIS_HP_B_GRID = [60, 85, 105, 120, 140];
 
 const pools = {
   train: Object.fromEntries(FAMILIES.map((f) => [f, []])),
@@ -687,6 +700,8 @@ for (const info of orderedCatalog) {
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
+  // Observed HP/MP per fighter for this run (D7 provenance).
+  const runVals = observedRunVals(frames);
 
   const runHasNaturalFall = (HAS_SPLIT || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
@@ -716,6 +731,26 @@ for (const info of orderedCatalog) {
       const heavyConcurrent = (inc && incBd > 30) || (wpn && wpnBd > 30);
       if ((hasIncOk || hasWpnOk) && !heavyConcurrent) {
         const threatBd = Math.max(hasIncOk ? incBd : 0, hasWpnOk ? wpnBd : 0);
+        // Chair 12-12: the same hit on both boards with its timing, proven
+        // from engine rules at the student's answer cadence (keys land tick
+        // 2): G1 block gate + G4 12-tick coverage on A, G3 broken guard + the
+        // hit landing inside the pose (ticksToEnd from frame data) on B.
+        // Frame data and px.js quotes only; never displayed estimates.
+        // Strike threat: nextHit from the foe's live frame.
+        const estS = hasIncOk ? nextHit(framesFor(t0.id), t0.frame, t0.waiting ?? 0, 90) : null;
+        const reachS = estS ? Math.max(estS.reach ?? 0, estS.sweep ?? 0) : 0;
+        const tStrike = estS && estS.ticks >= 3 && estS.ticks <= 14
+          && (estS.bdefend ?? 99) <= 30 && t0.gap <= reachS + BODY_HALF && (t0.zGap ?? 99) <= 20 ? estS.ticks : null;
+        // Object threat: inbound weapon/ball ETA tracked by the engine.
+        const tObjRaw = hasWpnOk ? Math.floor(wpn.eta) : null;
+        const tObj = tObjRaw != null && tObjRaw >= 3 && tObjRaw <= 14 ? tObjRaw : null;
+        const T = tStrike != null && tObj != null ? Math.min(tStrike, tObj) : (tStrike ?? tObj);
+        const poseEnd = ticksToEnd(framesFor(a.me.id), 112, 0);
+        const blockInTime = T != null;
+        const hitInsideBroken = T != null && T <= poseEnd;
+        if (!blockInTime) { recordDrop('our_guard_broken', 'block_not_in_time_on_A'); }
+        else if (!hitInsideBroken) { recordDrop('our_guard_broken', 'hit_not_inside_broken_pose_on_B'); }
+        else {
         const rawA = buildStudentAsk({ ...a, me: { ...a.me, frame: 0, waiting: 0, guard: 0 } }, a.me.name);
         const B = buildStudentAsk({ ...a, me: { ...a.me, frame: 112, waiting: 0, guard: 0 } }, a.me.name);
         const A = {
@@ -723,19 +758,19 @@ for (const info of orderedCatalog) {
           options: Object.fromEntries(Object.keys(B.options).filter((k) => k in rawA.options).map((k) => [k, rawA.options[k]])),
         };
         const ruledOut = ['defend'];
-        const arrivals = [...(B.state.threats || []).map((t) => t.takes_effect_in),
-          ...(B.state.danger || []).map((d) => d.arrives_in_ticks)].filter(Number.isFinite);
-        const landsInPose = arrivals.length > 0 && Math.min(...arrivals) <= B.state.me.pose_ticks_left;
-        if (landsInPose && A.state.me.guard_state === 'none' && B.state.me.guard_state === 'broken') {
+        if (A.state.me.guard_state === 'none' && B.state.me.guard_state === 'broken') {
           const check = auditPair('our_guard_broken', A, B, ruledOut, profile);
           if (check.ok) {
             recordCollected(split, 'our_guard_broken', info.run, tick, {
               family: 'our_guard_broken', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
-              why: `Blockable incoming threat (bdefend=${threatBd} <= 30). In A (frame 0, guard_state: "none", guard_meter: "0 of 30"), defend blocks cleanly; in B (frame 112, state 8, guard_state: "broken"), px.js bypasses blocking and hits land in full.`,
+              verification: 'G1+G4 timing, G3 broken guard (frame data)',
+              evidence: { threat_bdefend: threatBd, lands_in_ticks: T, broken_pose_ticks_left: poseEnd },
+              why: `Blockable incoming threat (bdefend=${threatBd} <= 30) landing in ${T}. In A (frame 0, guard_state: "none", guard_meter: "0 of 30"), a student-timed block is up before it lands and holds (G1 block gate + G4 12-tick coverage); in B (frame 112, state 8, guard_state: "broken"), the same hit lands inside the still-broken pose (G3) and px.js bypasses blocking.`,
               A, B, diff: check.diff,
             }, prioBase);
           }
+        }
         }
       }
     }
@@ -915,24 +950,56 @@ for (const info of orderedCatalog) {
           if (delta == null) { recordDrop('falling_enemy_late', 'still_lands_in_time'); continue; }
           proven.push({ key: k, delta: delta, landsIn: landsInB });
         }
-        const ruledOut = proven.map((p) => p.key);
-        if (ruledOut.length) {
+        const ruledOut = [];
+        const perKeyFinal = {};
+        // Chair 12-12: each ruled-out move is re-proved on the FINAL board
+        // (common gap), against the moving body through landing and recovery:
+        // no contact with the falling body at/before landing, and no contact
+        // with the recovered standing body after the bodyless lying window
+        // (41 ticks, Sol-verified). A null plan at the final gap (out of
+        // range/reach) proves nothing, so the move is dropped, not kept.
+        if (proven.length) {
           const best = Math.max(...proven.map((p) => p.delta));
-          const B = buildStudentAsk({ ...a, threats: [syncThreat(shiftTo(gapA + best))] }, a.me.name);
-          const check = auditPair('falling_enemy_late', A, B, ruledOut, profile);
-          if (check.ok) {
-            recordCollected(split, 'falling_enemy_late', info.run, tick, {
-              family: 'falling_enemy_late', id, run: info.run, names,
-              ruled_out: ruledOut, bad_side: 'B',
-              verification: 'frame_simulator',
-              evidence: {
-                run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
-                per_key: Object.fromEntries(proven.map((p) => [p.key, { pushed_gap: gapA + p.delta, lands_in_ticks: p.landsIn }])),
-                a_gap: gapA, real_gap: Math.round(t0.gap),
-              },
-              why: `Real falling ${t0.name} (frame ${t0.frame}). Strong strikes [${ruledOut.join(', ')}] connect on the same foe standing at ${Math.round(gapA)} in A but cannot get to the falling arc before he lands once pushed to ${Math.round(gapA + best)} in B.`,
-              A, B, diff: check.diff,
-            }, prioBase, { source });
+          const finalShift = syncThreat(shiftTo(gapA + best));
+          const arenaBfinal = { ...a, threats: [finalShift] };
+          const B = buildStudentAsk(arenaBfinal, a.me.name);
+          if (B.state.threats[0]?.doing !== 'falling') {
+            recordDrop('falling_enemy_late', 'final_board_not_falling');
+          } else {
+            const landsInF = B.state.threats[0]?.lands_in_ticks;
+            const bodyFallF = sampleOf(finalShift, framesFor(finalShift.id)?.[finalShift.frame]);
+            const bodyStandF = sampleOf(syncThreat({ ...finalShift, frame: 0, waiting: 0 }), framesFor(finalShift.id)?.[0]);
+            for (const p of proven) {
+              const k = p.key;
+              const parts = (combatMove(k, arenaBfinal, profile) ?? []).filter((pp) => !pp.counterOnly);
+              if (!parts.length) { recordDrop('falling_enemy_late', 'final_board_no_plan'); continue; }
+              if (!Number.isFinite(landsInF)) { recordDrop('falling_enemy_late', 'final_board_no_landing_clock'); continue; }
+              const touchFall = bodyFallF && parts.some((pp) => pp.samples.some((s) => s.tick <= landsInF
+                && (contacts(s, bodyFallF).length || contacts(bodyFallF, s).length)));
+              if (touchFall) { recordDrop('falling_enemy_late', 'final_board_falling_contact'); continue; }
+              const touchLate = bodyStandF && parts.some((pp) => pp.samples.some((s) => s.tick > landsInF + 41
+                && (contacts(s, bodyStandF).length || contacts(bodyStandF, s).length)));
+              if (touchLate) { recordDrop('falling_enemy_late', 'final_board_recovery_contact'); continue; }
+              ruledOut.push(k);
+              perKeyFinal[k] = { pushed_gap: gapA + best, lands_in_ticks: landsInF };
+            }
+          }
+          if (ruledOut.length) {
+            const check = auditPair('falling_enemy_late', A, B, ruledOut, profile);
+            if (check.ok) {
+              recordCollected(split, 'falling_enemy_late', info.run, tick, {
+                family: 'falling_enemy_late', id, run: info.run, names,
+                ruled_out: ruledOut, bad_side: 'B',
+                verification: 'frame_simulator',
+                evidence: {
+                  run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
+                  per_key: perKeyFinal,
+                  a_gap: gapA, real_gap: Math.round(t0.gap),
+                },
+                why: `Real falling ${t0.name} (frame ${t0.frame}). Strong strikes [${ruledOut.join(', ')}] connect on the same foe standing at ${Math.round(gapA)} in A but cannot get to the falling arc before he lands once pushed to ${Math.round(gapA + best)} in B, and no ruled-out strike is still active when he recovers there.`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
+            }
           }
         }
       }
@@ -959,6 +1026,11 @@ for (const info of orderedCatalog) {
       } else {
         const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
         const lieBody = sampleOf(lieT, framesFor(lieT.id)?.[lieT.frame]);
+        // Chair 12-12: each move's whole hit window must fit inside the
+        // can't-touch interval (bodyless frames + getup blink, px.js @894532
+        // skips hits while es != 0 except kinds 8/14). enemyHitWindow walks
+        // the frame chain, so the bound comes from frame data, not the ask.
+        const downTicks = enemyHitWindow({ ...t0, frame: t0.frame, waiting: t0.waiting ?? 0 }).hittableIn;
         const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
           contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 })))) ;
         const candidates = Object.keys(A.options).filter((k) => {
@@ -970,6 +1042,8 @@ for (const info of orderedCatalog) {
           const parts = combatMove(k, arenaA, profile) ?? [];
           if (!boxesOn(parts, standBody).length) { recordDrop('lying_filter_off', 'standing_contact_not_confirmed'); return false; }
           if (boxesOn(parts, lieBody).length) { recordDrop('lying_filter_off', 'lying_contact_not_avoided'); return false; }
+          const lastTick = parts.flatMap((p) => p.samples.map((s) => s.tick)).reduce((m, t) => Math.max(m, t), -Infinity);
+          if (!(lastTick <= downTicks)) { recordDrop('lying_filter_off', 'hit_window_past_hittable'); return false; }
           return true;
         });
         if (ruledOut.length) {
@@ -982,6 +1056,7 @@ for (const info of orderedCatalog) {
               evidence: {
                 run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
                 foe_state: B.state.threats[0]?.doing, hittable_in_ticks: B.state.threats[0]?.hittable_in_ticks ?? null,
+                down_ticks_frame_data: downTicks,
                 contact_A: 'simulated strikes touch the standing body',
                 contact_B: 'no simulated strike sample touches the lying body (frames 184-185, 230-231 carry no body box)',
               },
@@ -993,16 +1068,34 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // Backed against the edge with the room hide off on both sides: retreats
-    // that work mid-stage run out of ground at the edge. A shifts us (and
-    // everything positioned relative to us) mid-stage; B is the real edge
-    // geometry. Moments whose other objects would move meaningfully fail the
-    // audit, which only allows the room field and retreat text to change.
+    // Backed against the edge with the room hide off on both sides: the
+    // tested retreat fails to clear the threat at the edge but clears it
+    // mid-stage. Chair 12-12: proven per retreat from engine frame data, not
+    // position alone. The threat must be an imminent committed strike
+    // (nextHit reach from the foe's live frame); balls fail retreats
+    // everywhere, so they prove no edge lesson and drop. Retreat motion from
+    // game data: jump_back carry from the fighter's jump physics
+    // (header jump_distance/jump_height, same formula the menu prints,
+    // recomputed here), takeoff from our frames 210/211, airtime 24 ticks;
+    // run_out at header running_speed after a 2-tick double-tap start. Both
+    // approximations err toward dropping (they understate early position).
+    // A escapes iff past reach at the strike's first damaging tick; B fails
+    // iff the wall caps the retreat inside reach then. Monotone retreats make
+    // the single-tick check sufficient: clear at T stays clear; caught at T
+    // is caught. run_out stays grounded (y=0 throughout), so the x-only
+    // proof is sound. jump_back is NOT ruled out here: it leaves the ground,
+    // and a low strike passes under a mid-air jumper, so its edge failure
+    // needs a full (x,y,t) trajectory proof against strike heights.
     if ((a.stageWidth ?? 0) >= 800 && myStand && !a.held && t0.onScreen !== false
+        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
         && canCollect(split, 'room_no_room', info.run, tick, 20)) {
       const probe = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['room'] });
       const behindB = probe.state.me?.room_behind;
-      if (Number.isFinite(behindB) && behindB <= 60) {
+      if (Number.isFinite(behindB) && behindB <= 60 && behindB >= 0) {
+        const est = nextHit(framesFor(t0.id), t0.frame, t0.waiting ?? 0, 12);
+        const reach = est ? Math.max(est.reach ?? 0, est.sweep ?? 0) : 0;
+        if (!est || !(t0.gap <= reach + BODY_HALF)) { recordDrop('room_no_room', 'no_strike_threat_on_B'); }
+        else {
         const foeRight = t0.x >= a.me.x;
         const need = 210 - behindB;
         const dx = foeRight ? need : -need;
@@ -1023,9 +1116,25 @@ for (const info of orderedCatalog) {
           const B = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['room'] });
           const behindA = A.state.me?.room_behind;
           if (Number.isFinite(behindA) && behindA >= 150) {
+            // Per-retreat proof from game data (chair 12-12). run_out runs at
+            // header running_speed after a 2-tick double-tap start, capped
+            // only by the wall (unbounded). The 2-tick start understates early
+            // position, erring toward dropping, never toward keeping.
+            const header = headerFor(a.me.name) ?? {};
+            const runSpeed = header.running_speed ?? 8;
+            const T = est.ticks ?? 0;
             // roll_away is not ruled out (owner 12-11: live rolls never end
-            // where we would need them to).
-            const ruledOut = ['run_out', 'jump_back'].filter((k) => k in A.options && k in B.options);
+            // where we would need them to). jump_back is not ruled out (see
+            // above: airborne retreats need trajectory proofs).
+            const ruledOut = ['run_out'].filter((k) => {
+              if (!(k in A.options && k in B.options)) return false;
+              const rawPos = T <= 2 ? 0 : runSpeed * (T - 2);
+              // A (clear wall): the run escapes the reach.
+              if (!(Math.min(rawPos, behindA) > reach)) { recordDrop('room_no_room', `retreat_not_proven_on_A:${k}`); return false; }
+              // B (edge): the wall caps the run inside the reach.
+              if (!(Math.min(rawPos, behindB) <= reach)) { recordDrop('room_no_room', `retreat_clears_on_B:${k}`); return false; }
+              return true;
+            });
             if (ruledOut.length
                 && A.state.threats[0]?.distance === B.state.threats[0]?.distance) {
               const check = auditPair('room_no_room', A, B, ruledOut, profile);
@@ -1033,19 +1142,22 @@ for (const info of orderedCatalog) {
                 recordCollected(split, 'room_no_room', info.run, tick, {
                   family: 'room_no_room', id, run: info.run, names,
                   ruled_out: ruledOut, bad_side: 'B',
-                  verification: 'positions',
+                  verification: 'engine_reach_vs_retreat',
                   evidence: {
                     run: info.run, tick, stage_width: a.stageWidth,
                     me_x: { A: Math.round(meX), B: Math.round(a.me.x) },
                     room_behind: { A: behindA, B: behindB },
                     foe_gap: Math.round(t0.gap),
+                    strike: { foe: t0.name, frame: t0.frame, lands_in_ticks: est.ticks, reach: Math.round(reach) },
+                    retreats: Object.fromEntries(ruledOut.map((k) => [k, { travel: k === 'jump_back' ? jumpTravel : 'unbounded', strike_tick: est.ticks }])),
                   },
-                  why: `Same fighters at distance ${Math.round(t0.gap)}. Retreats [${ruledOut.join(', ')}] have ${behindA} of ground behind mid-stage in A but only ${behindB} at the edge in B, where starting them runs into the wall.`,
+                  why: `Same fighters at distance ${Math.round(t0.gap)} against ${t0.name}'s committed strike (reach ${Math.round(reach)}, lands in ${est.ticks}). Retreats [${ruledOut.join(', ')}] clear it mid-stage in A (${behindA} of ground) but the wall caps them at ${behindB} in B, still inside the reach.`,
                   A, B, diff: check.diff,
                 }, prioBase, { source });
               }
             }
           }
+        }
         }
       }
     }
@@ -1207,15 +1319,37 @@ for (const info of orderedCatalog) {
     if ((HAS_SPLIT || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
         && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
         && canCollect(split, 'louis_armour_hp', info.run, tick, 25, realLow)) {
-      const hpA = LOUIS_HP_A_GRID[gridIdx % LOUIS_HP_A_GRID.length];
-      const hpB = realLow ? a.me.hp : LOUIS_HP_B_GRID[Math.floor(gridIdx / LOUIS_HP_A_GRID.length) % LOUIS_HP_B_GRID.length];
+      // Chair 12-12 D7: both HP values are observed in this run for Louis,
+      // with receipts. A (no transform) at/above 150, B (transforms) below.
+      const lvals = runVals.get('Louis') ?? [];
+      const obsAbove = (() => {
+        if (Number.isFinite(a.me.hp) && a.me.hp >= 150 + HP_MARGIN) return { hp: a.me.hp, tick };
+        let best = null;
+        for (const v of lvals) {
+          if (v.hp < 150 + HP_MARGIN) continue;
+          if (!best || v.hp < best.hp) best = v;
+        }
+        return best;
+      })();
+      const obsBelow = (() => {
+        if (realLow) return { hp: a.me.hp, tick };
+        let best = null;
+        for (const v of lvals) {
+          if (v.hp < 60 || v.hp > 150 - HP_MARGIN) continue;
+          if (!best || v.hp > best.hp) best = v;
+        }
+        return best;
+      })();
+      if (!obsAbove) { recordDrop('louis_armour_hp', 'no_observed_hp_above'); }
+      else if (!obsBelow) { recordDrop('louis_armour_hp', 'no_observed_hp_below'); }
+      else {
+      const hpA = obsAbove.hp, hpB = obsBelow.hp;
       gridIdx++;
       const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, 'Louis');
-      const B = buildStudentAsk(realLow ? a : { ...a, me: { ...a.me, hp: hpB } }, 'Louis');
+      const B = buildStudentAsk({ ...a, me: { ...a.me, hp: hpB } }, 'Louis');
       const ruledOut = ['special_transform'];
       // Louis's line is 150 HP: transform works below, does nothing at/above
-      // (owner 12-11 rule 2c, shared helper; grids and realLow clear it by
-      // construction, the check is the receipt).
+      // (owner 12-11 rule 2c, shared helper; both values observed in-run).
       if (!marginOk('hp', hpB, 150, hpA)) recordDrop('louis_armour_hp', 'hp_inside_margin');
       else if ('special_transform' in A.options && 'special_transform' in B.options) {
         const check = auditPair('louis_armour_hp', A, B, ruledOut, profile);
@@ -1224,10 +1358,12 @@ for (const info of orderedCatalog) {
             family: 'louis_armour_hp', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'A', real_b: realLow,
             margin: marginReceipt('hp', 150, hpB, hpA),
-            why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at ${hpA} HP in A it does nothing, while at ${hpB} HP in B it transforms Louis into LouisEX.`,
+            value_receipts: { fails: `${info.run}/${obsAbove.tick}`, works: `${info.run}/${obsBelow.tick}` },
+            why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at observed ${hpA} HP in A (from ${info.run}/${obsAbove.tick}) it does nothing, while at observed ${hpB} HP in B (from ${info.run}/${obsBelow.tick}) it transforms Louis into LouisEX.`,
             A, B, diff: check.diff,
           }, realLow ? -1 : prioBase, { source });
         }
+      }
       }
     }
   }

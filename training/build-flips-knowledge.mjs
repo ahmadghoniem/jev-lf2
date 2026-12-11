@@ -71,6 +71,20 @@ const idForName = (name) => ID_BY_NAME[String(name || '').toLowerCase()] ?? null
 
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
+// Chair 12-12 D7: threshold sides use HP values the game actually produced for
+// that fighter in the base moment's own run (same run => same split, zero leak
+// surface), each with a run/tick receipt. Base value preferred when it clears.
+function observedRunVals(frames) {
+  const byName = new Map();
+  for (const { tick, arena } of frames) {
+    const me = arena?.me;
+    if (me?.name && Number.isFinite(me.hp) && Number.isFinite(me.mp)) {
+      if (!byName.has(me.name)) byName.set(me.name, []);
+      byName.get(me.name).push({ tick, hp: me.hp, mp: me.mp });
+    }
+  }
+  return byName;
+}
 function syncThreat(t) {
   const d = doing(t);
   return { ...t, doing: d, vulnerable: VULNERABLE_SET.has(d), helpless: HELPLESS_SET.has(d) };
@@ -445,6 +459,8 @@ for (const info of orderedCatalog) {
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
+  // Observed HP/MP per fighter for this run (D7 provenance).
+  const runVals = observedRunVals(frames);
   for (const { tick, arena: a } of frames) {
     scannedTicks++;
     const t0 = a.threats[0];
@@ -489,16 +505,38 @@ for (const info of orderedCatalog) {
     // Receipt: `this.qe>10*Math.floor(s/1e3)` @881766 (ug charges tens-of-HP
     // plus MP; LEDGER "HP cost of a move"). Both sides sit a full margin
     // clear of the 40 line (owner 12-11 rule 2c): the failing side at <=35,
-    // the works side at >=45; HP 36-44 builds nothing.
+    // the works side at >=45; HP 36-44 builds nothing. Chair 12-12 D7: both
+    // HP values are observed in this run for Firen, with run/tick receipts.
     if (a.me.name === 'Firen' && myStand && !a.held && t0.onScreen !== false
         && Number.isFinite(a.me.hp) && Number.isFinite(a.me.mp)
         && canCollect(split, 'explosion_low_hp', info.run, tick, 25)) {
       const hasExplosion = 'special_explosion' in buildStudentAsk({ ...a }, a.me.name).options;
       if (hasExplosion) {
+        const fvals = runVals.get('Firen') ?? [];
+        const hpAtLeast = (floor) => {
+          let best = null;
+          for (const v of fvals) {
+            if (v.hp < floor) continue;
+            if (!best || v.hp < best.hp) best = v;
+          }
+          return best;
+        };
+        const hpAtMost = (cap) => {
+          let best = null;
+          for (const v of fvals) {
+            if (v.hp > cap) continue;
+            if (!best || v.hp > best.hp) best = v;
+          }
+          return best;
+        };
         const low = a.me.hp <= 40 - HP_MARGIN, mpOk = a.me.mp >= 300;
-        if (low && mpOk && marginOk('hp', 200, 40, a.me.hp)) {
+        if (low && mpOk) {
+          // Direct: the real low moment fails; the works side transplants the
+          // nearest observed HP >= 45 from this run.
+          const hiObs = hpAtLeast(40 + HP_MARGIN);
+          if (hiObs && marginOk('hp', hiObs.hp, 40, a.me.hp)) {
           const B = buildStudentAsk({ ...a }, a.me.name);
-          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: 200 } }, a.me.name);
+          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hiObs.hp } }, a.me.name);
           const ruledOut = ['special_explosion'].filter((k) => k in A.options && k in B.options);
           if (ruledOut.length && A.state.me.hp !== B.state.me.hp) {
             const check = auditPair('explosion_low_hp', A, B, ruledOut, profile, names);
@@ -507,17 +545,21 @@ for (const info of orderedCatalog) {
                 family: 'explosion_low_hp', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
-                margin: marginReceipt('hp', 40, 200, a.me.hp),
-                why: `Firen's explosion costs 300 MP + 40 HP (mp 4300; this.qe>10*Math.floor(s/1e3) @881766, LEDGER "HP cost of a move"). At HP ${a.me.hp} (<=40, MP ${a.me.mp}) ug refuses the frame, so special_explosion cannot start; above 40 HP (A, HP 200) it can. Separate from the MP gate (mp_unaffordable_special).`,
+                margin: marginReceipt('hp', 40, hiObs.hp, a.me.hp),
+                value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${hiObs.tick}` },
+                why: `Firen's explosion costs 300 MP + 40 HP (mp 4300; this.qe>10*Math.floor(s/1e3) @881766, LEDGER "HP cost of a move"). At HP ${a.me.hp} (observed here, <=35, MP ${a.me.mp}) ug refuses the frame, so special_explosion cannot start; at observed HP ${hiObs.hp} (A, from ${info.run}/${hiObs.tick}) it can. Separate from the MP gate (mp_unaffordable_special).`,
                 A, B, diff: check.diff,
               }, 0, {});
             }
           }
-        } else if (!low && a.me.hp >= 40 + HP_MARGIN && a.me.hp < 200 && mpOk
-            && marginOk('hp', a.me.hp, 40, 30)) {
-          // Mirror direction: real high-HP moment, B is the edited low side.
+          } else { recordDrop('explosion_low_hp', 'no_observed_hp_above'); }
+        } else if (!low && a.me.hp >= 40 + HP_MARGIN && a.me.hp < 200 && mpOk) {
+          // Mirror direction: real high-HP moment; the fails side transplants
+          // the nearest observed HP <= 35 from this run.
+          const loObs = hpAtMost(40 - HP_MARGIN);
+          if (loObs && marginOk('hp', a.me.hp, 40, loObs.hp)) {
           const A = buildStudentAsk({ ...a }, a.me.name);
-          const B = buildStudentAsk({ ...a, me: { ...a.me, hp: 30 } }, a.me.name);
+          const B = buildStudentAsk({ ...a, me: { ...a.me, hp: loObs.hp } }, a.me.name);
           const ruledOut = ['special_explosion'].filter((k) => k in A.options && k in B.options);
           if (ruledOut.length) {
             const check = auditPair('explosion_low_hp', A, B, ruledOut, profile, names);
@@ -526,12 +568,14 @@ for (const info of orderedCatalog) {
                 family: 'explosion_low_hp', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
-                margin: marginReceipt('hp', 40, a.me.hp, 30),
-                why: `Firen's explosion costs 300 MP + 40 HP (this.qe>10*Math.floor(s/1e3) @881766). At HP 30 (<=40) ug refuses the frame, so special_explosion cannot start; at HP ${a.me.hp} (A) it can.`,
+                margin: marginReceipt('hp', 40, a.me.hp, loObs.hp),
+                value_receipts: { fails: `${info.run}/${loObs.tick}`, works: `${info.run}/${tick}` },
+                why: `Firen's explosion costs 300 MP + 40 HP (this.qe>10*Math.floor(s/1e3) @881766). At HP ${loObs.hp} (observed at ${info.run}/${loObs.tick}, <=35) ug refuses the frame, so special_explosion cannot start; at HP ${a.me.hp} (A, observed here) it can.`,
                 A, B, diff: check.diff,
               }, 1, {});
             }
           }
+          } else { recordDrop('explosion_low_hp', 'no_observed_hp_below'); }
         }
       }
     }
@@ -547,24 +591,50 @@ for (const info of orderedCatalog) {
       const ask0 = buildStudentAsk({ ...a }, a.me.name);
       if ('special_heal_self' in ask0.options) {
         const maxHp = a.me.hpMax ?? 500;
+        const jvals = runVals.get('John') ?? [];
+        // Nearest observed HP below the line (base value qualifies as observed).
+        const hpBelow = (cap) => {
+          if (Number.isFinite(a.me.hp) && a.me.name === 'John' && a.me.hp <= cap) return { hp: a.me.hp, tick };
+          let best = null;
+          for (const v of jvals) {
+            if (v.hp > cap) continue;
+            if (!best || v.hp > best.hp) best = v;
+          }
+          return best;
+        };
+        // An observed exact-full tick in this run (receipt for a full value).
+        const fullObs = (() => {
+          for (const v of jvals) if (v.hp === maxHp) return v;
+          return null;
+        })();
         if (a.me.hp >= maxHp) {
+          // Direct: keep the observed exact-full board as B; the works side
+          // transplants the nearest observed HP below max (a real heal).
+          const loObs = hpBelow(maxHp - HP_MARGIN);
+          if (!loObs) { recordDrop('heal_full_hp', 'no_observed_low_hp'); }
+          else {
           const B = ask0;
-          const hpA = Math.max(100, maxHp - 200);
-          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, a.me.name);
+          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: loObs.hp } }, a.me.name);
           const ruledOut = ['special_heal_self'];
           const check = auditPair('heal_full_hp', A, B, ruledOut, profile, names);
-          if (check.ok && marginOk('hp', hpA, maxHp, maxHp, { failsExact: true })) {
+          if (check.ok && marginOk('hp', loObs.hp, maxHp, maxHp, { failsExact: true })) {
             recordCollected(split, 'heal_full_hp', info.run, tick, {
               family: 'heal_full_hp', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
               verification: 'px.js @940081',
-              margin: marginReceipt('hp', maxHp, hpA, maxHp),
-              why: `John's heal_self costs 350 MP and restores up to 100 HP over 100 ticks, clamped at max (px.js @940081: qe<$e?...qe+=8...:S3=0). At full HP ${a.me.hp} of ${maxHp} (B) it restores nothing while the MP is spent; below max (A) it restores.`,
+              margin: marginReceipt('hp', maxHp, loObs.hp, maxHp),
+              value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${loObs.tick}` },
+              why: `John's heal_self costs 350 MP and restores up to 100 HP over 100 ticks, clamped at max (px.js @940081: qe<$e?...qe+=8...:S3=0). At full HP ${a.me.hp} of ${maxHp} (B, observed here) it restores nothing while the MP is spent; at observed HP ${loObs.hp} (A, from ${info.run}/${loObs.tick}) it restores.`,
               A, B, diff: check.diff,
             }, 0, {});
           }
+          }
         } else if (a.me.hp >= 100 && a.me.hp <= maxHp - HP_MARGIN
             && marginOk('hp', a.me.hp, maxHp, maxHp, { failsExact: true })) {
+          // Mirror: the real mid-HP board heals; the full side carries an
+          // observed exact-full receipt from this run.
+          if (!fullObs) { recordDrop('heal_full_hp', 'no_observed_full_hp'); }
+          else {
           const A = ask0;
           const B = buildStudentAsk({ ...a, me: { ...a.me, hp: maxHp } }, a.me.name);
           const ruledOut = ['special_heal_self'];
@@ -575,9 +645,11 @@ for (const info of orderedCatalog) {
               ruled_out: ruledOut, bad_side: 'B',
               verification: 'px.js @940081',
               margin: marginReceipt('hp', maxHp, a.me.hp, maxHp),
-              why: `John's heal_self costs 350 MP, clamped at max HP (px.js @940081). At full HP ${maxHp} (B) it spends MP for nothing; at HP ${a.me.hp} (A) it restores.`,
+              value_receipts: { fails: `${info.run}/${fullObs.tick}`, works: `${info.run}/${tick}` },
+              why: `John's heal_self costs 350 MP, clamped at max HP (px.js @940081). At full HP ${maxHp} (B, observed at ${info.run}/${fullObs.tick}) it spends MP for nothing; at HP ${a.me.hp} (A, observed here) it restores.`,
               A, B, diff: check.diff,
             }, 1, {});
+          }
           }
         }
       }

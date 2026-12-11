@@ -476,11 +476,11 @@ function assignToDev(pred, count) {
 const CONVERT_FIGHTERS = new Set(['John', 'Deep', 'Dennis', 'Woody', 'Davis']);
 const CONVERT_BALL_IDS = new Set([200, 203, 205, 206, 207, 215, 216]);
 // engine-proofs B6: the only foe balls Freeze's ice blast turns are John's
-// energy blast (200), Jack's ball (202), Deep's blast (203), Dennis's energy
-// blast (205), Woody's (206), Davis's (207) and Dennis's chaser (215).
+// energy blast (200), Deep's blast (203), Dennis's energy blast (205),
+// Woody's (206), Davis's (207), Jack's ball (216) and Dennis's chaser (215).
 // Firen's fireball (210) is NOT on the list: ice vs fire is both-stop (B7),
 // so the family only ever pairs against these seven, looked up by object.
-const ICE_CONVERTIBLE_FOE_BALLS = new Set([200, 202, 203, 205, 206, 207, 215]);
+const ICE_CONVERTIBLE_FOE_BALLS = new Set([200, 203, 205, 206, 207, 215, 216]);
 const isConvertibleFoeBall = (o) => {
   if (!o) return false;
   const fr = framesFor(o.id)?.[o.frame];
@@ -1010,13 +1010,21 @@ for (const info of orderedCatalog) {
       // The generic attack simulator marks this boxless mother as spent; follow
       // its real opoints into the three columns before checking their hit boxes.
       const samples = mother ? flight(mother, (a.answerTicks ?? 2) + first.tick) : [];
+      // Chair 12-12: the move's whole hit window must fit inside the frozen
+      // interval (frame 201's 90-tick wait, the state-13 effect-30 immunity).
+      // A column arriving after the thaw would freeze the recovered foe, so
+      // any damaging sample at/after tick 90 touching the (standing) body
+      // drops the pair, even if an earlier column connects while frozen.
+      const frozenWindow = framesFor(frozenT.id)?.[201]?.wait ?? 0;
       const hitsBoth = standBody && frozenBody && samples.some((s) => {
         const hitA = fighterHit(s, standBody), hitB = fighterHit(s, frozenBody);
-        return s.tick < (framesFor(frozenT.id)?.[201]?.wait ?? 0)
+        return s.tick < frozenWindow
           && hitA?.effect === 30 && hitB?.effect === 30;
       });
+      const lateHit = standBody && samples.some((s) => s.tick >= frozenWindow && (fighterHit(s, standBody)?.injury ?? 0) > 0);
       if (!hitsBoth) recordDrop('icicle_on_frozen', 'icicle_contact_not_confirmed');
-      if (hitsBoth && 'special_icicle' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
+      else if (lateHit) recordDrop('icicle_on_frozen', 'icicle_hits_after_thaw');
+      if (hitsBoth && !lateHit && 'special_icicle' in A.options && A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'frozen') {
         const check = auditPair('icicle_on_frozen', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'icicle_on_frozen', info.run, tick, {
@@ -1179,7 +1187,9 @@ for (const info of orderedCatalog) {
       if (baseBall) {
         const cands = [];
         for (const [foe, list] of DONORS.normalByFoe) {
-          if (foe === 'Freeze' || !CONVERT_FIGHTERS.has(a.me.name)) continue;
+          // No mirror pairs (chair 12-12): the transplanted foe must not be
+          // our fighter (Neon: Dennis-vs-Dennis 2026-11-02T12-01-01/1116).
+          if (foe === 'Freeze' || foe === a.me.name || !CONVERT_FIGHTERS.has(a.me.name)) continue;
           for (const d of list) {
             // Only the B6 seven can be turned (owner 12-11): a fireball or
             // any other normal ball is both-stop in A, not conversion.

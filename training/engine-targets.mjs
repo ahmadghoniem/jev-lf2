@@ -284,7 +284,9 @@ export function combatMove(option, arena, profile) {
     const frame = { ...weapon, itr: weapon.itr.filter((box) => box.kind === 5)
       .map((box) => ({ ...box, ...strength, kind: 0 })) };
     const sample = { ...caster, id: held.id, x, y, frame, tick: delay + swing.hit };
-    parts.push({ samples: [sample], thing: () => moveThing({ ...sample, frame: first.frame }, { entry: 20 }, strength, held.id) });
+    // Out-of-reach melee is never a body hit (owner 12-11; chair 12-12 D9):
+    // the held-weapon swing carries the same marker as the bare swing.
+    parts.push({ samples: [sample], thing: () => moveThing({ ...sample, frame: first.frame }, { entry: 20 }, strength, held.id), counterOnly: !inReach });
   } else if (move.kind === 'melee' || move.form === 'charge') {
     const first = firstFrame(frames, move.entry, (frame) => frame.itr.some(hitBox));
     const caster = first?.ground && sampleOf(from, first.frame, back?.inTime ? direction(me.facing) : dir);
@@ -481,7 +483,10 @@ function attackTargets(parts, arena, objects, strikes) {
       const oursThing = part.thing(ours);
       if (!oursThing) continue;
       const enemyBody = { ...foeBody, x: strike.sample.x, frame: strike.sample.frame };
-      const hit = fighterHit(ours, enemyBody);
+      // Chair 12-12 D9: an out-of-reach swing never counts as a body hit,
+      // so the strike race consults counterOnly before crediting one. The
+      // meeting itself (and our own hit, `us`) is still recorded.
+      const hit = part.counterOnly ? null : fighterHit(ours, enemyBody);
       const touches = hit || contacts(strike.sample, ours).length || contacts(ours, strike.sample).length;
       if (!touches) continue;
       const meetResult = collision(oursThing, strike.thing);
