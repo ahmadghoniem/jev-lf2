@@ -5,7 +5,9 @@ these"; the problem was a pair family showing the enemy throwing a ball he doesn
 Fails (exit 1) on rows the game could not produce or that contradict themselves:
 - a named object ("X's throwing star") whose owner X is not in the fight;
 - HP or MP outside 0..max, a negative distance or arrival time;
-- a pair whose sides offer different moves, whose ruled-out move is not offered on both sides, or whose sides are equal;
+- a pair whose sides offer different moves, whose ruled-out move is not offered on both sides, or whose sides are equal
+  (filter-off pairs are the exception: B replays the same moment with a hide off, so B offers a strict superset
+  and every ruled-out move is newly shown in B);
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
 - a game in more than one split of its family: natural rows (train/val/holdout and the
@@ -202,10 +204,16 @@ for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
         for side in (A, B):
             check_state(side["state"], where)
             check_mirror(side["state"], where, r.get("run"))
-        if set(A["options"]) != set(B["options"]):
-            bad("pair sides offer different moves", where)
-        if set(r["ruled_out"]) - set(A["options"]):
-            bad("ruled-out move not offered", where)
+        if r.get("filter_off"):
+            if not (set(A["options"]) < set(B["options"])):
+                bad("filter-off pair B is not a strict superset", where)
+            if set(r["ruled_out"]) - (set(B["options"]) - set(A["options"])):
+                bad("filter-off ruled-out move not newly shown", where)
+        else:
+            if set(A["options"]) != set(B["options"]):
+                bad("pair sides offer different moves", where)
+            if set(r["ruled_out"]) - set(A["options"]):
+                bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)

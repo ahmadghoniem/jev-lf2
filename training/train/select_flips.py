@@ -8,12 +8,22 @@ from pathlib import Path
 # flip_air_invulnerable retired on 12-06: round 3's live-menu hide (08afc6d) removes attacks against flipping enemies,
 # the same reason downed_enemy_hittable left (LEDGER).
 # paid_cancel_vs_free_defence added on 12-06 (owner ruling 3b: free defence beats a pure paid cancel when reflex handles it).
+# Step 7 (lf2-r9 build list): the three rebuilt families rejoin (ice_ball_converts_ours with real Freeze casts only,
+# reflect_special_vs_strong_ball with foe-owned contact-checked balls, burning_enemy_melee contact-checked), plus the
+# new real-moment families: falling_enemy_weak, falling_enemy_late, lying_filter_off, room_no_room, flip_up_edge.
+# downed_enemy_hittable is retired from the builders (owner ruling: the live menu never offers those options).
+# incoming_piercing_vs_our_normal is rebuilt on real John-owned balls (owner 12-05; lf2-r9 step 7).
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
-        "paid_cancel_vs_free_defence"]
+        "paid_cancel_vs_free_defence",
+        "ice_ball_converts_ours", "reflect_special_vs_strong_ball", "burning_enemy_melee",
+        "falling_enemy_weak", "falling_enemy_late",
+        "lying_filter_off", "room_no_room", "flip_up_edge"]
 STATE_ONLY_ONLY = set()
-ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike", "paid_cancel_vs_free_defence"}
+ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike", "paid_cancel_vs_free_defence",
+                     "ice_ball_converts_ours", "reflect_special_vs_strong_ball", "burning_enemy_melee",
+                     "incoming_piercing_vs_our_normal", "falling_enemy_weak", "falling_enemy_late"}
 VERIFIED_MARKERS = {"frame_simulator", "reflex_and_meet"}
 MIN_DEV = 40
 D = Path(sys.argv[1])
