@@ -1669,7 +1669,9 @@ try:
     log(event="exposure", fight_rows=len(train), fact_rows=len(facts), flip_rows=len(flips_train),
         steps=planned_total, fact_draws=fact_draws, flip_draws=flip_draws,
         fact_max=enforce_cycle("Fact School", facts, fact_draws),
-        flip_max=enforce_cycle("flip pair", flips_train, flip_draws))
+        # A pair is its family plus its moment: one game moment can carry different lessons in different families
+        # (lf2-worker-review, Seat A: the bare id counted three families' pairs as one row shown 9 times).
+        flip_max=enforce_cycle("flip pair", [{"id": f'{p.get("family")}:{p["id"]}'} for p in flips_train], flip_draws))
 except ValueError as error:
     sys.exit(str(error))
 

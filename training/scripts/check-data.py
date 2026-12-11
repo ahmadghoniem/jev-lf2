@@ -432,8 +432,9 @@ for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
             bad("henry group board without failing plain arrow", where)
     if r.get("run") not in val_runs:
         bad("scenario board from outside split.val", where)
-    check_run_refs(_l, where, flip_runs["train"] | flip_runs["dev"] | train_nat_runs | sealed_runs,
-                   "scenario board references non-val run")
+    # Validation games are shared by pair dev, probes and scenarios (all evaluation); training and sealed games are not.
+    check_run_refs(_l, where, flip_runs["train"] | train_nat_runs | sealed_runs,
+                   "scenario board references a training or sealed run")
     check_test_ticks(_l, where)
 if not raw_lines("scenarios.jsonl"):
     bad("scenarios.jsonl missing or empty", "build")
