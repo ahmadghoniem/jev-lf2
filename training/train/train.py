@@ -2,7 +2,7 @@
 import argparse, collections, contextlib, json, math, os, random, re, shutil, subprocess, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from exposure import enforce as enforce_exposure
+from exposure import enforce as enforce_exposure, enforce_cycle
 
 import torch
 import torch.nn.functional as F
@@ -574,6 +574,25 @@ def flip_parts(pr, recs, lgs):
     return bad, good
 
 
+def flip_two_options(pr, recs):
+    return len(recs[0]["names"]) - len(set(pr["ruled_out"])) == 1
+
+
+def flip_margin_of(pr, recs, lg):
+    """How far the ruled-out options sit above the rest on one board (log-sum-exp gap)."""
+    idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lg.device)
+    keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lg.device); keep[idx] = False
+    lg = lg.float()
+    return torch.logsumexp(lg[idx], -1) - torch.logsumexp(lg[keep], -1)
+
+
+def flip_good_loss(pr, recs, good_lg, bad_margin):
+    """Two-option pairs, the board where the move works: the contrast term's other half (the owner, 12-11, council
+    lf2-final-review D20). The bad board's margin is fixed here; this side's margin rises until it clears it by
+    --flip-margin, so the pair teaches "worse here than there" and not "never"."""
+    return F.softplus(bad_margin.detach() - flip_margin_of(pr, recs, good_lg) + args.flip_margin)
+
+
 def flip_loss(pr, recs, lgs):
     if args.flip_loss == "push_down":
         idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lgs[0].device)
@@ -582,7 +601,13 @@ def flip_loss(pr, recs, lgs):
         bad = bad.float()
         push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
-        return push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
+        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
+        if flip_two_options(pr, recs):
+            # With two options the keep term above is identically 0, so nothing ties the boards together. Contrast
+            # them instead: the ruled-out move must sit at least --flip-margin lower here than on the other board.
+            out = out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach()
+                                   + args.flip_margin)
+        return out
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
@@ -1556,10 +1581,13 @@ try:
         planned_total = max(planned_total, base_total + args.extend_steps)
     if train:
         enforce_exposure(train, planned_total, args.batch)
-    else:
-        log(event="exposure", fight_rows="skipped: with the fight rows out of the training batches the pass cap "
-            "has nothing to count for them", fact_rows=len(facts), flip_rows=len(flips_train),
-            steps=planned_total, flips_per_step=args.flips_per_step)
+    # Facts and pairs count too, over every planned step including a possible extension (D12).
+    fact_draws = sum(facts_for_step(s)[0] for s in range(planned_total)) if facts else 0
+    flip_draws = planned_total * min(args.flips_per_step, len(flips_train)) if flips_train else 0
+    log(event="exposure", fight_rows=len(train), fact_rows=len(facts), flip_rows=len(flips_train),
+        steps=planned_total, fact_draws=fact_draws, flip_draws=flip_draws,
+        fact_max=enforce_cycle("Fact School", facts, fact_draws),
+        flip_max=enforce_cycle("flip pair", flips_train, flip_draws))
 except ValueError as error:
     sys.exit(str(error))
 
@@ -1639,6 +1667,7 @@ while step < total:
                     lgk, _ = logits_k([g[0] for g in grp])
                     for n_, (_, j) in enumerate(grp):
                         target_lg[j] = [lgs[n_] for lgs in lgk]
+            bad_m = {}
             for grp in micro_batches([(recs[b], j) for j, ((_, recs), b) in enumerate(zip(live, bad_i))]):
                 lgk, _ = logits_k([g[0] for g in grp])
                 fl = 0.0
@@ -1646,6 +1675,17 @@ while step < total:
                     pr, recs = live[j]
                     halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
                     fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
+                    if flip_two_options(pr, recs):
+                        bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
+                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
+            # Two-option pairs: the good board gets its half of the contrast (flip_good_loss).
+            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
+                lgk, _ = logits_k([g[0] for g in grp])
+                fl = 0.0
+                for n_, (_, j) in enumerate(grp):
+                    pr, recs = live[j]
+                    fl = fl + args.flip_weight * sum(flip_good_loss(pr, recs, lgs[n_], bad_m[j][i])
+                                                     for i, lgs in enumerate(lgk)) / len(lgk) / max(1, len(live))
                 fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
             got_ = len(live)
         else:
@@ -1707,7 +1747,9 @@ while step < total:
         if should_ext:
             proposed_total = base_total + args.extend_steps
             try:
-                enforce_exposure(train, proposed_total, args.batch)
+                # (facts and pairs were checked at the start against this same total)
+                if train:
+                    enforce_exposure(train, proposed_total, args.batch)
             except ValueError as error:
                 sys.exit(str(error))
             total = proposed_total

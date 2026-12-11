@@ -14,6 +14,18 @@ def exposure(rows, steps, batch):
     return per_pass, draws, maximum
 
 
+def enforce_cycle(name, rows, draws, cap=4):
+    """Fact School rows and flip pairs are drawn in shuffled cycles, a set number a step: draws over the cycle is the
+    same count as one-row batches (the owner, 12-04: 3-4 showings; council lf2-final-review D12)."""
+    if not rows or draws <= 0:
+        return 0
+    maximum = exposure(rows, draws, 1)[2]
+    if maximum > cap:
+        raise ValueError(f"{name} exposure exceeds {cap}: up to {maximum} showings per row "
+                         f"({draws} draws over {len(rows)} rows)")
+    return maximum
+
+
 def enforce(rows, steps, batch):
     per_pass, draws, maximum = exposure(rows, steps, batch)
     if maximum > 4:

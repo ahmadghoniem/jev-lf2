@@ -17,7 +17,8 @@ def check(name, ok, detail=""):
 
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
-want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick"}
+want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
+        "flip_two_options", "flip_margin_of", "flip_good_loss"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
@@ -193,6 +194,23 @@ check("pick family_mean counts text-only families with n >= 20",
       _pk_fam["family_mean"] == round((0.9 + 0.6) / 2, 4)
       and _pk_fam["unsupported_families"] == [],
       f"family_mean={_pk_fam['family_mean']} unsupported={_pk_fam['unsupported_families']}")
+
+# D20: two-option pairs contrast the boards (flip at the edge): bad board pushed down, good board pulled up, and the
+# good-board half goes quiet once it clears the bad board by the margin.
+two_names = ["flip_up", "stay_down"]
+two_recs = [{"names": two_names}, {"names": two_names}]
+two_pr = {"ruled_out": ["flip_up"], "bad_side": "B"}
+g2 = torch.tensor([0.3, 0.0], requires_grad=True)
+b2 = torch.tensor([0.3, 0.0], requires_grad=True)
+ns["flip_loss"](two_pr, two_recs, [g2, b2]).backward()
+check("D20 two options detected", ns["flip_two_options"](two_pr, two_recs) and not ns["flip_two_options"](pr, recs))
+check("D20 bad board: flip_up pushed down", float(b2.grad[0]) > 0 and float(b2.grad[1]) < 0, f"{b2.grad.tolist()}")
+g3 = torch.tensor([0.3, 0.0], requires_grad=True)
+bm = ns["flip_margin_of"](two_pr, two_recs, torch.tensor([0.3, 0.0]))
+gl = ns["flip_good_loss"](two_pr, two_recs, g3, bm); gl.backward()
+check("D20 good board: flip_up pulled up", float(g3.grad[0]) < 0 and float(g3.grad[1]) > 0, f"{g3.grad.tolist()}")
+far = ns["flip_good_loss"](two_pr, two_recs, torch.tensor([5.0, 0.0]), bm)
+check("D20 good-board half small once the boards differ by the margin", float(far) < 0.05, f"{float(far):.4f}")
 
 
 print(f"\n{len(fails)} failed" if fails else "\nall ok")
