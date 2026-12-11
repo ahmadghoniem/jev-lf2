@@ -13,6 +13,8 @@ from pathlib import Path
 # new real-moment families: falling_enemy_weak, falling_enemy_late, lying_filter_off, room_no_room, flip_up_edge.
 # downed_enemy_hittable is retired from the builders (owner ruling: the live menu never offers those options).
 # incoming_piercing_vs_our_normal is rebuilt on real John-owned balls (owner 12-05; lf2-r9 step 7).
+# A family with no pairs in either split is dropped from that build, not a failure (12-11): the builders refuse to fake
+# moments, and the game rarely produces some (ice, reflect, piercing, late hit). One empty split still fails the build.
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
@@ -33,7 +35,7 @@ def kind(pr):
     return "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
 
 
-report, bad = {}, []
+report, bad, dropped = {}, [], []
 for split in ("train", "dev"):
     rows = [json.loads(l) for l in open(D / f"flips-{split}-all.jsonl", encoding="utf8") if l.strip()]
     keep, retired = [], []
@@ -55,10 +57,14 @@ for split in ("train", "dev"):
 for fam in KEEP:
     if fam in STATE_ONLY_ONLY:
         continue
-    if not sum(report["train"][fam].values()) or not sum(report["dev"][fam].values()):
-        bad.append(f"{fam}: no pairs (train {report['train'][fam]}, dev {report['dev'][fam]})")
+    n_train, n_dev = sum(report["train"][fam].values()), sum(report["dev"][fam].values())
+    if not n_train and not n_dev:
+        dropped.append(fam)
+    elif not n_train or not n_dev:
+        bad.append(f"{fam}: no pairs in one split (train {report['train'][fam]}, dev {report['dev'][fam]})")
 report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
-                                     if report["dev"][fam].get("state_only", 0) < MIN_DEV}
+                                     if fam not in dropped and report["dev"][fam].get("state_only", 0) < MIN_DEV}
+report["dropped_empty"] = dropped
 report["missing"] = bad
 (D / "flip-families.json").write_text(json.dumps(report, indent=1), encoding="utf8")
 print(json.dumps(report, indent=1))
