@@ -39,7 +39,7 @@ ns["flip_loss"](pr, recs, [good.detach(), bad2]).backward()
 g = bad2.grad[[0, 1, 3]]
 check("E6 no replacement move named (equal push on the others' logits)", float(g.max() - g.min()) < 1e-6, f"{g.tolist()}")
 
-# 3a: probe_score grades clean pass (1.0) > wasteful (0.5) > fail (0.0) and logs wasteful_rate
+# 3a: a paid cancel that works is full credit (owner 12-11); an old "wasteful" key is ignored; fail stays 0.0
 rows_p = [
     {"id": "p1", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": [], "clash_split": "val", "reflex_kind": "none"},
     {"id": "p2", "fails": ["wait"], "wasteful": ["special_fire_ball"], "ungraded": [], "clash_split": "in", "reflex_kind": "block_thrown"},
@@ -53,21 +53,20 @@ s_clean = run_probe(["defend", "roll_away"])
 s_waste = run_probe(["special_energy_blast", "special_fire_ball"])
 s_mixed = run_probe(["defend", "special_fire_ball"])
 s_fail = run_probe(["wait", "wait"])
-check("3a clean pass > wasteful > fail", s_clean["score"] > s_mixed["score"] > s_waste["score"] > s_fail["score"],
+check("3a paid cancel = clean pass = 1.0 > fail", s_clean["score"] == s_mixed["score"] == s_waste["score"] == 1.0 > s_fail["score"],
       f"clean={s_clean['score']} mixed={s_mixed['score']} waste={s_waste['score']} fail={s_fail['score']}")
-check("3a wasteful_rate logged", s_waste["wasteful_rate"] == 1.0 and s_mixed["wasteful_rate"] == 0.5 and s_clean["wasteful_rate"] == 0.0,
-      f"waste={s_waste['wasteful_rate']} mixed={s_mixed['wasteful_rate']} clean={s_clean['wasteful_rate']}")
-check("3a event logged with wasteful_rate", bool(logged) and "wasteful_rate" in logged[-1], f"{logged[-1] if logged else None}")
-# Backward compatibility when wasteful key is absent, and fail precedence over wasteful
+check("3a no wasteful_rate", "wasteful_rate" not in s_waste and bool(logged) and "wasteful_rate" not in logged[-1],
+      f"{s_waste}")
+# Backward compatibility when wasteful key is absent, and fail precedence
 ns["evaluate"] = lambda rows_, name, **kw: ({}, [
     {"row": {"id": "old", "fails": ["wait"]}, "pred": "defend"},
     {"row": {"id": "both", "fails": ["special_energy_blast"], "wasteful": ["special_energy_blast"]}, "pred": "special_energy_blast"},
 ])
 s_compat = ns["probe_score"]([{"id": "old"}, {"id": "both"}], "compat")
-check("3a backward compat + fail overrides wasteful", s_compat["score"] == 0.5 and s_compat["wasteful_rate"] == 0.0 and s_compat["fail_rate"] == 0.5,
+check("3a backward compat + fail overrides wasteful", s_compat["score"] == 0.5 and s_compat["fail_rate"] == 0.5,
       f"{s_compat}")
 
-# C13: mixed fixture (one pass, one wasteful, one fail, one ungraded) -> 0.50 over 3 graded picks, 25% ungraded
+# C13: mixed fixture (one pass, one paid cancel, one fail, one ungraded) -> 2/3 over 3 graded picks, 25% ungraded
 mixed_rows = [
     {"id": "m1", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": ["special_shadow_clones"], "clash_split": "val", "reflex_kind": "none"},
     {"id": "m2", "fails": ["wait"], "wasteful": ["special_energy_blast"], "ungraded": ["special_shadow_clones"], "clash_split": "val", "reflex_kind": "none"},
@@ -76,18 +75,18 @@ mixed_rows = [
 ]
 ns["evaluate"] = lambda rows_, name, **kw: ({}, [
     {"row": mixed_rows[0], "pred": "defend"},                 # pass (1.0)
-    {"row": mixed_rows[1], "pred": "special_energy_blast"},   # wasteful (0.5)
+    {"row": mixed_rows[1], "pred": "special_energy_blast"},   # paid cancel that works (1.0)
     {"row": mixed_rows[2], "pred": "wait"},                   # fail (0.0)
     {"row": mixed_rows[3], "pred": "special_shadow_clones"},  # ungraded (excluded)
 ])
 s_mix = ns["probe_score"](mixed_rows, "mixed")
-check("C13 mixed fixture scores 0.50 over 3 graded picks with 25% ungraded",
-      s_mix["score"] == 0.5 and s_mix["graded_n"] == 3 and s_mix["n"] == 4 and s_mix["ungraded_rate"] == 0.25,
+check("C13 mixed fixture scores 2/3 over 3 graded picks with 25% ungraded",
+      s_mix["score"] == round(2 / 3, 4) and s_mix["graded_n"] == 3 and s_mix["n"] == 4 and s_mix["ungraded_rate"] == 0.25,
       f"{s_mix}")
 check("C13 ungraded leaves wait_only and slice denominators",
       s_mix["wait_only"] == 0.0 and s_mix["wait_graded_n"] == 3
-      and s_mix["held_val_score"] == 0.75 and s_mix["held_val_graded_n"] == 2
-      and s_mix["reflex_none_score"] == 0.75 and s_mix["reflex_none_graded_n"] == 2 and s_mix["reflex_none_n"] == 3,
+      and s_mix["held_val_score"] == 1.0 and s_mix["held_val_graded_n"] == 2
+      and s_mix["reflex_none_score"] == 1.0 and s_mix["reflex_none_graded_n"] == 2 and s_mix["reflex_none_n"] == 3,
       f"{s_mix}")
 
 # C13: all-ungraded suite gives no score

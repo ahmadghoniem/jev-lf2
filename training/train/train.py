@@ -1110,16 +1110,13 @@ def hard_blunders(preds):
     return out
 
 
-WASTEFUL_CREDIT = 0.5
-
-
+# A paid cancel that works is full credit (the owner, 12-11: paid-cancel dropped; its "wasteful" label rested on our
+# own reflex, not the game, training/AGENTS.md "Rules from past misses" 4). A "wasteful" key in old probe files is ignored.
 def probe_credit(pred, row):
     if pred in (row.get("fails") or ()):
         return 0.0
     if pred in (row.get("ungraded") or ()):
         return None
-    if pred in (row.get("wasteful") or ()):
-        return WASTEFUL_CREDIT
     return 1.0
 
 
@@ -1131,9 +1128,6 @@ def probe_score(rows_, name):
     bad = sum(int(p["pred"] in (p["row"].get("fails") or ())) for p in preds)
     ungraded = sum(int(p["pred"] not in (p["row"].get("fails") or ())
                        and p["pred"] in (p["row"].get("ungraded") or ())) for p in preds)
-    wasteful = sum(int(p["pred"] in (p["row"].get("wasteful") or ())
-                       and p["pred"] not in (p["row"].get("fails") or ())
-                       and p["pred"] not in (p["row"].get("ungraded") or ())) for p in preds)
     credits = [c for p in preds if (c := probe_credit(p["pred"], p["row"])) is not None]
     graded_n = len(credits)
     wait_credits = [c for p in preds if (c := probe_credit("wait", p["row"])) is not None]
@@ -1142,7 +1136,6 @@ def probe_score(rows_, name):
            "wait_only": round(sum(wait_credits) / len(wait_credits), 4) if wait_credits else None,
            "wait_graded_n": len(wait_credits),
            "fail_rate": round(bad / max(1, n), 4),
-           "wasteful_rate": round(wasteful / max(1, n), 4),
            "ungraded_rate": round(ungraded / max(1, n), 4)}
     for tag, key, want in (("held_val", "clash_split", "val"), ("reflex_none", "reflex_kind", "none")):
         sub = [p for p in preds if p["row"].get(key) == want]
