@@ -1,7 +1,8 @@
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { arg, readJsonl } from '../src/cli.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 
 const dir = process.argv[2];
 if (!dir || !existsSync(join(dir, 'ticks.jsonl'))) {
@@ -13,8 +14,9 @@ const AFTER = Number(arg('after', 30));
 
 const notes = existsSync(join(dir, 'notes.jsonl')) ? readJsonl(join(dir, 'notes.jsonl')) : [];
 if (!notes.length) { console.log('no notes in this run'); process.exit(0); }
-const ticks = readJsonl(join(dir, 'ticks.jsonl')).filter((t) => t.me);
-const judgements = readJsonl(join(dir, 'judgements.jsonl'));
+let character = null; try { character = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).character; } catch {   }
+const ticks = readJsonl(join(dir, 'ticks.jsonl')).map((r) => readSavedRow(r, character)).filter((t) => t.me);
+const judgements = readJsonl(join(dir, 'judgements.jsonl')).map((r) => readSavedRow(r, character));
 
 const secs = (t) => `${(t / 1000).toFixed(1)}s`;
 const top = (probs, n = 3) => Object.entries(probs ?? {}).sort((a, b) => b[1] - a[1]).slice(0, n)

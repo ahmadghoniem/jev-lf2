@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { latestRun, readJsonl } from '../src/cli.mjs';
 import { hitsText } from '../src/executor/hitlog.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 
 const run = process.argv[2] ?? latestRun();
-const rows = readJsonl(`${run}/ticks.jsonl`);
+let character = null;
+if (existsSync(`${run}/manifest.json`)) { try { character = JSON.parse(readFileSync(`${run}/manifest.json`, 'utf8')).character; } catch {   } }
+const rows = readJsonl(`${run}/ticks.jsonl`).map((r) => readSavedRow(r, character));
 
 const drops = [];
 for (let i = 1; i < rows.length; i++) {

@@ -4,6 +4,7 @@ import { label } from '../src/state/options.mjs';
 import { isAttackOption } from '../src/executor/actions.mjs';
 import { profiles } from '../src/lf2data/tables.mjs';
 import { arg, has, readJsonl } from '../src/cli.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
 const WINDOW_MS = Number(arg('window', 1500));
@@ -48,8 +49,8 @@ const nearestGap = (tick) => {
 function analyze(runDir, { windowMs = WINDOW_MS } = {}) {
   const dir = resolve(process.cwd(), runDir);
   const manifest = readJson(join(dir, 'manifest.json'), {});
-  const ticks = readJsonl(join(dir, 'ticks.jsonl'));
-  const judgements = readJsonl(join(dir, 'judgements.jsonl')).sort((a, b) => a.tick - b.tick);
+  const ticks = readJsonl(join(dir, 'ticks.jsonl')).map((r) => readSavedRow(r, manifest.character));
+  const judgements = readJsonl(join(dir, 'judgements.jsonl')).map((r) => readSavedRow(r, manifest.character)).sort((a, b) => a.tick - b.tick);
 
   const character = (manifest.character ?? '').toLowerCase();
   const profile = profiles[character] ?? null;

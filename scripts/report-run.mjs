@@ -7,6 +7,7 @@ import { profiles } from '../src/lf2data/tables.mjs';
 import { meleeReach as punchContact } from '../src/state/bot.mjs';
 import { isAttackOption } from '../src/executor/actions.mjs';
 import { readJsonl } from '../src/cli.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 
 
 export function analyzeRun(runDir) {
@@ -25,8 +26,8 @@ export function analyzeRun(runDir) {
     ? Infinity
     : contactReach(basic);
 
-  const ticks = readJsonl(join(fullDir, 'ticks.jsonl'));
-  const judgements = readJsonl(join(fullDir, 'judgements.jsonl'));
+  const ticks = readJsonl(join(fullDir, 'ticks.jsonl')).map((r) => readSavedRow(r, charName));
+  const judgements = readJsonl(join(fullDir, 'judgements.jsonl')).map((r) => readSavedRow(r, charName));
 
   const totalTicks = ticks.length;
   let deadTicks = 0;
