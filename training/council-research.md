@@ -33,7 +33,7 @@ rules on it (the ruling goes to LEDGER.md "The owner's rulings").
   data bundle and each run's `resume.pt` every save, so Colab can resume a run if the credits run out. Loop arm only (12-11).
 - **R7. The flip builder shares one random stream across families** (`build-flips.mjs` `rnd`): changing one family's
   pool reshuffles which pairs the others keep (the 12-03 guard-broken change swapped 801 of 2,187 other train pairs,
-  counts unchanged). A seed per family would keep a family's sample stable when another changes (`plan.md:14`'s
+  counts unchanged). A seed per family would keep a family's sample stable when another changes (the old plan's
   "per-family seeds" line is superseded: the builder shares one stream).
 - **R8. A data audit with Qualia's Lemma agent**, then a council review of what it finds. After the harness
   housekeeping pass the owner will specify.

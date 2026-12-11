@@ -428,7 +428,7 @@ next run uses a new workspace):
   followed the same day, and `data-t4` on 12-10 (same `split.json` as data-t5, which every script default now reads).
   Their receipts went with the workspace `archive/` on 12-10. The sealed digests stay in `train/sealed_digests.txt` so
   renamed copies stay blocked.
-- Training runs on Qualia first (last run: Qualia A100s; `plan.md:17-18`), Colab as fallback (`colab` CLI). An A100 is often unavailable; the launcher retries and copies to Drive. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`. The last Colab launcher with the retry loop is in history (`git show 3a1918e:training/r4/colab_touchup.sh`; round-8 scripts removed 12-04, 2e31fc5).
+- Training runs on Qualia first (last run: Qualia A100s; `plan.md` §1 "Where"), Colab as fallback (`colab` CLI). An A100 is often unavailable; the launcher retries and copies to Drive. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`. The last Colab launcher with the retry loop is in history (`git show 3a1918e:training/r4/colab_touchup.sh`; round-8 scripts removed 12-04, 2e31fc5).
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
 
 ## House rules for asks (moved from PLAN.md section 1, 12-04)
