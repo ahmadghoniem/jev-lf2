@@ -411,7 +411,7 @@ next run uses a new workspace):
     Sol 6.2 high, Grok 4.7 medium (the owner: "both on high effort", "we can also add grok 4.7 on med effort").
   - Council lf2-r9 (Neon and Sol, two rounds, `~/.mngr/council/lf2-r9/report.md`) settled the build list; the owner
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
-  - Run length: 200 steps with an eval every 40 (5 snapshots; built, `train/run.sh:29`), and a stronger eval suite
+  - Run length: 360 steps with an eval every 40 (9 snapshots; the owner 12-11, built, `train/run.sh:29`), and a stronger eval suite
     ("check per step instead of per 100").
 
 ## The owner's rules on what the ask may say

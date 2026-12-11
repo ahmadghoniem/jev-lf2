@@ -26,7 +26,7 @@ done
 if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke
 else
-  STEPS="--steps 200 --warmup 20 --eval-every 40 --save-every 40"; TAG=run
+  STEPS="--steps 360 --warmup 20 --eval-every 40 --save-every 40"; TAG=run
 fi
 RUN_ID=$(basename "$D")-$(sha256sum "$D/manifest.json" | cut -c1-8)
 DRIVE=$SAVE_ROOT/$RUN_ID/$TAG
