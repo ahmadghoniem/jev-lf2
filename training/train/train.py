@@ -606,14 +606,16 @@ def eval_flips(rows_, name):
         top_bad = int(bad.argmax().item() in idx)
         rel_ok = int(pb_ <= 0.5 * pg_ and drop > 0)
         joint_ok = int(bool(rel_ok) and not top_bad)
-        f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0])
+        f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0, 0.0])
         f[0] += 1; f[1] += int(drop > 0.05); f[2] += drop; f[3] += top_bad; f[4] += rel_ok; f[5] += joint_ok
+        f[6] += pb_
         kind = "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
         s = split.setdefault(pr["family"], {}).setdefault(kind, [0, 0, 0, 0]); s[0] += 1; s[1] += int(drop > 0.05)
         s[2] += top_bad; s[3] += joint_ok
     res = {k: {"n": v[0], "pass": round(v[1] / v[0], 4), "rel_pass": round(v[4] / v[0], 4),
                "joint_pass": round(v[5] / v[0], 4), "mean_drop": round(v[2] / v[0], 4),
                "top_ruled_out": round(v[3] / v[0], 4),
+               "mean_p_ruled_out": round(v[6] / v[0], 4),
                **{kind: f"pass {s[1]}/{s[0]}, top ruled out {s[2]}/{s[0]}" for kind, s in sorted(split.get(k, {}).items())},
                "so_n": split.get(k, {}).get("state_only", [0])[0],
                "so_joint": round(split[k]["state_only"][3] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None,
@@ -706,7 +708,9 @@ def banded_pick(history, band):
     pool = [h for h in cands if h["eligible"]] or cands
     top = max(h["probe_mean"] for h in pool)
     tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
-    return max(tied, key=lambda h: (h["val_pos_top1"], h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
+    # Ties break on the flip families' mean (what this run trains), not val_pos, which only scores the attack rows
+    # this run leaves out (Neon, 12-11).
+    return max(tied, key=lambda h: (h.get("family_mean") or 0.0, h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
 
 
 def best_meta(rec):

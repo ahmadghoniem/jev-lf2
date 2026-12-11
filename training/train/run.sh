@@ -58,11 +58,11 @@ for ARM in ${ARMS:-loop}; do
       --select val --extra-evals "" \
       --facts "$D/facts" --facts-schedule "0:20:0.40" --fact-denominator own \
       --flips flips-train-all --flips-dev flips-dev-all --flips-per-step 16 --flip-weight 0.5 --flip-loss push_down \
-      --held-out "" --select-skip "" \
+      --held-out "" --select-skip "" --skip-fight-rows \
       --brier 0.5 --numbers shown --pick probes --tie-band 0.05 --keep-evals --blunder-files val_prior \
       --clash-probes clash-probes --multifact-probes multifact-probes \
       $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
-      --lr 1e-5 --head-lr 2e-4 --batch 24 --token-budget 16384 \
+      --lr 1e-5 --head-lr 2e-4 --batch 32 --token-budget 16384 \
       --sealed off --extend never --seed 0 \
       $EXTRA ${EXTRA_ALL:-} "$@" >> "$LOG" 2>&1
   }
