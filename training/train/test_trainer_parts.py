@@ -17,7 +17,7 @@ def check(name, ok, detail=""):
 
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
-want = {"flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick"}
+want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
@@ -121,6 +121,79 @@ check("C13 probe_pick accepts <=0.15 ungraded and rejects >0.15 or 0 graded",
       and pk_high_ungraded["eligible"] is False and pk_high_ungraded["gate_probes"] is False
       and pk_zero_graded["eligible"] is False and pk_zero_graded["gate_probes"] is False,
       f"ok={pk_ok['eligible']} high={pk_high_ungraded['eligible']} zero={pk_zero_graded['eligible']}")
+
+
+# Every pair is trained on or the build fails: flip_recs (what check-data.py
+# mirrors) rejects a pair whose sides offer different option names or whose
+# ruled-out move is not among side A's names. The lying_filter_off pairs fail
+# both: B replays the moment with the hide off, so its menu differs and its
+# ruled-out attacks are not offered on side A.
+import random as _random
+
+
+class _Unsupported(Exception):
+    pass
+
+
+class _FakeEnc:
+    def encode(self, state, ask):
+        return {"names": list(ask["criteria"])}
+
+
+ns["random"] = _random
+ns["Unsupported"] = _Unsupported
+ns["m"] = _FakeEnc()
+_mkhalf = lambda opts: {"options": dict(opts), "state": {}, "instructions": "i"}
+_opts_ab = {"wait": "w", "defend": "d", "punch": "p"}
+pr_match = {"A": _mkhalf(_opts_ab), "B": _mkhalf(_opts_ab), "ruled_out": ["punch"]}
+pr_subset = {"A": _mkhalf(_opts_ab), "B": _mkhalf({"wait": "w", "defend": "d"}), "ruled_out": ["punch"]}
+pr_outside = {"A": _mkhalf(_opts_ab), "B": _mkhalf(_opts_ab), "ruled_out": ["shoot"]}
+pr_lying = {"A": _mkhalf({"wait": "w", "defend": "d"}),
+            "B": _mkhalf({"wait": "w", "defend": "d", "shoot": "s", "punch": "p"}),
+            "ruled_out": ["shoot", "punch"]}
+check("pairs flip_recs trains matching sides", ns["flip_recs"](pr_match, False) is not None, "same menu, ruled-out offered")
+try:
+    _subset_recs = ns["flip_recs"](pr_subset, False)
+    _subset_ok = _subset_recs is None
+except KeyError:
+    # Side B is missing a side-A name: the trainer would crash building the
+    # batch, so the build check must fail the pair first.
+    _subset_ok = True
+check("pairs flip_recs rejects different menus", _subset_ok, "side B drops punch")
+check("pairs flip_recs rejects ruled-out not offered", ns["flip_recs"](pr_outside, False) is None, "shoot ruled out but not offered")
+check("pairs lying_filter_off trains on nothing", ns["flip_recs"](pr_lying, False) is None, "hide-off replay, ruled-out only in B")
+
+# The flip loss is a mean over the pairs actually used, not over every sampled
+# pair: dividing by the sample count would shrink the gradient whenever a pair
+# is rejected (today all 360 lying_filter_off pairs), under-teaching the pairs
+# that remain.
+check("pairs flip loss divides by live pairs used",
+      "/ len(prs)" not in src and "max(1, len(live))" in src,
+      "loss still diluted by rejected pairs")
+
+# The checkpoint tie-break means over every planned family with at least 20 dev
+# pairs, text-only families included: joint_pass/top_ruled_out are defined for
+# all pairs, while so_joint covers state-only pairs only (old bar: so_n >= 25,
+# which kept 5 of 11 families and shut out the text-only lying and flip-up rows).
+_fam = lambda n, so_n, joint, top: {"n": n, "pass": joint, "rel_pass": joint, "joint_pass": joint,
+                                     "mean_drop": 0.1, "top_ruled_out": top, "mean_p_ruled_out": 0.1,
+                                     "so_n": so_n, "so_joint": joint if so_n else None,
+                                     "so_top_ruled_out": top if so_n else None}
+fl_mixed = {"fam_state": _fam(40, 40, 0.9, 0.0), "fam_text": _fam(60, 0, 0.6, 0.0)}
+ns.update(BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES={"fam_state", "fam_text"},
+          clash_probes=mixed_rows, multifact_probes=mixed_rows[:1])
+_def_row = {"id": "d", "fails": ["wait"], "wasteful": [], "ungraded": [], "clash_split": "val", "reflex_kind": "none"}
+ns["evaluate"] = lambda rows_, name, **kw: ({}, [{"row": _def_row, "pred": "defend"} for _ in rows_] \
+    if name in ("clash_probes", "multifact_probes")
+    else ({"action": {"top1": 1.0, "kl": 0.0}}, [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}},
+                                                         "hit": 1, "blocked": [], "names": [], "pred": "defend"}]))
+_pk_fam = ns["probe_pick"](10, fl_mixed, {"action": {"top1": 1.0, "kl": 0.0}},
+                             [{"row": {"rk": "pos", "state": {"me": {"hp": 500}}}, "hit": 1,
+                               "blocked": [], "names": [], "pred": "defend"}])
+check("pick family_mean counts text-only families with n >= 20",
+      _pk_fam["family_mean"] == round((0.9 + 0.6) / 2, 4)
+      and _pk_fam["unsupported_families"] == [],
+      f"family_mean={_pk_fam['family_mean']} unsupported={_pk_fam['unsupported_families']}")
 
 
 print(f"\n{len(fails)} failed" if fails else "\nall ok")

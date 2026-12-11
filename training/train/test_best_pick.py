@@ -168,11 +168,21 @@ for case in ("straight", "resumed", "missing", "mismatch", "no_meta", "bad_weigh
 ns_step0 = {}
 exec(compile_nodes([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "banded_pick"]), ns_step0)
 banded = ns_step0["banded_pick"]
+# Step 0 (the untrained start) always competes and is the floor: a trained
+# checkpoint wins only when eligible and at or above step 0's probe_mean, so a
+# checkpoint below step 0 can never win through the tie band, and an
+# all-ineligible history keeps step 0 (nothing exported, run.sh writes START_WON).
 step0_cases = [
     ("step0_wins", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.7},
                       {"step": 40, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6}], 0),
-    ("step0_ineligible_loses", [{"step": 0, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.8},
-                                  {"step": 40, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6}], 40),
+    ("trained_wins_above", [{"step": 0, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6},
+                               {"step": 40, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.6}], 40),
+    ("below_band_still_loses", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.7},
+                                   {"step": 40, "eligible": True, "score": 0.79, "probe_mean": 0.76, "val_pos_top1": 0.6}], 0),
+    ("all_ineligible_step0", [{"step": 0, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.8},
+                                 {"step": 40, "eligible": False, "score": 0.95, "probe_mean": 0.95, "val_pos_top1": 0.6}], 0),
+    ("ineligible_trained_loses", [{"step": 0, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6},
+                                     {"step": 40, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.6}], 0),
     ("step0_tied_prefers_earlier", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7},
                                        {"step": 40, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7}], 0),
 ]

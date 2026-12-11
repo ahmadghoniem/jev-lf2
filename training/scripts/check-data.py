@@ -5,9 +5,12 @@ these"; the problem was a pair family showing the enemy throwing a ball he doesn
 Fails (exit 1) on rows the game could not produce or that contradict themselves:
 - a named object ("X's throwing star") whose owner X is not in the fight;
 - HP or MP outside 0..max, a negative distance or arrival time;
-- a pair whose sides offer different moves, whose ruled-out move is not offered on both sides, or whose sides are equal
-  (filter-off pairs are the exception: B replays the same moment with a hide off, so B offers a strict superset
-  and every ruled-out move is newly shown in B);
+- a pair whose sides offer different moves, whose ruled-out move is not offered,
+  or whose sides are equal. This mirrors train.py flip_recs exactly: the encoder
+  sees both halves with side A's option names and every ruled-out name must be
+  among them, so a pair flip_recs rejects trains on nothing and the build fails
+  instead (today that is the lying_filter_off family: B shows the hidden attacks
+  again, so its options differ and its ruled-out moves are not offered on side A);
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
 - a game in more than one split of its family: natural rows (train/val/holdout and the
@@ -204,16 +207,16 @@ for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
         for side in (A, B):
             check_state(side["state"], where)
             check_mirror(side["state"], where, r.get("run"))
-        if r.get("filter_off"):
-            if not (set(A["options"]) < set(B["options"])):
-                bad("filter-off pair B is not a strict superset", where)
-            if set(r["ruled_out"]) - (set(B["options"]) - set(A["options"])):
-                bad("filter-off ruled-out move not newly shown", where)
-        else:
-            if set(A["options"]) != set(B["options"]):
-                bad("pair sides offer different moves", where)
-            if set(r["ruled_out"]) - set(A["options"]):
-                bad("ruled-out move not offered", where)
+        # Mirrors train.py flip_recs: both halves are encoded with side A's option
+        # names, and every ruled-out name must be among them. A pair flip_recs
+        # rejects trains on nothing, so the build fails instead of silently
+        # skipping it (the lying_filter_off pairs fail here: B replays the moment
+        # with the hide off, so its options differ and its ruled-out moves are
+        # not offered on side A).
+        if set(A["options"]) != set(B["options"]):
+            bad("pair sides offer different moves", where)
+        if set(r["ruled_out"]) - set(A["options"]):
+            bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)

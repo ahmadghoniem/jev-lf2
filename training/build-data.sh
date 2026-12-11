@@ -35,8 +35,9 @@ run node training/scripts/check-landing-parity.mjs "$S" 100000
 run node training/scripts/check-engine-targets.mjs
 run $PY -I training/train/filter.py "$D"
 run node --max-old-space-size=10240 training/build-probes.mjs "$D"
-run $PY -I training/scripts/check-data.py "$D"
 run $PY -I training/train/seal_build.py "$D" "$COMMIT"
+# After the seal, so bundle.txt exists and the holdout-in-bundle check actually runs.
+run $PY -I training/scripts/check-data.py "$D"
 echo "=== $(date +%T) BUILD DONE" >> "$L"
 mv "$D" "$N/$NAME"
 echo "BUILD DONE: $N/$NAME"

@@ -85,13 +85,39 @@ import json, sys
 from pathlib import Path
 log_path, out_path = Path(sys.argv[1]), Path(sys.argv[2])
 scores = {}
+step0 = {}
+trained = []
 for line in log_path.read_text(encoding="utf8").splitlines():
     try:
         e = json.loads(line)
     except ValueError:
         continue
-    if e.get("event") == "select_score" and e.get("step") == 0:
-        scores = e
+    if e.get("event") == "select_score":
+        if e.get("step") == 0:
+            scores = e
+            step0 = e
+        else:
+            trained.append(e)
+    if e.get("event") == "checkpoint_pick" and e.get("step") == 0:
+        scores = {**scores, "checkpoint_pick": e.get("note")}
+above = [e for e in trained if e.get("eligible")
+         and e.get("probe_mean") is not None and step0.get("probe_mean") is not None
+         and e["probe_mean"] >= step0["probe_mean"]]
+if step0 and not step0.get("eligible"):
+    reason = ("step 0 itself failed the 15% ungraded-picks check, and no trained "
+              "checkpoint can win while ineligible; nothing exported")
+elif not trained:
+    reason = "no trained checkpoint was ever scored; step 0 kept by default"
+elif not [e for e in trained if e.get("eligible")]:
+    reason = (f"all {len(trained)} trained checkpoint(s) failed the 15% ungraded-picks "
+              "check; step 0 kept, nothing exported")
+elif not above:
+    best = max(trained, key=lambda e: (e.get("probe_mean") or -1))
+    reason = (f"no eligible trained checkpoint reached step 0's probe_mean "
+              f"(step 0 {step0.get('probe_mean')}, best trained step {best.get('step')} "
+              f"{best.get('probe_mean')}, eligible={best.get('eligible')}); step 0 kept, nothing exported")
+else:
+    reason = "step 0 won the tie-break; nothing exported"
 out_path.write_text(json.dumps({
     "step": 0,
     "score": scores.get("score"),
@@ -99,9 +125,12 @@ out_path.write_text(json.dumps({
     "val_pos_top1": scores.get("val_pos_top1"),
     "clash": scores.get("clash"),
     "multifact": scores.get("multifact"),
+    "reason": reason,
+    "checkpoint_pick": scores.get("checkpoint_pick"),
 }, indent=2), encoding="utf8")
-print(f"START_WON step 0 kept the pick: score={scores.get('score')} "
-      f"probe_mean={scores.get('probe_mean')} val_pos_top1={scores.get('val_pos_top1')}", flush=True)
+print(f"START_WON step 0 kept the pick: {reason} "
+      f"(score={scores.get('score')} probe_mean={scores.get('probe_mean')} "
+      f"val_pos_top1={scores.get('val_pos_top1')})", flush=True)
 PY
     echo "=== arm $ARM: step 0 won the checkpoint pick; nothing new exported (START_WON) ===" | tee -a "$LOG" >&2
     cp "$LOG" "$ARM_DRIVE/train.log"; rm -f "$ARM_DRIVE/resume.pt"; touch "$ARM_DRIVE/DONE"

@@ -1325,6 +1325,24 @@ for (const suite of Object.keys(output)) {
   });
 }
 staticCount = output.clash.filter((c) => c.static).length;
+// The lock caps the share of clash probes that always-waiting passes (report
+// before_lock.wait_only_max.clash, 0.25): drop the weakest wait-passing clash
+// probes until the set holds the limit, keeping at least 50 rows, else fail.
+// Never raise the limit. Weakest first: most ungraded options, then latest tick.
+const waitShare = (list) => list.length ? list.filter(waitPasses).length / list.length : 0;
+if (waitShare(output.clash) > 0.25) {
+  const ranked = output.clash.filter(waitPasses)
+    .sort((a, b) => b.row.ungraded.length - a.row.ungraded.length || b.tick - a.tick);
+  while (ranked.length && waitShare(output.clash) > 0.25 && output.clash.length > 50) {
+    const victim = ranked.shift();
+    output.clash = output.clash.filter((c) => c.row.id !== victim.row.id);
+    selectedIds.delete(victim.row.id);
+    drop('clash', 'wait_only_limit');
+  }
+}
+if (waitShare(output.clash) > 0.25 || output.clash.length < 50) {
+  throw new Error(`Clash wait-only share ${waitShare(output.clash).toFixed(4)} over 0.25 with ${output.clash.length} rows (min 50)`);
+}
 const counts = {};
 const allRows = [...output.clash, ...output.multifact];
 for (const [suite, list] of Object.entries(output)) {

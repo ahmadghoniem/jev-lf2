@@ -703,9 +703,26 @@ def pick_key(rec):
 
 
 def banded_pick(history, band):
-    # Step 0 (the untrained start) always competes: no step filter (council lf2-recipe).
+    # Step 0 (the untrained start) always competes and is the floor (council
+    # lf2-recipe + Neon's plan, 12-11): a trained checkpoint can only win if it
+    # is eligible (the 15% ungraded rule) and its probe_mean is at or above
+    # step 0's. The tie band only ranges over those contenders plus step 0, so
+    # a checkpoint below step 0 can never win through the band; with no such
+    # contender step 0 wins and the run exports nothing (run.sh writes START_WON).
     cands = list(history)
-    pool = [h for h in cands if h["eligible"]] or cands
+    s0 = next((h for h in cands if h["step"] == 0), None)
+    if s0 is None or s0.get("probe_mean") is None:
+        pool = [h for h in cands if h["eligible"]] or cands
+        top = max(h["probe_mean"] for h in pool)
+        tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
+        # Ties break on the flip families' mean (what this run trains), not val_pos, which only scores the attack rows
+        # this run leaves out (Neon, 12-11).
+        return max(tied, key=lambda h: (h.get("family_mean") or 0.0, h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
+    contenders = [h for h in cands if h["step"] != 0 and h["eligible"]
+                  and h.get("probe_mean") is not None and h["probe_mean"] >= s0["probe_mean"]]
+    if not contenders:
+        return s0, [s0["step"]]
+    pool = contenders + [s0]
     top = max(h["probe_mean"] for h in pool)
     tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
     # Ties break on the flip families' mean (what this run trains), not val_pos, which only scores the attack rows
@@ -1147,10 +1164,13 @@ def probe_pick(step_num, fl, res, val_preds):
     blunder_support = {t: k for t, (k, _) in hb.items()}
     fams = {k: v for k, v in fl.items() if k not in HELD}
     missing = sorted(PLANNED_FAMILIES - set(fams))
-    supported = {k: v for k, v in fams.items() if (v.get("so_n") or 0) >= 25}
-    failing = {k: {"so_joint": v["so_joint"], "so_top_ruled_out": v["so_top_ruled_out"]} for k, v in supported.items()
-               if v["so_joint"] < 0.70 or v["so_top_ruled_out"] > 0.08}
-    fam_mean = round(sum(v["so_joint"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
+    # Tie-break mean over every planned family with at least 20 dev pairs, text-only
+    # families included (Neon, 12-11): joint_pass/top_ruled_out are defined for all
+    # pairs, while so_joint covers state-only pairs only.
+    supported = {k: v for k, v in fams.items() if k in PLANNED_FAMILIES and (v.get("n") or 0) >= 20}
+    failing = {k: {"joint_pass": v["joint_pass"], "top_ruled_out": v["top_ruled_out"]} for k, v in supported.items()
+               if v["joint_pass"] < 0.70 or v["top_ruled_out"] > 0.08}
+    fam_mean = round(sum(v["joint_pass"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
     pos = [p for p in val_preds if p["row"].get("rk") == "pos"]
@@ -1632,13 +1652,13 @@ while step < total:
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
                     halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
-                    fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / len(prs)
+                    fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
                 fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
             got_ = len(live)
         else:
             for pr, recs in live:
                 lgk, _ = logits_k(recs)
-                fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / len(prs)
+                fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / max(1, len(live))
                 fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
     run_n += 1
@@ -1709,7 +1729,10 @@ del opt, sched
 if DEV == "cuda":
     torch.cuda.empty_cache()
 if USE_GUARDED and best_ckpt is not None:
-    if not best_ckpt["eligible"]:
+    if best_ckpt["step"] == 0:
+        log(event="checkpoint_pick", step=best_ckpt["step"], eligible=best_ckpt["eligible"], score=best_ckpt["score"],
+            note="step 0 kept the pick: no eligible trained checkpoint at or above step 0; nothing exported (START_WON)")
+    elif not best_ckpt["eligible"]:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=False, score=best_ckpt["score"],
             note="no checkpoint passed the ungraded-picks check; picked best score")
     else:

@@ -22,7 +22,7 @@ split = json.loads((D / "split.json").read_text(encoding="utf8"))
 sealed_runs = set(split.get("sealed", []))
 ids = sorted({r["id"] for f in SEALED if (D / f).exists() for r in rows(D / f)})
 (D / "sealed.json").write_text(json.dumps({"ids": ids, "runs": sorted(sealed_runs)}), encoding="utf8")
-DIG = R4 / "sealed_digests.txt"
+DIG = TRAIN_DIR / "sealed_digests.txt"
 have = set(DIG.read_text(encoding="utf8").splitlines()) if DIG.exists() else set()
 with open(DIG, "a", encoding="utf8", newline="\n") as f:
     for name in SEALED:
@@ -39,12 +39,12 @@ for p in sorted(D.rglob("*.jsonl")):
     if bad:
         leaks[rel] = bad
 
-H = R4.parents[1] / "build"
+H = TRAIN_DIR.parents[1] / "build"
 tables = hashlib.sha256()
 for p in sorted(H.glob("*.json")):
     tables.update(p.name.encode())
     tables.update(p.read_bytes())
-neon = subprocess.run(["git", "-C", str(R4.parents[1]), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+neon = subprocess.run(["git", "-C", str(TRAIN_DIR.parents[1]), "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
 files = {}
 for p in sorted(D.rglob("*")):
     if p.is_file() and p.name not in ("manifest.json", "bundle.txt"):
@@ -54,7 +54,21 @@ manifest = {"harness_commit": COMMIT, "neon_plan_commit": neon, "split_sha256": 
             "frame_tables_sha256": tables.hexdigest(), "sealed_rows": len(ids), "sealed_games": len(sealed_runs),
             "isolation_leaks": leaks, "files": files}
 (D / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf8")
-bundle = [rel for rel in files if Path(rel).name not in SEALED and rel not in ("scored.jsonl", "sealed.json") and not rel.startswith("pre-council-final/")]
+# The upload set: only files the trainer or the run reads with run.sh's flags
+# (train.py read(): train/val/select, flips-*-all, facts/train+test, clash/multifact
+# probes, val_prior blunders, flip-families planned set, manifest data_version,
+# sealed.json sealed_ids; run.sh checks manifest + both probe files and hashes
+# manifest for RUN_ID). Everything else stays in the build dir but is not
+# uploaded: the per-builder flips shards already concatenated into flips-*-all,
+# the retired families select_flips.py kept out of the run, factschool.jsonl
+# (only facts/train|test.jsonl are read), scored.jsonl, the holdout files,
+# summaries and logs.
+BUNDLE_KEEP = {"train.jsonl", "val.jsonl", "val_prior.jsonl",
+               "flips-train-all.jsonl", "flips-dev-all.jsonl",
+               "facts/train.jsonl", "facts/test.jsonl",
+               "clash-probes.jsonl", "multifact-probes.jsonl",
+               "flip-families.json", "split.json"}
+bundle = sorted(rel for rel in files if rel in BUNDLE_KEEP)
 (D / "bundle.txt").write_text("\n".join(bundle + ["manifest.json", "sealed.json"]) + "\n", encoding="utf8")
 print(json.dumps({"sealed_rows": len(ids), "isolation_leaks": leaks, "files": len(files), "bundle": len(bundle) + 2}, indent=1))
 sys.exit(1 if leaks else 0)
