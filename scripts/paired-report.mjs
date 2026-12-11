@@ -52,6 +52,23 @@ const boot = (f) => {
 const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o) => xs.filter((r) => r.outcome === o).length;
   return { games: xs.length, won: c('won'), lost: c('lost'), other: xs.length - c('won') - c('lost'), winPct: +(100 * c('won') / Math.max(1, xs.length)).toFixed(1),
     dealtPerK: +mean(xs.map((r) => r.dealtPerK)).toFixed(1), takenPerK: +mean(xs.map((r) => r.takenPerK)).toFixed(1), netHp: +mean(xs.map((r) => r.net)).toFixed(1) }; };
+// Elo-style rating per arm (training/LEDGER.md "Game telemetry", 12-10): plain sequential Elo,
+// not Bradley-Terry. Results arrive in game order so a sequential update is natural, and it stays
+// finite when one arm sweeps every pair, where Bradley-Terry's MLE blows up. Each pair is one
+// head-to-head game: the better result wins (won > other > lost, net-HP tiebreak), fixed K=32,
+// both arms starting at 1500. Iteration order is journal order, i.e. the order the games played.
+const rankOf = (r) => (r.outcome === 'won' ? 2 : r.outcome === 'lost' ? 0 : 1);
+let eloC = 1500, eloB = 1500;
+for (const p of pairs) {
+  const e = by.get(p.k);
+  const a = e[C], b = e[B];
+  const ra = rankOf(a), rb = rankOf(b);
+  const sa = ra > rb ? 1 : ra < rb ? 0 : (a.net > b.net ? 1 : a.net < b.net ? 0 : 0.5);
+  const ea = 1 / (1 + 10 ** ((eloB - eloC) / 400));
+  eloC += 32 * (sa - ea);
+  eloB += 32 * ((1 - sa) - (1 - ea));
+}
+const elo = { [C]: Math.round(eloC), [B]: Math.round(eloB), k: 32, base: 1500, pairs: pairs.length };
 const fighterNet = {};
 for (const p of pairs) { const f = p.matchup.split(' v ')[0]; (fighterNet[f] ??= []).push(p.d); }
 const failed = journal.filter((r) => r.key.endsWith('#failed')).length;
@@ -76,6 +93,7 @@ const report = {
   netHpDiff: { mean: +mean(pairs.map((p) => p.d)).toFixed(1), ci95: boot((p) => p.d).map((x) => +x.toFixed(1)) },
   netHpPerKDiff: { mean: +mean(pairs.map((p) => p.dk)).toFixed(1), ci95: boot((p) => p.dk).map((x) => +x.toFixed(1)) },
   arms: { [C]: arm(C), [B]: arm(B) },
+  elo,
   byFighter: Object.fromEntries(Object.entries(fighterNet).map(([f, ds]) => [f, { pairs: ds.length, meanNetHpDiff: +mean(ds).toFixed(1) }])),
 };
 writeFileSync(`${runsDir}/paired-${label}-report.json`, JSON.stringify(report, null, 1));

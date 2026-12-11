@@ -27,11 +27,3 @@ export function renameLink(fighter, rawName, toFrame = null, key = null) {
   }
   return rawName;
 }
-
-export function aliasMoveName(fighter, moveName) {
-  if (typeof moveName !== 'string') return moveName;
-  const f = normFighter(fighter);
-  const byFighter = MOVE_NAMES.specials?.[f];
-  if (byFighter && moveName in byFighter) return byFighter[moveName];
-  return moveName;
-}

@@ -155,20 +155,6 @@ export function nextSpawn(frames, frameId, waiting = 0, horizon = 10) {
   return null;
 }
 
-export function animTicks(frames, frameId) {
-  let id = frameId;
-  let total = 0;
-  for (let hop = 0; hop < 12; hop++) {
-    const frame = frames?.[id];
-    if (!frame) break;
-    total += frame.wait + 1;
-    const next = frame.next;
-    if (next <= 0 || next === 999 || next === id) break;
-    id = next;
-  }
-  return total;
-}
-
 export function ticksToEnd(frames, frameId, waiting = 0) {
   let id = frameId;
   let left = -waiting;

@@ -75,9 +75,4 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
   };
 }
 
-export function askedQuestions(schema, row) {
-  if (!row.questions) return schema;
-  return Object.fromEntries(Object.entries(row.questions).map(([qid, own]) => [qid, { ...schema[qid], ...own }]));
-}
-
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

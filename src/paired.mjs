@@ -20,10 +20,6 @@ export const FIXTURES = RING.flatMap((f, i) => [[f, RING[(i + 1) % RING.length]]
 export const REPS = 2, DIFFICULTY = 'crazy';
 export const MIN_TICKS = 60;
 
-export function armOrder(arms, i, rep) {
-  return (Math.floor(i / 5) + (rep - 1)) % 2 === 0 ? arms : [...arms].reverse();
-}
-
 export function checkArms(arms) {
   if (!Array.isArray(arms) || arms.length !== 2) throw new Error('arms: exactly two');
   const names = new Set();

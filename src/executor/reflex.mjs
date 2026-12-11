@@ -339,26 +339,6 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
 
 const FIRE_STEP = Z_TOLERANCE + 4;
 
-const PUNCH_FRAME = 60;
-const halfWidth = (item) => {
-  const widths = Object.values(framesFor(item.id) ?? {})
-    .filter((f) => f?.state === 1004 || f?.state === 2004).flatMap((f) => f.bdy ?? []).map((b) => b.w);
-  return widths.length ? Math.max(...widths) / 2 : 23;
-};
-
-export function itemUnderHand(arena, facing = arena.me.facing) {
-  if (arena.held) return null;
-  const frames = framesFor(arena.me.id);
-  const box = frames?.[PUNCH_FRAME]?.itr?.find((i) => i.kind === 2);
-  if (!box) return null;
-  const from = box.x - (frames[arena.me.frame] ?? frames[PUNCH_FRAME]).centerx;
-  const to = from + box.w;
-  const ahead = facing === 'right' ? 1 : -1;
-  return (arena.items ?? []).find((i) => i.pickable && i.holder == null && !i.carried && !i.inFlight
-    && Math.abs(i.dz) < (box.zwidth ?? BOT.HIT_Z)
-    && ahead * i.dx + halfWidth(i) >= from && ahead * i.dx - halfWidth(i) <= to) ?? null;
-}
-
 const STUNNED = new Set([11, 16]);
 const stunned = (t) => STUNNED.has(framesFor(t.id)?.[t.frame]?.state);
 

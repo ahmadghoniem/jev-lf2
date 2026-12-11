@@ -924,13 +924,11 @@ function roundStrike(frames, to, centery) {
         fall: Math.max(...boxes.map((it) => it.fall ?? 20)),
         top: Math.max(...boxes.map((it) => centery - (it.y ?? 0))),
         at: elapsed,
-        exemptWeak: boxes.some((it) => it.kind === 10 || it.kind === 11),
       });
     }
     if (f.opoint?.length) {
       const falls = [];
       let speed = 0;
-      let exemptWeak = false;
       for (const o of f.opoint) {
         if (Math.abs(o.dvx ?? 0) > speed && Math.abs(o.dvx ?? 0) < 500) speed = Math.abs(o.dvx);
         const of = framesFor(o.oid);
@@ -939,7 +937,7 @@ function roundStrike(frames, to, centery) {
           if (Math.abs(cur.dvx ?? 0) > speed && Math.abs(cur.dvx ?? 0) < 500) speed = Math.abs(cur.dvx);
           for (const it of cur.itr ?? []) {
             if (it.kind === 0 && (it.injury ?? 0) > 0) falls.push(it.fall ?? 20);
-            if (it.kind === 10 || it.kind === 11) { falls.push(it.fall ?? 70); exemptWeak = true; }
+            if (it.kind === 10 || it.kind === 11) falls.push(it.fall ?? 70);
           }
           const next = cur.next;
           if (typeof next !== 'number' || next <= 0 || next >= 999 || next === a) break;
@@ -947,7 +945,7 @@ function roundStrike(frames, to, centery) {
         }
       }
       return falls.length
-        ? { falls: [Math.max(...falls)], fall: Math.max(...falls), top: null, ball: true, hitTicks: elapsed, speed, exemptWeak }
+        ? { fall: Math.max(...falls), top: null, ball: true, hitTicks: elapsed, speed }
         : null;
     }
     elapsed += (f.wait ?? 0) + 1;
@@ -957,12 +955,9 @@ function roundStrike(frames, to, centery) {
   if (!hits.length) return null;
   const strong = hits.filter((h) => h.fall > 40);
   return {
-    falls: hits.map((h) => h.fall),
     fall: Math.max(...hits.map((h) => h.fall)),
     top: Math.max(...(strong.length ? strong : hits).map((h) => h.top)),
     hitTicks: hits[0].at,
-    strongHitTicks: (strong[0] ?? hits[0]).at,
-    exemptWeak: hits.some((h) => h.exemptWeak),
   };
 }
 

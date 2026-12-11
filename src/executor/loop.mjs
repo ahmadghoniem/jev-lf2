@@ -1,6 +1,7 @@
 
 import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, createDepthTrend, createJumpClock, ENERGY_SLACK } from '../state/arena.mjs';
 import { createCoverage } from '../telemetry/coverage.mjs';
+import { createGameTelemetry } from '../telemetry/summary.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
 import { ticksToEnd, nextWindow, BODY_HALF } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
@@ -220,6 +221,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const ownEnergyTracker = createItemMotion({ slack: ENERGY_SLACK });
   const depthTrend = createDepthTrend();
   const coverage = createCoverage();
+  const telemetry = createGameTelemetry();
   const reflexFor = createReflex();
   const jumpClock = createJumpClock();
 
@@ -584,6 +586,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.decisions++;
       const logged = policy.decide({ arena, options, questions }).then((result) => {
         record.result = result; record.settled = true;
+        telemetry.observeJudgement(result);
         run?.judgement({
           tick: askedAt, schema, questions: asked, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
           state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
@@ -592,6 +595,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         });
       }).catch((error) => {
         record.settled = true;
+        telemetry.observeJudgement(null);
         run?.judgement({ tick: askedAt, schema, source: policy.name, error });
         fatal = error;
       }).finally(() => unlogged.delete(logged));
@@ -700,6 +704,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const hits = rawHits.length ? enrichHitReceipts(rawHits, { live, arena, castOf: receipts.castOf }) : [];
     freshExec = false;
     const attackEvents = attackReceipts.drain();
+    telemetry.observeTick({ me: { mp: arena.me.mp }, attackEvents });
     run?.tick({
       tick,
       ...observed(arena),
@@ -748,6 +753,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   counts.vs = Object.keys(counts.foes).filter((n) => counts.foes[n] >= 0.2 * most).join(', ') || null;
   counts.timing = summarise(timing);
   counts.coverage = coverage.report();
+  counts.telemetry = telemetry.report();
 
   await kb.releaseAll();
   await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);

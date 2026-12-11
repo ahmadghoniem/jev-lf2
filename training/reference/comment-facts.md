@@ -17,7 +17,7 @@ Only three categories belong here: `px.js` internals the code cannot show (verif
   - Holding Up/Down while running divides horizontal velocity `Cs` by `1.2`: `this.vs=-this.e0.Pn,this.Cs/=1.2`.
   - Dash horizontal (`e0.tr` = `dash_distance`) and depth (`e0.ir` = `dash_distancez`) velocities are set once on entering frame 213 and not re-read mid-dash (`this.Pu=0,this.Ts=213,this.Cs=this.e0.tr*(-2*this.As+1),this.Xs=this.e0.qn`).
   - Run attack (frame 85) and dash attack (frame 90) deduct MP when empty-handed and clamp `je` to `0` without refusing when short (`this.Y3+=this.e0.f[85].je,this.je<=0)&&(this.je=0),this.Ts=85,this.m3=!0,this.r3=0):this.dh%100==1?(`, `0<this.e0.f[90].je&&(this.je=this.je-this.e0.f[90].je`).
-- **Hitbox `zwidth` default, `itr` kind 2 pickup, and `itr` kind 6 (`F3`)** (`jev-harness/src/state/bot.mjs` `BOT.HIT_Z` / `attackReach`, `jev-harness/src/executor/reflex.mjs` `itemUnderHand`):
+- **Hitbox `zwidth` default, `itr` kind 2 pickup, and `itr` kind 6 (`F3`)** (`jev-harness/src/state/bot.mjs` `BOT.HIT_Z` / `attackReach`; the old pickup-reach helper `itemUnderHand` was removed 12-11 as dead code — nothing reads it):
   - In `ZLbB`, an `itr` with unset `zwidth` (`No` = 0) defaults to 16 (`0==(T=S.No)&&(T=16)`).
   - `ZLbB` reads the previous frame `$u`'s `centerx` (`for(i=e.Je[t].e0.f[e.Je[t].$u],h=e.Je[s].e0.f[e.Je[s].$u],c=0;c<i.Tn;c++)`); `itr` kind 2 picks up a state-1004 light weapon only with empty hands (`dh` = 0) and fresh Attack (`He` = 0): `2==S.kind&&0==e.Je[t].dh&&0<e.Je[t].attack&&0==e.Je[t].He&&1004==`.
   - Taking an `itr` kind 6 hit sets `F3` to 3 (`6==d.kind)t.Je[i].F3=3`), sending plain Attack to frame 70 (`super_punch`) while `F3` > 0 (`0<this.F3?(this.Ts=70`).

@@ -68,15 +68,6 @@ export function pressPlan(seq, entry = seq.length) {
   };
 }
 
-// Ticks from the first key press until the entry key lands.
-// A 3-key combo types as Defend+direction, then the last key one tick later
-// (the owner, 12-08); every press after the entry key keeps PRESS_EVERY spacing.
-// Graders use the same count as the executor's first trigger press.
-export function entrySpan(seq, entry = seq.length) {
-  const plan = pressPlan(seq, entry);
-  return plan.tickAt(Math.min(entry, plan.groups.length) - 1) + 1;
-}
-
 // Ticks to type follow-up keys after the entry key, one key per PRESS_EVERY,
 // the same rhythm the executor's follow-up stance types them.
 export const followUpSpan = (followUp) => (followUp?.length ?? 0) * PRESS_EVERY;
