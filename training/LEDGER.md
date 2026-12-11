@@ -339,11 +339,11 @@ next run uses a new workspace):
     2309.14316, 2505.16178), plus the can't-work pairs including the lying/getting-up rows with attacks put back on
     the menu. Checkpoint ties break on the flip families' mean, not val_pos; each flip family logs the mean
     probability left on its ruled-out options. Step 0, lr 1e-5, warmup 20 and the 15% rule stand.
-  - This run gets everything (the owner, 12-11, `440f311b`): "we don't want to leave anything that could be done on
+  - This run gets everything (the owner, 12-11, session 440f311b): "we don't want to leave anything that could be done on
     this run to another second run. We need to give this one everything it takes." A later run is only a touch-up for
     an obvious miss: attack rows if the model plays passive, a plain model if the loop fails, a missed case, a bigger
     model. So the flip pairs and juggling go into this run; attack rows stay the touch-up.
-  - Rulings 12-11 afternoon (`440f311b`, after council lf2-final-review round 3): 360 steps with evals every 40;
+  - Rulings 12-11 afternoon (session 440f311b, after council lf2-final-review round 3): 360 steps with evals every 40;
     Seat B's family sizes; drop `paid_cancel_vs_free_defence` (and its half credit in the probes) and
     `burning_enemy_melee`; remove the live `room` hide and the executor's roll refusals, and roll_away from the wall
     pairs; build every reverse case (council D14) and the field cases for piercing balls, ball-breakers and thrown
