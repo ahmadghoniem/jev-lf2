@@ -262,8 +262,8 @@ export function specialDesc(m, { frames = null, look = null, sameFacing = null, 
     return { whatItDoes: enemy, enemy, menu: `Gone ${gone} ticks; reappears next to an ally.` };
   }
   if (m.effect === 'heal_self') {
-    const enemy = 'heals itself up to 100 HP over 100 ticks, never past the HP that can still grow back; once started, a hit does not stop it';
-    const menu = 'Heals up to 100 HP over 100 ticks, never past the HP that can still grow back; once started, a hit does not stop it.';
+    const enemy = 'heals itself up to 100 HP over 100 ticks; once started, a hit does not stop it';
+    const menu = 'Heals up to 100 HP over 100 ticks; once started, a hit does not stop it.';
     return { whatItDoes: enemy, enemy, menu };
   }
   if (m.effect === 'heal_ally') {
@@ -291,7 +291,7 @@ export function specialDesc(m, { frames = null, look = null, sameFacing = null, 
     return { whatItDoes: enemy, enemy, menu };
   }
   const fallback = look ?? m.name;
-  return { whatItDoes: fallback, enemy: fallback, menu: `The game calls this move "${m.name}"; the game data does not show what it does.` };
+  return { whatItDoes: fallback, enemy: fallback, menu: `The game calls this move "${m.name}".` };
 }
 
 function utilityText(m, look, frames) {

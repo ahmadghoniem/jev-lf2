@@ -62,7 +62,8 @@ const profile = profileFor('davis');
 {
   const profile = profileFor('freeze');
   const options = buildOptions({ profile, nearest: 100, mp: 500, hasTarget: true, enemyDoing: 'frozen', myId: 8 });
-  assert.ok(options.special_icicle.includes('does not hit a frozen enemy'));
+  assert.doesNotMatch(options.special_icicle, /does not hit a frozen enemy/, 'no frozen-enemy verdict in the menu (kit Fact School teaches it)');
+  assert.match(options.special_icicle, /Fall 20\./, 'icicle still prints its raw fall');
   assert.ok(!Object.values(options).some((text) => text.includes('starts its freeze again')));
 }
 
@@ -84,7 +85,8 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 7, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /step closer|Cast the attack|Attack from where you stand/);
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /walk into line/);
-  assert.match(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /20 off your line/);
+  assert.match(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /Reaches 218\./);
+  assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'neutral', myFrame: 0 }).join(' '), /off your line/, 'the line fact lives in state once, not in every ranged option');
   assert.doesNotMatch(moveFacts(column, { distance: 150, depth: 20, profile: freeze, myDoing: 'blocking', myFrame: 110 }).join(' '), /walk into line/);
   for (const depth of [4, 5, 9, 10, 13, 14]) {
     assert.doesNotMatch(moveFacts(column, { distance: 150, depth, profile: freeze }).join(' '), /step closer/);
@@ -392,7 +394,7 @@ for (const x of [60, 250]) {
   assert.match(firenBall, /Fall 70\./);
   assert.match(davisBall, /Fall 20\./);
   assert.ok(!/falling body|lands in \d+ ticks/.test(`${firenBall} ${davisBall}`.replace(/lands in \d+ ticks after the keys/g, '')), 'no falling-body verdict sentences');
-  assert.ok(/above the \d+ this round's strike reaches/.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
+  assert.ok(/The enemy is 80 up; this round's strike reaches \d+\./.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
 {
   const { semanticState } = await import('../src/state/arena.mjs');
@@ -568,8 +570,10 @@ for (const x of [60, 250]) {
   assert.doesNotMatch(rudolf200.special_five_ninja_stars, /in its first 2 ticks out/);
   const dennis200 = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 200, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });
-  assert.match(dennis200.special_chasing_ball, /65 in its first 3 ticks out/);
-  assert.match(dennis200.special_energy_ball, /hit only within 264/);
+  assert.match(dennis200.special_chasing_ball, /Damage is 40\.\s/);
+  assert.doesNotMatch(dennis200.special_chasing_ball, /in its first/, 'no non-current damage band, only the current damage');
+  assert.match(dennis200.special_energy_ball, /hit within 264\./);
+  assert.doesNotMatch(dennis200.special_energy_ball, /hit only|only within/, 'no only verdict on the drift range');
 
   // C7: held moves drop "keeps going until your MP runs out" and cap travel at stage roomAhead
   const firenHeld = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 500, hp: 500, hpMax: 500,
@@ -591,8 +595,9 @@ for (const x of [60, 250]) {
   };
   const flip180 = offer(flipArena, profileFor('Davis')).flip_up;
   const flip186 = offer({ ...flipArena, me: { ...flipArena.me, frame: 186 } }, profileFor('Davis')).flip_up;
-  assert.match(flip180, /nothing can hit you for 10 ticks.*crouch that can be hit for 3 ticks/);
-  assert.match(flip186, /nothing can hit you for 11 ticks.*crouch that can be hit for 3 ticks/);
+  assert.match(flip180, /The flip lasts 10 ticks.*crouch for 3 ticks/);
+  assert.match(flip186, /The flip lasts 11 ticks.*crouch for 3 ticks/);
+  assert.doesNotMatch(`${flip180} ${flip186}`, /nothing can hit you|can be hit/);
 
   // C8 & C9: no special has empty description; D7 wording shared in menu and enemykit while state look stays short
   const d7Clause = 'casts a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';

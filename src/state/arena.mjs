@@ -702,7 +702,7 @@ function behindRoom(arena, me) {
   if (!near || !Number.isFinite(arena?.stageWidth)) return NaN;
   return near.x >= me.x ? me.x : arena.stageWidth - me.x;
 }
-export function semanticState({ arena }) {
+export function semanticState({ arena, profile = null }) {
   const { me, threats, allies, held, flying, walls = [] } = arena;
   const myDoing = doing(me, held);
   const lifted = liftedBy(arena);
@@ -744,6 +744,9 @@ export function semanticState({ arena }) {
         ...(land != null && { lands_in_ticks: land }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
+        // The off-screen note used to repeat this in the instructions; the row
+        // carries it instead (the owner, step 4). Present only when off screen.
+        ...(inSight(t, profile) ? {} : { on_screen: false }),
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),
