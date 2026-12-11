@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { arg, has, readJsonl } from '../src/cli.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 import { gameContext } from '../src/capture/game-context.mjs';
 import { plainName } from '../src/state/options.mjs';
 
@@ -27,9 +28,9 @@ const PARALLEL = Number(arg('parallel', 4));
 const ONLY = arg('only', null);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const all = readJsonl(join(dir, 'ticks.jsonl'));
+const all = readJsonl(join(dir, 'ticks.jsonl')).map((r) => readSavedRow(r, manifest.character));
 const ticks = all.filter((t) => t.me);
-const judgements = readJsonl(join(dir, 'judgements.jsonl'));
+const judgements = readJsonl(join(dir, 'judgements.jsonl')).map((r) => readSavedRow(r, manifest.character));
 const notes = readJsonl(join(dir, 'notes.jsonl'));
 const byTick = new Map(ticks.map((t) => [t.tick, t]));
 const startedMs = Date.parse(manifest.startedAt);

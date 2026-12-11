@@ -1,9 +1,13 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { latestRun, readJsonl } from '../src/cli.mjs';
+import { readSavedRow } from '../src/lf2data/saved-runs.mjs';
 
 const runs = process.argv.slice(2).length ? process.argv.slice(2) : [latestRun()];
 
 for (const run of runs) {
-  const rows = readJsonl(`${run}/ticks.jsonl`);
+  let character = null;
+  if (existsSync(`${run}/manifest.json`)) { try { character = JSON.parse(readFileSync(`${run}/manifest.json`, 'utf8')).character; } catch {   } }
+  const rows = readJsonl(`${run}/ticks.jsonl`).map((r) => readSavedRow(r, character));
   console.log(`\n=== ${run} ===`);
 
   const episodes = [];
