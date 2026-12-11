@@ -328,6 +328,12 @@ next run uses a new workspace):
     can't-work pairs; step 0 (the untrained start) is scored and competes in the checkpoint pick, and if a trained
     checkpoint wins, the paired games play it against step 0 (served at the same loop depth) instead of `t5-loop-head`.
     Learning rate 1e-5 (was 8e-6), warmup 20, the 15% ungraded check kept with the other gates off.
+  - Superseded the same day (owner 12-11, after Neon's review of the knowledge-only arm: "Neon's full arm"; on the
+    facts "i like this"): the attack rows stay in training, beside Fact School's fight facts asked on real game states
+    from train-split games (answers from the engine), and the ruled lying/getting-up rows with attacks put back on the
+    menu. Why: 2,088 of 2,408 Fact School rows had no game state, and knowledge trained apart from the format it is
+    used in is memorized but not used (arXiv 2309.14316, 2505.16178); without the attack rows nothing says which
+    surviving option is good. Step 0, lr 1e-5, warmup 20 and the 15% rule stand.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
