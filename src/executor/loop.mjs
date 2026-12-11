@@ -18,6 +18,12 @@ import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './se
 import { bucketRange } from '../lf2data/profile.mjs';
 
 export const STALE_MS = 250;
+// Setup hold (the owner, 12-11, after council lf2-final-review round 3): while a special picked by the model has not
+// sent its first key yet, a different answer waits, for at most this many ticks from the pick. It ends at the first
+// key, when we are hit or a reflex takes the keys (epoch), or when the plan is gone. 39 student runs 12-05..12-11
+// (scripts/setup-ticks.py): of the specials that started, 90% sent the first key within 6 ticks, 95% within 10, 99%
+// within 15. The 15-tick hold removed in 7dd30eb also held off asking; this one only parks the answer.
+export const SETUP_HOLD_TICKS = 10;
 const LAST_ASKS_MS = 350;
 export const DECIDE_EVERY_MS = 33;
 // One question at a time, end to end (CLAUDE.md, the owner 12-05): never raise it or make it a flag without the
@@ -247,6 +253,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let freshExec = false;
   let attackOf = null;
   let attackTick = 0;
+  let attackEpoch = -1;
+  // A special the model picked is still lining up (no key sent yet), inside the setup hold.
+  const settingUp = (now, ep) => source === policy.name && String(action).startsWith('special_') && plannedFor === action
+    && attackOf === action && !!planned?.pending?.() && ep === attackEpoch && now - attackTick < SETUP_HOLD_TICKS;
   let pressedOf = -1;
   const pressed = () => {
     if (attackOf && pressedOf !== attackTick) { pressedOf = attackTick; counts.attacksPressed = (counts.attacksPressed ?? 0) + 1; }
@@ -427,15 +437,18 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
           counts.answers.used++;
         } else if (result.action !== action && source === policy.name
-                 && planned?.committed?.()) {
+                 && (planned?.committed?.() || settingUp(tick, epoch))) {
           if (deferred) counts.answers.invalidated++;
           deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
           counts.deferred = (counts.deferred ?? 0) + 1;
         } else if (!(reflex?.thrown || reflex?.kind === 'block_swing')) {
           const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
           const ownMove = ownFrames ? renameMove(arena.me.name, ownFrames) : null;
+          // The same pick again keeps the plan that is still lining up (12-11: 503 of 1,223 special picks in 39 runs
+          // were restarted this way before their first key).
           const finishing = result.action === action && source === policy.name
-            && (planned?.busy?.() || planned?.committed?.() || (ownMove && action === `special_${ownMove}`));
+            && (planned?.busy?.() || planned?.committed?.() || (ownMove && action === `special_${ownMove}`)
+              || (plannedFor === action && !!planned?.pending?.()));
           action = result.action; source = policy.name; stance = null;
           if (!finishing) actionAskedAt = askedAt;
           if (!finishing) { plannedFor = null; freshExec = true; }
@@ -461,7 +474,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       forceDraw = true;
     }
 
-    if (deferred && source === policy.name && !planned?.committed?.()) {
+    if (deferred && source === policy.name && !planned?.committed?.() && !settingUp(tick, epoch)) {
       if (isStampValid(deferred, epoch, nowMs, staleMs)) {
         action = deferred.action; stance = null;
         actionAskedAt = deferred.askedAt;
@@ -636,7 +649,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     } else {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
-        if (attackOf !== action) { attackTick = tick; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
+        if (attackOf !== action) { attackTick = tick; attackEpoch = epoch; counts.attacksChosen = (counts.attacksChosen ?? 0) + 1; }
         attackOf = action;
       }
       if (plannedFor !== action) {

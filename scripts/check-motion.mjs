@@ -204,6 +204,18 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   });
   console.log(`15) force field at gaps 260, 340, 260 and 40 off: ${walkIn.map((w) => `${w.dx}: ${w.walked} steps, ${w.pressed ? 'cast' : 'not cast'}`).join('; ')} (expect 0 steps, cast)`);
   assert.ok(walkIn.every((w) => w.walked === 0 && w.pressed), 'the force field walks in or is not cast');
+  // 15b) cast with the enemy lying down or off screen (the owner, 12-11: his shots can still be in the air).
+  const lyingOff = [{ doing: 'knocked_down' }, { onScreen: false }].map((extra) => {
+    const a = at(260); a.threats[0] = { ...a.threats[0], ...extra };
+    const plan = planAction('special_energy_shield', { arena: a, profile: john, keys });
+    for (let i = 0; i < 8; i++) if ((plan.step(a, { down: [] }).tap ?? []).includes(keys.defend)) return true;
+    return false;
+  });
+  assert.deepStrictEqual(lyingOff, [true, true], 'the force field is cast with the enemy lying down or off screen');
+  const pend = planAction('special_energy_shield', { arena: at(260), profile: john, keys });
+  assert.ok(pend.pending(), 'a special plan is pending before its first key');
+  for (let i = 0; i < 8 && pend.pending(); i++) pend.step(at(260), { down: [] });
+  assert.ok(!pend.pending(), 'a special plan stops pending once a key went out');
 }
 
 {

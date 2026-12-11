@@ -75,11 +75,14 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     const xLimit = needReach ? reachTo(t) : null;
     const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
       || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
-    if (!inSight(t, profile)) {
+    // A move cast in place (a shield such as John's force field) needs no hittable target: it is still cast while the
+    // enemy lies down or is out of sight, since his shots can still be in the air (the owner, 12-11; 00-46-36: John
+    // idle 232 ticks while Firen lay down).
+    if (!inPlace && !inSight(t, profile)) {
       if (started()) step = 0;
       return { hold: [] };
     }
-    if (unhittable(t)) {
+    if (!inPlace && unhittable(t)) {
       if (started()) step = 0;
       return { hold: [] };
     }
@@ -123,6 +126,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
   };
   run.busy = started;
   run.committed = () => seq.length > 1 && started();
+  run.pending = () => step === 0;
   return faced(keys, run);
 }
 
@@ -159,6 +163,7 @@ function faced(keys, run) {
   };
   step.busy = run.busy;
   step.committed = run.committed;
+  step.pending = run.pending;
   return step;
 }
 
@@ -248,6 +253,7 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
   };
   run.busy = () => (step > 0 && step < plan.span) || (step === 0 && prep.stepped);
   run.committed = () => seq.length > 1 && step > 0 && step < plan.span;
+  run.pending = () => step === 0;
   return run;
 }
 
@@ -402,6 +408,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
       ? { hold: [], short: true } : turn(a, opts));
     step.busy = turn.busy;
     step.committed = turn.committed;
+    step.pending = turn.pending;
     return stance(step);
   }
   if (name === 'turn_back') {
@@ -932,7 +939,7 @@ export function landingStep(choice, arena, keys) {
 }
 
 const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
-                            committed: step.committed ?? (() => false), runs, stop });
+                            committed: step.committed ?? (() => false), pending: step.pending ?? (() => false), runs, stop });
 
 const STOP_REPRESS_TICKS = 7;
 const STOP_GIVE_UP_TICKS = 14;
