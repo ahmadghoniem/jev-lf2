@@ -159,6 +159,20 @@ const WALK_Z = 2.5;
 const DODGE_MARGIN = 4;
 
 const arrivalDz = (item, eta) => item.dz + (item.vz ?? 0) * (Number.isFinite(eta) ? eta : 0);
+// How far off our line a flying object still hits: its widest hit box zwidth, else the engine default (BOT.HIT_Z, a
+// hit needs |dz| < 16). A ball passing farther off is not blocked (owner 12-12: after each sidestep of Louis's gust
+// the block reflex still blocked the gust passing 21-24 off; DODGE_Z 25 is the wider band for noticing a weapon).
+const hitZCache = new Map();
+function hitZOf(id) {
+  if (!hitZCache.has(id)) {
+    let most = 0;
+    for (const f of Object.values(framesFor(id) ?? {})) {
+      for (const i of f.itr ?? []) if (i.kind === 0) most = Math.max(most, i.zwidth ?? BOT.HIT_Z);
+    }
+    hitZCache.set(id, most || BOT.HIT_Z);
+  }
+  return hitZCache.get(id);
+}
 
 const THROW_RANGE = 450;
 export const VOLLEY_BAND = 60;
@@ -315,7 +329,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
     if (doing(arena.me) === 'broken_guard') { blocked = 0; return null; }
 
     const thrown = inboundWeapon(arena);
-    if (thrown && !laneWait && !unblockable(thrown) && Number.isFinite(thrown.eta) && thrown.eta <= LAST_BLOCK_TICKS) {
+    if (thrown && !laneWait && !unblockable(thrown) && Number.isFinite(thrown.eta) && thrown.eta <= LAST_BLOCK_TICKS
+        && Math.abs(arrivalDz(thrown, thrown.eta)) < hitZOf(thrown.id)) {
       if (!defendWorks(arena.me)) return null;
       if (ROLLS_FROM.has(doing(arena.me)) && rollEndsInReach(arena)) return null;
       const when = Number.isFinite(thrown.eta) ? `~${thrown.eta.toFixed(0)} ticks out` : 'closing';
