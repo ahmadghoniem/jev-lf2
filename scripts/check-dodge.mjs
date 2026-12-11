@@ -43,8 +43,10 @@ for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 1
     const a = { me: { id: 11, frame: blocking ? 110 : 0, x: 0, y: 0, z: 0, hp: 400, mp: 300 },
       threats: [], allies: [], items: [], held: null, flying: [], walls: [],
       energy: [{ id: 211, frame, x: 0, z: dz }] };
-    const warning = semanticState({ arena: a, profile }).danger.some((d) => d.what === "enemy's ground fire");
-    assert.equal(warning, Math.abs(dz) < 16);
+    // The fire is listed wherever it is (12-12); `under_you` marks the patch we stand in.
+    const fires = semanticState({ arena: a, profile }).danger.filter((d) => d.what === "enemy's ground fire");
+    assert.equal(fires.length, 1);
+    assert.equal(!!fires[0].under_you, Math.abs(dz) < 16);
     assert.equal(createReflex()(a)?.kind === 'fire_step', !blocking && Math.abs(dz) < 16);
   }
 }

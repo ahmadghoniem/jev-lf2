@@ -649,6 +649,72 @@ export function groundFireUnder(arena) {
   return null;
 }
 
+// Enemy ground fire the model can see before it stands in it (the owner, 12-12: Deep leapt into fire Firen's run left
+// behind; "it should be in the danger list"). A flame burns while its hp lasts: each tick of a frame with hit_a its hp
+// drops by hit_a and at 0 it goes to hit_d, the burnout frames with no hit box (px.js @859485 q3). Flames whose boxes
+// leave no room for a body between them on one line are one patch. No verdict, like the other danger rows.
+function fireTicksLeft(e) {
+  const frames = framesFor(e.id);
+  if (!frames || !Number.isFinite(e.hp)) return null;
+  let hp = e.hp;
+  let id = e.frame;
+  let ticks = 0;
+  while (frames[id]?.name === 'ground_fire' && ticks < 1000) {
+    const f = frames[id];
+    for (let w = 0; w <= (f.wait ?? 0); w++) {
+      ticks += 1;
+      const cost = f.transitions?.a ?? 0;
+      if (cost > 0 && (hp -= cost) <= 0) return ticks;
+    }
+    id = f.next;
+  }
+  return ticks;
+}
+function fireBox(e) {
+  const frames = framesFor(e.id) ?? {};
+  for (const f of Object.values(frames)) {
+    if (f.name !== 'ground_fire') continue;
+    const it = (f.itr ?? []).find((b) => b.kind === 0 && (b.injury ?? 0) > 0);
+    if (!it) continue;
+    const cx = f.centerx ?? 0;
+    // Saved arenas before 12-11 lack an energy object's facing: take both sides' box then (4 wider for flame 211).
+    const left = [cx - it.x - it.w, cx - it.x];
+    const right = [it.x - cx, it.x + it.w - cx];
+    const [a, b] = e.facing === 'left' ? left : e.facing === 'right' ? right
+      : [Math.min(left[0], right[0]), Math.max(left[1], right[1])];
+    return { x0: e.x + a, x1: e.x + b, zw: it.zwidth ?? BOT.HIT_Z };
+  }
+  return null;
+}
+export function groundFirePatches(arena) {
+  const me = arena.me;
+  const flames = (arena.energy ?? [])
+    .filter((e) => framesFor(e.id)?.[e.frame]?.name === 'ground_fire' && e.x != null && e.z != null && (e.hp ?? 1) > 0)
+    .map((e) => ({ e, box: fireBox(e), left: fireTicksLeft(e) }))
+    .filter((f) => f.box)
+    .sort((p, q) => p.box.x0 - q.box.x0);
+  const patches = [];
+  for (const f of flames) {
+    const p = patches.find((q) => Math.abs(q.z - f.e.z) < f.box.zw && f.box.x0 - q.x1 < 2 * BODY_HALF);
+    if (p) {
+      p.x1 = Math.max(p.x1, f.box.x1);
+      p.zs.push(f.e.z);
+      p.z = p.zs.reduce((s, z) => s + z, 0) / p.zs.length;
+      p.zw = Math.max(p.zw, f.box.zw);
+      p.left = f.left == null || p.left == null ? null : Math.max(p.left, f.left);
+      p.slots.push(f.e.slot);
+    } else {
+      patches.push({ x0: f.box.x0, x1: f.box.x1, z: f.e.z, zs: [f.e.z], zw: f.box.zw, left: f.left, slots: [f.e.slot] });
+    }
+  }
+  return patches.map((p) => {
+    const near = me.x < p.x0 ? p.x0 - (me.x + BODY_HALF) : me.x > p.x1 ? (me.x - BODY_HALF) - p.x1 : 0;
+    const mid = (p.x0 + p.x1) / 2;
+    return { ...p, gap: Math.max(0, near), dz: p.z - me.z,
+             infront: (mid >= me.x) === (me.facing !== 'left') };
+  }).sort((p, q) => p.gap - q.gap || Math.abs(p.dz) - Math.abs(q.dz));
+}
+
 function projectileEta(i, me) {
   const paced = i.pace > 0 ? Math.max(1, Math.round(i.range / i.pace))
     : i.speed > 0 ? Math.max(1, Math.round(i.range / i.speed)) : null;
@@ -796,7 +862,18 @@ export function semanticState({ arena, profile = null }) {
         line: lineOf(w, w.zHalf),
         line_gap: lineGap(w),
       })),
-      ...(fire ? [{ what: "enemy's ground fire", under_you: true, ...(doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}) }] : []),
+      ...groundFirePatches(arena).slice(0, 2).map((p) => {
+        const under = fire && p.slots.includes(fire.slot);
+        return {
+          what: "enemy's ground fire",
+          ...(under ? { under_you: true } : { distance: Math.round(p.gap), side: p.infront ? 'front' : 'behind' }),
+          length: Math.round(p.x1 - p.x0),
+          line: lineOf(p, p.zw),
+          line_gap: lineGap(p),
+          ...(p.left != null && { burns_for_ticks: p.left }),
+          ...(under && doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}),
+        };
+      }),
     ],
     phase: {
       enemies_left: threats.length,
