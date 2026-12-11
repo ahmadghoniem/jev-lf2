@@ -2333,7 +2333,7 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
                       f"Pass through him: {', '.join(weak)}.")
         else:
             answer = (f"can still hit him: {', '.join(can)}: "
-                      f"every one of {fighter}'s damaging moves passes the gate.")
+                      f"every one of {fighter}'s damaging moves can hit him, none passes through.")
         facts.append(engine_fact("juggle_moves", fighter, "juggle", [
             f"Which of {fighter}'s moves can still hit an enemy falling after a hit, "
             "while the enemy still has a body box?",
