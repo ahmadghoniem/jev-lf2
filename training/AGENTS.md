@@ -20,3 +20,26 @@ Layout: `train/` the trainer, launchers and sealed-file guard; `serve/` the loca
 
 Rules: the sealed holdout is read once per locked model, never before; data builds are not run on the laptop's CPU
 without the owner's go; `node check-docs.mjs` must report 0 missing cites before a commit that touches docs.
+
+## Rules from past misses (the owner, 12-11: add each prevented failure as a rule)
+1. This run gets everything that can be done now; a later run is only a touch-up for an obvious miss (`LEDGER.md`,
+   "This run gets everything"). No doc, brief or report defers work to "the next run".
+2. HP and MP values in a pair come from real games and sit at least 5 HP / 25 MP from the line they test, on both
+   sides, real or edited; the "works" side must make a real difference. No 150-vs-149 MP (the owner, 12-01,
+   `c20dcd73:16763`), no heal at 499 of 500, no explosion at 41 HP (12-11). Every builder uses one shared check for it,
+   and `check-data.py` fails a pair inside the margin.
+3. Outcomes are looked up for the actual object, never its class: ice converts only the seven balls of B6 and stops
+   with Firen's fireball (B7); the field sends most normal balls back but Deep's blast vanishes (F1). A grounded
+   question names the object it means (12-11 Fact School miss).
+4. A can't-work label rests on the game, not on our harness: if our executor carries the pick out a moment later
+   (staggered, landing crouch) or our reflex makes it unnecessary (paid cancel), it is not a can't-work pair.
+5. No teaching by absence: no family whose lesson becomes "never use move X". Where a move fails only in a narrow
+   case (Inferno on an already-burning enemy), skip the case. A two-option pair needs its counterpart family
+   (flip at the edge with the thrown fall), or it pushes one option down everywhere (12-05 `sonata_lift`: 99% stay_down).
+6. Before removing an executor mechanism, measure the claim it rests on in saved games. The setup hold went on
+   "an attack is pressed at once or never" (12-09); specials then started 9 of 92 (12-11).
+7. A worker's brief restates the `LEDGER.md` rules and owner rulings that bind the files it touches.
+8. Nothing disappears silently: a kept family with no pairs fails the build with per-stage counts; any validation,
+   test or sealed game id anywhere in a training line fails it too (12-11).
+9. A council brief quotes the owner's words, gives the recall command and the sessions that hold the rulings
+   (`../../CLAUDE.md`, "Councils"), and asks the seats to search them.

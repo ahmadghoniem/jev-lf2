@@ -338,8 +338,20 @@ next run uses a new workspace):
     now also asked on real train-split game states with engine answers (51% of rows carry a state, was 13%; arXiv
     2309.14316, 2505.16178), plus the can't-work pairs including the lying/getting-up rows with attacks put back on
     the menu. Checkpoint ties break on the flip families' mean, not val_pos; each flip family logs the mean
-    probability left on its ruled-out options. Attack rows beside the grounded facts are the next run's arm if this
-    one plays passive. Step 0, lr 1e-5, warmup 20 and the 15% rule stand.
+    probability left on its ruled-out options. Step 0, lr 1e-5, warmup 20 and the 15% rule stand.
+  - This run gets everything (the owner, 12-11, `440f311b`): "we don't want to leave anything that could be done on
+    this run to another second run. We need to give this one everything it takes." A later run is only a touch-up for
+    an obvious miss: attack rows if the model plays passive, a plain model if the loop fails, a missed case, a bigger
+    model. So the flip pairs and juggling go into this run; attack rows stay the touch-up.
+  - Rulings 12-11 afternoon (`440f311b`, after council lf2-final-review round 3): 360 steps with evals every 40;
+    Seat B's family sizes; drop `paid_cancel_vs_free_defence` (and its half credit in the probes) and
+    `burning_enemy_melee`; remove the live `room` hide and the executor's roll refusals, and roll_away from the wall
+    pairs; build every reverse case (council D14) and the field cases for piercing balls, ball-breakers and thrown
+    weapons; the late grab, capped; flip-up at the edge as two families (edge, not thrown; thrown, mid-stage) on real
+    proof; the invisible Rudolf state field; keep the `executor` hide; a scenario eval suite reported every eval.
+    Hold teaching stays a fact: "4 punches into a throw is the highest damage you can get out of a dizzy grab", no
+    pairs. Juggling a burning enemy: Inferno and ground fire skip a burning body; skip those cases rather than teach
+    "don't use them" ("i don't like teaching absentisim").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
