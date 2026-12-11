@@ -141,6 +141,56 @@ for (const row of index.filter((r) => r.type === 0)) {
 }
 const FOREIGN = new WeakSet(), FOREIGN_ASKS = new WeakSet();
 
+const ballStateOf = (ball) => framesFor(ball.id)?.[ball.frame]?.state ?? null;
+const ballClsOf = (ball) => {
+  const s = ballStateOf(ball);
+  return s === 3006 ? 'piercing' : s === 3005 ? 'breaker' : s === 3000 ? 'normal' : null;
+};
+const isRealInboundBall = (o, t0) => !!o && o.hostile !== false && (o.closing || o.inFlight)
+  && !o.passed && !o.carried && !ballSpent(o) && o.group === t0.team && OWNERS.get(o.id)?.has(t0.id);
+
+// Real John energy-disk donors: hostile biscuits owned by a real John foe.
+// The piercing family transplants a donor disk onto a real john_ball moment at
+// the same geometry; both sides record their source run/tick and engine proof.
+const BISCUIT_DONORS = [];
+const BISCUIT_USED = new Set();
+let BISCUIT_READY = false;
+function ensureBiscuitDonors() {
+  if (BISCUIT_READY) return;
+  BISCUIT_READY = true;
+  const perRun = new Map();
+  for (const info of catalog) {
+    if (info.source !== 'arena' || info.isMirrorRun) continue;
+    let text;
+    try { text = readFileSync(`${RUNS_DIR}/${info.run}/judgements.jsonl`, 'utf8'); } catch { continue; }
+    for (const l of text.split('\n')) {
+      if (!l) continue;
+      let j; try { j = JSON.parse(l); } catch { continue; }
+      const a0 = markThrown(info.run, j.arena, j.tick);
+      const f0 = a0?.threats?.[0];
+      if (!a0?.me || !f0 || f0.name !== 'John') continue;
+      if (!TAUGHT.has(a0.me.name)) continue;
+      if ((a0.threats?.length ?? 0) !== 1) continue;
+      for (const o of [...(a0.energy ?? []), ...(a0.flying ?? [])]) {
+        if (o.id !== 214 || ballClsOf(o) !== 'piercing' || !isRealInboundBall(o, f0)) continue;
+        if ((perRun.get(info.run) ?? 0) >= 12) continue;
+        perRun.set(info.run, (perRun.get(info.run) ?? 0) + 1);
+        BISCUIT_DONORS.push({
+          run: info.run, tick: j.tick, meName: a0.me.name,
+          ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed },
+        });
+        if (BISCUIT_DONORS.length >= 600) return;
+      }
+    }
+  }
+}
+const takeBiscuit = (run) => {
+  const same = BISCUIT_DONORS.filter((d) => d.run === run && !BISCUIT_USED.has(`${d.run}/${d.tick}`));
+  const d = (same.length ? same : BISCUIT_DONORS.filter((x) => !BISCUIT_USED.has(`${x.run}/${x.tick}`)))[0];
+  if (d) BISCUIT_USED.add(`${d.run}/${d.tick}`);
+  return d;
+};
+
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   const foreign = [...(arena.energy ?? []), ...(arena.flying ?? [])].some((o) => FOREIGN.has(o));
   const ask = buildStudentAskInner(arena, character, { filtersOff });
@@ -690,6 +740,7 @@ const needRunFor = (split, info) => {
 
 let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
+ensureBiscuitDonors();
 
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
@@ -760,55 +811,66 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if (NORMAL_BALL_FIGHTERS.has(a.me.name) && t0.name === 'John' && myStand && !a.held
-        && t0.onScreen !== false && !unhittable(t0) && t0.gap >= 260
-        && cleanLane
+    // Real evidence only: A is a real moment with John's real energy blast
+    // (200) inbound and owned by him; B keeps the same foe and geometry but
+    // the ball is a real piercing energy disk (214) from a donor John moment.
+    // Contact is proven per side: our normal ball stops both in A, while the
+    // disk goes on in B (px.js B1/B2 rank rule).
+    if (source === 'arena' && NORMAL_BALL_FIGHTERS.has(a.me.name) && t0.name === 'John' && myStand && !a.held
+        && t0.onScreen !== false && !unhittable(t0)
+        && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'incoming_piercing_vs_our_normal', info.run, tick, 20)) {
-      varIdx++;
-      const bgap = 160 + ((varIdx * 17) % 120);
-      const bA = makeProjectile(a, { id: 200, name: 'john_ball', frame: 0, gap: bgap, speed: 18 });
-      const bB = makeProjectile(a, { id: 214, name: 'john_biscuit', frame: 1, gap: bgap, speed: 13 });
-      // Heights and initial speeds observed in John games; the collision audit below rejects non-contact cases.
-      Object.assign(bA, { y: -31, dy: -31 - a.me.y, yGap: Math.abs(-31 - a.me.y) });
-      Object.assign(bB, { y: -29, dy: -29 - a.me.y, yGap: Math.abs(-29 - a.me.y) });
-      const meFace = { ...a.me, facing: faceThreat };
-      const tFace = syncThreat({ ...t0, infront: true });
-      const arenaA = { ...a, me: meFace, threats: [tFace], energy: [bA], flying: [bA] };
-      const arenaB = { ...a, me: meFace, threats: [tFace], energy: [bB], flying: [bB] };
-      const A = buildStudentAsk(arenaA, a.me.name);
-      const B = buildStudentAsk(arenaB, a.me.name);
-      const etaA = A.state.danger?.[0]?.arrives_in_ticks ?? 0;
-      const etaB = B.state.danger?.[0]?.arrives_in_ticks ?? 0;
-      const candidates = Object.entries(A.options)
-        .filter(([k]) => {
+      const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
+      const ours = live.filter((o) => o.group === a.me.team);
+      const theirs = live.filter((o) => isRealInboundBall(o, t0))
+        .sort((p, q) => p.gap - q.gap);
+      const baseBall = ours.length === 0 && theirs.length >= 1 && theirs[0].id === 200
+        && (theirs[0].zGap ?? 99) <= 20 && theirs[0].infront && theirs[0].gap >= 100 ? theirs[0] : null;
+      const donor = baseBall ? takeBiscuit(info.run) : null;
+      if (baseBall && donor) {
+        const bB = {
+          ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+          speed: donor.ball.speed, pace: donor.ball.speed,
+        };
+        const meFace = { ...a.me, facing: faceThreat };
+        const tFace = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
+        const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
+        const arenaA = { ...a, me: meFace, threats: [tFace] };
+        const arenaB = { ...a, me: meFace, threats: [tFace], energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+        const A = buildStudentAsk(arenaA, a.me.name);
+        const B = buildStudentAsk(arenaB, a.me.name);
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!(k in B.options)) return false;
           const m = moveForOptionKey(profile, k);
           if (!m || !isNormalBallMove(m)) return false;
-          const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-          const inTime = 2 + (m.startupTicks ?? 5) <= Math.min(etaA, etaB);
-          return affordable && inTime;
-        })
-        .map(([k]) => k);
-      const targetA = engineTargets(arenaA, profile, Object.fromEntries(candidates.map((key) => [key, A.options[key]])), []);
-      const targetB = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((key) => [key, B.options[key]])), []);
-      const ruledOut = candidates.filter((key) => {
-        const first = targetA[key]?.values, second = targetB[key]?.values;
-        const ok = first?.meet_ours === 'stops' && first?.meet_theirs === 'stops'
-          && second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
-        if (!ok) recordDrop('incoming_piercing_vs_our_normal', 'collision_not_confirmed');
-        return ok;
-      });
-      if (ruledOut.length && etaA >= 6 && etaB >= 6) {
-        const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
-        if (check.ok) {
-          recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
-            family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
-            // Homing changes contact timing, not whether the energy disk stops our normal ball.
-            // More recorded John games provide more distinct situations for this family.
-            verification: 'frame_simulator_candidate',
-            ruled_out: ruledOut, bad_side: 'B',
-            why: `John's energy blast and energy disk arrive in ${etaA}/${etaB} ticks. The offline frame simulator predicts that [${ruledOut.join(', ')}] stops both normal balls in A, while the energy disk continues in B.`,
-            A, B, diff: check.diff,
-          }, prioBase, { source });
+          return (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+        });
+        const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
+        const targetA = engineTargets(arenaA, profile, sub(A.options, candidates), []);
+        const targetB = engineTargets(arenaB, profile, sub(B.options, candidates), []);
+        const ruledOut = candidates.filter((key) => {
+          const first = targetA[key]?.values, second = targetB[key]?.values;
+          const ok = first?.meet_ours === 'stops' && first?.meet_theirs === 'stops'
+            && second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
+          if (!ok) recordDrop('incoming_piercing_vs_our_normal', !first?.meet_ours || !second?.meet_ours ? 'no_meeting_in_sim' : 'collision_not_confirmed');
+          return ok;
+        });
+        const nearBase = (ds, what) => (ds ?? []).some((d) => d.what === what && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+        if (ruledOut.length && nearBase(A.state.danger, 'a normal ball') && nearBase(B.state.danger, 'a piercing ball')) {
+          const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
+              family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
+              verification: 'frame_simulator',
+              evidence: {
+                A: { run: info.run, tick, foe: 'John', ball: { id: 200, name: 'john_ball', frame: baseBall.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetA[k].values])) },
+                B: { run: donor.run, tick: donor.tick, foe: 'John', ball: { id: 214, name: 'john_biscuit', frame: donor.ball.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetB[k].values])) },
+              },
+              ruled_out: ruledOut, bad_side: 'B',
+              why: `John's real energy blast (200) at ${Math.round(baseBall.gap)} (A) vs John's real piercing energy disk (214) from ${donor.run}/${donor.tick} at the same geometry (B). The simulator meets our normal ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, the disk goes on in B.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
         }
       }
     }

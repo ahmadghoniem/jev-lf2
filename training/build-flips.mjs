@@ -13,6 +13,7 @@ const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { takesCombo } = await import(`${H}/lf2data/frames.mjs`);
+import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -29,7 +30,11 @@ const MAX_PER_RUN = 5;
 const TARGETS = {
   our_guard_broken:      { train: 500, dev: 60 },
   energy_shield_forming: { train: 500, dev: 60 },
-  downed_enemy_hittable: { train: 500, dev: 60 },
+  falling_enemy_weak:    { train: 300, dev: 40 },
+  falling_enemy_late:    { train: 200, dev: 40 },
+  lying_filter_off:      { train: 300, dev: 60 },
+  room_no_room:          { train: 200, dev: 40 },
+  flip_up_edge:          { train: 200, dev: 40 },
   ground_fire:           { train: 300, dev: 40 },
   enemy_guard_worn:      { train: 500, dev: 60 },
   sonata_lift:           { train: HAS_SPLIT ? 200 : 0, dev: 60 },
@@ -94,21 +99,12 @@ function moveForOptionKey(profile, key) {
   return (profile.moves ?? []).find((m) => m.category !== 'special' && !m.needsWeapon && label(m) === key) ?? null;
 }
 
-function isDownWhiffAttack(profile, key) {
-  if (['rush_attack', 'punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch'].includes(key)) return true;
+function isAttackKey(profile, key) {
+  if (['punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch', 'jump_attack'].includes(key)) return true;
   if (!key.startsWith('special_')) return false;
   const m = moveForOptionKey(profile, key);
-  if (!m) return false;
-  if (m.shield || m.form === 'whirlwind') return false;
-  return m.kind === 'melee' || m.kind === 'ranged' || m.effect === 'lift' || m.effect === 'grab';
-}
-
-function isDownNoteOption(profile, key) {
-  if (['rush_attack', 'punch', 'shoot', 'run_attack', 'dash_attack', 'super_punch'].includes(key)) return true;
-  if (!key.startsWith('special_')) return false;
-  const m = moveForOptionKey(profile, key);
-  if (!m) return false;
-  return m.kind === 'melee' || m.kind === 'ranged' || m.effect === 'lift' || m.effect === 'grab';
+  if (!m || m.needsWeapon) return false;
+  return m.kind === 'melee' || m.kind === 'ranged';
 }
 
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
@@ -181,17 +177,44 @@ const AUDIT_SPEC = {
     ),
     rationale: 'threats[0].doing/move/takes_effect_in (intended John frame-274 cast fact); options.rush_attack and options.run_attack (legitimate timing/doing note from options.mjs when enemy leaves FREE_DOING; never on any ball special or instructions).',
   },
-  downed_enemy_hittable: {
-    required: ['state.threats[0].doing', 'state.threats[0].hittable_in_ticks', 'instructions'],
+  falling_enemy_weak: {
+    required: ['state.threats[0].doing'],
     allowed: (p, profile) => {
-      if (p === 'state.threats[0].doing' || p === 'state.threats[0].hittable_in_ticks' || p === 'instructions') return true;
-      if (p.startsWith('options.')) {
-        const k = p.slice('options.'.length);
-        return isDownNoteOption(profile, k);
-      }
-      return false;
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].lands_in_ticks') return true;
+      if (!p.startsWith('options.')) return false;
+      const m = moveForOptionKey(profile, p.slice('options.'.length));
+      return !!m && (m.kind === 'melee' || m.kind === 'ranged');
     },
-    rationale: 'threats[0].doing/hittable_in_ticks (intended knockdown fact); instructions (situationNotes "The enemy is on the floor or in the air." from unhittable); attack options only (factual downFact sentence from options.mjs with MENU_FILTERS_OFF=targetDown; zero diffs on movement/defend/wait/utility options).',
+    rationale: 'state.threats[0].doing ("standing" vs "falling") and lands_in_ticks (falling only), plus the per-attack fall facts the menu prints for a falling body. Menus are live on both sides; which strikes connect is proven by the frame simulator.',
+  },
+  falling_enemy_late: {
+    required: ['state.threats[0].distance'],
+    allowed: (p, profile) => {
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].distance'
+          || p === 'state.threats[0].lands_in_ticks' || p === 'state.danger') return true;
+      if (!p.startsWith('options.')) return false;
+      const m = moveForOptionKey(profile, p.slice('options.'.length));
+      return !!m && (m.kind === 'melee' || m.kind === 'ranged');
+    },
+    rationale: 'Same real falling foe, pushed farther in B so a strong hit arrives after he lands. distance/lands_in_ticks carry the timing; per-attack facts follow. Arrival is proven by the frame simulator.',
+  },
+  lying_filter_off: {
+    required: [],
+    allowed: (p) => p.startsWith('options.'),
+    rationale: 'Same real lying or getting-up moment; the state is byte-identical. B replays the ask with the lying hide off, so only option text (the reshown attacks and their factual down notes) may differ.',
+  },
+  room_no_room: {
+    required: ['state.me.room_behind'],
+    allowed: (p) => (
+      p === 'state.me.room_behind'
+      || p === 'options.run_out' || p === 'options.jump_back' || p === 'options.roll_away'
+    ),
+    rationale: 'Same fighters at matched gaps, mid-stage vs backed against the edge, both with the room hide off. Only the nearer-edge field and the room-dependent retreat text may differ.',
+  },
+  flip_up_edge: {
+    required: ['state.me.room_behind'],
+    allowed: (p) => p === 'state.me.room_behind' || p === 'options.flip_up',
+    rationale: 'Same real falling moment, ours mid-stage vs near the edge. Only the nearer-edge field and the flip landing text may differ.',
   },
   ground_fire: {
     required: ['state.danger'],
@@ -229,6 +252,26 @@ const recordDrop = (fam, reason) => {
 function auditPair(fam, A, B, ruledOut, profile) {
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
+  // Filter-off rows: the same moment, B replays it with a hide off, so B
+  // offers a strict superset. The state must be byte-identical.
+  if (fam === 'lying_filter_off') {
+    if (!keysA.every((k) => k in B.options) || keysB.length <= keysA.length) {
+      recordDrop(fam, 'filter_off_not_superset');
+      return { ok: false };
+    }
+    if (!ruledOut.length || !ruledOut.every((k) => !(k in A.options) && k in B.options)) {
+      recordDrop(fam, 'ruled_out_not_newly_shown');
+      return { ok: false };
+    }
+    const diff = computeAskDiff(A, B);
+    const spec = AUDIT_SPEC[fam];
+    const extra = diff.filter((p) => !spec.allowed(p, profile));
+    if (extra.length) {
+      recordDrop(fam, `diff_audit(missing:|extra:${extra.join(',')})`);
+      return { ok: false };
+    }
+    return { ok: true, diff };
+  }
   if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
     recordDrop(fam, 'option_key_mismatch');
     return { ok: false };
@@ -425,7 +468,7 @@ function loadArenas(info) {
       if (!TAUGHT.has(a.me.name) || !TAUGHT.has(t0.name)) continue;
       if ((a.threats?.length ?? 0) !== 1) continue;
       if ((a.me.hp ?? 0) <= 0 || (t0.hp ?? 0) <= 0) continue;
-      out.push({ tick: j.tick, arena: a, source: 'arena' });
+      out.push({ tick: j.tick, arena: a, source: 'arena', action: typeof j.action === 'string' ? j.action : null });
     }
     return out;
   }
@@ -568,7 +611,7 @@ for (const info of orderedCatalog) {
   const runHasNaturalFall = (HAS_SPLIT || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
 
-  for (const { tick, arena: a, source } of frames) {
+  for (const { tick, arena: a, source, action: savedPick } of frames) {
     scannedTicks++;
     const t0 = a.threats[0];
     const profile = profileFor(a.me.name);
@@ -654,32 +697,265 @@ for (const info of orderedCatalog) {
       }
     }
 
-    if (source === 'arena' && (t0.frame === 230 || t0.frame === 231)
-        && tDoing === 'knocked_down' && t0.aligned && t0.onScreen !== false
-        && t0.gap >= 130 && t0.gap <= 240 && myStand && !a.held
-        && canCollect(split, 'downed_enemy_hittable', info.run, tick, 20)) {
-      const fixedFall = Number.isFinite(t0.fall) ? t0.fall : 0;
-      const upT = syncThreat({ ...t0, frame: 0, waiting: 0, fall: fixedFall });
-      const downT = syncThreat({ ...t0, frame: 230, waiting: 2, fall: fixedFall });
-      const A = buildStudentAsk({ ...a, threats: [upT] }, a.me.name, { filtersOff: ['targetDown'] });
-      const B = buildStudentAsk({ ...a, threats: [downT] }, a.me.name, { filtersOff: ['targetDown'] });
-      const attackKeys = Object.keys(A.options).filter((k) => {
-        if (!isDownWhiffAttack(profile, k)) return false;
-        const m = moveForOptionKey(profile, k);
-        return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-      });
-      if (attackKeys.length
-          && A.state.threats[0]?.doing === 'standing'
-          && B.state.threats[0]?.doing === 'knocked_down'
-          && typeof B.state.threats[0]?.hittable_in_ticks === 'number') {
-        const check = auditPair('downed_enemy_hittable', A, B, attackKeys, profile);
+    // Worse: a weak hit (every contacting hit has fall 40 or less, kinds
+    // other than 10/11) against a real falling body. Better: the same strike
+    // against the same foe standing. Contact is proven per side by the frame
+    // simulator; a geometric overlap in B still misses by the engine's
+    // falling-body rule, recorded as such.
+    if (source === 'arena' && tDoing === 'falling' && t0.frame >= 180 && t0.frame <= 189
+        && t0.onScreen !== false && t0.aligned && t0.gap <= 65 && myStand && !a.held
+        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
+        && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'falling_enemy_weak', info.run, tick, 10)) {
+      const standT = syncThreat({ ...t0, frame: 0, waiting: 0, y: 0, dy: 0 });
+      const fallT = syncThreat({ ...t0 });
+      const arenaA = { ...a, threats: [standT] };
+      const arenaB = { ...a, threats: [fallT] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
+      if (A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'falling') {
+        const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
+        const fallBody = sampleOf(fallT, framesFor(fallT.id)?.[fallT.frame]);
+        const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
+          contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!(k in B.options) || !isAttackKey(profile, k)) return false;
+          const m = moveForOptionKey(profile, k);
+          return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+        });
+        const ruledOut = candidates.filter((k) => {
+          const parts = combatMove(k, arenaA, profile) ?? [];
+          const hitsA = boxesOn(parts, standBody);
+          if (!hitsA.length) { recordDrop('falling_enemy_weak', 'standing_contact_not_confirmed'); return false; }
+          if (!hitsA.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind))) return false;
+          const hitsB = boxesOn(parts, fallBody);
+          const skipped = !hitsB.length || hitsB.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind));
+          if (!skipped) { recordDrop('falling_enemy_weak', 'falling_contact_not_avoided'); return false; }
+          return true;
+        });
+        if (ruledOut.length) {
+          const check = auditPair('falling_enemy_weak', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'falling_enemy_weak', info.run, tick, {
+              family: 'falling_enemy_weak', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'frame_simulator',
+              evidence: {
+                run: info.run, tick, foe: t0.name, foe_frame: t0.frame, foe_y: t0.y,
+                contact_A: 'simulated strikes touch the standing body',
+                contact_B: 'no simulated strike sample both overlaps the falling body and carries fall over 40 (px.js skips the rest)',
+              },
+              why: `Real falling ${t0.name} (frame ${t0.frame}${Number.isFinite(B.state.threats[0]?.lands_in_ticks) ? `, lands in ${B.state.threats[0]?.lands_in_ticks}` : ''}). Weak strikes [${ruledOut.join(', ')}] hit it standing in A but cannot touch the falling body in B.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
+        }
+      }
+    }
+
+    // Worse: a strong hit that arrives after the falling foe hits the ground.
+    // Better: the same strong hit landing in time. A keeps the real falling
+    // foe (a high arc it can still touch) at its real gap; B pushes it farther
+    // until the simulator proves no contact before landing. Arrival vs
+    // lands_in_ticks is the timing proof.
+    if (source === 'arena' && tDoing === 'falling' && t0.frame >= 180 && t0.frame <= 189
+        && t0.onScreen !== false && t0.aligned && (t0.y ?? 0) >= -50 && t0.gap <= 150 && myStand && !a.held
+        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
+        && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'falling_enemy_late', info.run, tick, 4)) {
+      const landsIn = buildStudentAsk({ ...a }, a.me.name).state.threats[0]?.lands_in_ticks;
+      if (Number.isFinite(landsIn)) {
+        const arenaA = { ...a };
+        const A = buildStudentAsk(arenaA, a.me.name);
+        if (A.state.threats[0]?.doing === 'falling') {
+          const fallBody = sampleOf(t0, framesFor(t0.id)?.[t0.frame]);
+          const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
+            contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
+          const candidates = Object.keys(A.options).filter((k) => {
+            if (!isAttackKey(profile, k)) return false;
+            const m = moveForOptionKey(profile, k);
+            return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+          });
+          const proven = [];
+          for (const k of candidates) {
+            const parts = combatMove(k, arenaA, profile) ?? [];
+            const hitsA = boxesOn(parts, fallBody);
+            if (!hitsA.length) { recordDrop('falling_enemy_late', 'falling_contact_not_confirmed'); continue; }
+            if (!hitsA.some((h) => h.fall > 40)) continue;
+            const arrivalA = Math.min(...hitsA.map((h) => h.tick));
+            if (arrivalA > landsIn) { recordDrop('falling_enemy_late', 'late_even_close'); continue; }
+            let delta = null;
+            for (const d of [60, 120, 200]) {
+              if (t0.gap + d > 420) continue;
+              const sg = t0.gap + d;
+              const shift = { ...t0, x: a.me.x + Math.sign(t0.dx || 1) * sg, dx: Math.sign(t0.dx || 1) * sg, gap: sg, range: Math.hypot(sg, t0.dz) };
+              const arenaB = { ...a, threats: [syncThreat(shift)] };
+              const partsB = combatMove(k, arenaB, profile) ?? [];
+              const bodyB = sampleOf(shift, framesFor(shift.id)?.[shift.frame]);
+              const early = boxesOn(partsB, bodyB).filter((h) => h.tick <= landsIn);
+              if (!early.length) { delta = d; break; }
+            }
+            if (delta == null) { recordDrop('falling_enemy_late', 'still_lands_in_time'); continue; }
+            proven.push({ key: k, delta: delta, arrival: arrivalA });
+          }
+          const ruledOut = proven.map((p) => p.key);
+          if (ruledOut.length) {
+            const best = Math.max(...proven.map((p) => p.delta));
+            const shiftB = (gap) => ({
+              ...t0, x: a.me.x + Math.sign(t0.dx || 1) * gap, dx: Math.sign(t0.dx || 1) * gap,
+              gap, range: Math.hypot(gap, t0.dz),
+            });
+            const B = buildStudentAsk({ ...a, threats: [syncThreat(shiftB(t0.gap + best))] }, a.me.name);
+            const check = auditPair('falling_enemy_late', A, B, ruledOut, profile);
+            if (check.ok) {
+              recordCollected(split, 'falling_enemy_late', info.run, tick, {
+                family: 'falling_enemy_late', id, run: info.run, names,
+                ruled_out: ruledOut, bad_side: 'B',
+                verification: 'frame_simulator',
+                evidence: {
+                  run: info.run, tick, foe: t0.name, foe_frame: t0.frame, lands_in_ticks: landsIn,
+                  per_key: Object.fromEntries(proven.map((p) => [p.key, { arrival_in_time: p.arrival, pushed_gap: t0.gap + p.delta }])),
+                },
+                why: `Real falling ${t0.name} (frame ${t0.frame}, lands in ${landsIn}). Strong strikes [${ruledOut.join(', ')}] land in time at ${Math.round(t0.gap)} in A but arrive after he hits the ground when pushed farther in B.`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
+            }
+          }
+        }
+      }
+    }
+
+    // One case everywhere for lying and getting up / thawing out: the same
+    // real moment, B replays the ask with the lying hide off, so the hidden
+    // attacks are back on the menu. The pick the saved game made is recorded;
+    // it is never one of the reshown attacks and never spends MP.
+    if (source === 'arena' && [230, 231, 219, 202].includes(t0.frame)
+        && savedPick && !a.held
+        && canCollect(split, 'lying_filter_off', info.run, tick, 10)) {
+      const A = buildStudentAsk({ ...a }, a.me.name);
+      const B = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['targetDown'] });
+      const ruledOut = Object.keys(B.options).filter((k) => !(k in A.options) && isAttackKey(profile, k));
+      const pickMove = moveForOptionKey(profile, savedPick);
+      const pickMp = savedPick === 'defend' || savedPick === 'wait' ? 0 : (pickMove?.mp ?? 0);
+      if (ruledOut.length && (savedPick in A.options) && !ruledOut.includes(savedPick) && pickMp === 0) {
+        const check = auditPair('lying_filter_off', A, B, ruledOut, profile);
         if (check.ok) {
-          recordCollected(split, 'downed_enemy_hittable', info.run, tick, {
-            family: 'downed_enemy_hittable', id, run: info.run, names,
-            ruled_out: attackKeys, bad_side: 'B',
-            why: `Built with MENU_FILTERS_OFF=targetDown for identical menus. In A enemy is standing (frame 0, bdy: 1); in B enemy is knocked down (frame 230, state 14, bdy: 0, hittable_in_ticks: ${B.state.threats[0].hittable_in_ticks}) so immediate attacks whiff.`,
+          recordCollected(split, 'lying_filter_off', info.run, tick, {
+            family: 'lying_filter_off', id, run: info.run, names,
+            ruled_out: ruledOut, bad_side: 'B',
+            verification: 'saved_pick', filter_off: 'targetDown',
+            evidence: {
+              run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
+              foe_state: B.state.threats[0]?.doing, hittable_in_ticks: B.state.threats[0]?.hittable_in_ticks ?? null,
+              saved_pick: savedPick, hidden_attacks: ruledOut,
+            },
+            why: `Real ${B.state.threats[0]?.doing ?? 'downed'} ${t0.name} (frame ${t0.frame}). The live menu hides ${ruledOut.length} attack(s) [${ruledOut.join(', ')}]; with the hide off they are back, and the saved game picked ${savedPick}, which spends no MP and swings at nothing.`,
             A, B, diff: check.diff,
-          }, prioBase);
+          }, prioBase, { source });
+        }
+      }
+    }
+
+    // Backed against the edge with the room hide off on both sides: retreats
+    // that work mid-stage run out of ground at the edge. A shifts us (and
+    // everything positioned relative to us) mid-stage; B is the real edge
+    // geometry. Moments whose other objects would move meaningfully fail the
+    // audit, which only allows the room field and retreat text to change.
+    if ((a.stageWidth ?? 0) >= 800 && myStand && !a.held && t0.onScreen !== false
+        && canCollect(split, 'room_no_room', info.run, tick, 20)) {
+      const probe = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['room'] });
+      const behindB = probe.state.me?.room_behind;
+      if (Number.isFinite(behindB) && behindB <= 60) {
+        const foeRight = t0.x >= a.me.x;
+        const need = 210 - behindB;
+        const dx = foeRight ? need : -need;
+        const meX = a.me.x + dx, foeX = t0.x + dx;
+        if (meX >= 40 && meX <= a.stageWidth - 40 && foeX >= 40 && foeX <= a.stageWidth - 40) {
+          const shiftX = (o) => ({ ...o, x: o.x + dx });
+          const arenaA = {
+            ...a,
+            me: { ...a.me, x: meX },
+            threats: a.threats.map((t) => ({ ...t, x: t.x + dx })),
+            allies: (a.allies ?? []).map(shiftX),
+            energy: (a.energy ?? []).map(shiftX),
+            flying: (a.flying ?? []).map(shiftX),
+            ownEnergy: (a.ownEnergy ?? []).map(shiftX),
+            items: (a.items ?? []).map(shiftX),
+          };
+          const A = buildStudentAsk(arenaA, a.me.name, { filtersOff: ['room'] });
+          const B = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['room'] });
+          const behindA = A.state.me?.room_behind;
+          if (Number.isFinite(behindA) && behindA >= 150) {
+            const ruledOut = ['run_out', 'jump_back', 'roll_away'].filter((k) => k in A.options && k in B.options);
+            if (ruledOut.length
+                && A.state.threats[0]?.distance === B.state.threats[0]?.distance) {
+              const check = auditPair('room_no_room', A, B, ruledOut, profile);
+              if (check.ok) {
+                recordCollected(split, 'room_no_room', info.run, tick, {
+                  family: 'room_no_room', id, run: info.run, names,
+                  ruled_out: ruledOut, bad_side: 'B',
+                  verification: 'positions',
+                  evidence: {
+                    run: info.run, tick, stage_width: a.stageWidth,
+                    me_x: { A: Math.round(meX), B: Math.round(a.me.x) },
+                    room_behind: { A: behindA, B: behindB },
+                    foe_gap: Math.round(t0.gap),
+                  },
+                  why: `Same fighters at distance ${Math.round(t0.gap)}. Retreats [${ruledOut.join(', ')}] have ${behindA} of ground behind mid-stage in A but only ${behindB} at the edge in B, where starting them runs into the wall.`,
+                  A, B, diff: check.diff,
+                }, prioBase, { source });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Flip-up taught as a bad pick next to the edge: the same real falling
+    // moment mid-stage vs shifted so our landing is at the wall, where the
+    // enemy follows up. Both sides keep the real gap; only the edge changes.
+    if ((a.stageWidth ?? 0) >= 800 && doing(a.me) === 'falling' && canFlip(framesFor(a.me.id), a.me)
+        && !a.held && t0.onScreen !== false && t0.gap <= 250
+        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
+        && (a.items || []).length === 0
+        && canCollect(split, 'flip_up_edge', info.run, tick, 20)) {
+      const probe = buildStudentAsk({ ...a }, a.me.name);
+      const behindA = probe.state.me?.room_behind;
+      if (Number.isFinite(behindA) && behindA >= 150 && 'flip_up' in probe.options) {
+        const foeRight = t0.x >= a.me.x;
+        const need = behindA - 50;
+        const dx = foeRight ? -need : need;
+        const meX = a.me.x + dx, foeX = t0.x + dx;
+        if (meX >= 40 && meX <= a.stageWidth - 40 && foeX >= 40 && foeX <= a.stageWidth - 40) {
+          const shiftX = (o) => ({ ...o, x: o.x + dx });
+          const arenaB = {
+            ...a,
+            me: { ...a.me, x: meX },
+            threats: a.threats.map((t) => ({ ...t, x: t.x + dx })),
+            allies: (a.allies ?? []).map(shiftX),
+          };
+          const A = probe;
+          const B = buildStudentAsk(arenaB, a.me.name);
+          const behindB = B.state.me?.room_behind;
+          if (Number.isFinite(behindB) && behindB <= 60 && 'flip_up' in B.options
+              && A.state.threats[0]?.distance === B.state.threats[0]?.distance) {
+            const check = auditPair('flip_up_edge', A, B, ['flip_up'], profile);
+            if (check.ok) {
+              recordCollected(split, 'flip_up_edge', info.run, tick, {
+                family: 'flip_up_edge', id, run: info.run, names,
+                ruled_out: ['flip_up'], bad_side: 'B',
+                verification: 'positions',
+                evidence: {
+                  run: info.run, tick, stage_width: a.stageWidth,
+                  me_x: { A: Math.round(a.me.x), B: Math.round(meX) },
+                  room_behind: { A: behindA, B: behindB },
+                  foe: { name: t0.name, gap: Math.round(t0.gap), doing: B.state.threats[0]?.doing },
+                },
+                why: `Falling at distance ${Math.round(t0.gap)} from ${t0.name} (${B.state.threats[0]?.doing ?? 'live'}). Flipping upright mid-stage in A is fine; at the edge in B the landing is caught against the wall and the enemy follows up.`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
+            }
+          }
         }
       }
     }
