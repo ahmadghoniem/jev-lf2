@@ -9,8 +9,7 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   or whose sides are equal. This mirrors train.py flip_recs exactly: the encoder
   sees both halves with side A's option names and every ruled-out name must be
   among them, so a pair flip_recs rejects trains on nothing and the build fails
-  instead (today that is the lying_filter_off family: B shows the hidden attacks
-  again, so its options differ and its ruled-out moves are not offered on side A);
+  instead of silently skipping it.
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
 - a game in more than one split of its family: natural rows (train/val/holdout and the
@@ -19,6 +18,17 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   same games as the rows; Fact School samples states from them), so only splits
   within one family must be disjoint. Synthetic Fact School games ("synth_N") are
   generated states, not games, and are skipped;
+- a validation piece in training, ever (owner 12-11: "this needs to be a definite
+  NO"): run ids are collected with a regex over the whole JSON line, not only the
+  top-level run, because pairs carry nested provenance (donor runs in evidence,
+  meet_audit, why text with a run id, Fact School state sources). A train file
+  (flips-train-all, train.jsonl, facts/train.jsonl) fails on any dev, val, test
+  or sealed run id; a dev file (flips-dev-all.jsonl) fails on any train,
+  test or sealed run id (val donors and base runs are same-split by
+  construction). val/sealed/dev/train references are whole runs; test
+  references are tick-level (run/tick within the split's testWindow of a listed
+  test tick, or a test-moments tick), because paid-cancel pairs may come from a
+  test run outside its windows;
 - a mirror match anywhere: no fighter against itself in games, fight rows, pairs,
   probes or Fact School examples (12-05). The one game-real exception is Rudolf's
   transform: after he turns into the caught fighter, state me.name is that fighter's
@@ -165,6 +175,28 @@ def check_question(q, where):
 
 split_games: dict[tuple[str, str], dict[str, str]] = {}
 
+# No validation piece in training, ever (owner 12-11): a run id is
+# 2026-....T..-..-.., e.g. 2026-11-22T20-30-38, optionally followed by /tick.
+# Besides the top-level run, pairs carry nested provenance (donor runs in
+# evidence, meet_audit, why text with a run id, Fact School state sources), so
+# run ids are collected with a regex over the whole JSON line, not only the
+# top-level run field. Train files must not touch dev, val, test or sealed
+# runs; dev files must not touch train, test or sealed runs (val references
+# in dev are same-split donors and base runs by construction, since dev runs
+# ARE val runs). Whole runs for val/sealed/dev/train (those runs are entirely
+# out of the split); test references are tick-level, because paid-cancel pairs
+# may come from a test run outside its test windows (nearTest skips only
+# window ticks, and the 12-11 build has 6 such pairs).
+RUN_RE = re.compile(r"20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d")
+RUNTICK_RE = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)/(\d+)")
+
+
+def ref_hits(text):
+    ticks = {}
+    for m in RUNTICK_RE.finditer(text):
+        ticks.setdefault(m.group(1), set()).add(int(m.group(2)))
+    return set(RUN_RE.findall(text)), ticks
+
 
 def note_game(family, split, game, where):
     if game:
@@ -186,11 +218,75 @@ def game_of_factschool(r):
 
 # Natural rows
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
+val_runs = set(split.get("val") or [])
+sealed_runs = set(split.get("sealed") or [])
+test_ticks = split.get("test") or {}
+test_win = split.get("testWindow") or 0
+test_runs = set(test_ticks)
+tm_ticks = {}
+for _p in (Path(__file__).resolve().parents[1] / "test-moments.jsonl", D / "test-moments.jsonl"):
+    if _p.exists():
+        for _l in _p.read_text(encoding="utf8").splitlines():
+            if not _l.strip():
+                continue
+            try:
+                _id = json.loads(_l)["id"]
+                _run, _tick = _id.rsplit("/", 1)
+                tm_ticks.setdefault(_run, set()).add(int(_tick))
+            except Exception:
+                pass
+        break
+test_runs |= set(tm_ticks)
+
+
+def raw_lines(name):
+    p = D / name
+    return [l for l in open(p, encoding="utf8") if l.strip()] if p.exists() else []
+
+
+def check_test_ticks(text, where):
+    for m in RUNTICK_RE.finditer(text):
+        run, tick = m.group(1), int(m.group(2))
+        if run in test_ticks and any(abs(tick - w) <= test_win for w in test_ticks[run]):
+            bad("test window tick referenced", f"{where}: {run}/{tick}")
+        elif tick in tm_ticks.get(run, ()):
+            bad("test-moments tick referenced", f"{where}: {run}/{tick}")
+
+
+def check_run_refs(text, where, forbidden, kind):
+    for r in RUN_RE.findall(text):
+        if r in forbidden:
+            bad(kind, f"{where}: references {r}")
+
+
+# Top-level run universes for the cross-split leak check, collected up front
+# so the natural loop can already forbid dev runs.
+pair_lines = {name: raw_lines(name) for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl")}
+flip_runs = {}
+for _name, _lines in pair_lines.items():
+    _here = set()
+    for _l in _lines:
+        try:
+            _here.add(json.loads(_l).get("run"))
+        except Exception:
+            pass
+    flip_runs["train" if "train" in _name else "dev"] = _here - {None}
+train_nat_runs = set()
+for _l in raw_lines("train.jsonl"):
+    try:
+        train_nat_runs.add(json.loads(_l).get("run"))
+    except Exception:
+        pass
+train_nat_runs -= {None}
 for name in ("train.jsonl", "val.jsonl"):
-    for r in rows(name):
+    for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         check_state(r["state"], f"{name} {r['id']}")
         check_mirror(r["state"], f"{name} {r['id']}", r.get("run"))
         check_question(r["questions"]["action"], f"{name} {r['id']}")
+        if name == "train.jsonl":
+            check_run_refs(_l, f"{name} {r['id']}", flip_runs.get("dev", set()) | val_runs | sealed_runs,
+                             "train row references validation/dev run")
+            check_test_ticks(_l, f"{name} {r['id']}")
         note_game("natural", "train" if name == "train.jsonl" else "val", game_of_row(r), f"{name} {r['id']}")
 for r in rows("holdout.jsonl"):
     note_game("natural", "holdout", game_of_row(r), f"holdout.jsonl {r['id']}")
@@ -199,9 +295,83 @@ for run in split.get("val") or []:
 for run in split.get("sealed") or []:
     note_game("natural", "sealed", run, "split.json sealed")
 
+# HP/MP margins (owner 12-11, AGENTS.md rule 2): threshold-decided pairs carry
+# a `margin` receipt {kind, line, works, fails} built by the shared
+# training/pair-margins.mjs helper. check-data fails any pair inside the margin:
+# the works side must clear the line by 5 HP / 25 MP, and the fails side must
+# sit a full margin beyond the line on the failing side — except heal_full_hp,
+# where failing means exactly full HP. The line is independently known for the
+# HP families (Firen's explosion costs 40 HP, px.js @881766; a heal only fails
+# at exactly full HP = the ask's max; the MP cost is named in the why), so the
+# receipt's line is checked against the ask, not trusted blind.
+MARGIN_FAMILIES = {"mp_unaffordable_special": "mp", "explosion_low_hp": "hp",
+                   "heal_full_hp": "hp", "louis_armour_hp": "hp"}
+
+
+def check_margin(r, where):
+    fam = r.get("family")
+    if fam not in MARGIN_FAMILIES:
+        return
+    kind = MARGIN_FAMILIES[fam]
+    m = r.get("margin")
+    if not isinstance(m, dict):
+        bad("threshold pair missing margin receipt", where)
+        return
+    if m.get("kind") != kind:
+        bad("threshold pair margin kind mismatch", where)
+        return
+    line, works, fails = m.get("line"), m.get("works"), m.get("fails")
+    if not all(isinstance(v, (int, float)) and v == v for v in (line, works, fails)):
+        bad("threshold pair margin not a number", where)
+        return
+    need = 5 if kind == "hp" else 25
+    side = r.get("bad_side")
+    if side not in ("A", "B"):
+        bad("threshold pair bad_side not A/B", where)
+        return
+    wside, fside = (r["B"], r["A"]) if side == "A" else (r["A"], r["B"])
+    wv = of((wside.get("state") or {}).get("me", {}).get("mp" if kind == "mp" else "hp"))
+    fv = of((fside.get("state") or {}).get("me", {}).get("mp" if kind == "mp" else "hp"))
+    if wv is None or fv is None:
+        bad("threshold pair hp/mp unreadable in the asks", where)
+        return
+    if works != wv[0] or fails != fv[0]:
+        bad("threshold pair margin does not match the asks", where)
+    if fails == line:
+        if fam != "heal_full_hp":
+            bad("threshold pair fails on the line", where)
+        elif works > line or line - works < need:
+            bad("works side inside margin", where)
+        if line != fv[1]:
+            bad("heal line is not full HP", where)
+    else:
+        if abs(works - line) < need:
+            bad("works side inside margin", where)
+        if abs(fails - line) < need:
+            bad("fails side inside margin", where)
+        if not ((works < line < fails) or (fails < line < works)):
+            bad("threshold pair does not straddle the line", where)
+    if fam == "explosion_low_hp" and line != 40:
+        bad("explosion line is not 40 HP", where)
+    if fam == "mp_unaffordable_special":
+        mt = re.search(r"< (\d+(?:\.\d+)?) MP cost of", r.get("why") or "")
+        if not mt or float(mt.group(1)) != line:
+            bad("mp line does not match the named move cost", where)
+
+
 # Pairs: the files the trainer reads (flips-*-all) and the families kept out of it
-for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
-    for r in rows(name):
+for name, lines in pair_lines.items():
+    is_train = "train" in name
+    # Train files must not touch dev, val, test or sealed. Dev files must not
+    # touch train, test or sealed; val references in dev are same-split donors
+    # and base runs by construction (dev runs ARE val runs), so val is not
+    # forbidden there. Test references are tick-level (windows), handled below.
+    forbidden = ((flip_runs["dev"] | val_runs | sealed_runs) if is_train
+                 else (flip_runs["train"] | train_nat_runs | sealed_runs))
+    kind = ("train pair references validation/dev run"
+            if is_train else "dev pair references train/validation run")
+    for l in lines:
+        r = json.loads(l)
         where = f"{name} {r['family']} {r['id']}"
         A, B = r["A"], r["B"]
         for side in (A, B):
@@ -210,15 +380,16 @@ for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
         # Mirrors train.py flip_recs: both halves are encoded with side A's option
         # names, and every ruled-out name must be among them. A pair flip_recs
         # rejects trains on nothing, so the build fails instead of silently
-        # skipping it (the lying_filter_off pairs fail here: B replays the moment
-        # with the hide off, so its options differ and its ruled-out moves are
-        # not offered on side A).
+        # skipping it.
         if set(A["options"]) != set(B["options"]):
             bad("pair sides offer different moves", where)
         if set(r["ruled_out"]) - set(A["options"]):
             bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
+        check_margin(r, where)
+        check_run_refs(l, where, forbidden, kind)
+        check_test_ticks(l, where)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)
 
 # Probes
@@ -241,11 +412,15 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
 
 # Fact School
 for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
-    for r in rows(name):
+    for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         st = r.get("state")
         if st:
             check_state(st, f"{name} {r.get('id')}")
             check_mirror(st, f"{name} {r.get('id')}", r.get("run"))
+        if name == "facts/train.jsonl":
+            check_run_refs(_l, f"{name} {r.get('id')}", flip_runs.get("dev", set()) | val_runs | sealed_runs,
+                             "fact train row references validation/dev run")
+            check_test_ticks(_l, f"{name} {r.get('id')}")
         note_game("facts", r.get("split"), game_of_factschool(r), f"{name} {r.get('id')}")
 
 # One game, one split per family. Cross-family reuse is by design, so each

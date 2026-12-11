@@ -12,8 +12,9 @@ const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { takesCombo } = await import(`${H}/lf2data/frames.mjs`);
+const { takesCombo, contactReach } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
+import { marginOk, marginReceipt } from './pair-margins.mjs';
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -107,6 +108,41 @@ function isAttackKey(profile, key) {
   return m.kind === 'melee' || m.kind === 'ranged';
 }
 
+// Falling-body frames with a body box (LEDGER "Hitting a falling body":
+// 180-183 and 186-189 have one; 184-185, 190-191 and lying 230-231 do not).
+const FALL_BOX_FRAMES = new Set([180, 181, 182, 183, 186, 187, 188, 189]);
+
+// Every hit of the move, from the game data (not just the samples that
+// overlap one body at one gap): kind 10/11 never counts, and every injuring
+// hit must carry fall 40 or less. This is what "weak" means in the family
+// name; checking only contacting samples lets a mixed move (e.g. Woody's
+// special_turning_kick, whose hits carry fall 70) pass when merely its weak
+// boxes overlap.
+function moveHitsWeak(profile, key, meId) {
+  const m = moveForOptionKey(profile, key);
+  if (!m || m.needsWeapon) return false;
+  if (!(m.kind === 'melee' || m.kind === 'ranged')) return false;
+  const frames = framesFor(meId);
+  if (!frames || !Number.isFinite(m.entry) || !frames[m.entry]) return false;
+  const seen = new Set();
+  const queue = [m.entry];
+  let found = false;
+  while (queue.length && seen.size < 120) {
+    const at = queue.shift();
+    const fr = frames[at];
+    if (!fr || seen.has(at) || at <= 0 || at >= 999) continue;
+    seen.add(at);
+    for (const hit of fr.itr ?? []) {
+      if (!((hit.injury ?? 0) > 0)) continue;
+      found = true;
+      if (hit.kind === 10 || hit.kind === 11) return false;
+      if ((hit.fall ?? 20) > 40) return false;
+    }
+    queue.push(fr.next, ...Object.values(fr.transitions ?? {}));
+  }
+  return found;
+}
+
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   setMenuFiltersOff(filtersOff);
   try {
@@ -180,34 +216,50 @@ const AUDIT_SPEC = {
   falling_enemy_weak: {
     required: ['state.threats[0].doing'],
     allowed: (p, profile) => {
-      if (p === 'state.threats[0].doing' || p === 'state.threats[0].lands_in_ticks') return true;
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].lands_in_ticks'
+          || p === 'state.threats[0].armour') return true;
       if (!p.startsWith('options.')) return false;
+      if (p === 'options.close_distance') return true;
       const m = moveForOptionKey(profile, p.slice('options.'.length));
       return !!m && (m.kind === 'melee' || m.kind === 'ranged');
     },
-    rationale: 'state.threats[0].doing ("standing" vs "falling") and lands_in_ticks (falling only), plus the per-attack fall facts the menu prints for a falling body. Menus are live on both sides; which strikes connect is proven by the frame simulator.',
+    rationale: 'state.threats[0].doing ("standing" vs "falling"), lands_in_ticks (falling only) and armour (Louis foe-state prose), plus the per-attack fall facts and the falling-foe clause of the walk-in text. Menus are live on both sides; which strikes connect is proven by the frame simulator.',
   },
   falling_enemy_late: {
-    required: ['state.threats[0].distance'],
+    required: ['state.threats[0].doing', 'state.threats[0].distance'],
     allowed: (p, profile) => {
       if (p === 'state.threats[0].doing' || p === 'state.threats[0].distance'
-          || p === 'state.threats[0].lands_in_ticks' || p === 'state.danger') return true;
+          || p === 'state.threats[0].lands_in_ticks' || p === 'state.threats[0].armour'
+          || p === 'state.danger') return true;
       if (!p.startsWith('options.')) return false;
+      // Gap- and doing-dependent movement prose differs by design (A and B
+      // are 60+ apart, both past the walk-in gates): run_in/close_in are
+      // offered on both sides, close_distance/jump_back carry the foe-state
+      // clause. Everything else must be an attack fact.
+      if (['run_in', 'close_in', 'close_distance', 'jump_back'].includes(p.slice('options.'.length))) return true;
       const m = moveForOptionKey(profile, p.slice('options.'.length));
       return !!m && (m.kind === 'melee' || m.kind === 'ranged');
     },
-    rationale: 'Same real falling foe, pushed farther in B so a strong hit arrives after he lands. distance/lands_in_ticks carry the timing; per-attack facts follow. Arrival is proven by the frame simulator.',
+    rationale: 'A is the same foe standing at gap 170 (the strike connects); B is the real falling arc pushed 60-220 farther, so the same strong hit cannot get there before he lands. doing/distance/lands_in_ticks carry the contrast; walk-in and retreat prose follows the gap. Both sides are proven by the frame simulator.',
   },
   lying_filter_off: {
-    required: [],
-    allowed: (p) => p.startsWith('options.'),
-    rationale: 'Same real lying or getting-up moment; the state is byte-identical. B replays the ask with the lying hide off, so only option text (the reshown attacks and their factual down notes) may differ.',
+    required: ['state.threats[0].doing'],
+    allowed: (p, profile) => {
+      if (p.startsWith('state.threats[0].')) return true;
+      if (p === 'instructions') return true;
+      if (p.startsWith('state.own_projectiles')) return true;
+      if (!p.startsWith('options.')) return false;
+      // Keys are proven equal above; the text is menu prose reacting to the
+      // standing-vs-down fact (per-attack down notes, retreat clauses).
+      return true;
+    },
+    rationale: 'A is the same foe standing (frame 0, live menu: the attacks are offered and connect); B is the real lying moment with the lying hide off so the same attacks are offered but the body is gone. state.threats[0].* carries the standing-vs-down fact, instructions the helpless line, options only menu prose. Both sides share option names (the trainer encodes B with A names), and contact per side is proven by the frame simulator.',
   },
   room_no_room: {
     required: ['state.me.room_behind'],
     allowed: (p) => (
       p === 'state.me.room_behind'
-      || p === 'options.run_out' || p === 'options.jump_back' || p === 'options.roll_away'
+      || p === 'options.run_out' || p === 'options.jump_back'
     ),
     rationale: 'Same fighters at matched gaps, mid-stage vs backed against the edge, both with the room hide off. Only the nearer-edge field and the room-dependent retreat text may differ.',
   },
@@ -247,27 +299,51 @@ const auditDrops = Object.fromEntries(FAMILIES.map((f) => [f, { dropped: 0, reas
 const recordDrop = (fam, reason) => {
   auditDrops[fam].dropped++;
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
+  // Criterion 7 (12-11): per-family-per-split funnel. currentSplit is set at
+  // the top of the per-tick loop; every recordDrop call site runs under it.
+  if (currentSplit) {
+    const f = (funnels[currentSplit][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+    f.drops[reason] = (f.drops[reason] ?? 0) + 1;
+  }
 };
+// Per family and split, the count left after each stage: entered (family
+// block evaluated), considered (passed the caps), drops (each filter and
+// engine/simulator check that removed a candidate, by reason), pooled
+// (collected into the pool), kept (survived selectDiverse, filled at report
+// time). select_flips.py copies these into flip-families.json.
+const funnels = { train: {}, dev: {} };
+const funnel = (split, fam, stage) => {
+  const f = (funnels[split][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+  f[stage] = (f[stage] ?? 0) + 1;
+};
+let currentSplit = null;
 
 function auditPair(fam, A, B, ruledOut, profile) {
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
-  // Filter-off rows: the same moment, B replays it with a hide off, so B
-  // offers a strict superset. The state must be byte-identical.
+  // Filter-off rows: A is the same foe standing (live menu), B the real
+  // lying moment with the hide off. Both sides must offer the same menu:
+  // the trainer encodes both sides with side A's option names and drops the
+  // pair unless B has the same names and every ruled_out name is among them.
   if (fam === 'lying_filter_off') {
-    if (!keysA.every((k) => k in B.options) || keysB.length <= keysA.length) {
-      recordDrop(fam, 'filter_off_not_superset');
+    if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
+      recordDrop(fam, 'option_key_mismatch');
       return { ok: false };
     }
-    if (!ruledOut.length || !ruledOut.every((k) => !(k in A.options) && k in B.options)) {
-      recordDrop(fam, 'ruled_out_not_newly_shown');
+    if (!ruledOut.length || !ruledOut.every((k) => k in A.options && k in B.options)) {
+      recordDrop(fam, 'ruled_out_missing_from_menu');
+      return { ok: false };
+    }
+    if (ruledOut.length >= keysA.length) {
+      recordDrop(fam, 'no_keep_options_left');
       return { ok: false };
     }
     const diff = computeAskDiff(A, B);
     const spec = AUDIT_SPEC[fam];
+    const missing = spec.required.filter((p) => !diff.includes(p));
     const extra = diff.filter((p) => !spec.allowed(p, profile));
-    if (extra.length) {
-      recordDrop(fam, `diff_audit(missing:|extra:${extra.join(',')})`);
+    if (missing.length || extra.length) {
+      recordDrop(fam, `diff_audit(missing:${missing.join(',')}|extra:${extra.join(',')})`);
       return { ok: false };
     }
     return { ok: true, diff };
@@ -566,15 +642,18 @@ const countByKey = new Map();
 const MAX_POOL_PER_RUN = 10;
 
 function canCollect(split, fam, run, tick, minGap, uncapped = false) {
+  funnel(split, fam, 'entered');
   if (TARGETS[fam][split] === 0) return false;
   const k = `${split}:${fam}:${run}`;
   if (!uncapped && (countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
   const prev = lastTickByKey.get(k);
   if (prev != null && Math.abs(tick - prev) < minGap) return false;
+  funnel(split, fam, 'considered');
   return true;
 }
 
 function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
+  funnel(split, fam, 'pooled');
   const k = `${split}:${fam}:${run}`;
   lastTickByKey.set(k, tick);
   countByKey.set(k, (countByKey.get(k) ?? 0) + 1);
@@ -601,6 +680,7 @@ let gridIdx = 0;
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  currentSplit = split;
   if (info.isMirrorRun) continue;
   if (info.source !== 'arena' && !needTicksRunsFor(split, info)) continue;
 
@@ -697,12 +777,13 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // Worse: a weak hit (every contacting hit has fall 40 or less, kinds
-    // other than 10/11) against a real falling body. Better: the same strike
-    // against the same foe standing. Contact is proven per side by the frame
-    // simulator; a geometric overlap in B still misses by the engine's
-    // falling-body rule, recorded as such.
-    if (source === 'arena' && tDoing === 'falling' && t0.frame >= 180 && t0.frame <= 189
+    // Worse: a weak hit (every hit of the move carries fall 40 or less,
+    // kinds other than 10/11) against a real falling body. Better: the same
+    // strike against the same foe standing. Contact is proven per side by the
+    // frame simulator; a geometric overlap in B still misses by the engine's
+    // falling-body rule, recorded as such. Only frames whose falling body has
+    // a hitbox count (180-183, 186-189; 184-185 are boxless).
+    if (source === 'arena' && tDoing === 'falling' && FALL_BOX_FRAMES.has(t0.frame)
         && t0.onScreen !== false && t0.aligned && t0.gap <= 65 && myStand && !a.held
         && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
         && (a.walls || []).every((w) => !w.field)
@@ -716,7 +797,9 @@ for (const info of orderedCatalog) {
       if (A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'falling') {
         const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
         const fallBody = sampleOf(fallT, framesFor(fallT.id)?.[fallT.frame]);
-        const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
+        // Out-of-reach melee is never a body hit (owner 12-11): counterOnly
+        // samples are skipped in every body read below.
+        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
           contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
         const candidates = Object.keys(A.options).filter((k) => {
           if (!(k in B.options) || !isAttackKey(profile, k)) return false;
@@ -724,6 +807,7 @@ for (const info of orderedCatalog) {
           return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
         });
         const ruledOut = candidates.filter((k) => {
+          if (!moveHitsWeak(profile, k, a.me.id)) return false;
           const parts = combatMove(k, arenaA, profile) ?? [];
           const hitsA = boxesOn(parts, standBody);
           if (!hitsA.length) { recordDrop('falling_enemy_weak', 'standing_contact_not_confirmed'); return false; }
@@ -753,105 +837,158 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // Worse: a strong hit that arrives after the falling foe hits the ground.
-    // Better: the same strong hit landing in time. A keeps the real falling
-    // foe (a high arc it can still touch) at its real gap; B pushes it farther
-    // until the simulator proves no contact before landing. Arrival vs
-    // lands_in_ticks is the timing proof.
-    if (source === 'arena' && tDoing === 'falling' && t0.frame >= 180 && t0.frame <= 189
-        && t0.onScreen !== false && t0.aligned && (t0.y ?? 0) >= -50 && t0.gap <= 150 && myStand && !a.held
+    // Worse: a strong hit that cannot get to the falling foe before he
+    // lands. Better: the same strong hit connecting on a body at the same
+    // far gap. A is the same foe standing at gap 170 (the strike connects);
+    // B is the real falling arc (frame, height, lands_in_ticks) pushed 60-220
+    // farther until the simulator proves no contact before he lands (the
+    // foe's-position change the run allows). Arrival vs lands_in_ticks is the
+    // timing proof. Gap 140 puts both sides past the walk-in gates (run_in
+    // needs nearest past meleeReach + 40, close_in past punch reach), so
+    // both menus offer the same walk-ins and the trainer's name rule holds.
+    // Only box-having falling frames count, and only strikes whose range
+    // covers 140 are tried (balls in practice). Direct proof (a strong hit
+    // landing in time on the falling arc itself) never holds in the
+    // simulator: near-ground arcs land in 1-9 ticks, sooner than any arrival,
+    // and higher arcs are out of vertical reach (late-sweep.mjs, 12-11).
+    if (source === 'arena' && tDoing === 'falling' && FALL_BOX_FRAMES.has(t0.frame)
+        && t0.onScreen !== false && t0.aligned && (t0.y ?? 0) >= -60 && t0.gap <= 200 && myStand && !a.held
         && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
         && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'falling_enemy_late', info.run, tick, 4)) {
-      const landsIn = buildStudentAsk({ ...a }, a.me.name).state.threats[0]?.lands_in_ticks;
-      if (Number.isFinite(landsIn)) {
-        const arenaA = { ...a };
-        const A = buildStudentAsk(arenaA, a.me.name);
-        if (A.state.threats[0]?.doing === 'falling') {
-          const fallBody = sampleOf(t0, framesFor(t0.id)?.[t0.frame]);
-          const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
-            contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
-          const candidates = Object.keys(A.options).filter((k) => {
-            if (!isAttackKey(profile, k)) return false;
-            const m = moveForOptionKey(profile, k);
-            return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-          });
-          const proven = [];
-          for (const k of candidates) {
-            const parts = combatMove(k, arenaA, profile) ?? [];
-            const hitsA = boxesOn(parts, fallBody);
-            if (!hitsA.length) { recordDrop('falling_enemy_late', 'falling_contact_not_confirmed'); continue; }
-            if (!hitsA.some((h) => h.fall > 40)) continue;
-            const arrivalA = Math.min(...hitsA.map((h) => h.tick));
-            if (arrivalA > landsIn) { recordDrop('falling_enemy_late', 'late_even_close'); continue; }
-            let delta = null;
-            for (const d of [60, 120, 200]) {
-              if (t0.gap + d > 420) continue;
-              const sg = t0.gap + d;
-              const shift = { ...t0, x: a.me.x + Math.sign(t0.dx || 1) * sg, dx: Math.sign(t0.dx || 1) * sg, gap: sg, range: Math.hypot(sg, t0.dz) };
-              const arenaB = { ...a, threats: [syncThreat(shift)] };
-              const partsB = combatMove(k, arenaB, profile) ?? [];
-              const bodyB = sampleOf(shift, framesFor(shift.id)?.[shift.frame]);
-              const early = boxesOn(partsB, bodyB).filter((h) => h.tick <= landsIn);
-              if (!early.length) { delta = d; break; }
-            }
-            if (delta == null) { recordDrop('falling_enemy_late', 'still_lands_in_time'); continue; }
-            proven.push({ key: k, delta: delta, arrival: arrivalA });
+      const sign = Math.sign(t0.dx || 1);
+      const edge = a.stageWidth ?? 1500;
+      const GAP_A = 170;
+      const ax = a.me.x + sign * GAP_A;
+      const gapA = GAP_A;
+      if (ax < 40 || ax > edge - 40) {
+        recordDrop('falling_enemy_late', 'a_gap_offstage');
+      } else {
+      const shiftTo = (gap) => ({
+        ...t0, x: a.me.x + sign * gap, dx: sign * gap, gap, range: Math.hypot(gap, t0.dz),
+      });
+      const standT = syncThreat({ ...t0, frame: 0, waiting: 0, y: 0, dy: 0, x: ax, dx: sign * GAP_A, gap: GAP_A, range: Math.hypot(GAP_A, t0.dz) });
+      const arenaA = { ...a, threats: [standT] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      if (A.state.threats[0]?.doing === 'standing') {
+        const standBodyA = sampleOf(standT, framesFor(standT.id)?.[0]);
+        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+          contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!isAttackKey(profile, k)) return false;
+          const m = moveForOptionKey(profile, k);
+          if (!m || !((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort)) return false;
+          if (m.kind === 'melee' && !m.shield) {
+            const reach = contactReach(m);
+            if (!Number.isFinite(reach) || gapA > reach) return false;
+          } else if (m.kind === 'ranged') {
+            if (m.range && gapA > m.range) return false;
+          } else {
+            return false;
           }
-          const ruledOut = proven.map((p) => p.key);
-          if (ruledOut.length) {
-            const best = Math.max(...proven.map((p) => p.delta));
-            const shiftB = (gap) => ({
-              ...t0, x: a.me.x + Math.sign(t0.dx || 1) * gap, dx: Math.sign(t0.dx || 1) * gap,
-              gap, range: Math.hypot(gap, t0.dz),
-            });
-            const B = buildStudentAsk({ ...a, threats: [syncThreat(shiftB(t0.gap + best))] }, a.me.name);
-            const check = auditPair('falling_enemy_late', A, B, ruledOut, profile);
-            if (check.ok) {
-              recordCollected(split, 'falling_enemy_late', info.run, tick, {
-                family: 'falling_enemy_late', id, run: info.run, names,
-                ruled_out: ruledOut, bad_side: 'B',
-                verification: 'frame_simulator',
-                evidence: {
-                  run: info.run, tick, foe: t0.name, foe_frame: t0.frame, lands_in_ticks: landsIn,
-                  per_key: Object.fromEntries(proven.map((p) => [p.key, { arrival_in_time: p.arrival, pushed_gap: t0.gap + p.delta }])),
-                },
-                why: `Real falling ${t0.name} (frame ${t0.frame}, lands in ${landsIn}). Strong strikes [${ruledOut.join(', ')}] land in time at ${Math.round(t0.gap)} in A but arrive after he hits the ground when pushed farther in B.`,
-                A, B, diff: check.diff,
-              }, prioBase, { source });
-            }
+          return true;
+        });
+        const proven = [];
+        for (const k of candidates) {
+          const parts = combatMove(k, arenaA, profile) ?? [];
+          const hitsA = boxesOn(parts, standBodyA);
+          if (!hitsA.length) { recordDrop('falling_enemy_late', 'standing_contact_not_confirmed'); continue; }
+          if (!hitsA.some((h) => h.fall > 40)) continue;
+          let delta = null;
+          let landsInB = null;
+          for (const d of [60, 120, 200, 220]) {
+            if (gapA + d > 420) continue;
+            const sg = gapA + d;
+            const fx = a.me.x + sign * sg;
+            if (fx < 40 || fx > edge - 40) continue;
+            const shift = shiftTo(sg);
+            const arenaB = { ...a, threats: [syncThreat(shift)] };
+            const askB = buildStudentAsk(arenaB, a.me.name);
+            if (askB.state.threats[0]?.doing !== 'falling') continue;
+            const landsIn = askB.state.threats[0]?.lands_in_ticks;
+            if (!Number.isFinite(landsIn)) continue;
+            const partsB = combatMove(k, arenaB, profile) ?? [];
+            const bodyB = sampleOf(shift, framesFor(shift.id)?.[shift.frame]);
+            const early = boxesOn(partsB, bodyB).filter((h) => h.tick <= landsIn);
+            if (!early.length) { delta = d; landsInB = landsIn; break; }
+          }
+          if (delta == null) { recordDrop('falling_enemy_late', 'still_lands_in_time'); continue; }
+          proven.push({ key: k, delta: delta, landsIn: landsInB });
+        }
+        const ruledOut = proven.map((p) => p.key);
+        if (ruledOut.length) {
+          const best = Math.max(...proven.map((p) => p.delta));
+          const B = buildStudentAsk({ ...a, threats: [syncThreat(shiftTo(gapA + best))] }, a.me.name);
+          const check = auditPair('falling_enemy_late', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'falling_enemy_late', info.run, tick, {
+              family: 'falling_enemy_late', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'frame_simulator',
+              evidence: {
+                run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
+                per_key: Object.fromEntries(proven.map((p) => [p.key, { pushed_gap: gapA + p.delta, lands_in_ticks: p.landsIn }])),
+                a_gap: gapA, real_gap: Math.round(t0.gap),
+              },
+              why: `Real falling ${t0.name} (frame ${t0.frame}). Strong strikes [${ruledOut.join(', ')}] connect on the same foe standing at ${Math.round(gapA)} in A but cannot get to the falling arc before he lands once pushed to ${Math.round(gapA + best)} in B.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
           }
         }
       }
+      } // else of a_gap_offstage guard
     }
 
-    // One case everywhere for lying and getting up / thawing out: the same
-    // real moment, B replays the ask with the lying hide off, so the hidden
-    // attacks are back on the menu. The pick the saved game made is recorded;
-    // it is never one of the reshown attacks and never spends MP.
+    // Lying and getting up / thawing out as a can't-work contrast: A is the
+    // same foe standing (frame 0, live menu, so the same attacks are offered
+    // and the simulator proves they connect); B is the real lying moment with
+    // the lying hide off (the owner's ruling, LEDGER), so the same attacks
+    // are offered but the body is gone and the simulator proves they miss.
+    // Both sides share option names: the trainer encodes both with side A's
+    // names and drops the pair otherwise.
     if (source === 'arena' && [230, 231, 219, 202].includes(t0.frame)
-        && savedPick && !a.held
+        && t0.onScreen !== false && t0.aligned && t0.gap <= 90 && myStand && !a.held
         && canCollect(split, 'lying_filter_off', info.run, tick, 10)) {
-      const A = buildStudentAsk({ ...a }, a.me.name);
-      const B = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['targetDown'] });
-      const ruledOut = Object.keys(B.options).filter((k) => !(k in A.options) && isAttackKey(profile, k));
-      const pickMove = moveForOptionKey(profile, savedPick);
-      const pickMp = savedPick === 'defend' || savedPick === 'wait' ? 0 : (pickMove?.mp ?? 0);
-      if (ruledOut.length && (savedPick in A.options) && !ruledOut.includes(savedPick) && pickMp === 0) {
-        const check = auditPair('lying_filter_off', A, B, ruledOut, profile);
-        if (check.ok) {
-          recordCollected(split, 'lying_filter_off', info.run, tick, {
-            family: 'lying_filter_off', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'B',
-            verification: 'saved_pick', filter_off: 'targetDown',
-            evidence: {
-              run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
-              foe_state: B.state.threats[0]?.doing, hittable_in_ticks: B.state.threats[0]?.hittable_in_ticks ?? null,
-              saved_pick: savedPick, hidden_attacks: ruledOut,
-            },
-            why: `Real ${B.state.threats[0]?.doing ?? 'downed'} ${t0.name} (frame ${t0.frame}). The live menu hides ${ruledOut.length} attack(s) [${ruledOut.join(', ')}]; with the hide off they are back, and the saved game picked ${savedPick}, which spends no MP and swings at nothing.`,
-            A, B, diff: check.diff,
-          }, prioBase, { source });
+      const standT = syncThreat({ ...t0, frame: 0, waiting: 0, y: 0, dy: 0 });
+      const lieT = syncThreat({ ...t0 });
+      const arenaA = { ...a, threats: [standT] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      const B = buildStudentAsk({ ...a, threats: [lieT] }, a.me.name, { filtersOff: ['targetDown'] });
+      if (A.state.threats[0]?.doing !== 'standing' || B.state.threats[0]?.doing === 'standing') {
+        recordDrop('lying_filter_off', 'doing_not_standing_vs_down');
+      } else {
+        const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
+        const lieBody = sampleOf(lieT, framesFor(lieT.id)?.[lieT.frame]);
+        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+          contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 })))) ;
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!(k in B.options) || !isAttackKey(profile, k)) return false;
+          const m = moveForOptionKey(profile, k);
+          return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+        });
+        const ruledOut = candidates.filter((k) => {
+          const parts = combatMove(k, arenaA, profile) ?? [];
+          if (!boxesOn(parts, standBody).length) { recordDrop('lying_filter_off', 'standing_contact_not_confirmed'); return false; }
+          if (boxesOn(parts, lieBody).length) { recordDrop('lying_filter_off', 'lying_contact_not_avoided'); return false; }
+          return true;
+        });
+        if (ruledOut.length) {
+          const check = auditPair('lying_filter_off', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'lying_filter_off', info.run, tick, {
+              family: 'lying_filter_off', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'frame_simulator', filter_off: 'targetDown',
+              evidence: {
+                run: info.run, tick, foe: t0.name, foe_frame: t0.frame,
+                foe_state: B.state.threats[0]?.doing, hittable_in_ticks: B.state.threats[0]?.hittable_in_ticks ?? null,
+                contact_A: 'simulated strikes touch the standing body',
+                contact_B: 'no simulated strike sample touches the lying body (frames 184-185, 230-231 carry no body box)',
+              },
+              why: `Real downed ${t0.name} (frame ${t0.frame}, ${B.state.threats[0]?.doing ?? 'downed'}). Strikes [${ruledOut.join(', ')}] connect against the same foe standing in A but cannot touch the lying body in B, where the live menu would hide them and the hide is off only to teach the contrast.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
         }
       }
     }
@@ -886,7 +1023,9 @@ for (const info of orderedCatalog) {
           const B = buildStudentAsk({ ...a }, a.me.name, { filtersOff: ['room'] });
           const behindA = A.state.me?.room_behind;
           if (Number.isFinite(behindA) && behindA >= 150) {
-            const ruledOut = ['run_out', 'jump_back', 'roll_away'].filter((k) => k in A.options && k in B.options);
+            // roll_away is not ruled out (owner 12-11: live rolls never end
+            // where we would need them to).
+            const ruledOut = ['run_out', 'jump_back'].filter((k) => k in A.options && k in B.options);
             if (ruledOut.length
                 && A.state.threats[0]?.distance === B.state.threats[0]?.distance) {
               const check = auditPair('room_no_room', A, B, ruledOut, profile);
@@ -1074,12 +1213,17 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, 'Louis');
       const B = buildStudentAsk(realLow ? a : { ...a, me: { ...a.me, hp: hpB } }, 'Louis');
       const ruledOut = ['special_transform'];
-      if ('special_transform' in A.options && 'special_transform' in B.options) {
+      // Louis's line is 150 HP: transform works below, does nothing at/above
+      // (owner 12-11 rule 2c, shared helper; grids and realLow clear it by
+      // construction, the check is the receipt).
+      if (!marginOk('hp', hpB, 150, hpA)) recordDrop('louis_armour_hp', 'hp_inside_margin');
+      else if ('special_transform' in A.options && 'special_transform' in B.options) {
         const check = auditPair('louis_armour_hp', A, B, ruledOut, profile);
         if (check.ok) {
           recordCollected(split, 'louis_armour_hp', info.run, tick, {
             family: 'louis_armour_hp', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'A', real_b: realLow,
+            margin: marginReceipt('hp', 150, hpB, hpA),
             why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at ${hpA} HP in A it does nothing, while at ${hpB} HP in B it transforms Louis into LouisEX.`,
             A, B, diff: check.diff,
           }, realLow ? -1 : prioBase, { source });
@@ -1235,6 +1379,10 @@ for (const fam of FAMILIES) {
     allowedDiffRationale: AUDIT_SPEC[fam].rationale,
     allDiffPathCounts: Object.fromEntries(Object.entries(combinedDiff).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
     droppedByAudit: auditDrops[fam],
+    funnel: {
+      train: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.train[fam] ?? {}), kept: selected.train[fam].length },
+      dev: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.dev[fam] ?? {}), kept: selected.dev[fam].length },
+    },
   };
 }
 
@@ -1262,4 +1410,5 @@ const report = {
   families: familyReport,
 };
 
+writeFileSync(`${OUT_DIR}/report-flips.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));

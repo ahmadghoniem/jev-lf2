@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
-const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection } = await import('../engine-targets.mjs');
+const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection, combatMove } = await import('../engine-targets.mjs');
 const { profileFor } = await import('../../src/lf2data/tables.mjs');
 const { meet } = await import('../../src/lf2data/interactions.mjs');
 
@@ -74,6 +74,25 @@ assert.equal(target('defend', davis, jumpingDeep), undefined);
 const overlapping = fighter(9, 'Dennis', 5, { frame: 110, doing: 'blocking' });
 const deadZone = target('special_energy_ball', davis, overlapping);
 assert.deepEqual(deadZone?.values, { enemy: 'no_contact' });
+
+// Owner 12-11: an out-of-reach punch is never a body hit. The loosened gate
+// simulates the swing only against an interceptable ball (normal, by object)
+// or a thrown weapon, and every out-of-reach melee sample is counterOnly, so
+// neither the engine body branch nor any family body read may count it.
+const farFoe = fighter(9, 'Dennis', 400);
+const farArena = (energy) => ({ me: davis, threats: [farFoe], held: null, answerTicks: 0, energy, flying: [] });
+const davisProfile = profileFor('Davis');
+for (const b of [ball(205, 190), ball(208, 190, { frame: 0 })]) {
+  const parts = combatMove('punch', farArena([b]), davisProfile);
+  assert.ok(parts && parts.length > 0 && parts.every((p) => p.counterOnly));
+  const v = target('punch', davis, farFoe, [b]);
+  assert.ok(!v || v.values.enemy == null || v.values.enemy === 'no_contact');
+}
+// A piercing ball opens no gate for a non-punch melee special: the swing
+// cannot meet it, so there is nothing to simulate.
+const leapArena = farArena([ball(208, 190, { frame: 0 })]);
+const leapParts = combatMove('special_leap_attack', leapArena, davisProfile);
+assert.equal(leapParts, null);
 
 const firen = fighter(7, 'Firen', 0);
 const column = ball(212, 57, { frame: 0, y: 0, closing: false, hostile: false, speed: 0 });

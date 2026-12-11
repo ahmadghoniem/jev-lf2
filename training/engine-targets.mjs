@@ -251,10 +251,27 @@ export function combatMove(option, arena, profile) {
   const back = punch ? punchBack(arena, profile, { delay: arena.answerTicks ?? 10 }) : null;
   const linesUp = foe.zGap <= BOT.AIM_MAX_Z && (!fromBlock || foe.infront);
   const inReach = foe.gap <= (swing ? swing.reach + BODY_HALF : contactReach(move));
+  // A melee swing can meet an inbound ball or weapon even when the foe who
+  // threw it is out of reach (reflecting a ball is the point), but only
+  // against something it can intercept: a normal ball (state 3000 on its own
+  // frames) or a thrown weapon (state 1002) — looked up by object, never
+  // class. A piercing ball, a flame or John's field opens nothing: the swing
+  // cannot meet those. The frame simulator still decides contact per side.
+  // Moments with clean lanes behave exactly as before (no inbound objects,
+  // gate unchanged).
+  const hasInbound = [...(arena.flying ?? []), ...(arena.energy ?? [])]
+    .some((o) => {
+      if (o.hostile === false || (!o.closing && !o.inFlight) || o.passed || o.carried) return false;
+      if (o.group != null && me && o.group === me.team) return false;
+      const fr = framesFor(o.id)?.[o.frame];
+      if (!fr) return false;
+      const t = objectThing({ id: o.id, frame: fr });
+      return !!t && (t.kind === 'weapon' || (t.kind === 'ball' && t.cls === 'normal'));
+    });
   if (!move.shield && !fromBlock && !linesUp && !back?.inTime) return null;
   if (move.range && foe.gap > move.range && !fromBlock) return null;
   if (move.kind === 'melee' && !move.shield && !inReach && !fromBlock
-      && !back?.inTime && !punch) return null;
+      && !back?.inTime && !punch && !hasInbound) return null;
   if (move.form === 'charge' && !linesUp) return null;
   if (swing) {
     const first = firstFrame(frames, 20, (frame) => frame.wpoint.some((p) => p.kind === 1 && p.attacking > 0));
@@ -275,7 +292,11 @@ export function combatMove(option, arena, profile) {
       const sample = { ...caster, x: caster.x + caster.dir * first.x,
         tick: delay + Math.min(move.hitAt?.[0] ?? Infinity, first.tick) };
       const hit = first.frame.itr.find(hitBox);
-      parts.push({ samples: [sample], thing: () => moveThing(sample, move, hit), counterOnly: punch && !inReach });
+      // Out-of-reach melee is never a body hit (owner 12-11): the sample is
+      // simulatable for an interceptable ball, but families reading body-hit
+      // samples must ignore counterOnly samples, and attackTargets skips the
+      // foe-body branch for them.
+      parts.push({ samples: [sample], thing: () => moveThing(sample, move, hit), counterOnly: !inReach });
     }
   }
   if ((move.kind === 'ranged' && move.form !== 'charge') || move.shield) {

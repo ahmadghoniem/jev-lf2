@@ -7,25 +7,48 @@ from pathlib import Path
 # by Fact School's louis_transform and lift_no_flip (the owner: "i want that gone and only noted in the fact school").
 # flip_air_invulnerable retired on 12-06: round 3's live-menu hide (08afc6d) removes attacks against flipping enemies,
 # the same reason downed_enemy_hittable left (LEDGER).
-# paid_cancel_vs_free_defence added on 12-06 (owner ruling 3b: free defence beats a pure paid cancel when reflex handles it).
+# paid_cancel_vs_free_defence left on 12-06 then dropped on 12-11 (see DROPPED_BY_RULING).
 # Step 7 (lf2-r9 build list): the three rebuilt families rejoin (ice_ball_converts_ours with real Freeze casts only,
 # reflect_special_vs_strong_ball with foe-owned contact-checked balls, burning_enemy_melee contact-checked), plus the
 # new real-moment families: falling_enemy_weak, falling_enemy_late, lying_filter_off, room_no_room, flip_up_edge.
 # downed_enemy_hittable is retired from the builders (owner ruling: the live menu never offers those options).
 # incoming_piercing_vs_our_normal is rebuilt on real John-owned balls (owner 12-05; lf2-r9 step 7).
-# A family with no pairs in either split is dropped from that build, not a failure (12-11): the builders refuse to fake
-# moments, and the game rarely produces some (ice, reflect, piercing, late hit). One empty split still fails the build.
+# flip_up_edge is removed from KEEP on 12-11: each pair rules out only flip_up (bad_side B) with stay_down
+# kept, so the push-down loss teaches "never flip up" everywhere instead of the edge case it names.
+# The 12-11 "dropped_empty" allowance is undone on 12-11 (owner: "we need to bullet proof ourselves"): a KEEP
+# family with zero pairs in train or in dev fails the build, no matter how rarely the game produces the moment.
+# The six knowledge families join KEEP on 12-11 (their builder proves each pair by px.js/engine receipts); the
+# three it also builds (helpless_attack, block_from_behind, chaser_vs_melee) stay out.
+# DROPPED_BY_RULING (owner rulings 12-11 afternoon): three families leave KEEP with
+# their builder code kept building into the retired files, so they are visibly
+# dropped, not silently missing. The brief also keeps room_no_room alive only
+# after roll_away is taken out of its ruled-out list (owner: live rolls never
+# end where we would need them to).
+DROPPED_BY_RULING = {
+    "paid_cancel_vs_free_defence": "12-11: owner drops the family (paid cancels are Fact School knowledge, not flips)",
+    "burning_enemy_melee": "12-11: owner drops the family (covers Inferno and ground fire we step out of and get punished anyway)",
+    "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
+}
+# PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
+# the B side with the frame simulator; the builder code stays untouched.
+PENDING_REDESIGN = {
+    "field_punishes_walk_in": "12-11: B side (John may step out and chase) is harness steering, not the game; needs frame-simulator proof",
+    "invisible_filter_off": "12-11: needs frame-simulator proof of the B side",
+}
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
-        "paid_cancel_vs_free_defence",
-        "ice_ball_converts_ours", "reflect_special_vs_strong_ball", "burning_enemy_melee",
-        "falling_enemy_weak", "falling_enemy_late",
-        "lying_filter_off", "room_no_room", "flip_up_edge"]
+        "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
+        "falling_enemy_late",
+        "lying_filter_off", "room_no_room",
+        "explosion_low_hp", "heal_full_hp", "normal_ball_into_fire_run",
+        "field_returns_normal_ball"]
 STATE_ONLY_ONLY = set()
-ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike", "paid_cancel_vs_free_defence",
-                     "ice_ball_converts_ours", "reflect_special_vs_strong_ball", "burning_enemy_melee",
-                     "incoming_piercing_vs_our_normal", "falling_enemy_weak", "falling_enemy_late"}
+# ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
+# burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
+ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike",
+                     "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
+                     "incoming_piercing_vs_our_normal", "falling_enemy_late"}
 VERIFIED_MARKERS = {"frame_simulator", "reflex_and_meet"}
 MIN_DEV = 40
 D = Path(sys.argv[1])
@@ -35,7 +58,7 @@ def kind(pr):
     return "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
 
 
-report, bad, dropped = {}, [], []
+report, bad = {}, []
 for split in ("train", "dev"):
     rows = [json.loads(l) for l in open(D / f"flips-{split}-all.jsonl", encoding="utf8") if l.strip()]
     keep, retired = [], []
@@ -58,14 +81,57 @@ for fam in KEEP:
     if fam in STATE_ONLY_ONLY:
         continue
     n_train, n_dev = sum(report["train"][fam].values()), sum(report["dev"][fam].values())
-    if not n_train and not n_dev:
-        dropped.append(fam)
-    elif not n_train or not n_dev:
+    if not n_train or not n_dev:
         bad.append(f"{fam}: no pairs in one split (train {report['train'][fam]}, dev {report['dev'][fam]})")
 report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
-                                     if fam not in dropped and report["dev"][fam].get("state_only", 0) < MIN_DEV}
-report["dropped_empty"] = dropped
+                                     if report["dev"][fam].get("state_only", 0) < MIN_DEV}
 report["missing"] = bad
+report["dropped_by_ruling"] = DROPPED_BY_RULING
+report["pending_redesign"] = PENDING_REDESIGN
+
+# Criterion 7 (12-11): copy each builder's per-family-per-split funnel into
+# flip-families.json, so a family that collapses shows exactly which check
+# zeroed it (candidates entered, considered after caps, drops by filter/check,
+# pooled, kept). The four main builders put it under families[fam].funnel;
+# the paid-cancel report puts it top-level under funnels. Missing report
+# files are noted, never a crash.
+def _take(sp_slot, slot):
+    for k in ("entered", "considered", "pooled"):
+        slot[k] = slot.get(k, 0) + (sp_slot.get(k) or 0)
+    for reason, n in (sp_slot.get("drops") or {}).items():
+        slot.setdefault("drops", {})
+        slot["drops"][reason] = slot["drops"].get(reason, 0) + n
+
+
+funnels = {}
+for rep_name in ("report-flips.json", "report-flips-projectiles.json",
+                 "report-flips-elements.json", "report-flips-knowledge.json",
+                 "flips-paid-cancel-report.json"):
+    p = D / rep_name
+    if not p.exists():
+        continue
+    try:
+        rep = json.loads(p.read_text(encoding="utf8"))
+    except Exception:
+        continue
+    if isinstance(rep.get("funnels"), dict):
+        for fam, per_split in rep["funnels"].items():
+            for split, stages in (per_split or {}).items():
+                if isinstance(stages, dict):
+                    _take(stages, funnels.setdefault(fam, {}).setdefault(split, {}))
+    for fam, fam_rep in (rep.get("families") or {}).items():
+        for split, stages in ((fam_rep or {}).get("funnel") or {}).items():
+            if isinstance(stages, dict):
+                _take(stages, funnels.setdefault(fam, {}).setdefault(split, {}))
+for fam in KEEP:
+    for split in ("train", "dev"):
+        slot = funnels.setdefault(fam, {}).setdefault(split, {})
+        slot.setdefault("entered", 0)
+        slot.setdefault("considered", 0)
+        slot.setdefault("drops", {})
+        slot.setdefault("pooled", 0)
+        slot["kept"] = sum(report[split][fam].values())
+report["funnels"] = funnels
 (D / "flip-families.json").write_text(json.dumps(report, indent=1), encoding="utf8")
 print(json.dumps(report, indent=1))
 sys.exit(1 if bad else 0)

@@ -16,6 +16,7 @@ import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
+import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -108,6 +109,24 @@ function ballClassOf(move) {
 }
 const isNormalBallMove = (move) => ballClassOf(move) === 'normal';
 
+// Frame-simulator interception proof (owner 12-11 2f): our ball's simulated
+// flight must touch the interceptor (Firen's fire run) no later than it
+// touches the target body (contacts enforces the z overlap, i.e. same lane).
+// A standing field has no frames in the log, so its proof rests on logged
+// lane geometry (field on our lane between us and John) plus the F1 engine
+// rule; the fire run is fighter frames, so its proof is box contact per side.
+// Out-of-reach melee is never a body hit: counterOnly samples are skipped in
+// every body read below.
+const touchesBothWays = (s, t) => contacts(s, t).length > 0 || contacts(t, s).length > 0;
+const interceptionFirst = (parts, interceptor, targetBody) => {
+  if (!interceptor?.frame) return false;
+  const samples = (parts ?? []).filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+  const tHit = samples.find((s) => touchesBothWays(s, interceptor))?.tick;
+  if (tHit == null) return false;
+  if (!targetBody?.frame) return true;
+  const tArr = samples.find((s) => touchesBothWays(s, targetBody))?.tick;
+  return tArr == null || tHit <= tArr;
+};
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   setMenuFiltersOff(filtersOff);
   try {
@@ -207,7 +226,17 @@ const auditDrops = Object.fromEntries(FAMILIES.map((f) => [f, { dropped: 0, reas
 const recordDrop = (fam, reason) => {
   auditDrops[fam].dropped++;
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
+  if (currentSplit) {
+    const f = (funnels[currentSplit][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+    f.drops[reason] = (f.drops[reason] ?? 0) + 1;
+  }
 };
+const funnels = { train: {}, dev: {} };
+const funnel = (split, fam, stage) => {
+  const f = (funnels[split][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+  f[stage] = (f[stage] ?? 0) + 1;
+};
+let currentSplit = null;
 function auditPair(fam, A, B, ruledOut, profile, names = null) {
   if (names && String(names.me ?? '').toLowerCase() === String(names.threats?.[0] ?? '').toLowerCase()) {
     recordDrop(fam, 'mirror_match');
@@ -318,15 +347,18 @@ const pools = { train: Object.fromEntries(FAMILIES.map((f) => [f, []])), dev: Ob
 const lastTickByKey = new Map(), countByKey = new Map();
 const MAX_POOL_PER_RUN = 10;
 function canCollect(split, fam, run, tick, minGap) {
+  funnel(split, fam, 'entered');
   if ((TARGETS[fam][split] ?? 0) === 0) return false;
   if (pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
   const k = `${split}:${fam}:${run}`;
   if ((countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
   const prev = lastTickByKey.get(k);
   if (prev != null && Math.abs(tick - prev) < minGap) return false;
+  funnel(split, fam, 'considered');
   return true;
 }
 function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
+  funnel(split, fam, 'pooled');
   const k = `${split}:${fam}:${run}`;
   lastTickByKey.set(k, tick);
   countByKey.set(k, (countByKey.get(k) ?? 0) + 1);
@@ -408,6 +440,7 @@ const orderedCatalog = [...catalog].sort((a, b) => b.run.localeCompare(a.run));
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  currentSplit = split;
   if (info.isMirrorRun) continue;
   const frames = loadArenas(info);
   if (!frames.length) continue;
@@ -454,14 +487,16 @@ for (const info of orderedCatalog) {
 
     // 2. explosion_low_hp: Firen at HP<=40 cannot pay the 40 HP cost.
     // Receipt: `this.qe>10*Math.floor(s/1e3)` @881766 (ug charges tens-of-HP
-    // plus MP; LEDGER "HP cost of a move").
+    // plus MP; LEDGER "HP cost of a move"). Both sides sit a full margin
+    // clear of the 40 line (owner 12-11 rule 2c): the failing side at <=35,
+    // the works side at >=45; HP 36-44 builds nothing.
     if (a.me.name === 'Firen' && myStand && !a.held && t0.onScreen !== false
         && Number.isFinite(a.me.hp) && Number.isFinite(a.me.mp)
         && canCollect(split, 'explosion_low_hp', info.run, tick, 25)) {
       const hasExplosion = 'special_explosion' in buildStudentAsk({ ...a }, a.me.name).options;
       if (hasExplosion) {
-        const low = a.me.hp <= 40, mpOk = a.me.mp >= 300;
-        if (low && mpOk) {
+        const low = a.me.hp <= 40 - HP_MARGIN, mpOk = a.me.mp >= 300;
+        if (low && mpOk && marginOk('hp', 200, 40, a.me.hp)) {
           const B = buildStudentAsk({ ...a }, a.me.name);
           const A = buildStudentAsk({ ...a, me: { ...a.me, hp: 200 } }, a.me.name);
           const ruledOut = ['special_explosion'].filter((k) => k in A.options && k in B.options);
@@ -472,12 +507,14 @@ for (const info of orderedCatalog) {
                 family: 'explosion_low_hp', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
+                margin: marginReceipt('hp', 40, 200, a.me.hp),
                 why: `Firen's explosion costs 300 MP + 40 HP (mp 4300; this.qe>10*Math.floor(s/1e3) @881766, LEDGER "HP cost of a move"). At HP ${a.me.hp} (<=40, MP ${a.me.mp}) ug refuses the frame, so special_explosion cannot start; above 40 HP (A, HP 200) it can. Separate from the MP gate (mp_unaffordable_special).`,
                 A, B, diff: check.diff,
               }, 0, {});
             }
           }
-        } else if (!low && a.me.hp > 40 && a.me.hp < 200 && mpOk) {
+        } else if (!low && a.me.hp >= 40 + HP_MARGIN && a.me.hp < 200 && mpOk
+            && marginOk('hp', a.me.hp, 40, 30)) {
           // Mirror direction: real high-HP moment, B is the edited low side.
           const A = buildStudentAsk({ ...a }, a.me.name);
           const B = buildStudentAsk({ ...a, me: { ...a.me, hp: 30 } }, a.me.name);
@@ -489,6 +526,7 @@ for (const info of orderedCatalog) {
                 family: 'explosion_low_hp', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
+                margin: marginReceipt('hp', 40, a.me.hp, 30),
                 why: `Firen's explosion costs 300 MP + 40 HP (this.qe>10*Math.floor(s/1e3) @881766). At HP 30 (<=40) ug refuses the frame, so special_explosion cannot start; at HP ${a.me.hp} (A) it can.`,
                 A, B, diff: check.diff,
               }, 1, {});
@@ -500,7 +538,9 @@ for (const info of orderedCatalog) {
 
     // 3. heal_full_hp: John at full HP spends 350 MP for nothing. Receipt:
     // px.js @940081 clamps the heal at max (`a.Je[J].qe<a.Je[J].$e?...:...\n a.Je[J].S3=0`, heal ticks add 8 up to $e), so at
-    // qe==$e nothing is restored while ug already took the MP.
+    // qe==$e nothing is restored while ug already took the MP. Full means
+    // full at the first heal check (owner 12-11): the failing side is exactly
+    // max HP, and the works side sits a full margin below it.
     if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false
         && Number.isFinite(a.me.hp) && Number.isFinite(a.me.mp) && a.me.mp >= 350
         && canCollect(split, 'heal_full_hp', info.run, tick, 25)) {
@@ -509,19 +549,22 @@ for (const info of orderedCatalog) {
         const maxHp = a.me.hpMax ?? 500;
         if (a.me.hp >= maxHp) {
           const B = ask0;
-          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: Math.max(100, maxHp - 200) } }, a.me.name);
+          const hpA = Math.max(100, maxHp - 200);
+          const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, a.me.name);
           const ruledOut = ['special_heal_self'];
           const check = auditPair('heal_full_hp', A, B, ruledOut, profile, names);
-          if (check.ok) {
+          if (check.ok && marginOk('hp', hpA, maxHp, maxHp, { failsExact: true })) {
             recordCollected(split, 'heal_full_hp', info.run, tick, {
               family: 'heal_full_hp', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
               verification: 'px.js @940081',
+              margin: marginReceipt('hp', maxHp, hpA, maxHp),
               why: `John's heal_self costs 350 MP and restores up to 100 HP over 100 ticks, clamped at max (px.js @940081: qe<$e?...qe+=8...:S3=0). At full HP ${a.me.hp} of ${maxHp} (B) it restores nothing while the MP is spent; below max (A) it restores.`,
               A, B, diff: check.diff,
             }, 0, {});
           }
-        } else if (a.me.hp >= 100 && a.me.hp < maxHp) {
+        } else if (a.me.hp >= 100 && a.me.hp <= maxHp - HP_MARGIN
+            && marginOk('hp', a.me.hp, maxHp, maxHp, { failsExact: true })) {
           const A = ask0;
           const B = buildStudentAsk({ ...a, me: { ...a.me, hp: maxHp } }, a.me.name);
           const ruledOut = ['special_heal_self'];
@@ -531,6 +574,7 @@ for (const info of orderedCatalog) {
               family: 'heal_full_hp', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
               verification: 'px.js @940081',
+              margin: marginReceipt('hp', maxHp, a.me.hp, maxHp),
               why: `John's heal_self costs 350 MP, clamped at max HP (px.js @940081). At full HP ${maxHp} (B) it spends MP for nothing; at HP ${a.me.hp} (A) it restores.`,
               A, B, diff: check.diff,
             }, 1, {});
@@ -565,13 +609,18 @@ for (const info of orderedCatalog) {
         const ruledOut = cands.filter((k) => {
           const m = moveForOptionKey(profile, k);
           const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
           if (!reaches) { recordDrop('normal_ball_into_fire_run', 'standing_contact_not_confirmed'); return false; }
           // Engine rule, not geometry: the run's fire (effect 2) destroys a
           // normal ball first (R4/B3, T2+T3); strong balls pass (R3/B2).
           const ballId = m?.spawns?.[0] ?? profile.basicAttack?.spawns?.[0];
           const res = meet({ kind: 'ball', cls: 'normal', id: ballId }, { kind: 'strike', effect: 2 });
           if (!(res.ours === 'stops' && res.rules.includes('R4'))) { recordDrop('normal_ball_into_fire_run', 'fire_contact_not_confirmed'); return false; }
+          // Frame-simulator B proof (owner 12-11): the ball meets the fire
+          // run before it reaches Firen, same lane — or the pair is dropped.
+          const fireSample = sampleOf(runT, framesFor(runT.id)?.[runT.frame]);
+          const bparts = combatMove(k, arenaB, profile) ?? [];
+          if (!interceptionFirst(bparts, fireSample, standBody)) { recordDrop('normal_ball_into_fire_run', 'fire_interception_not_proven'); return false; }
           return true;
         });
         // All ruled-out moves are normal balls by construction; strong balls
@@ -618,11 +667,14 @@ for (const info of orderedCatalog) {
         const ruledOut = cands.filter((k) => {
           const m = moveForOptionKey(profile, k);
           const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
           if (!reaches) { recordDrop('normal_ball_into_fire_run', 'standing_contact_not_confirmed'); return false; }
           const ballId = m?.spawns?.[0] ?? profile.basicAttack?.spawns?.[0];
           const res = meet({ kind: 'ball', cls: 'normal', id: ballId }, { kind: 'strike', effect: 2 });
           if (!(res.ours === 'stops' && res.rules.includes('R4'))) { recordDrop('normal_ball_into_fire_run', 'fire_contact_not_confirmed'); return false; }
+          const fireSample = sampleOf(runT, framesFor(runT.id)?.[runT.frame]);
+          const bparts = combatMove(k, arenaB, profile) ?? [];
+          if (!interceptionFirst(bparts, fireSample, standBody)) { recordDrop('normal_ball_into_fire_run', 'fire_interception_not_proven'); return false; }
           return true;
         });
         if (ruledOut.length) {
@@ -657,7 +709,7 @@ for (const info of orderedCatalog) {
       const B = buildStudentAsk(arenaB, a.me.name);
       const cands = Object.keys(A.options).filter((k) => k in B.options && isAttackKey(profile, k));
       const ruledOut = cands.filter((k) => {
-        const parts = combatMove(k, arenaA, profile) ?? [];
+        const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
         const visBody = sampleOf(visT, framesFor(visT.id)?.[visT.frame]);
         const invBody = sampleOf(invT, framesFor(invT.id)?.[257]);
         const hitsA = visBody ? parts.flatMap((p) => p.samples.flatMap((s) => contacts(s, visBody))) : [];
@@ -703,7 +755,7 @@ for (const info of orderedCatalog) {
       const ruledOut = cands.filter((k) => {
         const m = moveForOptionKey(profile, k);
         const parts = combatMove(k, arenaA, profile) ?? [];
-        const reaches = johnBodyA ? parts.some((p) => p.samples.some((s) => contacts(s, johnBodyA).length > 0)) : false;
+        const reaches = johnBodyA ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, johnBodyA).length > 0)) : false;
         if (!reaches) { recordDrop('field_returns_normal_ball', 'no_field_contact_not_confirmed'); return false; }
         // Engine rule on the B side: a non-breaker ball meeting the field
         // goes to 30 (F1); normal balls come back (B5), Deep's blast and the
@@ -711,6 +763,14 @@ for (const info of orderedCatalog) {
         const ballId = m?.spawns?.[0] ?? profile.basicAttack?.spawns?.[0];
         const res = meet({ kind: 'ball', cls: 'normal', id: ballId }, { kind: 'field' });
         if (!(res.rules.includes('F1') && (res.ours === 'sent_back' || res.ours === 'sent_back_homes' || res.ours === 'stops'))) { recordDrop('field_returns_normal_ball', 'field_contact_not_confirmed'); return false; }
+        // Frame-simulator B proof (owner 12-11): the field sits on our lane
+        // between us and John, so the ball meets it before reaching him —
+        // or the pair is dropped. The wall has no frames in the log, so the
+        // proof is logged lane geometry plus the F1 rule above.
+        const wall = fieldWalls[0];
+        const sameLane = Math.abs((wall.dz ?? 0) - (t0.dz ?? 0)) <= 16;
+        const between = (wall.gap ?? 99) < t0.gap;
+        if (!sameLane || !between) { recordDrop('field_returns_normal_ball', 'field_interception_not_proven'); return false; }
         return true;
       });
       if (ruledOut.length) {
@@ -967,6 +1027,12 @@ for (const fam of FAMILIES) {
     poolSizes: { train: pools.train[fam].length, dev: pools.dev[fam].length },
     allowedDiffRationale: AUDIT_SPEC[fam].rationale,
     droppedByAudit: auditDrops[fam],
+    funnel: {
+      train: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.train[fam] ?? {}), kept: selected.train[fam].length },
+      dev: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.dev[fam] ?? {}), kept: selected.dev[fam].length },
+    },
   };
 }
-console.log(JSON.stringify({ outputs: { train: TRAIN_OUT, dev: DEV_OUT }, totals: { trainPairs: trainOutRows.length, devPairs: devOutRows.length, trainDistinctRuns: usedTrainRuns.size, devDistinctRuns: usedDevRuns.size, scannedRuns, scannedTicks, totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0) }, overlapChecks: { train_x_dev: overlapTrainDev.length, train_x_test: overlapTrainTest.length, dev_x_test: overlapDevTest.length, per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations }, families: familyReport }, null, 2));
+const report = { outputs: { train: TRAIN_OUT, dev: DEV_OUT }, totals: { trainPairs: trainOutRows.length, devPairs: devOutRows.length, trainDistinctRuns: usedTrainRuns.size, devDistinctRuns: usedDevRuns.size, scannedRuns, scannedTicks, totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0) }, overlapChecks: { train_x_dev: overlapTrainDev.length, train_x_test: overlapTrainTest.length, dev_x_test: overlapDevTest.length, per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations }, families: familyReport };
+writeFileSync(`${OUT_DIR}/report-flips-knowledge.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
+console.log(JSON.stringify(report, null, 2));

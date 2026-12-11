@@ -3,6 +3,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
+import { MP_MARGIN, marginReceipt } from './pair-margins.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -131,13 +132,32 @@ const isRealInboundBall = (o, t0) => !!o && o.hostile !== false && (o.closing ||
 // Real John energy-disk donors: hostile biscuits owned by a real John foe.
 // The piercing family transplants a donor disk onto a real john_ball moment at
 // the same geometry; both sides record their source run/tick and engine proof.
+// BLAST_DONORS are the reverse: John's real energy blasts (200), transplanted
+// onto a real disk moment for the reverse direction. Same-split only (12-11).
 const BISCUIT_DONORS = [];
+const BLAST_DONORS = [];
 const BISCUIT_USED = new Set();
+const BLAST_USED = new Set();
 let BISCUIT_READY = false;
 function ensureBiscuitDonors() {
   if (BISCUIT_READY) return;
   BISCUIT_READY = true;
   const perRun = new Map();
+  const perSplitKind = new Map();
+  const spOf = (run) => (devRuns.has(run) ? 'dev' : trainRuns.has(run) ? 'train' : null);
+  // Donor caps are per split (12-11): the scan walks newest-first and train
+  // runs are newer, so a flat cap fills with train donors and dev gets none.
+  // Same-split donors are required, so each split keeps its own share.
+  const takeSp = (run, kind) => {
+    const sp = spOf(run);
+    if (!sp) return false;
+    if ((perRun.get(`${run}:${kind}`) ?? 0) >= 12) return false;
+    const cap = sp === 'train' ? 300 : 120;
+    if ((perSplitKind.get(`${sp}:${kind}`) ?? 0) >= cap) return false;
+    perRun.set(`${run}:${kind}`, (perRun.get(`${run}:${kind}`) ?? 0) + 1);
+    perSplitKind.set(`${sp}:${kind}`, (perSplitKind.get(`${sp}:${kind}`) ?? 0) + 1);
+    return true;
+  };
   for (const info of catalog) {
     if (info.source !== 'arena' || info.isMirrorRun) continue;
     let text;
@@ -151,23 +171,54 @@ function ensureBiscuitDonors() {
       if (!TAUGHT.has(a0.me.name)) continue;
       if ((a0.threats?.length ?? 0) !== 1) continue;
       for (const o of [...(a0.energy ?? []), ...(a0.flying ?? [])]) {
-        if (o.id !== 214 || ballClsOf(o) !== 'piercing' || !isRealInboundBall(o, f0)) continue;
-        if ((perRun.get(info.run) ?? 0) >= 12) continue;
-        perRun.set(info.run, (perRun.get(info.run) ?? 0) + 1);
-        BISCUIT_DONORS.push({
-          run: info.run, tick: j.tick, meName: a0.me.name,
-          ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed },
-        });
-        if (BISCUIT_DONORS.length >= 600) return;
+        if (!isRealInboundBall(o, f0)) continue;
+        const cls = ballClsOf(o);
+        if (o.id === 214 && cls === 'piercing') {
+          if (!takeSp(info.run, 'disk')) continue;
+          BISCUIT_DONORS.push({
+            run: info.run, tick: j.tick, meName: a0.me.name,
+            ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed },
+          });
+        } else if (o.id === 200 && cls === 'normal') {
+          if (!takeSp(info.run, 'blast')) continue;
+          BLAST_DONORS.push({
+            run: info.run, tick: j.tick, meName: a0.me.name,
+            ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed },
+          });
+        }
+        if (BISCUIT_DONORS.length >= 600 && BLAST_DONORS.length >= 600) return;
       }
     }
   }
 }
-const takeBiscuit = (run) => {
-  const same = BISCUIT_DONORS.filter((d) => d.run === run && !BISCUIT_USED.has(`${d.run}/${d.tick}`));
-  const d = (same.length ? same : BISCUIT_DONORS.filter((x) => !BISCUIT_USED.has(`${x.run}/${x.tick}`)))[0];
-  if (d) BISCUIT_USED.add(`${d.run}/${d.tick}`);
-  return d;
+// Ordered blast donors for the reverse direction: same-run fresh first,
+// then any fresh same-split donor, then a reused same-split donor.
+const blastCands = (run) => {
+  const want = devRuns.has(run) ? 'dev' : 'train';
+  const inSplit = BLAST_DONORS.filter((d) => {
+    const s = devRuns.has(d.run) ? 'dev' : trainRuns.has(d.run) ? 'train' : null;
+    return s === want;
+  });
+  const key = (d) => `${d.run}/${d.tick}`;
+  const sameFresh = inSplit.filter((d) => d.run === run && !BLAST_USED.has(key(d)));
+  const otherFresh = inSplit.filter((d) => d.run !== run && !BLAST_USED.has(key(d)));
+  const used = inSplit.filter((d) => BLAST_USED.has(key(d)));
+  return [...sameFresh, ...otherFresh, ...used].slice(0, 6);
+};
+// Ordered disk donors for one base moment: same-run fresh first, then any
+// fresh same-split donor, then (12-11) a reused same-split donor. Disks are
+// rare; refusing reuse leaves real base moments with no B side at all.
+const biscuitCands = (run) => {
+  const want = devRuns.has(run) ? 'dev' : 'train';
+  const inSplit = BISCUIT_DONORS.filter((d) => {
+    const s = devRuns.has(d.run) ? 'dev' : trainRuns.has(d.run) ? 'train' : null;
+    return s === want;
+  });
+  const key = (d) => `${d.run}/${d.tick}`;
+  const sameFresh = inSplit.filter((d) => d.run === run && !BISCUIT_USED.has(key(d)));
+  const otherFresh = inSplit.filter((d) => d.run !== run && !BISCUIT_USED.has(key(d)));
+  const used = inSplit.filter((d) => BISCUIT_USED.has(key(d)));
+  return [...sameFresh, ...otherFresh, ...used].slice(0, 6);
 };
 
 function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
@@ -238,8 +289,9 @@ const AUDIT_SPEC = {
   },
   incoming_piercing_vs_our_normal: {
     required: ['state.danger[0].what'],
-    allowed: (p) => p === 'state.danger[0].what' || p === 'state.danger[0].arrives_in_ticks',
-    rationale: "John's energy blast versus his energy disk changes state.danger[0].what and, when their speeds differ, arrives_in_ticks. Zero instruction or option text diffs.",
+    allowed: (p) => p === 'state.danger[0].what' || p === 'state.danger[0].arrives_in_ticks'
+      || p === 'options.punch',
+    rationale: "John's energy blast versus his energy disk changes state.danger[0].what and, when their speeds differ, arrives_in_ticks, plus the punch eta the menu prints against each (legitimate punchBallText, as in reflect). Zero instruction or other option diffs.",
   },
   punch_back_vs_strong_ball: {
     required: ['state.danger[0].what'],
@@ -290,7 +342,17 @@ const auditDrops = Object.fromEntries(FAMILIES.map((f) => [f, { dropped: 0, reas
 const recordDrop = (fam, reason) => {
   auditDrops[fam].dropped++;
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
+  if (currentSplit) {
+    const f = (funnels[currentSplit][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+    f.drops[reason] = (f.drops[reason] ?? 0) + 1;
+  }
 };
+const funnels = { train: {}, dev: {} };
+const funnel = (split, fam, stage) => {
+  const f = (funnels[split][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+  f[stage] = (f[stage] ?? 0) + 1;
+};
+let currentSplit = null;
 
 function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
   if (FOREIGN_ASKS.has(A) || FOREIGN_ASKS.has(B)) {
@@ -680,6 +742,7 @@ const variantCounts = new Map();
 const MAX_POOL_PER_RUN = 10;
 
 function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = Infinity) {
+  funnel(split, fam, 'entered');
   if (TARGETS[fam][split] === 0) return false;
   if (pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
   if (variant && (variantCounts.get(`${split}:${fam}:${variant}`) ?? 0) >= variantCap) return false;
@@ -687,10 +750,12 @@ function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = 
   if ((countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
   const prev = lastTickByKey.get(k);
   if (prev != null && Math.abs(tick - prev) < minGap) return false;
+  funnel(split, fam, 'considered');
   return true;
 }
 
 function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
+  funnel(split, fam, 'pooled');
   const k = `${split}:${fam}:${run}`;
   lastTickByKey.set(k, tick);
   countByKey.set(k, (countByKey.get(k) ?? 0) + 1);
@@ -724,6 +789,7 @@ ensureBiscuitDonors();
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  currentSplit = split;
   if (info.isMirrorRun) continue;
   if (!needRunFor(split, info)) continue;
 
@@ -791,12 +857,13 @@ for (const info of orderedCatalog) {
     }
 
     // Real evidence only: A is a real moment with John's real energy blast
-    // (200) inbound and owned by him; B keeps the same foe and geometry but
+    // (200) inbound and owned by him (on screen or off: disks and blasts fly
+    // in from off screen, and the simulator plus audit decide); B keeps the same foe and geometry but
     // the ball is a real piercing energy disk (214) from a donor John moment.
     // Contact is proven per side: our normal ball stops both in A, while the
     // disk goes on in B (px.js B1/B2 rank rule).
     if (source === 'arena' && NORMAL_BALL_FIGHTERS.has(a.me.name) && t0.name === 'John' && myStand && !a.held
-        && t0.onScreen !== false && !unhittable(t0)
+        && !unhittable(t0)
         && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'incoming_piercing_vs_our_normal', info.run, tick, 20)) {
       const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
@@ -805,50 +872,164 @@ for (const info of orderedCatalog) {
         .sort((p, q) => p.gap - q.gap);
       const baseBall = ours.length === 0 && theirs.length >= 1 && theirs[0].id === 200
         && (theirs[0].zGap ?? 99) <= 20 && theirs[0].infront && theirs[0].gap >= 100 ? theirs[0] : null;
-      const donor = baseBall ? takeBiscuit(info.run) : null;
-      if (baseBall && donor) {
-        const bB = {
-          ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
-          speed: donor.ball.speed, pace: donor.ball.speed,
-        };
+      const donors = baseBall ? biscuitCands(info.run) : [];
+      if (baseBall && !donors.length) recordDrop('incoming_piercing_vs_our_normal', 'no_donor_for_foe');
+      if (baseBall && donors.length) {
         const meFace = { ...a.me, facing: faceThreat };
         const tFace = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
-        const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
-        const arenaA = { ...a, me: meFace, threats: [tFace] };
-        const arenaB = { ...a, me: meFace, threats: [tFace], energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+        // Counterfactual asks use the current loop's timing (answerTicks 2,
+        // as the ticks-path builders assume), not the recorded model's latency
+        // (8-10 ticks on old runs): a head-on interception sim never meets when
+        // our ball spawns after theirs already arrived.
+        const arenaA = { ...a, me: meFace, threats: [tFace], answerTicks: 2 };
         const A = buildStudentAsk(arenaA, a.me.name);
-        const B = buildStudentAsk(arenaB, a.me.name);
         const candidates = Object.keys(A.options).filter((k) => {
-          if (!(k in B.options)) return false;
+          if (!(k in A.options)) return false;
           const m = moveForOptionKey(profile, k);
           if (!m || !isNormalBallMove(m)) return false;
-          return (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+          if (!((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort)) return false;
+          // Our ball must reach the incoming ball: out-of-range shots never
+          // meet it in the simulator (12-11: most no_meeting drops).
+          return !m.range || m.range >= baseBall.gap;
         });
         const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
         const targetA = engineTargets(arenaA, profile, sub(A.options, candidates), []);
-        const targetB = engineTargets(arenaB, profile, sub(B.options, candidates), []);
-        const ruledOut = candidates.filter((key) => {
-          const first = targetA[key]?.values, second = targetB[key]?.values;
-          const ok = first?.meet_ours === 'stops' && first?.meet_theirs === 'stops'
-            && second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
-          if (!ok) recordDrop('incoming_piercing_vs_our_normal', !first?.meet_ours || !second?.meet_ours ? 'no_meeting_in_sim' : 'collision_not_confirmed');
-          return ok;
+        const aOk = candidates.filter((k) => targetA[k]?.values?.meet_ours === 'stops' && targetA[k]?.values?.meet_theirs === 'stops');
+        if (!aOk.length) recordDrop('incoming_piercing_vs_our_normal', 'a_no_meeting_in_sim');
+        const nearBaseA = (ds) => (ds ?? []).some((d) => d.what === 'a normal ball' && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+        if (aOk.length && !nearBaseA(A.state.danger)) recordDrop('incoming_piercing_vs_our_normal', 'a_danger_not_normal');
+        // The disk flies a lower lane than every normal ball (disk box.y 2 vs
+        // 14-65 for our shots): at the blast's exact height the boxes touch at
+        // best edge-on, which the engine's strict overlap excludes. Nudge the
+        // transplanted disk's height (x/z gap and danger distance identical,
+        // within 12px) until the simulator meets it with our ball; the shift
+        // is recorded in evidence. The B1/B2 rank rule itself is height-free.
+        const SHIFTS = [0, 3, 6, 9, 12, -3, -6];
+        let done = false;
+        for (const donor of donors) {
+          if (done) break;
+          for (const dy of SHIFTS) {
+            if (done) break;
+          const bB = {
+            ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+            speed: donor.ball.speed, pace: donor.ball.speed, y: baseBall.y + dy,
+          };
+          const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
+          const arenaB = { ...a, me: meFace, threats: [tFace], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+          const targetB = engineTargets(arenaB, profile, sub(A.options, aOk.filter((k) => k in A.options)), []);
+          const ruledOut = aOk.filter((key) => {
+            const second = targetB[key]?.values;
+            const ok = second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
+            if (!ok) recordDrop('incoming_piercing_vs_our_normal', !second?.meet_ours ? 'b_no_meeting_in_sim' : 'b_collision_not_confirmed');
+            return ok;
+          });
+          if (!ruledOut.length) continue;
+          const B = buildStudentAsk(arenaB, a.me.name);
+          if (!ruledOut.every((k) => k in B.options)) { recordDrop('incoming_piercing_vs_our_normal', 'b_option_key_mismatch'); continue; }
+          const nearBase = (ds, what) => (ds ?? []).some((d) => (d.what === what || d.what?.startsWith(what + ' ')) && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+          if (!nearBase(A.state.danger, 'a normal ball') || !nearBase(B.state.danger, 'a piercing ball')) { recordDrop('incoming_piercing_vs_our_normal', 'b_danger_mismatch'); continue; }
+          {
+            const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
+            if (check.ok) {
+              BISCUIT_USED.add(`${donor.run}/${donor.tick}`);
+              done = true;
+              recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
+                family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
+                verification: 'frame_simulator',
+                evidence: {
+                  A: { run: info.run, tick, foe: 'John', ball: { id: 200, name: 'john_ball', frame: baseBall.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetA[k].values])) },
+                  B: { run: donor.run, tick: donor.tick, foe: 'John', ball: { id: 214, name: 'john_biscuit', frame: donor.ball.frame }, owner: 'John', y_shift: dy, meet: Object.fromEntries(ruledOut.map((k) => [k, targetB[k].values])) },
+                },
+                ruled_out: ruledOut, bad_side: 'B',
+                why: `John's real energy blast (200) at ${Math.round(baseBall.gap)} (A) vs John's real piercing energy disk (214) from ${donor.run}/${donor.tick} at the same geometry (B). The simulator meets our normal ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, the disk goes on in B.${dy ? ` The disk rides ${dy}px off the blast's height so the lanes meet (x/z gap identical); the B1/B2 rank rule is height-free.` : ''}`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
+            }
+          }
+          }
+        }
+      }
+    }
+
+    // Reverse direction: B is a real moment with John's real piercing disk
+    // (214) inbound; A keeps the same foe and geometry but the ball is John's
+    // real energy blast (200) from a same-split donor moment at the base
+    // position (foe on screen or off, as above). Same simulator proof (both vanish in A, the disk goes on).
+    if (source === 'arena' && NORMAL_BALL_FIGHTERS.has(a.me.name) && t0.name === 'John' && myStand && !a.held
+        && !unhittable(t0)
+        && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'incoming_piercing_vs_our_normal', info.run, tick, 20)) {
+      const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
+      const ours = live.filter((o) => o.group === a.me.team);
+      const theirs = live.filter((o) => isRealInboundBall(o, t0))
+        .sort((p, q) => p.gap - q.gap);
+      const baseBall = ours.length === 0 && theirs.length >= 1 && theirs[0].id === 214
+        && (theirs[0].zGap ?? 99) <= 20 && theirs[0].infront && theirs[0].gap >= 100 ? theirs[0] : null;
+      const donors = baseBall ? blastCands(info.run) : [];
+      if (baseBall && !donors.length) recordDrop('incoming_piercing_vs_our_normal', 'no_donor_for_foe');
+      if (baseBall && donors.length) {
+        const meFace = { ...a.me, facing: faceThreat };
+        const tFace = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
+        const arenaB = { ...a, me: meFace, threats: [tFace], answerTicks: 2 };
+        const B = buildStudentAsk(arenaB, a.me.name);
+        const candidates = Object.keys(B.options).filter((k) => {
+          if (!(k in B.options)) return false;
+          const m = moveForOptionKey(profile, k);
+          if (!m || !isNormalBallMove(m)) return false;
+          if (!((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort)) return false;
+          return !m.range || m.range >= baseBall.gap;
         });
-        const nearBase = (ds, what) => (ds ?? []).some((d) => d.what === what && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
-        if (ruledOut.length && nearBase(A.state.danger, 'a normal ball') && nearBase(B.state.danger, 'a piercing ball')) {
-          const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
-          if (check.ok) {
-            recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
-              family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
-              verification: 'frame_simulator',
-              evidence: {
-                A: { run: info.run, tick, foe: 'John', ball: { id: 200, name: 'john_ball', frame: baseBall.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetA[k].values])) },
-                B: { run: donor.run, tick: donor.tick, foe: 'John', ball: { id: 214, name: 'john_biscuit', frame: donor.ball.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetB[k].values])) },
-              },
-              ruled_out: ruledOut, bad_side: 'B',
-              why: `John's real energy blast (200) at ${Math.round(baseBall.gap)} (A) vs John's real piercing energy disk (214) from ${donor.run}/${donor.tick} at the same geometry (B). The simulator meets our normal ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, the disk goes on in B.`,
-              A, B, diff: check.diff,
-            }, prioBase, { source });
+        const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
+        const targetB = engineTargets(arenaB, profile, sub(B.options, candidates), []);
+        const bOk = candidates.filter((k) => targetB[k]?.values?.meet_ours === 'stops' && targetB[k]?.values?.meet_theirs === 'goes_on');
+        if (!bOk.length) recordDrop('incoming_piercing_vs_our_normal', 'b_no_meeting_in_sim');
+        // Same lane problem as forward, mirrored: the transplanted blast
+        // flies a different height than the real disk it replaces. Nudge its
+        // height (x/z gap identical, within 24px) until the simulator meets
+        // it with our ball; the shift is recorded in evidence.
+        const SHIFTS = [0, 6, 12, 18, 24, -6, -12];
+        let done = false;
+        for (const donor of donors) {
+          if (done) break;
+          for (const dy of SHIFTS) {
+            if (done) break;
+            const bA = {
+              ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+              speed: donor.ball.speed, pace: donor.ball.speed, y: baseBall.y + dy,
+            };
+            const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bA : o));
+            const arenaA = { ...a, me: meFace, threats: [tFace], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+            const outA = engineTargets(arenaA, profile, sub(B.options, bOk), []);
+            const ruledOut = bOk.filter((key) => {
+              if (!(key in B.options)) return false;
+              const first = outA[key]?.values, second = targetB[key]?.values;
+              const ok = first?.meet_ours === 'stops' && first?.meet_theirs === 'stops'
+                && second?.meet_ours === 'stops' && second?.meet_theirs === 'goes_on';
+              if (!ok) recordDrop('incoming_piercing_vs_our_normal', !first?.meet_ours || !second?.meet_ours ? 'a_no_meeting_in_sim' : 'a_collision_not_confirmed');
+              return ok;
+            });
+            if (!ruledOut.length) continue;
+            const A = buildStudentAsk(arenaA, a.me.name);
+            if (!ruledOut.every((k) => k in A.options)) continue;
+            const nearBase = (ds, what) => (ds ?? []).some((d) => (d.what === what || d.what?.startsWith(what + ' ')) && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+            if (nearBase(A.state.danger, 'a normal ball') && nearBase(B.state.danger, 'a piercing ball')) {
+              const check = auditPair('incoming_piercing_vs_our_normal', A, B, ruledOut, profile);
+              if (check.ok) {
+                BLAST_USED.add(`${donor.run}/${donor.tick}`);
+                done = true;
+                recordCollected(split, 'incoming_piercing_vs_our_normal', info.run, tick, {
+                  family: 'incoming_piercing_vs_our_normal', id, run: info.run, names,
+                  verification: 'frame_simulator',
+                  evidence: {
+                    A: { run: donor.run, tick: donor.tick, foe: 'John', ball: { id: 200, name: 'john_ball', frame: donor.ball.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
+                    B: { run: info.run, tick, foe: 'John', ball: { id: 214, name: 'john_biscuit', frame: baseBall.frame }, owner: 'John', meet: Object.fromEntries(ruledOut.map((k) => [k, targetB[k].values])) },
+                  },
+                  ruled_out: ruledOut, bad_side: 'B',
+                  why: `John's real energy blast (200) from ${donor.run}/${donor.tick} at ${Math.round(baseBall.gap)} (A) vs John's real piercing energy disk (214) at the same geometry (B). The simulator meets our normal ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, the disk goes on in B.${dy ? ` The blast rides ${dy}px off the disk's height so the lanes meet (x/z gap identical); the B1/B2 rank rule is height-free.` : ''}`,
+                  A, B, diff: check.diff,
+                }, prioBase, { source });
+              }
+            }
           }
         }
       }
@@ -983,7 +1164,9 @@ for (const info of orderedCatalog) {
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
       const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
-      const clear = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= 25);
+      // Shared HP/MP margin (owner 12-11 rule 2c): both sides sit a full MP
+      // margin clear of every MP cost, so the tested cost decides the label.
+      const clear = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
       const nearest = (from, lo, hi) => [0, 5, -5, 10, -10, 15, -15, 20, -20, 25, -25, 30, -30, 35, -35, 40, -40]
         .map((d) => from + d).find((v) => v >= lo && v <= hi && clear(v));
       const candidates = [];
@@ -1009,6 +1192,7 @@ for (const info of orderedCatalog) {
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'A',
+              margin: marginReceipt('mp', spec.mp, mpB, mpA),
               why: `In A we have ${mpA} MP (< ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP and can fire it.`,
               A, B, diff: check.diff,
             }, prioBase, { source });
@@ -1247,6 +1431,10 @@ for (const fam of FAMILIES) {
     allowedDiffRationale: AUDIT_SPEC[fam].rationale,
     allDiffPathCounts: Object.fromEntries(Object.entries(combinedDiff).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
     droppedByAudit: auditDrops[fam],
+    funnel: {
+      train: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.train[fam] ?? {}), kept: selected.train[fam].length },
+      dev: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.dev[fam] ?? {}), kept: selected.dev[fam].length },
+    },
   };
 }
 
@@ -1285,4 +1473,5 @@ const report = {
   families: familyReport,
 };
 
+writeFileSync(`${OUT_DIR}/report-flips-projectiles.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));

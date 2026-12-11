@@ -115,8 +115,21 @@ const pools = {
   train: { clear_lane_vs_free_defence: [] },
   dev:   { clear_lane_vs_free_defence: [] },
 };
-const drops = {};
-const bump = (k) => { drops[k] = (drops[k] ?? 0) + 1; };
+const drops = { train: {}, dev: {} };
+let currentSplitName = null;
+const bump = (k) => {
+  const d = drops[currentSplitName ?? 'train'];
+  d[k] = (d[k] ?? 0) + 1;
+};
+// Criterion 7 (12-11) funnel, same stages as the other builders: entered
+// (tick with a live closing projectile on our line), considered (passed the
+// free-defence and wastefulness filters, audit attempted), pooled, kept.
+const funnels = { train: {}, dev: {} };
+const funnel = (split, fam, stage) => {
+  const f = (funnels[split][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+  f[stage] = (f[stage] ?? 0) + 1;
+};
+const FAM = 'paid_cancel_vs_free_defence';
 const scanAudit = {
   eligible_79: new Set(),
   eligible_13: new Set(),
@@ -130,6 +143,7 @@ const runDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort();
 for (const run of runDirs) {
   if (SEALED_RUNS.has(run)) continue;
   const splitName = VAL_RUNS.has(run) ? 'dev' : 'train';
+  currentSplitName = splitName;
   const jf = join(RUNS_DIR, run, 'judgements.jsonl');
   if (!existsSync(jf)) continue;
   let assignedMe = null, assignedFoe = null;
@@ -162,6 +176,7 @@ for (const run of runDirs) {
 
     const live = liveClosingProjectiles(a);
     if (!live.length) continue;
+    funnel(splitName, FAM, 'entered');
     const P = live[0];
     const prof = profileFor(meName);
     if (!prof) continue;
@@ -199,6 +214,7 @@ for (const run of runDirs) {
       }
     }
     if (!wasteful.length) { bump('not_wasteful_under_d8'); continue; }
+    funnel(splitName, FAM, 'considered');
     const winningDef = [...winDefSet];
     const ruledOut = wasteful.map((x) => x.key);
 
@@ -219,6 +235,7 @@ for (const run of runDirs) {
     if (sAClear) {
       const check = auditPair('clear_lane_vs_free_defence', sAClear, sB, ruledOut);
       if (check.ok) {
+        funnel(splitName, FAM, 'pooled');
         if (isScan79) scanAudit.eligible_79.add(id);
         if (isScan13) scanAudit.eligible_13.add(id);
         pools[splitName].clear_lane_vs_free_defence.push({
@@ -343,6 +360,12 @@ const report = {
     group_b_leaks: scanAudit.group_b_leaks.length,
   },
   drops,
+  funnels: {
+    paid_cancel_vs_free_defence: {
+      train: { entered: 0, considered: 0, pooled: 0, drops: {}, ...(funnels.train[FAM] ?? {}), kept: outRows.train.length },
+      dev: { entered: 0, considered: 0, pooled: 0, drops: {}, ...(funnels.dev[FAM] ?? {}), kept: outRows.dev.length },
+    },
+  },
 };
 writeFileSync(join(BUILD_DIR, 'flips-paid-cancel-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));

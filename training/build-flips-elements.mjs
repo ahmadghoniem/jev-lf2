@@ -2,7 +2,7 @@ import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
-import { engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight } from './engine-targets.mjs';
+import { engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight, objectThing } from './engine-targets.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -197,9 +197,9 @@ const AUDIT_SPEC = {
     rationale: 'Two variants: (1) worn meter vs normal hit (<=30 bdefend): state.me.guard_meter only; (2) fresh meter (0 of 30) vs 31-60 bdefend swing: state.threats[0].move (+ optional takes_effect_in / instructions swing-arrival tick / options.rush_attack). Zero defend or other option diffs.',
   },
   icicle_on_frozen: {
-    required: ['state.threats[0].doing', 'options.special_icicle'],
+    required: ['state.threats[0].doing'],
     allowed: (p, profile) => {
-      if (p === 'state.threats[0].doing' || p === 'state.threats[0].vulnerable' || p === 'instructions') return true;
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].vulnerable' || p === 'state.threats[0].armour' || p === 'instructions') return true;
       if (p.startsWith('options.')) {
         const k = p.slice('options.'.length);
         if (['special_icicle', 'special_ice_blast', 'special_whirlwind', 'punch', 'rush_attack', 'run_attack', 'dash_attack'].includes(k)) {
@@ -210,7 +210,7 @@ const AUDIT_SPEC = {
       }
       return false;
     },
-    rationale: 'state.threats[0].doing ("standing" -> "frozen"), vulnerable, instructions ("The enemy cannot move or block right now."), frozenNote/helpless timing on Freeze attacks (special_icicle ruled out only; special_ice_blast/special_summon_sword stay legal). Zero diffs on defend/wait/movement/summon_sword.',
+    rationale: 'state.threats[0].doing ("standing" -> "frozen"), vulnerable/armour, instructions ("The enemy cannot move or block right now."). The icicle option text is byte-identical on both sides (the frozen note never mentions it), so it is allowed when present but not required. FrozenNote/helpless timing on Freeze attacks: special_icicle ruled out only; special_ice_blast/special_summon_sword stay legal. Zero diffs on defend/wait/movement/summon_sword.',
   },
   charge_into_standing_field: {
     required: ['state.danger'],
@@ -272,7 +272,17 @@ const auditDrops = Object.fromEntries(FAMILIES.map((f) => [f, { dropped: 0, reas
 const recordDrop = (fam, reason) => {
   auditDrops[fam].dropped++;
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
+  if (currentSplit) {
+    const f = (funnels[currentSplit][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+    f.drops[reason] = (f.drops[reason] ?? 0) + 1;
+  }
 };
+const funnels = { train: {}, dev: {} };
+const funnel = (split, fam, stage) => {
+  const f = (funnels[split][fam] ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
+  f[stage] = (f[stage] ?? 0) + 1;
+};
+let currentSplit = null;
 
 function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
   if (FOREIGN_ASKS.has(A) || FOREIGN_ASKS.has(B)) {
@@ -465,6 +475,19 @@ function assignToDev(pred, count) {
 
 const CONVERT_FIGHTERS = new Set(['John', 'Deep', 'Dennis', 'Woody', 'Davis']);
 const CONVERT_BALL_IDS = new Set([200, 203, 205, 206, 207, 215, 216]);
+// engine-proofs B6: the only foe balls Freeze's ice blast turns are John's
+// energy blast (200), Jack's ball (202), Deep's blast (203), Dennis's energy
+// blast (205), Woody's (206), Davis's (207) and Dennis's chaser (215).
+// Firen's fireball (210) is NOT on the list: ice vs fire is both-stop (B7),
+// so the family only ever pairs against these seven, looked up by object.
+const ICE_CONVERTIBLE_FOE_BALLS = new Set([200, 202, 203, 205, 206, 207, 215]);
+const isConvertibleFoeBall = (o) => {
+  if (!o) return false;
+  const fr = framesFor(o.id)?.[o.frame];
+  if (!fr) return false;
+  const t = objectThing({ id: o.id, frame: fr });
+  return !!t && t.kind === 'ball' && t.cls === 'normal' && ICE_CONVERTIBLE_FOE_BALLS.has(o.id);
+};
 const CHARGE_FIGHTERS = new Set(['Firen', 'Woody', 'Louis', 'Dennis', 'Deep', 'Davis', 'Rudolf']);
 const REFLECT_FIGHTERS = new Set(['Woody', 'Louis', 'Davis', 'Dennis', 'Deep', 'Rudolf']);
 
@@ -680,6 +703,7 @@ const variantCounts = new Map();
 const MAX_POOL_PER_RUN = 10;
 
 function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = Infinity) {
+  funnel(split, fam, 'entered');
   if (TARGETS[fam][split] === 0) return false;
   if (pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
   if (variant && (variantCounts.get(`${split}:${fam}:${variant}`) ?? 0) >= variantCap) return false;
@@ -687,10 +711,12 @@ function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = 
   if ((countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
   const prev = lastTickByKey.get(k);
   if (prev != null && Math.abs(tick - prev) < minGap) return false;
+  funnel(split, fam, 'considered');
   return true;
 }
 
 function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
+  funnel(split, fam, 'pooled');
   const k = `${split}:${fam}:${run}`;
   lastTickByKey.set(k, tick);
   countByKey.set(k, (countByKey.get(k) ?? 0) + 1);
@@ -734,21 +760,38 @@ const isRealInboundBall = (o, t0) => !!o && o.hostile !== false && (o.closing ||
 // transplant a donor ball (and, for ice, a donor foe) into a base moment at the
 // base geometry; each side records its own source run/tick, owner and engine
 // contact proof. Nothing is invented: every fighter and every cast is logged.
-const DONORS = { freeze: [], strongByFoe: new Map(), johnBalls: [] };
+const DONORS = { freeze: [], strongByFoe: new Map(), normalByFoe: new Map(), johnBalls: [] };
 const BURN_DONORS = { byFoe: new Map(), any: [] };
 const BURN_USED = new Set();
 const DONOR_USED = new Set();
 {
   const perRun = new Map();
+  const perSplitFoe = new Map();
+  // Donor caps are per split (12-11): the scan walks newest-first and train
+  // runs are newer, so a flat per-foe cap fills with train donors and dev
+  // gets none (DONOR-CENSUS: 0 dev strong/normal donors). Same-split donors
+  // are required, so each split keeps its own share.
+  const spOf = (run) => (devRuns.has(run) ? 'dev' : trainRuns.has(run) ? 'train' : null);
   const take = (run, kind, rec) => {
+    const sp = spOf(run);
+    if (!sp) return;
     const k = `${run}:${kind}`;
     if ((perRun.get(k) ?? 0) >= 12) return;
+    const sk = `${kind}:${sp}`;
+    const cap = kind === 'freeze' ? 400 : kind.startsWith('strong:') || kind.startsWith('normal:') ? 60 : 12;
+    if ((perSplitFoe.get(sk) ?? 0) >= cap) return;
     perRun.set(k, (perRun.get(k) ?? 0) + 1);
+    perSplitFoe.set(sk, (perSplitFoe.get(sk) ?? 0) + 1);
     (kind === 'freeze' ? DONORS.freeze : kind === 'john' ? DONORS.johnBalls : null)?.push(rec);
     if (kind.startsWith('strong:')) {
       const foe = kind.slice(7);
       if (!DONORS.strongByFoe.has(foe)) DONORS.strongByFoe.set(foe, []);
-      if (DONORS.strongByFoe.get(foe).length < 60) DONORS.strongByFoe.get(foe).push(rec);
+      DONORS.strongByFoe.get(foe).push(rec);
+    }
+    if (kind.startsWith('normal:')) {
+      const foe = kind.slice(7);
+      if (!DONORS.normalByFoe.has(foe)) DONORS.normalByFoe.set(foe, []);
+      DONORS.normalByFoe.get(foe).push(rec);
     }
   };
   for (const info of orderedCatalog) {
@@ -763,11 +806,16 @@ const DONOR_USED = new Set();
       if (!a0?.me || !f0 || !a0.me.name || !f0.name) continue;
       if (!TAUGHT.has(a0.me.name) || !TAUGHT.has(f0.name)) continue;
       if ((a0.threats?.length ?? 0) !== 1) continue;
-      if (f0.frame >= 203 && f0.frame <= 206 && BURN_DONORS.any.length < 400) {
+      if (f0.frame >= 203 && f0.frame <= 206) {
+        const bsp = spOf(info.run);
+        const bany = BURN_DONORS.any.filter((d) => spOf(d.run) === bsp).length;
+        const bfoe = (BURN_DONORS.byFoe.get(f0.name) ?? []).filter((d) => spOf(d.run) === bsp).length;
+        if (bsp && bany < 200 && bfoe < 40 && BURN_DONORS.any.length < 800) {
         const brec = { run: info.run, tick: j.tick, foeName: f0.name, foeId: f0.id, frame: f0.frame, y: f0.y ?? 0 };
         BURN_DONORS.any.push(brec);
         if (!BURN_DONORS.byFoe.has(f0.name)) BURN_DONORS.byFoe.set(f0.name, []);
-        if (BURN_DONORS.byFoe.get(f0.name).length < 60) BURN_DONORS.byFoe.get(f0.name).push(brec);
+        BURN_DONORS.byFoe.get(f0.name).push(brec);
+        }
       }
       for (const o of [...(a0.energy ?? []), ...(a0.flying ?? [])]) {
         if (!isRealInboundBall(o, f0)) continue;
@@ -778,6 +826,7 @@ const DONOR_USED = new Set();
         };
         if (f0.name === 'Freeze' && o.id === 209 && cls === 'normal') take(info.run, 'freeze', rec);
         else if ((cls === 'piercing' || cls === 'breaker') && f0.name !== 'Freeze') take(info.run, `strong:${f0.name}`, rec);
+        if (cls === 'normal' && OWNERS.get(o.id)?.has(f0.id)) take(info.run, `normal:${f0.name}`, rec);
         if (f0.name === 'John' && (o.id === 200 || o.id === 214)) take(info.run, 'john', rec);
       }
     }
@@ -789,13 +838,21 @@ const takeDonor = (list) => {
   if (d) DONOR_USED.add(`${d.run}/${d.tick}:${d.ball.id}`);
   return d;
 };
-
+// Donor moments must come from the same split as the pair (12-11): a train
+// pair built on a val donor leaks the val run's geometry into train. Sealed
+// runs are in neither split, so this also keeps sealed donors out.
+const splitOf = (run) => (devRuns.has(run) ? 'dev' : trainRuns.has(run) ? 'train' : null);
+const takeDonorInSplit = (list, run) => takeDonor((list ?? []).filter((d) => {
+  const s = splitOf(d.run);
+  return s != null && s === splitOf(run);
+}));
 let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
 
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
+  currentSplit = split;
   if (info.isMirrorRun) continue;
   if (!needRunFor(split, info)) continue;
 
@@ -832,7 +889,8 @@ for (const info of orderedCatalog) {
       const candidates = Object.keys(A.options).filter((k) => k in B.options && isNormalBallMove(moveForOptionKey(profile, k)));
       const outcomes = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((k) => [k, B.options[k]])), []);
       const ruledOut = candidates.filter((k) => {
-        const parts = combatMove(k, arenaA, profile) ?? [];
+        // Out-of-reach melee is never a body hit (owner 12-11).
+        const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
         const reaches = foeBody && parts.some((p) => p.samples.some((s) => p.thing(s)?.cls === 'normal' && fighterHit(s, foeBody)));
         const v = outcomes[k]?.values;
         if (!reaches) recordDrop('normal_ball_into_reflecting_strike', 'standing_body_not_hit');
@@ -1004,38 +1062,146 @@ for (const info of orderedCatalog) {
     }
 
     // Real evidence only: A is a real moment with a real hostile normal ball
-    // owned by a real non-Freeze foe; B keeps the base geometry but the foe is
+    // owned by a real non-Freeze foe (on screen or off: balls fly in from off
+    // screen, and the simulator plus audit decide); B keeps the base geometry but the foe is
     // the real Freeze from a donor moment and the ball is that donor's real
     // freeze_ball at the base position. Contact is proven per side by the frame
     // simulator: stops/stops in A, ours turned_sent_back in B (px.js 906297).
+    // Counterfactual asks use the current loop's timing (answerTicks 2, as the
+    // ticks-path builders assume), not the recorded model's latency: a head-on
+    // interception never meets when our ball spawns after theirs arrived.
     if (source === 'arena' && CONVERT_FIGHTERS.has(a.me.name) && myStand && !a.held
-        && t0.onScreen !== false && !unhittable(t0) && t0.name !== 'Freeze'
+        && !unhittable(t0) && t0.name !== 'Freeze'
         && t0.gap >= 100 && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'ice_ball_converts_ours', info.run, tick, 20)) {
       const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
       const ours = live.filter((o) => o.group === a.me.team);
       const theirs = live.filter((o) => isRealInboundBall(o, t0))
         .sort((p, q) => p.gap - q.gap);
-      const baseBall = ours.length === 0 && theirs.length >= 1 && ballClsOf(theirs[0]) === 'normal'
+      const baseBall = ours.length === 0 && theirs.length >= 1 && isConvertibleFoeBall(theirs[0])
         && (theirs[0].zGap ?? 99) <= 20 && theirs[0].infront && theirs[0].gap >= 100 ? theirs[0] : null;
       if (baseBall) {
-        const donor = DONORS.freeze.find((d) => d.meName === a.me.name)
-          ?? takeDonor(DONORS.freeze.filter((d) => d.run !== info.run)) ?? DONORS.freeze[0];
-        if (donor) {
-          DONOR_USED.add(`${donor.run}/${donor.tick}:${donor.ball.id}`);
+        // Same-split Freeze donors only (12-11): same-fighter fresh first,
+        // then any fresh same-split donor, then a reused same-split donor.
+        // Real freeze balls vary in speed; one donor per base rarely meets,
+        // so each base tries up to four donors and keeps the first the
+        // simulator confirms. Never val for train or vice versa.
+        const key = (d) => `${d.run}/${d.tick}:${d.ball.id}`;
+        const inSplit = DONORS.freeze.filter((d) => splitOf(d.run) === split);
+        const sameFresh = inSplit.filter((d) => d.meName === a.me.name && d.run !== info.run && !DONOR_USED.has(key(d)));
+        const otherFresh = inSplit.filter((d) => d.meName !== a.me.name && d.run !== info.run && !DONOR_USED.has(key(d)));
+        const used = inSplit.filter((d) => DONOR_USED.has(key(d)));
+        const donors = [...sameFresh, ...otherFresh, ...used].slice(0, 4);
+        if (!donors.length) recordDrop('ice_ball_converts_ours', `no_donor_for_foe:fwd:${t0.name}`);
+        if (donors.length) {
           const foeNeutral = { ...t0, frame: 0, waiting: 0 };
           const tA = syncThreat({ ...foeNeutral, infront: true });
           const tB = syncThreat({
             ...foeNeutral, id: idForName('Freeze') ?? 8, name: 'Freeze', infront: true,
           });
           const meFace = { ...a.me, facing: faceThreat };
+          const arenaA = { ...a, me: meFace, threats: [tA], answerTicks: 2 };
+          const A = buildStudentAsk(arenaA, a.me.name);
+          const converters = Object.keys(A.options).filter((k) => {
+            if (!k.startsWith('special_')) return false;
+            const m = moveForOptionKey(profile, k);
+            if (!m || m.kind !== 'ranged' || m.form) return false;
+            const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+            if (!affordable || !((m.spawns ?? []).some((sid) => CONVERT_BALL_IDS.has(sid)))) return false;
+            return !m.range || m.range >= baseBall.gap;
+          });
+          const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
+          const outA = engineTargets(arenaA, profile, sub(A.options, converters), []);
+          const nearBase = (ds) => (ds ?? []).some((d) => (d.what === 'a normal ball' || d.what?.startsWith('a normal ball ')) && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+          if (!nearBase(A.state.danger)) recordDrop('ice_ball_converts_ours', 'a_danger_not_normal');
+          let done = false;
+          for (const donor of donors) {
+            if (done) break;
           const bB = {
             ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
             speed: donor.ball.speed, pace: donor.ball.speed,
           };
           const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
-          const arenaA = { ...a, me: meFace, threats: [tA] };
-          const arenaB = { ...a, me: meFace, threats: [tB], energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+          const arenaB = { ...a, me: meFace, threats: [tB], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+          const B = buildStudentAsk(arenaB, a.me.name);
+          const inB = converters.filter((k) => k in B.options);
+          if (!inB.length) { recordDrop('ice_ball_converts_ours', 'b_option_key_mismatch'); continue; }
+          const outB = engineTargets(arenaB, profile, sub(B.options, inB), []);
+          const ruledOut = inB.filter((k) => {
+            const vA = outA[k]?.values, vB = outB[k]?.values;
+            const ok = vA?.meet_ours === 'stops' && vA?.meet_theirs === 'stops'
+              && vB?.meet_ours === 'turned_sent_back' && vB?.meet_theirs === 'goes_on';
+            if (!ok) recordDrop('ice_ball_converts_ours', !vA?.meet_ours || !vB?.meet_ours ? 'no_meeting_in_sim' : 'convert_not_confirmed');
+            return ok;
+          });
+          if (!ruledOut.length) continue;
+          if (!nearBase(B.state.danger)) { recordDrop('ice_ball_converts_ours', 'b_danger_mismatch'); continue; }
+          {
+            const check = auditPair('ice_ball_converts_ours', A, B, ruledOut, profile);
+            if (check.ok) {
+              DONOR_USED.add(key(donor));
+              done = true;
+              recordCollected(split, 'ice_ball_converts_ours', info.run, tick, {
+                family: 'ice_ball_converts_ours', id, run: info.run,
+                names: { me: a.me.name, threats: [t0.name] },
+                ruled_out: ruledOut, bad_side: 'B',
+                verification: 'frame_simulator',
+                evidence: {
+                  A: { run: info.run, tick, foe: t0.name, ball: { id: baseBall.id, name: baseBall.name, frame: baseBall.frame }, owner: t0.name, meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
+                  B: { run: donor.run, tick: donor.tick, foe: 'Freeze', ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: 'Freeze', meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])) },
+                },
+                why: `Real inbound ${t0.name}'s ${baseBall.name} ${baseBall.id} at ${Math.round(baseBall.gap)} (A); same geometry with real Freeze's freeze ball 209 from ${donor.run}/${donor.tick} (B). The simulator meets our converting ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, ours turns to ice and flies back in B.`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
+            }
+          }
+          }
+        }
+      }
+    }
+
+    // Reverse direction: B is a real moment with Freeze's real freeze_ball
+    // inbound; A keeps the base geometry but the foe is a real non-Freeze
+    // normal-ball fighter from a same-split donor moment and the ball is that
+    // donor's real normal ball at the base position (foe on screen or off, as
+    // above). Same simulator proof as
+    // above (stops/stops in A, turned_sent_back/goes_on in B).
+    if (source === 'arena' && CONVERT_FIGHTERS.has(a.me.name) && myStand && !a.held
+        && !unhittable(t0) && t0.name === 'Freeze'
+        && t0.gap >= 100 && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'ice_ball_converts_ours', info.run, tick, 20)) {
+      const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
+      const ours = live.filter((o) => o.group === a.me.team);
+      const theirs = live.filter((o) => isRealInboundBall(o, t0))
+        .sort((p, q) => p.gap - q.gap);
+      const baseBall = ours.length === 0 && theirs.length >= 1 && theirs[0].id === 209 && ballClsOf(theirs[0]) === 'normal'
+        && (theirs[0].zGap ?? 99) <= 20 && theirs[0].infront && theirs[0].gap >= 100 ? theirs[0] : null;
+      if (baseBall) {
+        const cands = [];
+        for (const [foe, list] of DONORS.normalByFoe) {
+          if (foe === 'Freeze' || !CONVERT_FIGHTERS.has(a.me.name)) continue;
+          for (const d of list) {
+            // Only the B6 seven can be turned (owner 12-11): a fireball or
+            // any other normal ball is both-stop in A, not conversion.
+            if (splitOf(d.run) === split && d.run !== info.run && TAUGHT.has(foe)
+                && ICE_CONVERTIBLE_FOE_BALLS.has(d.ball.id)) cands.push(d);
+          }
+        }
+        cands.sort((x, y) => Number(y.meName === a.me.name) - Number(x.meName === a.me.name));
+        const donor = takeDonorInSplit(cands, info.run);
+        if (!donor) recordDrop('ice_ball_converts_ours', 'no_donor_for_foe:rev');
+        if (donor) {
+          const foeNeutral = { ...t0, frame: 0, waiting: 0 };
+          const tB = syncThreat({ ...foeNeutral, infront: true });
+          const tA = syncThreat({ ...foeNeutral, id: donor.foeId, name: donor.foeName, infront: true });
+          const meFace = { ...a.me, facing: faceThreat };
+          const bA = {
+            ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+            speed: donor.ball.speed, pace: donor.ball.speed,
+          };
+          const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bA : o));
+          const arenaA = { ...a, me: meFace, threats: [tA], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+          const arenaB = { ...a, me: meFace, threats: [tB], answerTicks: 2 };
           const A = buildStudentAsk(arenaA, a.me.name);
           const B = buildStudentAsk(arenaB, a.me.name);
           const converters = Object.keys(A.options).filter((k) => {
@@ -1043,7 +1209,8 @@ for (const info of orderedCatalog) {
             const m = moveForOptionKey(profile, k);
             if (!m || m.kind !== 'ranged' || m.form) return false;
             const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-            return affordable && (m.spawns ?? []).some((sid) => CONVERT_BALL_IDS.has(sid));
+            if (!affordable || !((m.spawns ?? []).some((sid) => CONVERT_BALL_IDS.has(sid)))) return false;
+            return !m.range || m.range >= baseBall.gap;
           });
           const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
           const outA = engineTargets(arenaA, profile, sub(A.options, converters), []);
@@ -1055,20 +1222,20 @@ for (const info of orderedCatalog) {
             if (!ok) recordDrop('ice_ball_converts_ours', !vA?.meet_ours || !vB?.meet_ours ? 'no_meeting_in_sim' : 'convert_not_confirmed');
             return ok;
           });
-          const nearBase = (ds) => (ds ?? []).some((d) => d.what === 'a normal ball' && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
+          const nearBase = (ds) => (ds ?? []).some((d) => (d.what === 'a normal ball' || d.what?.startsWith('a normal ball ')) && Math.abs(d.distance - Math.round(baseBall.gap)) <= 8);
           if (ruledOut.length && nearBase(A.state.danger) && nearBase(B.state.danger)) {
             const check = auditPair('ice_ball_converts_ours', A, B, ruledOut, profile);
             if (check.ok) {
               recordCollected(split, 'ice_ball_converts_ours', info.run, tick, {
                 family: 'ice_ball_converts_ours', id, run: info.run,
-                names: { me: a.me.name, threats: [t0.name] },
+                names: { me: a.me.name, threats: [donor.foeName] },
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'frame_simulator',
                 evidence: {
-                  A: { run: info.run, tick, foe: t0.name, ball: { id: baseBall.id, name: baseBall.name, frame: baseBall.frame }, owner: t0.name, meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
-                  B: { run: donor.run, tick: donor.tick, foe: 'Freeze', ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: 'Freeze', meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])) },
+                  A: { run: donor.run, tick: donor.tick, foe: donor.foeName, ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: donor.foeName, meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
+                  B: { run: info.run, tick, foe: 'Freeze', ball: { id: baseBall.id, name: baseBall.name, frame: baseBall.frame }, owner: 'Freeze', meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])) },
                 },
-                why: `Real inbound normal ball at ${Math.round(baseBall.gap)} owned by real foe ${t0.name} (A); same geometry with real Freeze's freeze_ball 209 from ${donor.run}/${donor.tick} (B). The simulator meets our converting ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, ours turns to ice and flies back in B.`,
+                why: `Real inbound foe Freeze's freeze ball 209 at ${Math.round(baseBall.gap)} (B); same geometry with real foe ${donor.foeName}'s ${donor.ball.name} ${donor.ball.id} from ${donor.run}/${donor.tick} (A). The simulator meets our converting ball(s) [${ruledOut.join(', ')}] with each: both vanish in A, ours turns to ice and flies back in B.`,
                 A, B, diff: check.diff,
               }, prioBase, { source });
             }
@@ -1119,9 +1286,9 @@ for (const info of orderedCatalog) {
         && t0.gap <= 90 && (a.flying || []).length === 0 && (a.energy || []).length === 0
         && (a.ownEnergy || []).length === 0 && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'burning_enemy_melee', info.run, tick, 20)) {
-      const sameFoe = (BURN_DONORS.byFoe.get(t0.name) ?? []).filter((d) => !BURN_USED.has(`${d.run}/${d.tick}`));
-      const anyLow = BURN_DONORS.any.filter((d) => !BURN_USED.has(`${d.run}/${d.tick}`) && (d.y ?? 0) <= -15);
-      const donor = sameFoe.find((d) => (d.y ?? 0) <= -15) ?? sameFoe[0] ?? anyLow[0] ?? BURN_DONORS.any[0];
+      const sameFoe = (BURN_DONORS.byFoe.get(t0.name) ?? []).filter((d) => !BURN_USED.has(`${d.run}/${d.tick}`) && splitOf(d.run) === split);
+      const anyLow = BURN_DONORS.any.filter((d) => !BURN_USED.has(`${d.run}/${d.tick}`) && splitOf(d.run) === split && (d.y ?? 0) <= -15);
+      const donor = sameFoe.find((d) => (d.y ?? 0) <= -15) ?? sameFoe[0] ?? anyLow[0] ?? BURN_DONORS.any.find((d) => splitOf(d.run) === split && !BURN_USED.has(`${d.run}/${d.tick}`));
       if (donor) BURN_USED.add(`${donor.run}/${donor.tick}`);
       if (donor) {
         const stagT = syncThreat({ ...t0, frame: 220, waiting: 0, y: 0, dy: 0 });
@@ -1136,11 +1303,19 @@ for (const info of orderedCatalog) {
         const burnItr = (framesFor(burnT.id)?.[burnT.frame]?.itr ?? []).filter((h) => (h.injury ?? 0) > 0);
         const candidates = Object.keys(A.options).filter((k) => {
           if (!(k in B.options) || k === 'rush_attack' || k === 'run_in') return false;
+          // Melee only (12-11): the family rules out melee strikes against a
+          // burning foe. Ranged shots and shields (special_super_arrow,
+          // special_energy_shield, ...) are never ruled out here (shields
+        // carry kind melee, e.g. John's energy_shield, so they need the ban).
+          const m = moveForOptionKey(profile, k);
+          if (!m || m.kind !== 'melee' || m.needsWeapon || m.shield) return false;
           const parts = combatMove(k, arenaA, profile);
           return parts && parts.length && !parts.some((p) => p.counterOnly);
         });
         const ruledOut = candidates.filter((k) => {
-          const parts = combatMove(k, arenaA, profile) ?? [];
+          // Out-of-reach melee is never a body hit (owner 12-11); candidates
+          // already exclude counterOnly keys, belt and braces on the samples.
+          const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
           const hitsA = stagBody && parts.some((p) => p.samples.some((s) => fighterHit(s, stagBody)));
           const hitsB = burnBody && parts.some((p) => p.samples.some((s) => fighterHit(s, burnBody)));
           if (!hitsA) recordDrop('burning_enemy_melee', 'staggered_contact_not_confirmed');
@@ -1198,11 +1373,12 @@ for (const info of orderedCatalog) {
 
     // Real evidence only: A is a real moment with a real hostile normal ball
     // owned by the foe; B keeps the same foe and geometry but the ball is a
-    // real piercing/breaker ball owned by that same foe, from a donor moment.
-    // Contact is proven per side: the reflecting swing sends the normal ball
+    // real piercing/breaker ball owned by that same foe, from a donor moment
+    // (foe on screen or off: the swing is proven by the simulator, not the
+    // camera). Contact is proven per side: the reflecting swing sends the normal ball
     // back in A, and the simulator proves no meeting with the strong ball in B.
     if (source === 'arena' && REFLECT_FIGHTERS.has(a.me.name) && myStand && !a.held
-        && t0.onScreen !== false && t0.aligned && !unhittable(t0)
+        && t0.aligned && !unhittable(t0)
         && (a.walls || []).every((w) => !w.field)
         && canCollect(split, 'reflect_special_vs_strong_ball', info.run, tick, 20)) {
       const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
@@ -1211,8 +1387,12 @@ for (const info of orderedCatalog) {
         .sort((p, q) => p.gap - q.gap);
       const baseBall = ours.length === 0 && theirs.length >= 1 && ballClsOf(theirs[0]) === 'normal'
         && (theirs[0].zGap ?? 99) <= 16 && theirs[0].infront && theirs[0].gap >= 60 ? theirs[0] : null;
-      const donors = (DONORS.strongByFoe.get(t0.name) ?? []).filter((d) => d.meName === a.me.name);
-      const donor = baseBall ? takeDonor(donors.length ? donors : (DONORS.strongByFoe.get(t0.name) ?? [])) : null;
+      if (!baseBall && theirs.length) recordDrop('reflect_special_vs_strong_ball', 'no_base_ball');
+      const foeDonors = (DONORS.strongByFoe.get(t0.name) ?? []).filter((d) => splitOf(d.run) === split);
+      const bySpeed = (list) => [...list].sort((x, y) => Math.abs(x.ball.speed - baseBall.speed) - Math.abs(y.ball.speed - baseBall.speed));
+      const donors = foeDonors.filter((d) => d.meName === a.me.name);
+      const donor = baseBall ? takeDonorInSplit(bySpeed(donors.length ? donors : foeDonors), info.run) : null;
+      if (baseBall && !donor) recordDrop('reflect_special_vs_strong_ball', `no_donor_for_foe:fwd:${t0.name}`);
       if (baseBall && donor) {
         const bB = {
           ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
@@ -1221,34 +1401,39 @@ for (const info of orderedCatalog) {
         const meFace = { ...a.me, facing: faceThreat };
         const tSame = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
         const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
-        const arenaA = { ...a, me: meFace, threats: [tSame] };
-        const arenaB = { ...a, me: meFace, threats: [tSame], energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+        const arenaA = { ...a, me: meFace, threats: [tSame], answerTicks: 2 };
+        const arenaB = { ...a, me: meFace, threats: [tSame], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
         const A = buildStudentAsk(arenaA, a.me.name);
         const B = buildStudentAsk(arenaB, a.me.name);
-        const etaA = A.state.danger?.[0]?.arrives_in_ticks ?? 0;
-        const inbA = inboundWeapon(arenaA);
         const candidates = Object.keys(A.options).filter((k) => {
           if (!(k in B.options)) return false;
           const m = moveForOptionKey(profile, k);
           if (!isReflectingMeleeSpecial(m)) return false;
           const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
-          const keysTicks = 2 * String(m.input ?? '').length;
-          const hitT = m.hitTicks ?? m.startupTicks ?? 0;
-          return affordable && baseBall.gap <= contactReach(m) && inbA && keysTicks + hitT < Math.min(etaA, inbA.eta);
+          if (!affordable) return false;
+          // No static reach or timing check on the ball: an inbound ball comes
+          // to us, so the frame simulator decides the meeting per candidate.
+          // (A keysTicks+hitT<eta prefilter was stricter than the sim and
+          // dropped meetings the simulator confirms, 12-11.)
+          return true;
         });
+        if (!candidates.length) recordDrop('reflect_special_vs_strong_ball', 'no_reflect_candidates');
         const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
         const outA = engineTargets(arenaA, profile, sub(A.options, candidates), []);
         const outB = engineTargets(arenaB, profile, sub(B.options, candidates), []);
         const clsB = ballClsOf(bB);
         const ruledOut = candidates.filter((k) => {
           const vA = outA[k]?.values, vB = outB[k]?.values;
-          const ok = (vA?.meet_theirs === 'sent_back' || vA?.meet_theirs === 'stops')
-            && vB?.meet_ours === 'no_meeting' && vB?.meet_theirs === 'hits_fighter';
-          if (!ok) recordDrop('reflect_special_vs_strong_ball', !vA?.meet_theirs || !vB?.meet_theirs ? 'no_meeting_in_sim' : 'reflect_not_confirmed');
+          const aOk = vA?.meet_theirs === 'sent_back' || vA?.meet_theirs === 'stops';
+          if (!aOk) { recordDrop('reflect_special_vs_strong_ball', 'a_no_meeting_in_sim'); return false; }
+          const bRules = outB[k]?.rules ?? [];
+        const ok = vB?.meet_ours === 'no_meeting' && bRules.includes('M1');
+          if (!ok) { recordDrop('reflect_special_vs_strong_ball', !vB ? 'b_no_meeting_in_sim' : 'b_reflect_not_confirmed'); }
           return ok;
         });
-        if (ruledOut.length && A.state.danger?.[0]?.what === 'a normal ball'
-            && (B.state.danger?.[0]?.what === 'a piercing ball' || B.state.danger?.[0]?.what === 'a ball-breaker')) {
+        if (ruledOut.length && (A.state.danger?.[0]?.what === 'a normal ball' || A.state.danger?.[0]?.what?.startsWith('a normal ball '))
+            && (B.state.danger?.[0]?.what === 'a piercing ball' || B.state.danger?.[0]?.what?.startsWith('a piercing ball ')
+              || B.state.danger?.[0]?.what === 'a ball-breaker' || B.state.danger?.[0]?.what?.startsWith('a ball-breaker '))) {
           const check = auditPair('reflect_special_vs_strong_ball', A, B, ruledOut, profile);
           if (check.ok) {
             recordCollected(split, 'reflect_special_vs_strong_ball', info.run, tick, {
@@ -1257,9 +1442,86 @@ for (const info of orderedCatalog) {
               verification: 'frame_simulator',
               evidence: {
                 A: { run: info.run, tick, foe: t0.name, ball: { id: baseBall.id, name: baseBall.name, frame: baseBall.frame }, owner: t0.name, meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
-                B: { run: donor.run, tick: donor.tick, foe: donor.foeName, ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: donor.foeName, meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])) },
+                B: { run: donor.run, tick: donor.tick, foe: donor.foeName, ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: donor.foeName, meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])), rules: Object.fromEntries(ruledOut.map((k) => [k, outB[k]?.rules])) },
               },
               why: `Real inbound normal ball at ${Math.round(baseBall.gap)} owned by real foe ${t0.name} (A); same foe and geometry with that foe's real ${clsB} ball ${donor.ball.name} from ${donor.run}/${donor.tick} (B). The simulator meets reflecting swing(s) [${ruledOut.join(', ')}] with each: sent back in A, no meeting in B (it hits through).`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
+        }
+      }
+    }
+
+    // Reverse direction: B is a real moment with the foe's real piercing or
+    // breaker ball inbound; A keeps the same foe and geometry but the ball is
+    // that foe's real normal ball from a same-split donor moment at the base
+    // position (foe on screen or off, as above). Same simulator proof (sent back in A, no meeting in B).
+    if (source === 'arena' && REFLECT_FIGHTERS.has(a.me.name) && myStand && !a.held
+        && t0.aligned && !unhittable(t0)
+        && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'reflect_special_vs_strong_ball', info.run, tick, 20)) {
+      const live = [...(a.energy ?? []), ...(a.flying ?? []), ...(a.ownEnergy ?? [])];
+      const ours = live.filter((o) => o.group === a.me.team);
+      const theirs = live.filter((o) => isRealInboundBall(o, t0))
+        .sort((p, q) => p.gap - q.gap);
+      const cls0 = theirs.length ? ballClsOf(theirs[0]) : null;
+      const baseBall = ours.length === 0 && theirs.length >= 1 && (cls0 === 'piercing' || cls0 === 'breaker')
+        && (theirs[0].zGap ?? 99) <= 16 && theirs[0].infront && theirs[0].gap >= 60 ? theirs[0] : null;
+      const foeNormals = ((DONORS.normalByFoe.get(t0.name) ?? []).filter((d) => splitOf(d.run) === split));
+      const bySpeedN = (list) => [...list].sort((x, y) => Math.abs(x.ball.speed - baseBall.speed) - Math.abs(y.ball.speed - baseBall.speed));
+      const donor = baseBall ? takeDonorInSplit(bySpeedN(foeNormals), info.run) : null;
+      if (baseBall && !donor) recordDrop('reflect_special_vs_strong_ball', `no_donor_for_foe:rev:${t0.name}`);
+      if (baseBall && donor) {
+        const bA = {
+          ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+          speed: donor.ball.speed, pace: donor.ball.speed,
+        };
+        const meFace = { ...a.me, facing: faceThreat };
+        const tSame = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
+        const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bA : o));
+        const arenaA = { ...a, me: meFace, threats: [tSame], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
+        const arenaB = { ...a, me: meFace, threats: [tSame], answerTicks: 2 };
+        const A = buildStudentAsk(arenaA, a.me.name);
+        const B = buildStudentAsk(arenaB, a.me.name);
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!(k in B.options)) return false;
+          const m = moveForOptionKey(profile, k);
+          if (!isReflectingMeleeSpecial(m)) return false;
+          const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+          if (!affordable) return false;
+          // No static reach or timing check on the ball: an inbound ball comes
+          // to us, so the frame simulator decides the meeting per candidate.
+          // (A keysTicks+hitT<eta prefilter was stricter than the sim and
+          // dropped meetings the simulator confirms, 12-11.)
+          return true;
+        });
+        if (!candidates.length) recordDrop('reflect_special_vs_strong_ball', 'no_reflect_candidates');
+        const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
+        const outA = engineTargets(arenaA, profile, sub(A.options, candidates), []);
+        const outB = engineTargets(arenaB, profile, sub(B.options, candidates), []);
+        const ruledOut = candidates.filter((k) => {
+          const vA = outA[k]?.values, vB = outB[k]?.values;
+          const aOk = vA?.meet_theirs === 'sent_back' || vA?.meet_theirs === 'stops';
+          if (!aOk) { recordDrop('reflect_special_vs_strong_ball', 'a_no_meeting_in_sim'); return false; }
+          const bRules = outB[k]?.rules ?? [];
+        const ok = vB?.meet_ours === 'no_meeting' && bRules.includes('M1');
+          if (!ok) { recordDrop('reflect_special_vs_strong_ball', !vB ? 'b_no_meeting_in_sim' : 'b_reflect_not_confirmed'); }
+          return ok;
+        });
+        if (ruledOut.length && (A.state.danger?.[0]?.what === 'a normal ball' || A.state.danger?.[0]?.what?.startsWith('a normal ball '))
+            && (B.state.danger?.[0]?.what === 'a piercing ball' || B.state.danger?.[0]?.what?.startsWith('a piercing ball ')
+              || B.state.danger?.[0]?.what === 'a ball-breaker' || B.state.danger?.[0]?.what?.startsWith('a ball-breaker '))) {
+          const check = auditPair('reflect_special_vs_strong_ball', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'reflect_special_vs_strong_ball', info.run, tick, {
+              family: 'reflect_special_vs_strong_ball', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'frame_simulator',
+              evidence: {
+                A: { run: donor.run, tick: donor.tick, foe: t0.name, ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, owner: t0.name, meet: Object.fromEntries(ruledOut.map((k) => [k, outA[k].values])) },
+                B: { run: info.run, tick, foe: t0.name, ball: { id: baseBall.id, name: baseBall.name, frame: baseBall.frame }, owner: t0.name, meet: Object.fromEntries(ruledOut.map((k) => [k, outB[k].values])), rules: Object.fromEntries(ruledOut.map((k) => [k, outB[k]?.rules])) },
+              },
+              why: `Real inbound ${cls0} ball at ${Math.round(baseBall.gap)} owned by real foe ${t0.name} (B); same foe and geometry with that foe's real normal ball ${donor.ball.name} from ${donor.run}/${donor.tick} (A). The simulator meets reflecting swing(s) [${ruledOut.join(', ')}] with each: sent back in A, no meeting in B (it hits through).`,
               A, B, diff: check.diff,
             }, prioBase, { source });
           }
@@ -1427,6 +1689,10 @@ for (const fam of FAMILIES) {
     allowedDiffRationale: AUDIT_SPEC[fam].rationale,
     allDiffPathCounts: Object.fromEntries(Object.entries(combinedDiff).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
     droppedByAudit: auditDrops[fam],
+    funnel: {
+      train: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.train[fam] ?? {}), kept: selected.train[fam].length },
+      dev: { ...{ entered: 0, considered: 0, pooled: 0, drops: {} }, ...(funnels.dev[fam] ?? {}), kept: selected.dev[fam].length },
+    },
   };
 }
 
@@ -1469,4 +1735,5 @@ const report = {
   families: familyReport,
 };
 
+writeFileSync(`${OUT_DIR}/report-flips-elements.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));
