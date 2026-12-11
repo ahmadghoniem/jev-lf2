@@ -43,7 +43,7 @@ STATE_TRAIN_PER_FIGHTER = 16
 # state-grounded rows are capped per fact below (KIND_GROUND_TRAIN). Both
 # caps are reported by the coverage printout; the verify script rechecks.
 KIND_TRAIN_VARIANTS = {
-    "follow_up_link": 2,
+    "follow_up_link": 1,
     "what_it_does": 2,
     "falling_body_hit": 2,
     "ball_reflect": 2,
@@ -834,8 +834,16 @@ for (const d of dirs) {
     if (!wanted.length) continue;
     const st = buildState();
     if (!st) continue;
+    // Actual object ids for the live balls, so grounded ice/field rows bind
+    // the exact object instead of inferring it from the class text: danger
+    // entries are hostile balls, own_projectiles are ours, matched by side
+    // and rounded distance in the builders.
+    const arenaBalls = balls.map((b) => ({
+      id: b.id, side: b.hostile === true ? 'foe' : 'own',
+      dist: Math.round(b.range ?? 0),
+    }));
     for (const [sit, extra] of wanted) {
-      out.push({ sit, me: mn, run: d, tick: j.tick, state: st, ...extra });
+      out.push({ sit, me: mn, run: d, tick: j.tick, state: st, arenaBalls, ...extra });
       totals[sit] = (totals[sit] ?? 0) + 1;
       totalsMe[sit + '|' + mn] = (totalsMe[sit + '|' + mn] ?? 0) + 1;
       const key = sit + '|' + d;
@@ -1777,7 +1785,8 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "Which hits can touch a body in the hittable frames of a knockdown fall?",
                 "When a fighter is in state 12 and has a body box, which hits pass the fall check?",
             ],
-            "each hit needs fall over 40, except kind 10 and 11 lift boxes",
+            "each hit needs fall over 40; kind-10 boxes skip the gate and lift whoever they meet, "
+            "while kind-11 boxes meet too but only lift a victim that is already lifted",
             [
                 "all hits pass the fall check once the fighter is airborne",
                 "the move's combined fall must exceed 40, then every hit in it can touch",
@@ -2214,7 +2223,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "20 ticks of meter decay: dizziness ends when the meter drains to 40",
         "10 ticks: the meter starts at 60 and dizziness ends at 50",
         "dizziness ends only after the next hit",
-    ], ["px.js @902781 sets the meter to 60 on entry to frame 226", "dizzy runs frames 226-229 then leaves the state", "src/state/arena.mjs painWindow", "falling-body recovery at 2026-12-05T09-11-59 ticks 1135-1136"]))
+    ], ["px.js @902781 sets the meter to 60 on entry to frame 226", "dizzy runs frames 226-229 then leaves the state", "src/state/arena.mjs painWindow", "saved recovery exits frame 229 waiting 6 at meter 33, recovers next tick at 32"]))
 
     transform = next(m for m in fighters["Louis"]["specials"] if m["hpBelow"] is not None)
     hp = transform["hpBelow"]
@@ -2285,18 +2294,31 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
         # Punches at the harness's normal timing: one extra idle-grip tick
         # per punch (H3). Count how many fit, then price the throw after.
-        timer, count = 300 - hold["catchCost"], 0
-        while timer >= hold["idleCost"] * 2:
-            timer -= hold["idleCost"] * 2 + hold["punchCost"]
-            count += 1
+        # Also count at the fastest timing (no extra idle tick) for the
+        # timing condition: some fighters fit an extra punch before the
+        # throw when punched faster, some do not.
+        def _fit(extra: int) -> int:
+            timer, count = 300 - hold["catchCost"], 0
+            while timer >= hold["idleCost"] * (1 + extra):
+                timer -= hold["idleCost"] * (1 + extra) + hold["punchCost"]
+                count += 1
+            return count
+        count, fast = _fit(1), _fit(0)
         punch, throw = hold["punchDamage"], hold["throwDamage"]
         with_throw = (count - 1) * punch + throw
         without = count * punch
+        if fast > count:
+            timing = ("The count holds at the harness's normal punch timing: "
+                      "punching faster fits an extra punch before the throw.")
+        else:
+            timing = ("The count holds at the harness's normal punch timing, and even "
+                      "punching faster fits no extra punch before the throw.")
         if with_throw >= without and count >= 1:
             best = (f"{count - 1} punches into a throw is the highest damage you can get "
                     f"out of a dizzy grab ({count - 1}x{punch} + {throw} = {with_throw} HP). "
                     f"A {count}{_ordinal(count)} punch ends the hold before a throw can start "
-                    f"({without} HP with no throw).")
+                    f"({without} HP with no throw). The throw's {throw} HP landing charge "
+                    f"only counts if the enemy stays down (a flip removes it). {timing}")
         else:
             best = (f"{count} punches with no throw is the highest damage you can get "
                     f"out of a dizzy grab ({without} HP): a throw after punching deals less.")
@@ -2314,6 +2336,21 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         ], ["training/clashes/engine-proofs.md H1-H3", "H2", "H3",
              "python -I training/engine-tools/hold_timer.py"]))
 
+    # Rudolf's transform from the hold: same punch math, but the hold must
+    # stay alive and the first transform costs 150 MP.
+    facts.append(engine_fact("hold_best", "Rudolf", "hold_transform", [
+        "Rudolf holds a dizzy enemy and turns into it from the hold. How many punches into a transform deals the most damage, and what does it need?",
+        "For Rudolf's dizzy grab into his transform, what is the best damage and what must still be available?",
+        "Rudolf punches a held enemy and then transforms from the hold. How many punches first, and what does the transform cost and need?",
+    ], "At the harness's normal punch timing, 4 punches into a transform: 4x15 + 30 = 90 HP, "
+         "and the first transform costs 150 MP, "
+         "so the grip must still be alive and 150 MP must be left when it starts.", [
+        "no punches into a transform: transforming ends the hold for free",
+        "4 punches into a transform for 90 HP with no MP cost",
+        "5 punches into a transform: 5x15 + 30 = 105 HP",
+    ], ["training/clashes/engine-proofs.md H1-H3", "H2",
+         "jev-harness/src/state/options.mjs turn_back"]))
+
     for fighter, data in fighters.items():
         seen: set[str] = set()
         can, weak = [], []
@@ -2321,13 +2358,28 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
             if m["name"] in seen:
                 continue
             seen.add(m["name"])
+            # Lifts first: a move with lift boxes but no recorded falls
+            # (Henry's sonata) still qualifies via its kind-10 boxes.
+            name = m["name"]
+            if fighter in ("Henry", "Rudolf") and name == "punch" and m.get("kind") == "ranged":
+                name = "shoot"  # the menu's name for their basic attack
             falls = sorted(set(m.get("directFalls") or []) | set(m.get("spawnedFalls") or []))
-            if not falls:
+            if m.get("lifts"):
+                can.append(f"{name} (its kind-10 boxes)")
+            elif not falls:
                 continue  # no hitboxes that affect fighters: not a juggling question
-            if m.get("lifts") or any(fall > 40 for fall in falls):
-                can.append(m["name"])
+            elif all(fall > 40 for fall in falls):
+                can.append(name)
+            elif any(fall > 40 for fall in falls):
+                each = m.get("hitFalls") or []
+                if (not m.get("spawnedFalls") and sorted(set(each)) == falls
+                        and [i for i, fall in enumerate(each) if fall > 40] == [len(each) - 1]):
+                    can.append(f"{name} (only its last hit)")
+                else:
+                    strong = sorted(fall for fall in falls if fall > 40)
+                    can.append(f"{name} (only its fall {' or '.join(map(str, strong))} hits)")
             else:
-                weak.append(m["name"])
+                weak.append(name)
         if weak:
             answer = (f"can still hit him: {', '.join(can)}. "
                       f"Pass through him: {', '.join(weak)}.")
@@ -2414,8 +2466,14 @@ def falling_body_answer(move: dict) -> tuple[str, list[str]]:
     absent = "it has hits, but none can touch the falling body"
     no_hit = "it has no hitboxes that affect fighters"
     pooled = "its hits must pool their fall before any can touch"
+    # Kind 10 boxes always skip the gate and lift whoever they meet; kind 11
+    # boxes meet too but only lift a victim that is already lifted (px.js
+    # 11==d.kind && victim A3<0, A3 = landingLoss), otherwise the hit lands
+    # as an ordinary hit.
     if move["lifts"]:
-        return "its lift boxes can touch because kinds 10 and 11 skip the fall gate", [absent, no_hit, pooled]
+        return ("its kind-10 boxes skip the fall gate and lift him "
+                "(its kind-11 boxes meet too but only lift a victim that is already lifted)",
+                [absent, no_hit, pooled])
     falls = sorted(set(move["directFalls"]) | set(move["spawnedFalls"]))
     strong = [fall for fall in falls if fall > 40]
     if not falls:
@@ -2507,6 +2565,13 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
         for m in [*data["specials"], *basics.values()]:
             name = m["name"]
             move = f"{fighter}'s {name}"
+            # Weak-only moves ask no falling-body drill at all: the owner
+            # dropped the weak-hit lesson. Moves with no hitboxes keep their
+            # row (it teaches the move cannot hit); moves with a qualifying
+            # hit name it via falling_body_answer.
+            falls = sorted(set(m["directFalls"] or []) | set(m["spawnedFalls"] or []))
+            if falls and not m["lifts"] and not any(fall > 40 for fall in falls):
+                continue
             answer, wrong = falling_body_answer(m)
             add("falling_body_hit", fighter, name, [
                 f"Which hits of {move} can touch an enemy falling after a hit, while it still has a body box?",
@@ -2813,33 +2878,26 @@ def materialize_state_reading_rows(samples: dict, fighters: dict,
             rng = random.Random(stable_seed("price", f, s["run"], s["tick"], i))
             mp = s["mp"]
             # Threshold margin (shared HP_MARGIN/MP_MARGIN rule: 25 MP from the
-            # line). The tested threshold is the answer's affordability, so the
-            # answer must clear the line by a full margin: an affordable pick
-            # fires with 25 MP to spare, an unaffordable one stays short even
-            # after passive regen over the ask window. Distractors stay on
-            # their correct side with real game values (nothing is edited),
-            # so the label never rests on a margin gap.
+            # line, on both sides with no fallback). The answer must clear the
+            # line by a full margin, and so must every distractor: an option
+            # within 25 MP of the line is regen luck either way, affordable
+            # or not. Allow 2-3 distractors so tight menus still ask.
             pay_ok = sorted(k for k in s["pay"] if s["costs"][k] <= mp - MP_MARGIN)
             cant_ok = sorted(k for k in s["cant"] if s["costs"][k] >= mp + MP_MARGIN)
-            # Distractors prefer margin-clearing options too, falling back to
-            # any correct-side option so the row survives: the tested
-            # threshold is the answer, and every label stays true.
-            pay_pool = pay_ok if len(pay_ok) >= 3 else sorted(s["pay"])
-            cant_pool = cant_ok if len(cant_ok) >= 3 else sorted(s["cant"])
             # Assigned side first (alternates affordable/unaffordable down the
             # samples); the other side if it has no margin-clearing answer.
             # Skip only when neither side can ask its threshold cleanly.
             asked = None
             for side in ([flip, not flip] if (i % 2) == 1 else [not flip, flip]):
-                if side and cant_ok:
+                if side and cant_ok and len(pay_ok) >= 2:
                     ans = rng.choice(cant_ok)
-                    distractors = rng.sample(pay_pool, min(3, len(pay_pool)))
+                    distractors = rng.sample(pay_ok, min(3, len(pay_ok)))
                     instr = PRICE_NEG_TEST if split == "test" else PRICE_NEG_TRAIN[(i // 2) % len(PRICE_NEG_TRAIN)]
                     asked = True
                     break
-                if not side and pay_ok:
+                if not side and pay_ok and len(cant_ok) >= 2:
                     ans = rng.choice(pay_ok)
-                    distractors = rng.sample(cant_pool, min(3, len(cant_pool)))
+                    distractors = rng.sample(cant_ok, min(3, len(cant_ok)))
                     instr = PRICE_POS_TEST if split == "test" else PRICE_POS_TRAIN[(i // 2) % len(PRICE_POS_TRAIN)]
                     asked = True
                     break
@@ -2994,23 +3052,25 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
     if kind == "ball_class_clash":
         return (["ball2"], None, "pair")
     if kind == "field_vs_object":
-        if (fact.get("eng") or {}).get("fieldKey") in ("normal", "breaker", "chaser"):
-            # Our John's field, the foe the ball's single owner: the question
-            # names that exact ball (Deep's vanishes, so it never grounds).
-            # The disk stays stateless: naming it needs foe John, which is a
-            # mirror matchup the data checks forbid.
-            return (["fieldBall", "ball2"], "F", "field")
-        return None  # deep/arrow/disk/weapon/column displays stay stateless
+        if (fact.get("eng") or {}).get("fieldKey") in ("normal", "breaker", "chaser", "deep", "arrow"):
+            # Enemy John's field with our own ball reaching it, bound by the
+            # ball's recorded object id (stateless facts name each object).
+            # The disk stays stateless only: seeing it needs foe John, which
+            # is a mirror matchup the data checks forbid.
+            return (["fieldBall", "ball2"], None, "field")
+        return None  # disk/weapon/column displays stay stateless
     if kind in ("ball_reflect", "ball_clash"):
         if move == "chasing_ball_melee":
             return (["dennis_ball", "ball2"], None, "chaser")
         if move == "held_weapon_swing":
             return (["ball2"], None, "held")
         if re.fullmatch(r"(ice_ball|freeze_punch|ice_sword)_\d+", move or ""):
-            # The striker is our Freeze and the ball is the foe's: the foe
-            # must be that ball's single owner, so the question names the
-            # exact object (B6 list; 210 is B7, both stop).
-            return (["freeze_ball", "ball2"], "F", "ice")
+            # Striker and target both bind by recorded object id in b_ice:
+            # our Freeze (foe's ball in danger, our blast among own
+            # projectiles), foe Freeze (our ball among own projectiles, his
+            # blast in danger), or our fist/sword vs the foe's ball (B6 list;
+            # 210 is B7, both stop).
+            return (["freeze_ball", "ball2"], None, "ice")
         # A fighter's own strike meeting a normal ball (generate_part2_facts):
         # our strike, so our fighter, with that ball on screen.
         if F in TAUGHT:
@@ -3099,6 +3159,13 @@ def _arrives(entry: dict) -> str:
     return ""
 
 
+def _flywhere(entry: dict) -> str:
+    """Location tail for a flying object: own projectiles carry no distance,
+    so they read 'is flying, arriving…' instead of 'is flying in flight'."""
+    loc = f" {_at(entry)}" if entry.get("distance") is not None else ""
+    return f"{loc}{_arrives(entry)}"
+
+
 def _core(what: str) -> str:
     """Danger display word without its leading article: 'a normal ball' ->
     'normal ball'. Builders add their own article so questions never read
@@ -3132,7 +3199,7 @@ def _fighter_clause(state: dict, name: str) -> str:
     return f"{name} is {doing} {_at(E)}"
 
 
-def b_fall(fact: dict, state: dict) -> tuple | None:
+def b_fall(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Which hits of our move can touch the falling threat in this state.
     The state picks the rule branch (falling with a body box -> the fall
     gate); the move's engine falls pick the answer, so rows for different
@@ -3159,19 +3226,14 @@ def b_fall(fact: dict, state: dict) -> tuple | None:
     # The gate is per hit, not per move: a weak first hit can miss while a
     # later strong hit (fall over 40) still touches (px.js fall gate). The
     # stateless answer already counts those later hits, so reuse it here.
+    # Weak-only moves ask no grounded drill at all: the owner dropped the
+    # weak-hit lesson, so a move with no qualifying hit has no row here.
     if eng.get("lifts") or (first is not None and first > 40) or (eng.get("maxFall") or 0) > 40:
         return (train, test, fact["ans"], list(fact["pool"]))
-    if eng.get("maxFall") is None:
-        return None
-    ans = (f"none of its hits can touch him while he is falling: "
-           f"its hardest hit has fall {eng['maxFall']}, and the gate needs over 40")
-    wrongs = [fact["ans"],
-               "all of its hits can touch him: the gate only applies to burning bodies",
-               "its lift boxes skip the fall gate and touch him"]
-    return (train, test, ans, wrongs)
+    return None
 
 
-def b_burn(fact: dict, state: dict) -> tuple | None:
+def b_burn(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """No fall gate on a burning body: the victim's state, not the move,
     decides, so this answers differently from the falling-body rows."""
     t = _threat_doing(state, "burning")
@@ -3186,7 +3248,7 @@ def b_burn(fact: dict, state: dict) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_dizzydmg(fact: dict, state: dict) -> tuple | None:
+def b_dizzydmg(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Full-sequence damage from the engine against the threat's live HP:
     the answer is arithmetic on this state's HP, so it changes with it."""
     eng = fact.get("eng") or {}
@@ -3223,7 +3285,7 @@ def b_dizzydmg(fact: dict, state: dict) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_hold(fact: dict, state: dict) -> tuple | None:
+def b_hold(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Punch plus throw-landing arithmetic on the held threat's live HP."""
     eng = fact.get("eng") or {}
     if (state.get("me") or {}).get("name") != fact["F"]:
@@ -3257,7 +3319,7 @@ def b_hold(fact: dict, state: dict) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_dizzyclock(fact: dict, state: dict) -> tuple | None:
+def b_dizzyclock(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Dizzy time left from the live dizzy pose clock: the ticks left in
     frames 226-229 (state.open_ticks), never the fall meter. The meter is set
     to 60 on entry to frame 226 and drains 1 a tick, but dizziness ends when
@@ -3283,7 +3345,7 @@ def b_dizzyclock(fact: dict, state: dict) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_grabtime(fact: dict, state: dict) -> tuple | None:
+def b_grabtime(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Catch arrival (fixed per fact) against dizzy time left (the live pose
     clock in this state): the verdict flips with the clock."""
     A = (fact.get("eng") or {}).get("arrival")
@@ -3319,7 +3381,7 @@ def b_grabtime(fact: dict, state: dict) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_louishp(fact: dict, state: dict) -> tuple | None:
+def b_louishp(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Transform HP gate against Louis's live HP: flips at the threshold.
     Keeps 5 HP from the line on both sides (shared _margin_ok rule)."""
     T = (fact.get("eng") or {}).get("hpBelow")
@@ -3351,7 +3413,7 @@ def b_louishp(fact: dict, state: dict) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_louisarm(fact: dict, state: dict) -> tuple | None:
+def b_louisarm(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """The armour readout in this state decides: on takes a tenth without
     staggering, off while attacking lands in full."""
     E = _named_entry(state, "Louis")
@@ -3384,7 +3446,7 @@ def b_louisarm(fact: dict, state: dict) -> tuple | None:
 _CLASS_WORD = {"normal": "normal ball", "piercing": "piercing ball", "strongest": "ball-breaker"}
 
 
-def b_pair(fact: dict, state: dict) -> tuple | None:
+def b_pair(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Two classifiable balls in this state meet: the answer is
     the engine outcome for exactly that class pair, so it changes with the
     balls on screen."""
@@ -3434,11 +3496,11 @@ def _ball_present(state: dict, cls: str) -> dict | None:
 
 # Ball object identity for the ice and field rows (engine-proofs B5-B7, F1-F2).
 # The state only prints the ball class ("a normal ball"), so a grounded row
-# must bind the exact object another way: the row only exists when Freeze or
-# John is ours (their ball or fist is the striker, on our side of the danger
-# list), the foe is the single owner of that ball, and exactly one ball of
-# its class is on screen. Then the question names that object, and the
-# outcome is looked up for that object, never its class.
+# binds the exact object id carried from the arena (see the sampler's
+# arenaBalls): the rendered danger/own-projectile entry must match one live
+# ball whose recorded id equals the fact's target. Class text is never used
+# to infer identity (Dennis 205 vs 215 share a class word). The question then
+# names that exact object, and the outcome is looked up for that object.
 ICE_BALL_OBJECT = {
     200: ("John", "John's energy blast"),
     203: ("Deep", "Deep's sword wave"),
@@ -3450,12 +3512,68 @@ ICE_BALL_OBJECT = {
     210: ("Firen", "Firen's fireball"),
 }
 FIELD_BALL_OBJECT = {
-    "Firen": "Firen's fireball",
-    "Davis": "Davis's energy ball",
-    "Dennis": "Dennis's energy ball",
-    "Woody": "Woody's energy ball",
-    "Freeze": "Freeze's ice blast",
+    203: "Deep's sword wave",
+    205: "Dennis's energy ball",
+    206: "Woody's energy ball",
+    207: "Davis's energy ball",
+    209: "Freeze's ice blast",
+    210: "Firen's fireball",
+    215: "Dennis's chasing ball",
+    208: "Henry's super arrow",
+    204: "a ball-breaker",
 }
+# Our ball by fighter, for field rows on an enemy John's field: the meeting
+# the state can show is our own ball (own projectiles) reaching his field.
+
+
+# Ball class by object id (game data, never display text): Dennis 205 and
+# 215 share the "normal ball" word, split by the homing suffix instead.
+BALL_CLASS_BY_ID = {
+    200: "normal", 203: "normal", 205: "normal", 206: "normal",
+    207: "normal", 209: "normal", 210: "normal", 215: "normal",
+    216: "normal", 214: "piercing", 208: "piercing", 204: "strongest",
+}
+
+
+def _recorded_id(entry: dict, side: str, arena_balls) -> int | None:
+    """Object id backing a rendered ball entry, from the arena's live balls.
+    Danger entries are hostile ('foe' side) and carry a distance; own
+    projectiles are ours ('own' side) with no distance. Class comes from the
+    id (never the display text), with Dennis 205 vs 215 split by the homing
+    suffix. None unless exactly one live ball backs the entry."""
+    if not arena_balls:
+        return None
+    cls = _danger_ball_class(entry.get("what", ""))
+    wants_chase = entry.get("what", "").endswith(" that chases")
+    cands = []
+    for b in arena_balls:
+        if b.get("side") != side or not isinstance(b.get("id"), int):
+            continue
+        if BALL_CLASS_BY_ID.get(b["id"]) != cls:
+            continue
+        if (b["id"] == 215) != wants_chase:
+            continue
+        if side == "foe" and b.get("dist") != entry.get("distance"):
+            continue
+        cands.append(b["id"])
+    # Same id twice (a volley) still binds: the outcome is looked up for
+    # that id either way. Different ids never bind.
+    return cands[0] if len(set(cands)) == 1 else None
+
+
+def _own_balls(state: dict, cls: str | None = None, chasing: bool | None = None) -> list[dict]:
+    """Our live balls from own_projectiles, optionally filtered by class
+    and the homing suffix."""
+    out = []
+    for o in state.get("own_projectiles", []) or []:
+        if not isinstance(o, dict) or not o.get("what"):
+            continue
+        if cls is not None and _danger_ball_class(o["what"]) != cls:
+            continue
+        if chasing is not None and o["what"].endswith(" chases") != chasing:
+            continue
+        out.append(o)
+    return out
 
 
 def _foe_name(state: dict) -> str | None:
@@ -3465,45 +3583,78 @@ def _foe_name(state: dict) -> str | None:
     return threats[0].get("name")
 
 
-def b_ice(fact: dict, state: dict) -> tuple | None:
-    """Freeze's ice outcome for the exact incoming ball, bound by owner:
-    our Freeze, the foe the ball's single owner, one ball of its class.
-    B6 converts only the seven listed balls; Firen's fireball (210) is B7
-    (both stop), never a conversion."""
+def b_ice(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    """Freeze's ice outcome for the exact incoming ball, bound by object id
+    from the arena (never the class text, so Dennis 205 vs 215 cannot mix).
+    Two honest layouts: our Freeze (foe's id==target ball in danger, our ice
+    blast 209 among own projectiles) or foe Freeze (our id==target ball among
+    own projectiles, his ice blast 209 in danger). B6 converts only the
+    seven listed balls; Firen's fireball (210) is B7 (both stop)."""
     eng = fact.get("eng") or {}
-    if (state.get("me") or {}).get("name") != "Freeze":
-        return None
     target = eng.get("target")
     info = ICE_BALL_OBJECT.get(target)
     if info is None:
         return None
     owner, label = info
-    if _foe_name(state) != owner:
-        return None
+    me = (state.get("me") or {}).get("name")
+    desc = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist",
+            "ice_sword": "a held ice sword"}[eng["side"]]
     cls = eng.get("targetCls")
-    if cls not in ("normal", "piercing", "strongest"):
+    if eng["side"] == "ice_ball":
+        if me == "Freeze":
+            if _foe_name(state) != owner:
+                return None
+            cands = [d for d in _danger_balls(state) if _danger_ball_class(d["what"]) == cls]
+            if len(cands) != 1:
+                return None
+            b, side, entry = cands[0], "foe", cands[0]
+            own_ice = [o for o in _own_balls(state)
+                       if _recorded_id(o, "own", arena_balls) == 209]
+            if not own_ice:
+                return None
+        elif _foe_name(state) == "Freeze":
+            if me != owner:
+                return None
+            cands = [o for o in _own_balls(state) if _danger_ball_class(o["what"]) == cls]
+            if len(cands) != 1:
+                return None
+            b, side, entry = cands[0], "own", cands[0]
+            foe_ice = [d for d in _danger_balls(state)
+                       if _recorded_id(d, "foe", arena_balls) == 209]
+            if len(foe_ice) != 1:
+                return None
+        else:
+            return None
+        if _recorded_id(entry, side, arena_balls) != target:
+            return None
+        # Outcome for this exact object (B6 conversion, or B7 mutual stop).
+        ans = (f"{label} {BALL_OUTCOMES[eng['ours']]} "
+               f"and Freeze's ice blast {BALL_OUTCOMES[eng['theirs']]}")
+        where = _flywhere(b)
+        train = [
+            f"{label} is flying{where}. What happens when {desc} strikes it?",
+            f"{label}{where} meets {desc}. What does the contact change?",
+        ]
+        test = f"{desc} reaches {label} flying{where}. What is the outcome?"
+        return (train, test, ans, list(fact["pool"]))
+    # Fist or held sword: our Freeze strikes the foe's id==target ball.
+    if me != "Freeze" or _foe_name(state) != owner:
         return None
     cands = [d for d in _danger_balls(state) if _danger_ball_class(d["what"]) == cls]
     if len(cands) != 1:
         return None
     b = cands[0]
-    desc = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist",
-            "ice_sword": "a held ice sword"}[eng["side"]]
-    if eng["side"] == "ice_ball":
-        # Outcome for this exact object (B6 conversion, or B7 mutual stop).
-        ans = (f"{label} {BALL_OUTCOMES[eng['ours']]} "
-               f"and Freeze's ice blast {BALL_OUTCOMES[eng['theirs']]}")
-    else:
-        ans = fact["ans"]
+    if _recorded_id(b, "foe", arena_balls) != target:
+        return None
     train = [
-        f"{label} is flying {_at(b)}{_arrives(b)}. What happens when {desc} strikes it?",
+        f"{label} is flying{_flywhere(b)}. What happens when {desc} strikes it?",
         f"{label} {_at(b)} meets {desc}. What does the contact change?",
     ]
     test = f"{desc} reaches {label} flying {_at(b)}. What is the outcome?"
-    return (train, test, ans, list(fact["pool"]))
+    return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_chaser(fact: dict, state: dict) -> tuple | None:
+def b_chaser(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     if "Dennis" not in _state_names(state):
         return None
     chasing = [d for d in state.get("danger", []) or []
@@ -3520,7 +3671,7 @@ def b_chaser(fact: dict, state: dict) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_held(fact: dict, state: dict) -> tuple | None:
+def b_held(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     b = _danger_named(state, "a normal ball")
     if not b:
         return None
@@ -3533,7 +3684,7 @@ def b_held(fact: dict, state: dict) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_strike(fact: dict, state: dict) -> tuple | None:
+def b_strike(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Our strike meeting the normal ball on screen: the ball is named
     from the state, never assumed."""
     if (state.get("me") or {}).get("name") != fact["F"]:
@@ -3551,7 +3702,7 @@ def b_strike(fact: dict, state: dict) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_fire(fact: dict, state: dict) -> tuple | None:
+def b_fire(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     need = (fact.get("eng") or {}).get("need")
     if "Firen" not in _state_names(state):
         return None
@@ -3578,53 +3729,59 @@ def b_fire(fact: dict, state: dict) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_field(fact: dict, state: dict) -> tuple | None:
-    """John's field outcome for the exact incoming object. Our John, the
-    foe the ball's single owner, one ball of its class: F1 reflects most
-    normal balls but Deep's sword wave vanishes (B5); the disk reflects
-    while the super arrow vanishes, so piercing rows need Henry absent;
-    breakers vanish (F2); thrown weapons drop (W5)."""
-    if (state.get("me") or {}).get("name") != "John":
+def b_field(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    """John's field outcome for the exact incoming object. Only an enemy
+    John's standing field ever reaches the danger list (arena.mjs renders
+    hostile walls only), so the foe must be John and the meeting the state
+    can show is our own ball (own projectiles) reaching his field. The ball
+    binds by recorded object id: Deep's sword wave vanishes (B5) while other
+    normal balls reflect (F1), Henry's super arrow vanishes while the disk
+    would reflect, breakers vanish (F2). Thrown weapons stay stateless (no
+    item ids to bind)."""
+    if _foe_name(state) != "John":
         return None
     key = (fact.get("eng") or {}).get("fieldKey")
     field = _has_field(state)
     if field is None:
         return None
-    foe = _foe_name(state)
+    me = (state.get("me") or {}).get("name")
     if key == "normal":
-        # Deep's sword wave vanishes instead of reflecting: never answer a
-        # reflect for it. Name the foe's exact ball; without a known owner
-        # there is no honest name, so there is no row.
-        if foe == "Deep":
+        # Our normal ball only: Deep's own blast is the "deep" key.
+        expected = {"Woody": 206, "Davis": 207, "Firen": 210,
+                    "Freeze": 209, "Dennis": 205}.get(me or "")
+        if expected is None:
             return None
-        label = FIELD_BALL_OBJECT.get(foe or "")
-        if label is None:
+        cands = _own_balls(state, "normal", chasing=False)
+    elif key == "deep":
+        if me != "Deep":
             return None
-        cands = _danger_named(state, "a normal ball")
-        if len(cands) != 1:
-            return None
-        b = cands[0]
+        expected = 203
+        cands = _own_balls(state, "normal", chasing=False)
     elif key == "breaker":
-        if foe not in ("Henry", "Louis"):
+        if me not in ("Henry", "Louis"):
             return None
-        label = "a ball-breaker"
-        cands = _danger_named(state, "a ball-breaker")
-        if len(cands) != 1:
-            return None
-        b = cands[0]
+        expected = 204
+        cands = _own_balls(state, "strongest")
     elif key == "chaser":
-        if foe != "Dennis":
+        if me != "Dennis":
             return None
-        label = "Dennis's chasing ball"
-        cands = [d for d in state.get("danger", []) or []
-                 if isinstance(d, dict) and d.get("what", "").endswith(" chases")]
-        if len(cands) != 1:
+        expected = 215
+        cands = _own_balls(state, "normal", chasing=True)
+    elif key == "arrow":
+        if me != "Henry":
             return None
-        b = cands[0]
+        expected = 208
+        cands = _own_balls(state, "piercing")
     else:
         return None
+    if len(cands) != 1:
+        return None
+    b = cands[0]
+    if _recorded_id(b, "own", arena_balls) != expected:
+        return None
+    label = FIELD_BALL_OBJECT[expected]
     train = [
-        f"A force field sits {_at(field)} and {label} is flying {_at(b)}. What happens when it reaches the field?",
+        f"A force field sits {_at(field)} and {label} is flying{_flywhere(b)}. What happens when it reaches the field?",
         f"{label} {_at(b)} flies at the force field {_at(field)}. What does the field do to it?",
     ]
     test = f"The force field meets {label}. What happens to the object?"
@@ -3694,7 +3851,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     break
                 if used_games[s["run"]] >= per_game_cap:
                     continue
-                built = builder(fact, s["state"])
+                built = builder(fact, s["state"], s.get("arenaBalls"))
                 if built is None:
                     continue  # state cannot carry this question; try the next
                 train_qs, test_q, ans, wrongs = built
