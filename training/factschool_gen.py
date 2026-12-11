@@ -1701,6 +1701,21 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
         ),
         (
             "mp",
+            "explosion_hp_cost",
+            [
+                "Firen picks his explosion. Its frame costs mp 4300: what does that charge, and what HP does he need to start it?",
+                "What do the last three digits and the thousands of Firen's explosion mp 4300 mean, and when can he not start it?",
+                "Firen's explosion costs HP as well as MP. How much of each, and what HP does starting need?",
+            ],
+            "mp 4300 means 300 MP plus 40 HP, and it needs more than 40 HP to start: the thousands are tens of HP. It is the only such frame in the ten fighters.",
+            [
+                "mp 4300 means 4300 MP and no HP, and it starts at any HP",
+                "mp 4300 means 300 MP plus 40 HP, and it starts at any HP above 0",
+                "mp 4300 means 430 MP, and it needs more than 430 MP to start",
+            ],
+        ),
+        (
+            "mp",
             "held_move_mp",
             [
                 "How does a held special (such as fire_run, inferno, or whirlwind_kick) keep going after it starts, and when does it stop?",
@@ -1807,6 +1822,21 @@ def generate_game_rule_facts(fighters: dict) -> list[dict]:
                 "yes: once it starts getting up it can be hit again",
                 "only the thaw blink can be hit, the get-up blink cannot",
                 "getting up can be hit but thawing cannot",
+            ],
+        ),
+        (
+            "combat_states",
+            "frozen_locked",
+            [
+                "While a fighter is frozen solid, can it move, block, or attack, and what ends the ice?",
+                "A frozen fighter is hit before it thaws: can it act, and what does the hit do?",
+                "Frozen (ice) vs staggered or dizzy: what can the fighter do, and how does the state end?",
+            ],
+            "nothing: a frozen fighter cannot move, block, or attack until the ice ends about 91 ticks later, when it thaws and falls; any hit before that lands in full and knocks it down",
+            [
+                "it can block from the front but cannot attack until it thaws",
+                "it thaws after a few ticks and keeps its guard meter",
+                "any hit before it thaws is blocked at a tenth of its damage",
             ],
         ),
         (
@@ -2279,6 +2309,43 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "staying down costs no HP and the flip adds the landing charge",
         "the charge is taken when the throw starts, so the flip cannot save any of it",
     ], ["H2", f"src/state/fields.mjs F.landingLoss ({rules['landingLoss']})", "px.js @864166, @865829, @920698"]))
+    # Consistency additions (owner 12-11: every pairs lesson in Fact School
+    # too): engine rules with no can't-work pair, each naming its objects.
+    facts.append(engine_fact("flame_vs_field", "Firen", "flame", [
+        "Firen pours his flame breath at John through John's standing force field. What happens to the flame, and what happens to Firen's fireball instead?",
+        "How does John's standing force field treat Firen's flame breath, compared with his fireball?",
+        "Firen's flame reaches John's force field. Does the field stop it, send it back, or let it through?",
+    ], "the flame pours through untouched: the field has no body box, so no hit box meets it. "
+         "A fireball is different: the field sends it back.", [
+        "the field sends the flame back at Firen",
+        "the field destroys the flame and stays up",
+        "the flame and the fireball both pass through the field",
+    ], ["training/clashes/engine-proofs.md F4", "training/clashes/engine-proofs.md F1",
+         "12-05 clashrig: flame took John 500 to 415 through the field"]))
+    # John's field cast too late: dropped from Fact School and the pairs (owner 12-12: "a very narrow edge case").
+    facts.append(engine_fact("weapon_into_strike", "rules", "strike", [
+        "A thrown arrow, star or ice sword meets a live non-ice strike (a punch, kick or swing with its hit box out). What happens, including on the same tick?",
+        "How does a live kind-0 non-ice strike treat a flying thrown weapon, and who wins a same-tick meeting?",
+        "A fighter's live strike touches a thrown weapon in flight. What does the weapon do, and does the fighter take its hit?",
+    ], "the strike knocks the weapon out of the air and it falls. Fighters resolve first, so if both boxes touch "
+         "on the same tick the fighter's hit wins and he takes nothing.", [
+        "the weapon knocks the fighter down and flies on",
+        "both stop: the strike is spent and the weapon falls",
+        "the weapon passes through the strike and hits the fighter",
+    ], ["training/clashes/engine-proofs.md W6", "training/clashes/engine-proofs.md T2",
+         "training/clashes/engine-proofs.md T3"]))
+    facts.append(engine_fact("flip_up_edge", "rules", "edge", [
+        "You are falling with the wall 60 or less behind you and the enemy free and closing. What does flipping up risk, and what does staying down cost after an ordinary (non-thrown) fall?",
+        "Falling near your wall with the enemy free: compare flipping up with staying down.",
+        "Why is flipping up the bad pick when you fall at the wall with the enemy near, and what does staying down cost there?",
+    ], "flipping up lands you at the wall in the landing crouch for about 3 ticks with no action while the enemy "
+         "is free; staying down charges no landing HP after an ordinary fall and avoids the crouch exposure. "
+         "(A thrown fall is different: staying down takes the throw's 30 HP landing charge, flipping skips it.)", [
+        "flipping up is safe at the wall: the crouch blocks while you recover",
+        "staying down at the wall charges 30 HP like a thrown fall",
+        "flipping up skips the landing entirely and returns you to neutral at once",
+    ], ["room_behind 60 or less with the enemy free and near", "the landing crouch lasts about 3 ticks with no action",
+         "throw_landing covers the thrown fall"],))
     return facts
 
 
