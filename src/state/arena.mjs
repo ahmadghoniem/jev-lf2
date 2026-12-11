@@ -787,6 +787,15 @@ export function semanticState({ arena, profile = null }) {
         line: lineOf(w, w.zHalf),
         line_gap: lineGap(w),
       })),
+      // A standing ice column (a solid object that breaks) stops balls and thrown weapons on its line, so the model
+      // must see it like the field (council lf2-worker-review, 12-11: it was missing from the state). No verdict.
+      ...walls.filter((w) => w.breaks).map((w) => ({
+        what: plainName(w.name),
+        distance: Math.round(w.range),
+        side: w.infront ? 'front' : 'behind',
+        line: lineOf(w, w.zHalf),
+        line_gap: lineGap(w),
+      })),
       ...(fire ? [{ what: "enemy's ground fire", under_you: true, ...(doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}) }] : []),
     ],
     phase: {

@@ -60,4 +60,14 @@ const wrap = (me, foe) => ({
   assert.ok((fr.bdy?.length ?? 0) > 0, 'frame 257 still has a body box (visibility, not hittability, changes)');
 }
 
+// A standing ice column reaches the danger list like the field (12-11).
+{
+  const col = { slot: 30, name: 'freeze_column', x: 100, y: 0, z: 0, dx: 100, dz: 0, range: 100, infront: true,
+    half: 20, zHalf: 12, breaks: true };
+  const st = semanticState({ arena: { ...wrap(meJohn, foeBase({ x: 300, dx: 300, gap: 300, range: 300 })), walls: [col] },
+    profile: profileFor('John') });
+  const d = (st.danger ?? []).find((x) => x.what === 'ice column');
+  assert.ok(d && d.distance === 100 && d.side === 'front' && d.line === 'on your line', `ice column in danger: ${JSON.stringify(st.danger)}`);
+}
+
 console.log('check-invisible: ok');
