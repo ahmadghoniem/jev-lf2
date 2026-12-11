@@ -50,7 +50,9 @@ for name, args, want in cases:
     bad += not ok
     print(f"{'ok ' if ok else 'BAD'} {name}: exit {code}, {last[:150]}")
 
-real = sorted((R.parent).glob("data-*/holdout.jsonl"))
+# Sealed bundles only: seal_build.py registers a bundle's holdout digest; an abandoned `.building` folder was never
+# sealed, so its holdout is not on the list and this test would wrongly report a gap (12-11).
+real = sorted(p for p in (R.parent).glob("data-*/holdout.jsonl") if (p.parent / "bundle.txt").exists())
 if real:
     copy = tmp / "asks-copy.jsonl"
     shutil.copy(real[0], copy)
