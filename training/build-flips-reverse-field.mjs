@@ -47,7 +47,7 @@ const { semanticState, doing, unhittable, resetFrameMemory } = await import(`${H
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
-const { combatMove, sampleOf, contacts } = await import('./engine-targets.mjs');
+const { combatMove, sampleOf, contacts, flight } = await import('./engine-targets.mjs');
 const { meet } = await import('../src/lf2data/interactions.mjs');
 const { ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 
@@ -231,27 +231,27 @@ const AUDIT_SPEC = {
   thrown_weapon_vs_strong_ball: {
     requiredAny: [['state.danger'], ['state.danger[0].what'], ['state.danger[0].arrives_in_ticks'], ['state.danger[1].what'], ['state.danger[1].arrives_in_ticks']],
     allowed: (p) => p.startsWith('state.danger') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.danger (the strong ball removed in A, or swapped to a same-split normal ball) plus per-ball text. Weapon flight and the meeting proven by the frame simulator; outcomes by meet() W4/B2.',
+    rationale: 'state.danger (the strong ball removed in A, or swapped to a same-split foe-owned normal ball) plus per-ball text. The ball is tracked frame by frame from its own frames (flight); the weapon must meet it before it meets the foe or us, and after our keys. Donor balls only board where their real owner is the foe; outcomes by meet() W4/B2.',
   },
   thrown_weapon_into_strike: {
     required: ['state.threats[0].doing'],
     allowed: (p) => p.startsWith('state.threats[0].') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.threats[0].doing (live strike vs standing) and pose text. Fist-vs-weapon and weapon-vs-body contacts proven per side by the frame simulator; outcome by meet() W6/T3.',
+    rationale: 'state.threats[0].doing (live strike vs standing) and pose text. The live foe chain is walked per tick: the live strike box (kind 0, not flame) must hit the weapon before the weapon hits the fighter. Outcome by meet() W6/T3; the why text names the real frame.',
   },
   shot_into_fire_run: {
     required: ['state.threats[0].doing'],
     allowed: (p) => p.startsWith('state.threats[0].') || p.startsWith('state.own_projectiles') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.threats[0].doing (standing vs fire run) and run timing text; state.own_projectiles arrival may shift as a knock-on (the eta of our own in-flight shot is read against the foe, whose frame changed). Contact per side proven by the frame simulator; normal balls R4/B3, thrown weapons R4/W3, strong balls R3.',
+    rationale: 'state.threats[0].doing (standing vs fire run) and run timing text; state.own_projectiles arrival may shift as a knock-on (the eta of our own in-flight shot is read against the foe, whose frame changed). The run chain is walked per tick: the run-owned fire box (kind-0 effect-2; frames 255-256 have none) must intercept strictly before any body touch. Strong-ball reach in B proven before the R3 comparison is claimed.',
   },
   field_blocks_shot: {
     requiredAny: [['state.danger'], ['state.danger[0].what'], ['state.danger[0].gap'], ['state.danger[1].what'], ['state.danger[1].gap'], ['state.threats[0].gap']],
     allowed: (p) => p.startsWith('state.danger') || p.startsWith('state.threats[0].') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.danger (field removed in A, or John moved past his field) and reach text. Lane geometry plus the per-id meet() outcome (F1/B5, F2, W5) carry the proof; the A side shows the same shots landing.',
+    rationale: 'state.danger (field removed in A, or John moved past his field) and reach text. Signed geometry (field on our side, in front, nearer than John), the live kind-9 field box, a freshly cast field (frames 60/61 - the logged wall carries no clock), and field-box contact before John, per shot; per-object F1/B5, F2, W5.',
   },
   field_cast_too_late: {
     requiredAny: [['state.danger[0].arrives_in_ticks'], ['state.danger[1].arrives_in_ticks'], ['state.danger[0].gap'], ['state.danger[1].gap']],
     allowed: (p) => p.startsWith('state.danger') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.danger (the same ball moved farther out in A so it arrives after the field forms). Timing compared against the shield formsAt line from the profile; ball position edits only.',
+    rationale: 'state.danger (the same ball moved farther out in A so it arrives after the field forms). The shield cast is simulated: pre-spawn hit on casting John in B, spawned-field interception first in A. Ball position edits only.',
   },
 };
 
@@ -351,6 +351,18 @@ function recordCollected(split, fam, run, tick, row, priority = 0, meta = {}) {
 // Donor pools are per split (train/dev): a single global pool fills from the
 // newest runs and never reaches dev, which starves the dev side of donor-swap
 // pairs (seen in the first full pass: 0 dev for field_cast_too_late).
+// Which fighters can shoot an object id (from profile move spawns).
+// A donor ball may only appear where its real owner is the enemy.
+const SPAWNS_BY_FIGHTER = new Map();
+function spawnsOf(name) {
+  if (!SPAWNS_BY_FIGHTER.has(name)) {
+    const p = profileFor(name), ids = new Set();
+    for (const m of (p?.moves ?? [])) for (const s of (m.spawns ?? [])) ids.add(s);
+    for (const s of (p?.basicAttack?.spawns ?? [])) ids.add(s);
+    SPAWNS_BY_FIGHTER.set(name, ids);
+  }
+  return SPAWNS_BY_FIGHTER.get(name);
+}
 const splitOf = (run) => (devRuns.has(run) ? 'dev' : trainRuns.has(run) ? 'train' : null);
 const NORMAL_DONORS = { train: [], dev: [] };
 {
@@ -365,19 +377,26 @@ const NORMAL_DONORS = { train: [], dev: [] };
       let j; try { j = JSON.parse(l); } catch { continue; }
       const a0 = markThrown(info.run, j.arena, j.tick);
       const f0 = a0?.threats?.[0];
-      if (!a0?.me || !f0 || !TAUGHT.has(a0.me.name)) continue;
+      if (!a0?.me || !f0 || !TAUGHT.has(a0.me.name) || !TAUGHT.has(f0.name)) continue;
       if ((a0.threats?.length ?? 0) !== 1) continue;
       for (const o of [...(a0.energy ?? []), ...(a0.flying ?? [])]) {
         if (!o || o.hostile === false) continue;
         if (!o.closing && !o.inFlight) continue;
         if (o.passed || o.carried) continue;
         if (o.group !== f0.team) continue;
+        // The donor's real owner must be the foe: only mine balls the foe's
+        // own move list can shoot (no ally's ball borrowed under the foe's
+        // name in team games).
+        if (!spawnsOf(f0.name).has(o.id)) continue;
         if (o.id === 215) continue;
+        // Not balls: 200 John's field object, 211 Firen's flame, and the
+        // strong balls (204/208/214) on transitional 3000 frames.
+        if (o.id === 200 || o.id === 211 || o.id === 204 || o.id === 208 || o.id === 214) continue;
         if (framesFor(o.id)?.[o.frame]?.state !== 3000) continue;
         const k = `${info.run}:normal`;
         if ((perRun.get(k) ?? 0) >= 8) continue;
         perRun.set(k, (perRun.get(k) ?? 0) + 1);
-        if (NORMAL_DONORS[sp].length < 400) NORMAL_DONORS[sp].push({ run: info.run, tick: j.tick, ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed ?? 7, pace: o.pace ?? o.speed ?? 7 } });
+        if (NORMAL_DONORS[sp].length < 400) NORMAL_DONORS[sp].push({ run: info.run, tick: j.tick, foe: f0.name, ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed ?? 7, pace: o.pace ?? o.speed ?? 7 } });
       }
       if (NORMAL_DONORS[sp].length >= 400) break;
     }
@@ -385,10 +404,10 @@ const NORMAL_DONORS = { train: [], dev: [] };
   }
 }
 const NORMAL_USED = new Set();
-const peekNormal = (run) => {
+const peekNormal = (run, foe = null) => {
   const want = splitOf(run);
   if (!want) return null;
-  return NORMAL_DONORS[want].find((d) => !NORMAL_USED.has(`${d.run}/${d.tick}`)) ?? null;
+  return NORMAL_DONORS[want].find((d) => !NORMAL_USED.has(`${d.run}/${d.tick}`) && (!foe || d.foe === foe)) ?? null;
 };
 const markNormal = (d) => NORMAL_USED.add(`${d.run}/${d.tick}`);
 
@@ -410,20 +429,22 @@ const STRONG_DONORS = { train: [], dev: [] };
       let j; try { j = JSON.parse(l); } catch { continue; }
       const a0 = markThrown(info.run, j.arena, j.tick);
       const f0 = a0?.threats?.[0];
-      if (!a0?.me || !f0 || !TAUGHT.has(a0.me.name)) continue;
+      if (!a0?.me || !f0 || !TAUGHT.has(a0.me.name) || !TAUGHT.has(f0.name)) continue;
       if ((a0.threats?.length ?? 0) !== 1) continue;
       for (const o of [...(a0.energy ?? []), ...(a0.flying ?? [])]) {
         if (!o || o.hostile === false) continue;
         if (!o.closing && !o.inFlight) continue;
         if (o.passed || o.carried) continue;
         if (o.group !== f0.team) continue;
+        // Same owner rule as the normal pool (comment above).
+        if (!spawnsOf(f0.name).has(o.id)) continue;
         if (o.id === 212) continue;
         const s = framesFor(o.id)?.[o.frame]?.state;
         if (s !== 3005 && s !== 3006) continue;
         const k = `${info.run}:strong`;
         if ((perRun.get(k) ?? 0) >= 8) continue;
         perRun.set(k, (perRun.get(k) ?? 0) + 1);
-        if (STRONG_DONORS[sp].length < 400) STRONG_DONORS[sp].push({ run: info.run, tick: j.tick, ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed ?? 7, pace: o.pace ?? o.speed ?? 7 } });
+        if (STRONG_DONORS[sp].length < 400) STRONG_DONORS[sp].push({ run: info.run, tick: j.tick, foe: f0.name, ball: { id: o.id, name: o.name, frame: o.frame, speed: o.speed ?? 7, pace: o.pace ?? o.speed ?? 7 } });
       }
       if (STRONG_DONORS[sp].length >= 400) break;
     }
@@ -431,10 +452,10 @@ const STRONG_DONORS = { train: [], dev: [] };
   }
 }
 const STRONG_USED = new Set();
-const peekStrong = (run) => {
+const peekStrong = (run, foe = null) => {
   const want = splitOf(run);
   if (!want) return null;
-  return STRONG_DONORS[want].find((d) => !STRONG_USED.has(`${d.run}/${d.tick}`)) ?? null;
+  return STRONG_DONORS[want].find((d) => !STRONG_USED.has(`${d.run}/${d.tick}`) && (!foe || d.foe === foe)) ?? null;
 };
 const markStrong = (d) => STRONG_USED.add(`${d.run}/${d.tick}`);
 
@@ -447,37 +468,86 @@ const ballClsOf = (o) => {
 // contact between two samples.
 const touchesBothWays = (s, t) => contacts(s, t).length > 0 || contacts(t, s).length > 0;
 
-// Forward path of an inbound projectile over the next n ticks: straight line
-// along its current facing at its current speed (the same straight-line
-// approximation the frame simulator uses for balls).
-function projectilePath(o, n = 100) {
+// Frame-by-frame ball track from the ball's OWN frames (chair 12-11: never
+// a frozen frame at constant speed). flight() walks the object's frame
+// chain (its dvx and hitbox fronts); the tracked pace only seeds frames
+// without dvx. Ticks count from now, matching combatMove sample ticks.
+function ballTrack(o) {
+  const dir = o.facing === 'right' ? 1 : o.facing === 'left' ? -1 : null;
+  if (!dir || !Number.isFinite(o.x)) return [];
   const fr = framesFor(o.id)?.[o.frame];
-  if (!fr || !Number.isFinite(o.x) || !o.facing) return [];
-  const vx = (o.facing === 'left' ? -1 : 1) * (o.speed ?? 7);
+  let seed = Math.abs(fr?.dvx ?? NaN);
+  if (!Number.isFinite(seed) || seed <= 0 || seed >= 500) seed = Math.abs(o.speed ?? o.pace ?? 7);
+  const out = flight({ id: o.id, frame: o.frame, x: o.x, y: o.y ?? 0, z: o.z ?? 0, dir, speed: seed }, 0);
+  const byTick = new Map();
+  for (const s of out) if (!byTick.has(s.tick)) byTick.set(s.tick, s);
+  return [...byTick.values()].sort((a, b) => a.tick - b.tick);
+}
+// Live foe track: per-tick samples walking the foe's own frame chain from
+// its current frame+waiting (dvx moves it, like flight). Ticks from now.
+function foeTrack(t, n = 120) {
+  const frames = framesFor(t.id);
+  const dir = t.facing === 'right' ? 1 : t.facing === 'left' ? -1 : null;
+  if (!frames || !dir || !Number.isFinite(t.x)) return [];
+  let at = t.frame, waited = t.waiting ?? 0, x = t.x;
+  const y = t.y ?? 0, z = t.z ?? 0;
   const out = [];
   for (let k = 0; k <= n; k++) {
-    const s = sampleOf({ ...o, x: o.x + vx * k }, fr);
+    const f = frames[at];
+    if (!f) break;
+    const s = sampleOf({ id: t.id, x, y, z, facing: t.facing }, f, dir);
     if (!s) break;
     out.push({ ...s, tick: k });
+    if (f.dvx && Math.abs(f.dvx) < 500) x += dir * Math.abs(f.dvx);
+    if (++waited > (f.wait ?? 0)) {
+      waited = 0;
+      if (!f.next || f.next === 1000 || f.next <= 0 || f.next >= 999 || !frames[f.next]) break;
+      at = f.next;
+    }
   }
   return out;
 }
-// Our thrown weapon must meet the inbound projectile at the same tick (both
-// move: the weapon's flight samples and the projectile's straight-line path
-// are both tick-indexed from now), before the weapon reaches the foe's body
-// and before the projectile reaches ours.
-function meetsInboundBeforeFoe(parts, path, inbound, foeBody) {
+// A hit-box set (fire boxes, a field box) as a pseudo-body target: contact
+// iff the hitter's live itr touches one of these boxes. Lets the proof tell
+// fire/field interception apart from a body touch (balls carry itr but no
+// bdy, so the reverse direction would be blind).
+function asBodyTarget(sample, boxes) {
+  const f = sample.frame;
+  return { ...sample, frame: { ...f, itr: [], bdy: (boxes ?? []).map((b) => ({ ...b })) } };
+}
+// A donor ball's game-rule speed is its own frame dvx (the tracked pace
+// spikes on hit-stop/teleports); fallback to the tracked pace.
+const donorSpeed = (d) => {
+  const v = Math.abs(framesFor(d.ball.id)?.[d.ball.frame]?.dvx ?? NaN);
+  return (Number.isFinite(v) && v > 0 && v < 500) ? v : Math.abs(d.ball.speed ?? d.ball.pace ?? 7);
+};
+// Our thrown weapon must meet the inbound ball at the same tick (both move:
+// the weapon's flight samples and the ball's frame-chain track are both
+// tick-indexed from now), before the weapon reaches the foe's body and
+// before the ball reaches ours — and after our keys could have launched it.
+function meetsInboundBeforeFoe(parts, ballSamples, foeSamples, usBody, keysTicks) {
   const samples = (parts ?? []).filter((p) => !p.counterOnly).flatMap((p) => p.samples);
-  if (!foeBody?.frame) return { ok: false };
-  const usArrive = (inbound.gap ?? 0) / Math.max(1, inbound.speed ?? 7);
-  const tArr = samples.find((s) => contacts(s, foeBody).length > 0)?.tick;
-  if (tArr == null) return { ok: false };
+  if (!samples.length || !ballSamples.length) return { ok: false, reason: 'ball_meeting_not_proven' };
+  const ballAt = new Map(ballSamples.map((s) => [s.tick, s]));
+  const foeAt = new Map((foeSamples ?? []).map((s) => [s.tick, s]));
+  let tMeet = null, tFoe = null, tUs = null;
   for (const s of samples) {
-    if (s.tick >= tArr) break;
-    const b = path[Math.round(s.tick)];
-    if (b && touchesBothWays(s, b) && s.tick <= usArrive) return { ok: true, tick: s.tick };
+    const b = ballAt.get(s.tick);
+    if (b && touchesBothWays(s, b) && tMeet == null) tMeet = s.tick;
+    const f = foeAt.get(s.tick);
+    if (f && contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0 && tFoe == null) tFoe = s.tick;
+    if (tMeet != null && tFoe != null) break;
   }
-  return { ok: false };
+  if (usBody) {
+    for (const b of ballSamples) {
+      if (touchesBothWays(b, usBody)) { tUs = b.tick; break; }
+    }
+  }
+  if (tMeet == null) return { ok: false, reason: 'ball_meeting_not_proven' };
+  if (tFoe != null && tFoe <= tMeet) return { ok: false, reason: 'weapon_hits_foe_first' };
+  if (tUs != null && tUs <= tMeet) return { ok: false, reason: 'ball_hits_us_first' };
+  if (tUs != null && tUs <= keysTicks) return { ok: false, reason: 'ball_arrives_before_keys' };
+  return { ok: true, tick: tMeet, tUs };
 }
 
 const splitOfRun = (run) => (devRuns.has(run) ? 'dev' : trainRuns.has(run) ? 'train' : null);
@@ -521,11 +591,14 @@ for (const info of runCatalog) {
     // frame simulator. 212 is never a strong ball here (engine-proofs S1:
     // its 3005 frames have no boxes and can meet nothing). Donors are
     // consumed only when a pair actually pools.
-    if (myStand && !a.held && t0.onScreen !== false && t0.aligned && !unhittable(t0)
+    if (myStand && !a.held && t0.onScreen !== false && t0.aligned && t0.infront !== false && !unhittable(t0)
         && (profile.moves ?? []).some((m) => isThrownWeaponMove(m))
         && canCollect(split, 'thrown_weapon_vs_strong_ball', info.run, tick, 20)) {
+      // The ball must be the foe's own: a donor ball only boards where its
+      // real owner is the enemy (no John's disk against Rudolf), and a real
+      // ball in flight must be one the foe's move list can shoot.
       const ballGates = (o) => inbound(o) && (o.gap ?? 999) >= 40 && (o.gap ?? 999) <= 380
-        && (o.zGap ?? 99) <= 16 && o.infront !== false;
+        && (o.zGap ?? 99) <= 16 && o.infront !== false && spawnsOf(t0.name).has(o.id);
       const strongCls = (o) => (o.id === 212 ? null : ballClsOf(o));
       const swapIn = (list, from, to) => (list ?? []).map((o) => (o === from ? to : o));
       const dropObj = (list, obj) => (list ?? []).filter((o) => o !== obj);
@@ -533,7 +606,13 @@ for (const info of runCatalog) {
       // Shared pair builder: B carries strongObj; A1 drops origin (clear
       // path, the throw lands on the foe). Returns { B, ruledOut, clsWord }
       // when A1 pooled, so A variant 2 can reuse them.
-      const buildA1 = (arenaB, strongObj, origin, modeTag, modeMeta) => {
+      // Shared proof: B carries strongObj; A1 drops origin (clear path, the
+      // throw lands on the foe). Returns the built row data WITHOUT
+      // recording, so the caller records A1 or the A2 normal-ball contrast
+      // (one row per moment; A2 preferred when valid — the old code recorded
+      // A1 first and A2 exited on that id, so the normal-ball route could
+      // never execute).
+      const proveA1 = (arenaB, strongObj, origin, modeTag, modeMeta) => {
         const B = buildStudentAsk(arenaB, a.me.name);
         const throwKeys = Object.keys(B.options)
           .filter((k) => {
@@ -541,18 +620,22 @@ for (const info of runCatalog) {
             return isThrownWeaponMove(m) && affordable(m, a.me);
           });
         if (!throwKeys.length) { recordDrop('thrown_weapon_vs_strong_ball', 'no_throw_options'); return null; }
+        const meetTicks = {};
+        const foeSamples = foeTrack(t0);
+        if (!foeSamples.length) { recordDrop('thrown_weapon_vs_strong_ball', 'foe_track_failed'); return null; }
+        const usBody = sampleOf(a.me, framesFor(a.me.id)?.[a.me.frame]);
+        const ballSamples = ballTrack(strongObj);
+        const keysTicks = a.answerTicks ?? 10;
         const foeBody = sampleOf(t0, framesFor(t0.id)?.[t0.frame]);
-        foeBodyCache = foeBody;
-        const path = projectilePath(strongObj);
         const ruledOut = throwKeys.filter((k) => {
           const res = meet({ kind: 'weapon' }, { kind: 'ball', cls: strongCls(strongObj), id: strongObj.id });
           if (!(res.ours === 'stops' && res.rules.includes('W4') && res.rules.includes('B2'))) {
             recordDrop('thrown_weapon_vs_strong_ball', 'strong_meet_not_confirmed'); return false;
           }
           const bparts = combatMove(k, arenaB, profile);
-          if (!meetsInboundBeforeFoe(bparts, path, strongObj, foeBody).ok) {
-            recordDrop('thrown_weapon_vs_strong_ball', 'ball_meeting_not_proven'); return false;
-          }
+          const m = meetsInboundBeforeFoe(bparts, ballSamples, foeSamples, usBody, keysTicks);
+          if (!m.ok) { recordDrop('thrown_weapon_vs_strong_ball', m.reason); return false; }
+          meetTicks[k] = m.tick;
           return true;
         });
         if (!ruledOut.length) return null;
@@ -566,96 +649,135 @@ for (const info of runCatalog) {
         if (!reachA1) { recordDrop('thrown_weapon_vs_strong_ball', 'clear_path_reach_not_confirmed'); return null; }
         const check = auditPair('thrown_weapon_vs_strong_ball', A1, B, ruledOut, profile, names);
         if (!check.ok) return null;
-        recordCollected(split, 'thrown_weapon_vs_strong_ball', info.run, tick, {
-          family: 'thrown_weapon_vs_strong_ball', id, run: info.run, names,
-          ruled_out: ruledOut, bad_side: 'B',
-          verification: `frame_simulator W4+B2${modeTag}`,
-          evidence: { ball_id: strongObj.id, cls: clsWord, ball_gap: Math.round(strongObj.gap ?? 0), gap: Math.round(t0.gap), ...(modeMeta ?? {}) },
-          why: modeMeta.why,
-          A: A1, B, diff: check.diff,
-        }, 0, {});
-        return { B, ruledOut, clsWord };
+        return { A1, B, ruledOut, clsWord, check, ballSamples, foeSamples, usBody, keysTicks, meetTicks };
       };
 
-      // A variant 2, shared: a normal ball in origin's place — both stop
-      // (W4), so the threat ends. Built only when variant 1 did not pool for
-      // this moment (one row per moment). Consumes the normal donor and
-      // marks the strong donor used only when it pools.
-      const buildA2 = (built, origin, pendingStrong) => {
-        if (!built || pools[split].thrown_weapon_vs_strong_ball.some((r) => r.id === id)) return;
-        const { B, ruledOut, clsWord } = built;
+      // A variant 2: a normal ball in origin's place — both stop (W4), so the
+      // threat ends. The normal ball is the real one B replaced, or a
+      // same-split normal donor owned by the foe. Proven with the same
+      // frame-chain meeting test as A1.
+      const proveA2 = (built, origin, pendingStrong) => {
+        if (!built) return null;
+        const { B, ruledOut, clsWord, foeSamples, usBody, keysTicks } = built;
         const originIsRealNormal = ballClsOf(origin) === 'normal' && !pendingStrong;
         let arenaA2 = null, normalObj = null, whyA2 = null, evA2 = null, pendingNormal = null;
+        const meetTicks2 = {};
         if (originIsRealNormal) {
           // B was a donor-strong swap of this real normal ball: A2 is the
-          // real moment, with the real normal ball still in flight.
+          // real moment, with the foe's real normal ball still in flight.
           arenaA2 = { ...a };
           normalObj = origin;
           whyA2 = 'the real ball it replaced (a normal ball) is there instead';
           evA2 = { a_ball_id: origin.id, normal_is_real: true };
         } else {
-          const donor = peekNormal(info.run);
-          if (!donor) { recordDrop('thrown_weapon_vs_strong_ball', 'no_normal_donor_same_split'); return; }
+          const donor = peekNormal(info.run, t0.name);
+          if (!donor) { recordDrop('thrown_weapon_vs_strong_ball', 'no_normal_donor_same_split'); return null; }
           pendingNormal = donor;
           const bA = { ...origin, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame, speed: donor.ball.speed, pace: donor.ball.pace };
           arenaA2 = { ...a, energy: swapIn(a.energy, origin, bA), flying: swapIn(a.flying, origin, bA) };
           normalObj = bA;
-          whyA2 = `a same-split normal ball ${donor.run}/${donor.tick} is in its place`;
-          evA2 = { a_ball_id: bA.id, donor_run: donor.run, donor_tick: donor.tick };
+          whyA2 = `a same-split normal ball ${donor.ball.name} (${donor.run}/${donor.tick}, shot by ${t0.name}) is in its place`;
+          evA2 = { a_ball_id: bA.id, donor_run: donor.run, donor_tick: donor.tick, donor_foe: donor.foe };
         }
         const A2 = buildStudentAsk(arenaA2, a.me.name);
-        const pathA2 = projectilePath(normalObj);
+        const ballSamples2 = ballTrack(normalObj);
         const bothStop = ruledOut.every((k) => {
           const res = meet({ kind: 'weapon' }, { kind: 'ball', cls: 'normal', id: normalObj.id });
           if (!(res.ours === 'stops' && res.theirs === 'stops' && res.rules.includes('W4'))) return false;
           const parts = combatMove(k, arenaA2, profile);
-          return meetsInboundBeforeFoe(parts, pathA2, normalObj, foeBodyCache).ok;
+          const m = meetsInboundBeforeFoe(parts, ballSamples2, foeSamples, usBody, keysTicks);
+          if (!m.ok) { recordDrop('thrown_weapon_vs_strong_ball', m.reason); return false; }
+          meetTicks2[k] = m.tick;
+          return true;
         });
-        if (!bothStop) { recordDrop('thrown_weapon_vs_strong_ball', 'normal_meeting_not_proven'); return; }
+        if (!bothStop) { recordDrop('thrown_weapon_vs_strong_ball', 'normal_meeting_not_proven'); return null; }
         const check = auditPair('thrown_weapon_vs_strong_ball', A2, B, ruledOut, profile, names);
-        if (!check.ok) return;
+        if (!check.ok) return null;
+        return { A2, check, pendingNormal, whyA2, evA2, meetTicks2 };
+      };
+
+      // Record one row per moment: the A2 normal-ball contrast when it
+      // proves, else the A1 clear-path row. Donors are consumed only when a
+      // pair actually pools.
+      const finishA = (built, origin, pendingStrong, modeTag, modeMeta) => {
+        if (!built) return;
+        const a2 = proveA2(built, origin, pendingStrong);
+        if (a2) {
+          if (pendingStrong) markStrong(pendingStrong);
+          if (a2.pendingNormal) markNormal(a2.pendingNormal);
+          recordCollected(split, 'thrown_weapon_vs_strong_ball', info.run, tick, {
+            family: 'thrown_weapon_vs_strong_ball', id, run: info.run, names,
+            ruled_out: built.ruledOut, bad_side: 'B',
+            verification: `frame_simulator W4 both stop${ballClsOf(origin) === 'normal' && !pendingStrong ? ' (the real normal ball in A)' : ' (same-split normal-ball donor in A, owned by the foe)'}`,
+            evidence: { ball_id: origin.id, cls: built.clsWord, meet_tick: Math.min(...Object.values(a2.meetTicks2 ?? {})), ...(a2.evA2 ?? {}), ...(modeMeta ?? {}) },
+            why: `An incoming ${built.clsWord} ball is between us and ${t0.name} (A: ${a2.whyA2}). Our thrown weapon [${built.ruledOut.join(', ')}] falls against it (W4) and the strong ball goes on (B2); against the normal ball both stop (W4) and the threat ends.`,
+            A: a2.A2, B: built.B, diff: a2.check.diff,
+          }, 1, {});
+          return;
+        }
         if (pendingStrong) markStrong(pendingStrong);
-        if (pendingNormal) markNormal(pendingNormal);
         recordCollected(split, 'thrown_weapon_vs_strong_ball', info.run, tick, {
           family: 'thrown_weapon_vs_strong_ball', id, run: info.run, names,
-          ruled_out: ruledOut, bad_side: 'B',
-          verification: `frame_simulator W4 both stop${originIsRealNormal ? ' (the real normal ball in A)' : ' (same-split normal-ball donor in A)'}`,
-          evidence: { cls: clsWord, ...(evA2 ?? {}) },
-          why: `An incoming ${clsWord} ball is between us and ${t0.name} (A: ${whyA2}). Our thrown weapon [${ruledOut.join(', ')}] falls against it (W4) and the strong ball goes on (B2); against the normal ball both stop (W4) and the threat ends.`,
-          A: A2, B, diff: check.diff,
-        }, 1, {});
+          ruled_out: built.ruledOut, bad_side: 'B',
+          verification: `frame_simulator W4+B2${modeTag}`,
+          evidence: { ball_id: origin.id, cls: built.clsWord, ball_gap: Math.round(origin.gap ?? 0), gap: Math.round(t0.gap), owner: t0.name, meet_tick: Math.min(...Object.values(built.meetTicks ?? {})), ...(modeMeta ?? {}) },
+          why: modeMeta.why,
+          A: built.A1, B: built.B, diff: built.check.diff,
+        }, 0, {});
       };
-      // foeBody is computed inside buildA1; stashed here for buildA2.
-      let foeBodyCache = null;
 
       const strongReal = live.find((o) => ballGates(o) && ['piercing', 'breaker'].includes(strongCls(o)));
-      let built = null;
+      // A1's "clear path" is exact only when this ball is the sole inbound
+      // object: a second flyer stays identical on both sides and its
+      // non-interference is unproven.
+      const soleInbound = (origin) => !live.some((o) => o !== origin && inbound(o));
       if (strongReal) {
-        built = buildA1({ ...a }, strongReal, strongReal, '', {
+        if (!soleInbound(strongReal)) recordDrop('thrown_weapon_vs_strong_ball', 'other_inbound_object');
+        else {
+        const built = proveA1({ ...a }, strongReal, strongReal, '', {
           real_ball: true,
-          why: `An incoming ${strongCls(strongReal)} ball (id ${strongReal.id}) is between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through it fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
+          why: `${t0.name}'s incoming ${strongCls(strongReal)} ball (id ${strongReal.id}) is between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through it fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
         });
-        if (built) buildA2(built, strongReal, null);
+        finishA(built, strongReal, null, '', {
+          real_ball: true,
+          why: `${t0.name}'s incoming ${strongCls(strongReal)} ball (id ${strongReal.id}) is between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through it fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
+        });
+        }
       } else {
         const nb = live.find((o) => ballGates(o) && ballClsOf(o) === 'normal');
-        const sd = peekStrong(info.run);
+        const sd = peekStrong(info.run, t0.name);
         if (nb && sd) {
+          if (!soleInbound(nb)) recordDrop('thrown_weapon_vs_strong_ball', 'other_inbound_object');
+          else {
           const strongObj = { ...nb, id: sd.ball.id, name: sd.ball.name, frame: sd.ball.frame, speed: sd.ball.speed, pace: sd.ball.pace };
           const arenaB = { ...a, energy: swapIn(a.energy, nb, strongObj), flying: swapIn(a.flying, nb, strongObj) };
-          built = buildA1(arenaB, strongObj, nb, ' (same-split strong-ball donor swap)', {
-            swapped_from: nb.id, donor_run: sd.run, donor_tick: sd.tick,
-            why: `An incoming ${strongCls(strongObj)} ball (a same-split ${sd.ball.name}, ${sd.run}/${sd.tick}, swapped into the moment) is between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through it fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
-          });
-          if (built) buildA2(built, nb, sd);
+          const meta = {
+            swapped_from: nb.id, donor_run: sd.run, donor_tick: sd.tick, donor_foe: sd.foe,
+            why: `An incoming ${strongCls(strongObj)} ball (${sd.ball.name}, shot by ${t0.name} in ${sd.run}/${sd.tick}, swapped into the moment) is between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through it fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
+          };
+          finishA(proveA1(arenaB, strongObj, nb, ' (same-split strong-ball donor swap)', meta), nb, sd, ' (same-split strong-ball donor swap)', meta);
+          }
         } else if (!nb) {
-          // No ball in flight at all: inject a same-split strong donor on our
-          // lane between us and the foe (synthetic-B; same lesson, same
-          // simulator proof).
-          const sd2 = peekStrong(info.run);
+          if (live.some((o) => inbound(o))) recordDrop('thrown_weapon_vs_strong_ball', 'other_inbound_object');
+          else {
+          // No ball in flight at all: inject a same-split strong donor owned
+          // by the foe on our lane between us and the foe (synthetic-B; same
+          // lesson, same simulator proof).
+          const sd2 = peekStrong(info.run, t0.name);
           if (!sd2) recordDrop('thrown_weapon_vs_strong_ball', 'no_strong_donor_same_split');
           else {
             const dirS = Math.sign(t0.x - a.me.x) || 1;
-            const gapS = Math.min(160, Math.max(50, Math.round((t0.gap ?? 120) / 2)));
+            // Place the ball at the far end of our lane (still between us
+            // and the foe, inside the danger window) so it arrives after
+            // our keys could launch the throw: arrival must clear keys + 2
+            // at the ball's own frame speed. A ball that reaches us before
+            // we can act teaches nothing; one that cannot fit the window
+            // at all is unplaceable.
+            const placeSpeed = donorSpeed(sd2);
+            const keysS = a.answerTicks ?? 10;
+            const gapS = Math.min(190, (t0.gap ?? 0) - 20);
+            if (gapS < 40 || gapS / placeSpeed <= keysS + 2) recordDrop('thrown_weapon_vs_strong_ball', 'synthetic_unplaceable');
+            else {
             const ballS = {
               slot: -1, id: sd2.ball.id, name: sd2.ball.name, type: sd2.ball.id,
               x: a.me.x + dirS * gapS, y: 0, z: a.me.z,
@@ -663,14 +785,16 @@ for (const info of runCatalog) {
               group: a.me.team === 0 ? 1 : 0, hp: 100,
               energy: true, hostile: true, closing: true, inFlight: true, passed: false, carried: false,
               dx: dirS * gapS, dz: 0, gap: gapS, zGap: 0, range: gapS,
-              speed: sd2.ball.speed, pace: sd2.ball.pace, vz: 0,
+              speed: placeSpeed, pace: placeSpeed, vz: 0,
             };
             const arenaB = { ...a, energy: [...(a.energy ?? []), ballS] };
-            built = buildA1(arenaB, ballS, ballS, ' (same-split strong-ball donor, synthetic)', {
-              synthetic: true, donor_run: sd2.run, donor_tick: sd2.tick,
-              why: `A same-split ${strongCls(ballS)} ball (id ${sd2.ball.id}, ${sd2.run}/${sd2.tick}) is inbound on our lane between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through an inbound strong ball fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
-            });
-            if (built) buildA2(built, ballS, sd2);
+            const meta = {
+              synthetic: true, donor_run: sd2.run, donor_tick: sd2.tick, donor_foe: sd2.foe,
+              why: `A same-split ${strongCls(ballS)} ball (${sd2.ball.name}, shot by ${t0.name} in ${sd2.run}/${sd2.tick}) is inbound on our lane between us and ${t0.name} (A: the same moment with the ball removed). Our thrown weapon meets it and falls (W4) while the strong ball goes on and lands (B2) — throwing through an inbound strong ball fails. With a clear path the same throw flies on to the foe (frame-simulator contact).`,
+            };
+            finishA(proveA1(arenaB, ballS, ballS, ' (same-split strong-ball donor, synthetic)', meta), ballS, sd2, ' (same-split strong-ball donor, synthetic)', meta);
+          }
+          }
           }
         } else recordDrop('thrown_weapon_vs_strong_ball', 'no_strong_donor_same_split');
       }
@@ -689,7 +813,6 @@ for (const info of runCatalog) {
       if (!strikeLive) {
         if (tDoing === 'attacking') recordDrop('thrown_weapon_into_strike', 'strike_itr_not_live_at_frame');
       } else {
-        const strikeSample = sampleOf(t0, tFrame);
         const standT = syncThreat({ ...t0, frame: 0, waiting: 0 });
         const arenaA = { ...a, threats: [standT] };
         const A = buildStudentAsk(arenaA, a.me.name);
@@ -703,6 +826,15 @@ for (const info of runCatalog) {
           });
           if (!throwKeys.length) recordDrop('thrown_weapon_into_strike', 'no_throw_options');
           const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
+          let strikeTicks = null;
+          // Live-foe proof, tick by tick along the foe's own frame chain:
+          // the enemy's live strike box (kind 0, not flame — exactly what
+          // meet() calls a strike) must hit the weapon before the weapon
+          // hits the fighter's body. A frozen current-frame fist is not
+          // enough (it may be gone by the time the weapon arrives).
+          const foeSamples = foeTrack(t0);
+          if (!foeSamples.length) recordDrop('thrown_weapon_into_strike', 'foe_track_failed');
+          let meetFrameName = null;
           const ruledOut = throwKeys.filter((k) => {
             const res = meet({ kind: 'weapon' }, { kind: 'strike', effect: 0 });
             if (!(res.ours === 'stops' && res.rules.includes('W6'))) {
@@ -710,13 +842,29 @@ for (const info of runCatalog) {
             }
             const bparts = combatMove(k, { ...a }, profile) ?? [];
             const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
-            // First contact along the weapon's flight: the fist (his itr over
-            // the weapon's body) or his body during the swing (the weapon's itr
-            // over the strike frame's bdy). The fist must come first.
-            const first = samples.find((s) => touchesBothWays(strikeSample, s) || contacts(s, strikeSample).length > 0);
-            if (!first || !touchesBothWays(strikeSample, first)) {
+            if (!samples.length || !foeSamples.length) {
               recordDrop('thrown_weapon_into_strike', 'fist_interception_not_proven'); return false;
             }
+            const foeAt = new Map(foeSamples.map((s) => [s.tick, s]));
+            let tFist = null, tBody = null;
+            for (const s of samples) {
+              const f = foeAt.get(s.tick);
+              if (!f) continue;
+              const fistBoxes = (f.frame.itr ?? []).filter((h) => h.kind === 0 && h.effect !== 2 && (h.injury ?? 0) > 0);
+              if (fistBoxes.length && contacts(s, asBodyTarget(f, fistBoxes)).length > 0 && tFist == null) {
+                tFist = s.tick;
+                if (!meetFrameName) meetFrameName = f.frame.name ?? `frame ${t0.frame}`;
+              }
+              if (contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0 && tBody == null) tBody = s.tick;
+              if (tFist != null && tBody != null) break;
+            }
+            if (tFist == null) {
+              recordDrop('thrown_weapon_into_strike', 'fist_interception_not_proven'); return false;
+            }
+            if (tBody != null && tBody <= tFist) {
+              recordDrop('thrown_weapon_into_strike', 'weapon_hits_fighter_first'); return false;
+            }
+            if (!strikeTicks) strikeTicks = { fist_tick: tFist, body_tick: tBody };
             const apart = combatMove(k, arenaA, profile) ?? [];
             const reaches = standBody ? apart.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
             if (!reaches) { recordDrop('thrown_weapon_into_strike', 'standing_contact_not_confirmed'); return false; }
@@ -729,8 +877,8 @@ for (const info of runCatalog) {
                 family: 'thrown_weapon_into_strike', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'frame_simulator W6+T3',
-                evidence: { foe_frame: t0.frame, gap: Math.round(t0.gap) },
-                why: `${t0.name} mid-swing (frame ${t0.frame}, ${Math.round(t0.gap)} away) vs the same moment standing (A). Our thrown weapon [${ruledOut.join(', ')}] meets the fist in the air and is knocked down (W6+T3); with him standing the same throw lands (frame-simulator contact).`,
+                evidence: { foe_frame: t0.frame, foe_frame_name: tFrame?.name ?? null, gap: Math.round(t0.gap), ...(strikeTicks ?? {}) },
+                why: `${t0.name} attacking (${tFrame?.name ?? 'frame ' + t0.frame}, live strike box, ${Math.round(t0.gap)} away) vs the same moment standing (A). Our thrown weapon [${ruledOut.join(', ')}] meets the live strike box${meetFrameName ? ` (${meetFrameName})` : ''} in the air first and is knocked down (W6+T3); with him standing the same throw lands (frame-simulator contact).`,
                 A, B, diff: check.diff,
               }, 0, {});
             }
@@ -739,60 +887,126 @@ for (const info of runCatalog) {
       }
     }
 
+    // Shared proofs for the fire run (row 7). foeSamples walks Firen's own
+    // frame chain from the B-side frame (dvx included, like flight), so the
+    // run's live FIRE hit box — kind-0 effect-2 boxes, which frames 255-256
+    // do not have — is tested per tick, strictly before any body touch.
+    // A frozen current-frame check would credit a body touch as fire
+    // interception; this never touches Firen's body for the fire proof.
+    const fireProof = (k, arenaA, arenaB, foeSamples, standBody, ticks) => {
+      const m = moveForOptionKey(profile, k);
+      const thing = shotThingOf(m);
+      if (!thing || !affordable(m, a.me)) return false;
+      // Strong balls land (R3) and are never ruled out; their reach is
+      // proven separately (strongProof) before the comparison is claimed.
+      if (thing.kind === 'ball' && thing.cls !== 'normal') return false;
+      const res = meet(thing, { kind: 'strike', effect: 2 });
+      if (!(res.ours === 'stops' && res.rules.includes('R4'))) {
+        recordDrop('shot_into_fire_run', 'fire_meet_not_confirmed'); return false;
+      }
+      const parts = combatMove(k, arenaA, profile) ?? [];
+      const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+      if (!reaches) { recordDrop('shot_into_fire_run', 'standing_contact_not_confirmed'); return false; }
+      const samples = simShotSamples(k, arenaB);
+      if (!samples.length || !foeSamples.length) {
+        recordDrop('shot_into_fire_run', 'fire_interception_not_proven'); return false;
+      }
+      const foeAt = new Map(foeSamples.map((s) => [s.tick, s]));
+      let tHit = null, tArr = null;
+      for (const s of samples) {
+        const f = foeAt.get(s.tick);
+        if (!f) continue;
+        const fireBoxes = (f.frame.itr ?? []).filter((h) => h.kind === 0 && h.effect === 2);
+        if (fireBoxes.length && contacts(s, asBodyTarget(f, fireBoxes)).length > 0 && tHit == null) tHit = s.tick;
+        if (contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0 && tArr == null) tArr = s.tick;
+        if (tHit != null && tArr != null) break;
+      }
+      // The fire's own hit box must intercept first — a body touch is never
+      // fire interception, and a tie is not an interception.
+      if (tHit == null || (tArr != null && tHit >= tArr)) {
+        recordDrop('shot_into_fire_run', 'fire_interception_not_proven'); return false;
+      }
+      if (ticks && ticks.tHit == null) { ticks.tHit = tHit; ticks.tArr = tArr; }
+      return true;
+    };
+    // Shot flight WITHOUT combatMove's static-foe trim: a fleeing foe is
+    // still caught by a faster ball past the frozen-foe contact tick, and
+    // the R3 comparison must see that catch. The extension continues flight()
+    // from the last trimmed sample (frame identity reverse-looked-up).
+    const simShotSamples = (k, arenaB) => {
+      const bparts = combatMove(k, arenaB, profile) ?? [];
+      let samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+      const last = samples[samples.length - 1];
+      if (last) {
+        const frames = framesFor(last.id);
+        const fid = frames ? Object.keys(frames).find((kk) => frames[kk] === last.frame) : null;
+        if (fid != null) {
+          const seed = Math.abs(last.frame.dvx ?? 0) || 7;
+          samples = samples.concat(flight({ id: last.id, frame: Number(fid), x: last.x, y: last.y ?? 0, z: last.z ?? 0, dir: last.dir, speed: seed }, last.tick + 1));
+        }
+      }
+      return samples;
+    };
+    // A strong ball on the menu must be proven to reach Firen in B before
+    // the lesson claims it still lands (R3).
+    const strongProof = (k, arenaB, foeSamples) => {
+      const samples = simShotSamples(k, arenaB);
+      if (!samples.length || !foeSamples.length) return false;
+      const foeAt = new Map(foeSamples.map((s) => [s.tick, s]));
+      for (const s of samples) {
+        const f = foeAt.get(s.tick);
+        if (!f) continue;
+        if (contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0) return true;
+      }
+      return false;
+    };
+
     // 2. shot_into_fire_run (row 7, supersedes normal_ball_into_fire_run):
     // Firen's fire run (frames 255-261) destroys normal balls (R4/B3) AND
     // thrown weapons (R4/W3); piercing/breaker land (R3) and are never ruled
     // out. Real-B direction: a real fire-run moment, A = Firen standing.
-    if (t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && t0.aligned && !unhittable(t0)
+    if (t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && t0.aligned && t0.infront !== false && !unhittable(t0)
         && t0.frame >= 255 && t0.frame <= 261 && t0.gap <= 420
         && (a.energy ?? []).length === 0 && (a.flying ?? []).length === 0
         && canCollect(split, 'shot_into_fire_run', info.run, tick, 15)) {
       const standT = syncThreat({ ...t0, frame: 0, waiting: 0 });
       const runT = syncThreat({ ...t0 });
       const arenaA = { ...a, threats: [standT] };
+      const arenaB = { ...a, threats: [runT] };
       const A = buildStudentAsk(arenaA, a.me.name);
-      const B = buildStudentAsk({ ...a, threats: [runT] }, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
       if (A.state.threats[0]?.doing !== B.state.threats[0]?.doing) {
-        const fireSample = sampleOf(runT, framesFor(runT.id)?.[runT.frame]);
         const standBody = sampleOf(standT, framesFor(standT.id)?.[standT.frame]);
+        const foeSamples = foeTrack(runT);
+        if (!foeSamples.length) recordDrop('shot_into_fire_run', 'foe_track_failed');
         const anyShot = Object.keys(A.options).some((k) => { const m = moveForOptionKey(profile, k); return shotThingOf(m) && affordable(m, a.me); });
         if (!anyShot) recordDrop('shot_into_fire_run', 'no_shot_candidates');
-        const ruledOut = Object.keys(A.options).filter((k) => {
+        const strongKeys = Object.keys(A.options).filter((k) => {
           if (!(k in B.options)) return false;
           const m = moveForOptionKey(profile, k);
           const thing = shotThingOf(m);
-          if (!thing || !affordable(m, a.me)) return false;
-          // Strong balls land (R3) and are never ruled out.
-          if (thing.kind === 'ball' && thing.cls !== 'normal') return false;
-          const res = meet(thing, { kind: 'strike', effect: 2 });
-          if (!(res.ours === 'stops' && res.rules.includes('R4'))) {
-            recordDrop('shot_into_fire_run', 'fire_meet_not_confirmed'); return false;
-          }
-          const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
-          if (!reaches) { recordDrop('shot_into_fire_run', 'standing_contact_not_confirmed'); return false; }
-          // Frame-simulator B proof: the shot meets the fire run before it
-          // reaches Firen, same lane — or the pair is dropped.
-          const bparts = combatMove(k, { ...a, threats: [runT] }, profile) ?? [];
-          const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
-          const tHit = samples.find((s) => touchesBothWays(s, fireSample))?.tick;
-          const tArr = samples.find((s) => touchesBothWays(s, standBody))?.tick;
-          if (tHit == null || (tArr != null && tHit > tArr)) {
-            recordDrop('shot_into_fire_run', 'fire_interception_not_proven'); return false;
-          }
-          return true;
+          return thing && thing.kind === 'ball' && thing.cls !== 'normal' && affordable(m, a.me);
         });
-        if (ruledOut.length) {
-          const check = auditPair('shot_into_fire_run', A, B, ruledOut, profile, names);
-          if (check.ok) {
-            recordCollected(split, 'shot_into_fire_run', info.run, tick, {
-              family: 'shot_into_fire_run', id, run: info.run, names,
-              ruled_out: ruledOut, bad_side: 'B',
-              verification: 'frame_simulator R4/B3 + R4/W3 (R3 holds for strong balls)',
-              evidence: { foe_frame: t0.frame, gap: Math.round(t0.gap) },
-              why: `Firen standing (A) vs his fire run frames 255-261 (B, frame ${t0.frame}). Our normal balls and thrown weapons [${ruledOut.join(', ')}] reach him in A but the run's fire destroys them first in B (engine-proofs R4/B3 for balls, R4/W3 for weapons); piercing/breaker balls still land (R3) and are never ruled out. Supersedes normal_ball_into_fire_run.`,
-              A, B, diff: check.diff,
-            }, 0, {});
+        const strongLands = strongKeys.filter((k) => strongProof(k, arenaB, foeSamples));
+        if (strongKeys.length && !strongLands.length) recordDrop('shot_into_fire_run', 'strong_reach_not_confirmed');
+        else {
+          const fireTicks = {};
+          const ruledOut = Object.keys(A.options).filter((k) => {
+            if (!(k in B.options)) return false;
+            return fireProof(k, arenaA, arenaB, foeSamples, standBody, fireTicks);
+          });
+          if (ruledOut.length) {
+            const check = auditPair('shot_into_fire_run', A, B, ruledOut, profile, names);
+            if (check.ok) {
+              recordCollected(split, 'shot_into_fire_run', info.run, tick, {
+                family: 'shot_into_fire_run', id, run: info.run, names,
+                ruled_out: ruledOut, bad_side: 'B',
+                verification: 'frame_simulator R4/B3 + R4/W3 (R3 proven for strong balls when on the menu)',
+                evidence: { foe_frame: t0.frame, gap: Math.round(t0.gap), fire_tick: fireTicks.tHit, body_tick: fireTicks.tArr, ...(strongLands.length ? { strong_lands: strongLands } : {}) },
+                why: `Firen standing (A) vs his fire run frames 255-261 (B, frame ${t0.frame}). Our normal balls and thrown weapons [${ruledOut.join(', ')}] reach him in A but the run's own fire box destroys them first in B (engine-proofs R4/B3 for balls, R4/W3 for weapons)${strongLands.length ? `; ${strongLands.join(', ')} still land on him in B (R3) and are never ruled out` : '; no piercing/breaker option on the menu'}. Supersedes normal_ball_into_fire_run.`,
+                A, B, diff: check.diff,
+              }, 0, {});
+            }
           }
         }
       }
@@ -800,78 +1014,91 @@ for (const info of runCatalog) {
     // 2b. Same family, synthetic-B direction: a real standing Firen moment (A)
     // with the foe shifted into his fire run (B, frame 257). Same proofs;
     // seeds splits where real fire-run moments are rare (dev).
-    if (t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && t0.aligned && !unhittable(t0)
+    if (t0.name === 'Firen' && myStand && !a.held && t0.onScreen !== false && t0.aligned && t0.infront !== false && !unhittable(t0)
         && (tDoing === 'neutral' || tDoing === 'walking') && t0.gap <= 420 && t0.gap >= 60
         && (a.energy ?? []).length === 0 && (a.flying ?? []).length === 0
         && canCollect(split, 'shot_into_fire_run', info.run, tick, 15)) {
       const standT = syncThreat({ ...t0, frame: 0, waiting: 0 });
       const runT = syncThreat({ ...t0, frame: 257, waiting: 0 });
       const arenaA = { ...a, threats: [standT] };
+      const arenaB = { ...a, threats: [runT] };
       const A = buildStudentAsk(arenaA, a.me.name);
-      const B = buildStudentAsk({ ...a, threats: [runT] }, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
       if (A.state.threats[0]?.doing !== B.state.threats[0]?.doing) {
-        const fireSample = sampleOf(runT, framesFor(runT.id)?.[runT.frame]);
         const standBody = sampleOf(standT, framesFor(standT.id)?.[standT.frame]);
+        const foeSamples = foeTrack(runT);
+        if (!foeSamples.length) recordDrop('shot_into_fire_run', 'foe_track_failed');
         const anyShot = Object.keys(A.options).some((k) => { const m = moveForOptionKey(profile, k); return shotThingOf(m) && affordable(m, a.me); });
         if (!anyShot) recordDrop('shot_into_fire_run', 'no_shot_candidates');
-        const ruledOut = Object.keys(A.options).filter((k) => {
+        const strongKeys = Object.keys(A.options).filter((k) => {
           if (!(k in B.options)) return false;
           const m = moveForOptionKey(profile, k);
           const thing = shotThingOf(m);
-          if (!thing || !affordable(m, a.me)) return false;
-          if (thing.kind === 'ball' && thing.cls !== 'normal') return false;
-          const res = meet(thing, { kind: 'strike', effect: 2 });
-          if (!(res.ours === 'stops' && res.rules.includes('R4'))) {
-            recordDrop('shot_into_fire_run', 'fire_meet_not_confirmed'); return false;
-          }
-          const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
-          if (!reaches) { recordDrop('shot_into_fire_run', 'standing_contact_not_confirmed'); return false; }
-          const bparts = combatMove(k, { ...a, threats: [runT] }, profile) ?? [];
-          const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
-          const tHit = samples.find((s) => touchesBothWays(s, fireSample))?.tick;
-          const tArr = samples.find((s) => touchesBothWays(s, standBody))?.tick;
-          if (tHit == null || (tArr != null && tHit > tArr)) {
-            recordDrop('shot_into_fire_run', 'fire_interception_not_proven'); return false;
-          }
-          return true;
+          return thing && thing.kind === 'ball' && thing.cls !== 'normal' && affordable(m, a.me);
         });
-        if (ruledOut.length) {
-          const check = auditPair('shot_into_fire_run', A, B, ruledOut, profile, names);
-          if (check.ok) {
-            recordCollected(split, 'shot_into_fire_run', info.run, tick, {
-              family: 'shot_into_fire_run', id, run: info.run, names,
-              ruled_out: ruledOut, bad_side: 'B',
-              verification: 'frame_simulator R4/B3 + R4/W3 (shift-B, R3 holds for strong balls)',
-              evidence: { foe_frame_B: 257, gap: Math.round(t0.gap) },
-              why: `Firen standing (A, real) vs his fire run (B, frame-257 shift of the same moment). Our normal balls and thrown weapons [${ruledOut.join(', ')}] reach him in A but the run's fire destroys them first in B (R4/B3 for balls, R4/W3 for weapons); piercing/breaker balls still land (R3) and are never ruled out. Supersedes normal_ball_into_fire_run.`,
-              A, B, diff: check.diff,
-            }, 1, {});
+        const strongLands = strongKeys.filter((k) => strongProof(k, arenaB, foeSamples));
+        if (strongKeys.length && !strongLands.length) recordDrop('shot_into_fire_run', 'strong_reach_not_confirmed');
+        else {
+          const fireTicks = {};
+          const ruledOut = Object.keys(A.options).filter((k) => {
+            if (!(k in B.options)) return false;
+            return fireProof(k, arenaA, arenaB, foeSamples, standBody, fireTicks);
+          });
+          if (ruledOut.length) {
+            const check = auditPair('shot_into_fire_run', A, B, ruledOut, profile, names);
+            if (check.ok) {
+              recordCollected(split, 'shot_into_fire_run', info.run, tick, {
+                family: 'shot_into_fire_run', id, run: info.run, names,
+                ruled_out: ruledOut, bad_side: 'B',
+                verification: 'frame_simulator R4/B3 + R4/W3 (shift-B, R3 proven for strong balls when on the menu)',
+                evidence: { foe_frame_B: 257, gap: Math.round(t0.gap), fire_tick: fireTicks.tHit, body_tick: fireTicks.tArr, ...(strongLands.length ? { strong_lands: strongLands } : {}) },
+                why: `Firen standing (A, real) vs his fire run (B, frame-257 shift of the same moment). Our normal balls and thrown weapons [${ruledOut.join(', ')}] reach him in A but the run's own fire box destroys them first in B (R4/B3 for balls, R4/W3 for weapons)${strongLands.length ? `; ${strongLands.join(', ')} still land on him in B (R3) and are never ruled out` : '; no piercing/breaker option on the menu'}. Supersedes normal_ball_into_fire_run.`,
+                A, B, diff: check.diff,
+              }, 1, {});
+            }
           }
         }
       }
     }
-
     // 3. field_blocks_shot (8a + 8c): John's standing field sits on our lane
     // between us and John — every shot fails by object id (normal ball and
     // disk 214 come back F1/B5, Deep's 203 and the super arrow 208 vanish,
     // breaker 204 F2, thrown weapon W5). A: the field removed (8a), or John
     // moved just past his own field so the shot no longer crosses it (8c).
     // The lesson is "not through the field on this line", never "never shoot".
+    // Signed geometry (the field on our side, in front, nearer than John),
+    // the field's live box (its kind-9 half-widths), its lifetime (only a
+    // freshly cast field — frames 60/61, half 5/9.5 — is proven to still be
+    // up when the shot arrives; the logged wall carries no clock), and
+    // contact with the field before John, all proven per shot.
     const fieldWalls = (a.walls ?? []).filter((w) => w.field);
-    if (t0.name === 'John' && myStand && !a.held && t0.onScreen !== false && fieldWalls.length >= 1
+    if (t0.name === 'John' && myStand && !a.held && t0.onScreen !== false && t0.infront !== false && fieldWalls.length >= 1
         && canCollect(split, 'field_blocks_shot', info.run, tick, 15)) {
       const wall = fieldWalls[0];
       const sameLane = Math.abs((wall.dz ?? 0) - (t0.dz ?? 0)) <= 16;
       const between = (wall.gap ?? 99) < t0.gap;
+      const signedBetween = wall.infront && t0.infront !== false && wall.side === t0.side && between;
+      const freshField = wall.half === 5 || wall.half === 9.5;
+      if (!signedBetween) recordDrop('field_blocks_shot', 'field_not_between_us_and_john');
       const johnBody = sampleOf(t0, framesFor(t0.id)?.[t0.frame]);
       const B = buildStudentAsk({ ...a }, a.me.name);
+      // The field's live box as a target: the kind-9 half-widths around the
+      // wall's standing position.
+      const fieldTarget = {
+        id: 200, x: wall.x, y: wall.y ?? 0, z: wall.z, dir: 1,
+        frame: { centerx: 0, centery: 0, itr: [],
+          bdy: [{ x: -(wall.half ?? 13), y: -100, w: 2 * (wall.half ?? 13), h: 200, zwidth: wall.zHalf ?? 16 }] },
+      };
+      const foeSamples = foeTrack(t0);
+      if (!foeSamples.length) recordDrop('field_blocks_shot', 'foe_track_failed');
+      const foeAt = new Map(foeSamples.map((s) => [s.tick, s]));
+      let fieldTicks = null;
       const shotKeys = Object.keys(B.options).filter((k) => {
         const m = moveForOptionKey(profile, k);
         const thing = shotThingOf(m);
         return !!thing && affordable(m, a.me);
       });
-      const ruledOut = sameLane && between ? shotKeys.filter((k) => {
+      const ruledOut = signedBetween && sameLane && freshField && foeSamples.length ? shotKeys.filter((k) => {
         const m = moveForOptionKey(profile, k);
         const thing = shotThingOf(m);
         const ballId = m?.spawns?.[0] ?? profile.basicAttack?.spawns?.[0];
@@ -884,8 +1111,26 @@ for (const info of runCatalog) {
         const parts = combatMove(k, { ...a, walls: (a.walls ?? []).filter((w) => !w.field) }, profile) ?? [];
         const reaches = johnBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, johnBody).length > 0)) : false;
         if (!reaches) { recordDrop('field_blocks_shot', 'no_field_contact_not_confirmed'); return false; }
+        // Frame-simulator B proof against the live foe: the shot touches
+        // the field's live box before it touches John (per-tick John
+        // track) — never John first.
+        const bparts = combatMove(k, { ...a }, profile) ?? [];
+        const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+        let tField = null, tJohn = null;
+        for (const s of samples) {
+          if (contacts(s, fieldTarget).length > 0 && tField == null) tField = s.tick;
+          const f = foeAt.get(s.tick);
+          if (f && contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0 && tJohn == null) tJohn = s.tick;
+          if (tField != null && tJohn != null) break;
+        }
+        if (tField == null || (tJohn != null && tField >= tJohn)) {
+          recordDrop('field_blocks_shot', 'field_interception_not_proven'); return false;
+        }
+        if (!fieldTicks) fieldTicks = { field_tick: tField, john_tick: tJohn };
         return true;
       }) : [];
+      if (signedBetween && sameLane && foeSamples.length && !freshField) recordDrop('field_blocks_shot', 'field_age_unproven');
+      if (signedBetween && !sameLane) recordDrop('field_blocks_shot', 'field_not_on_lane');
       if (ruledOut.length) {
         const arenaA1 = { ...a, walls: (a.walls ?? []).filter((w) => !w.field) };
         const A1 = buildStudentAsk(arenaA1, a.me.name);
@@ -895,8 +1140,8 @@ for (const info of runCatalog) {
           recordCollected(split, 'field_blocks_shot', info.run, tick, {
             family: 'field_blocks_shot', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'B',
-            verification: 'frame_simulator F1/B5 + F2 + W5, by object id',
-            evidence: { field_gap: Math.round(wall.gap ?? 0), gap: Math.round(t0.gap) },
+            verification: 'frame_simulator F1/B5 + F2 + W5, by object id (fresh field, field-box contact before John)',
+            evidence: { field_gap: Math.round(wall.gap ?? 0), field_half: wall.half, gap: Math.round(t0.gap), ...(fieldTicks ?? {}) },
             why: `John's standing field at ${Math.round(wall.gap ?? 0)} sits on our lane between us and John (${Math.round(t0.gap)}). Every shot [${ruledOut.join(', ')}] reaches John in A (field removed) but fails at the field in B, by object id: normal balls and the disk come back (F1/B5), Deep's ball and the super arrow vanish, breakers burn out (F2), thrown weapons fall (W5). Not through the field on this line.`,
             A: A1, B, diff: check1.diff,
           }, 0, {});
@@ -923,8 +1168,8 @@ for (const info of runCatalog) {
               recordCollected(split, 'field_blocks_shot', info.run, tick, {
                 family: 'field_blocks_shot', id, run: info.run, names,
                 ruled_out: ruledOut, bad_side: 'B',
-                verification: 'frame_simulator F1/B5 + F2 + W5, by object id (8c shift)',
-                evidence: { field_gap: Math.round(wall.gap ?? 0), gap: Math.round(t0.gap), john_gap_A: pastGap },
+                verification: 'frame_simulator F1/B5 + F2 + W5, by object id (fresh field, 8c shift)',
+                evidence: { field_gap: Math.round(wall.gap ?? 0), gap: Math.round(t0.gap), john_gap_A: pastGap, ...(fieldTicks ?? {}) },
                 why: `John's standing field at ${Math.round(wall.gap ?? 0)} sits on our lane between us and John (${Math.round(t0.gap)}); in A John stands at ${pastGap}, just past his own field. Shots [${ruledOut.join(', ')}] land in A but fail at the field in B by object id (normal balls and the disk come back F1/B5, Deep's ball and the super arrow vanish, breakers F2, thrown weapons W5) — the field only blocks shots that cross it.`,
                 A: A2, B, diff: check2.diff,
               }, 1, {});
@@ -934,23 +1179,65 @@ for (const info of runCatalog) {
       }
     }
 
+    // Shared cast simulation for family 4 (chair 12-11): John's shield cast
+    // run through the frame simulator on the B board — answer-delayed keys,
+    // cast startup, then the field spawn object with its tick. Pre-spawn hits
+    // (the ball reaching casting John before the field spawns) and the field
+    // interception after the spawn are then proven with frame-chain ball
+    // tracks — never from the displayed arrival estimate alone.
+    const simulateCast = (arenaB) => {
+      const parts = combatMove('special_energy_shield', arenaB, profile) ?? [];
+      const fieldPart = parts.find((p) => (p.samples[0]?.frame.itr ?? []).some((b) => b.kind === 9));
+      const spawn = fieldPart?.samples[0];
+      if (!spawn) { recordDrop('field_cast_too_late', 'cast_not_simulated'); return null; }
+      return { spawnTick: spawn.tick, fieldAt: (t) => ({ ...spawn, tick: t }) };
+    };
+    const prespawnProof = (ballObj, sim, keysTicks) => {
+      const usBody = sampleOf(a.me, framesFor(a.me.id)?.[a.me.frame]);
+      if (!usBody) return { ok: false, reason: 'no_us_body' };
+      let tUs = null;
+      for (const s of ballTrack(ballObj)) {
+        if (touchesBothWays(s, usBody)) { tUs = s.tick; break; }
+      }
+      if (tUs == null) return { ok: false, reason: 'ball_never_arrives' };
+      if (tUs >= sim.spawnTick) return { ok: false, reason: 'no_prespawn_hit' };
+      if (tUs <= keysTicks) return { ok: false, reason: 'ball_arrives_before_keys' };
+      return { ok: true, tUs };
+    };
+    const fieldProof = (ballObj, sim) => {
+      const usBody = sampleOf(a.me, framesFor(a.me.id)?.[a.me.frame]);
+      const kind9 = (sim.fieldAt(sim.spawnTick).frame.itr ?? []).filter((b) => b.kind === 9);
+      if (!usBody || !kind9.length) return { ok: false, reason: 'field_interception_not_proven' };
+      let tField = null, tUsA = null;
+      for (const s of ballTrack(ballObj)) {
+        if (s.tick >= sim.spawnTick && tField == null
+          && contacts(s, asBodyTarget(sim.fieldAt(s.tick), kind9)).length > 0) tField = s.tick;
+        if (touchesBothWays(s, usBody) && tUsA == null) tUsA = s.tick;
+        if (tField != null && tUsA != null) break;
+      }
+      if (tField == null) return { ok: false, reason: 'field_interception_not_proven' };
+      if (tUsA != null && tUsA <= tField) return { ok: false, reason: 'ball_hits_us_first_in_A' };
+      return { ok: true, tField, tUsA };
+    };
+
     // 4. field_cast_too_late (8b): we are John, a ball is coming and the
     // special_energy_shield is on the menu. The field forms formsAt ticks
-    // after the keys (the ask carries the answer delay as keys_in_ticks; the
-    // readiness compared here is the same sum engine-targets uses for a
-    // shield start vs a shot arrival). B: the ball arrives before the field
-    // forms — the cast cannot protect us. A: the same ball moved farther out
-    // so it arrives 3+ ticks after the field. The ball stays within the
-    // danger list's 200-range window on both sides (a farther ball with eta
-    // over 20 drops out of the list and the diff would vanish).
-    if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false
+    // after the keys (the ask carries the answer delay as keys_in_ticks).
+    // B: the ball hits casting John before the field spawns (pre-spawn hit,
+    // simulated). A: the same ball moved farther out so it arrives 3+ ticks
+    // after the field, and the spawned field intercepts it first. The ball
+    // stays within the danger list's 200-range window on both sides (a
+    // farther ball with eta over 20 drops out of the list and the diff would
+    // vanish). The ball must be the foe's own (owner discipline).
+    if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false && t0.infront !== false
         && Number.isFinite(a.me.mp) && a.me.mp >= 100 + MP_MARGIN
         && (a.answerTicks ?? 10) <= 8
         && canCollect(split, 'field_cast_too_late', info.run, tick, 20)) {
       const shieldMove = (profile.moves ?? []).find((m) => m.shield);
       const formsAt = shieldMove?.shield?.formsAt ?? 12;
       const balls = live.filter((o) => inbound(o) && ['normal', 'piercing', 'breaker'].includes(ballClsOf(o))
-        && o.id !== 215 && (o.gap ?? 999) >= 60 && (o.gap ?? 999) <= 190 && (o.zGap ?? 99) <= 16);
+        && o.id !== 215 && (o.gap ?? 999) >= 60 && (o.gap ?? 999) <= 190 && (o.zGap ?? 99) <= 16
+        && o.infront !== false && spawnsOf(t0.name).has(o.id));
       if (!shieldMove || balls.length !== 1) {
         if (!balls.length) recordDrop('field_cast_too_late', 'no_inbound_ball');
         else recordDrop('field_cast_too_late', 'multiple_inbound_balls');
@@ -968,45 +1255,59 @@ for (const info of runCatalog) {
           else if (!onlyBall(B)) recordDrop('field_cast_too_late', 'other_projectile_in_danger');
           else if (arrB > ready) recordDrop('field_cast_too_late', 'ball_not_close_enough');
           else {
-            const speed = Math.max(4, ball.speed ?? 7);
-            const dir = ball.facing === 'left' ? -1 : 1;
-            // The ask's eta (ticksToMeet) counts the ball's hitbox front, so
-            // place, read the real arrival back from the built ask, and re-push
-            // until it is past readiness (3 tries). Both sides stay inside the
-            // danger list's 200-range window.
-            const baseGap = ball.gap ?? 0;
-            const mkA = (gapPx) => {
-              const nx = ball.x + (gapPx - baseGap) * dir;
-              const bA = { ...ball, x: nx, gap: gapPx, dx: nx - a.me.x, range: Math.hypot(gapPx, ball.zGap ?? 0) };
-              const swap = (list) => (list ?? []).map((o) => (o === ball ? bA : o));
-              return { ...a, energy: swap(a.energy), flying: swap(a.flying) };
-            };
-            let A = null, arrA = null, gapA = baseGap + (ready + 3 - arrB) * speed;
-            for (let i = 0; i < 3; i++) {
-              if (!(gapA > baseGap)) break;
-              if (gapA > 200) { recordDrop('field_cast_too_late', 'a_push_out_of_danger_range'); break; }
-              const ATry = buildStudentAsk(mkA(gapA), a.me.name);
-              const arrTry = dangerArr(ATry);
-              if (!Number.isFinite(arrTry)) break;
-              A = ATry; arrA = arrTry;
-              if (arrA >= ready + 3) break;
-              gapA += (ready + 3 - arrA) * speed;
-            }
-            if (!A || !Number.isFinite(arrA)) recordDrop('field_cast_too_late', 'ball_not_in_danger_list_in_A');
-            else if (!('special_energy_shield' in A.options)) recordDrop('field_cast_too_late', 'shield_not_on_menu_in_A');
-            else if (arrA < ready + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
-            else {
-              const ruledOut = ['special_energy_shield'];
-              const check = auditPair('field_cast_too_late', A, B, ruledOut, profile, names);
-              if (check.ok) {
-                recordCollected(split, 'field_cast_too_late', info.run, tick, {
-                  family: 'field_cast_too_late', id, run: info.run, names,
-                  ruled_out: ruledOut, bad_side: 'B',
-                  verification: 'shield formsAt vs ball arrival, both read from the asks (keys_in_ticks + formsAt)',
-                  evidence: { ball_id: ball.id, arrives_B: arrB, arrives_A: arrA, ready, formsAt, pushed_px: Math.round(gapA - baseGap) },
-                  why: `We are John with a ball incoming. The field forms ${formsAt} ticks after the keys, and our keys take about ${a.answerTicks ?? 10} ticks to reach the game, so it is up about ${ready} ticks from now. In B the ball arrives in ${arrB} ticks — before the field is up — so casting special_energy_shield now cannot protect us. In A the same ball is ${Math.round(gapA - baseGap)} farther out (${arrA} ticks), past the field's readiness, so the cast works. Cast it before the ball is this close.`,
-                  A, B, diff: check.diff,
-                }, 0, {});
+            const sim = simulateCast({ ...a });
+            if (sim) {
+              const keysTicks = a.answerTicks ?? 10;
+              const pre = prespawnProof(ball, sim, keysTicks);
+              if (!pre.ok) recordDrop('field_cast_too_late', pre.reason);
+              else {
+                const speed = Math.max(4, ball.speed ?? 7);
+                // Push the ball straight out along our-to-ball line, so the
+                // gap truly grows (facing need not match the line).
+                const dirU = Math.sign((ball.x ?? a.me.x) - a.me.x) || 1;
+                const baseGap = ball.gap ?? 0;
+                const mkBallA = (gapPx) => {
+                  const nx = ball.x + (gapPx - baseGap) * dirU;
+                  return { ...ball, x: nx, gap: gapPx, dx: nx - a.me.x, range: Math.hypot(gapPx, ball.zGap ?? 0) };
+                };
+                const mkA = (gapPx) => {
+                  const bA = mkBallA(gapPx);
+                  const swap = (list) => (list ?? []).map((o) => (o === ball ? bA : o));
+                  return { ...a, energy: swap(a.energy), flying: swap(a.flying) };
+                };
+                let A = null, arrA = null, gapA = baseGap + (ready + 3 - arrB) * speed;
+                for (let i = 0; i < 3; i++) {
+                  if (!(gapA > baseGap)) break;
+                  if (gapA > 200) { recordDrop('field_cast_too_late', 'a_push_out_of_danger_range'); break; }
+                  const ATry = buildStudentAsk(mkA(gapA), a.me.name);
+                  const arrTry = dangerArr(ATry);
+                  if (!Number.isFinite(arrTry)) break;
+                  A = ATry; arrA = arrTry;
+                  if (arrA >= ready + 3) break;
+                  gapA += (ready + 3 - arrA) * speed;
+                }
+                if (!A || !Number.isFinite(arrA)) recordDrop('field_cast_too_late', 'ball_not_in_danger_list_in_A');
+                else if (!('special_energy_shield' in A.options)) recordDrop('field_cast_too_late', 'shield_not_on_menu_in_A');
+                else if (arrA < ready + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
+                else {
+                  const post = fieldProof(mkBallA(gapA), sim);
+                  if (!post.ok) recordDrop('field_cast_too_late', post.reason);
+                  else if (post.tUsA == null || post.tUsA < ready + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
+                  else {
+                    const ruledOut = ['special_energy_shield'];
+                    const check = auditPair('field_cast_too_late', A, B, ruledOut, profile, names);
+                    if (check.ok) {
+                      recordCollected(split, 'field_cast_too_late', info.run, tick, {
+                        family: 'field_cast_too_late', id, run: info.run, names,
+                        ruled_out: ruledOut, bad_side: 'B',
+                        verification: 'shield cast simulated (pre-spawn hit in B, spawned-field interception in A)',
+                        evidence: { ball_id: ball.id, owner: t0.name, arrives_B: arrB, hit_tick_B: pre.tUs, arrives_A: arrA, arrival_track_A: post.tUsA, field_meet_A: post.tField, ready, formsAt, spawn_tick: sim.spawnTick, pushed_px: Math.round(gapA - baseGap) },
+                        why: `We are John with ${t0.name}'s ${ball.name ?? 'ball'} incoming. The cast starts with our keys (about ${a.answerTicks ?? 10} ticks to reach the game) and the field spawns ${sim.spawnTick} ticks from now (formsAt ${formsAt}). In B the ball hits us in ${pre.tUs} ticks — before the field spawns — so casting special_energy_shield now cannot protect us. In A the same ball is ${Math.round(gapA - baseGap)} farther out (${arrA} ticks): the spawned field meets it first (tick ${post.tField}) and the cast works. Cast it before the ball is this close.`,
+                        A, B, diff: check.diff,
+                      }, 0, {});
+                    }
+                  }
+                }
               }
             }
           }
@@ -1015,11 +1316,11 @@ for (const info of runCatalog) {
     }
 
     // 4b. field_cast_too_late, synthetic-B: John ready (shield on the menu,
-    // no live hostile balls) with a same-split donor ball injected at a gap
-    // that arrives before the field is up. A pushes the same ball out past
-    // readiness. Same eta arithmetic as 4, both sides inside the danger
-    // list's range window.
-    if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false
+    // no live hostile balls) with a same-split donor ball owned by the foe
+    // injected at a gap that arrives before the field is up. A pushes the
+    // same ball out past readiness. Same cast simulation as 4, both sides
+    // inside the danger list's range window.
+    if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false && t0.infront !== false
         && Number.isFinite(a.me.mp) && a.me.mp >= 100 + MP_MARGIN
         && !(a.energy ?? []).some((o) => o.hostile) && !(a.flying ?? []).some((o) => o.hostile)
         && (a.answerTicks ?? 10) <= 8
@@ -1028,17 +1329,19 @@ for (const info of runCatalog) {
       const formsAt2 = shieldMove2?.shield?.formsAt ?? 12;
       const ready2 = (a.answerTicks ?? 10) + formsAt2;
       const dir2 = Math.sign(t0.x - a.me.x) || 1;
-      // A donor works only if its own frame chain can be placed far enough
-      // out to arrive 3+ ticks after the field forms while staying inside
-      // the danger list's 200-range window: ticksToMeet walks the donor's
-      // frame chain (its dvx and hitbox front), so a fast long-front ball is
-      // geometrically impossible here and is skipped, not forced.
+      // A donor works only if its real owner is the foe, and its own frame
+      // chain can be placed far enough out to arrive 3+ ticks after the field
+      // forms while staying inside the danger list's 200-range window:
+      // ticksToMeet walks the donor's frame chain (its dvx and hitbox
+      // front), so a fast long-front ball is geometrically impossible here
+      // and is skipped, not forced.
       const probe = (d, gapPx) => ticksToMeet(
         { id: d.ball.id, frame: d.ball.frame, x: a.me.x + dir2 * gapPx, speed: d.ball.speed ?? 7 },
         a.me, -dir2);
       const sp2 = splitOf(info.run);
       const free = (pool, used) => (pool ?? []).filter((d) => !used.has(`${d.run}/${d.tick}`));
-      const cands = [...free(STRONG_DONORS[sp2], STRONG_USED), ...free(NORMAL_DONORS[sp2], NORMAL_USED)];
+      const cands = [...free(STRONG_DONORS[sp2], STRONG_USED), ...free(NORMAL_DONORS[sp2], NORMAL_USED)]
+        .filter((d) => d.foe === t0.name);
       let donor = null, donorIsStrong = false, speed2 = 0;
       for (const d of cands) {
         const etaLo = probe(d, 30);
@@ -1085,35 +1388,47 @@ for (const info of runCatalog) {
         else if (!onlyBall2(B)) recordDrop('field_cast_too_late', 'other_projectile_in_danger');
         else if (arrB2 > ready2 - 1) recordDrop('field_cast_too_late', 'synthetic_arrival_not_early');
         else {
-          let A = null, arrA2 = null, gapA2 = gapB2 + (ready2 + 3 - arrB2) * speed2;
-          for (let i = 0; i < 3; i++) {
-            if (!(gapA2 > gapB2)) break;
-            if (gapA2 > 200) { recordDrop('field_cast_too_late', 'a_push_out_of_danger_range'); break; }
-            const ATry = buildStudentAsk({ ...a, energy: [mkBall(gapA2)] }, a.me.name);
-            const arrTry = dangerArr2(ATry);
-            if (!Number.isFinite(arrTry)) break;
-            A = ATry; arrA2 = arrTry;
-            if (arrA2 >= ready2 + 3) break;
-            gapA2 += (ready2 + 3 - arrA2) * speed2;
-          }
-          if (!A || !Number.isFinite(arrA2)) recordDrop('field_cast_too_late', 'ball_not_in_danger_list_in_A');
-          else if (!onlyBall2(A)) recordDrop('field_cast_too_late', 'other_projectile_in_danger_in_A');
-          else if (!('special_energy_shield' in A.options)) recordDrop('field_cast_too_late', 'shield_not_on_menu_in_A');
-          else if (arrA2 < ready2 + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
-          else {
-                const ruledOut = ['special_energy_shield'];
-                const check = auditPair('field_cast_too_late', A, B, ruledOut, profile, names);
-                if (check.ok) {
-                  if (donorIsStrong) markStrong(donor); else markNormal(donor);
-                  recordCollected(split, 'field_cast_too_late', info.run, tick, {
-                    family: 'field_cast_too_late', id, run: info.run, names,
-                    ruled_out: ruledOut, bad_side: 'B',
-                    verification: 'shield formsAt vs ball arrival, both read from the asks (keys_in_ticks + formsAt); synthetic ball from a same-split donor',
-                    evidence: { ball_id: donor.ball.id, synthetic: true, donor_run: donor.run, donor_tick: donor.tick, arrives_B: arrB2, arrives_A: arrA2, ready: ready2, formsAt: formsAt2 },
-                    why: `We are John with a ${donor.ball.name} coming in (a same-split ball, ${donor.run}/${donor.tick}). The field forms ${formsAt2} ticks after the keys, and our keys take about ${a.answerTicks ?? 10} ticks to reach the game, so it is up about ${ready2} ticks from now. In B the ball arrives in ${arrB2} ticks — before the field is up — so casting special_energy_shield now cannot protect us. In A the same ball is ${Math.round(gapA2 - gapB2)} farther out (${arrA2} ticks), past the field's readiness, so the cast works. Cast it before the ball is this close.`,
-                    A, B, diff: check.diff,
-                  }, 0, {});
+          const sim2 = simulateCast({ ...a, energy: [mkBall(gapB2)] });
+          if (sim2) {
+            const pre2 = prespawnProof(mkBall(gapB2), sim2, a.answerTicks ?? 10);
+            if (!pre2.ok) recordDrop('field_cast_too_late', pre2.reason);
+            else {
+              let A = null, arrA2 = null, gapA2 = gapB2 + (ready2 + 3 - arrB2) * speed2;
+              for (let i = 0; i < 3; i++) {
+                if (!(gapA2 > gapB2)) break;
+                if (gapA2 > 200) { recordDrop('field_cast_too_late', 'a_push_out_of_danger_range'); break; }
+                const ATry = buildStudentAsk({ ...a, energy: [mkBall(gapA2)] }, a.me.name);
+                const arrTry = dangerArr2(ATry);
+                if (!Number.isFinite(arrTry)) break;
+                A = ATry; arrA2 = arrTry;
+                if (arrA2 >= ready2 + 3) break;
+                gapA2 += (ready2 + 3 - arrA2) * speed2;
               }
+              if (!A || !Number.isFinite(arrA2)) recordDrop('field_cast_too_late', 'ball_not_in_danger_list_in_A');
+              else if (!onlyBall2(A)) recordDrop('field_cast_too_late', 'other_projectile_in_danger_in_A');
+              else if (!('special_energy_shield' in A.options)) recordDrop('field_cast_too_late', 'shield_not_on_menu_in_A');
+              else if (arrA2 < ready2 + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
+              else {
+                const post2 = fieldProof(mkBall(gapA2), sim2);
+                if (!post2.ok) recordDrop('field_cast_too_late', post2.reason);
+                else if (post2.tUsA == null || post2.tUsA < ready2 + 3) recordDrop('field_cast_too_late', 'a_arrival_not_late_enough');
+                else {
+                  const ruledOut = ['special_energy_shield'];
+                  const check = auditPair('field_cast_too_late', A, B, ruledOut, profile, names);
+                  if (check.ok) {
+                    if (donorIsStrong) markStrong(donor); else markNormal(donor);
+                    recordCollected(split, 'field_cast_too_late', info.run, tick, {
+                      family: 'field_cast_too_late', id, run: info.run, names,
+                      ruled_out: ruledOut, bad_side: 'B',
+                      verification: 'shield cast simulated (pre-spawn hit in B, spawned-field interception in A); synthetic ball from a same-split foe-owned donor',
+                      evidence: { ball_id: donor.ball.id, synthetic: true, owner: t0.name, donor_run: donor.run, donor_tick: donor.tick, donor_foe: donor.foe, arrives_B: arrB2, hit_tick_B: pre2.tUs, arrives_A: arrA2, arrival_track_A: post2.tUsA, field_meet_A: post2.tField, ready: ready2, formsAt: formsAt2, spawn_tick: sim2.spawnTick },
+                      why: `We are John with ${t0.name}'s ${donor.ball.name} coming in (shot by ${t0.name} in ${donor.run}/${donor.tick}). The cast starts with our keys (about ${a.answerTicks ?? 10} ticks to reach the game) and the field spawns ${sim2.spawnTick} ticks from now (formsAt ${formsAt2}). In B the ball hits us in ${pre2.tUs} ticks — before the field spawns — so casting special_energy_shield now cannot protect us. In A the same ball is ${Math.round(gapA2 - gapB2)} farther out (${arrA2} ticks): the spawned field meets it first (tick ${post2.tField}) and the cast works. Cast it before the ball is this close.`,
+                      A, B, diff: check.diff,
+                    }, 0, {});
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1170,8 +1485,22 @@ for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.de
 }
 const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter((r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))).length;
 const mirrorViolations = [...trainOutRows, ...devOutRows].filter((r) => r.names.me.toLowerCase() === r.names.threats[0].toLowerCase()).length;
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations) {
-  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, overlapTrainTest, overlapDevTest, perRunCapViolations, nonTaughtViolations, mirrorViolations }, null, 2));
+// Chair rule: a train line never references a val or sealed game anywhere in
+// the line (bases, donors, receipts, why text); a dev line never references
+// a train or sealed game. Scan the full lines, not just the run field.
+const RUN_ID_RE = /20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d/g;
+const allowedRuns = { train: trainRuns, dev: devRuns };
+const splitRefViolations = [];
+for (const [splitName, list] of [['train', trainOutRows], ['dev', devOutRows]]) {
+  for (const r of list) {
+    const refs = new Set(JSON.stringify(r).match(RUN_ID_RE) ?? []);
+    for (const ref of refs) {
+      if (!allowedRuns[splitName].has(ref)) splitRefViolations.push({ split: splitName, id: r.id, ref });
+    }
+  }
+}
+if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations || splitRefViolations.length) {
+  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, overlapTrainTest, overlapDevTest, perRunCapViolations, nonTaughtViolations, mirrorViolations, splitRefViolations: splitRefViolations.slice(0, 20) }, null, 2));
   process.exit(1);
 }
 mkdirSync(OUT_DIR, { recursive: true });
@@ -1218,10 +1547,12 @@ const report = {
   },
   open_questions: [
     'Freeze summon_sword (spawns the flying ice sword 213): the move is a utility special the frame simulator does not model, so no 213 pairs are built here. 213 itself is classified a flying weapon by objectThing (state 1002, frames 40-45) — a proposed diff to engine-targets.mjs would model the summon as a ranged move spawning 213 (spawn at the profile wpoint, speed from the weapon header) and let it join thrown_weapon_vs_strong_ball / thrown_weapon_into_strike.',
-    "field_cast_too_late readiness is the shield formsAt (12) plus the moment's answer delay (keys_in_ticks, in the ask's state.me; a 10-tick default when the logged arena has none) — the same sum the student can read off its own ask, gated to answer delays of 8 ticks or less so the pushed-out A ball stays inside the danger list's 200-range window.",
+    'field_cast_too_late readiness is the shield spawn tick from the simulated cast on the B board (answer-delayed keys plus cast startup from frame data), cross-checked against the taught keys_in_ticks + formsAt sum; both sides gated to answer delays of 8 ticks or less so the pushed-out A ball stays inside the danger list 200-range window.',
+    'field_blocks_shot lifetime: the logged wall carries the live kind-9 box but no frame or clock, so only a freshly cast field (wall half 5/9.5 = object frames 60/61, the first ticks of its life) is admitted — a mid-life field could expire before the shot arrives and the logs cannot rule that out. If the funnel shows this starves the family, the fix is a logged field clock (engine-side), not a looser gate.',
   ],
   overlapChecks: {
     train_x_dev: overlapTrainDev.length, train_x_test: overlapTrainTest.length, dev_x_test: overlapDevTest.length,
+    cross_split_line_refs: splitRefViolations.length,
     per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations,
   },
   families: familyReport,
