@@ -352,6 +352,12 @@ next run uses a new workspace):
     Hold teaching stays a fact: "4 punches into a throw is the highest damage you can get out of a dizzy grab", no
     pairs. Juggling a burning enemy: Inferno and ground fire skip a burning body; skip those cases rather than teach
     "don't use them" ("i don't like teaching absentisim").
+  - Rulings 12-11 night (session 440f311b, after councils lf2-worker-review round 1 and lf2-final-review round 5):
+    thin pair families are filled from real moments first; synthesis means scripted games the real game plays out
+    (never a toggled label), harness-rendered, backgrounds from real Crazy games, scripted dev reported apart and kept
+    out of the tie-break; the owner chose the easier route first ("go ahead"): three real throw games move from train
+    to validation (`split-final.json` `moved_to_val`, Davis, Freeze and Woody vs Louis, Crazy) so `thrown_fall` has
+    real dev pairs, and the two flip families are sized to each other. `build-data.sh` reads `split-final.json`.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
