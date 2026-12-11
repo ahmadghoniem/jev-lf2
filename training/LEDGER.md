@@ -358,6 +358,11 @@ next run uses a new workspace):
     out of the tie-break; the owner chose the easier route first ("go ahead"): three real throw games move from train
     to validation (`split-final.json` `moved_to_val`, Davis, Freeze and Woody vs Louis, Crazy) so `thrown_fall` has
     real dev pairs, and the two flip families are sized to each other. `build-data.sh` reads `split-final.json`.
+    Consistency (the owner: "we need to be consistent we can't have moves in x and y and other moves only in y or x"):
+    every lesson goes in both Fact School and the pairs, except where a pair's label would rest on our executor
+    (attacking while staggered, blocking from behind: rule 4). John's field cast too late is dropped from both
+    ("agreed drop it we already teach the not timing sensitive variant and the the one we are dropping is a very
+    narrow edge case").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
