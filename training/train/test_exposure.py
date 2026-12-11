@@ -15,4 +15,19 @@ except ValueError:
 else:
     raise AssertionError("fifth pass must fail")
 assert exposure([{"id": "a"}, {"id": "a"}, {"id": "b"}], 2, 2)[2] == 2
+
+# The 200-step run (recipe after council lf2-recipe): the 1,513 fight rows train at weight 0, so the
+# pass cap has nothing to count for them -- 200 steps over them would need a fifth pass, which is
+# why the trainer leaves them out of the batches entirely (--skip-fight-rows).
+assert exposure(rows, 200, 32) == (48, 6308, 5)
+try:
+    enforce(rows, 200, 32)
+except ValueError:
+    pass
+else:
+    raise AssertionError("200 steps over the fight rows needs a fifth pass: they must stay out of the batches")
+# What 200 steps then trains stays within two passes: 20 Fact School rows a step over 2,408 fact rows
+# (4,000 draws) and 16 flip pairs a step over 1,832 flip pairs (3,200 draws).
+assert exposure([{"id": str(i)} for i in range(2408)], 4000, 1)[2] == 2
+assert exposure([{"id": str(i)} for i in range(1832)], 3200, 1)[2] == 2
 print("exposure checks: ok")

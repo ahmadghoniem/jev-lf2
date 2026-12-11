@@ -39,7 +39,7 @@ def run(case):
         opt = torch.optim.AdamW(m.parameters())
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda _: 1)
         args = types.SimpleNamespace(model=str(model), data=str(root), variant="", numbers="", select="val", pick="probes",
-                                     keep_evals=False, eval_every=1, sealed="off", tie_band=0.0, no_step0_eval=False)
+                                     keep_evals=False, eval_every=1, sealed="off", tie_band=0.0)
 
         def log(**kw):
             events.append(kw)
@@ -49,7 +49,7 @@ def run(case):
         ns = dict(torch=torch, json=json, os=os, shutil=shutil, random=random, Path=Path, args=args, m=m,
                   TRAINER_DIR=root, OUT=out, RESUME_PATH=out / "resume.pt", LOOP_SERVE_K=1, RUN_SETTINGS={},
                   USE_GUARDED=True, flips_dev=[1], val=[1], fact_test=[], BLUNDER_FILES=[], blunder_rows={}, HELD=set(),
-                  PLANNED_FAMILIES={"some_family"} if case == "ineligible_fallback" else set(), clash_probes=[1],
+                  PLANNED_FAMILIES=set(), clash_probes=[1],
                   multifact_probes=[], eval_history=[], best_ckpt=None, best_legacy=None, opt=opt, sched=sched,
                   STREAM=types.SimpleNamespace(s={}), loop_rng=random.Random(0), fact_order=[], flip_order=[],
                   base_total=2, total=2, extended=False, step=1, DEV="cpu", set_eval_loop=lambda: None,
@@ -70,7 +70,10 @@ def run(case):
             if not rows:
                 return None
             w = float(m.backbone.weight.item())
-            return {"score": 0.9 if w < 0.5 else 0.6 if w < 5 else 0.2}
+            # The only eligibility rule is the 15% ungraded-picks check (recipe after council
+            # lf2-recipe); the flip, blunder and head gates are diagnostics only.
+            return {"score": 0.9 if w < 0.5 else 0.6 if w < 5 else 0.2,
+                    "graded_n": 10, "ungraded_rate": 0.2 if case == "ineligible_fallback" else 0.0}
 
         ns.update(evaluate=evaluate, eval_flips=eval_flips, probe_score=probe_score)
         exec(compile_nodes(functions), ns)
@@ -159,5 +162,27 @@ for case in ("straight", "resumed", "missing", "mismatch", "no_meta", "bad_weigh
     except Exception as e:
         failures.append(case)
         print(f"FAIL {case}: {type(e).__name__}: {e}")
+
+# Step 0 (the untrained start) competes in the pick: banded_pick no longer drops it, and only
+# the 15% ungraded-picks rule decides eligibility.
+ns_step0 = {}
+exec(compile_nodes([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "banded_pick"]), ns_step0)
+banded = ns_step0["banded_pick"]
+step0_cases = [
+    ("step0_wins", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.7},
+                      {"step": 40, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6}], 0),
+    ("step0_ineligible_loses", [{"step": 0, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.8},
+                                  {"step": 40, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6}], 40),
+    ("step0_tied_prefers_earlier", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7},
+                                       {"step": 40, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7}], 0),
+]
+for name, history, want in step0_cases:
+    try:
+        win, tied = banded(history, 0.05)
+        assert win["step"] == want, f"won step {win['step']}, tied {tied}"
+        print(f"ok banded_pick {name}")
+    except Exception as e:
+        failures.append(f"banded_pick {name}")
+        print(f"FAIL banded_pick {name}: {type(e).__name__}: {e}")
 if failures:
     raise SystemExit(1)
