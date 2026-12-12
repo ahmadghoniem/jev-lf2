@@ -18,10 +18,10 @@ def check(name, ok, detail=""):
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
-        "flip_margin_of", "flip_good_loss", "eval_flips", "report_scenarios"}
+        "flip_margin_of", "flip_good_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
-      "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
+      "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0, token_budget=1 << 20),
       "log": lambda **kw: logged.append(kw)}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train", "exec"), ns)
 
@@ -140,7 +140,8 @@ class _Unsupported(Exception):
 
 class _FakeEnc:
     def encode(self, state, ask):
-        return {"names": list(ask["criteria"])}
+        # `ids` gives batched_logits/micro_batches a length to group by (the real encoder returns real ids).
+        return {"names": list(ask["criteria"]), "ids": [1] * (1 + len(ask["criteria"]))}
 
 
 ns["random"] = _random
@@ -273,7 +274,8 @@ class _EvalEnc(_FakeEnc):
 
 ns["m"] = _EvalEnc()
 ns["set_eval_loop"] = lambda: None
-ns["logits_of"] = lambda recs: [torch.tensor([1.0, 0.5, 0.5]), torch.tensor([0.0, 0.5, 0.5])]
+ns["logits_of"] = lambda recs: [torch.tensor([1.0, 0.5, 0.5]) if i == 0 else torch.tensor([0.0, 0.5, 0.5])
+                                 for i in range(len(recs))]
 logged.clear()
 _ef = ns["eval_flips"]([_ef_pair], "flips_dev")
 _ef_fam = _ef["melee_out_of_reach"]
@@ -307,7 +309,7 @@ _scen_rows = [
      "grades": {"a": {"value": "fails"}, "b": {"value": "fails"}}},
 ]
 (_scen_dir / "scenarios.jsonl").write_text("\n".join(_json.dumps(r) for r in _scen_rows) + "\n", encoding="utf8")
-ns["args"].data = str(_scen_dir)
+ns["args"].data = str(_scen_dir)  # every stub board is one small rec: micro_batches keeps them in one group
 ns["OUT"] = _scen_dir
 ns["SAVE_DIR"] = None
 ns["DEV"] = "cpu"
@@ -325,17 +327,22 @@ class _FakeM:
 
 ns["m"] = _FakeM()
 ns["set_eval_loop"] = lambda: None
-ns["items"] = lambda row, train=False, list_on=True: [(({"names": ["a", "b"]}), None, None, 1.0, "action")]
+# Scenario boards go through batched_logits now: each rec needs an `ids` length for micro_batches, and the
+# stub logits must return one tensor per rec in the group, in the group's order.
+ns["items"] = lambda row, train=False, list_on=True: [(({"names": ["a", "b"], "ids": [1]}), None, None, 1.0, "action")]
 # Route the stubbed pick per row in file order: a(works), b(works), a(fails).
 _pick_order = [0, 1, 0]
 _call = {"i": 0}
 
 
 def _fake_logits(recs):
-    i = _call["i"]
-    _call["i"] += 1
-    pick = _pick_order[i]
-    return [torch.tensor([3.0, 0.0]) if pick == 0 else torch.tensor([0.0, 3.0])]
+    out = []
+    for _ in recs:
+        i = _call["i"]
+        _call["i"] += 1
+        pick = _pick_order[i]
+        out.append(torch.tensor([3.0, 0.0]) if pick == 0 else torch.tensor([0.0, 3.0]))
+    return out
 
 
 ns["logits_of"] = _fake_logits
