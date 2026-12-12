@@ -385,14 +385,14 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const first = (held) => { const out = planAction('punch', { arena: at(held), profile: freeze, keys }).step(at(held), { down: [] });
     return (out.tap ?? []).includes(keys.attack) ? 'swing' : (out.hold ?? []).some((k) => k === keys.left || k === keys.right) ? 'walk' : 'other'; };
   const sword = first({ id: 213, name: 'ice_sword' }), bare = first(null);
-  console.log(`21b) gap 75: with the ice sword ${sword}, empty-handed ${bare} (expect swing, other)`);
-  assert.deepStrictEqual([sword, bare], ['swing', 'other']);
+  assert.deepStrictEqual([sword, bare], ['swing', 'swing'], 'the chosen punch swings with either reach');
 }
 {
   const davis = profileFor('Davis');
-  const punch150 = planAction('punch', { arena: { ...arena(150), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys }).step(arena(150), { down: [] });
+  const farDavis = { ...arena(150), me: { ...me, id: 11, name: 'Davis' } };
+  const punch150 = planAction('punch', { arena: farDavis, profile: davis, keys }).step(farDavis, { down: [] });
   assert.deepStrictEqual(punch150.hold, [], '150-unit punch has no walk-in keys');
-  assert.ok(!(punch150.tap ?? []).includes(keys.attack), '150-unit punch does not swing out of reach');
+  assert.deepStrictEqual(punch150.tap, [keys.attack], '150-unit punch swings from where it stands');
 
   const run50Plan = planAction('run_attack', { arena: { ...arena(50), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys });
   assert.equal(run50Plan.as, undefined, 'run_attack at gap 50 no longer rewrites to punch');
@@ -463,9 +463,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     [keys.defend, keys.up], 'whirlwind fires at gap 100, dz 20',
   );
 
-  // 4. Interceptable projection in hasInterceptable & form-based interceptors.
-  // One contact basis (step 2): the intercept fires out to contact (dist 136 =
-  // dragon_punch contact 136) and refuses past it, with no slack on top.
+  // An interceptor passing inside or outside contact does not change the chosen combo.
   const ball178 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 178, z: 0, dx: 178, dz: 0,
     range: 178, speed: 14, infront: true, hostile: true, closing: true };
   const aDragonBall = { me: { ...me, id: 11, name: 'Davis', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball178] };
@@ -475,9 +473,9 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   );
   const ballPast = { ...ball178, x: 180, dx: 180, range: 180 };
   const aDragonPast = { ...aDragonBall, flying: [ballPast] };
-  assert.equal(
+  assert.deepStrictEqual(
     planAction('special_dragon_punch', { arena: aDragonPast, profile: davis, keys }).step(aDragonPast, { down: [] }).tap,
-    undefined, 'dragon_punch does not start past contact (dist 138)',
+    [keys.defend, keys.up], 'dragon_punch starts past contact',
   );
   const ball120 = { ...ball178, x: 120, dx: 120, range: 120 };
   for (const [name, id, action, expected] of [
@@ -489,10 +487,10 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       expected, `${action} fires to intercept ball at range 120`,
     );
   }
-  // Freeze's whirlwind hits fighters only (px.js: kinds 15/16 act when the victim's type is 0), so it never fires at a ball.
+  // The game resolves which objects the whirlwind affects.
   const freezeBall = { me: { ...me, id: 8, name: 'Freeze', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball120] };
-  assert.equal(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
-    undefined, 'whirlwind does not fire at a ball');
+  assert.deepStrictEqual(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
+    [keys.defend, keys.up], 'whirlwind is typed even outside fighter contact');
 
   // 5. roll_away has no wall refusal (the owner, 12-11): planned and pressed with 50 behind.
   const cornered = {
@@ -577,4 +575,29 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const first = p.step(off, { down: [] });
   assert.ok(first.tap?.includes(keys.defend), `fire ball at an off-screen enemy is typed: ${JSON.stringify(first)}`);
   console.log('12-12 off-screen shot is typed: ok');
+}
+
+{
+  const henry = profileFor('Henry');
+  const far = arena(900);
+  const setup = { ...far, me: { ...me, id: 4, name: 'Henry' },
+    threats: far.threats.map((t) => ({ ...t, z: 120, dz: 120, zGap: 120 })) };
+  const pick = (name) => planAction(name, { arena: setup, profile: henry, keys });
+  assert.deepEqual(pick('shoot').step(setup).tap, [keys.attack], 'shot fires outside its reach and lane');
+  const lift = pick('special_sonata_of_the_death');
+  assert.deepEqual(lift.step(setup).tap, [keys.defend, keys.up], 'contact lift types outside its box');
+  assert.deepEqual(lift.step(setup).tap, [keys.jump]);
+
+  const jump = pick('jump_attack');
+  assert.deepEqual(jump.step(setup).tap, [keys.jump], 'ranged jump starts off lane');
+  const airborne = { ...setup, me: { ...setup.me, frame: 212 } };
+  for (let i = 0; i < 6; i++) assert.deepEqual(jump.step(airborne), { hold: [] });
+  assert.deepEqual(jump.step(airborne).tap, [keys.attack], 'the chosen jump attack fires airborne');
+
+  const down = { ...setup, threats: setup.threats.map((t) => ({ ...t, doing: 'knocked_down' })) };
+  for (const name of ['shoot', 'punch', 'jump_attack', 'special_sonata_of_the_death']) {
+    const plan = pick(name);
+    assert.deepEqual(plan.step(down), { hold: [] }, `${name} waits if the target goes down before the first key`);
+    assert.ok(plan.step(setup).tap?.length, `${name} starts when the target gets back up`);
+  }
 }

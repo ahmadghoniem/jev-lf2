@@ -1,12 +1,11 @@
 
 import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
-import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, headerFor, idFor, REELING } from '../lf2data/tables.mjs';
-import { swingSpan } from '../lf2data/swing.mjs';
-import { label, canFlip, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
-import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand, punchBack } from './reflex.mjs';
+import { label, canFlip } from '../state/options.mjs';
+import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
@@ -31,31 +30,9 @@ function keepApart(until = MIN_GAP) {
   };
 }
 
-function hasInterceptable(a, reach, allowFlying = true, startup = 0, maxZ = BOT.AIM_MAX_Z) {
-  for (const w of a.walls ?? []) {
-    if (!w.breaks) continue;
-    const infront = w.infront ?? ((w.dx ?? 0) >= 0) === (a.me.facing === 'right');
-    if (!infront || Math.abs(w.dz ?? 0) > (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ) continue;
-    if (reach == null || Math.max(0, Math.abs(w.dx ?? 0) - (w.half ?? 0)) <= reach) return true;
-  }
-  if (!allowFlying) return false;
-  for (const i of a.flying ?? []) {
-    if (!i.hostile) continue;
-    const infront = i.infront ?? ((i.dx ?? 0) >= 0) === (a.me.facing === 'right');
-    if (!infront || Math.abs(i.dz ?? 0) > maxZ) continue;
-    const dist = Number.isFinite(i.range) ? Math.max(0, i.range - (i.speed ?? 0) * startup) : Infinity;
-    if (reach == null || (i.range ?? Infinity) <= reach || dist <= reach) return true;
-  }
-  return false;
-}
-
-function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, needReach = false, reach = 45,
-                             maxZ = BOT.AIM_MAX_Z, canReach = null, startup = 0,
-                             profile = null, homes = false, anyDepth = false, mp = 0, meetBall = false,
-                             inPlace = false, intercepts = false }) {
+function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false }) {
   const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
-  const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   let step = 0;
   let jumped = false;
   const started = () => step > 0 && step < plan.span;
@@ -71,10 +48,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     if (mine !== 'in_the_air') jumped = false;
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
-    const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
-    const xLimit = needReach ? reachTo(t) : null;
-    const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
-      || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
     // A move cast in place (a shield such as John's force field) needs no hittable target: it is still cast while the
     // enemy lies down, since his shots can still be in the air (the owner, 12-11; 00-46-36: John idle 232 ticks while
     // Firen lay down). The camera holds nothing back: the game has no screen (a ball leaves only 300 past the stage
@@ -83,21 +56,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     if (!inPlace && unhittable(t)) {
       if (started()) step = 0;
       return { hold: [] };
-    }
-    const dz = t.z - a.me.z;
-    const allowAnyDepth = anyDepth || homes || inPlace;
-    if (canReach) {
-      if (!sending() && !started() && !canReach(t, dz)) {
-        return { hold: [] };
-      }
-    } else {
-      if (!allowAnyDepth && Math.abs(dz) > zLimit && !sending()) {
-        if (started()) step = 0;
-        return { hold: [] };
-      }
-      if (needReach && !sending() && !started() && t.gap > reachTo(t)) {
-        return { hold: [] };
-      }
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
@@ -165,7 +123,7 @@ function faced(keys, run) {
   return step;
 }
 
-function jumpAttackStance(keys, { ranged = false } = {}) {
+function jumpAttackStance(keys) {
   let phase = 'ready';
   let ticks = 0;
   const run = (a) => {
@@ -174,7 +132,6 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     if (phase === 'ready') {
       if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [] };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
@@ -440,21 +397,14 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
   if (name === 'shoot' || name === 'punch') {
-    const melee = name !== 'shoot';
-    const shotRange = !melee ? profile?.basicAttack?.range : null;
-    const sw = melee && arena?.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null;
-    return stance(aimedAttack(keys, { fighterId, profile, meetBall: melee, intercepts: !melee,
-                                       startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack, fighterId) : 0,
-                                       needReach: melee || !!shotRange,
-                                       reach: sw ? sw.reach + BODY_HALF : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) }));
+    return stance(aimedAttack(keys, { fighterId }));
   }
 
   if (name === 'jump_attack') {
     // No reach or lane refusal: a jump that starts is the model's pick; the
     // stance below only fires the shot once airborne.
     if (!target) return null;
-    const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
-    return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
+    return stance(jumpAttackStance(keys));
   }
 
   if (name === 'run_attack' || name === 'dash_attack') {
@@ -473,33 +423,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
     if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 }));
-    if (move.kind === 'utility') {
-      if (move.effect === 'grab' || move.effect === 'lift') {
-        return stance(aimedAttack(keys, { seq, entry, fighterId, profile,
-                                          canReach: move.effect === 'lift' && move.lift?.boxes?.length
-                                            ? (t, dz) => liftInReach(move, t.gap, Math.abs(dz), t.infront) : null,
-                                          needReach: true, reach: contactReach(move),
-                                          mp: move.allowedWhenShort ? 0 : move.mp }));
-      }
+    if (move.kind === 'utility' && move.effect !== 'grab' && move.effect !== 'lift') {
       // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
       // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
       return stance(keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp }));
     }
-    const field = !!move.shield;
-    const melee = move.kind === 'melee' && !field;
-    const isHeldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
-    const hasArea = move.form === 'burst' || move.form === 'whirlwind';
-    // The press turns to face the enemy first, so the starting gate always uses
-    // the front reach (Freeze's whirlwind: 195), even when it starts behind us.
-    // The back reach covers enemies that end up behind once the whirlwind is out.
-    const areaReach = (t) => move.area?.front ?? move.range ?? 0;
-    return stance(aimedAttack(keys, { seq, entry, fighterId, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
-                                      maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
-                                      startup: fireTicks(move, fighterId),
-                                      intercepts: !field && move.form !== 'whirlwind' && (melee || move.form !== 'charge'),
-                                      mp: move.allowedWhenShort ? 0 : move.mp,
-                                      needReach: !field && !isHeldCharge && (melee || !!move.range),
-                                      reach: melee ? contactReach(move) : hasArea ? areaReach : (move.range ?? 0) }));
+    return stance(aimedAttack(keys, { seq, entry, fighterId, inPlace: !!move.shield,
+                                      mp: move.allowedWhenShort ? 0 : move.mp }));
   }
 
   return null;
