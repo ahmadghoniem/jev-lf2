@@ -1,6 +1,6 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES, weapons } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES, weapons, index } from '../lf2data/tables.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn } from './options.mjs';
@@ -176,6 +176,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
                       facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp],
+                      ...(Number.isFinite(e[F.weaponHp]) && { weaponHp: e[F.weaponHp] }),
                       group: e.group, holder: itemHolder(e),
                       hurts: itemHurts({ id: e.id, frame: e[F.frame] }),
                       pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
@@ -193,6 +194,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
 
   const energy = entities.filter((e) => e.type === ENERGY_TYPE && e.group !== me.team)
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                      ...(Number.isFinite(e[F.waiting]) && { waiting: e[F.waiting] }),
                       facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
     .map((i) => ({ ...i, energy: true, ...((energyTracker ?? motionTracker)
       ? (energyTracker ?? motionTracker)(i, [])
@@ -201,6 +203,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .sort((a, b) => a.range - b.range);
   const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                      ...(Number.isFinite(e[F.waiting]) && { waiting: e[F.waiting] }),
                       facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
     .map((i) => ({ ...i, energy: true, hostile: false, ...(ownEnergyTracker
       ? ownEnergyTracker(i, [])
@@ -211,7 +214,11 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     const itr = framesFor(e.id)?.[e[F.frame]]?.itr ?? [];
     const field = e.group !== me.team && itr.find((i) => i.kind === 9);
     const box = field || itr.find((i) => i.kind === 14);
-    return box ? { ...geo({ slot: e.slot, name: e.name, x: e.x, y: e.y, z: e.z }),
+    return box ? { ...geo({ slot: e.slot, name: e.name, id: e.id, x: e.x, y: e.y, z: e.z }),
+                   frame: e[F.frame],
+                   ...(Number.isFinite(e[F.waiting]) && { waiting: e[F.waiting] }),
+                   ...(Number.isFinite(e[F.hp]) && { hp: e[F.hp] }),
+                   ours: e.group === me.team,
                    half: box.w / 2, zHalf: box.zwidth ?? BOT.HIT_Z, breaks: !field && e.type === 3,
                    ...(field && { field: true, damage: field.injury, knocksDown: field.fall > 60 }) } : null;
   }).filter(Boolean);
@@ -342,9 +349,77 @@ const mana = (f) => `${Math.min(f.mp, MP_CAP)} of ${MP_CAP}`;
 
 const told = (d) => (d === 'neutral' ? 'standing' : d);
 
-const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting', 'drinking']);
+const FIGHTER_NAME_BY_ID = new Map(index.filter((r) => r.type === 0 && r.character).map((r) => [r.id, r.character]));
+const ITEM_NAME_BY_ID = new Map(index.filter((r) => ITEM_TYPES.has(r.type) && r.file).map((r) => [r.id, r.file]));
+const fighterNameById = (id) => (id != null ? FIGHTER_NAME_BY_ID.get(id) ?? null : null);
+
+function hpCeiling(f) {
+  if (!Number.isFinite(f?.darkHp)) return null;
+  const cap = f.hpMax || 500;
+  const v = Math.max(0, Math.round(f.darkHp));
+  return v < cap ? v : null;
+}
+
+// Heal-over-time counters verified in px.js:
+// - John heal_self (f255 state 1700) & heal_other orb (itr kind 8): S3 = 1100, counts down 1099..1000 (+8 HP every %8===0 up to darkHp; @939851, @914705)
+// - Jan's heal angel (hit_Fa 4): Gs = 100, counts down 99..0 (+8 HP every %8===0 up to darkHp; @700403, @940158)
+// - Milk bottle drinking (state 17, weapon6 id 122): EAyD runs twice per tick (@928013 & @929206),
+//   decrementing bottle qe by 2/tick (+4 HP / +2 darkHp every %5===0; @898233), so ceil(qe / 2) ticks remain.
+function healingTicks(f, fDoing, items = [], held = null) {
+  if (!f) return null;
+  const s3 = Number.isFinite(f.heal) && Math.floor(f.heal / 1000) === 1 ? Math.round(f.heal % 1000) : 0;
+  const gs = Number.isFinite(f.healTick) && f.healTick > 0 ? Math.round(f.healTick) : 0;
+  let milk = 0;
+  if (fDoing === 'drinking') {
+    const b = held ?? items.find((i) => i.holder != null && i.holder === f.slot && (i.id === 122 || i.name === 'weapon6'));
+    if (b && (b.id === 122 || b.name === 'weapon6') && Number.isFinite(b.hp) && b.hp > 0) {
+      milk = Math.ceil(b.hp / 2);
+    }
+  }
+  const left = Math.max(s3, gs, milk);
+  return left > 0 ? left : null;
+}
+
+// Frozen frames across all fighters: f200 (state 15, wait 2 -> 201), f201 (state 13, wait 90 -> 202),
+// f202 (state 15, wait 1 -> 182 falling, sets es=20 thaw blink @861652). Because f202 chains into the
+// falling loop 182, ticksToEnd returns Infinity; walk until f202 (thaw) instead.
+function frozenTicksLeft(f) {
+  const frames = f && framesFor(f.id);
+  const fr = frames?.[f.frame];
+  if (!fr || (fr.state !== 13 && fr.name !== 'ice')) return null;
+  if (f.frame === 202) return null;
+  if (!Number.isFinite(f.waiting)) return null;
+  let id = f.frame;
+  let left = -f.waiting;
+  for (let hop = 0; hop < 6 && frames[id]; hop++) {
+    const cur = frames[id];
+    left += (cur.wait ?? 0) + 1;
+    if (cur.state === 13 || cur.next === 202) return Math.max(0, left);
+    id = cur.next;
+  }
+  return null;
+}
+
+function finitePoseEnd(frames, frameId, waiting) {
+  let id = frameId;
+  let left = -waiting;
+  for (let hop = 0; hop < 12; hop++) {
+    const frame = frames?.[id];
+    if (!frame) return null;
+    left += (frame.wait ?? 0) + 1;
+    const next = frame.next;
+    // next 999 returns to neutral; next >= 1000 (e.g. Rudolf f257 next 1280 -> es=-180, frame 0) also ends the pose.
+    if (next === 999 || next >= 1000) return Math.max(0, left);
+    if (typeof next !== 'number' || next <= 0 || next === id) return null;
+    id = next;
+  }
+  return null;
+}
+
+const OPEN_STATES = new Set(['staggered', 'dizzy', 'recovering', 'broken_guard', 'throwing', 'casting', 'drinking', 'frozen']);
 function openTicks(t, items = []) {
   if (!t || !OPEN_STATES.has(t.doing)) return null;
+  if (t.doing === 'frozen') return frozenTicksLeft(t);
   if (t.doing === 'drinking') {
     const b = items.find((i) => i.holder === t.slot && BOTTLES.has(i.name));
     const id = b?.id ?? t.weaponId ?? (b?.name === 'weapon6' ? 122 : b?.name === 'weapon8' ? 123 : null);
@@ -359,18 +434,42 @@ function openTicks(t, items = []) {
   const left = ticksToEnd(frames, t.frame, t.waiting ?? 0);
   return Number.isFinite(left) ? left : null;
 }
-function poseTicksLeft(me, myDoing) {
-  if (myDoing !== 'blocking' && myDoing !== 'broken_guard') return null;
+const POSE_TIMED_STATES = new Set([
+  'blocking', 'broken_guard', 'staggered', 'dizzy', 'frozen',
+  'recovering', 'casting', 'throwing', 'drinking',
+  'rolling', 'landing', 'skidding', 'picking_up', 'knocked_down',
+]);
+function poseTicksLeft(me, myDoing, held = null) {
+  if (!POSE_TIMED_STATES.has(myDoing)) return null;
+  if (myDoing === 'frozen') return frozenTicksLeft(me);
+  if (myDoing === 'drinking') {
+    const id = held?.id ?? me.weaponId ?? (held?.name === 'weapon6' ? 122 : held?.name === 'weapon8' ? 123 : null);
+    if ((id !== 122 && id !== 123) || !Number.isFinite(held?.hp)) return null;
+    // EAyD runs twice per tick (@928013 & @929206): milk drains 2/tick, beer drains 4/tick.
+    return Math.max(1, id === 123 ? Math.ceil(held.hp / 4) : Math.ceil(held.hp / 2));
+  }
+  const pain = painWindow(me);
+  if (pain) return pain.left;
   const frames = framesFor(me.id);
   if (!frames?.[me.frame]) return null;
-  const left = ticksToEnd(frames, me.frame, me.waiting ?? 0);
+  const left = finitePoseEnd(frames, me.frame, me.waiting ?? 0);
   return Number.isFinite(left) ? left : null;
 }
 const BOTTLES = new Set(['weapon6', 'weapon8']);
-const bottleOf = (t, items = []) => {
-  const b = items.find((i) => i.holder === t.slot && BOTTLES.has(i.name));
-  return b ? plainName(b.name) : null;
-};
+function heldByThreat(t, items = []) {
+  const item = items.find((i) => i.holder != null && i.holder === t.slot);
+  if (item) {
+    return {
+      name: plainName(item.name),
+      weaponHp: Number.isFinite(item.weaponHp) ? Math.max(0, Math.round(item.weaponHp)) : null,
+    };
+  }
+  if (t.weaponId != null) {
+    const raw = weapons[t.weaponId]?.name ?? ITEM_NAME_BY_ID.get(t.weaponId);
+    if (raw) return { name: plainName(raw), weaponHp: null };
+  }
+  return null;
+}
 const HURT_METER = { 220: 20, 221: 20, 222: 40, 223: 40, 224: 40, 225: 40 };
 export function fallMeter(t) {
   if (Number.isFinite(t.fall)) return t.fall;
@@ -686,9 +785,10 @@ function fireBox(e) {
   }
   return null;
 }
-export function groundFirePatches(arena) {
+export function groundFirePatches(arena, team = 'enemy') {
   const me = arena.me;
-  const flames = (arena.energy ?? [])
+  const src = team === 'own' ? (arena.ownEnergy ?? []) : (arena.energy ?? []);
+  const flames = src
     .filter((e) => framesFor(e.id)?.[e.frame]?.name === 'ground_fire' && e.x != null && e.z != null && (e.hp ?? 1) > 0)
     .map((e) => ({ e, box: fireBox(e), left: fireTicksLeft(e) }))
     .filter((f) => f.box)
@@ -749,17 +849,101 @@ export function dangerFlying(arena) {
   return relevantFlying([...itemsSrc, ...energySrc], arena.me);
 }
 
+// Remaining solid ticks for a standing ice column (itr kind 14, e.g. freeze_column f4/5, f54/55, f64/65).
+// Requires finite waiting because f5/55/65 have wait=175 and no hit_a drain; omit ticks_left if missing.
+function columnTicksLeft(e) {
+  const frames = e && framesFor(e.id);
+  if (!frames?.[e.frame] || !Number.isFinite(e.waiting)) return null;
+  let id = e.frame;
+  let left = -e.waiting;
+  const seen = new Set();
+  for (let hop = 0; hop < 8 && frames[id] && !seen.has(id); hop++) {
+    seen.add(id);
+    const fr = frames[id];
+    if (!(fr.itr ?? []).some((b) => b.kind === 14)) break;
+    left += (fr.wait ?? 0) + 1;
+    const next = fr.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  return Math.max(0, left);
+}
+
+// Remaining active ticks for hit_a-drained standing objects (force field hit_a=3, heal orb hit_a=9; px.js @859492).
+function drainTicksLeft(e, fr) {
+  const cost = fr?.transitions?.a ?? 0;
+  if (!Number.isFinite(e?.hp) || e.hp <= 0 || cost <= 0) return null;
+  return Math.ceil(e.hp / cost);
+}
+
+// Our own lasting non-shot objects on stage: force field (itr kind 9), heal orb (itr kind 8),
+// standing ice columns (itr kind 14), and merged ground fire patches.
+export function ownObjects(arena) {
+  const me = arena?.me;
+  if (!me) return [];
+  const out = [];
+  const seenSlots = new Set();
+  const rel = (e, zw) => {
+    const dx = e.dx ?? ((e.x ?? 0) - (me.x ?? 0));
+    const dz = e.dz ?? ((e.z ?? 0) - (me.z ?? 0));
+    const dist = e.range ?? Math.hypot(dx, dz);
+    const infront = e.infront ?? ((dx >= 0) === (me.facing === 'right'));
+    return { distance: Math.round(dist), side: infront ? 'front' : 'behind', line: lineOf({ dz }, zw) };
+  };
+  for (const e of arena.ownEnergy ?? []) {
+    const fr = framesFor(e.id)?.[e.frame];
+    if (!fr) continue;
+    const itr = fr.itr ?? [];
+    const fieldBox = itr.find((b) => b.kind === 9);
+    if (fieldBox && (e.hp ?? 1) > 0) {
+      const left = drainTicksLeft(e, fr);
+      out.push({ what: 'force field', ...rel(e, fieldBox.zwidth ?? BOT.HIT_Z), ...(left != null && { ticks_left: left }) });
+      if (e.slot != null) seenSlots.add(e.slot);
+      continue;
+    }
+    const healBox = itr.find((b) => b.kind === 8);
+    if (healBox && (e.hp ?? 1) > 0) {
+      const left = drainTicksLeft(e, fr);
+      out.push({ what: 'heal orb', ...rel(e, healBox.zwidth ?? BOT.HIT_Z), ...(left != null && { ticks_left: left }) });
+      if (e.slot != null) seenSlots.add(e.slot);
+      continue;
+    }
+    const colBox = itr.find((b) => b.kind === 14);
+    if (colBox) {
+      const left = columnTicksLeft(e);
+      out.push({ what: plainName(e.name), ...rel(e, colBox.zwidth ?? BOT.HIT_Z), ...(left != null && { ticks_left: left }) });
+      if (e.slot != null) seenSlots.add(e.slot);
+    }
+  }
+  for (const w of arena.walls ?? []) {
+    if (!w.breaks || w.ours !== true || (w.slot != null && seenSlots.has(w.slot))) continue;
+    const left = columnTicksLeft(w);
+    out.push({ what: plainName(w.name), ...rel(w, w.zHalf ?? BOT.HIT_Z), ...(left != null && { ticks_left: left }) });
+  }
+  for (const p of groundFirePatches(arena, 'own').slice(0, 2)) {
+    out.push({
+      what: 'ground fire',
+      distance: Math.round(p.gap),
+      side: p.infront ? 'front' : 'behind',
+      length: Math.round(p.x1 - p.x0),
+      line: lineOf(p, p.zw),
+      ...(p.left != null && { ticks_left: p.left }),
+    });
+  }
+  return out.sort((a, b) => a.distance - b.distance);
+}
+
 const ARMOUR_ON = new Set(['neutral', 'walking', 'running', 'in_the_air', 'blocking', 'dashing']);
 const ARMOUR_OFF = new Set(['attacking', 'winding_up_attack', 'casting', 'shooting']);
 export const louisArmoured = (t) => t?.id === 6 && (t.guard ?? 0) <= 1
   && (t.frame < 20 || [4, 5, 7].includes(framesFor(t.id)?.[t.frame]?.state));
-function louisArmour(t) {
+function louisArmour(t, d = t?.doing) {
   if (t?.id !== 6) return null;
   if (louisArmoured(t)) return 'on';
   if (framesFor(t.id)?.[t.frame]?.state === 5 && (t.guard ?? 0) > 1) return 'off (guard above 1)';
-  if (ARMOUR_OFF.has(t.doing)) return 'off (attacking)';
-  if (!ARMOUR_ON.has(t.doing)) return null;
-  if ((t.guard ?? 0) > 1) return t.doing === 'blocking' ? null : 'off (guard above 1)';
+  if (ARMOUR_OFF.has(d)) return 'off (attacking)';
+  if (!ARMOUR_ON.has(d)) return null;
+  if ((t.guard ?? 0) > 1) return d === 'blocking' ? null : 'off (guard above 1)';
   return null;
 }
 
@@ -769,20 +953,49 @@ function behindRoom(arena, me) {
   return near.x >= me.x ? me.x : arena.stageWidth - me.x;
 }
 export function semanticState({ arena, profile = null }) {
-  const { me, threats, allies, held, flying, walls = [] } = arena;
+  const { me, threats, allies = [], held, flying, walls = [] } = arena;
   const myDoing = doing(me, held);
   const lifted = liftedBy(arena);
   const fire = groundFireUnder(arena);
   const ownShots = ownProjectiles(arena);
+  const ownObjs = ownObjects(arena);
+  const ownEnergySlots = new Set((arena.ownEnergy ?? []).map((e) => e.slot).filter((s) => s != null));
+  const isOwnWall = (w) => w.ours === true || (w.ours == null && w.slot != null && ownEnergySlots.has(w.slot));
+  const isOwnClone = (a) => a.parent != null && me.slot != null && a.parent === me.slot;
+  const ownClones = allies.filter(isOwnClone);
+  const realAllies = allies.filter((a) => !isOwnClone(a));
+
+  const myY = Number.isFinite(me.y) ? me.y : 0;
+  const myAirborne = myDoing === 'in_the_air' || myDoing === 'falling' || myY < 0;
+  const myLand = myAirborne ? landsIn({ y: myY, vy: me.vy }) : null;
+  const myPoseLeft = poseTicksLeft(me, myDoing, held);
+  const myHitIn = hittableInTicks(me);
+  const myCeiling = hpCeiling(me);
+  const myHeal = healingTicks(me, myDoing, arena.items, held);
+  const myArmour = louisArmour(me, myDoing);
+  const turnedFrom = fighterNameById(me.turnedFrom);
+  const storedForm = me.lastForm != null && me.lastForm !== me.id ? fighterNameById(me.lastForm) : null;
+
   return {
     me: {
       hp: health(me),
+      ...(myCeiling != null && { hp_ceiling: myCeiling }),
+      ...(myHeal != null && { healing_ticks: myHeal }),
       mp: mana(me),
       guard_meter: guardMeter(me),
       guard_state: guardStateOf(myDoing),
+      fall_meter: fallMeterStr(me),
       holding: held ? plainName(held.name) : 'none',
+      ...(held && Number.isFinite(held.weaponHp) && { holding_hp: Math.max(0, Math.round(held.weaponHp)) }),
       stance: told(myDoing),
-      ...(poseTicksLeft(me, myDoing) != null && { pose_ticks_left: poseTicksLeft(me, myDoing) }),
+      ...(myLand != null && { lands_in_ticks: myLand }),
+      ...(myPoseLeft != null && { pose_ticks_left: myPoseLeft }),
+      ...(myHitIn != null && { hittable_in_ticks: myHitIn }),
+      ...(Number.isFinite(me.blink) && me.blink < 0
+        ? { invisible_ticks: Math.abs(Math.round(me.blink)) } : {}),
+      ...(myArmour && { armour: myArmour }),
+      ...(turnedFrom && { turned_from: turnedFrom }),
+      ...(storedForm && { stored_form: storedForm }),
       ...(lifted && { lifted_by: lifted }),
       ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
@@ -799,6 +1012,10 @@ export function semanticState({ arena, profile = null }) {
       const y = Number.isFinite(t.y) ? t.y : Number.isFinite(t.dy) ? (me.y ?? 0) + t.dy : 0;
       const airborneNow = t.doing === 'in_the_air' || t.doing === 'falling' || y < 0;
       const land = airborneNow ? landsIn({ y, vy: t.vy }) : null;
+      const open = openTicks(t, arena.items);
+      const tHeld = heldByThreat(t, arena.items);
+      const tCeiling = hpCeiling(t);
+      const tHeal = healingTicks(t, t.doing, arena.items);
       return {
         ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
         distance: Math.round(t.gap),
@@ -808,6 +1025,7 @@ export function semanticState({ arena, profile = null }) {
         line_gap: lineGap(t),
         doing: told(t.doing),
         ...(land != null && { lands_in_ticks: land }),
+        ...(t.lifted && { lifted: true }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
         // The off-screen note used to repeat this in the instructions; the row
@@ -817,7 +1035,7 @@ export function semanticState({ arena, profile = null }) {
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),
         vulnerable: t.vulnerable,
-        ...(openTicks(t, arena.items) != null && { open_ticks: openTicks(t, arena.items) }),
+        ...(open != null && { open_ticks: open }),
         ...(hitIn != null && { hittable_in_ticks: hitIn }),
         // Rudolf's invisibility: frame 257 plays `next 1280`, which sets the
         // blink counter to 1100 - 1280 = -180, counting back up to 0 over 6 s
@@ -826,12 +1044,33 @@ export function semanticState({ arena, profile = null }) {
         // the other enemy fields: present only while invisible, no verdict.
         ...(Number.isFinite(t.blink) && t.blink < 0
           ? { invisible_ticks: Math.abs(Math.round(t.blink)) } : {}),
-        ...(bottleOf(t, arena.items) && { bottle: bottleOf(t, arena.items) }),
+        ...(tHeld && { holding: tHeld.name }),
+        ...(tHeld?.weaponHp != null && { holding_hp: tHeld.weaponHp }),
         ...(louisArmour(t) && { armour: louisArmour(t) }),
         hp: health(t),
+        ...(tCeiling != null && { hp_ceiling: tCeiling }),
+        ...(tHeal != null && { healing_ticks: tHeal }),
         mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
         ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),
       };
+    }),
+    ...(ownObjs.length && { own_objects: ownObjs }),
+    ...(ownClones.length && {
+      own_clones: ownClones.map((c) => {
+        const cDoing = c.doing ?? doing(c);
+        const dx = c.dx ?? ((c.x ?? 0) - (me.x ?? 0));
+        const dz = c.dz ?? ((c.z ?? 0) - (me.z ?? 0));
+        const infront = c.infront ?? ((dx >= 0) === (me.facing === 'right'));
+        return {
+          distance: Math.round(c.gap ?? Math.abs(dx)),
+          side: infront ? 'front' : 'behind',
+          line: lineOf({ dz }),
+          hp: health(c),
+          doing: told(cDoing),
+          ...(Number.isFinite(c.blink) && c.blink < 0
+            ? { invisible_ticks: Math.abs(Math.round(c.blink)) } : {}),
+        };
+      }),
     }),
     ...(ownShots.length && { own_projectiles: ownShots }),
     danger: [
@@ -854,8 +1093,9 @@ export function semanticState({ arena, profile = null }) {
         line_gap: lineGap(w),
       })),
       // A standing ice column (a solid object that breaks) stops balls and thrown weapons on its line, so the model
-      // must see it like the field (council lf2-worker-review, 12-11: it was missing from the state). No verdict.
-      ...walls.filter((w) => w.breaks).map((w) => ({
+      // must see it like the field (council lf2-worker-review, 12-11: it was missing from the state). Our own columns
+      // live in `own_objects`; only enemy columns stay in `danger`. No verdict.
+      ...walls.filter((w) => w.breaks && !isOwnWall(w)).map((w) => ({
         what: plainName(w.name),
         distance: Math.round(w.range),
         side: w.infront ? 'front' : 'behind',
@@ -877,8 +1117,8 @@ export function semanticState({ arena, profile = null }) {
     ],
     phase: {
       enemies_left: threats.length,
-      allies: allies.length,
-      ally_status: allies.length ? health(allies[0]) : 'none',
+      allies: realAllies.length,
+      ally_status: realAllies.length ? health(realAllies[0]) : 'none',
     },
   };
 }
