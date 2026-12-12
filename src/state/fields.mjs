@@ -24,6 +24,9 @@ export const F = {
   owner: 'ls',
   parent: 'parent',
   preHitFrame: '$u',
+  heal: 'S3',
+  healTick: 'Gs',
+  weaponHp: 'v3',
 };
 
 export const holderOf = (e) => (typeof e[F.held] !== 'number' ? undefined : e[F.held] < 0 ? e[F.holder] : null);
@@ -63,6 +66,8 @@ export const readFighter = (e) => ({
   turnedFrom: e[F.turnedFrom] >= 0 ? e[F.turnedFrom] : null,
   lastForm: e[F.lastForm] >= 0 ? e[F.lastForm] : null,
   blink: e[F.blink] ?? 0,
+  heal: Number.isFinite(e[F.heal]) ? e[F.heal] : null,
+  healTick: Number.isFinite(e[F.healTick]) ? e[F.healTick] : null,
   owner: e[F.owner] ?? null,
   parent: e[F.parent] >= 0 ? e[F.parent] : null,
   readers: Object.fromEntries(Object.entries(READERS).map(([k, combo]) => [combo, e[k] ?? 0])),
