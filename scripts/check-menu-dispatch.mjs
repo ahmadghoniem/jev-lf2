@@ -463,7 +463,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(defQueued.rows.some((r) => r.action === 'close_distance' && r.source === 'student'), 'queued answer dispatches despite the threat change');
     assert.equal(defQueued.counts.answers.used, 2, 'both answers recorded used');
 
-    // Queued in deferred first (tick 3, while the dash-in is still running),
+    // Queued in deferred first (tick 3, after the dash Jump key),
     // still dispatched after the threat change at tick 4: the keys are free
     // and nothing hit us or took them.
     let resolveQueued;
@@ -472,7 +472,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       seconds: 0.4,
       frames: (t) => {
         if (t === 3) resolveQueued?.({ action: 'close_distance' });
-        return [woodyEnt(), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 226 })];
+        return [woodyEnt({ Ts: t === 2 ? 9 : t === 3 ? 213 : 0 }), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 226 })];
       },
       decide: () => {
         calls2++;
@@ -597,9 +597,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(landPreKept.taps.some((x) => x.key === P4_KEYS.defend), 'stored landing taps defend for the roll');
   }
 
-  // 4g. Unplanned roll_away does not set rollUntil or suppress defence reflexes; Dennis shooting no longer drops a reply by itself
+  // 4g. Both a planned and an unavailable roll yield to a swing block.
   {
-    // No enemy -> planAction('roll_away') returns null -> rollUntil stays 0 -> reflex on tick 3 is NOT suppressed
     let resolveRoll;
     let calls = 0;
     const noPlanRoll = await runScripted({
@@ -617,9 +616,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
     });
     assert.equal(noPlanRoll.rows.find((r) => r.tick === 2)?.action, 'roll_away');
-    assert.equal(noPlanRoll.rows.find((r) => r.tick === 3)?.source, 'reflex', 'unplanned roll_away must not set rollUntil or suppress block_swing');
+    assert.equal(noPlanRoll.rows.find((r) => r.tick === 3)?.source, 'reflex', 'unavailable roll yields to block');
 
-    // Planned roll_away (enemy present) DOES set rollUntil and suppresses block_swing on tick 3
     let resolvePlannedRoll;
     let callsPlanned = 0;
     const plannedRoll = await runScripted({
@@ -634,7 +632,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(plannedRoll.rows.find((r) => r.tick === 3)?.source, 'student', 'planned roll_away sets rollUntil and keeps ownership');
+    const blocked = plannedRoll.rows.find((r) => r.tick === 3);
+    assert.deepEqual([blocked?.source, blocked?.action], ['reflex', 'defend'], 'a started roll yields to block');
 
     // Dennis starting chasing-ball shooting wind-up (frame 298) on the settle
     // tick drops nothing by itself: no reflex took the keys and nobody was hit.

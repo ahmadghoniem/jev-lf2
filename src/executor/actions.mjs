@@ -322,13 +322,17 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
   if (name === 'grab') {
-    const slot = target?.slot;
-    return target ? stance((a) => {
+    if (!target) return null;
+    const slot = target.slot;
+    const dir = dirTo(arena.me, target);
+    let ended = false;
+    return stance((a) => {
+      if (ended) return { hold: [] };
       const t = a.threats.find((x) => x.slot === slot);
-      if (!t || framesFor(t.id)?.[t.frame]?.state !== DIZZY_STATE) return { hold: [] };
-      const hold = toward(a, keys, t, { xDead: 0 });
-      return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
-    }) : null;
+      if (framesFor(t?.id)?.[t?.frame]?.state === DIZZY_STATE) return { hold: [keys[dir]] };
+      ended = true;
+      return { hold: [] };
+    });
   }
   if (name === 'flip_up' || name === 'stay_down') {
     const open = (a) => canFlip(framesFor(a.me.id), a.me);
@@ -472,7 +476,6 @@ function jumpWith(keys, toward) {
     }
     if (phase === 'air') {
       if (doing(a.me) !== 'in_the_air' && ticks > 2) { phase = 'done'; return { hold: [] }; }
-      if (t && !t.infront && ticks > 2) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     return { hold: [] };
   };
@@ -503,7 +506,6 @@ function jumpBack(keys) {
     }
     if (phase === 'air') {
       if (doing(a.me) !== 'in_the_air' && ticks > 2) { phase = 'done'; return { hold: [] }; }
-      if (t && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     return { hold: [] };
   };
@@ -596,13 +598,13 @@ const enemy = (arena) => arena.threats[0] ?? null;
 
 const dirTo = (me, t) => (t && t.x >= me.x ? 'right' : 'left');
 
-function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BOT.Z_DEADZONE,
-                             noDepth = false } = {}) {
+function toward(arena, keys, t, { stopAt = 0 } = {}) {
   if (!t) return [];
   const out = [];
   const dx = t.x - arena.me.x;
   const dz = onStage(arena, t.z) - arena.me.z;
-  const wall = Math.abs(dx) > xDead && Math.abs(dx) > stopAt ? wallAhead(arena, t, Math.sign(dx)) : null;
+  const advance = Math.abs(dx) > BOT.X_DEADZONE && Math.abs(dx) > stopAt;
+  const wall = advance ? wallAhead(arena, t, Math.sign(dx)) : null;
   if (wall) {
     const clear = wall.zHalf + WALL_Z_MARGIN;
     if (inLane(wall)) {
@@ -619,17 +621,12 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
     }
     out.push(keys[dx >= 0 ? 'right' : 'left']);
     const into = (wall.z - arena.me.z) * dz > 0;
-    if (!noDepth && !into) {
-      if (dz < -zDead) out.push(keys.up);
-      if (dz > zDead) out.push(keys.down);
-    }
-    return out;
+    if (into) return out;
+  } else if (advance) {
+    out.push(keys[dx >= 0 ? 'right' : 'left']);
   }
-  if (Math.abs(dx) > xDead && Math.abs(dx) > stopAt) out.push(keys[dx >= 0 ? 'right' : 'left']);
-  if (!noDepth) {
-    if (dz < -zDead) out.push(keys.up);
-    if (dz > zDead) out.push(keys.down);
-  }
+  if (dz < -BOT.Z_DEADZONE) out.push(keys.up);
+  if (dz > BOT.Z_DEADZONE) out.push(keys.down);
   return out;
 }
 

@@ -257,17 +257,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].filter(Boolean).join(' ');
   }
   const hold = holdHits(framesFor(myId));
-  const catchBox = framesFor(myId)?.[5]?.itr?.find((i) => i.kind === 1);
+  const walkFrame = framesFor(myId)?.[5];
+  const catchBox = walkFrame?.itr?.find((i) => i.kind === 1);
+  const header = headerFor(profile.name);
   if (hasTarget && enemyDoing === 'dizzy' && hold && catchBox) {
     if (canDo('grab')) {
-      const at = arrival({ name: 'grab', reach: catchBox.x + catchBox.w - (framesFor(myId)[5].centerx ?? 0) });
-      const walk = Number.isFinite(at)
-        ? `Walking in and catching it takes ${at - answerTicks} ticks after the keys, and it stays dizzy ${windowLeft} more.`
-        : '';
-      options.grab = [
-        'Walk into the dizzy enemy and grab it by the neck.',
-        Number.isFinite(windowLeft) ? walk : '',
-      ].filter(Boolean).join(' ');
+      const reach = contactReach({ reach: catchBox.x + catchBox.w - (walkFrame.centerx ?? 0) });
+      const walk = depth < (catchBox.zwidth ?? BOT.HIT_Z) && header?.walking_speed > 0
+        ? Math.ceil(Math.max(0, nearest - reach) / header.walking_speed) : null;
+      options.grab = 'Walk straight toward the dizzy enemy on your current line and grab it by the neck.'
+        + (Number.isFinite(walk) && Number.isFinite(windowLeft)
+          ? ` Catching it takes ${walk} ticks after the keys, and it stays dizzy ${windowLeft} more.` : '');
     } else skip('grab', 'executor', 'no way to carry it out from here');
   }
   if (turnedFrom) {
@@ -277,7 +277,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     } else skip('turn_back', 'executor', 'no way to carry it out from here');
   }
 
-  const header = headerFor(profile.name);
   if (hasTarget && misaligned) {
     const speedZ = header?.walking_speedz;
     const ticks = speedZ > 0 && Number.isFinite(depth)
@@ -324,9 +323,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const swingNote = inItsReach && enemySwingTicks != null ? `, and its quickest hit lands ${enemySwingTicks} ticks after it starts one` : '';
   const takeoff = ((f) => (f?.[210] && f?.[211] ? f[210].wait + f[211].wait + 3 : 5))(framesFor(myId));
   const jumpBackFacts = () => (inItsReach || (enemyReach == null && nearest <= JUMP_BACK_X)
-    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} away, facing it. `
+    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} further away. `
       + `You leave the ground ${takeoff} ticks after the keys${swingNote}. Needs ${carry} of ground behind you.`
-    : `Jump back: you land ${carry} further away, facing it. Needs ${carry} of ground behind you.`);
+    : `Jump back: you land ${carry} further away. Needs ${carry} of ground behind you.`);
   if (hasTarget) {
     options.roll_away = [
       'Roll away from the enemy: a run, then a tumble along the ground, ending 200 further away.',
@@ -336,7 +335,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
   if (downJump) {
     options.jump_back = [
-      `Jump back: you land ${carry} away, facing it.`,
+      `Jump back: you land ${carry} further away.`,
       `Needs ${carry} of ground behind you.`,
     ].join(' ');
   } else if (hasTarget && nearest <= RUN_OUT_MAX_X) {
@@ -518,7 +517,7 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const id = fighterIdOf(profile);
   const header = headerFor(profile.name);
   const runs = move.name === 'run_attack' || move.name === 'dash_attack';
-  const walks = move.name === 'grab' || isHeldCharge(move);
+  const walks = isHeldCharge(move);
   if (!runs && !walks) return ANSWER_TICKS + fireTicks(move, id);
   const speed = runs || isHeldCharge(move) ? header?.running_speed : header?.walking_speed;
   const speedZ = runs || isHeldCharge(move) ? header?.running_speedz : header?.walking_speedz;

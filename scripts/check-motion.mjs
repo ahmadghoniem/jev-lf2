@@ -553,6 +553,19 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.equal(failed.busy(), false);
 }
 
+{
+  const base = arena(100);
+  const start = { ...base, me: { ...me, id: 7 } };
+  const airborne = { ...start, me: { ...start.me, frame: 212 },
+    threats: [{ ...base.threats[0], x: -80, infront: false }] };
+  for (const [pick, direction] of [['jump_back', [keys.left]], ['jump_up', []], ['jump_over', [keys.right]]]) {
+    const jump = planAction(pick, { arena: start, profile, keys });
+    assert.deepEqual(jump.step(start), { hold: direction, tap: [keys.jump] });
+    for (let n = 0; n < 7; n++) assert.deepEqual(jump.step(airborne), { hold: direction });
+    for (let n = 0; n < 7; n++) assert.deepEqual(jump.step(airborne), { hold: [] }, `${pick} leaves air facing alone`);
+  }
+}
+
 // 12-12 (council lf2-offscreen D1): a shot picked at an enemy off the camera is typed like any other; Firen's fire ball
 // at a Henry 600 away and off screen starts with Defend+direction on the first tick.
 {

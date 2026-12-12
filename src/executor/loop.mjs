@@ -266,7 +266,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let latencyMs = null;
   const attackCode = (keys ?? P4_KEYS).attack;
   const contextCounter = createInvalidationCounter();
-  const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
   const fromPage = (res) => {
@@ -371,13 +370,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex?.kind === 'fire_step' && isStampValid(answered, epoch, nowMs, staleMs)
         && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
     if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
-    if (nowMs < rollUntil) {
-      const running = myDoing === 'running';
-      const dodge = reflex?.action?.startsWith('dodge_') && !running && !ROLLING(arena.me.frame);
-      const block = reflex?.thrown && reflex.action === 'defend' && reflex.eta <= 3 && !ROLLING(arena.me.frame);
-      if (dodge) rollUntil = 0;
-      else if (!block) reflex = null;
-    }
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
     const myFrames = framesFor(arena.me.id);
