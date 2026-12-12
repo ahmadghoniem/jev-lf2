@@ -589,35 +589,83 @@ function mineDonors() {
   }
 }
 
-// Standing ice-column frame (id 212, name 'column', has a body box): the frame
-// the contact tracker tests our ball's flight samples against.
-let colFrameCache = null;
-const columnFrame = () => colFrameCache ??= (() => {
-  const fs = framesFor(212) ?? {};
-  return Object.values(fs).find((f) => /^column/.test(f?.name ?? '') && (f.bdy ?? []).length) ?? null;
-})();
+// Standing ice column (id 212, name 'column'). Its body is solid only in the
+// standing frames (itr kind 14, e.g. f4/5, f54/55, f64/65); the formation
+// frames (f0-3, f50-53, f60-63) carry the damaging arm instead. The column is
+// logged as an energy object (3) in arena.energy and, when solid, also as a
+// wall (breaks: true) - one real entity in two representations under one slot.
+const COLUMN_ID = 212;
+const columnFrameOf = (o) => framesFor(COLUMN_ID)?.[o?.frame] ?? null;
+const columnSolidFrame = (frame) => /^column/.test(frame?.name ?? '') && (frame.itr ?? []).some((it) => it.kind === 14);
 
-// Track the actual column object through contact on one board: our shot's
-// flight samples from combatMove tested with contacts() against the real
-// column's body on real frames, classified by meet(). Returns the first
-// ball-column contact ({tick, meet}) or null when the ball flies on past it.
-function columnContact(arena, profile, option, wall) {
+// One view per real standing column, joined by slot: the wall representation
+// and the real logged energy object share a slot, so the map keeps them paired
+// and gives the column its true logged frame (its chain and lifetime), never a
+// generic frame or the zero-body 'mother' (id 212 f100-103).
+function columnViews(arena) {
+  const bySlot = new Map();
+  for (const w of arena.walls ?? []) {
+    if (!w.breaks || w.field || w.slot == null) continue;
+    bySlot.set(w.slot, { wall: w, object: null });
+  }
+  for (const o of [...(arena.energy ?? []), ...(arena.flying ?? [])]) {
+    if (o.id !== COLUMN_ID || o.slot == null) continue;
+    const v = bySlot.get(o.slot);
+    if (v && !v.object && columnFrameOf(o)) v.object = o;
+  }
+  return [...bySlot.values()].filter((v) => v.wall && v.object);
+}
+
+// Move every representation of the logged columns off our line together - the
+// wall entries, arena.energy, arena.flying and arena.ownEnergy - so the ask
+// (which reads walls) and the contact tracker (which reads the energy objects)
+// always describe the same column. A half-moved board is never a valid pair.
+function columnsOffLine(arena, offZ) {
+  const colSlots = new Set([...(arena.energy ?? []), ...(arena.flying ?? []), ...(arena.ownEnergy ?? [])]
+    .filter((o) => o.id === COLUMN_ID).map((o) => o.slot));
+  if (!colSlots.size) return arena;
+  const shift = (o) => (colSlots.has(o.slot) && (o.id === COLUMN_ID || /^freeze_column$/.test(o.name ?? '')))
+    ? { ...o, z: o.z + offZ, dz: (o.dz ?? 0) + offZ, zGap: (o.zGap ?? 0) + offZ } : o;
+  return {
+    ...arena,
+    walls: (arena.walls ?? []).map((w) => (colSlots.has(w.slot)
+      ? { ...w, z: w.z + offZ, dz: (w.dz ?? 0) + offZ, zGap: (w.zGap ?? 0) + offZ } : w)),
+    energy: (arena.energy ?? []).map(shift),
+    flying: (arena.flying ?? []).map(shift),
+    ownEnergy: (arena.ownEnergy ?? []).map(shift),
+  };
+}
+
+// Track our shot's flight samples from combatMove through the simulator's own
+// object pipeline (foeObjects -> flight, objectThing, contacts on real frames,
+// meet) on one board. Returns the first contact with any tracked object at
+// ({tick, slot, id, kind, frame, arrive, meet}) or null when the shot meets
+// nothing and flies on. The first object hit is what decides the shot, so a
+// competing ball or another column is not silently ignored.
+function columnFirstContact(arena, profile, option) {
   const parts = combatMove(option, arena, profile);
   if (!parts?.length) return null;
-  const cf = columnFrame();
-  if (!cf) return null;
-  const col = { id: 212, frame: cf, dir: 1, x: wall.x, y: wall.y ?? 0, z: wall.z };
-  const colThing = objectThing({ id: 212, frame: cf });
-  if (!colThing || colThing.kind !== 'column') return null;
+  const tracks = foeObjects(arena);
+  if (!tracks.length) return null;
   let best = null;
   for (const part of parts) {
     for (const smp of part.samples ?? []) {
       const oursThing = part.thing(smp);
       if (!oursThing || oursThing.kind !== 'ball') continue;
-      if (!contacts(smp, col).length) continue;
-      if (!best || smp.tick < best.tick) {
-        const m = meet(oursThing, colThing);
-        best = { tick: smp.tick, meet: { ours: m.ours, theirs: m.theirs, rules: m.rules } };
+      for (const track of tracks) {
+        for (const theirs of track.byTick.get(smp.tick) ?? []) {
+          const theirsThing = objectThing(theirs);
+          if (!theirsThing) continue;
+          if (!contacts(smp, theirs).length && !contacts(theirs, smp).length) continue;
+          const m = meet(oursThing, theirsThing);
+          const hit = {
+            tick: smp.tick, slot: track.object.slot, id: track.object.id,
+            kind: theirsThing.kind, frame: theirs.frame?.id,
+            arrive: track.arrival?.tick ?? null,
+            meet: { ours: m.ours, theirs: m.theirs, rules: m.rules },
+          };
+          if (!best || smp.tick < best.tick) best = hit;
+        }
       }
     }
   }
@@ -695,47 +743,49 @@ for (const info of orderedCatalog) {
     const cleanLane = (a.walls ?? []).every((w) => !w.field && !w.breaks);
 
     // ---- family 6: ball_into_ice_column ----
-    // B: the real standing breakable column on our line - our normal ball
-    // stops with it (B1+S1, computed by tracking the actual column object
-    // through contact). A: the same real column moved off our line, so the
-    // ball flies on. The column is visible in state.danger on both boards.
-    // Enemy balls elsewhere on the boards are allowed background; only the
-    // corridor between us and the column must be empty, so our ball provably
-    // reaches the column first.
+    // A real standing ice column (id 212) as the enemy team has it: solid
+    // frames carry itr kind 14 (f4/5, f54/55, f64/65), and it is logged both
+    // as a wall (breaks: true) and as a real energy object under the same slot.
+    // B: the real column on our line - our normal ball's first simulated
+    // contact is that column and is a B1+S1 stop. A: every representation of
+    // the same columns moved off our line together - the shot meets nothing and
+    // flies on. The column is visible in state.danger on both boards, and only
+    // the on-line/off-line fact differs. The first contact is checked, so a
+    // competing ball or a nearer column is never ignored.
     if (source === 'arena' && SHOOTERS.normal.has(a.me.name) && myStand && !a.held
         && !unhittable(t0) && (a.ownEnergy ?? []).length === 0
         && canCollect(split, 'ball_into_ice_column', info.run, tick, 25)) {
       funnel(split, 'ball_into_ice_column', 'entered');
       // On our line the way the student sees it (|dz| within AIM_MAX_Z, the
-      // same lane test behind the danger row's 'on your line').
-      const w = (a.walls ?? []).find((w2) => w2.breaks && !w2.field && w2.infront
-        && (w2.gap ?? 0) < (t0.gap ?? 0) && Math.abs(w2.dz ?? 99) <= 13);
-      if (!w) {
+      // same lane test behind the danger row's 'on your line'), and nearer than
+      // the foe. Only solid columns count: a still-forming or 'mother' frame
+      // has no solid body and cannot stop a ball.
+      const views = columnViews(a)
+        .filter((v) => columnSolidFrame(columnFrameOf(v.object)) && v.wall.infront
+          && (v.wall.gap ?? 0) < (t0.gap ?? 0) && Math.abs(v.wall.dz ?? 99) <= 13)
+        .sort((p, q) => (p.wall.gap ?? 0) - (q.wall.gap ?? 0));
+      const target = views[0];
+      if (!target) {
         recordDrop('ball_into_ice_column', 'no_column_on_line');
-      } else if ([...(a.energy ?? []), ...(a.flying ?? [])]
-        .some((o) => o.infront && Math.abs(o.dz ?? 99) <= 20 && (o.gap ?? 0) < (w.gap ?? 0) + 30)) {
-        // Another ball crosses the corridor to the column: our shot might
-        // meet it first, so the column stop is not provable here.
-        recordDrop('ball_into_ice_column', 'ball_in_corridor');
       } else {
+        const w = target.wall;
         const offZ = (w.zHalf ?? 20) + 50;
-        const wA = { ...w, z: w.z + offZ, dz: (w.dz ?? 0) + offZ, zGap: (w.zGap ?? 0) + offZ };
-        const swapW = (walls2) => (walls2 ?? []).map((w2) => (w2 === w ? wA : w2));
         const meFace = { ...a.me, facing: sign >= 0 ? 'right' : 'left' };
         const tFace = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
-        const arenaA = { ...a, me: meFace, threats: [tFace], answerTicks: 2, walls: swapW(a.walls) };
         const arenaB = { ...a, me: meFace, threats: [tFace], answerTicks: 2 };
+        const arenaA = columnsOffLine(arenaB, offZ);
         blockerProbe.attempted++;
         // Candidate shot keys straight from the kit (the simulator only reads
-        // the key): our normal-ball moves, affordable with margin, reaching
-        // the column. The menu offer is checked after the sim proves contact.
+        // the key): our normal-ball moves, affordable with margin. The menu
+        // offer is checked after the sim proves contact. No range prefilter:
+        // the simulator decides contact (12-12).
         const keyMoves = new Map();
         for (const k of [label(profile.basicAttack), 'shoot',
           ...(profile.moves ?? []).flatMap((m) => (m.category === 'special' ? [`special_${label(m)}`] : [label(m)]))]) {
           const m = moveForOptionKey(profile, k);
           if (m && ballClassOf(m) === 'normal' && !m.form
             && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)
-            && !keyMoves.has(k)) keyMoves.set(k, m); // no range prefilter: the simulator decides contact (12-12)
+            && !keyMoves.has(k)) keyMoves.set(k, m);
         }
         if (!keyMoves.size) {
           recordDrop('ball_into_ice_column', 'no_candidate_options');
@@ -743,14 +793,21 @@ for (const info of orderedCatalog) {
           let pooled6 = false;
           for (const k of keyMoves.keys()) {
             if (pooled6) break;
-            // B must compute the B1+S1 stop on the real column; A (same
-            // column moved off line) must compute no contact: the ball flies
-            // on past the column's line.
-            const hitB = columnContact(arenaB, profile, k, w);
-            const bOk = hitB && hitB.meet.ours === 'stops' && hitB.meet.theirs === 'stops'
+            // B: the first simulated contact must be the real on-line column
+            // and a B1+S1 stop. A: with every representation of the columns
+            // moved off line together, the shot must meet nothing at all.
+            const hitB = columnFirstContact(arenaB, profile, k);
+            const bOk = hitB && hitB.kind === 'column' && hitB.slot === w.slot
+              && hitB.meet.ours === 'stops' && hitB.meet.theirs === 'stops'
               && hitB.meet.rules.includes('B1') && hitB.meet.rules.includes('S1');
-            if (!bOk || columnContact(arenaA, profile, k, wA) !== null) {
-              recordDrop('ball_into_ice_column', !hitB ? 'b_no_column_contact' : (bOk ? 'a_column_contact' : 'b_not_column_stop'));
+            if (!bOk) {
+              recordDrop('ball_into_ice_column', !hitB ? 'b_no_column_contact'
+                : hitB.kind !== 'column' ? 'b_first_not_column'
+                : hitB.slot !== w.slot ? 'b_first_other_column' : 'b_not_column_stop');
+              continue;
+            }
+            if (columnFirstContact(arenaA, profile, k) !== null) {
+              recordDrop('ball_into_ice_column', 'a_column_contact');
               continue;
             }
             const A = buildStudentAsk(arenaA, a.me.name);
@@ -759,7 +816,8 @@ for (const info of orderedCatalog) {
               recordDrop('ball_into_ice_column', 'shot_not_offered');
               continue;
             }
-            const colRowB = (B.state.danger ?? []).find((d) => String(d.what ?? '').toLowerCase().includes('column'));
+            const colRowB = (B.state.danger ?? []).find((d) => String(d.what ?? '').toLowerCase().includes('column')
+              && d.side === 'front' && d.line === 'on your line');
             if (!colRowB) {
               recordDrop('ball_into_ice_column', 'b_column_not_visible');
               blockerProbe.examples.push({ run: info.run, tick, note: 'column missing from student danger list' });
@@ -772,20 +830,24 @@ for (const info of orderedCatalog) {
                 family: 'ball_into_ice_column', id, run: info.run, names,
                 verification: 'frame_simulator',
                 evidence: {
-                  A: { run: info.run, tick, foe: t0.name, column: { gap: Math.round(w.gap ?? 0) }, contact: null },
+                  A: {
+                    run: info.run, tick, foe: t0.name,
+                    column: { slot: w.slot, frame: target.object.frame, gap: Math.round(w.gap ?? 0), off_line_by: offZ },
+                    contact: columnFirstContact(arenaA, profile, k),
+                  },
                   B: {
                     run: info.run, tick, foe: t0.name,
-                    column: { gap: Math.round(w.gap ?? 0), danger: colRowB },
-                    contact: { option: k, ...columnContact(arenaB, profile, k, w) },
+                    column: { slot: w.slot, frame: target.object.frame, gap: Math.round(w.gap ?? 0), danger: colRowB },
+                    contact: { option: k, ...hitB },
                   },
                 },
                 ruled_out: [k], bad_side: 'B',
-                why: `A standing ice column sits on our line at ${Math.round(w.gap ?? 0)} (B, visible as "${colRowB.what}"); with the same column off our line the shot flies on (A). Tracking the actual column object through contact: our normal ball meets it at tick ${hitB.tick} and both stop (B1+S1). The simulator's contact pipeline proves each side.`,
+                why: `A real standing ice column (id 212, logged frame ${target.object.frame}) sits on our line at ${Math.round(w.gap ?? 0)} (B, visible as "${colRowB.what}", ${colRowB.line}); the shot's first simulated contact is that column at tick ${hitB.tick} and both stop (B1+S1). With every representation of the same column moved ${offZ}px off our line together, the shot meets nothing and flies on (A). Tracking the real column object through the simulator's own flight/contact pipeline proves each side.`,
                 A, B, diff: check.diff,
               }, prioBase, { source });
             }
           }
-          if (!pooled6 && !keyMoves.size) recordDrop('ball_into_ice_column', 'no_candidate_options');
+          if (!pooled6) recordDrop('ball_into_ice_column', 'no_candidate_proved');
         }
       }
     }
