@@ -150,6 +150,122 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const liveShots = ownProjectiles(liveArena);
   assert.equal(liveShots.length, 2, 'live readArena + ownProjectiles shows two live arrows and drops stuck frame 70');
   assert.deepStrictEqual(semanticState({ arena: liveArena }).own_projectiles, liveShots);
+  // New geometry keys (distance, side, line, line_gap) match danger flying rows on every row.
+  for (const s of liveShots) {
+    assert.equal(typeof s.distance, 'number', 'own_projectiles carries numeric distance');
+    assert.ok(s.side === 'front' || s.side === 'behind', 'own_projectiles carries front/behind side');
+    assert.equal(s.line, 'on your line', 'own_projectiles carries line');
+    assert.equal(s.line_gap, 0, 'own_projectiles carries line_gap');
+  }
+  assert.equal(st242.own_projectiles[0].distance, 56, '00-46-57 t242 arrow distance');
+  assert.equal(st242.own_projectiles[0].side, 'front', '00-46-57 t242 arrow side');
+  assert.equal(st242.own_projectiles[0].line, 'on your line', '00-46-57 t242 arrow line');
+  assert.equal(st242.own_projectiles[0].line_gap, 1, '00-46-57 t242 arrow line_gap');
+
+  // 3b. Fixed numbers in own_projectiles (Item 2): whirlwind, homing, hit_a drain, Z-drift/fans,
+  // stationary columns, live-speed thrown weapons, Louis group-0 armour, and legacy missing fields.
+  const mkMe = (over = {}) => ({ slot: 0, id: 8, name: 'Freeze', x: 200, y: 0, z: 400, facing: 'right', team: 10, hp: 500, hpMax: 500, mp: 500, frame: 0, waiting: 0, ...over });
+  const mkFoe = (over = {}) => ({ slot: 11, id: 11, name: 'Davis', x: 350, y: 0, z: 400, dx: 150, dz: 0, dy: 0, gap: 150, zGap: 0, yGap: 0, range: 150, side: 'right', infront: true, aligned: true, onScreen: true, facing: 'left', hp: 500, mp: 500, frame: 0, waiting: 0, doing: 'neutral', ...over });
+  const mkArena = (me, foe, extra = {}) => ({ me, threats: [foe], allies: [], held: null, items: [], energy: [], ownEnergy: [], walls: [], flying: [], nearest: foe.gap, answerTicks: 3, ...extra });
+
+  // Freeze whirlwind: spawned facing reversed (left) with dvx=-2 moves forward (right); child f170 deduplicated.
+  const whirl = ownProjectiles(mkArena(mkMe(), mkFoe({ x: 320 }), {
+    ownEnergy: [
+      { slot: 50, id: 212, name: 'freeze_column', frame: 153, x: 220, z: 400, dx: 20, dz: 0, range: 20, infront: true, facing: 'left', hp: 500, energy: true },
+      { slot: 51, id: 212, name: 'freeze_column', frame: 170, x: 220, z: 401, dx: 20, dz: 1, range: 20, infront: true, facing: 'left', hp: 500, energy: true },
+    ],
+  }));
+  assert.equal(whirl.length, 1, 'Freeze whirlwind shows one row (child f170 deduplicated)');
+  assert.equal(whirl[0].what, 'a whirlwind');
+  assert.equal(whirl[0].distance, 20);
+  assert.equal(whirl[0].side, 'front');
+  assert.equal(whirl[0].line, 'on your line');
+  assert.equal(whirl[0].line_gap, 0);
+  assert.ok(whirl[0].arrives_in_ticks > 0 && whirl[0].arrives_in_ticks < 20, `whirlwind eta reasonable (${whirl[0].arrives_in_ticks})`);
+  assert.equal(ownProjectiles(mkArena(mkMe(), mkFoe({ x: 80 }), {
+    ownEnergy: [{ slot: 50, id: 212, name: 'freeze_column', frame: 153, x: 220, z: 400, dx: 20, dz: 0, range: 20, infront: true, facing: 'left', hp: 500, energy: true }],
+  })).length, 0, 'Freeze whirlwind ignores enemy behind it');
+
+  // Dennis chaser & John disk: no arrives_in_ticks: 0 after passing or once homing ended.
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 9, name: 'Dennis' }), mkFoe({ x: 350 }), {
+    ownEnergy: [{ slot: 50, id: 215, name: 'dennis_chase', frame: 1, x: 500, z: 400, dx: 300, dz: 0, range: 300, infront: true, facing: 'right', hp: 0, energy: true }],
+  })).length, 0, 'spent Dennis chaser past enemy is dropped');
+  const turningChase = ownProjectiles(mkArena(mkMe({ id: 9, name: 'Dennis' }), mkFoe({ x: 350 }), {
+    ownEnergy: [{ slot: 50, id: 215, name: 'dennis_chase', frame: 1, x: 500, z: 400, dx: 300, dz: 0, range: 300, infront: true, facing: 'right', hp: 400, energy: true }],
+  }));
+  assert.equal(turningChase.length, 1, 'active Dennis chaser with enough HP can turn back');
+  assert.ok(turningChase[0].arrives_in_ticks > 20, `turning chaser does not report 0 (got ${turningChase[0].arrives_in_ticks})`);
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 2, name: 'John' }), mkFoe({ x: 350 }), {
+    ownEnergy: [{ slot: 50, id: 214, name: 'john_biscuit', frame: 4, x: 500, z: 400, dx: 300, dz: 0, range: 300, infront: true, facing: 'right', hp: 0, energy: true }],
+  })).length, 0, 'spent John disk (f4) past enemy is dropped');
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 2, name: 'John' }), mkFoe({ x: 500, z: 440 }), {
+    ownEnergy: [{ slot: 50, id: 214, name: 'john_biscuit', frame: 4, x: 300, z: 400, dx: 100, dz: 0, range: 100, infront: true, facing: 'right', hp: 0, energy: true }],
+  })).length, 0, 'spent John disk (f4) off line is dropped');
+
+  // Deep sword wave cannot arrive past its hit_a HP drain range (~150 px).
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 1, name: 'Deep' }), mkFoe({ x: 550 }), {
+    ownEnergy: [{ slot: 50, id: 203, name: 'deep_ball', frame: 0, x: 200, z: 400, dx: 0, dz: 0, range: 0, infront: true, facing: 'right', hp: 500, energy: true }],
+  })).length, 0, 'Deep sword wave 350 away dies before arrival');
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 1, name: 'Deep' }), mkFoe({ x: 350 }), {
+    ownEnergy: [{ slot: 50, id: 203, name: 'deep_ball', frame: 0, x: 200, z: 400, dx: 0, dz: 0, range: 0, infront: true, facing: 'right', hp: 500, energy: true }],
+  })).length, 1, 'Deep sword wave 150 away still arrives');
+
+  // Z-drifting balls (Woody hit_j=51) and fan shots (Henry 5 arrows) judged at arrival.
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 10, name: 'Woody' }), mkFoe({ x: 560, z: 400 }), {
+    ownEnergy: [{ slot: 50, id: 206, name: 'woody_ball', frame: 0, x: 200, z: 400, dx: 0, dz: 0, range: 0, infront: true, facing: 'right', hp: 500, energy: true }],
+  })).length, 0, 'Woody drifting ball misses far on-line enemy');
+  assert.equal(ownProjectiles(mkArena(mkMe({ id: 10, name: 'Woody' }), mkFoe({ x: 560, z: 420 }), {
+    ownEnergy: [{ slot: 50, id: 206, name: 'woody_ball', frame: 0, x: 200, z: 400, dx: 0, dz: 0, range: 0, infront: true, facing: 'right', hp: 500, energy: true }],
+  })).length, 1, 'Woody drifting ball hits far enemy on its arrival line');
+  const fanOnLine = ownProjectiles(mkArena(mkMe({ id: 4, name: 'Henry' }), mkFoe({ x: 420, z: 400 }), {
+    items: [-5, -2.5, 0, 2.5, 5].map((vz, idx) => ({ slot: 50 + idx, id: 201, name: 'henry_arrow1', frame: 40, x: 220, z: 400, dx: 20, dz: 0, range: 20, infront: true, facing: 'right', group: 10, holder: null, carried: false, vx: 22 - Math.abs(vz), vz })),
+  }));
+  assert.equal(fanOnLine.length, 1, '5-arrow fan on-line keeps only the center arrow');
+  const fanOffLine = ownProjectiles(mkArena(mkMe({ id: 4, name: 'Henry' }), mkFoe({ x: 420, z: 445 }), {
+    items: [-5, -2.5, 0, 2.5, 5].map((vz, idx) => ({ slot: 50 + idx, id: 201, name: 'henry_arrow1', frame: 40, x: 220, z: 400, dx: 20, dz: 0, range: 20, infront: true, facing: 'right', group: 10, holder: null, carried: false, vx: 22 - Math.abs(vz), vz })),
+  }));
+  assert.equal(fanOffLine.length, 1, '5-arrow fan off-line keeps the outer arrow converging on target');
+
+  // Stationary Freeze ice column (rising or standing) gets no phantom arrival, even when
+  // Freeze walks toward it (motionTracker speed > 0 from range closing, real 12-12 t384 case).
+  assert.equal(ownProjectiles(mkArena(mkMe(), mkFoe({ x: 420 }), {
+    ownEnergy: [
+      { slot: 50, id: 212, name: 'freeze_column', frame: 0, x: 270, z: 400, dx: 70, dz: 0, range: 70, infront: true, facing: 'right', hp: 500, speed: 7.7, energy: true },
+      { slot: 51, id: 212, name: 'freeze_column', frame: 5, x: 270, z: 400, dx: 70, dz: 0, range: 70, infront: true, facing: 'right', hp: 500, speed: 7.7, energy: true },
+    ],
+  })).length, 0, 'stationary rising/standing ice column gets no phantom arrival');
+
+  // Thrown weapon7 tracked on tick 0 from live Cs (vx); Louis group-0 transform armour excluded.
+  const thrownSwordArena = readArena([
+    { slot: 0, name: 'Freeze', id: 8, type: 0, x: 200, y: 0, z: 400, qe: 500, $e: 500, Ke: 500, je: 500, Ts: 0, waiting: 0, As: 0, group: 10, bo: true, es: 0 },
+    { slot: 11, name: 'Davis', id: 11, type: 0, x: 360, y: 0, z: 400, qe: 500, $e: 500, Ke: 500, je: 500, Ts: 0, waiting: 0, As: 1, group: 21, bo: false, es: 0 },
+    { slot: 52, name: 'weapon7', id: 213, type: 1, x: 220, y: -30, z: 400, Ts: 40, As: 0, Cs: 14, vs: 0, group: 10, dh: 0 },
+  ], { slot: 0, stageWidth: 1800 });
+  const swordShots = ownProjectiles(thrownSwordArena);
+  assert.equal(swordShots.length, 1, 'thrown ice sword tracked from live vx on tick 0');
+  assert.equal(swordShots[0].what, 'ice sword');
+  assert.equal(swordShots[0].distance, 20);
+  assert.equal(swordShots[0].side, 'front');
+  assert.equal(swordShots[0].line, 'on your line');
+  assert.equal(swordShots[0].line_gap, 0);
+  assert.equal(swordShots[0].arrives_in_ticks, 9);
+
+  const louisArmourArena = readArena([
+    { slot: 0, name: 'LouisEX', id: 50, type: 0, x: 200, y: 0, z: 400, qe: 140, $e: 140, Ke: 500, je: 500, Ts: 0, waiting: 0, As: 0, group: 10, bo: true, es: 0 },
+    { slot: 11, name: 'Davis', id: 11, type: 0, x: 320, y: 0, z: 400, qe: 500, $e: 500, Ke: 500, je: 500, Ts: 0, waiting: 0, As: 1, group: 21, bo: false, es: 0 },
+    { slot: 52, name: 'weapon10', id: 217, type: 2, x: 220, y: -20, z: 400, Ts: 2, As: 0, Cs: 12, vs: 0, group: 0, dh: 0 },
+  ], { slot: 0, stageWidth: 1800 });
+  assert.equal(ownProjectiles(louisArmourArena).length, 0, 'Louis transform armour (group 0, hits everyone) is not counted as own projectile');
+
+  // Legacy arena lacking facing/range/dx/dz/infront still computes geometry from coordinates without crashing or NaN.
+  const legacyShot = ownProjectiles(mkArena(mkMe({ id: 2, name: 'John', x: 200, z: 400, facing: 'right' }), mkFoe({ x: 400, z: 420 }), {
+    ownEnergy: [{ slot: 50, id: 200, name: 'john_ball', frame: 0, x: 250, z: 420, hp: 500, energy: true }],
+  }));
+  assert.equal(legacyShot.length, 1, 'legacy shot without facing/range/dx/dz works');
+  assert.equal(legacyShot[0].distance, 54);
+  assert.equal(legacyShot[0].side, 'front');
+  assert.equal(legacyShot[0].line, 'below you');
+  assert.equal(legacyShot[0].line_gap, 20);
 }
 
 // 4. The two-rule invalidation counter and dispatch-route guards in loop.mjs.

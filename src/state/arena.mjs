@@ -173,15 +173,25 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   }
   const allies = others.filter((f) => f.team === me.team).map(geo);
 
+  const liveEnergyVz = (e) => {
+    if (!Number.isFinite(e[F.vz])) return null;
+    const j = framesFor(e.id)?.[e[F.frame]]?.transitions?.j ?? 0;
+    return e[F.vz] + (j > 0 ? j - 50 : 0);
+  };
   const items = entities.filter((e) => ITEM_TYPES.has(e.type) && e.name !== 'broken_weapon')
     .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp],
+                      ...(e[F.facing] != null ? { facing: e[F.facing] === 0 ? 'right' : 'left' } : {}),
+                      hp: e[F.hp],
+                      ...(Number.isFinite(e[F.vx]) ? { vx: e[F.vx] } : {}),
+                      ...(Number.isFinite(e[F.vz]) ? { _liveVz: e[F.vz] } : {}),
                       group: e.group, holder: itemHolder(e),
                       hurts: itemHurts({ id: e.id, frame: e[F.frame] }),
                       pickable: PICK_STATES.has(framesFor(e.id)?.[e[F.frame]]?.state) }))
-    .map((i) => ({ ...i, ...(motionTracker
-      ? motionTracker(i, [me, ...others])
-      : { inFlight: false, closing: false, carried: false }) }))
+    .map((i) => {
+      const { _liveVz, ...rest } = i;
+      const m = motionTracker ? motionTracker(rest, [me, ...others]) : { inFlight: false, closing: false, carried: false };
+      return { ...rest, ...m, ...(_liveVz != null ? { vz: _liveVz } : {}) };
+    })
     .map((i) => (i.hurts && !i.carried ? { ...i, inFlight: true } : i))
     .map((i) => ({ ...i, hostile: i.inFlight && !i.carried && i.closing && !i.passed && i.group !== me.team
       && i.hurts }));
@@ -192,19 +202,41 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     .sort((a, b) => a.range - b.range);
 
   const energy = entities.filter((e) => e.type === ENERGY_TYPE && e.group !== me.team)
-    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
-    .map((i) => ({ ...i, energy: true, ...((energyTracker ?? motionTracker)
-      ? (energyTracker ?? motionTracker)(i, [])
-      : { inFlight: false, closing: false, carried: false }) }))
+    .map((e) => {
+      const lvz = liveEnergyVz(e);
+      return geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                   ...(Number.isFinite(e[F.waiting]) ? { waiting: e[F.waiting] } : {}),
+                   ...(e[F.facing] != null ? { facing: e[F.facing] === 0 ? 'right' : 'left' } : {}),
+                   hp: e[F.hp], group: e.group,
+                   ...(Number.isFinite(e[F.vx]) ? { vx: e[F.vx] } : {}),
+                   ...(lvz != null ? { _liveVz: lvz } : {}) });
+    })
+    .map((i) => {
+      const { _liveVz, ...rest } = i;
+      const m = (energyTracker ?? motionTracker)
+        ? (energyTracker ?? motionTracker)(rest, [])
+        : { inFlight: false, closing: false, carried: false };
+      return { ...rest, energy: true, ...m, ...(_liveVz != null ? { vz: _liveVz } : {}) };
+    })
     .map((i) => ({ ...i, hostile: i.inFlight && i.closing && !i.passed && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
     .sort((a, b) => a.range - b.range);
   const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
-    .map((e) => geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
-                      facing: e[F.facing] === 0 ? 'right' : 'left', hp: e[F.hp], group: e.group }))
-    .map((i) => ({ ...i, energy: true, hostile: false, ...(ownEnergyTracker
-      ? ownEnergyTracker(i, [])
-      : { inFlight: false, closing: false, carried: false }) }))
+    .map((e) => {
+      const lvz = liveEnergyVz(e);
+      return geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],
+                   ...(Number.isFinite(e[F.waiting]) ? { waiting: e[F.waiting] } : {}),
+                   ...(e[F.facing] != null ? { facing: e[F.facing] === 0 ? 'right' : 'left' } : {}),
+                   hp: e[F.hp], group: e.group,
+                   ...(Number.isFinite(e[F.vx]) ? { vx: e[F.vx] } : {}),
+                   ...(lvz != null ? { _liveVz: lvz } : {}) });
+    })
+    .map((i) => {
+      const { _liveVz, ...rest } = i;
+      const m = ownEnergyTracker
+        ? ownEnergyTracker(rest, [])
+        : { inFlight: false, closing: false, carried: false };
+      return { ...rest, energy: true, hostile: false, ...m, ...(_liveVz != null ? { vz: _liveVz } : {}) };
+    })
     .sort((a, b) => a.range - b.range);
 
   const walls = entities.filter((e) => e.type !== 0).map((e) => {
@@ -509,39 +541,56 @@ function isLiveOwnEnergy(i) {
   return live;
 }
 
-const HOMING_IDS = new Set([214, 215, 220, 221, 222, 225]);
 const OWN_LOOKAHEAD = 120;
 
 // Shared helper used by live play and data builders replaying saved asks: returns our own
-// live projectiles (energy balls/winds/flames and thrown weapons) heading toward an enemy,
-// as raw facts (what, arrives_in_ticks) with no verdict text.
+// live projectiles (energy balls/winds/flames/whirlwinds and thrown weapons) heading toward
+// an enemy, with geometry matching danger flying rows and no verdict text.
+// Note: Louis's transform armour pieces (weapon10/11) spawn with group = 0 (px.js @930499),
+// which ZLbB (@894700) does not exempt from same-team hits — they hit everyone after their
+// 6-tick y3 warmup, so they are intentionally not counted as own projectiles.
 export function ownProjectiles(arena) {
   const { me, threats = [], ownEnergy = [], items = [] } = arena ?? {};
   if (!me || !threats.length) return [];
+  const liveOwn = ownEnergy.filter((i) => isLiveOwnEnergy(i));
+  const whirlParents = liveOwn.filter((i) => i.id === 212 && i.frame >= 150 && i.frame <= 157);
+  const dedupEnergy = liveOwn.filter((i) => !(i.id === 212 && i.frame === 170
+    && whirlParents.some((p) => Math.abs((p.x ?? 0) - (i.x ?? 0)) <= 8 && Math.abs((p.z ?? 0) - (i.z ?? 0)) <= 4)));
   const shots = [
-    ...ownEnergy.filter((i) => isLiveOwnEnergy(i)).map((i) => ({ ...i, energy: true })),
+    ...dedupEnergy.map((i) => ({ ...i, energy: true })),
     ...items.filter((i) => i.group === me.team && !i.carried && i.holder == null && itemHurts(i)),
   ];
   const out = [];
   for (const shot of shots) {
-    const homes = HOMING_IDS.has(shot.id);
-    const dir = shot.facing ? (shot.facing === 'right' ? 1 : -1)
-      : (Math.abs((shot.x ?? 0) - (me.x ?? 0)) > 1 ? Math.sign(shot.x - me.x) : (me.facing === 'right' ? 1 : -1));
+    const fr = framesFor(shot.id)?.[shot.frame];
+    const hasEnergyFrame = !!(shot.energy && fr);
+    // Live vx gives exact travel direction; otherwise shot.facing is flipped when frame dvx < 0
+    // (Freeze's whirlwind spawns reversed with dvx = -2, px.js @875368). Legacy arenas lacking
+    // facing fall back to world offset from me (already travel direction, not flipped).
+    const dir = Number.isFinite(shot.vx) && Math.abs(shot.vx) > 0.1
+      ? Math.sign(shot.vx)
+      : shot.facing
+        ? (shot.facing === 'right' ? 1 : -1) * (hasEnergyFrame && (fr.dvx ?? 0) < 0 ? -1 : 1)
+        : (Math.abs((shot.x ?? 0) - (me.x ?? 0)) > 1 ? Math.sign(shot.x - me.x) : (me.facing === 'right' ? 1 : -1));
     let best = null;
     for (const t of threats.slice(0, 3)) {
-      if (!homes) {
-        if ((t.x - shot.x) * dir < -BODY_HALF) continue;
-        if (Math.abs((shot.z ?? 0) - (t.z ?? 0)) > BOT.AIM_MAX_Z) continue;
-      }
-      let eta = shot.energy ? ticksToMeet(shot, t, dir, OWN_LOOKAHEAD) : null;
-      if (eta == null) {
-        const moved = Math.abs(shot.speed ?? 0);
-        const spd = moved >= 2 ? moved : spawnSpeedOf(shot.id, me.id);
-        if (spd > 0) {
-          const gap = homes
-            ? Math.max(0, Math.hypot(t.x - shot.x, (t.z ?? 0) - (shot.z ?? 0)) - BODY_HALF)
-            : Math.max(0, (t.x - shot.x) * dir - BODY_HALF);
-          eta = Math.max(1, Math.round(gap / spd));
+      let eta = null;
+      if (hasEnergyFrame) {
+        eta = ticksToMeet(shot, t, dir, OWN_LOOKAHEAD, { checkZ: true });
+      } else {
+        const rawGap = (t.x - shot.x) * dir;
+        if (rawGap < -BODY_HALF) continue;
+        const spd = Number.isFinite(shot.vx)
+          ? (Math.abs(shot.vx) >= 0.5 ? Math.abs(shot.vx) : 0)
+          : (Math.abs(shot.speed ?? 0) >= 2 ? Math.abs(shot.speed) : spawnSpeedOf(shot.id, me.id));
+        const gap = Math.max(0, rawGap - BODY_HALF);
+        if (gap > 0 && spd <= 0) continue;
+        eta = gap === 0 ? 0 : Math.max(1, Math.round(gap / spd));
+        if (eta > OWN_LOOKAHEAD) continue;
+        const zHalf = fr?.itr?.find((b) => b.kind === 0 && (b.injury ?? 0) > 0)?.zwidth || BOT.HIT_Z;
+        if (Number.isFinite(shot.z) && Number.isFinite(t.z)) {
+          const arrZ = shot.z + (shot.vz ?? 0) * eta;
+          if (Math.abs(arrZ - t.z) >= zHalf) continue;
         }
       }
       if (eta != null && eta <= OWN_LOOKAHEAD && (!best || eta < best.eta)) {
@@ -550,8 +599,19 @@ export function ownProjectiles(arena) {
     }
     if (!best) continue;
     const what = shot.energy ? (ballNow(shot) ?? plainName(shot.name)) : plainName(shot.name);
+    const dx = Number.isFinite(shot.dx) ? shot.dx
+      : (Number.isFinite(shot.x) && Number.isFinite(me.x) ? shot.x - me.x : null);
+    const dz = Number.isFinite(shot.dz) ? shot.dz
+      : (Number.isFinite(shot.z) && Number.isFinite(me.z) ? shot.z - me.z : null);
+    const range = Number.isFinite(shot.range) ? shot.range
+      : (dx != null && dz != null ? Math.hypot(dx, dz) : null);
+    const side = shot.infront != null ? (shot.infront ? 'front' : 'behind')
+      : (dx != null && me.facing ? (((dx >= 0) === (me.facing === 'right')) ? 'front' : 'behind') : null);
     out.push({
       what,
+      ...(range != null && { distance: Math.round(range) }),
+      ...(side != null && { side }),
+      ...(dz != null && { line: lineOf({ dz }), line_gap: lineGap({ dz }) }),
       ...(threats.length > 1 ? { target: `e${best.t.slot}` } : {}),
       arrives_in_ticks: best.eta,
     });
