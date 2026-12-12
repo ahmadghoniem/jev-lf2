@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { studentAsk } from './engine-targets.mjs';
 import { runEdgeProof, RUN_EDGE_SOURCE } from './run-edge.mjs';
 import { withoutSaid } from '../src/state/student.mjs';
+import { boardRefs } from './flip-partners.mjs';
 
 // Ask diff like the other builders (build-flips.mjs, build-flips-knowledge.mjs):
 // state paths plus instruction/option text, so select_flips and check-data see
@@ -112,14 +113,17 @@ function sharedNames(a, b) {
 function makePairs(splitName) {
   const { edge, mid } = pools[splitName];
   const pairs = [];
-  const donors = new Set();
+  // Donor rotation (owner 12-12): a mid-stage board serves one pair, keyed on its moment
+  // (run/tick) so the same real board seen twice is still one partner. A donor is only reserved
+  // once a pair is kept; a failed render/audit tries the next matching candidate.
+  const used = new Set();
   for (const b of edge) {
     // Council round 6: the same fighters on both boards. Pairing across
     // matchups (Dennis vs Deep on A with Dennis vs Rudolf on B) teaches
     // nothing about the edge, so only same-foe donors are tried. Donors
     // come from another run, keeping the split clean.
     const variants = mid.filter((a) => a.fighter === b.fighter && a.enemy === b.enemy
-      && a.receipt.run !== b.receipt.run && !donors.has(a));
+      && a.receipt.run !== b.receipt.run && !used.has(`${a.receipt.run}/${a.receipt.tick}`));
     if (!variants.length) count(splitName, 'noSameFoeDonor');
     for (const a of variants) {
       const shared = sharedNames(a.board.options, b.board.options);
@@ -136,11 +140,13 @@ function makePairs(splitName) {
         A: a.board, B: b.board,
         shared_options: shared, ruled_out: ['run_out'], bad_side: 'B', verification: 'engine_rule',
         diff,
+        // Both complete boards, explicit for the selector worker's cross-family ownership check.
+        boards: boardRefs(a.receipt, b.receipt),
         why: 'Board A has room for a full running step. On board B the stage clips that same step at the boundary, so the fighter gains no ground.',
         evidence: { A: a.receipt, B: b.receipt, rules: RUN_EDGE_SOURCE },
       };
       pairs.push(pair);
-      donors.add(a);
+      used.add(`${a.receipt.run}/${a.receipt.tick}`);
       count(splitName, 'pairsKept');
       break;
     }

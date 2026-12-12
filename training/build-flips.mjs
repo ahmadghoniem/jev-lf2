@@ -5,6 +5,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 const BUILT_ELSEWHERE = new Set(['flip_up_edge', 'thrown_fall']);
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
+import { boardRefs } from './flip-partners.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -1128,6 +1129,8 @@ for (const info of orderedCatalog) {
               family: holdFamily, id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
               verification: 'saved_grip_timer_and_frame_chain',
+              // Both complete boards, explicit for the selector worker's cross-family ownership check.
+              boards: boardRefs({ run: info.run, tick: donor.tick }, { run: info.run, tick }),
               evidence: {
                 A: { run: info.run, tick: donor.tick, ...donor.proof },
                 B: { run: info.run, tick, ...proof },
