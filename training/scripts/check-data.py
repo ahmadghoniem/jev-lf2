@@ -9,7 +9,11 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   or whose sides are equal. This mirrors train.py flip_recs exactly: the encoder
   sees both halves with side A's option names and every ruled-out name must be
   among them, so a pair flip_recs rejects trains on nothing and the build fails
-  instead of silently skipping it.
+  instead of silently skipping it. The one exception (owner 12-12, council
+  lf2-reach D3): a pair carrying `shared_options` may differ across the reach line
+  by the four movement names (run_in, close_in, jump_back, line_up); it is then
+  checked on the shared names it lists, and every ruled-out move must be among
+  them. Every other pair keeps the exact-set check.
 - a probe whose fails are not offered, or with no passing option left;
 - a target that does not sum to 1 or names a move that is not offered;
 - a game in more than one split of its family: natural rows (train/val/holdout and the
@@ -307,6 +311,10 @@ for run in split.get("sealed") or []:
 MARGIN_FAMILIES = {"mp_unaffordable_special": "mp", "explosion_low_hp": "hp",
                    "heal_full_hp": "hp", "louis_armour_hp": "hp"}
 
+# The movement options whose offer changes across the reach line (owner 12-12, council
+# lf2-reach D3): a pair may differ by these names alone when it lists `shared_options`.
+SHARED_OPTION_NAMES = {"run_in", "close_in", "jump_back", "line_up"}
+
 
 def check_margin(r, where):
     fam = r.get("family")
@@ -377,14 +385,28 @@ for name, lines in pair_lines.items():
         for side in (A, B):
             check_state(side["state"], where)
             check_mirror(side["state"], where, r.get("run"))
-        # Mirrors train.py flip_recs: both halves are encoded with side A's option
+        # Mirrors train.py flip_recs: both halves are encoded with the same option
         # names, and every ruled-out name must be among them. A pair flip_recs
         # rejects trains on nothing, so the build fails instead of silently
-        # skipping it.
-        if set(A["options"]) != set(B["options"]):
-            bad("pair sides offer different moves", where)
-        if set(r["ruled_out"]) - set(A["options"]):
-            bad("ruled-out move not offered", where)
+        # skipping it. The one exception is `shared_options` (the melee_out_of_reach
+        # family: the offer adds and drops the movement options run_in, close_in,
+        # jump_back, line_up across the reach line), where both halves are encoded
+        # on the shared names it lists, each with its own option text.
+        shared = r.get("shared_options")
+        if shared:
+            if not isinstance(shared, list) or not shared:
+                bad("pair shared_options is empty or not a list", where)
+            elif set(shared) - (set(A["options"]) & set(B["options"])):
+                bad("pair shared_options names an option not on both sides", where)
+            elif (set(A["options"]) ^ set(B["options"])) - SHARED_OPTION_NAMES:
+                bad("pair sides differ by a non-movement option", where)
+            elif set(r["ruled_out"]) - set(shared):
+                bad("ruled-out move not in shared_options", where)
+        else:
+            if set(A["options"]) != set(B["options"]):
+                bad("pair sides offer different moves", where)
+            if set(r["ruled_out"]) - set(A["options"]):
+                bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
         check_margin(r, where)

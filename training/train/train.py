@@ -50,8 +50,8 @@ p.add_argument("--flip-weight", type=float, default=0.5, help="weight of the mea
 p.add_argument("--flip-margin", type=float, default=1.0)
 p.add_argument("--held-out", default="", help="flip families never trained, reported apart; each must have dev pairs (E2)")
 p.add_argument("--flip-loss", choices=["push_down", "legacy"], default="push_down",
-               help="push_down (housekeeping E6): only the ruled-out move falls in the bad half, the half where it works gets "
-                    "no gradient and no replacement move is raised; legacy: part 2's margin loss")
+               help="push_down (housekeeping E6 + lf2-reach D4): the ruled-out move falls on the bad half and the "
+                    "two-board contrast runs on every pair family (no replacement move is raised); legacy: part 2's margin loss")
 p.add_argument("--brier", type=float, default=0.0, help="touch-up (E3): weight of the Brier term on good moments' action probabilities")
 p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
                help="own (E7): Fact School's loss is its own mean times its weight; pooled: part 2's shared weight sum")
@@ -547,9 +547,18 @@ if args.skip_fight_rows:
 
 
 def flip_recs(pr, shuffle_opts):
-    names = list(pr["A"]["options"])
+    # Pairs whose menus differ across the two boards (the melee_out_of_reach family: the offer adds and drops the
+    # movement options run_in/close_in/jump_back/line_up across the reach line) carry `shared_options`, the names
+    # both boards share. Both sides are then encoded on those names only, each with its own option text, and the
+    # loss terms use them (owner 12-12, council lf2-reach D3; check-data.py enforces the movement-only allowance).
+    # Every other pair keeps the exact-set rule: both halves on side A's names.
+    names = list(pr["shared_options"] if pr.get("shared_options") else pr["A"]["options"])
     if shuffle_opts:
         random.shuffle(names)
+    # Every name must be offered on both boards (a shared list naming an option a side does not offer, or an
+    # exact-set pair whose sides differ, is dropped here; check-data.py fails the build on it first).
+    if not all(n in pr["A"]["options"] and n in pr["B"]["options"] for n in names):
+        return None
     recs = []
     for h in ("A", "B"):
         half = pr[h]
@@ -574,10 +583,6 @@ def flip_parts(pr, recs, lgs):
     return bad, good
 
 
-def flip_two_options(pr, recs):
-    return len(recs[0]["names"]) - len(set(pr["ruled_out"])) == 1
-
-
 def flip_margin_of(pr, recs, lg):
     """How far the ruled-out options sit above the rest on one board (log-sum-exp gap)."""
     idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lg.device)
@@ -587,9 +592,10 @@ def flip_margin_of(pr, recs, lg):
 
 
 def flip_good_loss(pr, recs, good_lg, bad_margin):
-    """Two-option pairs, the board where the move works: the contrast term's other half (the owner, 12-11, council
-    lf2-final-review D20). The bad board's margin is fixed here; this side's margin rises until it clears it by
-    --flip-margin, so the pair teaches "worse here than there" and not "never"."""
+    """Every pair family, the board where the move works: the contrast term's other half (the owner, 12-11, council
+    lf2-final-review D20; every family since owner 12-12, council lf2-reach D4). The bad board's margin is fixed
+    here; this side's margin rises until it clears it by --flip-margin, so the pair teaches "worse here than there"
+    and not "never"."""
     return F.softplus(bad_margin.detach() - flip_margin_of(pr, recs, good_lg) + args.flip_margin)
 
 
@@ -602,11 +608,11 @@ def flip_loss(pr, recs, lgs):
         push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
         out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
-        if flip_two_options(pr, recs):
-            # With two options the keep term above is identically 0, so nothing ties the boards together. Contrast
-            # them instead: the ruled-out move must sit at least --flip-margin lower here than on the other board.
-            out = out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach()
-                                   + args.flip_margin)
+        # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
+        # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
+        # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
+        out = out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach()
+                               + args.flip_margin)
         return out
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
@@ -631,9 +637,9 @@ def eval_flips(rows_, name):
         top_bad = int(bad.argmax().item() in idx)
         rel_ok = int(pb_ <= 0.5 * pg_ and drop > 0)
         joint_ok = int(bool(rel_ok) and not top_bad)
-        f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0, 0.0])
+        f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0, 0.0, 0.0])
         f[0] += 1; f[1] += int(drop > 0.05); f[2] += drop; f[3] += top_bad; f[4] += rel_ok; f[5] += joint_ok
-        f[6] += pb_
+        f[6] += pb_; f[7] += pg_
         kind = "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
         s = split.setdefault(pr["family"], {}).setdefault(kind, [0, 0, 0, 0]); s[0] += 1; s[1] += int(drop > 0.05)
         s[2] += top_bad; s[3] += joint_ok
@@ -641,6 +647,7 @@ def eval_flips(rows_, name):
                "joint_pass": round(v[5] / v[0], 4), "mean_drop": round(v[2] / v[0], 4),
                "top_ruled_out": round(v[3] / v[0], 4),
                "mean_p_ruled_out": round(v[6] / v[0], 4),
+               "mean_p_good": round(v[7] / v[0], 4),
                **{kind: f"pass {s[1]}/{s[0]}, top ruled out {s[2]}/{s[0]}" for kind, s in sorted(split.get(k, {}).items())},
                "so_n": split.get(k, {}).get("state_only", [0])[0],
                "so_joint": round(split[k]["state_only"][3] / split[k]["state_only"][0], 4) if split.get(k, {}).get("state_only") else None,
@@ -1766,10 +1773,9 @@ while step < total:
                     pr, recs = live[j]
                     halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
                     fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
-                    if flip_two_options(pr, recs):
-                        bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
+                    bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
                 fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
-            # Two-option pairs: the good board gets its half of the contrast (flip_good_loss).
+            # Every live pair: the good board gets its half of the contrast (flip_good_loss).
             for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
                 lgk, _ = logits_k([g[0] for g in grp])
                 fl = 0.0
