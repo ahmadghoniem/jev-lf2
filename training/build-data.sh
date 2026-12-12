@@ -23,9 +23,13 @@ pwait() { wait; local t bad=0
     [ -e "$D/fail-$t.txt" ] && { echo "FAILED: $(cat "$D/fail-$t.txt") (log $L)"; echo "FAILED $(cat "$D/fail-$t.txt")" >> "$L"; bad=1; }; done
   TAGS=(); [ $bad = 0 ] || exit 1; }
 cp "$S" "$D/split.json"
+export BUILD_DIR=$D
+# The ball builder is the longest step (32 of data-t7's 47 minutes, alone from 09:42 to 10:00), and it reads only the
+# split, training/test-moments.jsonl and runs/, never score.mjs or export.mjs output, so it starts first and runs
+# alongside them (owner 12-12: "do 1").
+prun reverse-balls node --max-old-space-size=6144 training/build-flips-reverse-balls.mjs --split "$S"
 run node --max-old-space-size=6144 training/score.mjs --out "$D/scored.jsonl"
 run node --max-old-space-size=6144 training/export.mjs --out "$D" --split "$S"
-export BUILD_DIR=$D
 prun flips node --max-old-space-size=6144 training/build-flips.mjs --split "$S"
 prun projectiles node --max-old-space-size=6144 training/build-flips-projectiles.mjs --split "$S"
 prun elements node --max-old-space-size=6144 training/build-flips-elements.mjs --split "$S"
@@ -33,7 +37,6 @@ prun paid-cancel node --max-old-space-size=6144 training/build-flips-paid-cancel
 prun knowledge node --max-old-space-size=6144 training/build-flips-knowledge.mjs --split "$S"
 prun falls node --max-old-space-size=6144 training/build-flips-falls.mjs --split "$S"
 prun reverse-field node --max-old-space-size=6144 training/build-flips-reverse-field.mjs --split "$S"
-prun reverse-balls node --max-old-space-size=6144 training/build-flips-reverse-balls.mjs --split "$S"
 prun edge node --max-old-space-size=6144 training/build-flips-edge.mjs --split "$S"
 prun reach node --max-old-space-size=6144 training/build-flips-reach.mjs --split "$S"
 prun factschool $PY -I training/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
