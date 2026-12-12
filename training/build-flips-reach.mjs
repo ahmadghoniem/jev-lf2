@@ -60,7 +60,6 @@ const MOVEMENT_ALLOW = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const REACH_MARGIN = 25;         // seats: at least 25 px inside and outside the move's contact reach
 const MAX_MOVE_TRAVEL = 30;      // a no-travel melee move: a few px of its own travel at most
 const MIN_KEEP_OPTIONS = 2;
-const MAX_A_REUSE = 5;           // one working near moment serves at most five far boards (owner 12-12)
 
 const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
@@ -416,7 +415,7 @@ const diffPaths = {};
 // to pass over to render and audit, and how many near moments were actually claimed.
 const rotation = { train: { pairs: 0, firstPartner: 0, triedPartners: 0, distinctA: 0 }, dev: { pairs: 0, firstPartner: 0, triedPartners: 0, distinctA: 0 } };
 for (const splitName of ['train', 'dev']) {
-  const aLedger = createUseLedger(MAX_A_REUSE);
+  const aLedger = createUseLedger();
   for (const p of pools[splitName]) {
     const { near, B, key, move, fighter } = p;
     // Try the least-used real near moments first; a moment that fails to render or fails the menu
@@ -435,7 +434,7 @@ for (const splitName of ['train', 'dev']) {
       break;
     }
     if (!kept) {
-      recordDrop(splitName, ordered.length ? `no_auditable_A(${failReason ?? 'none'})` : 'A_reuse_capped', fighter);
+      recordDrop(splitName, ordered.length ? `no_auditable_A(${failReason ?? 'none'})` : 'no_near_partner', fighter);
       continue;
     }
     rotation[splitName].pairs++;
@@ -443,7 +442,7 @@ for (const splitName of ['train', 'dev']) {
     // firstPartner: the pair's own preferred near moment was still unused (rotation did not
     // displace it) and passed on the first try, so no extra partner was needed.
     if (attempts === 1 && ordered[0] === near[0]) rotation[splitName].firstPartner++;
-    // The pair passed; now claim the working near board (cap five) and both boards in evidence.
+    // The pair passed; now claim the working near board and both boards in evidence.
     aLedger.claim(momentKey(kept.A));
     const { A, askA, askB, chk } = kept;
     const diff = computeAskDiff(askA, askB);
@@ -507,13 +506,15 @@ function balance(cands, target) {
         const list = queues.get(k);
         while (list.length) {
           const c = list.shift();
-          if (usedId.has(c.row.id)) continue;
+          const partner = momentKey(c.row.boards.A);
+          if (usedId.has(c.row.id) || usedId.has(partner)) continue;
           if ((fighterCount.get(c.fighter) ?? 0) >= capPerFighter) continue;
           const rc = runCount.get(c.row.run) ?? 0;
           if (rc >= MAX_PER_RUN) continue;
           const ticks = runTicks.get(c.row.run) ?? [];
           if (ticks.some((t) => Math.abs(t - c.row.evidence.b_tick) < MIN_TICK_GAP)) continue;
           usedId.add(c.row.id);
+          usedId.add(partner);
           runCount.set(c.row.run, rc + 1);
           ticks.push(c.row.evidence.b_tick);
           runTicks.set(c.row.run, ticks);

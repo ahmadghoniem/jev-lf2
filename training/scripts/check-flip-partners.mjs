@@ -79,8 +79,8 @@ for (const [file, re] of Object.entries(builders)) {
 }
 {
   const reach = T('build-flips-reach.mjs');
-  check('build-flips-reach rotates the working near moment with a reuse cap of five',
-    /MAX_A_REUSE = 5/.test(reach) && /rotatePartners\(near, aLedger\)/.test(reach)
+  check('build-flips-reach rotates the working near moment without capping candidates before balancing',
+    /usedId.has\(partner\)/.test(reach) && /rotatePartners\(near, aLedger\)/.test(reach)
     && /aLedger\.claim\(momentKey\(kept\.A\)\)/.test(reach));
   check('build-flips-reach keeps every far board\'s ordered A candidates for a failed render/audit',
     /pools\[splitName\]\.push\(\{ near: cands, B, key, move, fighter \}\)/.test(reach));

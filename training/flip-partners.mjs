@@ -1,7 +1,7 @@
 // flip-partners.mjs — partner rotation for the flip builders (owner 12-12 partner brief).
 //
 // The rule the builders share: a saved moment (`<run>/<tick>`) is a real partner, and it must be
-// rotated the same way everywhere — prefer a moment that has not been used yet, cap how many times
+// rotated the same way everywhere — prefer a moment that has not been used yet, optionally cap how many times
 // one moment may serve, and never reserve a moment for a pair that did not build (a failed render
 // or audit must not spend the moment). The selector (`train/select_flips.py`) then claims both
 // complete boards of every kept pair; the builders make that ownership explicit.
@@ -16,7 +16,7 @@ export const momentKey = (m) => `${m.run}/${m.tick}`;
 // carries this, so a final cross-family collision is found from the pair row alone.
 export const boardRefs = (A, B) => ({ A: { run: A.run, tick: A.tick }, B: { run: B.run, tick: B.tick } });
 
-export function createUseLedger(cap) {
+export function createUseLedger(cap = Infinity) {
   const uses = new Map();
   return {
     cap,

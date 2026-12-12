@@ -414,7 +414,7 @@ for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
 for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : baseDevRuns)]);
+const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? SPLIT.sealed ?? [] : baseDevRuns)]);
 const usedByAnyOtherSplit = new Set([...testRuns, ...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
@@ -629,8 +629,7 @@ const donorPools = { // A-side donor moments for the two flip families
   train: { flip_up_edge: [], thrown_fall: [] },
   dev:   { flip_up_edge: [], thrown_fall: [] },
 };
-const DONOR_REUSE_CAP = 3; // a donor moment serves at most 3 pairs, across both flip families
-const donorLedger = createUseLedger(DONOR_REUSE_CAP); // donor moment (run/tick) -> times used
+const donorLedger = createUseLedger(); // donor moment (run/tick) -> times used
 
 const funnels = { train: {}, dev: {} };
 const funnel = (split, fam, stage) => {
@@ -935,14 +934,14 @@ function mineGrabFamily(split, info, moment) {
 // ---- pair the pending flip-family B sides ----
 // Donor rotation (owner 12-12). Real partner moments are tried least-used first; a moment that
 // fails to build or audit is not spent (trying the next matching candidate), and only a kept pair
-// claims its donor (cap 3). The ledger keys on the moment (run/tick), not the object, so the same
+// claims its donor. The ledger keys on the moment (run/tick), not the object, so the same
 // real board offered by both the edge and thrown pools is rotated to an unused moment instead of
 // being reused across families. flip_up_edge runs first, so the sparse edge flip wins a moment
 // contested with thrown_fall.
 function donorCandidates(split, fam, meName, foeName, bRun, bTick) {
   const pool = donorPools[split][fam];
   // Prefer a different run (keeps the split clean) and the same foe, exactly as the pool order did;
-  // rotatePartners then lifts unused moments ahead of used ones and drops the capped ones.
+  // rotatePartners then lifts unused moments ahead of used ones.
   const fits = pool
     .filter((d) => d.me === meName && d.foe === foeName
       && !(d.run === bRun && Math.abs(d.tick - bTick) < 100))
@@ -1120,13 +1119,14 @@ function selectDiverse(candidates, limit) {
   for (const [maxRun, minTickGap, maxMatchup] of passes) {
     for (const c of ordered) {
       if (picked.length >= limit) break;
-      if (usedIds.has(c.id)) continue;
+      const refs = c.boards ? [momentKey(c.boards.A), momentKey(c.boards.B)] : [c.id];
+      if (refs.some((ref) => usedIds.has(ref))) continue;
       if ((perRun.get(c.run) ?? 0) >= maxRun) continue;
       const mu = `${c.names.me}_vs_${c.names.threats[0]}`;
       if ((perMatchup.get(mu) ?? 0) >= maxMatchup) continue;
       const ts = ticksByRun.get(c.run) ?? [];
       if (ts.some((t) => Math.abs(t - c._tick) < minTickGap)) continue;
-      usedIds.add(c.id);
+      for (const ref of refs) usedIds.add(ref);
       picked.push(c);
       perRun.set(c.run, (perRun.get(c.run) ?? 0) + 1);
       perMatchup.set(mu, (perMatchup.get(mu) ?? 0) + 1);
