@@ -121,7 +121,7 @@ function hitBarFor({ targetDown, hittableIn, arrivalTicks }) {
 export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
-                               hasTarget = false, threatened = false, targetOnScreen = true,
+                               hasTarget = false, threatened = false, targetOnScreen = true, closeInEligible = targetOnScreen,
                                helpless = false, weaponInbound = false,
                                roomBehind = Infinity, roomAhead = Infinity, allies = 0, pain = null, enemyLaysFire = false,
                                depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
@@ -295,7 +295,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       + (Number.isFinite(roomBehind) ? ` The stage edge is ${Math.round(roomBehind)} away in that direction.` : '');
   }
 
-  const closeIdle = hasTarget && targetOnScreen && atCloseStop;
+  const closeIdle = hasTarget && closeInEligible && atCloseStop;
   const stopAt = Math.max(Math.round(closeStop ?? standoff), BODY_HALF);
   const stopping = `, stopping ${stopAt} away`;
   options.close_distance = hasTarget && !targetOnScreen
@@ -305,9 +305,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       ? 'Turn to face the enemy.'
       : 'Stay at the stop distance.')
     : `${behind ? 'Turn around and walk' : 'Walk'} toward the enemy${stopping}.`;
-  if (hasTarget && targetOnScreen && plainReach != null && xGap != null && xGap > plainReach) {
+  if (hasTarget && closeInEligible && plainReach != null && xGap != null && xGap > plainReach) {
     const ours = Math.round(plainReach), walk = behind ? 'Turn around and walk' : 'Walk';
-    if (reachStop != null) {
+    if (targetOnScreen && reachStop != null) {
       const stop = Math.round(reachStop);
       if (xGap > reachStop) {
         options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `

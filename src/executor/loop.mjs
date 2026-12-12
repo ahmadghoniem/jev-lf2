@@ -39,7 +39,6 @@ const IDLE_REASK_TICKS = 4;
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
 const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
 const PLAIN_JUMP = new Set([212]);
-const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 
 // Late-answer rule (council lf2-r9 step 3): an answer counts as late only when
 // it is over STALE_MS old, or the reflex took the keys, or we were hit. One
@@ -344,8 +343,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Event detection runs before reflex takeover and before any consumer of settled replies.
     let epoch = contextCounter.observeArena(arena, myDoing);
 
-    let reflex = reflexFor(arena, { profile });
-    if (over && reflex && !DEFENCE.has(reflex.kind)) reflex = null;
+    let reflex = over ? null : reflexFor(arena, { profile });
     const holding = myDoing === 'holding_enemy';
     const holdStarted = holding && !wasHolding;
     if (holdStarted) { gripSince = nowMs; holdPunches = 0; }
@@ -502,7 +500,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
       standing = null;
     }
-    if (over && !reflex) {
+    if (over) {
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
       idleWhy = 'every enemy is down';
     }
@@ -609,9 +607,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       landing = null;
     }
-    const landingNow = flipped && !action.startsWith('then_')
+    const landingNow = !over && flipped && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
-    if (landingNow) {
+    if (over) {
+      await kb.releaseAll();
+    } else if (landingNow) {
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
       if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
@@ -631,7 +631,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         attackOf = action;
       }
       if (plannedFor !== action) {
-        planned = planAction(action, { arena, profile, keys });
+        planned = planAction(action, { arena, profile, keys, blockSide: reflex?.face });
         if (source === policy.name && isTrackedAttack(action)) {
           const move = action.startsWith('special_') ? findSpecial(profile, action)
             : action === 'punch_held' ? { entry: HOLD_PUNCH_FRAME }

@@ -334,7 +334,9 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       if (!defendWorks(arena.me)) return null;
       if (ROLLS_FROM.has(doing(arena.me)) && rollEndsInReach(arena)) return null;
       const when = Number.isFinite(thrown.eta) ? `~${thrown.eta.toFixed(0)} ticks out` : 'closing';
+      const face = thrown.side ?? (thrown.infront !== false ? arena.me.facing : arena.me.facing === 'left' ? 'right' : 'left');
       return { action: 'defend', thrown: true, threat: null, slot: thrown.slot, eta: thrown.eta, kind: 'block_thrown',
+               face,
                reason: `${thrown.energy ? 'an energy ball' : 'a thrown weapon'} ${Math.round(thrown.range)} away, ${when} — block it` };
     }
 

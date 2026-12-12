@@ -392,6 +392,37 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1, ...extra,
   });
 
+  // Rear projectile: turn to the object instead of facing its owner, then press Defend.
+  {
+    const star = (x, As = 0) => ({ slot: 52, type: 1, id: 202, name: 'rudolf_weapon',
+      x, y: 0, z: 300, Ts: 40, As, group: 1, dh: -1 });
+    const rear = await runScripted({
+      seconds: 0.2,
+      frames: (t) => [woodyEnt({ x: 400, As: t >= 4 ? 1 : 0 }), davisEnt({ x: 550 }),
+        star(t === 1 ? 296 : t === 2 ? 314 : t === 3 ? 376 : 388)],
+      decide: async () => ({ action: 'wait' }),
+    });
+    assert.deepEqual(rear.holds.find(({ tick }) => tick === 3)?.keys, [P4_KEYS.left], 'the rear star first gets a turn');
+    assert.deepEqual(rear.holds.find(({ tick }) => tick === 4)?.keys, [P4_KEYS.defend], 'block follows the turn toward the star');
+
+    const terminalFight = (cloneHp) => runScripted({
+      seconds: 0.2,
+      frames: (t) => [woodyEnt({ x: 400 }), davisEnt({ id: 5, name: 'Rudolf', x: 550, qe: t < 3 ? 500 : 0 }),
+        davisEnt({ id: 5, name: 'Rudolf', slot: 2, x: 540, qe: cloneHp }),
+        star(t === 1 ? 504 : t === 2 ? 486 : t === 3 ? 424 : 412, 1)],
+      decide: async () => ({ action: 'defend' }),
+    });
+    const defeated = await terminalFight(0);
+    assert.equal(defeated.rows.find(({ tick }) => tick === 3)?.arena.foesDown, true);
+    assert.ok(defeated.releases.includes(3), 'all keys release on the first post-KO tick');
+    assert.ok(defeated.rows.filter(({ tick }) => tick >= 3).every(({ source, action }) => source === 'idle' && action === 'wait'));
+    assert.ok(defeated.taps.every(({ tick }) => tick < 3), 'no fresh keys after KO even with an incoming star');
+    const clone = await terminalFight(5);
+    assert.equal(clone.rows.find(({ tick }) => tick === 3)?.arena.foesDown, false);
+    assert.deepEqual(clone.holds.find(({ tick }) => tick === 3)?.keys, [P4_KEYS.defend],
+      'a living clone keeps the fight and front projectile block active');
+  }
+
   // The two burning-run exits come from the frame's Defend and Jump links.
   {
     const burning = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 260 }), davisEnt({ x: 450, z: 350 })];

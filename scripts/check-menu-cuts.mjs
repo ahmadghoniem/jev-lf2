@@ -151,6 +151,13 @@ const offScreen = semanticState({ arena: arenaAt(foe(5000, 0, { onScreen: false 
 assert.strictEqual(offScreen.threats[0].on_screen, false);
 const onScreen = semanticState({ arena: arenaAt(foe(120, 0)), profile: profileFor('Davis') });
 assert.ok(!('on_screen' in onScreen.threats[0]), 'on_screen appears only when off screen');
+const henry = profileFor('Henry');
+const offCameraInBowRange = { ...arenaAt(foe(420, 0, { onScreen: false })), me: { ...me, id: 4, name: 'Henry' } };
+assert.ok(henry.basicAttack.range >= 420);
+assert.equal(semanticState({ arena: offCameraInBowRange, profile: henry }).threats[0].on_screen, false);
+const cameraOptions = offer(offCameraInBowRange, henry);
+assert.equal(cameraOptions.close_distance, 'Walk toward the enemy.');
+assert.ok('close_in' in cameraOptions, 'camera text leaves previous close-in eligibility in bow range');
 
 for (const [rule, n] of Object.entries(hits)) {
   assert.equal(n, 0, `forbidden text ${rule} still appears: ${examples[rule]}`);

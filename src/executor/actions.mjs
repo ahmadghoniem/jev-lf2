@@ -268,7 +268,7 @@ export function planAction(name, ctx = {}) {
   const plan = planFor(name, ctx);
   return plan?.kind === 'stance' && plan.stop ? { ...plan, step: stopRunFirst(plan.step, ctx.keys ?? P4_KEYS) } : plan;
 }
-function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
+function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}) {
   const { threats } = arena;
   const target = threats[0];
   const fighterId = arena?.me?.id ?? idFor(profile?.name);
@@ -284,13 +284,17 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // the model picked it, the executor carries it out (M1).
     const block = (a, { down = [], before = null } = {}) => {
       const t = enemy(a);
-      const side = t ? dirTo(a.me, t) : a.me.facing;
+      const side = blockSide ?? (t ? dirTo(a.me, t) : a.me.facing);
       const turn = side !== a.me.facing ? [keys[side]] : [];
+      if (blockSide && turn.length) return { hold: turn };
       if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
       return { hold: [...turn, keys.defend] };
     };
     const stopped = stopRunFirst(block, keys);
-    return stance((a, o) => (doing(a.me) === 'running' ? { hold: [keys.defend] } : stopped(a, o)), { stop: false });
+    return stance((a, o) => {
+      if (doing(a.me) !== 'running') return stopped(a, o);
+      return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend] };
+    }, { stop: false });
   }
 
   if (name === 'close_distance' || name === 'close_in') {
