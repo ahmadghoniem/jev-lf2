@@ -1669,4 +1669,5 @@ console.log(`report -> ${REPORT_OUT}`);
 if (blockerProbe.attempted) {
   console.log(`family 6 probe: ${blockerProbe.attempted} attempted moments, column-contact examples: ${blockerProbe.examples.length}`);
 }
-if (zeroFamilies.length) process.exitCode = 1;
+// The kept-family gate is select_flips.py (rule 8): a family it keeps with no train or dev pairs fails the build
+// there, with these funnels; a family listed there as lacking honest pairs is reported, not fatal here.

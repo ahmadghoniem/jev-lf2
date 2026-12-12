@@ -786,7 +786,7 @@ function mineFlipFamilies(split, info, moment) {
 // back from the rendered sentence.
 function grabTextOf(ask) {
   const text = ask.options?.grab ?? '';
-  const m = /catching it takes (\d+) ticks after the keys/.exec(text);
+  const m = /catching it takes (\d+) ticks after the keys/i.exec(text); // the 12-12 grab text starts "Catching it"
   if (!m) return null;
   return Number(m[1]); // raw walk ticks after the keys (menu's own number)
 }
@@ -942,8 +942,8 @@ function mineGrabFamily(split, info, moment) {
       A: { gap: A.gap, ...A.rep },
       B: { gap: B.gap, ...B.rep },
       walk: { speed: rep0.walkSpeed, depthGap: rep0.depthGap },
-      depth: dz0,
-      rule: 'replay of the walk (header walking_speed), the frame-5 kind-1 catch box + BODY_HALF, z-depth vs AIM_MAX_Z, and the dizzy pose window (open_ticks); the boards print the same walk',
+      depth: rep0.depthGap,
+      rule: 'straight-walk replay (header walking_speed) of the walking frames 5-8 kind-1 catch boxes against the dizzy bodies 226-229 on our own line (engine-targets straightCatchWindow), and the dizzy pose window (open_ticks); the boards print the same walk',
     },
     ruled_out: ruledOut, bad_side: 'B',
     why: `The dizzy window is ${open} ticks. At ${B.gap} away the first possible straight-walk contact is ${B.rep.firstArrival} ticks from now, after recovery. At ${A.gap} away contact is possible by ${A.rep.firstArrival} and guaranteed by ${A.rep.lastArrival} ticks under the same straight walk.`,

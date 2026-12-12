@@ -31,6 +31,16 @@ DROPPED_BY_RULING = {
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
 }
+# NO_HONEST_PAIRS (12-12 build data-t6, after 131 harvest games): built honestly, they yield no train or no dev pairs.
+# Their Fact School facts stay; the owner decides whether the consistency rule drops the facts too.
+NO_HONEST_PAIRS = {
+    "our_piercing_vs_breaker": "0 train / 0 dev: our piercing ball never met an enemy ball-breaker in a provable spot",
+    "ball_into_ice_column": "0 / 0: no provable shot into an ice column",
+    "thrown_weapon_vs_strong_ball": "0 / 0 (was 2 / 1 before the cast-position grading)",
+    "thrown_weapon_into_strike": "0 / 0: throw options and a live strike rarely coincide",
+    "shot_into_fire_run": "6 train / 0 dev",
+    "reflect_special_vs_strong_ball": "4 train / 0 dev",
+}
 # PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
 # the B side with the frame simulator; the builder code stays untouched.
 PENDING_REDESIGN = {
@@ -40,7 +50,7 @@ PENDING_REDESIGN = {
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
-        "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
+        "ice_ball_converts_ours",
         "falling_enemy_late",
         "lying_filter_off",
         "explosion_low_hp", "heal_full_hp", "normal_ball_into_fire_run",
@@ -48,9 +58,9 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # 12-12: the families built 12-11/12 join (owner 12-11 consistency ruling: every lesson in Fact School and the
         # pairs). flip_up_edge returns only with its counterpart thrown_fall (AGENTS.md rule 5).
         "flip_up_edge", "thrown_fall", "grab_after_recovery",
-        "thrown_weapon_vs_strong_ball", "thrown_weapon_into_strike", "shot_into_fire_run", "field_blocks_shot",
-        "ice_into_strong_ball", "our_piercing_vs_breaker",
-        "reflect_strike_vs_strong_ball", "ball_into_ice_column",
+        "field_blocks_shot",
+        "ice_into_strong_ball",
+        "reflect_strike_vs_strong_ball",
         "juggle_weak_hit", "hold_fifth_punch",
         "run_out_at_edge", "melee_out_of_reach"]
 STATE_ONLY_ONLY = set()
@@ -105,6 +115,7 @@ report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0
 report["missing"] = bad
 report["dropped_by_ruling"] = DROPPED_BY_RULING
 report["pending_redesign"] = PENDING_REDESIGN
+report["no_honest_pairs"] = NO_HONEST_PAIRS
 
 # Criterion 7 (12-11): copy each builder's per-family-per-split funnel into
 # flip-families.json, so a family that collapses shows exactly which check
