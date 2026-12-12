@@ -533,6 +533,22 @@ next run uses a new workspace):
   renamed copies stay blocked.
 - Training runs on Qualia first (last run: Qualia A100s; `plan.md` §1 "Where"), Colab as fallback (`colab` CLI). An A100 is often unavailable; the launcher retries and copies to Drive. Models are kept on Drive (`lf2-r7/`, part 2 in `lf2-r8/`) and their reports in `train/models/`. The last Colab launcher with the retry loop is in history (`git show 3a1918e:training/r4/colab_touchup.sh`; round-8 scripts removed 12-04, 2e31fc5).
 - The laptop's C: drive had about 2.7 GB free on 11-26, so no game videos were recorded (31baf90f:1991).
+- **Capy (capy.ai), checked 12-13 on its billing and usage pages:** Lite plan, $20 a month, renews on the 15th (next
+  2026-12-15). Each period gives $20 of model credits, 30,000 machine minutes and 250 review credits, none rolling
+  over. A machine minute is 1 CPU / 4 GB for a minute, so the default Large machine (4 CPU / 16 GB) burns 4 a minute,
+  about 125 hours a period. On 12-13: $10.12 of credits left, all 30,000 minutes unused. Machines are Linux VMs
+  (Ubuntu 24.04), no GPU and no Windows, so no game or training there. Up to 128 GB of awake machines, 8 large at once;
+  8 subagents at once per thread tree, nested 3 deep (Settings, Threads). Driving it: the `capy` CLI (`capy dock`)
+  only turns a computer into a runner. Threads are started, read and messaged over the HTTP API
+  (`https://api.capy.ai/api/v1`: `POST /threads` takes `model` and `machineSize`; `GET /threads/{id}/messages`), with a
+  bearer key minted at capy.ai/settings/api (none minted on 12-13). Usage: capy.ai/settings/org/usage (web); the API
+  lists a usage-balance endpoint, untested. Model `deepseek/deepseek-v4.1-flash-1017` costs $0.30 in and $1.20 out per
+  million tokens; its free `-ads` twin runs only in threads started from the app, and only from US, CA, UK, AU, NZ or
+  IE addresses. The connected Codex and SuperGrok seats run without credits. Docs: docs.capy.ai `dock`, `machines`,
+  `models-and-pricing`, `captains`, `subagents`, `api-reference`.
+- **Weave (`weave/auto` through pi, the WeaverOS router):** Weave Max routes to open-source models only, behind one
+  `auto` model. Its included use has six-hour, weekly and billing-period limits (12-13: 54%, 59% and 13% used; the
+  period resets in 19 days), shown on Weave's usage page.
 
 ## House rules for asks (moved from PLAN.md section 1, 12-04)
 
