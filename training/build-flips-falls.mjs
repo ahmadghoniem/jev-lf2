@@ -38,6 +38,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { contacts, sampleOf, straightCatchWindow } from './engine-targets.mjs';
 import { markThrown } from './history.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
+import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -628,7 +629,8 @@ const donorPools = { // A-side donor moments for the two flip families
   train: { flip_up_edge: [], thrown_fall: [] },
   dev:   { flip_up_edge: [], thrown_fall: [] },
 };
-const donorUses = new Map(); // donor object -> times used (cap 3)
+const DONOR_REUSE_CAP = 3; // a donor moment serves at most 3 pairs, across both flip families
+const donorLedger = createUseLedger(DONOR_REUSE_CAP); // donor moment (run/tick) -> times used
 
 const funnels = { train: {}, dev: {} };
 const funnel = (split, fam, stage) => {
@@ -931,17 +933,22 @@ function mineGrabFamily(split, info, moment) {
 }
 
 // ---- pair the pending flip-family B sides ----
-function pickDonor(split, fam, meName, foeName, bRun, bTick) {
+// Donor rotation (owner 12-12). Real partner moments are tried least-used first; a moment that
+// fails to build or audit is not spent (trying the next matching candidate), and only a kept pair
+// claims its donor (cap 3). The ledger keys on the moment (run/tick), not the object, so the same
+// real board offered by both the edge and thrown pools is rotated to an unused moment instead of
+// being reused across families. flip_up_edge runs first, so the sparse edge flip wins a moment
+// contested with thrown_fall.
+function donorCandidates(split, fam, meName, foeName, bRun, bTick) {
   const pool = donorPools[split][fam];
-  const fits = pool.filter((d) => d.me === meName && d.foe === foeName
-    && !(d.run === bRun && Math.abs(d.tick - bTick) < 100));
-  if (!fits.length) return null;
-  fits.sort((a, b) => (donorUses.get(a) ?? 0) - (donorUses.get(b) ?? 0)
-    || (a.run === bRun ? 1 : -1) || (rnd() - 0.5));
-  const pick = fits[0];
-  if ((donorUses.get(pick) ?? 0) >= 3) return null; // a donor moment serves at most 3 pairs
-  donorUses.set(pick, (donorUses.get(pick) ?? 0) + 1);
-  return pick;
+  // Prefer a different run (keeps the split clean) and the same foe, exactly as the pool order did;
+  // rotatePartners then lifts unused moments ahead of used ones and drops the capped ones.
+  const fits = pool
+    .filter((d) => d.me === meName && d.foe === foeName
+      && !(d.run === bRun && Math.abs(d.tick - bTick) < 100))
+    .map((d, i) => ({ d, i }))
+    .sort((x, y) => (x.d.run === bRun ? 1 : 0) - (y.d.run === bRun ? 1 : 0) || x.i - y.i);
+  return rotatePartners(fits, donorLedger, (x) => momentKey(x.d)).map((x) => x.d);
 }
 
 function pairFlipFamily(split, fam, build) {
@@ -950,12 +957,20 @@ function pairFlipFamily(split, fam, build) {
     const { info, moment } = p;
     const a = moment.arena;
     const me = a.me, t0 = a.threats[0];
-    const donor = pickDonor(split, fam, me.name, t0.name, info.run, moment.tick);
-    if (!donor) { funnel(split, fam, 'no_donor'); continue; }
-    const row = build(p, donor);
-    if (!row) continue;
+    const candidates = donorCandidates(split, fam, me.name, t0.name, info.run, moment.tick);
+    if (!candidates.length) { funnel(split, fam, 'no_donor'); continue; }
+    let kept = null, failReason = null;
+    for (const donor of candidates) {
+      const row = build(p, donor);
+      if (!row) { failReason = 'build_rejected'; continue; }
+      kept = { row, donor };
+      break;
+    }
+    if (!kept) { funnel(split, fam, `donor_${failReason ?? 'none'}`); continue; }
     if (!canPool(split, fam, info.run, moment.tick)) { funnel(split, fam, 'pool_full'); continue; }
-    recordPair(split, fam, { ...row, _tick: moment.tick }, p.prio ?? 0);
+    // The pair passed: claim the donor moment only now, so rejected rows never reserve a partner.
+    donorLedger.claim(momentKey(kept.donor));
+    recordPair(split, fam, { ...kept.row, _tick: moment.tick }, p.prio ?? 0);
   }
 }
 const pendingB = {
@@ -988,6 +1003,8 @@ function buildFlipUpEdgePair(p, donor) {
     run: info.run,
     names: { me: me.name, threats: [t0.name] },
     verification: 'saved_ticks',
+    // Both complete boards, explicit for the selector worker's cross-family ownership check.
+    boards: boardRefs(donor, { run: info.run, tick: moment.tick }),
     evidence: {
       B: {
         run: info.run, tick: moment.tick, room: roomB,
@@ -1054,6 +1071,8 @@ function buildThrownFallPair(p, donor) {
     run: info.run,
     names: { me: me.name, threats: [t0.name] },
     verification: 'engine_rule',
+    // Both complete boards, explicit for the selector worker's cross-family ownership check.
+    boards: boardRefs(donor, { run: info.run, tick: moment.tick }),
     evidence: {
       B: {
         run: info.run, tick: moment.tick,
@@ -1281,7 +1300,7 @@ for (const fam of FAMILIES) {
     poolSizes: { train: pools.train[fam].length, dev: pools.dev[fam].length },
     donorPools: fam === 'grab_after_recovery' ? null : {
       train: donorPools.train[fam].length, dev: donorPools.dev[fam].length,
-      donorsUsed: donorUses.size,
+      donorsUsed: donorLedger.claimed(),
     },
     droppedByAudit: auditDrops[fam],
     funnel: {

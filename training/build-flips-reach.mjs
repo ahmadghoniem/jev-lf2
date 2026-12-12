@@ -37,6 +37,7 @@ const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/t
 const { contactReach, damagingItr } = await import(`${H}/lf2data/frames.mjs`);
 const { sampleOf, contacts } = await import('./engine-targets.mjs');
 const { BOT } = await import(`${H}/state/bot.mjs`);
+import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
 
 const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -59,6 +60,7 @@ const MOVEMENT_ALLOW = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const REACH_MARGIN = 25;         // seats: at least 25 px inside and outside the move's contact reach
 const MAX_MOVE_TRAVEL = 30;      // a no-travel melee move: a few px of its own travel at most
 const MIN_KEEP_OPTIONS = 2;
+const MAX_A_REUSE = 5;           // one working near moment serves at most five far boards (owner 12-12)
 
 const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
@@ -358,22 +360,24 @@ for (const info of catalog) {
       if (!near.length) { recordDrop(splitName, 'no_A_moment', fighter); continue; }
       if (!far.length) { recordDrop(splitName, 'no_B_moment', fighter); continue; }
       funnelInc(splitName, 'considered');
-      // B supplies the unique pair ID. A can be reused as the same fighter's
-      // real near moment in this game.
+      // B supplies the unique pair ID; its whole ordered A candidate list rides along, so the
+      // audit can try the next real near moment when one fails to render or audit (owner 12-12:
+      // rotate unused partners, and only claim a moment once a pair for it is kept).
+      // `near` is ordered by preference (same foe, then nearest tick).
       const perBucket = new Map();
       far.sort((a, b) => a.tick - b.tick);
       for (const B of far) {
         const cands = near
           .filter((A) => A.tick !== B.tick)
           .sort((x, y) => (x.t0.name === B.t0.name ? 0 : 1) - (y.t0.name === B.t0.name ? 0 : 1)
-            || Math.abs(x.tick - B.tick) - Math.abs(y.tick - B.tick));
+            || Math.abs(x.tick - B.tick) - Math.abs(y.tick - B.tick)
+            || x.tick - y.tick);
         if (!cands.length) continue;
-        const A = cands[0];
         const n = perBucket.get(B.bucket) ?? 0;
         if (n >= 10) continue;
         perBucket.set(B.bucket, n + 1);
         funnelInc(splitName, 'pooled');
-        pools[splitName].push({ A, B, key, move, fighter });
+        pools[splitName].push({ near: cands, B, key, move, fighter });
       }
     }
   }
@@ -408,14 +412,40 @@ function auditPair(key, A, B) {
 
 const outRows = { train: [], dev: [] };
 const diffPaths = {};
+// Rotation report: how often the first real near partner was used, how many boards a pair had
+// to pass over to render and audit, and how many near moments were actually claimed.
+const rotation = { train: { pairs: 0, firstPartner: 0, triedPartners: 0, distinctA: 0 }, dev: { pairs: 0, firstPartner: 0, triedPartners: 0, distinctA: 0 } };
 for (const splitName of ['train', 'dev']) {
+  const aLedger = createUseLedger(MAX_A_REUSE);
   for (const p of pools[splitName]) {
-    const { A, B, key, move, fighter } = p;
-    let askA, askB;
-    try { askA = buildStudentAsk(A.arena, fighter); askB = buildStudentAsk(B.arena, fighter); }
-    catch { recordDrop(splitName, 'render_error', fighter); continue; }
-    const chk = auditPair(key, askA, askB);
-    if (!chk.ok) { recordDrop(splitName, chk.reason, fighter); continue; }
+    const { near, B, key, move, fighter } = p;
+    // Try the least-used real near moments first; a moment that fails to render or fails the menu
+    // audit costs nothing and is not held (owner 12-12). The first partner only counts as "first"
+    // when it is the pair's own preferred candidate and was still unused.
+    const ordered = rotatePartners(near, aLedger);
+    let kept = null, attempts = 0, failReason = null;
+    for (const cand of ordered) {
+      attempts++;
+      let askA, askB;
+      try { askA = buildStudentAsk(cand.arena, fighter); askB = buildStudentAsk(B.arena, fighter); }
+      catch { failReason = 'render_error'; continue; }
+      const chk = auditPair(key, askA, askB);
+      if (!chk.ok) { failReason = chk.reason; continue; }
+      kept = { A: cand, askA, askB, chk };
+      break;
+    }
+    if (!kept) {
+      recordDrop(splitName, ordered.length ? `no_auditable_A(${failReason ?? 'none'})` : 'A_reuse_capped', fighter);
+      continue;
+    }
+    rotation[splitName].pairs++;
+    rotation[splitName].triedPartners += attempts;
+    // firstPartner: the pair's own preferred near moment was still unused (rotation did not
+    // displace it) and passed on the first try, so no extra partner was needed.
+    if (attempts === 1 && ordered[0] === near[0]) rotation[splitName].firstPartner++;
+    // The pair passed; now claim the working near board (cap five) and both boards in evidence.
+    aLedger.claim(momentKey(kept.A));
+    const { A, askA, askB, chk } = kept;
     const diff = computeAskDiff(askA, askB);
     const bucket = B.bucket;
     const row = {
@@ -432,8 +462,10 @@ for (const splitName of ['train', 'dev']) {
       option_name_diff: chk.nameDiff,
       margin: { kind: 'reach', line: Math.round(B.reach), works: Math.round(A.gap), fails: Math.round(B.gap), closure_bound: B.closure },
       value_receipts: { works: `${A.run}/${A.tick}`, fails: `${B.run}/${B.tick}` },
+      // Both complete boards, explicit for the selector worker's cross-family ownership check.
+      boards: boardRefs(A, B),
       evidence: {
-        run: B.run, a_tick: A.tick, b_tick: B.tick, foe: B.t0.name, bucket,
+        run: B.run, a_tick: A.tick, b_tick: B.tick, a_run: A.run, foe: B.t0.name, bucket,
         a_gap: Math.round(A.gap), b_gap: Math.round(B.gap),
         a_doing: A.doing, b_doing: B.doing,
         effective_reach: Math.round(B.reach), keys_delay: B.delay,
@@ -447,6 +479,7 @@ for (const splitName of ['train', 'dev']) {
     outRows[splitName].push({ row, bucket, fighter, key });
     for (const pth of diff) diffPaths[pth] = (diffPaths[pth] ?? 0) + 1;
   }
+  rotation[splitName].distinctA = aLedger.claimed();
 }
 
 // ---- balance: round-robin over (bucket, move, fighter) so no fighter or move dominates and every bucket
@@ -539,6 +572,7 @@ const report = {
   targets: TARGETS,
   train: summarize(trainRows),
   dev: summarize(devRows),
+  rotation,
   coveragePerMove: coverage,
   diffPathCounts: Object.fromEntries(Object.entries(diffPaths).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
 };
