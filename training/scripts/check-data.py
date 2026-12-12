@@ -29,10 +29,7 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   (flips-train-all, train.jsonl, facts/train.jsonl) fails on any dev, val, test
   or sealed run id; a dev file (flips-dev-all.jsonl) fails on any train,
   test or sealed run id (val donors and base runs are same-split by
-  construction). val/sealed/dev/train references are whole runs; test
-  references are tick-level (run/tick within the split's testWindow of a listed
-  test tick, or a test-moments tick), because paid-cancel pairs may come from a
-  test run outside its windows;
+  construction). All of these checks apply to whole games;
 - a mirror match anywhere: no fighter against itself in games, fight rows, pairs,
   probes or Fact School examples (12-05). The one game-real exception is Rudolf's
   transform: after he turns into the caught fighter, state me.name is that fighter's
@@ -187,19 +184,9 @@ split_games: dict[tuple[str, str], dict[str, str]] = {}
 # top-level run field. Train files must not touch dev, val, test or sealed
 # runs; dev files must not touch train, test or sealed runs (val references
 # in dev are same-split donors and base runs by construction, since dev runs
-# ARE val runs). Whole runs for val/sealed/dev/train (those runs are entirely
-# out of the split); test references are tick-level, because paid-cancel pairs
-# may come from a test run outside its test windows (nearTest skips only
-# window ticks, and the 12-11 build has 6 such pairs).
+# ARE val runs). All training checks apply to whole games.
 RUN_RE = re.compile(r"20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d")
 RUNTICK_RE = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)/(\d+)")
-
-
-def ref_hits(text):
-    ticks = {}
-    for m in RUNTICK_RE.finditer(text):
-        ticks.setdefault(m.group(1), set()).add(int(m.group(2)))
-    return set(RUN_RE.findall(text)), ticks
 
 
 def note_game(family, split, game, where):
@@ -258,9 +245,8 @@ def check_test_ticks(text, where):
 
 
 def check_run_refs(text, where, forbidden, kind):
-    for r in RUN_RE.findall(text):
-        if r in forbidden:
-            bad(kind, f"{where}: references {r}")
+    for r in sorted(set(RUN_RE.findall(text)) & forbidden):
+        bad(kind, f"{where}: references {r}")
 
 
 # Top-level run universes for the cross-split leak check, collected up front
@@ -282,15 +268,25 @@ for _l in raw_lines("train.jsonl"):
     except Exception:
         pass
 train_nat_runs -= {None}
+held_runs = val_runs | test_runs | sealed_runs
+forbidden_train = held_runs | flip_runs["dev"]
+
+# Also check the builder parts before selection. A retired or deduplicated
+# pair should never have been drawn from a held-out game in the first place.
+for part in sorted(D.glob("flips-train*.jsonl")):
+    if part.name == "flips-train-all.jsonl":
+        continue
+    with part.open(encoding="utf8") as lines:
+        for number, line in enumerate(lines, 1):
+            check_run_refs(line, f"{part.name}:{number}", forbidden_train, "train pair references held-out game")
+
 for name in ("train.jsonl", "val.jsonl"):
     for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         check_state(r["state"], f"{name} {r['id']}")
         check_mirror(r["state"], f"{name} {r['id']}", r.get("run"))
         check_question(r["questions"]["action"], f"{name} {r['id']}")
         if name == "train.jsonl":
-            check_run_refs(_l, f"{name} {r['id']}", flip_runs.get("dev", set()) | val_runs | sealed_runs,
-                             "train row references validation/dev run")
-            check_test_ticks(_l, f"{name} {r['id']}")
+            check_run_refs(_l, f"{name} {r['id']}", forbidden_train, "train row references held-out game")
         note_game("natural", "train" if name == "train.jsonl" else "val", game_of_row(r), f"{name} {r['id']}")
 for r in rows("holdout.jsonl"):
     note_game("natural", "holdout", game_of_row(r), f"holdout.jsonl {r['id']}")
@@ -380,12 +376,9 @@ for name, lines in pair_lines.items():
     is_train = "train" in name
     # Train files must not touch dev, val, test or sealed. Dev files must not
     # touch train, test or sealed; val references in dev are same-split donors
-    # and base runs by construction (dev runs ARE val runs), so val is not
-    # forbidden there. Test references are tick-level (windows), handled below.
-    forbidden = ((flip_runs["dev"] | val_runs | sealed_runs) if is_train
-                 else (flip_runs["train"] | train_nat_runs | sealed_runs))
-    kind = ("train pair references validation/dev run"
-            if is_train else "dev pair references train/validation run")
+    # and base runs by construction (dev runs ARE val runs).
+    forbidden = forbidden_train if is_train else flip_runs["train"] | train_nat_runs | test_runs | sealed_runs
+    kind = "train pair references held-out game" if is_train else "dev pair references train/test/sealed game"
     for l in lines:
         r = json.loads(l)
         where = f"{name} {r['family']} {r['id']}"
@@ -419,7 +412,6 @@ for name, lines in pair_lines.items():
             bad("pair sides are equal", where)
         check_margin(r, where)
         check_run_refs(l, where, forbidden, kind)
-        check_test_ticks(l, where)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)
 
 # Probes
@@ -476,10 +468,8 @@ for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
         if st:
             check_state(st, f"{name} {r.get('id')}")
             check_mirror(st, f"{name} {r.get('id')}", r.get("run"))
-        if name == "facts/train.jsonl":
-            check_run_refs(_l, f"{name} {r.get('id')}", flip_runs.get("dev", set()) | val_runs | sealed_runs,
-                             "fact train row references validation/dev run")
-            check_test_ticks(_l, f"{name} {r.get('id')}")
+        if name == "facts/train.jsonl" or (name == "factschool.jsonl" and r.get("split") == "train"):
+            check_run_refs(_l, f"{name} {r.get('id')}", forbidden_train, "fact train row references held-out game")
         note_game("facts", r.get("split"), game_of_factschool(r), f"{name} {r.get('id')}")
 
 # One game, one split per family. Cross-family reuse is by design, so each

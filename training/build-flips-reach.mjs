@@ -50,7 +50,7 @@ const SPLIT_PATH = arg('split', `${REPO}/training/split-final.json`).replace(/\\
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
 const SEALED_RUNS = new Set(split.sealed ?? []);
-const nearTest = (run, tick) => (split.test?.[run] ?? []).some((x) => Math.abs(x - tick) <= (split.testWindow ?? 0));
+const TEST_RUNS = new Set(Object.keys(split.test ?? {}));
 const RUNS_DIR = `${REPO}/runs`;
 
 const TARGETS = SMOKE ? { train: 60, dev: 16 } : { train: 200, dev: 40 };
@@ -192,7 +192,8 @@ const funnelInc = (splitName, stage) => {
 };
 
 // ---- run catalog ----
-const runs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d)).sort().reverse();
+const runs = readdirSync(RUNS_DIR)
+  .filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d) && !TEST_RUNS.has(d)).sort().reverse();
 const catalog = [];
 for (const d of runs) {
   if (MAX_RUNS && catalog.length >= MAX_RUNS) break;
@@ -232,7 +233,6 @@ function loadMoments(run) {
     if (!line) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
     if (j.tick == null || !j.arena?.me) continue;
-    if (nearTest(run, j.tick)) continue;
     const a = markThrown(run, j.arena, j.tick);
     const me = a?.me, t0 = a?.threats?.[0];
     if (!me || !t0) continue;

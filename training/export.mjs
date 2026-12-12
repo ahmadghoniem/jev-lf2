@@ -29,10 +29,7 @@ const TRANSFORM_HP = 150, TAG_CAP = 0.4;
 for (const f of ['--rules', '--transform-rows', '--n', '--pairs']) if (process.argv.includes(f)) throw new Error(`${f} is retired (housekeeping D1, D2, D7, D10)`);
 const valRun = (r) => (SPLIT ? SPLIT.val.includes(r.run) : r.day >= VAL_FROM);
 const sealedRun = (r) => !!SPLIT?.sealed?.includes(r.run);
-const nearTest = (r) => {
-  const ts = SPLIT?.test?.[r.run]; if (!ts) return false;
-  const t = Number(r.id.split('/')[1]); return ts.some((x) => Math.abs(x - t) <= SPLIT.testWindow);
-};
+const testRuns = new Set(Object.keys(SPLIT?.test ?? {}));
 const RARE = ['field_cast', 'field_standing', 'incoming', 'enemy_open', 'ground_fire', 'enemy_guard_worn', 'our_guard_worn', 'enemy_down', 'low_mp'];
 
 let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
@@ -40,7 +37,7 @@ const shuffle = (a, r = rnd) => { for (let i = a.length - 1; i > 0; i--) { const
 let valSeed = 11; const valRnd = () => ((valSeed = (valSeed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 const rows = readFileSync(`${OUTDIR}/scored.jsonl`, 'utf8').split('\n').filter(Boolean).map((l) => readSavedRow(JSON.parse(l)));
-const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r) && !nearTest(r));
+const trainRow = (r) => !SPLIT || (!valRun(r) && !sealedRun(r) && !testRuns.has(r.run));
 if (SPLIT) {
   const agg = (f, field) => { const m = new Map(); for (const r of rows) if (r.fold !== f && trainRow(r)) { const a = m.get(r[field]) || [0, 0]; a[0] += r.r; a[1]++; m.set(r[field], a); } return m; };
   const K = [agg(0, 'key'), agg(1, 'key')], C = [agg(0, 'coarse'), agg(1, 'coarse')], F = [agg(0, 'fighter'), agg(1, 'fighter')];
@@ -63,10 +60,10 @@ if (SPLIT) {
 const RARE_TAGS = ['field_cast', 'field_standing', 'ground_fire'];
 const isRare = (r) => r.guardBroken || r.tags.some((t) => RARE_TAGS.includes(t));
 for (const r of rows) r.rare = isRare(r);
-const segs = rows.filter((r) => r.seg && !nearTest(r));
+const segs = rows.filter((r) => r.seg && !testRuns.has(r.run));
 const sealedRows = segs.filter((r) => sealedRun(r));
 const val = segs.filter((r) => valRun(r) && !sealedRun(r)), pool = segs.filter((r) => !valRun(r) && !sealedRun(r));
-const rarePool = rows.filter((r) => r.rare && !valRun(r) && !sealedRun(r) && !nearTest(r));
+const rarePool = rows.filter((r) => r.rare && !valRun(r) && !sealedRun(r) && !testRuns.has(r.run));
 
 const picked = new Map();
 const got = { natural: 0, rare: 0 };

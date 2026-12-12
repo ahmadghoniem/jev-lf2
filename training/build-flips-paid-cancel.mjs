@@ -37,7 +37,7 @@ const SPLIT_PATH = resolve(arg('split', join(BUILD_DIR, 'split.json')));
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
 const SEALED_RUNS = new Set(split.sealed ?? []);
-const nearTest = (run, tick) => (split.test?.[run] ?? []).some((x) => Math.abs(x - tick) <= (split.testWindow ?? 0));
+const TEST_RUNS = new Set(Object.keys(split.test ?? {}));
 const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const RUNS_DIR = join(harnessDir, 'runs');
 
@@ -141,7 +141,7 @@ const scanAudit = {
 
 const runDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort();
 for (const run of runDirs) {
-  if (SEALED_RUNS.has(run)) continue;
+  if (SEALED_RUNS.has(run) || TEST_RUNS.has(run)) continue;
   const splitName = VAL_RUNS.has(run) ? 'dev' : 'train';
   currentSplitName = splitName;
   const jf = join(RUNS_DIR, run, 'judgements.jsonl');
@@ -168,7 +168,6 @@ for (const run of runDirs) {
     try { j = readSavedRow(JSON.parse(line)); } catch { continue; }
     const a = j.arena;
     if (!a?.me || !a.threats?.[0] || j.tick == null) continue;
-    if (nearTest(run, j.tick)) continue;
     const meName = a.me.name, foeName = a.threats[0].name;
     if (!TAUGHT.has(meName) || !TAUGHT.has(foeName)) continue;
     if (meName.toLowerCase() === foeName.toLowerCase()) { bump('mirror_tick'); continue; }
