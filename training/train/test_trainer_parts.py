@@ -18,7 +18,7 @@ def check(name, ok, detail=""):
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
-        "flip_two_options", "flip_margin_of", "flip_good_loss", "report_scenarios"}
+        "flip_margin_of", "flip_good_loss", "eval_flips", "report_scenarios"}
 logged = []
 ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0),
@@ -28,17 +28,20 @@ exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) 
 names = ["punch", "defend", "special_energy_blast", "wait"]
 recs = [{"names": names}, {"names": names}]
 pr = {"ruled_out": ["special_energy_blast"], "bad_side": "B"}
+# A multi-option pair (three kept moves): the two-board contrast now runs for every family (owner 12-12,
+# council lf2-reach D4), so the good half is no longer frozen when alternatives exist (the defend collapse).
 good = torch.tensor([0.5, 0.2, 2.0, -0.3], requires_grad=True)
 bad = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
 loss = ns["flip_loss"](pr, recs, [good, bad])
 loss.backward()
-check("E6 no gradient on the half where the move works", good.grad is None or float(good.grad.abs().max()) == 0.0,
-      f"good grad {None if good.grad is None else good.grad.tolist()}")
-check("E6 the ruled-out move is pushed down in the bad half", float(bad.grad[2]) > 0, f"bad grad {bad.grad.tolist()}")
+check("D4 the ruled-out move is pushed down in the bad half", float(bad.grad[2]) > 0, f"bad grad {bad.grad.tolist()}")
+check("D4 the bad-board loss still leaves the good half detached (its gradient is the separate flip_good_loss pass)",
+      good.grad is None, f"good grad {None if good.grad is None else good.grad.tolist()}")
 bad2 = torch.tensor([0.5, 0.2, 2.0, -0.3], requires_grad=True)
 ns["flip_loss"](pr, recs, [good.detach(), bad2]).backward()
 g = bad2.grad[[0, 1, 3]]
-check("E6 no replacement move named (equal push on the others' logits)", float(g.max() - g.min()) < 1e-6, f"{g.tolist()}")
+check("D4 no replacement move named (the kept moves keep one sign, none singled out)",
+      float(g.max() - g.min()) < 1e-6 or all(v <= 0 for v in g.tolist()), f"{g.tolist()}")
 
 # 3a: a paid cancel that works is full credit (owner 12-11); an old "wasteful" key is ignored; fail stays 0.0
 rows_p = [
@@ -195,15 +198,14 @@ check("pick family_mean counts text-only families with n >= 20",
       and _pk_fam["unsupported_families"] == [],
       f"family_mean={_pk_fam['family_mean']} unsupported={_pk_fam['unsupported_families']}")
 
-# D20: two-option pairs contrast the boards (flip at the edge): bad board pushed down, good board pulled up, and the
-# good-board half goes quiet once it clears the bad board by the margin.
+# D20/D4: every pair family contrasts the boards (flip at the edge): bad board pushed down, good board pulled
+# up, and the good-board half goes quiet once it clears the bad board by the margin.
 two_names = ["flip_up", "stay_down"]
 two_recs = [{"names": two_names}, {"names": two_names}]
 two_pr = {"ruled_out": ["flip_up"], "bad_side": "B"}
 g2 = torch.tensor([0.3, 0.0], requires_grad=True)
 b2 = torch.tensor([0.3, 0.0], requires_grad=True)
 ns["flip_loss"](two_pr, two_recs, [g2, b2]).backward()
-check("D20 two options detected", ns["flip_two_options"](two_pr, two_recs) and not ns["flip_two_options"](pr, recs))
 check("D20 bad board: flip_up pushed down", float(b2.grad[0]) > 0 and float(b2.grad[1]) < 0, f"{b2.grad.tolist()}")
 g3 = torch.tensor([0.3, 0.0], requires_grad=True)
 bm = ns["flip_margin_of"](two_pr, two_recs, torch.tensor([0.3, 0.0]))
@@ -211,6 +213,79 @@ gl = ns["flip_good_loss"](two_pr, two_recs, g3, bm); gl.backward()
 check("D20 good board: flip_up pulled up", float(g3.grad[0]) < 0 and float(g3.grad[1]) > 0, f"{g3.grad.tolist()}")
 far = ns["flip_good_loss"](two_pr, two_recs, torch.tensor([5.0, 0.0]), bm)
 check("D20 good-board half small once the boards differ by the margin", float(far) < 0.05, f"{float(far):.4f}")
+
+# D4: the contrast's good half (flip_good_loss) runs on a multi-option pair's good board too -- this is what
+# the training step now does for every live pair, not only two-option ones. The good board is pulled up (the
+# ruled-out move), the kept moves down, until its margin clears the bad board's by --flip-margin, then it fades.
+bad_margin_multi = ns["flip_margin_of"](pr, recs, torch.tensor([0.4, 0.1, 1.5, -0.2])).detach()
+g4 = torch.tensor([2.0, 0.2, 0.5, -0.3], requires_grad=True)
+ml = ns["flip_good_loss"](pr, recs, g4, bad_margin_multi); ml.backward()
+check("D4 multi-option good board pulled up: ruled-out move up, kept moves down",
+      float(g4.grad[2]) < 0 and float(g4.grad[0]) > 0, f"{g4.grad.tolist()}")
+far_multi = ns["flip_good_loss"](pr, recs, torch.tensor([0.5, 0.2, 9.0, -0.3]), bad_margin_multi)
+check("D4 multi-option good half small once the boards differ by the margin", float(far_multi) < 0.05,
+      f"{float(far_multi):.4f}")
+
+# D3: a shared-options pair (the melee_out_of_reach menu changes across the reach line) is encoded on the
+# `shared_options` names only, each side with its own option text, and the ruled-out move trains.
+shared_pr = {
+    "A": {"options": {"punch": "in reach", "wait": "w"}, "state": {}, "instructions": "i"},
+    "B": {"options": {"punch": "out of reach", "wait": "w", "run_in": "run in"}, "state": {}, "instructions": "i"},
+    "ruled_out": ["punch"], "bad_side": "B", "shared_options": ["punch", "wait"],
+}
+shared_recs = ns["flip_recs"](shared_pr, False)
+check("D3 shared-options pair encodes both sides on the shared names",
+      shared_recs is not None and shared_recs[0]["names"] == ["punch", "wait"] == shared_recs[1]["names"],
+      f"{None if shared_recs is None else shared_recs[0]['names']}")
+sb = torch.tensor([2.0, -1.0], requires_grad=True)
+ns["flip_loss"](shared_pr, shared_recs, [torch.tensor([2.0, -1.0]), sb]).backward()
+check("D3 shared-options pair trains: ruled-out move pushed down on the bad board",
+      float(sb.grad[0]) > 0, f"bad {sb.grad.tolist()}")
+sg = torch.tensor([1.0, 0.0], requires_grad=True)
+sbm = ns["flip_margin_of"](shared_pr, shared_recs, torch.tensor([2.0, -1.0])).detach()
+ns["flip_good_loss"](shared_pr, shared_recs, sg, sbm).backward()
+check("D3 shared-options pair trains: the good board pulls the same move up (its half of the contrast)",
+      float(sg.grad[0]) < 0 and float(sg.grad[1]) > 0, f"good {sg.grad.tolist()}")
+# An unshared difference (an option not on both sides) is still rejected, whatever the shared list says.
+unshared_pr = {
+    "A": {"options": {"punch": "a", "wait": "w"}, "state": {}, "instructions": "i"},
+    "B": {"options": {"punch": "b", "shoot": "s"}, "state": {}, "instructions": "i"},
+    "ruled_out": ["punch"], "bad_side": "B", "shared_options": ["punch", "wait"],
+}
+check("D3 a shared_options pair naming an option a side does not offer is rejected",
+      ns["flip_recs"](unshared_pr, False) is None, "the shared list must name options both sides offer")
+
+# D3 tracking: eval_flips logs, per family, the mean probability the model leaves on the ruled-out move on
+# the good board (mean_p_good) next to the bad-board number, so a family that drags its move down everywhere
+# shows. Eval reads are order/name only; stub logits_of and the model's eval/train.
+_ef_names = ["punch", "defend", "wait"]
+_ef_opts = {"punch": "a punch", "defend": "block", "wait": "hold still"}
+_ef_pair = {"family": "melee_out_of_reach", "ruled_out": ["punch"], "bad_side": "B",
+            "diff": ["state.threats[0].distance"],
+            "A": {"options": dict(_ef_opts), "state": {}, "instructions": "i"},
+            "B": {"options": dict(_ef_opts), "state": {}, "instructions": "i"}}
+
+
+class _EvalEnc(_FakeEnc):
+    def eval(self): pass
+    def train(self): pass
+
+
+ns["m"] = _EvalEnc()
+ns["set_eval_loop"] = lambda: None
+ns["logits_of"] = lambda recs: [torch.tensor([1.0, 0.5, 0.5]), torch.tensor([0.0, 0.5, 0.5])]
+logged.clear()
+_ef = ns["eval_flips"]([_ef_pair], "flips_dev")
+_ef_fam = _ef["melee_out_of_reach"]
+_p_good = float(torch.softmax(torch.tensor([1.0, 0.5, 0.5]), -1)[0])
+_p_bad = float(torch.softmax(torch.tensor([0.0, 0.5, 0.5]), -1)[0])
+check("D3 eval_flips logs mean_p_good next to the bad-board probability",
+      _ef_fam["mean_p_good"] == round(_p_good, 4) and _ef_fam["mean_p_ruled_out"] == round(_p_bad, 4),
+      f"good={_ef_fam['mean_p_good']} bad={_ef_fam['mean_p_ruled_out']}")
+check("D3 mean_p_good is logged in the eval_flips event",
+      any(e.get("event") == "eval_flips" and e.get("melee_out_of_reach", {}).get("mean_p_good") is not None
+          for e in logged),
+      f"{[e.get('event') for e in logged]}")
 
 # Scenario eval report: per group boards, pick rates of works / fails / ungraded, top picks, and step 0.
 # Report only: the return value never feeds the checkpoint pick (train.py report_scenarios).
