@@ -85,6 +85,19 @@ const shuffle = (arr) => {
   return a;
 };
 
+// A live projectile is logged into several ask lists at once (energy, flying,
+// ownEnergy) as separate JSON objects that share one physical slot. A swap or a
+// drop that matches by JavaScript identity replaces only the copy the caller
+// happens to hold; engine-targets' foeObjects dedups by slot and reads flying
+// first, so a stale copy left in another list is the one the engine sees. Match
+// by physical slot across every list (chair 12-12).
+const sameSlot = (x, y) => {
+  if (!x || !y) return false;
+  return x.slot != null && y.slot != null ? x.slot === y.slot : x === y;
+};
+const swapProjectile = (list, from, to) => (list ?? []).map((o) => (sameSlot(o, from) ? to : o));
+const dropProjectile = (list, obj) => (list ?? []).filter((o) => !sameSlot(o, obj));
+
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
 function syncThreat(t) {
@@ -241,7 +254,7 @@ const AUDIT_SPEC = {
   shot_into_fire_run: {
     required: ['state.threats[0].doing'],
     allowed: (p) => p.startsWith('state.threats[0].') || p.startsWith('state.own_projectiles') || p === 'instructions' || p.startsWith('options.'),
-    rationale: 'state.threats[0].doing (standing vs fire run) and run timing text; state.own_projectiles arrival may shift as a knock-on (the eta of our own in-flight shot is read against the foe, whose frame changed). The run chain is walked per tick: the run-owned fire box (kind-0 effect-2; frames 255-256 have none) must intercept strictly before any body touch. Strong-ball reach in B proven before the R3 comparison is claimed.',
+    rationale: 'state.threats[0].doing (standing vs fire run) and run timing text; state.own_projectiles arrival may shift as a knock-on (the eta of our own in-flight shot is read against the foe, whose frame changed). The run chain is walked per tick: the run-owned fire box (kind-0 effect-2; frames 255-256 have none) must intercept at or before the tick the ball would touch Firen body (R4/T2/T3: a tie is the fire win). Strong-ball reach in B proven before the R3 comparison is claimed.',
   },
   field_blocks_shot: {
     requiredAny: [['state.danger'], ['state.danger[0].what'], ['state.danger[0].gap'], ['state.danger[1].what'], ['state.danger[1].gap'], ['state.threats[0].gap']],
@@ -601,8 +614,8 @@ for (const info of runCatalog) {
       const ballGates = (o) => inbound(o) && (o.gap ?? 999) >= 40 && (o.gap ?? 999) <= 380
         && (o.zGap ?? 99) <= 16 && o.infront !== false && spawnsOf(t0.name).has(o.id);
       const strongCls = (o) => (o.id === 212 ? null : ballClsOf(o));
-      const swapIn = (list, from, to) => (list ?? []).map((o) => (o === from ? to : o));
-      const dropObj = (list, obj) => (list ?? []).filter((o) => o !== obj);
+      const swapIn = (list, from, to) => swapProjectile(list, from, to);
+      const dropObj = (list, obj) => dropProjectile(list, obj);
 
       // Shared pair builder: B carries strongObj; A1 drops origin (clear
       // path, the throw lands on the foe). Returns { B, ruledOut, clsWord }
@@ -731,7 +744,7 @@ for (const info of runCatalog) {
       // A1's "clear path" is exact only when this ball is the sole inbound
       // object: a second flyer stays identical on both sides and its
       // non-interference is unproven.
-      const soleInbound = (origin) => !live.some((o) => o !== origin && inbound(o));
+      const soleInbound = (origin) => !live.some((o) => !sameSlot(o, origin) && inbound(o));
       if (strongReal) {
         if (!soleInbound(strongReal)) recordDrop('thrown_weapon_vs_strong_ball', 'other_inbound_object');
         else {
@@ -891,9 +904,10 @@ for (const info of runCatalog) {
     // Shared proofs for the fire run (row 7). foeSamples walks Firen's own
     // frame chain from the B-side frame (dvx included, like flight), so the
     // run's live FIRE hit box — kind-0 effect-2 boxes, which frames 255-256
-    // do not have — is tested per tick, strictly before any body touch.
-    // A frozen current-frame check would credit a body touch as fire
-    // interception; this never touches Firen's body for the fire proof.
+    // do not have — is tested per tick, at or before the tick the ball would
+    // touch Firen's body (R4/T2/T3). A frozen current-frame check would credit
+    // a body touch as fire interception; this never touches Firen's body for
+    // the fire proof.
     const fireProof = (k, arenaA, arenaB, foeSamples, standBody, ticks) => {
       const m = moveForOptionKey(profile, k);
       const thing = shotThingOf(m);
@@ -922,9 +936,13 @@ for (const info of runCatalog) {
         if (contacts(s, asBodyTarget(f, f.frame.bdy ?? [])).length > 0 && tArr == null) tArr = s.tick;
         if (tHit != null && tArr != null) break;
       }
-      // The fire's own hit box must intercept first — a body touch is never
-      // fire interception, and a tie is not an interception.
-      if (tHit == null || (tArr != null && tHit >= tArr)) {
+      // The fire's own hit box must touch the ball before the tick the ball
+      // would touch Firen's body — and on the same tick too: R4 reads T2/T3,
+      // so fighters' hits resolve first, the fire destroys the ball or knocks
+      // the weapon down (B3/W3) and marks it, and its own hit that tick is
+      // skipped. A body touch a tick earlier is a landing; a tie is the
+      // fire's win.
+      if (tHit == null || (tArr != null && tHit > tArr)) {
         recordDrop('shot_into_fire_run', 'fire_interception_not_proven'); return false;
       }
       if (ticks && ticks.tHit == null) { ticks.tHit = tHit; ticks.tArr = tArr; }
@@ -1256,7 +1274,7 @@ for (const info of runCatalog) {
                 };
                 const mkA = (gapPx) => {
                   const bA = mkBallA(gapPx);
-                  const swap = (list) => (list ?? []).map((o) => (o === ball ? bA : o));
+                  const swap = (list) => swapProjectile(list, ball, bA);
                   return { ...a, energy: swap(a.energy), flying: swap(a.flying) };
                 };
                 let A = null, arrA = null, gapA = baseGap + (ready + 3 - arrB) * speed;
