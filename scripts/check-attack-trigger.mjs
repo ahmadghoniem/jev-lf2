@@ -13,7 +13,7 @@ const at = (frame, readers = {}) => ({
 });
 const plan = planAction('special_teleport_to_enemy', { arena: at(0), profile, keys });
 const prep = plan.step(at(0), { down: [] });
-assert.equal(prep.trigger, null);
+assert.equal(prep.trigger ?? null, null); // one-tick typing (d1a890d): the first step is the reader reset (Down), no trigger
 for (let i = 0; i < 12; i++) plan.step(at(110, { 'up+jump': 2 }), { down: [] });
 const final = plan.step(at(0, { 'up+jump': 2 }), { down: [] });
 assert.equal(final.trigger, keys.jump);
