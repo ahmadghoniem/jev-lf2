@@ -72,8 +72,15 @@ report, bad = {}, []
 for split in ("train", "dev"):
     rows = [json.loads(l) for l in open(D / f"flips-{split}-all.jsonl", encoding="utf8") if l.strip()]
     keep, retired = [], []
+    seen = set()
     for r in rows:
         fam = r.get("family")
+        # Two builders make incoming_piercing_vs_our_normal (projectiles: John's balls; reverse-balls: every piercing
+        # owner, Henry's super arrow included): one pair per family and moment id, the first builder's.
+        if (fam, r.get("id")) in seen:
+            retired.append({**r, "retired_why": "duplicate family and moment id"})
+            continue
+        seen.add((fam, r.get("id")))
         if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
                 and (fam not in ENGINE_VERIFIED or r.get("verification") in VERIFIED_MARKERS)):
             keep.append(r)
