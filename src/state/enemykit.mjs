@@ -406,7 +406,7 @@ export function ballNow(item) {
   const cls = live.some((f) => f.itr.some((it) => it.kind === 15 || it.kind === 16)) ? 'whirl'
     : states.has(3005) ? 'strongest' : states.has(3006) ? 'piercing' : states.has(18) ? 'flame'
     : chain.some((f) => f.state === 15) ? 'column' : states.has(3000) ? 'normal' : null;
-  const chases = steers(item.id, framesFor(item.id), item.frame) ? ' that chases' : '';
+  const chases = (item.hp ?? 1) > 0 && steers(item.id, framesFor(item.id), item.frame) ? ' that chases' : '';
   if (cls) return `${BALL_WORD[cls]}${chases}`;
   const owner = /^([a-z]+)_/.exec(index.find((r) => r.id === item.id)?.file ?? '')?.[1];
   const what = (live[0].name ?? '').replace(/_/g, ' ').trim();
@@ -415,39 +415,167 @@ export function ballNow(item) {
 
 export const ballSpent = (item) => !!item?.energy && !liveAhead(item).length;
 
-export function ticksToMeet(shot, t, dir, lookahead = 90) {
-  const frames = framesFor(shot.id);
-  let f = frames?.[shot.frame];
-  let hit = f?.itr?.find((b) => b.kind === 0);
-  let lead = 0, x = shot.x, at = shot.frame;
-  for (let waited = 0; f && !hit && lead < lookahead;) {
-    x += dir * Math.abs(f.dvx ?? 0); lead++;
-    if (++waited > (f.wait ?? 0)) {
-      waited = 0;
-      if (!f.next || f.next === 1000 || !frames[f.next]) return null;
-      at = f.next; f = frames[at]; hit = f?.itr?.find((b) => b.kind === 0);
-    }
+const isHitItr = (b) => (b.kind === 0 && (b.injury ?? 0) > 0) || b.kind === 15 || b.kind === 16;
+
+// Engine homing steering constants from px.js Olrd (@700300): accel & caps per hit_Fa mode.
+const HOMING_SPEC = {
+  1:  { ax: 0.85, maxVx: 13, az: 0.3, maxVz: 2.0, zDead: 7 },
+  2:  { ax: 0.7,  maxVx: 14, az: 0.4, maxVz: 2.2, zDead: 5 },
+  7:  { ax: 1.4,  maxVx: 14, az: 0.4, maxVz: 2.2, zDead: 5 },
+  12: { ax: 0.7,  maxVx: 14, az: 0.4, maxVz: 2.2, zDead: 5 },
+  14: { ax: 0.7,  maxVx: 14, az: 0.4, maxVz: 1.5, zDead: 5 },
+};
+
+const liveItrCache = new Map();
+function hasLiveItrAhead(projId, frames, frameId) {
+  const key = `${projId}:${frameId}`;
+  if (liveItrCache.has(key)) return liveItrCache.get(key);
+  let live = false;
+  const seen = new Set();
+  for (let id = frameId, hop = 0; hop < 24 && frames[id] && !seen.has(id); hop++) {
+    seen.add(id);
+    const fr = frames[id];
+    if ((fr.itr ?? []).some(isHitItr)) { live = true; break; }
+    const next = fr.next;
+    if (typeof next !== 'number' || next === 0 || next === 1000) break;
+    id = next === 999 ? 0 : Math.abs(next);
   }
-  if (!hit) return null;
-  shot = { ...shot, x, frame: at };
-  const front = shot.x + dir * (hit.x + hit.w - (f.centerx ?? 0));
+  liveItrCache.set(key, live);
+  return live;
+}
+
+export function ticksToMeet(shot, t, dir, lookahead = 90, { checkZ = false } = {}) {
+  const frames = framesFor(shot.id);
+  let n = shot.frame;
+  if (!frames?.[n] || !hasLiveItrAhead(shot.id, frames, n)) return null;
+
   const tf = framesFor(t.id)?.[t.frame];
   const bdy = tf?.bdy?.[0];
   const fe = t.facing === 'left' ? -1 : 1;
-  const edges = bdy ? [t.x + fe * (bdy.x - (tf.centerx ?? 0)), t.x + fe * (bdy.x + bdy.w - (tf.centerx ?? 0))] : [t.x, t.x];
-  const gap = dir * ((dir > 0 ? Math.min(...edges) : Math.max(...edges)) - front);
-  let n = shot.frame, waited = 0, v = Math.abs(f.dvx ?? 0) || Math.abs(shot.speed ?? 0), went = 0, ticks = 0;
-  if (!v && gap > 0) return null;
-  ticks = lead;
-  while (went < gap && ticks < lookahead) {
-    const fr = frames?.[n];
-    if (fr?.dvx) v = Math.abs(fr.dvx);
-    went += v; ticks++;
-    if (fr && ++waited > (fr.wait ?? 0)) {
+  const [bodyLo, bodyHi] = bdy
+    ? (() => {
+        const a = t.x + fe * (bdy.x - (tf.centerx ?? 0));
+        const b = t.x + fe * (bdy.x + bdy.w - (tf.centerx ?? 0));
+        return a <= b ? [a, b] : [b, a];
+      })()
+    : [t.x, t.x];
+
+  let sf = dir * ((frames[n].dvx ?? 0) < 0 ? -1 : 1);
+  let x = shot.x;
+  const hasZ = checkZ && Number.isFinite(shot.z) && Number.isFinite(t.z);
+  let z = hasZ ? shot.z : 0;
+  let hp = Number.isFinite(shot.hp) ? shot.hp : 500;
+  let waited = Number.isFinite(shot.waiting) ? shot.waiting : 0;
+
+  const initFa = frames[n].transitions?.Fa;
+  let vx;
+  if (Number.isFinite(shot.vx)) {
+    vx = shot.vx;
+  } else if (frames[n].dvx) {
+    vx = sf * frames[n].dvx;
+  } else if (HOMING_SPEC[initFa] || initFa === 10) {
+    // Only homing / Fa=10 frames coast with dvx=0; non-homing dvx=0 frames (rising columns,
+    // explosions, borning frames) are stationary — never mistake me's own walking speed
+    // (shot.speed = was.range - now.range) for projectile velocity.
+    const spd = shot.inFlight && Math.abs(shot.speed ?? 0) >= 1
+      ? Math.abs(shot.speed)
+      : (HOMING_SPEC[initFa]?.maxVx ?? 18);
+    vx = dir * spd;
+  } else {
+    vx = 0;
+  }
+  let vz = hasZ && Number.isFinite(shot.vz) ? shot.vz : 0;
+  const rawVzKnown = Number.isFinite(shot.vx);
+
+  const boxOf = (fr, hit) => {
+    const cx = fr.centerx ?? 0;
+    return sf > 0
+      ? [x + hit.x - cx, x + hit.x + hit.w - cx]
+      : [x + cx - hit.x - hit.w, x + cx - hit.x];
+  };
+
+  const checkHit = (fr, willHome) => {
+    const hit = fr.itr?.find(isHitItr);
+    if (!hit) return 'none';
+    const [boxLo, boxHi] = boxOf(fr, hit);
+    const zHalf = hit.zwidth || 16;
+    if (boxLo <= bodyHi && bodyLo <= boxHi) {
+      if (!hasZ || Math.abs(z - t.z) < zHalf) return 'hit';
+    }
+    if (!willHome && ((vx > 0 && boxLo > bodyHi) || (vx < 0 && boxHi < bodyLo))) return 'past';
+    return 'none';
+  };
+
+  // Tick 0: check current overlap before advancing (mirrors engine tg -> ZLbB -> q3 order).
+  {
+    const fr0 = frames[n];
+    const r0 = checkHit(fr0, hp > 0 && steers(shot.id, frames, n));
+    if (r0 === 'hit') return 0;
+    if (r0 === 'past') return null;
+  }
+
+  for (let ticks = 1; ticks <= lookahead; ticks++) {
+    const fr = frames[n];
+    if (!fr) return null;
+    const fa = fr.transitions?.Fa;
+    const homingNow = !!HOMING_SPEC[fa] && hp > 0;
+    const willHome = homingNow || (hp > 0 && steers(shot.id, frames, n));
+
+    if (homingNow) {
+      const sp = HOMING_SPEC[fa];
+      if (t.x > x) vx += sp.ax;
+      else if (t.x < x) vx -= sp.ax;
+      if (vx > sp.maxVx) vx = sp.maxVx;
+      if (vx < -sp.maxVx) vx = -sp.maxVx;
+      if (hasZ) {
+        if (t.z > z + sp.zDead) vz += sp.az;
+        else if (t.z < z - sp.zDead) vz -= sp.az;
+        if (vz > sp.maxVz) vz = sp.maxVz;
+        if (vz < -sp.maxVz) vz = -sp.maxVz;
+      }
+      sf = vx > 0 ? 1 : -1;
+    } else if (fa === 10) {
+      vx = vx < 0 ? Math.max(-30, vx - 1.1) : Math.min(30, vx + 1.1);
+      sf = vx > 0 ? 1 : -1;
+    } else if (fr.dvx) {
+      vx = sf * fr.dvx;
+    }
+
+    x += vx;
+    if (hasZ) {
+      const j = fr.transitions?.j ?? 0;
+      const drift = j > 0 ? j - 50 : 0;
+      const stepVz = rawVzKnown || Math.abs(shot.vz ?? 0) > 0.01 || homingNow ? vz : vz + drift;
+      z += stepVz;
+    }
+
+    const res = checkHit(fr, willHome);
+    if (res === 'hit') return ticks;
+    if (res === 'past') return null;
+
+    const drain = fr.transitions?.a ?? 0;
+    if (drain > 0) {
+      hp = Math.max(0, hp - drain);
+      if (hp <= 0) {
+        const to = fr.transitions?.d ?? 0;
+        if (frames[to]) {
+          n = to;
+          waited = 0;
+          if (!hasLiveItrAhead(shot.id, frames, n)) return null;
+          continue;
+        }
+      }
+    }
+    if (++waited > (fr.wait ?? 0)) {
       waited = 0;
-      if (fr.next === 1000 && went < gap) return null;
-      n = fr.next && fr.next !== 1000 && frames[fr.next] ? fr.next : n;
+      const next = fr.next;
+      if (!next || next === 1000) return null;
+      const target = next === 999 ? 0 : next < 0 ? -next : next;
+      if (next < 0) sf = -sf;
+      if (!frames[target]) return null;
+      n = target;
+      if (!hasLiveItrAhead(shot.id, frames, n)) return null;
     }
   }
-  return went < gap ? null : ticks;
+  return null;
 }
