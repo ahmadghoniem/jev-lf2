@@ -387,6 +387,11 @@ next run uses a new workspace):
       executor's refusal (`~/.mngr/council/lf2-reach/report.md`).
     - All of Neon's own-state survey is built, the lower-value items included ("i want all even the lower values one";
       `scratch/harvest-review/neon-own-state.md`).
+    - The wall-retreat family (`room_no_room`) is dropped: its honest yield is 0/0 (running away does not clear the
+      enemy's strike in the real moments), and the menu keeps "needs N of ground behind you" ("Agreed"). Fact School
+      has no wall-retreat fact, so both sides stay consistent. In `select_flips.py` it is listed as dropped by ruling.
+    - No second worker-review round; the final council round reviews the finished build ("skip that one i think we've
+      done enough").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
