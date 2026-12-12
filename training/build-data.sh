@@ -11,19 +11,33 @@ COMMIT=$(git rev-parse --short HEAD)
 rm -rf "$D"; mkdir -p "$D/facts"
 L=$D/rebuild.log; : > "$L"
 run() { echo "=== $(date +%T) $*" >> "$L"; "$@" >> "$L" 2>&1 || { echo "FAILED $*" >> "$L"; echo "FAILED: $* (log $L)"; exit 1; }; }
+# Independent steps run side by side, at most $JOBS at once (owner 12-12: "do both"; each builder measured at about
+# 0.3-0.4 GB on 12-12, far under its 6 GB heap cap). Each keeps its own log, appended to $L in start order at the end.
+JOBS=${JOBS:-3}; TAGS=()
+prun() { local tag=$1; shift; TAGS+=("$tag")
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n; done
+  { echo "=== $(date +%T) $*"; "$@"; } > "$D/log-$tag.txt" 2>&1 || echo "$*" > "$D/fail-$tag.txt" &
+}
+pwait() { wait; local t bad=0
+  for t in "${TAGS[@]}"; do cat "$D/log-$t.txt" >> "$L"; rm -f "$D/log-$t.txt"
+    [ -e "$D/fail-$t.txt" ] && { echo "FAILED: $(cat "$D/fail-$t.txt") (log $L)"; echo "FAILED $(cat "$D/fail-$t.txt")" >> "$L"; bad=1; }; done
+  TAGS=(); [ $bad = 0 ] || exit 1; }
 cp "$S" "$D/split.json"
 run node --max-old-space-size=6144 training/score.mjs --out "$D/scored.jsonl"
 run node --max-old-space-size=6144 training/export.mjs --out "$D" --split "$S"
 export BUILD_DIR=$D
-run node --max-old-space-size=6144 training/build-flips.mjs --split "$S"
-run node --max-old-space-size=6144 training/build-flips-projectiles.mjs --split "$S"
-run node --max-old-space-size=6144 training/build-flips-elements.mjs --split "$S"
-run node --max-old-space-size=6144 training/build-flips-paid-cancel.mjs --split "$S"
-run node --max-old-space-size=6144 training/build-flips-knowledge.mjs --split "$S"
+prun flips node --max-old-space-size=6144 training/build-flips.mjs --split "$S"
+prun projectiles node --max-old-space-size=6144 training/build-flips-projectiles.mjs --split "$S"
+prun elements node --max-old-space-size=6144 training/build-flips-elements.mjs --split "$S"
+prun paid-cancel node --max-old-space-size=6144 training/build-flips-paid-cancel.mjs --split "$S"
+prun knowledge node --max-old-space-size=6144 training/build-flips-knowledge.mjs --split "$S"
+prun factschool $PY -I training/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
+prun landing-parity node training/scripts/check-landing-parity.mjs "$S" 100000
+prun engine-targets node training/scripts/check-engine-targets.mjs
+pwait
 cat "$D/flips-train.jsonl" "$D/flips-train-projectiles.jsonl" "$D/flips-train-elements.jsonl" "$D/flips-train-paid-cancel.jsonl" "$D/flips-train-knowledge.jsonl" > "$D/flips-train-all.jsonl"
 cat "$D/flips-dev.jsonl" "$D/flips-dev-projectiles.jsonl" "$D/flips-dev-elements.jsonl" "$D/flips-dev-paid-cancel.jsonl" "$D/flips-dev-knowledge.jsonl" > "$D/flips-dev-all.jsonl"
 run $PY -I training/train/select_flips.py "$D"
-run $PY -I training/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
 run $PY -I - "$D" <<'PYEOF'
 import json, sys, pathlib
 d = pathlib.Path(sys.argv[1]); rows = [json.loads(l) for l in open(d / "factschool.jsonl", encoding="utf8") if l.strip()]
@@ -32,8 +46,6 @@ for s in ("train", "test"):
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows if r["split"] == s)
 print("facts", {s: sum(r["split"] == s for r in rows) for s in ("train", "test")})
 PYEOF
-run node training/scripts/check-landing-parity.mjs "$S" 100000
-run node training/scripts/check-engine-targets.mjs
 run $PY -I training/train/filter.py "$D"
 run node --max-old-space-size=6144 training/build-probes.mjs "$D"
 run node --max-old-space-size=6144 training/build-scenarios.mjs "$D"
