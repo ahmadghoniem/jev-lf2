@@ -81,6 +81,15 @@ try:
 except preflight.Problem as e:
     check("a well-formed build passes", False, str(e))
 
+archive = mini_build()
+(archive / "bundle.txt").unlink()
+try:
+    preflight.check_build(archive)
+    check("unexpected holdout in archive fails", False, "accepted")
+except preflight.Problem as e:
+    check("unexpected holdout in archive fails", "sealed file" in str(e), str(e))
+(archive / "holdout.jsonl").unlink()
+check("packed archive omits its input list", preflight.check_build(archive)["hashed"] == len(preflight.REQUIRED) + 1)
 # Changed upload file after the seal.
 D = mini_build()
 with (D / "train.jsonl").open("a", encoding="utf8") as f:
@@ -155,8 +164,8 @@ def accept_build(pairs, fams_dev, fact_test_instr="i", scen_instr="i"):
     D = Path(tempfile.mkdtemp())
     write_jsonl(D / "facts" / "train.jsonl", [{"id": "f1", "questions": {"fact": {"instructions": "i", "options": {"a": "A"}}}}])
     write_jsonl(D / "facts" / "test.jsonl", [{"id": "f2", "questions": {"fact": {"instructions": fact_test_instr, "options": {"a": "A"}}}}])
-    write_jsonl(D / "flips-train-all.jsonl", pairs)
-    write_jsonl(D / "flips-dev-all.jsonl", [])
+    write_jsonl(D / "flips-train-all.jsonl", [])
+    write_jsonl(D / "flips-dev-all.jsonl", pairs)
     write_jsonl(D / "clash-probes.jsonl", [{"id": "c1", "state": {}, "questions": {"action": {"instructions": "i", "options": {"x": "X"}}}}])
     write_jsonl(D / "multifact-probes.jsonl", [])
     write_jsonl(D / "scenarios.jsonl", [{"id": "s1", "group": "gA", "run": "vrun", "state": {},

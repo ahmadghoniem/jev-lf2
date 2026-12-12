@@ -13,7 +13,6 @@ export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 D=$DATA
 [ -d "$D" ] || { echo "ERROR: no data build at $D (DATA=$DATA)" >&2; exit 1; }
 [ -s "$D/manifest.json" ] || { echo "ERROR: $D/manifest.json is missing: the build was never sealed/uploaded" >&2; exit 1; }
-[ -s "$D/bundle.txt" ] || { echo "ERROR: $D/bundle.txt is missing: the upload set was never written" >&2; exit 1; }
 for f in holdout.jsonl holdout_prior.jsonl head-holdout.jsonl; do
   [ -e "$D/$f" ] && { echo "ERROR: $D/$f is sealed and must not be uploaded" >&2; exit 1; }
 done

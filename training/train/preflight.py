@@ -5,7 +5,7 @@ started. Two layers:
 
 1. Always (no model, no network, no writes): the build is what run.sh is about to use.
    - the required upload files exist and are non-empty;
-   - bundle.txt lists manifest.json and sealed.json, lists no holdout file
+   - the local bundle.txt (or the fixed upload set on the GPU) includes manifest.json and sealed.json, excludes each holdout file
      (holdout.jsonl, holdout_prior.jsonl, head-holdout.jsonl), and every listed data file's on-disk
      sha256 matches the manifest's recorded sha256 (a file changed after the seal is caught here);
    - manifest's isolation_leaks is empty;
@@ -69,13 +69,16 @@ def rows(path):
 
 
 def read_build_hashes(D):
-    """(manifest, bundle): the seal manifest and the upload list. Fails if either is missing."""
+    """(manifest, bundle): the seal manifest and the upload list. The packer uses bundle.txt as its input list and omits it from the archive."""
     mp, bp = D / "manifest.json", D / "bundle.txt"
     if not mp.is_file():
         raise Problem(f"{mp} is missing: the build was never sealed (seal_build.py)")
-    if not bp.is_file():
-        raise Problem(f"{bp} is missing: the upload set was never written (seal_build.py)")
     manifest = json.loads(mp.read_text(encoding="utf8"))
+    if not bp.is_file():
+        # Mirror seal_build.BUNDLE_KEEP plus its two metadata files.
+        if any((D / name).exists() for name in HOLDOUT_FILES):
+            raise Problem("upload without bundle.txt contains a sealed file")
+        return manifest, [*REQUIRED, "manifest.json", "sealed.json"]
     bundle = [ln.strip() for ln in bp.read_text(encoding="utf8").splitlines() if ln.strip()]
     if not bundle:
         raise Problem(f"{bp} is empty")
@@ -99,7 +102,7 @@ def check_build(D):
     if manifest.get("sealed_rows", 0) <= 0 or manifest.get("sealed_games", 0) <= 0:
         problems.append("manifest has no sealed_rows/sealed_games: the seal did not record the holdout")
     bundle_set = set(bundle)
-    for must in ("manifest.json", "sealed.json"):
+    for must in (*REQUIRED, "manifest.json", "sealed.json"):
         if must not in bundle_set:
             problems.append(f"bundle.txt does not list {must}")
     files = manifest.get("files") or {}
@@ -109,6 +112,9 @@ def check_build(D):
         # listed in the upload set; manifest.json is listed in bundle.txt but intentionally not in files.
         if Path(name).name in HOLDOUT_FILES:
             problems.append(f"bundle.txt lists the sealed file {name}")
+            continue
+        if name not in (*REQUIRED, "manifest.json", "sealed.json"):
+            problems.append(f"unexpected upload path or absent from manifest.files: {name}")
             continue
         p = D / name
         if not p.is_file():
@@ -133,7 +139,7 @@ def check_build(D):
     # Upload files must not reference a sealed game. Run ids are matched anywhere on the line (the
     # same reason check-data uses a regex: nested provenance carries donor run ids), and a row id
     # whose game half is sealed is caught too.
-    for name in bundle:
+    for name in REQUIRED:
         p = D / name
         if not p.is_file() or Path(name).name in HOLDOUT_FILES or p.suffix != ".jsonl":
             continue
@@ -191,10 +197,12 @@ def acceptance(D, encode, n_limit=0):
             except Exception as e:
                 problems.append(f"{name} {r.get('id')}: {type(e).__name__}: {e}")
             counts[group] += 1
-    for name in ("flips-train-all.jsonl", "flips-dev-all.jsonl"):
+    accepted = Counter()
+    for split in ("train", "dev"):
+        name = f"flips-{split}-all.jsonl"
         for pr in rows(D / name):
             tested[pr["family"]] += 1
-            if n_limit and counts[f"pair:{pr['family']}"] >= n_limit:
+            if n_limit and accepted[split, pr["family"]] >= n_limit:
                 continue
             try:
                 recs = check_pair(pr, encode)
@@ -204,6 +212,7 @@ def acceptance(D, encode, n_limit=0):
             if recs is None:
                 problems.append(f"{name} {pr['family']} {pr['id']}: the encoder rejects the pair (it would train on nothing)")
             else:
+                accepted[split, pr["family"]] += 1
                 counts[f"pair:{pr['family']}"] += 1
     for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
         for r in rows(D / name):
@@ -220,12 +229,11 @@ def acceptance(D, encode, n_limit=0):
         except Exception as e:
             problems.append(f"scenarios.jsonl {r.get('id')}: {type(e).__name__}: {e}")
         counts["scenario"] += 1
-    # Every dev family the build planned must have at least one accepted pair (rule 8).
     fams = json.loads((D / "flip-families.json").read_text(encoding="utf8"))
-    dev_fams = {k for k, v in (fams.get("dev") or {}).items() if sum(v.values())}
-    for fam in sorted(dev_fams):
-        if counts.get(f"pair:{fam}", 0) == 0:
-            problems.append(f"family {fam} has dev pairs in flip-families.json but none the encoder accepts")
+    for split in ("train", "dev"):
+        for fam, tally in (fams.get(split) or {}).items():
+            if sum(tally.values()) and not accepted[split, fam]:
+                problems.append(f"family {fam} has {split} pairs in flip-families.json but none the encoder accepts")
     return counts, problems, tested
 
 
