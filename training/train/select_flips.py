@@ -1,9 +1,12 @@
 """python -I train/select_flips.py <build dir>: keep one pair per family (AGENTS.md rule 8
  gate) and one pair per source moment across families (council lf2-final-review
  round 6, Neon item 1 / Sol 'Source moments repeat')."""
-import json, re, sys
+import json, sys
 from collections import Counter, defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import moments
 
 # louis_armour_hp (really Louis's transform below 150 HP) and sonata_lift left on 12-05: one fighter's rule each, taught
 # by Fact School's louis_transform and lift_no_flip (the owner: "i want that gone and only noted in the fact school").
@@ -21,25 +24,30 @@ from pathlib import Path
 # family with zero pairs in train or in dev fails the build, no matter how rarely the game produces the moment.
 # The six knowledge families join KEEP on 12-11 (their builder proves each pair by px.js/engine receipts); the
 # three it also builds (helpless_attack, block_from_behind, chaser_vs_melee) stay out.
-# DROPPED_BY_RULING (owner rulings 12-11 afternoon): three families leave KEEP with
-# their builder code kept building into the retired files, so they are visibly
-# dropped, not silently missing. The brief also keeps room_no_room alive only
-# after roll_away is taken out of its ruled-out list (owner: live rolls never
-# end where we would need them to).
+# DROPPED_BY_RULING: families that leave KEEP with their builder code still
+# building into the retired files, so they are visibly dropped, not silently
+# missing. paid_cancel/burning/falling_enemy_weak were dropped 12-11; room_no_room
+# and field_cast_too_late 12-12. The two weapon families join here 12-12: the
+# owner drops the two weapon lessons narrowly (thrown_weapon_vs_strong_ball,
+# thrown_weapon_into_strike) but keeps the normal-ball lesson (arrow_vs_normal_ball),
+# so their Fact School facts go too (see NO_HONEST_PAIRS / factschool_gen.py).
 DROPPED_BY_RULING = {
     "paid_cancel_vs_free_defence": "12-11: owner drops the family (paid cancels are Fact School knowledge, not flips)",
     "burning_enemy_melee": "12-11: owner drops the family (covers Inferno and ground fire we step out of and get punished anyway)",
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
+    "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
+    "thrown_weapon_into_strike": "12-12: owner drops the weapon-into-strike lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
 }
-# NO_HONEST_PAIRS (12-12 build data-t6, after 131 harvest games): built honestly, they yield no train or no dev pairs.
-# Their Fact School facts stay; the owner decides whether the consistency rule drops the facts too.
+# NO_HONEST_PAIRS (12-12 build data-t6, after 131 harvest games): the four
+# reverse-ball families built honestly yield no train or no dev pairs yet. Their
+# Fact School facts stay; the owner decides whether the consistency rule drops
+# the facts too. The two weapon families are NOT here: the owner dropped them by
+# ruling, so they sit in DROPPED_BY_RULING above, visibly, not as empty builds.
 NO_HONEST_PAIRS = {
     "our_piercing_vs_breaker": "0 train / 0 dev: our piercing ball never met an enemy ball-breaker in a provable spot",
     "ball_into_ice_column": "0 / 0: no provable shot into an ice column",
-    "thrown_weapon_vs_strong_ball": "0 / 0 (was 2 / 1 before the cast-position grading)",
-    "thrown_weapon_into_strike": "0 / 0: throw options and a live strike rarely coincide",
     "shot_into_fire_run": "6 train / 0 dev",
     "reflect_special_vs_strong_ball": "4 train / 0 dev",
 }
@@ -64,26 +72,46 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "ice_into_strong_ball",
         "reflect_strike_vs_strong_ball",
         "juggle_weak_hit", "hold_fifth_punch",
-        "run_out_at_edge", "melee_out_of_reach"]
+        "run_out_at_edge", "melee_out_of_reach",
+        # 12-12 (owner consistency ruling: every lesson in the pairs too): the
+        # four NO_HONEST_PAIRS reverse-ball families the owners rebuilt with
+        # frame_simulator verification rejoin KEEP. Their builders (reverse-field
+        # / reverse-balls) must now produce real train AND dev pairs, proven
+        # piercing-swallowed on both boards (never a breaker_trade); the rule-8
+        # gate below fails the build if either split is zero.
+        "our_piercing_vs_breaker", "ball_into_ice_column",
+        "shot_into_fire_run", "reflect_special_vs_strong_ball"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
 ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike",
                      "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
-                     "incoming_piercing_vs_our_normal", "falling_enemy_late"}
-VERIFIED_MARKERS = {"frame_simulator", "reflex_and_meet"}
+                     "incoming_piercing_vs_our_normal", "falling_enemy_late",
+                     # Rejoined from NO_HONEST_PAIRS 12-12: every pair must carry a
+                     # frame_simulator proof, and the rule-8 gate needs train and
+                     # dev pairs in both splits.
+                     "our_piercing_vs_breaker", "ball_into_ice_column",
+                     "shot_into_fire_run"}
+# A row is engine-verified when its verification text carries one of these
+# markers (substring: shot_into_fire_run records "frame_simulator R4/B3 + ...",
+# icicle_on_frozen records the bare "frame_simulator"). substring, not exact, so
+# a builder may name the checks it ran after the marker without losing the proof.
+VERIFIED_MARKERS = ("frame_simulator", "reflex_and_meet")
 MIN_DEV = 40
 D = Path(sys.argv[1])
 
 # Council lf2-final-review round 6 (Neon item 1, Sol "Source moments repeat"):
-# normalizing pair ids to game + tick finds 75 extra train and 15 extra dev
-# rows shared across families (field_returns_normal_ball and field_blocks_shot
-# share 12 train / 2 dev moments; falling_enemy_late and juggle_weak_hit share
-# 8 / 1). A pair claims every run/tick it rests on: its id plus any donor or
-# opposite-board moment named anywhere in the row (evidence ticks, donor ticks
-# in value_receipts, e.g. reach a_tick/b_tick, the knowledge HP donor, the
-# edge A/B receipts). Both separators occur in ids (run/tick and family:run:tick).
-MOMENT_RE = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)[/:](\d+)")
+# normalizing pair ids to game + tick finds extra train/dev rows shared across
+# families (field_returns_normal_ball and field_blocks_shot share moments;
+# falling_enemy_late and juggle_weak_hit share 8 train / 1 dev). A pair claims
+# every run/tick it rests on. The extraction is structured, not a whole-JSON
+# regex (train/moments.py, shared with check-data's postcondition): the id in
+# both formats, the evidence objects' run+tick (evidence.A / B / base and any
+# deeper {run, tick}), the a_tick/b_tick and explicit donor_run/donor_tick
+# fields, and, for a non-scalar family, the donor provenance in value_receipts
+# and `why`. A genuine scalar donor (mp_unaffordable_special, explosion_low_hp,
+# heal_full_hp, louis_armour_hp) is exempt: its HP/MP line lets one donor serve
+# many pairs, so only its id and evidence are claimed, never its donor text.
 
 
 def kind(pr):
@@ -116,10 +144,27 @@ for split, rows in all_rows.items():
             retired.append({**r, "retired_why": "edge flip and thrown fall both need train and dev pairs"})
             continue
         if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
-                and (fam not in ENGINE_VERIFIED or r.get("verification") in VERIFIED_MARKERS)):
+                and (fam not in ENGINE_VERIFIED
+                     or any(marker in (r.get("verification") or "") for marker in VERIFIED_MARKERS))):
             keep.append(r)
         else:
             retired.append(r)
+    # our_piercing_vs_breaker, if its builder starts building it again: the owner
+    # requires genuine piercing-swallowed on both boards (our piercing ball stops,
+    # the foe's ball goes on), never a breaker_trade (both stop, B4). That is
+    # B1+B2 rank piercing > normal on the good board and breaker > piercing on the
+    # bad board, tracked by the builder's `meet` values, so the selector refuses a
+    # row whose evidence says otherwise (nothing disappears silently; the reason
+    # is recorded). No row of this family is required to exist until the builders
+    # produce one; only a mislabeled one is rejected.
+    kept_rows = []
+    for r in keep:
+        if r.get("family") == "our_piercing_vs_breaker" and not moments.piercing_swallowed(r):
+            retired.append({**r, "retired_why":
+                            "our_piercing_vs_breaker without piercing-swallowed on both boards (breaker_trade refused)"})
+        else:
+            kept_rows.append(r)
+    keep = kept_rows
     # One pair per source moment across all families and both boards. Ties
     # break deterministically: the family with fewer pairs in this split wins
     # (so dedupe can never zero a small family like dev field_blocks_shot),
@@ -133,7 +178,7 @@ for split, rows in all_rows.items():
     claimed = {}
     lost = Counter()
     for r in sorted(keep, key=lambda r: (counts[r.get("family")], KEEP.index(r.get("family")) if r.get("family") in KEEP else len(KEEP), r.get("id", ""))):
-        ms = set(MOMENT_RE.findall(json.dumps(r, ensure_ascii=False)))
+        ms = moments.claimed_moments(r)
         clash = sorted(set(ms) & set(claimed))
         if clash:
             m = clash[0]
