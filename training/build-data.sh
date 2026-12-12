@@ -31,12 +31,19 @@ prun projectiles node --max-old-space-size=6144 training/build-flips-projectiles
 prun elements node --max-old-space-size=6144 training/build-flips-elements.mjs --split "$S"
 prun paid-cancel node --max-old-space-size=6144 training/build-flips-paid-cancel.mjs --split "$S"
 prun knowledge node --max-old-space-size=6144 training/build-flips-knowledge.mjs --split "$S"
+prun falls node --max-old-space-size=6144 training/build-flips-falls.mjs --split "$S"
+prun reverse-field node --max-old-space-size=6144 training/build-flips-reverse-field.mjs --split "$S"
+prun reverse-balls node --max-old-space-size=6144 training/build-flips-reverse-balls.mjs --split "$S"
+prun edge node --max-old-space-size=6144 training/build-flips-edge.mjs --split "$S"
+prun reach node --max-old-space-size=6144 training/build-flips-reach.mjs --split "$S"
 prun factschool $PY -I training/factschool_gen.py --out "$D/factschool.jsonl" --split "$S"
 prun landing-parity node training/scripts/check-landing-parity.mjs "$S" 100000
 prun engine-targets node training/scripts/check-engine-targets.mjs
 pwait
-cat "$D/flips-train.jsonl" "$D/flips-train-projectiles.jsonl" "$D/flips-train-elements.jsonl" "$D/flips-train-paid-cancel.jsonl" "$D/flips-train-knowledge.jsonl" > "$D/flips-train-all.jsonl"
-cat "$D/flips-dev.jsonl" "$D/flips-dev-projectiles.jsonl" "$D/flips-dev-elements.jsonl" "$D/flips-dev-paid-cancel.jsonl" "$D/flips-dev-knowledge.jsonl" > "$D/flips-dev-all.jsonl"
+PARTS="projectiles elements paid-cancel knowledge falls reverse-field reverse-balls edge reach"
+for s in train dev; do
+  { cat "$D/flips-$s.jsonl"; for p in $PARTS; do cat "$D/flips-$s-$p.jsonl"; done; } > "$D/flips-$s-all.jsonl" || { echo "FAILED: a flips-$s part is missing"; exit 1; }
+done
 run $PY -I training/train/select_flips.py "$D"
 run $PY -I - "$D" <<'PYEOF'
 import json, sys, pathlib

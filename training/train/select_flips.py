@@ -29,6 +29,7 @@ DROPPED_BY_RULING = {
     "burning_enemy_melee": "12-11: owner drops the family (covers Inferno and ground fire we step out of and get punished anyway)",
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
+    "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
 }
 # PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
 # the B side with the frame simulator; the builder code stays untouched.
@@ -43,7 +44,15 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "falling_enemy_late",
         "lying_filter_off",
         "explosion_low_hp", "heal_full_hp", "normal_ball_into_fire_run",
-        "field_returns_normal_ball"]
+        "field_returns_normal_ball",
+        # 12-12: the families built 12-11/12 join (owner 12-11 consistency ruling: every lesson in Fact School and the
+        # pairs). flip_up_edge returns only with its counterpart thrown_fall (AGENTS.md rule 5).
+        "flip_up_edge", "thrown_fall", "grab_after_recovery",
+        "thrown_weapon_vs_strong_ball", "thrown_weapon_into_strike", "shot_into_fire_run", "field_blocks_shot",
+        "ice_into_strong_ball", "incoming_super_arrow_vs_our_normal", "our_piercing_vs_breaker",
+        "reflect_strike_vs_strong_ball", "ball_into_ice_column",
+        "juggle_weak_hit", "hold_fifth_punch",
+        "run_out_at_edge", "melee_out_of_reach"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
@@ -107,7 +116,9 @@ def _take(sp_slot, slot):
 funnels = {}
 for rep_name in ("report-flips.json", "report-flips-projectiles.json",
                  "report-flips-elements.json", "report-flips-knowledge.json",
-                 "flips-paid-cancel-report.json"):
+                 "flips-paid-cancel-report.json", "build-flips-falls-report.json",
+                 "build-flips-reverse-field-report.json", "report-flips-reverse-balls.json",
+                 "build-flips-edge-report.json", "flips-reach-report.json"):
     p = D / rep_name
     if not p.exists():
         continue
