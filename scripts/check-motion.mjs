@@ -463,3 +463,15 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     ['KeyJ', 'KeyJ', 'KeyJ'], 'run_out holds straight when the ball is too close to clear');
 
 }
+
+// 12-12 (council lf2-offscreen D1): a shot picked at an enemy off the camera is typed like any other; Firen's fire ball
+// at a Henry 600 away and off screen starts with Defend+direction on the first tick.
+{
+  const firen = profileFor('firen');
+  const far = arena(600);
+  const off = { ...far, me: { ...me, id: 7, name: 'Firen', frame: 0 }, threats: far.threats.map((t) => ({ ...t, onScreen: false })) };
+  const p = planAction('special_fire_ball', { arena: off, profile: firen, keys });
+  const first = p.step(off, { down: [] });
+  assert.ok(first.tap?.includes(keys.defend), `fire ball at an off-screen enemy is typed: ${JSON.stringify(first)}`);
+  console.log('12-12 off-screen shot is typed: ok');
+}

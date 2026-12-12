@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { offer } from '../src/executor/policies.mjs';
 import { semanticState, enemyHitWindow } from '../src/state/arena.mjs';
 import { profileFor, framesFor, index } from '../src/lf2data/tables.mjs';
+import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
 // invisible_ticks (owner ruling 12-11, council lf2-final-review round 4):
 // while Rudolf's blink counter is negative his body cannot be hit (px.js
@@ -68,6 +69,25 @@ const wrap = (me, foe) => ({
     profile: profileFor('John') });
   const d = (st.danger ?? []).find((x) => x.what === 'ice column');
   assert.ok(d && d.distance === 100 && d.side === 'front' && d.line === 'on your line', `ice column in danger: ${JSON.stringify(st.danger)}`);
+}
+
+// Enemy ground fire reaches the danger list before we stand in it (owner 12-12). Flames 211 facing left have their
+// box at x-20..x+16 (centerx 18, itr x 2 w 36); touching flames are one patch; a flame lives while its hp lasts
+// (frame 57 hit_a 60 each of its 2 ticks, px.js @859485); a burnt-out flame (hp 0, frames 70-73, no box) is not listed.
+{
+  const flame = (slot, x, frame, hp) => ({ slot, id: 211, name: 'firen_flame', type: 3, x, y: 0, z: 0, dx: x, dz: 0,
+    frame, hp, facing: 'left', range: Math.abs(x), energy: true, inFlight: false, speed: 0 });
+  const energy = [flame(50, 100, 52, 500), flame(51, 115, 52, 500), flame(52, 130, 52, 500), flame(53, 400, 55, 80),
+    flame(54, 0, 71, 0)];
+  const st = semanticState({ arena: { ...wrap(meJohn, foeBase({ x: 600, dx: 600, gap: 600, range: 600 })), energy },
+    profile: profileFor('John') });
+  const fires = (st.danger ?? []).filter((x) => x.what === "enemy's ground fire");
+  assert.equal(fires.length, 2, `two patches: ${JSON.stringify(st.danger)}`);
+  assert.deepEqual(fires[0], { what: "enemy's ground fire", distance: 80 - BODY_HALF, side: 'front', length: 66,
+    line: 'on your line', burns_for_ticks: 75 });
+  assert.equal(fires[1].distance, 380 - BODY_HALF);
+  assert.equal(fires[1].burns_for_ticks, 6);
+  assert.ok(!fires.some((f) => f.under_you), 'a burnt-out flame under us is not fire');
 }
 
 console.log('check-invisible: ok');

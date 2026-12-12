@@ -1,6 +1,6 @@
 
 import { P4_KEYS } from './keyboard.mjs';
-import { doing, unhittable, inSight, airborne, groundFireUnder } from '../state/arena.mjs';
+import { doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
@@ -76,12 +76,10 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = f
     const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
       || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
     // A move cast in place (a shield such as John's force field) needs no hittable target: it is still cast while the
-    // enemy lies down or is out of sight, since his shots can still be in the air (the owner, 12-11; 00-46-36: John
-    // idle 232 ticks while Firen lay down).
-    if (!inPlace && !inSight(t, profile)) {
-      if (started()) step = 0;
-      return { hold: [] };
-    }
+    // enemy lies down, since his shots can still be in the air (the owner, 12-11; 00-46-36: John idle 232 ticks while
+    // Firen lay down). The camera holds nothing back: the game has no screen (a ball leaves only 300 past the stage
+    // edge, px.js J6av @883858), so a pick at an off-screen enemy is typed like any other (council lf2-offscreen D1,
+    // owner 12-12: "agreed go with the consensus").
     if (!inPlace && unhittable(t)) {
       if (started()) step = 0;
       return { hold: [] };
@@ -477,8 +475,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
                                           needReach: true, reach: contactReach(move),
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
-      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
-                                                    mp: move.allowedWhenShort ? 0 : move.mp }));
+      // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
+      // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
+      return stance(keyedSpecial(keys, seq, entry, { mp: move.allowedWhenShort ? 0 : move.mp }));
     }
     const field = !!move.shield;
     const melee = move.kind === 'melee' && !field;

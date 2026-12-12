@@ -43,8 +43,10 @@ for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 1
     const a = { me: { id: 11, frame: blocking ? 110 : 0, x: 0, y: 0, z: 0, hp: 400, mp: 300 },
       threats: [], allies: [], items: [], held: null, flying: [], walls: [],
       energy: [{ id: 211, frame, x: 0, z: dz }] };
-    const warning = semanticState({ arena: a, profile }).danger.some((d) => d.what === "enemy's ground fire");
-    assert.equal(warning, Math.abs(dz) < 16);
+    // The fire is listed wherever it is (12-12); `under_you` marks the patch we stand in.
+    const fires = semanticState({ arena: a, profile }).danger.filter((d) => d.what === "enemy's ground fire");
+    assert.equal(fires.length, 1);
+    assert.equal(!!fires[0].under_you, Math.abs(dz) < 16);
     assert.equal(createReflex()(a)?.kind === 'fire_step', !blocking && Math.abs(dz) < 16);
   }
 }
@@ -186,4 +188,17 @@ assert.strictEqual(wHold.length, 1, 'weapon inbound holds x only, no depth');
   assert.equal(laneDanger(straightArena)?.homes, false, 'projected Dennis 205 straight ball must carry homes: false');
   assert.equal(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball still triggers lane dodge');
   console.log('C14 projected Dennis 215 no lane dodge, 205 lane_dodge: ok');
+}
+
+// C15 (12-12): after a sidestep, Louis's gust passing 21 off our line is not blocked (a hit needs |dz| < 16); a
+// ball arriving on our line still is (Davis v Louis, 2026-12-11T22-08-30: ticks 432 and 1430 passed off line).
+{
+  const rows = readFileSync(`${REPO}/runs/2026-12-11T22-08-30/judgements.jsonl`, 'utf8').trim().split('\n').map(JSON.parse);
+  for (const tick of [432, 1430]) {
+    const a = rows.find((r) => r.tick === tick).arena;
+    assert.notEqual(createReflex()(a)?.kind, 'block_thrown', `tick ${tick}: the gust passes off our line`);
+    const onLine = { ...a, energy: a.energy.map((e) => ({ ...e, dz: 0, z: a.me.z })) };
+    assert.equal(createReflex()(onLine)?.kind, 'block_thrown', `tick ${tick}: the same gust on our line is blocked`);
+  }
+  console.log('C15 a gust passing off our line is not blocked; on our line it is: ok');
 }
