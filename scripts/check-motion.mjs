@@ -362,16 +362,6 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
 }
 
 {
-  const { steerLane } = await import('../src/executor/steer.mjs');
-  const firen = { ...me, id: 7, name: 'Firen', frame: 257 };
-  const two = (aFirst) => {
-    const a = { slot: 11, dz: 40, gap: 200 }, b = { slot: 12, dz: -40, gap: 120 };
-    return { me: firen, threats: aFirst ? [a, b] : [b, a] };
-  };
-  const swapped = steerLane([], two(false), keys, 11).join('+') || '-';
-  const gone = steerLane([], { me: firen, threats: [{ slot: 12, dz: -40, gap: 120 }] }, keys, 11).join('+') || '-';
-  console.log(`19) run steering at slot 11 with slot 12 nearer: ${swapped}; slot 11 gone: ${gone} (expect ${keys.down}; -)`);
-  assert.deepStrictEqual([swapped, gone], [keys.down, '-']);
   const { aimedArena } = await import('../src/executor/steer.mjs');
   const a = { me: { ...me, id: 7, name: 'Firen', frame: 0, z: 0 }, threats: [{ slot: 12, dz: -40, z: -40, gap: 120 }, { slot: 11, dz: 40, z: 40, gap: 200 }] };
   const order = aimedArena(a, 11).threats.map((t) => t.slot).join(',');

@@ -4,7 +4,7 @@ import { offer } from '../src/executor/policies.mjs';
 import { readArena, semanticState, enemyHitWindow, ownProjectiles } from '../src/state/arena.mjs';
 import { createInvalidationCounter, isStampValid, runLoop, STALE_MS } from '../src/executor/loop.mjs';
 import { P4_KEYS } from '../src/executor/keyboard.mjs';
-import { profileFor } from '../src/lf2data/tables.mjs';
+import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
 
 const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf8')
   .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === tick);
@@ -350,6 +350,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     Date.now = () => base + tick * 33;
     const taps = [];
     const holds = [];
+    const releases = [];
     const rows = [];
     const pool = {
       next: async () => {
@@ -363,7 +364,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
       hold: async (keys) => { holds.push({ tick, keys: [...keys] }); kb.stats.down = [...keys]; kb.unseen = [...keys]; },
       tap: async (key) => { taps.push({ tick, key }); kb.stats.down.push(key); kb.unseen.push(key); return true; },
-      releaseAll: async () => { kb.stats.down = []; kb.unseen = []; },
+      releaseAll: async () => { releases.push(tick); kb.stats.down = []; kb.unseen = []; },
       quickDouble: async () => {},
     };
     const policy = {
@@ -380,7 +381,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     } finally {
       Date.now = realNow;
     }
-    return { counts, taps, holds, rows };
+    return { counts, taps, holds, releases, rows };
   }
   const woodyEnt = (extra = {}) => ({
     slot: 0, type: 0, id: 10, name: 'Woody', x: 100, y: 0, z: 300, Ts: 0, waiting: 0,
@@ -390,6 +391,40 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     slot: 1, type: 0, id: 11, name: 'Davis', x: 140, y: 0, z: 300, Ts: 0, waiting: 0,
     qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1, ...extra,
   });
+
+  // The two burning-run exits come from the frame's Defend and Jump links.
+  {
+    const burning = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 260 }), davisEnt({ x: 450, z: 350 })];
+    for (const [action, key] of [['then_stop_running_d', P4_KEYS.defend], ['then_stop_running_j', P4_KEYS.jump]]) {
+      const fight = await runScripted({
+        seconds: 0.15, frames: burning,
+        decide: (_tick, { options }) => {
+          assert.ok(action in options, `${action} appears on the burning-run frame`);
+          return Promise.resolve({ action });
+        },
+      });
+      assert.ok(fight.taps.some((tap) => tap.key === key), `frame 260 dispatches ${key}`);
+    }
+    const waiting = await runScripted({ seconds: 0.15, frames: burning, decide: async () => ({ action: 'wait' }) });
+    assert.equal(waiting.taps.length, 0);
+    assert.ok(waiting.holds.every(({ keys }) => keys.length === 0), 'a steerable pose adds no depth key on wait');
+
+    for (const first of [275, 290]) {
+      const frames = framesFor(10);
+      for (let frame = first; frame <= first + 13; frame++) {
+        assert.equal(frames[frame].name, 'teleport');
+        assert.deepEqual(frames[frame].transitions, frame >= first + 11 ? { Ua: 70, Fj: 252 } : {});
+      }
+      const fight = await runScripted({
+        seconds: 0.25,
+        frames: (t) => [woodyEnt({ Ts: t < 3 ? first + 10 : first + 11 }), davisEnt({ x: 450 })],
+        decide: async () => ({ action: 'then_flip_kick' }),
+      });
+      assert.ok(fight.releases.includes(2), 'keys release before the teleport link opens');
+      assert.ok(fight.taps.length > 0 && fight.taps.every((tap) => tap.tick >= 3), 'the live teleport link types');
+      assert.ok(fight.taps.some((tap) => tap.key === P4_KEYS.attack), 'the follow-up sends its Attack trigger');
+    }
+  }
 
   // 4c. Immediate route: unchanged context executes; a threat change on the
   // settle tick no longer invalidates (only age, reflex or a hit do), so the
