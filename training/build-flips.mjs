@@ -1030,6 +1030,7 @@ for (const info of orderedCatalog) {
         });
         const strongNamed = [];
         const maxFalls = {};
+        const strikeArrival = {};
         const ruledOut = candidates.filter((k) => {
           const ji = juggleMoveInfo(profile, k, a.me.id);
           if (!ji) { recordDrop('juggle_weak_hit', 'move_not_modelled'); return false; }
@@ -1048,6 +1049,15 @@ for (const info of orderedCatalog) {
           const hitsA = boxesOn(parts, standBody);
           if (!hitsA.length) { recordDrop('juggle_weak_hit', 'standing_contact_not_confirmed'); return false; }
           if (!hitsA.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind))) return false;
+          // Council round 6: the strike must be able to meet him mid-air.
+          // Standing-contact ticks carry the answer delay plus the move's
+          // startup and travel at this same spot, so a landing at or before
+          // the earliest contact means the foe lands first and the miss is
+          // lateness (falling_enemy_late's lesson), not the fall gate. Only
+          // real mid-air pass-throughs are ruled out here.
+          const arrival = Math.min(...hitsA.map((h) => h.tick));
+          if (!(landsInT > arrival)) { recordDrop('juggle_weak_hit', 'strike_arrives_after_landing'); return false; }
+          strikeArrival[k] = arrival;
           const hitsB = boxesOn(parts, fallBody).filter((h) => h.tick <= landsInT);
           const skipped = !hitsB.length || hitsB.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind));
           if (!skipped) { recordDrop('juggle_weak_hit', 'falling_contact_not_avoided'); return false; }
@@ -1063,6 +1073,7 @@ for (const info of orderedCatalog) {
               evidence: {
                 run: info.run, tick, foe: t0.name, foe_frame: t0.frame, lands_in_ticks: landsInT,
                 max_fall: Object.fromEntries(ruledOut.map((k) => [k, maxFalls[k]])),
+                strike_arrival: Object.fromEntries(ruledOut.map((k) => [k, strikeArrival[k]])),
                 still_lands: strongNamed,
                 contact_A: 'simulated strikes touch the standing body',
                 contact_B: 'no simulated weak-hit sample touches the falling body within the landing window (px.js skips the rest by the fall gate)',
