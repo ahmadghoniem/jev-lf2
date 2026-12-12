@@ -35,6 +35,15 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   probes or Fact School examples (12-05). The one game-real exception is Rudolf's
   transform: after he turns into the caught fighter, state me.name is that fighter's
   name, so a mirror both sides share with one side transformed is not flagged;
+- two kept pairs whose claimed source moments overlap: the flips all/retired
+  split is a partition of each board's run/tick claims, so no two kept pairs may
+  share one (select_flips.py dedupes them; this is the independent postcondition
+  that the structured extraction in train/moments.py really ran). The extraction
+  is exactly the selection rule: the id in both formats, the evidence objects'
+  run+tick, a_tick/b_tick, donor_run/donor_tick, and, for a non-scalar family,
+  the donor provenance in value_receipts and `why` (a genuine scalar donor on
+  mp_unaffordable_special, explosion_low_hp, heal_full_hp, louis_armour_hp is
+  exempt so one donor can serve many pairs);
 - a holdout file (holdout.jsonl, holdout_prior.jsonl, head-holdout.jsonl) listed in
   bundle.txt, the upload set (sealed.json holds only ids and stays listed).
 The builder checks what this cannot see: an injected unnamed ball the enemy cannot fire (build-flips-projectiles.mjs OWNERS).
@@ -44,6 +53,9 @@ times each row is shown at the given steps and batch (the owner, 12-05: at most 
 import json, re, sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+import moments
 
 args = sys.argv[1:]
 D = Path(args[0])
@@ -385,7 +397,16 @@ def check_margin(r, where):
             bad("mp line does not match the named move cost", where)
 
 
-# Pairs: the files the trainer reads (flips-*-all) and the families kept out of it
+# Pairs: the files the trainer reads (flips-*-all) and the families kept out of it.
+# One pair per source moment across families and both boards (council round 6,
+# Neon item 1 / Sol "Source moments repeat"): select_flips.py dedupes the kept
+# pairs on their claimed run/tick set, and this is the independent postcondition
+# that it did. The claim set comes from the same structured parser
+# (train/moments.py), so a pair whose donor moment is renamed in the row (or a
+# future whole-JSON regex that stops matching) fails here. Across the two splits
+# the claim sets are compared per split only, so a train pair and a dev pair may
+# reuse a moment the way each builder's split walls allow.
+claimed_moments = {}
 for name, lines in pair_lines.items():
     is_train = "train" in name
     # Train files must not touch dev, val, test or sealed. Dev files must not
@@ -427,6 +448,14 @@ for name, lines in pair_lines.items():
         check_margin(r, where)
         check_run_refs(l, where, forbidden, kind)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)
+        # The independent dedupe postcondition (see the module docstring).
+        for m in moments.claimed_moments(r):
+            prior = claimed_moments.get((name, m))
+            if prior:
+                bad("kept pairs share a source moment",
+                    f"{where}: {m[0]}/{m[1]} also claimed by {prior}")
+            else:
+                claimed_moments[(name, m)] = where
 
 # Probes
 for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):

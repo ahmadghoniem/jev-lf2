@@ -2107,15 +2107,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "the weapon carries on and the ball vanishes",
         "both carry on unchanged",
     ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
-    facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_breaker", [
-        "What happens when a ball-breaker meets a plain arrow or ninja star in flight?",
-        "A thrown plain arrow or star touches a ball-breaker. What do they do?",
-        "How does a ball-breaker affect a flying plain arrow or ninja star on contact?",
-    ], "the ball-breaker carries on and the weapon is knocked out of the air and falls", [
-        "both stop and fall",
-        "the weapon carries on and the breaker vanishes",
-        "both carry on unchanged",
-    ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
+    # arrow_vs_breaker (the weapon-versus-strong-ball lesson) removed 12-12: the
+    # owner drops the two weapon lessons narrowly ("drop two weapon lessons
+    # narrowly") and keeps the normal-ball one above (thrown_weapon_vs_ball /
+    # arrow_vs_normal_ball). The pair family it backed is in select_flips.py's
+    # DROPPED_BY_RULING.
     facts.append(engine_fact("whirlwind_vs_ball", "Freeze", "whirlwind", [
         "What happens when Freeze's whirlwind reaches a live ball, arrow or star?",
         "Freeze's whirlwind touches a ball or a thrown weapon in flight. What changes?",
@@ -2387,17 +2383,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     ], ["training/clashes/engine-proofs.md F4", "training/clashes/engine-proofs.md F1",
          "12-05 clashrig: flame took John 500 to 415 through the field"]))
     # John's field cast too late: dropped from Fact School and the pairs (owner 12-12: "a very narrow edge case").
-    facts.append(engine_fact("weapon_into_strike", "rules", "strike", [
-        "A thrown arrow, star or ice sword meets a live non-ice strike (a punch, kick or swing with its hit box out). What happens, including on the same tick?",
-        "How does a live kind-0 non-ice strike treat a flying thrown weapon, and who wins a same-tick meeting?",
-        "A fighter's live strike touches a thrown weapon in flight. What does the weapon do, and does the fighter take its hit?",
-    ], "the strike knocks the weapon out of the air and it falls. Fighters resolve first, so if both boxes touch "
-         "on the same tick the fighter's hit wins and he takes nothing.", [
-        "the weapon knocks the fighter down and flies on",
-        "both stop: the strike is spent and the weapon falls",
-        "the weapon passes through the strike and hits the fighter",
-    ], ["training/clashes/engine-proofs.md W6", "training/clashes/engine-proofs.md T2",
-         "training/clashes/engine-proofs.md T3"]))
+    # weapon_into_strike (the weapon-into-strike lesson) removed 12-12 with the
+    # other weapon lesson: the owner drops the two weapon lessons narrowly and
+    # keeps the normal-ball fact (thrown_weapon_vs_ball / arrow_vs_normal_ball).
+    # Its pair family thrown_weapon_into_strike is in select_flips.py's
+    # DROPPED_BY_RULING.
     facts.append(engine_fact("flip_up_edge", "rules", "edge", [
         "You are falling with the wall 60 or less behind you and the enemy free and closing. What does flipping up risk, and what does staying down cost after an ordinary (non-thrown) fall?",
         "Falling near your wall with the enemy free: compare flipping up with staying down.",
