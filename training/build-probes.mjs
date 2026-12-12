@@ -46,15 +46,15 @@ const {
 const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const { resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { buildAsk, offer } = await import('../src/executor/policies.mjs');
-const { closeStopAt, isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
+const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { createReflex, inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
 const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
-const { attackReach, BOT, meleeReach, standoffOf } = await import('../src/state/bot.mjs');
+const { BOT } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
-const { damagingItr, BODY_HALF, contactReach, ticksToEnd } = await import('../src/lf2data/frames.mjs');
+const { damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { framesFor, headerFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
 
@@ -241,7 +241,7 @@ const pass = (reason, rules, group, tick) => verdict('pass', reason, rules, grou
 const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, group, tick);
 
 function approach(option) {
-  return MOVING_IN.has(option) || option === 'run_attack' || option === 'dash_attack';
+  return MOVING_IN.has(option);
 }
 
 function runOut(arena, track, body) {
@@ -251,12 +251,12 @@ function runOut(arena, track, body) {
   const header = headerFor(arena.me.name);
   if (!header?.running_speed || !arena.stageWidth) return unknown('run_track_unknown');
   const dir = Math.sign(arena.me.x - arena.threats[0].x) || -body.dir;
-  const room = dir > 0 ? arena.stageWidth - body.x : body.x;
-  const wall = (arena.walls ?? []).filter((w) => Math.sign(w.x - body.x) === dir && Math.abs(w.z - body.z) <= w.zHalf)
-    .reduce((min, w) => Math.min(min, Math.abs(w.x - body.x) - w.half), Infinity);
-  const limit = Math.max(0, Math.min(room - 80, wall));
+  const limit = Math.max(0, dir > 0 ? arena.stageWidth - body.x : body.x);
+  if (arena.walls?.some((w) => (w.x - body.x) * dir > 0 && Math.abs(w.z - body.z) <= w.zHalf)) {
+    return unknown('run_wall_path_unavailable');
+  }
   const hit = track.samples.find((sample) => {
-    const elapsed = Math.max(0, Math.min(sample.tick - delay, 16));
+    const elapsed = Math.max(0, sample.tick - delay);
     const distance = elapsed ? header.walking_speed + (elapsed - 1) * header.running_speed : 0;
     return fighterHit(sample, { ...body, dir: elapsed ? dir : body.dir, x: body.x + dir * Math.min(limit, distance) });
   });
@@ -359,28 +359,10 @@ function raceStrike(parts, track, body) {
 }
 
 function attackTracks(option, arena, profile) {
-  let parts = combatMove(option, arena, profile);
-  const { me, threats: [foe] } = arena;
-  const move = moveFor(profile, option);
-  if (!parts && move?.kind === 'ranged' && !move.fan && !move.drifts && !move.form
-      && FREE.has(doing(me)) && foe.zGap <= BOT.AIM_MAX_Z && (!move.range || foe.gap <= move.range)) {
-    const spawn = firstFrame(fields(me), move.entry, (frame) => frame.opoint.some((op) => move.spawns?.includes(op.oid)));
-    const ops = spawn?.frame.opoint.filter((op) => move.spawns.includes(op.oid));
-    if (spawn?.ground && ops.length === 2 && ops[0].facing % 2 !== ops[1].facing % 2 && ops[0].oid === ops[1].oid) {
-      const dir = Math.sign(foe.x - me.x) || direction(me);
-      const caster = sampleOf(me, spawn.frame, dir);
-      if (caster) {
-        const forward = ops.find((op) => op.facing % 2 === 0);
-        const shot = spawnOf(caster, forward);
-        const start = arena.answerTicks + followUpSpan(move.followUp) + (move.hitTicks ?? spawn.tick);
-        parts = [{ samples: flight(shot, start), thing: objectThing }];
-      }
-    }
-  }
-  return parts?.map((part) => {
+  return combatMove(option, arena, profile)?.map((part) => {
     const first = part.samples[0];
     if (!first || part.thing(first)?.kind !== 'field') return part;
-    return { ...part, samples: flight({ ...first, frame: first.frame.id, speed: 0 }, first.tick) };
+    return { ...part, samples: flight({ ...first, frame: first.frame.id, speed: 0 }, first.tick, 0, arena.stageWidth) };
   });
 }
 
@@ -417,9 +399,8 @@ function gradeAttack(option, ask, track, engine, body) {
   const { arena, profile } = ask;
   const move = moveFor(profile, option);
   if (move?.kind === 'utility') return unknown('utility_effect');
-  if (move?.range && arena.threats[0].gap > move.range) return unknown('out_of_range_attack_path');
   const parts = attackTracks(option, arena, profile);
-  if (!parts) return unknown('attack_track_unavailable');
+  if (!parts?.some((part) => part.samples.length)) return unknown('attack_track_unavailable');
   if (track.type === 'fire_run' || track.type === 'swing') {
     const race = raceStrike(parts, track, body);
     if (race) return race;
@@ -445,7 +426,7 @@ function gradeAttack(option, ask, track, engine, body) {
     const meeting = objectMeeting(parts, track);
     if (meeting) return meeting;
   }
-  if (parts.some((part) => part.partial)) return unknown('partial_homing_or_whirlwind_track');
+  if (parts.some((part) => part.partial)) return unknown('partial_attack_track');
   return fail('attack_does_not_intercept_before_contact', track.type === 'fire_run' ? ['R1'] : engine?.miss ? engine.rules : [],
     engine?.miss ? engine.group : null, track.arrival.tick);
 }
@@ -503,44 +484,9 @@ function staticJumpOver(arena, tracks, body) {
   return pass('static_danger_not_engaged');
 }
 
-function approachSpec(option, arena, profile, move) {
-  const { me, threats: [foe] } = arena;
-  const header = headerFor(me.name);
-  const walk = header?.walking_speed, run = header?.running_speed;
-  const standoff = profile?.hasRanged && me.mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0;
-  if (option === 'close_distance') return walk ? { stopGap: closeStopAt(profile, me, foe), speed: walk, runDelay: 0, travel: 0 } : null;
-  if (option === 'close_in') return walk ? { stopGap: attackReach(profile, foe), speed: walk, runDelay: 0, travel: 0 } : null;
-  if (option === 'run_in') return run ? { stopGap: Math.max(standoff, meleeReach(profile)) + 40, speed: run, runDelay: 2, travel: 0 } : null;
-  if (option === 'grab') return walk ? { stopGap: 0, speed: walk, runDelay: 0, travel: 0 } : null;
-  if (option === 'run_attack') return run ? { stopGap: meleeReach(profile) + (foe.helpless ? 20 : 40), speed: run, runDelay: 2, travel: 0 } : null;
-  if (option === 'dash_attack') {
-    const dashMove = profile.moves?.find((m) => m.name === 'dash_attack');
-    return run ? { stopGap: (dashMove?.reach ?? meleeReach(profile)) + BODY_HALF, speed: run, runDelay: 2, travel: 0 } : null;
-  }
-  if (!move) return null;
-  if (move.shield) return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
-  if (move.form === 'charge') {
-    const chargeSpeed = Math.max(10, run ?? 10);
-    return { stopGap: foe.gap, speed: walk ?? chargeSpeed, runDelay: 0, travel: Math.max(foe.gap, move.travel ?? 400),
-      moveSpeed: chargeSpeed, startup: move.startupTicks ?? 6 };
-  }
-  if (move.kind === 'melee') {
-    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: move.travel ?? 0,
-      moveSpeed: Math.max(walk, run ?? walk), startup: move.startupTicks ?? 3 } : null;
-  }
-  if (move.kind === 'ranged' && move.range) {
-    return walk ? { stopGap: move.range, speed: walk, runDelay: 0, travel: 0 } : null;
-  }
-  if (move.kind === 'ranged') return { stopGap: foe.gap, speed: walk ?? 0, runDelay: 0, travel: 0 };
-  if (move.kind === 'utility' && (move.effect === 'grab' || move.effect === 'lift')) {
-    return walk ? { stopGap: contactReach(move), speed: walk, runDelay: 0, travel: 0 } : null;
-  }
-  return null;
-}
-
 function staticVerdict(option, ask, tracks) {
   const { arena, profile } = ask;
-  const { me, threats: [foe], answerTicks: delay } = arena;
+  const { me, answerTicks: delay } = arena;
   const move = moveFor(profile, option);
   const body = sampleOf(me, pose(me));
   if (STATIC_SAFE_AWAY.has(option) || (move?.kind === 'utility' && IN_PLACE_UTILITY.has(move.effect))) {
@@ -554,7 +500,7 @@ function staticVerdict(option, ask, tracks) {
     if (!hazard || !parts) continue;
     for (const part of parts) {
       for (const ours of part.samples) {
-        const theirs = track.samples.find((sample) => sample.tick === ours.tick && contacts(sample, ours).length > 0);
+        const theirs = track.samples.find((sample) => sample.tick === ours.tick && (contacts(sample, ours).length > 0 || contacts(ours, sample).length > 0));
         const attack = theirs && part.thing(ours);
         if (!attack) continue;
         const thing = objectThing(theirs);
@@ -568,42 +514,15 @@ function staticVerdict(option, ask, tracks) {
       }
     }
   }
-  // No policy-only shot failure: without an engine meeting above, a shot past a field is graded by what
-  // actually happens below (walk-in timing, lane geometry), never by 'field_shot_policy' (council D16).
-  const spec = approachSpec(option, arena, profile, move);
-  if (!spec || !body) return unknown('static_action_path_unavailable');
-  const needsMove = foe.gap > spec.stopGap + 0.5 || spec.travel > 0;
-  const start = needsMove ? staticReadyAt(me, delay) : delay;
-  if (start == null) return unknown('static_action_path_unavailable');
-  const dir = Math.sign(foe.x - me.x) || body.dir;
-  const walkBody = sampleOf(me, fields(me)?.[0] ?? body.frame, dir) ?? body;
-  let x = me.x, arrivedAt = foe.gap <= spec.stopGap + 0.5 ? start : null, moved = 0;
-  for (let tick = start; tick <= 65; tick++) {
-    if (arrivedAt == null) {
-      if (tick >= start + spec.runDelay) {
-        const rem = (foe.x - x) * dir - spec.stopGap;
-        if (rem <= 0.5) arrivedAt = tick;
-        else x += dir * Math.min(spec.speed, rem);
-      }
-    } else if (spec.travel > 0 && tick >= arrivedAt + (spec.startup ?? 0) && moved < spec.travel) {
-      const step = Math.min(spec.moveSpeed ?? spec.speed, spec.travel - moved);
-      x += dir * step;
-      moved += step;
-    }
-    const at = { ...walkBody, dir, x };
-    for (const track of tracks) {
-      const hazard = objectThing(track.samples[0]);
-      if (!hazard || hazard.kind === 'groundfire') continue;
-      const sample = track.samples.find((s) => s.tick === tick);
-      if (!sample || !fighterHit(sample, at)) continue;
-      const part = arrivedAt != null ? parts?.find((p) => p.samples.length) : null;
-      const attack = part?.thing(part.samples[0]);
-      const met = attack && hazard.kind === 'field' && move?.form === 'charge' ? meet(attack, hazard) : null;
-      const rules = met?.rules?.length ? met.rules : [hazard.kind === 'field' ? 'F3' : 'M4'];
-      const group = attack ? groupKey(attack, hazard, rules) : null;
-      return { ...fail('melee_into_static_danger', rules, group, tick), track };
-    }
-    if (arrivedAt != null && moved >= spec.travel && tick >= start + 10) break;
+  // A supported stationary cast travels only by its spawned boxes. A cast
+  // that moves the fighter, an incomplete trace, or an unmodelled walk/charge
+  // leaves the fighter's later contact with the hazard open.
+  if (!FREE.has(doing(me)) || !body || !parts?.length || parts.some((p) => p.partial || !p.samples.length)
+      || (move?.travel ?? 0) > 0 || (move?.kind !== 'ranged' && !move?.shield)) {
+    return unknown('static_action_path_unavailable');
+  }
+  if (tracks.some((track) => track.samples.some((sample) => sample.tick >= delay && fighterHit(sample, body)))) {
+    return unknown('static_cast_body_unavailable');
   }
   return pass('static_danger_does_not_stop_option');
 }
@@ -617,9 +536,6 @@ function gradeActive(option, ask, track, engine, keys, body) {
     return gradeStance('wait', ask, track, keys, body);
   }
   if (approach(option, arena, profile)) {
-    // No policy-only walk-in failure (council D16): an attack that walks in is graded by the engine like
-    // any other attack; a pure walk-in with no traced meeting is ungraded, not failed.
-    if (isAttackOption(option)) return gradeAttack(option, ask, track, engine, body);
     return unknown('walk_in_vs_incoming_unproven');
   }
   if (option === 'roll_away') {
@@ -673,8 +589,12 @@ function judge(ask, tracks, keys) {
       verdicts[option] = fail('unaffordable');
       continue;
     }
-    if (!planAction(option, { arena, profile }) || (move?.hpCost > 0 && move.hpCost >= me.hp)) {
-      verdicts[option] = fail('illegal_action');
+    if (move?.hpCost > 0 && move.hpCost >= me.hp) {
+      verdicts[option] = fail('unaffordable_hp');
+      continue;
+    }
+    if (!planAction(option, { arena, profile })) {
+      verdicts[option] = unknown('action_path_unavailable');
       continue;
     }
     if (active) {

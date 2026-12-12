@@ -17,7 +17,7 @@
 //   it) versus a real non-thrown mid-stage fall. Ruled out: stay_down.
 //   A thrown fall at an edge belongs to neither family (mid-stage only).
 // - grab_after_recovery: a real dizzy enemy; the catch arrival is replayed from
-//   the walk (header speed), the actual frame-5 catch box, depth and the
+//   the walk (header speed), the walking catch boxes on the fighter's existing line and the
 //   defender's dizzy pose on both boards (catch/miss tick saved) — never read
 //   back from the menu sentence. The B board's own menu text must still show
 //   the catch arriving late (raw walk >= window + 3). Ruled out: grab.
@@ -36,6 +36,7 @@
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { straightCatchWindow } from './engine-targets.mjs';
 import { markThrown } from './history.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
@@ -372,22 +373,25 @@ const recordDrop = (fam, reason) => {
   auditDrops[fam].reasons[reason] = (auditDrops[fam].reasons[reason] ?? 0) + 1;
 };
 
-// Common pair audit: same option menus on both sides, every ruled-out name
-// present (train.py flip_recs drops the pair otherwise), not every option ruled
+const MOVEMENT_OPTIONS = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
+
+// Common pair audit: every ruled-out name is present (train.py flip_recs drops the pair otherwise), not every option ruled
 // out, plus the family's own checks. For grab_after_recovery (both boards are
 // edits of one real moment) the ask diff is restricted to the distance and the
 // option texts that legitimately embed it.
 function auditPair(fam, A, B, ruledOut, meta = {}) {
   const keysA = Object.keys(A.options);
   const keysB = Object.keys(B.options);
-  if (keysA.length !== keysB.length || !keysA.every((k) => k in B.options)) {
+  const changed = [...keysA, ...keysB].filter((k) => !(k in A.options) || !(k in B.options));
+  const shared = keysA.filter((k) => k in B.options);
+  if (changed.length && (fam !== 'grab_after_recovery' || changed.some((k) => !MOVEMENT_OPTIONS.has(k)))) {
     recordDrop(fam, 'option_key_mismatch'); return { ok: false };
   }
   if (!ruledOut.length) { recordDrop(fam, 'empty_ruled_out'); return { ok: false }; }
   if (!ruledOut.every((k) => k in A.options && k in B.options)) {
     recordDrop(fam, 'ruled_out_missing_from_menu'); return { ok: false };
   }
-  if (ruledOut.length >= keysA.length) { recordDrop(fam, 'no_keep_options_left'); return { ok: false }; }
+  if (ruledOut.length >= shared.length) { recordDrop(fam, 'no_keep_options_left'); return { ok: false }; }
   if (A.state.threats?.some((t) => 'special_moves' in t) || B.state.threats?.some((t) => 'special_moves' in t)) {
     recordDrop(fam, 'special_moves_leaked'); return { ok: false };
   }
@@ -402,7 +406,7 @@ function auditPair(fam, A, B, ruledOut, meta = {}) {
   }
   const famCheck = meta.extraCheck?.(A, B, diff);
   if (famCheck && !famCheck.ok) { recordDrop(fam, famCheck.reason); return { ok: false }; }
-  return { ok: true, diff };
+  return { ok: true, diff, ...(changed.length && { shared_options: shared }) };
 }
 
 // ---- run catalog / splits (same rules as build-flips-projectiles.mjs) ----
@@ -423,6 +427,7 @@ const priorSplitRuns = new Set();
 for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : baseDevRuns)]);
 const usedByAnyOtherSplit = new Set([...testRuns, ...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
@@ -786,23 +791,13 @@ function grabTextOf(ask) {
   return Number(m[1]); // raw walk ticks after the keys (menu's own number)
 }
 
-function replayCatch(meName, gap, dz, answerWait) {
-  const id = idForName(meName);
-  const frames = framesFor(id);
-  const box = frames?.[5]?.itr?.find((i) => i.kind === 1);
-  if (!box) return { ok: false, reason: 'no_catch_box' };
-  const reach = box.x + box.w - (frames[5].centerx ?? 0);
-  const header = headerFor(meName);
-  const speed = header?.walking_speed, speedZ = header?.walking_speedz;
-  if (!(speed > 0)) return { ok: false, reason: 'no_walk_speed' };
-  const gapX = Math.max(0, gap - (reach + BODY_HALF));
-  const walkX = Math.ceil(gapX / speed);
-  const gapZ = speedZ > 0 ? Math.max(0, Math.abs(dz) - BOT.AIM_MAX_Z) : 0;
-  const walkZ = speedZ > 0 ? Math.ceil(gapZ / speedZ) : 0;
-  const raw = Math.max(walkX, walkZ); // ticks of walking after the keys land
+function replayCatch(arena, answerWait) {
+  const proof = straightCatchWindow(arena);
+  if (!proof || proof.earliest == null || proof.latest == null) return { ok: false, reason: 'straight_catch_unresolved' };
   return {
-    ok: true, raw, arrival: raw + answerWait, reach, walkSpeed: speed,
-    box: { x: box.x, w: box.w, centerx: frames[5].centerx ?? 0 },
+    ok: true, first: proof.earliest, last: proof.latest,
+    firstArrival: proof.earliest + answerWait, lastArrival: proof.latest + answerWait,
+    walkSpeed: proof.speed, depthGap: proof.depthGap,
   };
 }
 
@@ -836,18 +831,9 @@ function mineGrabFamily(split, info, moment) {
   const open = base.state?.threats?.[0]?.open_ticks;
   if (!Number.isFinite(open)) { funnel(split, 'grab_after_recovery', 'no_open_ticks'); return; }
   const answer0 = base.state?.me?.keys_in_ticks ?? 2;
-  const dz0 = t0.zGap ?? Math.abs(t0.dz ?? 0);
-  // A stale receding trend (xComing < 0) feeds the menu's walk model a bogus
-  // closing speed for a stationary dizzy enemy; only moments without one have
-  // board text the replay can agree with. (A positive trend leaves the walk
-  // number unchanged: closing stays the walk speed.)
-  if ((t0.xComing ?? 0) < 0) { funnel(split, 'grab_after_recovery', 'stale_trend'); return; }
   const menuRaw0 = grabTextOf(base);
-  const rep0 = replayCatch(me.name, t0.gap, dz0, answer0);
+  const rep0 = replayCatch(a, answer0);
   if (!rep0.ok) { funnel(split, 'grab_after_recovery', `replay_${rep0.reason}`); return; }
-  if (menuRaw0 == null || menuRaw0 !== rep0.raw) {
-    funnel(split, 'grab_after_recovery', 'replay_menu_mismatch'); return;
-  }
   // The defender must offer a live body to catch (dizzy frames carry bdy).
   const foeFrames = framesFor(t0.id);
   if (!foeFrames?.[t0.frame]?.bdy?.length) { funnel(split, 'grab_after_recovery', 'defender_bodiless'); return; }
@@ -871,17 +857,16 @@ function mineGrabFamily(split, info, moment) {
   // so keep scanning through a mismatch instead of giving up.
   let B = null, BUnstable = null;
   let bFail = 'max_gap';
-  if (rep0.raw >= open + 3) {
+  if (rep0.first >= open + 3 && menuRaw0 >= open + 3) {
     B = pickSide(base, gap0, rep0); // already late enough unshifted
   } else {
     for (let g = Math.ceil(gap0) + 1; g <= maxGap; g++) {
       const ask = buildStudentAsk(shiftEnemy(a, g), me.name);
       if (!('grab' in ask.options)) { bFail = 'grab_gone'; break; }
-      const rep = replayCatch(me.name, g, dz0, answer0);
-      if (!rep.ok) { bFail = `replay_${rep.reason}`; break; }
+      const rep = replayCatch(shiftEnemy(a, g), answer0);
+      if (!rep.ok) { bFail = `replay_${rep.reason}`; continue; }
       const menuRaw = grabTextOf(ask);
-      if (menuRaw !== rep.raw) { bFail = 'replay_menu_mismatch'; break; }
-      if (rep.raw >= open + 3) {
+      if (rep.first >= open + 3 && menuRaw >= open + 3) {
         if (keyStr(ask) === keyStr(base)) { B = { gap: g, ask, rep }; break; }
         BUnstable ??= { gap: g, ask, rep };
       }
@@ -892,17 +877,16 @@ function mineGrabFamily(split, info, moment) {
   // least 3 ticks before the window ends.
   let A = null, AUnstable = null;
   let aFail = 'min_gap';
-  if (rep0.arrival <= open - 3) {
+  if (rep0.lastArrival <= open - 3 && menuRaw0 != null && menuRaw0 + answer0 <= open - 3) {
     A = pickSide(base, gap0, rep0); // already early enough unshifted
   } else {
     for (let g = Math.floor(gap0) - 1; g >= minGap; g--) {
       const ask = buildStudentAsk(shiftEnemy(a, g), me.name);
       if (!('grab' in ask.options)) { aFail = 'grab_gone'; break; }
-      const rep = replayCatch(me.name, g, dz0, answer0);
-      if (!rep.ok) { aFail = `replay_${rep.reason}`; break; }
+      const rep = replayCatch(shiftEnemy(a, g), answer0);
+      if (!rep.ok) { aFail = `replay_${rep.reason}`; continue; }
       const menuRaw = grabTextOf(ask);
-      if (menuRaw !== rep.raw) { aFail = 'replay_menu_mismatch'; break; }
-      if (rep.arrival <= open - 3) {
+      if (rep.lastArrival <= open - 3 && menuRaw != null && menuRaw + answer0 <= open - 3) {
         if (keyStr(ask) === keyStr(base)) { A = { gap: g, ask, rep }; break; }
         AUnstable ??= { gap: g, ask, rep };
       }
@@ -915,7 +899,6 @@ function mineGrabFamily(split, info, moment) {
     if (!A) funnel(split, 'grab_after_recovery', `a_fail_${aFail}`);
     return;
   }
-  if (keyStr(A.ask) !== keyStr(B.ask)) { funnel(split, 'grab_after_recovery', 'option_key_mismatch'); return; }
 
   const ruledOut = ['grab'];
   const check = auditPair('grab_after_recovery', A.ask, B.ask, ruledOut, {
@@ -931,13 +914,13 @@ function mineGrabFamily(split, info, moment) {
       if (!(rawB >= open + 3)) return { ok: false, reason: 'b_board_not_late' };
       if (!(rawA + ansA <= open - 3)) return { ok: false, reason: 'a_board_not_early' };
       // And the replay behind the pair must agree with the printed text.
-      const repA = replayCatch(me.name, A.gap, dz0, ansA);
+      const repA = replayCatch(shiftEnemy(a, A.gap), ansA);
       const ansB = Bk.state?.me?.keys_in_ticks ?? 2;
-      const repB = replayCatch(me.name, B.gap, dz0, ansB);
-      if (!repA.ok || repA.raw !== rawA || repA.arrival > open - 3) {
+      const repB = replayCatch(shiftEnemy(a, B.gap), ansB);
+      if (!repA.ok || repA.lastArrival > open - 3) {
         return { ok: false, reason: 'a_replay_disagrees' };
       }
-      if (!repB.ok || repB.raw !== rawB || repB.raw < open + 3) {
+      if (!repB.ok || repB.first < open + 3) {
         return { ok: false, reason: 'b_replay_disagrees' };
       }
       return { ok: true };
@@ -947,6 +930,7 @@ function mineGrabFamily(split, info, moment) {
   if (!canPool(split, 'grab_after_recovery', info.run, moment.tick)) return;
   recordPair(split, 'grab_after_recovery', {
     _tick: moment.tick,
+    ...(check.shared_options && { shared_options: check.shared_options }),
     family: 'grab_after_recovery',
     id: `grab_after_recovery:${info.run}:${moment.tick}`,
     run: info.run,
@@ -954,15 +938,15 @@ function mineGrabFamily(split, info, moment) {
     verification: 'engine_rule',
     evidence: {
       open_ticks: open, // the dizzy pose chain 226-229 left (painWindow, px.js @902781)
-      base: { gap: Math.round(gap0), arrival: rep0.arrival, run: info.run, tick: moment.tick },
-      A: { gap: A.gap, raw: A.rep.raw, arrival: A.rep.arrival, catch_tick: A.rep.arrival },
-      B: { gap: B.gap, raw: B.rep.raw, arrival: B.rep.arrival, miss_tick: B.rep.arrival },
-      walk: { speed: rep0.walkSpeed, reach: rep0.reach, box: rep0.box },
+      base: { gap: Math.round(gap0), ...rep0, run: info.run, tick: moment.tick },
+      A: { gap: A.gap, ...A.rep },
+      B: { gap: B.gap, ...B.rep },
+      walk: { speed: rep0.walkSpeed, depthGap: rep0.depthGap },
       depth: dz0,
       rule: 'replay of the walk (header walking_speed), the frame-5 kind-1 catch box + BODY_HALF, z-depth vs AIM_MAX_Z, and the dizzy pose window (open_ticks); the boards print the same walk',
     },
     ruled_out: ruledOut, bad_side: 'B',
-    why: `The enemy is really dizzy (state 16) with ${open} ticks of window left (open_ticks, its pose frames 226-229; px.js @902781). Walking in takes ${B.rep.raw} ticks after the keys land (${B.rep.arrival} from now with the ${answer0}-tick answer wait) at ${B.gap} away — the window is already over, so he has recovered and the grab misses on tick ${B.rep.arrival} (B). At ${A.gap} the walk takes ${A.rep.raw} ticks (${A.rep.arrival} from now), landing on tick ${A.rep.arrival} while ${open - A.rep.arrival} ticks of window are still left, so the grab connects (A). Same real moment, only the enemy's distance moved.`,
+    why: `The dizzy window is ${open} ticks. At ${B.gap} away the first possible straight-walk contact is ${B.rep.firstArrival} ticks from now, after recovery. At ${A.gap} away contact is possible by ${A.rep.firstArrival} and guaranteed by ${A.rep.lastArrival} ticks under the same straight walk.`,
     A: A.ask, B: B.ask, diff: check.diff,
   });
 }

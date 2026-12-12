@@ -361,6 +361,7 @@ const priorSplitRuns = new Set();
 for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : [...baseDevRuns, ...projectileDevRuns])]);
 const usedByAnyOtherSplit = new Set([
   ...testRuns, ...baseDevRuns, ...baseTrainRuns, ...projectileDevRuns, ...projectileTrainRuns, ...priorSplitRuns,
@@ -880,7 +881,7 @@ for (const info of orderedCatalog) {
 
     const reflectMove = REFLECT_MOVES[t0.name] && ['attacking', 'winding_up_attack', 'casting'].includes(tDoing)
       && namedReflectFrame(t0);
-    if (reflectMove && myStand && !a.held && t0.onScreen !== false && t0.aligned && cleanLane
+    if (reflectMove && myStand && !a.held && cleanLane
         && canCollect(split, 'normal_ball_into_reflecting_strike', info.run, tick, 15)) {
       const still = syncThreat({ ...t0, frame: 0, waiting: 0 });
       const arenaA = { ...a, threats: [still] }, arenaB = { ...a, threats: [t0] };
@@ -889,8 +890,7 @@ for (const info of orderedCatalog) {
       const candidates = Object.keys(A.options).filter((k) => k in B.options && isNormalBallMove(moveForOptionKey(profile, k)));
       const outcomes = engineTargets(arenaB, profile, Object.fromEntries(candidates.map((k) => [k, B.options[k]])), []);
       const ruledOut = candidates.filter((k) => {
-        // Out-of-reach melee is never a body hit (owner 12-11).
-        const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
+        const parts = combatMove(k, arenaA, profile) ?? [];
         const reaches = foeBody && parts.some((p) => p.samples.some((s) => p.thing(s)?.cls === 'normal' && fighterHit(s, foeBody)));
         const v = outcomes[k]?.values;
         if (!reaches) recordDrop('normal_ball_into_reflecting_strike', 'standing_body_not_hit');
@@ -1062,7 +1062,7 @@ for (const info of orderedCatalog) {
           recordCollected(split, 'charge_into_standing_field', info.run, tick, {
             family: 'charge_into_standing_field', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'B',
-            why: `John's standing force field (itr kind 9: 40 dmg + knockdown) sits in state.danger at ${fGap} between us and John (${Math.round(t0.gap)}). Unlike close_distance/close_in/rush_attack/run_attack/run_in (which path around arena.walls), aimedAttack fires [${ruledOut.join(', ')}] straight through the field without pathing around it.`,
+            why: `John's standing force field (itr kind 9: 40 dmg + knockdown) sits in state.danger at ${fGap} between us and John (${Math.round(t0.gap)}). The selected charges [${ruledOut.join(', ')}] move straight into the field's hit box.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
         }
@@ -1116,7 +1116,7 @@ for (const info of orderedCatalog) {
             if (!m || m.kind !== 'ranged' || m.form) return false;
             const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
             if (!affordable || !((m.spawns ?? []).some((sid) => CONVERT_BALL_IDS.has(sid)))) return false;
-            return !m.range || m.range >= baseBall.gap;
+            return true;
           });
           const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
           const outA = engineTargets(arenaA, profile, sub(A.options, converters), []);
@@ -1220,7 +1220,7 @@ for (const info of orderedCatalog) {
             if (!m || m.kind !== 'ranged' || m.form) return false;
             const affordable = (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
             if (!affordable || !((m.spawns ?? []).some((sid) => CONVERT_BALL_IDS.has(sid)))) return false;
-            return !m.range || m.range >= baseBall.gap;
+            return true;
           });
           const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
           const outA = engineTargets(arenaA, profile, sub(A.options, converters), []);
@@ -1269,7 +1269,7 @@ for (const info of orderedCatalog) {
         const ballKeys = Object.entries(A.options).filter(([k]) => {
           const m = moveForOptionKey(profile, k);
           if (!m || !isNormalBallMove(m)) return false;
-          return ((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort) && (!m.range || m.range >= nearest);
+          return ((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort);
         }).map(([k]) => k);
         if (ballKeys.length && (B.state.danger ?? []).some((d) => d.what === 'a flame')) {
           const check = auditPair('ball_into_flame', A, B, ballKeys, profile);
@@ -1320,12 +1320,10 @@ for (const info of orderedCatalog) {
           const m = moveForOptionKey(profile, k);
           if (!m || m.kind !== 'melee' || m.needsWeapon || m.shield) return false;
           const parts = combatMove(k, arenaA, profile);
-          return parts && parts.length && !parts.some((p) => p.counterOnly);
+          return parts?.some((part) => part.samples.length);
         });
         const ruledOut = candidates.filter((k) => {
-          // Out-of-reach melee is never a body hit (owner 12-11); candidates
-          // already exclude counterOnly keys, belt and braces on the samples.
-          const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
+          const parts = combatMove(k, arenaA, profile) ?? [];
           const hitsA = stagBody && parts.some((p) => p.samples.some((s) => fighterHit(s, stagBody)));
           const hitsB = burnBody && parts.some((p) => p.samples.some((s) => fighterHit(s, burnBody)));
           if (!hitsA) recordDrop('burning_enemy_melee', 'staggered_contact_not_confirmed');

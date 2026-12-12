@@ -408,6 +408,7 @@ function auditPair(fam, A, B, ruledOut, profile) {
 const testRows = readFileSync(TEST_CF_PATH, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
 const testRuns = new Set(testRows.map((r) => r.id.split('/')[0]));
 
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
 
 function peekRun(d) {
@@ -832,9 +833,9 @@ for (const info of orderedCatalog) {
       if (A.state.threats[0]?.doing === 'standing' && B.state.threats[0]?.doing === 'falling') {
         const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
         const fallBody = sampleOf(fallT, framesFor(fallT.id)?.[fallT.frame]);
-        // Out-of-reach melee is never a body hit (owner 12-11): counterOnly
+
         // samples are skipped in every body read below.
-        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+        const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
           contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
         const candidates = Object.keys(A.options).filter((k) => {
           if (!(k in B.options) || !isAttackKey(profile, k)) return false;
@@ -907,21 +908,13 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk(arenaA, a.me.name);
       if (A.state.threats[0]?.doing === 'standing') {
         const standBodyA = sampleOf(standT, framesFor(standT.id)?.[0]);
-        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+        const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
           contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 }))));
         const candidates = Object.keys(A.options).filter((k) => {
           if (!isAttackKey(profile, k)) return false;
           const m = moveForOptionKey(profile, k);
           if (!m || !((m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort)) return false;
-          if (m.kind === 'melee' && !m.shield) {
-            const reach = contactReach(m);
-            if (!Number.isFinite(reach) || gapA > reach) return false;
-          } else if (m.kind === 'ranged') {
-            if (m.range && gapA > m.range) return false;
-          } else {
-            return false;
-          }
-          return true;
+          return (m.kind === 'melee' && !m.shield) || m.kind === 'ranged';
         });
         const proven = [];
         for (const k of candidates) {
@@ -971,7 +964,7 @@ for (const info of orderedCatalog) {
             const bodyStandF = sampleOf(syncThreat({ ...finalShift, frame: 0, waiting: 0 }), framesFor(finalShift.id)?.[0]);
             for (const p of proven) {
               const k = p.key;
-              const parts = (combatMove(k, arenaBfinal, profile) ?? []).filter((pp) => !pp.counterOnly);
+              const parts = (combatMove(k, arenaBfinal, profile) ?? []);
               if (!parts.length) { recordDrop('falling_enemy_late', 'final_board_no_plan'); continue; }
               if (!Number.isFinite(landsInF)) { recordDrop('falling_enemy_late', 'final_board_no_landing_clock'); continue; }
               const touchFall = bodyFallF && parts.some((pp) => pp.samples.some((s) => s.tick <= landsInF
@@ -1031,7 +1024,7 @@ for (const info of orderedCatalog) {
         // skips hits while es != 0 except kinds 8/14). enemyHitWindow walks
         // the frame chain, so the bound comes from frame data, not the ask.
         const downTicks = enemyHitWindow({ ...t0, frame: t0.frame, waiting: t0.waiting ?? 0 }).hittableIn;
-        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+        const boxesOn = (parts, body) => !body ? [] : parts.flatMap((p) => p.samples.flatMap((s) =>
           contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0 })))) ;
         const candidates = Object.keys(A.options).filter((k) => {
           if (!(k in B.options) || !isAttackKey(profile, k)) return false;

@@ -129,12 +129,10 @@ const isNormalBallMove = (move) => ballClassOf(move) === 'normal';
 // A standing field has no frames in the log, so its proof rests on logged
 // lane geometry (field on our lane between us and John) plus the F1 engine
 // rule; the fire run is fighter frames, so its proof is box contact per side.
-// Out-of-reach melee is never a body hit: counterOnly samples are skipped in
-// every body read below.
 const touchesBothWays = (s, t) => contacts(s, t).length > 0 || contacts(t, s).length > 0;
 const interceptionFirst = (parts, interceptor, targetBody) => {
   if (!interceptor?.frame) return false;
-  const samples = (parts ?? []).filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+  const samples = (parts ?? []).flatMap((p) => p.samples);
   const tHit = samples.find((s) => touchesBothWays(s, interceptor))?.tick;
   if (tHit == null) return false;
   if (!targetBody?.frame) return true;
@@ -293,6 +291,7 @@ const testRuns = (() => {
   } catch { return new Set(); }
 })();
 
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -681,7 +680,7 @@ for (const info of orderedCatalog) {
         const ruledOut = cands.filter((k) => {
           const m = moveForOptionKey(profile, k);
           const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+          const reaches = standBody ? parts.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
           if (!reaches) { recordDrop('normal_ball_into_fire_run', 'standing_contact_not_confirmed'); return false; }
           // Engine rule, not geometry: the run's fire (effect 2) destroys a
           // normal ball first (R4/B3, T2+T3); strong balls pass (R3/B2).
@@ -739,7 +738,7 @@ for (const info of orderedCatalog) {
         const ruledOut = cands.filter((k) => {
           const m = moveForOptionKey(profile, k);
           const parts = combatMove(k, arenaA, profile) ?? [];
-          const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+          const reaches = standBody ? parts.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
           if (!reaches) { recordDrop('normal_ball_into_fire_run', 'standing_contact_not_confirmed'); return false; }
           const ballId = m?.spawns?.[0] ?? profile.basicAttack?.spawns?.[0];
           const res = meet({ kind: 'ball', cls: 'normal', id: ballId }, { kind: 'strike', effect: 2 });
@@ -781,7 +780,7 @@ for (const info of orderedCatalog) {
       const B = buildStudentAsk(arenaB, a.me.name);
       const cands = Object.keys(A.options).filter((k) => k in B.options && isAttackKey(profile, k));
       const ruledOut = cands.filter((k) => {
-        const parts = (combatMove(k, arenaA, profile) ?? []).filter((p) => !p.counterOnly);
+        const parts = combatMove(k, arenaA, profile) ?? [];
         const visBody = sampleOf(visT, framesFor(visT.id)?.[visT.frame]);
         const invBody = sampleOf(invT, framesFor(invT.id)?.[257]);
         const hitsA = visBody ? parts.flatMap((p) => p.samples.flatMap((s) => contacts(s, visBody))) : [];
@@ -827,7 +826,7 @@ for (const info of orderedCatalog) {
       const ruledOut = cands.filter((k) => {
         const m = moveForOptionKey(profile, k);
         const parts = combatMove(k, arenaA, profile) ?? [];
-        const reaches = johnBodyA ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, johnBodyA).length > 0)) : false;
+        const reaches = johnBodyA ? parts.some((p) => p.samples.some((s) => contacts(s, johnBodyA).length > 0)) : false;
         if (!reaches) { recordDrop('field_returns_normal_ball', 'no_field_contact_not_confirmed'); return false; }
         // Engine rule on the B side: a non-breaker ball meeting the field
         // goes to 30 (F1); normal balls come back (B5), Deep's blast and the

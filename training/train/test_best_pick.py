@@ -54,7 +54,8 @@ def run(case):
                   STREAM=types.SimpleNamespace(s={}), loop_rng=random.Random(0), fact_order=[], flip_order=[],
                   base_total=2, total=2, extended=False, step=1, DEV="cpu", set_eval_loop=lambda: None,
                   sync_to_save_dir=lambda _: None, sha256_of=lambda p: hashlib.sha256(p.read_bytes()).hexdigest(),
-                  log=log, run_sealed_eval_and_report=lambda **kw: None)
+                  log=log, run_sealed_eval_and_report=lambda **kw: None,
+                  report_scenarios=lambda *a, **kw: None)  # the scenario report is logged only; it never picks
 
         def evaluate(rows, name, list_on=True, return_preds=False, **kw):
             good = float(m.backbone.weight.item()) < 5
