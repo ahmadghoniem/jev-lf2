@@ -6,7 +6,7 @@ import { markThrown } from './history.mjs';
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, resetFrameMemory, enemyHitWindow } = await import(`${H}/state/arena.mjs`);
-const { setMenuFiltersOff, label, canFlip } = await import(`${H}/state/options.mjs`);
+const { setMenuFiltersOff, label, canFlip, landsIn } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
@@ -41,6 +41,8 @@ const TARGETS = {
   sonata_lift:           { train: HAS_SPLIT ? 200 : 0, dev: 60 },
   louis_armour_hp:       { train: HAS_SPLIT ? 200 : 0, dev: 60 },
   ...(HAS_SPLIT && { thrown_fall: { train: 200, dev: 40 } }),
+  juggle_weak_hit:       { train: 300, dev: 60 },
+  hold_fifth_punch:       { train: 150, dev: 30 },
 };
 const FAMILIES = Object.keys(TARGETS);
 
@@ -133,6 +135,92 @@ function observedRunVals(frames) {
 // name; checking only contacting samples lets a mixed move (e.g. Woody's
 // special_turning_kick, whose hits carry fall 70) pass when merely its weak
 // boxes overlap.
+// Juggle facts per move from the game data (mirrors Fact School's
+// juggle_moves, which reads the same fields): every hit's fall, the
+// strongest hit (maxFall), lift boxes (kind 10/11 hit regardless) and burn
+// effects (2/20/21/22 ignore the fall gate, H1/R1). A move is weak only when
+// every injuring hit carries fall 40 or less with no lift, no fire and no
+// cold (cold effects 3/30 freeze instead of passing through, engine rule).
+// Hold timer math, ported from training/engine-tools/hold_timer.py (the same
+// arithmetic the engine runs on the catching frames' decreases). k punches at
+// harness timing (+1 idle tick per punch): throwPossibleAfter(k) tells whether
+// a throw can still start after k punches. At +1 every fighter throws after
+// up to 4 but not 5, so the 5th punch ends the hold; verified against the
+// script's table for all 10 fighters (Davis/Dennis/Woody cost 50 a punch,
+// the rest 47).
+function holdTimerMath(meId) {
+  const frames = framesFor(meId);
+  const dec = (n) => Math.abs(frames?.[n]?.cpoint?.find((c) => c.kind === 1)?.decrease ?? NaN);
+  const wait = (n) => frames?.[n]?.wait ?? NaN;
+  if (!frames?.[120] || !frames?.[121] || !frames?.[122] || !frames?.[123]) return null;
+  const catchCost = wait(120) * dec(120);
+  const punchCost = wait(122) * dec(122) + (wait(123) + 1) * dec(123);
+  const idleCost = dec(121);
+  if (![catchCost, punchCost, idleCost].every((v) => Number.isFinite(v) && v >= 0) || punchCost <= 0 || idleCost <= 0) return null;
+  const maxThrowsAfter = (extra) => {
+    let t = 300 - catchCost, n = 0;
+    const throws = [];
+    for (;;) {
+      t -= idleCost * (1 + extra);
+      if (t < 0) break;
+      throws.push(n);
+      t -= punchCost; n++;
+    }
+    return throws.length ? Math.max(...throws) : -1;
+  };
+  return { catchCost, punchCost, idleCost, maxThrowsAfter1: maxThrowsAfter(1) };
+}
+function juggleMoveInfo(profile, key, meId) {
+  const m = moveForOptionKey(profile, key);
+  if (!m || m.needsWeapon || m.shield) return null;
+  if (!(m.kind === 'melee' || m.kind === 'ranged')) return null;
+  const frames = framesFor(meId);
+  if (!frames || !Number.isFinite(m.entry) || !frames[m.entry]) return null;
+  const falls = [];
+  let hasLift = false, hasFire = false, hasCold = false;
+  const seen = new Set();
+  const queue = [m.entry];
+  while (queue.length && seen.size < 120) {
+    const at = queue.shift();
+    const fr = frames[at];
+    if (!fr || seen.has(at) || at <= 0 || at >= 999) continue;
+    seen.add(at);
+    for (const hit of fr.itr ?? []) {
+      if (!((hit.injury ?? 0) > 0)) continue;
+      falls.push(hit.fall ?? 20);
+      if (hit.kind === 10 || hit.kind === 11) hasLift = true;
+      if ([2, 20, 21, 22].includes(hit.effect)) hasFire = true;
+      if (hit.effect === 3 || hit.effect === 30) hasCold = true;
+    }
+    queue.push(fr.next, ...Object.values(fr.transitions ?? {}));
+  }
+  if (m.kind === 'ranged') {
+    // A ranged move's hits fly on the spawned ball: resolve falls from the
+    // ball's own flying frames (state 3000/3005/3006), mirroring Fact School's
+    // spawnedFalls. Unresolvable spawns leave the move unmodelled.
+    for (const sid of m.spawns ?? []) {
+      const bf = framesFor(sid);
+      if (!bf) return null;
+      let saw = false;
+      for (const fr of Object.values(bf)) {
+        if (![3000, 3005, 3006].includes(fr?.state)) continue;
+        for (const hit of fr.itr ?? []) {
+          if (!((hit.injury ?? 0) > 0)) continue;
+          saw = true;
+          falls.push(hit.fall ?? 20);
+          if (hit.kind === 10 || hit.kind === 11) hasLift = true;
+          if ([2, 20, 21, 22].includes(hit.effect)) hasFire = true;
+          if (hit.effect === 3 || hit.effect === 30) hasCold = true;
+        }
+      }
+      if (!saw) return null;
+    }
+  }
+  if (!falls.length) return null;
+  if ((m.spawns ?? []).some((id) => id === 210 || id === 211)) hasFire = true;
+  if (m.name === 'inferno') hasFire = true;
+  return { falls, maxFall: Math.max(...falls), hasLift, hasFire, hasCold };
+}
 function moveHitsWeak(profile, key, meId) {
   const m = moveForOptionKey(profile, key);
   if (!m || m.needsWeapon) return false;
@@ -239,6 +327,23 @@ const AUDIT_SPEC = {
       return !!m && (m.kind === 'melee' || m.kind === 'ranged');
     },
     rationale: 'state.threats[0].doing ("standing" vs "falling"), lands_in_ticks (falling only) and armour (Louis foe-state prose), plus the per-attack fall facts and the falling-foe clause of the walk-in text. Menus are live on both sides; which strikes connect is proven by the frame simulator.',
+  },
+  juggle_weak_hit: {
+    required: ['state.threats[0].doing'],
+    allowed: (p, profile) => {
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].lands_in_ticks'
+          || p === 'state.threats[0].armour') return true;
+      if (!p.startsWith('options.')) return false;
+      if (p === 'options.close_distance') return true;
+      const m = moveForOptionKey(profile, p.slice('options.'.length));
+      return !!m && (m.kind === 'melee' || m.kind === 'ranged');
+    },
+    rationale: 'Same shape as falling_enemy_weak (standing vs falling, per-attack fall facts), plus the named still-landing moves: every ruled-out move is all-fall-40-or-less with no lift and no fire, proven per hit by the simulator within the physics landing window.',
+  },
+  hold_fifth_punch: {
+    required: ['state.me.punches_this_hold'],
+    allowed: (p) => p === 'state.me.punches_this_hold',
+    rationale: 'Only the hold count changes (4 vs 3). Same geometry, same timer, same menu: punch_held plus a throw on both boards. The per-fighter timer math (frame decreases, H1-H3) proves the 5th punch ends the hold while the 4th keeps it.',
   },
   falling_enemy_late: {
     required: ['state.threats[0].doing', 'state.threats[0].distance'],
@@ -869,6 +974,148 @@ for (const info of orderedCatalog) {
             }, prioBase, { source });
           }
         }
+      }
+    }
+
+    // Juggling (chair 12-12, revives falling_enemy_weak with proof): B is a
+    // real falling foe with his body box up; ruled-out moves are weak — every
+    // hit carries fall 40 or less with no lift and no fire, so each passes
+    // through by the fall gate. Moves with a hit over fall 40 can still land
+    // (count the later strong hits: Woody's turning kick reaches him with
+    // its last hit) and are never ruled out — they are named in the why, as
+    // Fact School's juggle_moves names them. Lift boxes (kind 10/11) and burn
+    // effects (2/20/21/22, R1/H1) ignore the gate, so those moves are never
+    // ruled out either; Inferno and ground fire never are, by name. Burning
+    // foes are skipped (state 18 is not a falling frame). Boxless falling
+    // frames (184-185, 190-191) carry no box and prove nothing, so only
+    // FALL_BOX_FRAMES count. Each hit is proved at its own simulator tick
+    // (counterOnly samples ignored); hits arriving after the foe lands prove
+    // nothing about juggling, so samples past the physics landing bound drop
+    // the move. A is the same foe standing. Proof by the frame simulator on
+    // both boards, per ruled-out move.
+    if (source === 'arena' && tDoing === 'falling' && FALL_BOX_FRAMES.has(t0.frame)
+        && t0.onScreen !== false && t0.aligned && t0.gap <= 65 && myStand && !a.held
+        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
+        && (a.walls || []).every((w) => !w.field)
+        && canCollect(split, 'juggle_weak_hit', info.run, tick, 10)) {
+      const standT = syncThreat({ ...t0, frame: 0, waiting: 0, y: 0, dy: 0 });
+      const fallT = syncThreat({ ...t0 });
+      const arenaA = { ...a, threats: [standT] };
+      const arenaB = { ...a, threats: [fallT] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
+      if (A.state.threats[0]?.doing !== 'standing' || B.state.threats[0]?.doing !== 'falling') {
+        recordDrop('juggle_weak_hit', 'doing_not_standing_vs_falling');
+      } else {
+        const standBody = sampleOf(standT, framesFor(standT.id)?.[0]);
+        const fallBody = sampleOf(fallT, framesFor(fallT.id)?.[fallT.frame]);
+        if (!fallBody) { recordDrop('juggle_weak_hit', 'boxless_foe_frame'); }
+        else {
+        // Physics landing bound (arena.mjs landsIn on live y/vy, not the ask
+        // text): samples arriving after the landing prove nothing about the
+        // falling body.
+        const landsInT = landsIn({ y: t0.y ?? 0, vy: t0.vy ?? 0 });
+        if (!Number.isFinite(landsInT)) { recordDrop('juggle_weak_hit', 'no_landing_clock'); }
+        else {
+        const boxesOn = (parts, body) => !body ? [] : parts.filter((p) => !p.counterOnly).flatMap((p) => p.samples.flatMap((s) =>
+          contacts(s, body).map((box) => ({ tick: s.tick, fall: box.fall ?? 20, kind: box.kind ?? 0, effect: box.effect ?? 0 })))) ;
+        const candidates = Object.keys(A.options).filter((k) => {
+          if (!(k in B.options) || !isAttackKey(profile, k)) return false;
+          const m = moveForOptionKey(profile, k);
+          return !m || (m.mp ?? 0) <= a.me.mp || !!m.allowedWhenShort;
+        });
+        const strongNamed = [];
+        const maxFalls = {};
+        const ruledOut = candidates.filter((k) => {
+          const ji = juggleMoveInfo(profile, k, a.me.id);
+          if (!ji) { recordDrop('juggle_weak_hit', 'move_not_modelled'); return false; }
+          maxFalls[k] = ji.maxFall;
+          if (ji.hasLift) { strongNamed.push(`${k} (lift boxes hit him)`); return false; }
+          if (ji.hasFire) { strongNamed.push(`${k} (fire ignores the fall gate)`); return false; }
+          if (ji.hasCold) { strongNamed.push(`${k} (ice ignores the fall gate: it freezes him)`); return false; }
+          if (ji.maxFall > 40) {
+            const idx = ji.falls.map((f, i) => (f > 40 ? i : -1)).filter((i) => i >= 0);
+            const last = idx.length === 1 && idx[0] === ji.falls.length - 1;
+            strongNamed.push(last ? `${k} (only its last hit, fall ${ji.falls[idx[0]]})`
+              : `${k} (only its fall ${idx.map((i) => ji.falls[i]).join(', ')} hits)`);
+            return false;
+          }
+          const parts = combatMove(k, arenaA, profile) ?? [];
+          const hitsA = boxesOn(parts, standBody);
+          if (!hitsA.length) { recordDrop('juggle_weak_hit', 'standing_contact_not_confirmed'); return false; }
+          if (!hitsA.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind))) return false;
+          const hitsB = boxesOn(parts, fallBody).filter((h) => h.tick <= landsInT);
+          const skipped = !hitsB.length || hitsB.every((h) => h.fall <= 40 && ![10, 11].includes(h.kind));
+          if (!skipped) { recordDrop('juggle_weak_hit', 'falling_contact_not_avoided'); return false; }
+          return true;
+        });
+        if (ruledOut.length) {
+          const check = auditPair('juggle_weak_hit', A, B, ruledOut, profile);
+          if (check.ok) {
+            recordCollected(split, 'juggle_weak_hit', info.run, tick, {
+              family: 'juggle_weak_hit', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'frame_simulator',
+              evidence: {
+                run: info.run, tick, foe: t0.name, foe_frame: t0.frame, lands_in_ticks: landsInT,
+                max_fall: Object.fromEntries(ruledOut.map((k) => [k, maxFalls[k]])),
+                still_lands: strongNamed,
+                contact_A: 'simulated strikes touch the standing body',
+                contact_B: 'no simulated weak-hit sample touches the falling body within the landing window (px.js skips the rest by the fall gate)',
+              },
+              why: `Real falling ${t0.name} (frame ${t0.frame}, lands in ${landsInT}). Weak strikes [${ruledOut.join(', ')}] hit it standing in A but every hit carries fall 40 or less, so each passes through the falling body in B (LEDGER falling-body gate). Not ruled out — still lands on B: ${strongNamed.join('; ') || 'none'}.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
+        }
+        }
+        }
+      }
+    }
+
+    // The dizzy-grab hold (chair 12-12): from real neck holds in the saved
+    // games. The game rule (H1-H3, training/engine-tools/hold_timer.py): at
+    // the harness's punch timing the 5th punch ends the hold before a throw
+    // can start, so the throw (30 HP on landing) is lost. B is a hold after
+    // 4 punches where punching again ends it while throw_forward or
+    // throw_backward would still work (both offered on B proves it); ruled
+    // out: the extra punch (punch_held). A is the same hold a punch earlier
+    // (count 3), where punching keeps the hold and the throw stays possible.
+    // Per-fighter timer math from frame data (catch/punch/idle costs); if the
+    // menu lacks punch_held or both throws on either board the pair is
+    // dropped and the funnel reports it.
+    if (source === 'arena' && doing(a.me) === 'holding_enemy' && !a.held
+        && t0.onScreen !== false && Number.isFinite(a.me.holdPunches) && a.me.holdPunches === 4
+        && canCollect(split, 'hold_fifth_punch', info.run, tick, 25)) {
+      const tm = holdTimerMath(a.me.id);
+      if (!tm) { recordDrop('hold_fifth_punch', 'hold_timer_not_modelled'); }
+      else if (tm.maxThrowsAfter1 !== 4) { recordDrop('hold_fifth_punch', 'fifth_punch_meter_mismatch'); }
+      else {
+      const B = buildStudentAsk({ ...a }, a.me.name);
+      const A = buildStudentAsk({ ...a, me: { ...a.me, holdPunches: 3 } }, a.me.name);
+      const ruledOut = ['punch_held'];
+      const throwOn = (ask) => ['throw_forward', 'throw_backward'].some((k) => k in ask.options);
+      if (!('punch_held' in A.options && 'punch_held' in B.options)) { recordDrop('hold_fifth_punch', 'punch_not_offered'); }
+      else if (!throwOn(B)) { recordDrop('hold_fifth_punch', 'throw_not_offered_on_B'); }
+      else if (!throwOn(A)) { recordDrop('hold_fifth_punch', 'throw_not_offered_on_A'); }
+      else {
+      const check = auditPair('hold_fifth_punch', A, B, ruledOut, profile);
+      if (check.ok) {
+        recordCollected(split, 'hold_fifth_punch', info.run, tick, {
+          family: 'hold_fifth_punch', id, run: info.run, names,
+          ruled_out: ruledOut, bad_side: 'B',
+          verification: 'hold_timer.py per-fighter math + menu',
+          evidence: {
+            run: info.run, tick, holder: a.me.name,
+            catch_cost: tm.catchCost, punch_cost: tm.punchCost, idle_per_tick: tm.idleCost,
+            throw_possible_after_up_to: tm.maxThrowsAfter1,
+            receipt: 'training/engine-tools/hold_timer.py, training/clashes/engine-proofs.md H1-H3',
+          },
+          why: `${a.me.name} holds the enemy at 4 punches (B). Punching again (5th, 15 HP) ends the hold before a throw can start (timer ${300 - tm.catchCost} - 5x${tm.punchCost + 2 * tm.idleCost} < 0 at the next grip), so the throw's 30 HP landing is lost — throw instead, as offered. At 3 punches (A) punching keeps the hold and the throw stays possible.`,
+          A, B, diff: check.diff,
+        }, prioBase, { source });
+      }
+      }
       }
     }
 
