@@ -363,6 +363,20 @@ next run uses a new workspace):
     (attacking while staggered, blocking from behind: rule 4). John's field cast too late is dropped from both
     ("agreed drop it we already teach the not timing sensitive variant and the the one we are dropping is a very
     narrow edge case").
+  - Rulings 12-12 (session 440f311b, from the harvest games and Neon's review `scratch/harvest-review/neon-1.md`;
+    built on branch `ground-fire`, merged after the harvest games):
+    - Enemy ground fire is in the danger list before we stand in it, as where and how long only (distance, side,
+      length, line, burns_for_ticks); our own fire is not listed there ("agreed it should be in the danger list";
+      "that's the hunch i had"). Check: `scripts/check-invisible.mjs`.
+    - The block reflex leaves a ball that passes off our line alone (it blocked Louis's gust after 66 of 119
+      sidesteps): "yeah great catch remove it". Check: `scripts/check-dodge.mjs` C15.
+    - Summon sword is keyed into full hands like any special; the state's `holding` and teaching decide, not the
+      executor or the menu ("executor shouldn't have a say in this so remove it"; "he should have it in it's state
+      and if he is holding one by observing the state he shouldn't pick the sword").
+    - Our own lasting moves go in the state (our force field, our ground fire, Freeze's column marked as his,
+      Rudolf's own invisibility with its rule taught like the enemy's); casting again stays the model's choice
+      ("A second field or a second fire run over your own fire can be the right move" — "agreed").
+    - The scenario report gets the "John casts the field with nothing coming" scene ("worth doing").
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
