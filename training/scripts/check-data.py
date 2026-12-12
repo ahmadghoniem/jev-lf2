@@ -350,7 +350,15 @@ def check_margin(r, where):
             bad("threshold pair fails on the line", where)
         elif works > line or line - works < need:
             bad("works side inside margin", where)
-        if line != fv[1]:
+        if fam == "heal_full_hp":
+            # The heal line is the observed HP ceiling (darkHp), not max HP:
+            # it must match the pair's ceiling receipt, whose max must match
+            # the ask's max HP.
+            cm = re.fullmatch(r"(-?\d+(?:\.\d+)?) of (\d+(?:\.\d+)?)",
+                               str((r.get("value_receipts") or {}).get("ceiling") or ""))
+            if cm is None or float(cm[1]) != line or float(cm[2]) != fv[1]:
+                bad("heal line is not the observed ceiling", where)
+        elif line != fv[1]:
             bad("heal line is not full HP", where)
     else:
         if abs(works - line) < need:
