@@ -9,6 +9,8 @@ export const weapons = load('_weapons');
 export const index = load('_index');
 
 const byId = new Map(index.map((row) => [row.id, row]));
+const byName = new Map(index.filter((r) => r.type === 0 && r.character).map((r) => [r.character.toLowerCase(), r]));
+export const idFor = (name) => byName.get(name?.toLowerCase())?.id ?? null;
 
 const frameCache = new Map();
 

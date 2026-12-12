@@ -325,12 +325,13 @@ function guardCanTakeFollowUps(arena, P, pArrival, meBody) {
   return true;
 }
 
-function castTimingTicks(move, delay) {
+function castTimingTicks(move, delay, fighterId = null) {
   if (!move) return delay;
   // One press plan with the executor (press-plan.mjs): a 3-key special types
-  // as Defend+direction, then the key a tick later; follow-ups type on.
+  // as Defend+direction, then the key a tick later unless frame 110 does not
+  // take that combo; follow-ups type on.
   const seq = SPECIAL_SEQUENCE[move.input] ?? [move.input];
-  const head = move.category === 'special' && twoBeat(seq, seq.length) ? PRESS_EVERY : 0;
+  const head = move.category === 'special' && twoBeat(seq, seq.length, fighterId) ? PRESS_EVERY : 0;
   return delay + head + followUpSpan(move.followUp);
 }
 
@@ -349,7 +350,7 @@ export function classifyPaidCancelWaste(arena, profile, P, move, freeDef) {
   if (hpCast <= 0) return { wasteful: false, winningDefences: [], reason: 'cast_lethal_hp_cost' };
   const refillPerTick = mpRegenPerSecond(hp0) / 30;
   const delay = arena.answerTicks ?? 3;
-  const castTick = Math.min(pArrival, castTimingTicks(move, delay));
+  const castTick = Math.min(pArrival, castTimingTicks(move, delay, arena.me?.id));
   const mpBeforeCast = Math.min(MP_CAP, mp0 + refillPerTick * castTick);
   const mpAfterCast = Math.max(0, mpBeforeCast - move.mp);
   const mpCast = Math.min(MP_CAP, mpAfterCast + refillPerTick * Math.max(0, pArrival - castTick));

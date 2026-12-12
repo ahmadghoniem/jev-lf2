@@ -3,7 +3,7 @@ import { P4_KEYS } from './keyboard.mjs';
 import { doing, unhittable, inSight, airborne, groundFireUnder } from '../state/arena.mjs';
 import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
-import { framesFor, profileFor, headerFor, REELING } from '../lf2data/tables.mjs';
+import { framesFor, profileFor, headerFor, idFor, REELING } from '../lf2data/tables.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 import { label, canFlip, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
 import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand, punchBack } from './reflex.mjs';
@@ -49,11 +49,11 @@ function hasInterceptable(a, reach, allowFlying = true, startup = 0, maxZ = BOT.
   return false;
 }
 
-function aimedAttack(keys, { seq = ['attack'], entry = seq.length, needReach = false, reach = 45,
+function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, needReach = false, reach = 45,
                              maxZ = BOT.AIM_MAX_Z, canReach = null, startup = 0,
                              profile = null, homes = false, anyDepth = false, mp = 0, meetBall = false,
                              inPlace = false, intercepts = false }) {
-  const plan = pressPlan(seq, entry);
+  const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
   const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   let step = 0;
@@ -210,8 +210,8 @@ function throwHeld(keys, forward) {
 const JUMP_TO_ATTACK = 7;
 const JUMP_STATE = 4;
 const DIZZY_STATE = 16;
-function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
-  const plan = pressPlan(seq, entry);
+function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
+  const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
   let step = 0;
   let fromBlock = false;
@@ -230,15 +230,15 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0) fromBlock = blockAsked && BLOCK_FRAMES.has(a.me.frame);
     if (step === 0 && startWhen && !startWhen(a, mine)) return { hold: [] };
-    if (step === 0 && !fromBlock && !startWhen) {
+    const t = enemy(a);
+    const forward = t ? dirTo(a.me, t) : a.me.facing;
+    const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
+    if (step === 0 && !fromBlock && !startWhen && !(resume && comboOpen(a.me, seq, entry, resume))) {
       const wait = heads > 1 ? (canStart(a.me, mine, seq) ? null : { hold: [] }) : comboReady(a.me, mine, seq, keys, prep, down);
       if (wait) return wait;
     }
     if (step >= plan.span) return { hold: [] };
     const tickIdx = plan.at(step);
-    const t = enemy(a);
-    const forward = t ? dirTo(a.me, t) : a.me.facing;
-    const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
     const index = resume ? heads - 1 : tickIdx;
     if (index < 0 || index >= groups.length) { step++; return { hold: [] }; }
     if (fromBlock && step >= heads * PRESS_EVERY && BLOCK_FRAMES.has(a.me.frame)) return { hold: [] };
@@ -259,6 +259,7 @@ function keyedSpecial(keys, seq, entry = seq.length, { fromBlock: blockAsked = f
 
 function followUp(want, keys) {
   let plan = null;
+  let planId = null;
   let seq = null;
   let link = null;
   let step = 0;
@@ -268,7 +269,7 @@ function followUp(want, keys) {
     link = findLink(frames, win, want, a.me.name);
     const keys2 = link && SPECIAL_SEQUENCE[link.key];
     if (!keys2) return { hold: [] };
-    if (!seq || keys2 !== seq) { seq = keys2; plan = pressPlan(seq, seq.length); }
+    if (!seq || keys2 !== seq || planId !== a.me.id) { seq = keys2; planId = a.me.id; plan = pressPlan(seq, seq.length, a.me.id); }
     if (step >= plan.span) return { hold: [] };
     const target = frames[link.to];
     if (step === 0 && target.mp > 0 && (a.me.mp ?? 0) < target.mp % 1000) return { hold: [], short: true };
@@ -300,7 +301,11 @@ function comboReady(me, mine, seq, keys, prep, down = []) {
   const takes = (n) => combo in (frames?.[n]?.transitions ?? {});
   const ending = takes(me.frame) && !takes(frame?.next === 999 ? 0 : frame?.next)
     && (frame?.wait ?? 0) - (me.waiting ?? 0) < FRAME_LEFT;
-  const step = { hold: [], tap: [keys[seq[1] === 'up' ? 'down' : 'up']] };
+  // Always step Down rather than Up: px.js runs the Up+Jump reader (lg) before
+  // Down+Jump (cg), so after a leftover Defend stepping Up for Dj would arm Uj
+  // at stage 2 and fire the wrong teleport; stepping Down leaves bh at stage 2
+  // (which Dj resumes cleanly) while staying behind lg for Uj.
+  const step = { hold: [], tap: [keys.down] };
   if (mine === 'walking') prep.walked = true;
   if (!takesCombo(frames, me.frame, combo) || ending) {
     if (mine === 'neutral' && takes(0) && !prep.stepped) { prep.stepped = true; return step; }
@@ -325,6 +330,7 @@ export function planAction(name, ctx = {}) {
 function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   const { threats } = arena;
   const target = threats[0];
+  const fighterId = arena?.me?.id ?? idFor(profile?.name);
   if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys));
 
   if (name === 'wait') {
@@ -402,7 +408,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   if (name === 'throw_forward' || name === 'throw_backward') return stance(throwHeld(keys, name === 'throw_forward'), { runs: true });
   if (name === 'turn_into_held') {
     const short = (a) => (a.me.mp ?? 0) < (holdTransform(framesFor(a.me.id))?.mp ?? 0);
-    const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => mine === 'holding_enemy'
+    const turn = keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { fighterId, startWhen: (a, mine) => mine === 'holding_enemy'
       && a.me.turnedFrom == null && !short(a) && 'ja' in (framesFor(a.me.id)?.[a.me.frame]?.transitions ?? {}) });
     const step = (a, opts) => (doing(a.me) === 'holding_enemy' && a.me.turnedFrom == null && short(a)
       ? { hold: [], short: true } : turn(a, opts));
@@ -413,7 +419,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
   if (name === 'turn_back') {
     if (arena && arena.me.turnedFrom == null) return null;
-    return stance(keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { startWhen: (a, mine) => a.me.turnedFrom != null && CAN_START.has(mine) }));
+    return stance(keyedSpecial(keys, SPECIAL_SEQUENCE.ja, 3, { fighterId, startWhen: (a, mine) => a.me.turnedFrom != null && CAN_START.has(mine) }));
   }
   if (name === 'hold_grip') return stance(() => ({ hold: [] }));
   if (name === 'dodge_up' || name === 'dodge_down') {
@@ -439,8 +445,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const melee = name !== 'shoot';
     const shotRange = !melee ? profile?.basicAttack?.range : null;
     const sw = melee && arena?.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null;
-    return stance(aimedAttack(keys, { profile, meetBall: melee, intercepts: !melee,
-                                       startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack) : 0,
+    return stance(aimedAttack(keys, { fighterId, profile, meetBall: melee, intercepts: !melee,
+                                       startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack, fighterId) : 0,
                                        needReach: melee || !!shotRange,
                                        reach: sw ? sw.reach + BODY_HALF : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) }));
   }
@@ -468,16 +474,16 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     if (!move || !SPECIAL_SEQUENCE[move.input]) return null;
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
-    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fromBlock: true, mp: move.mp ?? 0 }));
+    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 }));
     if (move.kind === 'utility') {
       if (move.effect === 'grab' || move.effect === 'lift') {
-        return stance(aimedAttack(keys, { seq, entry, profile,
+        return stance(aimedAttack(keys, { seq, entry, fighterId, profile,
                                           canReach: move.effect === 'lift' && move.lift?.boxes?.length
                                             ? (t, dz) => liftInReach(move, t.gap, Math.abs(dz), t.infront) : null,
                                           needReach: true, reach: contactReach(move),
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
-      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
+      return stance(keyedSpecial(keys, seq, entry, { fighterId, blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
                                                     mp: move.allowedWhenShort ? 0 : move.mp }));
     }
     const field = !!move.shield;
@@ -488,9 +494,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // the front reach (Freeze's whirlwind: 195), even when it starts behind us.
     // The back reach covers enemies that end up behind once the whirlwind is out.
     const areaReach = (t) => move.area?.front ?? move.range ?? 0;
-    return stance(aimedAttack(keys, { seq, entry, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
+    return stance(aimedAttack(keys, { seq, entry, fighterId, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
                                       maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
-                                      startup: fireTicks(move),
+                                      startup: fireTicks(move, fighterId),
                                       intercepts: !field && move.form !== 'whirlwind' && (melee || move.form !== 'charge'),
                                       mp: move.allowedWhenShort ? 0 : move.mp,
                                       needReach: !field && !isHeldCharge && (melee || !!move.range),
