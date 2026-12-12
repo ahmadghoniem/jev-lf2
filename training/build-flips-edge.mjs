@@ -5,6 +5,36 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { studentAsk } from './engine-targets.mjs';
 import { runEdgeProof, RUN_EDGE_SOURCE } from './run-edge.mjs';
+import { withoutSaid } from '../src/state/student.mjs';
+
+// Ask diff like the other builders (build-flips.mjs, build-flips-knowledge.mjs):
+// state paths plus instruction/option text, so select_flips and check-data see
+// the same lesson signal the pair teaches.
+function diffObjectPaths(a, b, prefix = '') {
+  const out = [];
+  if (JSON.stringify(a) === JSON.stringify(b)) return out;
+  if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const k of keys) out.push(...diffObjectPaths(a[k], b[k], prefix ? `${prefix}.${k}` : k));
+    return out;
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
+    for (let i = 0; i < a.length; i++) out.push(...diffObjectPaths(a[i], b[i], `${prefix}[${i}]`));
+    return out;
+  }
+  out.push(prefix);
+  return out;
+}
+function computeAskDiff(A, B) {
+  const paths = [];
+  for (const p of diffObjectPaths(A.state, B.state, 'state')) paths.push(p);
+  if (withoutSaid(A.instructions) !== withoutSaid(B.instructions)) paths.push('instructions');
+  const keys = new Set([...Object.keys(A.options), ...Object.keys(B.options)]);
+  for (const k of keys) {
+    if (!(k in A.options) || !(k in B.options) || withoutSaid(A.options[k]) !== withoutSaid(B.options[k])) paths.push(`options.${k}`);
+  }
+  return paths.sort();
+}
 import { TAUGHT } from '../src/state/student.mjs';
 
 const training = fileURLToPath(new URL('./', import.meta.url));
@@ -84,16 +114,28 @@ function makePairs(splitName) {
   const pairs = [];
   const donors = new Set();
   for (const b of edge) {
-    const variants = mid.filter((a) => a.fighter === b.fighter && a.receipt.run !== b.receipt.run && !donors.has(a));
-    const candidates = variants.sort((a, z) => Number(z.enemy === b.enemy) - Number(a.enemy === b.enemy));
-    for (const a of candidates) {
+    // Council round 6: the same fighters on both boards. Pairing across
+    // matchups (Dennis vs Deep on A with Dennis vs Rudolf on B) teaches
+    // nothing about the edge, so only same-foe donors are tried. Donors
+    // come from another run, keeping the split clean.
+    const variants = mid.filter((a) => a.fighter === b.fighter && a.enemy === b.enemy
+      && a.receipt.run !== b.receipt.run && !donors.has(a));
+    if (!variants.length) count(splitName, 'noSameFoeDonor');
+    for (const a of variants) {
       const shared = sharedNames(a.board.options, b.board.options);
-      if (!shared) continue;
+      if (!shared) { count(splitName, 'donorMenuMismatch'); continue; }
+      const diff = computeAskDiff(a.board, b.board);
+      // The lesson is the clipped step, so the diff must carry the
+      // nearer-edge field and the run_out text on every kept pair.
+      if (!diff.includes('state.me.room_behind') || !diff.includes('options.run_out')) {
+        count(splitName, 'donorDiffMismatch'); continue;
+      }
       const pair = {
         family, id: `${family}:${b.receipt.run}:${b.receipt.tick}`, run: b.receipt.run,
         names: { me: b.fighter, threats: [b.enemy] },
         A: a.board, B: b.board,
         shared_options: shared, ruled_out: ['run_out'], bad_side: 'B', verification: 'engine_rule',
+        diff,
         why: 'Board A has room for a full running step. On board B the stage clips that same step at the boundary, so the fighter gains no ground.',
         evidence: { A: a.receipt, B: b.receipt, rules: RUN_EDGE_SOURCE },
       };
@@ -126,6 +168,16 @@ for (const [splitName, rows] of Object.entries(selected)) {
     const { A, B } = row.evidence;
     if (A.atEdge || A.pixelsGainedAtLeast < 1 || !B.atEdge || B.pixelsGainedAtLeast !== 0
         || A.step !== B.step || !row.shared_options.includes('run_out')) throw new Error(`Invalid proof for ${row.id}`);
+    // Council round 6: every row carries the ask diff, and both boards show
+    // the same fighters (B's foe is no longer a different enemy than A's).
+    if (!Array.isArray(row.diff) || !row.diff.length) throw new Error(`Missing diff for ${row.id}`);
+    if (!row.diff.includes('state.me.room_behind') || !row.diff.includes('options.run_out')) {
+      throw new Error(`Lesson signal missing from diff for ${row.id}`);
+    }
+    if (row.A.state.me.name !== row.B.state.me.name
+        || row.A.state.threats?.[0]?.name !== row.B.state.threats?.[0]?.name) {
+      throw new Error(`Fighters differ across boards for ${row.id}`);
+    }
   }
 }
 for (const [splitName, rows] of Object.entries(selected)) {

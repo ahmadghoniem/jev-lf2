@@ -1,5 +1,7 @@
-"""python -I train/select_flips.py <build dir>"""
-import json, sys
+"""python -I train/select_flips.py <build dir>: keep one pair per family (AGENTS.md rule 8
+ gate) and one pair per source moment across families (council lf2-final-review
+ round 6, Neon item 1 / Sol 'Source moments repeat')."""
+import json, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -73,6 +75,16 @@ VERIFIED_MARKERS = {"frame_simulator", "reflex_and_meet"}
 MIN_DEV = 40
 D = Path(sys.argv[1])
 
+# Council lf2-final-review round 6 (Neon item 1, Sol "Source moments repeat"):
+# normalizing pair ids to game + tick finds 75 extra train and 15 extra dev
+# rows shared across families (field_returns_normal_ball and field_blocks_shot
+# share 12 train / 2 dev moments; falling_enemy_late and juggle_weak_hit share
+# 8 / 1). A pair claims every run/tick it rests on: its id plus any donor or
+# opposite-board moment named anywhere in the row (evidence ticks, donor ticks
+# in value_receipts, e.g. reach a_tick/b_tick, the knowledge HP donor, the
+# edge A/B receipts). Both separators occur in ids (run/tick and family:run:tick).
+MOMENT_RE = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)[/:](\d+)")
+
 
 def kind(pr):
     return "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
@@ -108,6 +120,30 @@ for split, rows in all_rows.items():
             keep.append(r)
         else:
             retired.append(r)
+    # One pair per source moment across all families and both boards. Ties
+    # break deterministically: the family with fewer pairs in this split wins
+    # (so dedupe can never zero a small family like dev field_blocks_shot),
+    # then KEEP order, then id. Losers retire with the keeper named (rule 8:
+    # nothing disappears silently). Input order is restored afterwards, so the
+    # file layout does not depend on the priority order. Within-family
+    # distinctness is enforced by each builder's tick gaps and selectDiverse;
+    # reach is covered here, not in build-flips-reach.mjs.
+    counts = Counter(r.get("family") for r in keep)
+    survivors = set()
+    claimed = {}
+    lost = Counter()
+    for r in sorted(keep, key=lambda r: (counts[r.get("family")], KEEP.index(r.get("family")) if r.get("family") in KEEP else len(KEEP), r.get("id", ""))):
+        ms = set(MOMENT_RE.findall(json.dumps(r, ensure_ascii=False)))
+        clash = sorted(set(ms) & set(claimed))
+        if clash:
+            m = clash[0]
+            retired.append({**r, "retired_why": f"duplicate source moment {m[0]}/{m[1]} (kept by {claimed[m]})"})
+            lost[r.get("family")] += 1
+        else:
+            for m in ms:
+                claimed[m] = f"{r.get('family')} {r.get('id')}"
+            survivors.add(id(r))
+    keep = [r for r in keep if id(r) in survivors]
     for name, rs in ((f"flips-{split}-all.jsonl", keep), (f"flips-{split}-retired.jsonl", retired)):
         with open(D / name, "w", encoding="utf8", newline="\n") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)
@@ -116,6 +152,11 @@ for split, rows in all_rows.items():
         by[r["family"]][kind(r)] += 1
     report[split] = {fam: dict(by[fam]) for fam in KEEP}
     report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
+    report.setdefault("moment_dedupe", {})[split] = {
+        "kept": len(keep),
+        "dropped": sum(lost.values()),
+        "per_family_lost": {fam: lost[fam] for fam in KEEP if lost[fam]},
+    }
 for fam in KEEP:
     if fam in STATE_ONLY_ONLY:
         continue

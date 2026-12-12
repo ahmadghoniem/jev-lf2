@@ -366,6 +366,19 @@ def check_margin(r, where):
             bad("threshold pair does not straddle the line", where)
     if fam == "explosion_low_hp" and line != 40:
         bad("explosion line is not 40 HP", where)
+    # Council lf2-final-review round 6 (Neon item 2, AGENTS.md rule 2): the MP
+    # cost families must clear the cost by a full 25-MP margin on both
+    # boards, and John's heal must restore a real amount (>= 40 HP below the
+    # ceiling). Floors mirror training/pair-margins.mjs (EXPLOSION_MP_MIN
+    # 325, HEAL_MP_MIN 375, HEAL_GAIN_MIN 40).
+    mp_floor = {"explosion_low_hp": 325, "heal_full_hp": 375}.get(fam)
+    if mp_floor is not None:
+        for bside, tag in ((wside, "works"), (fside, "fails")):
+            mp = of((bside.get("state") or {}).get("me", {}).get("mp"))
+            if mp is None or mp[0] < mp_floor:
+                bad("threshold pair mp below floor", f"{where} ({tag} board)")
+    if fam == "heal_full_hp" and line - works < 40:
+        bad("heal gain below 40 HP", where)
     if fam == "mp_unaffordable_special":
         mt = re.search(r"< (\d+(?:\.\d+)?) MP cost of", r.get("why") or "")
         if not mt or float(mt.group(1)) != line:
