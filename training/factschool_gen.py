@@ -17,7 +17,7 @@ from pathlib import Path
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 OUT_PATH = HARNESS_DIR / "training" / "factschool.jsonl"
-SPLIT_PATH = OUT_PATH.parent / "data-t5" / "split.json"
+SPLIT_PATH = OUT_PATH.parent / "split-final.json"
 TAUGHT = [
     "Henry",
     "Woody",
@@ -460,10 +460,15 @@ for (const name of TAUGHT) {
   for (const m of p.moves.filter((x) => x.kind === 'melee' && !x.needsWeapon && !x.shield)) {
     if (seenMelee.has(m.name)) continue;
     seenMelee.add(m.name);
+    const depthWidths = chainOf(fr, m.entry).flatMap(({ frame }) =>
+      (frame.itr ?? []).filter((box) => box.kind === 0 && box.injury > 0).map((box) => box.zwidth || 16));
+    if (!depthWidths.length) continue;
     meleeReaches.push({
       name: m.name,
       category: m.category,
       contactReach: contactReach(m),
+      minDepth: Math.min(...depthWidths),
+      maxDepth: Math.max(...depthWidths),
       travel: m.travel ?? 0,
       leaps: !!m.leaps,
     });
@@ -2163,14 +2168,15 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "only while holding an enemy",
     ], ["src/state/options.mjs turn_back", "src/executor/actions.mjs turn_back", "state me.name"]))
     facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
-        "The enemy is off the screen and a ranged special is offered. What does the ask say, and what does the pick do?",
-        "How does the ask mark an enemy that is off the screen, and what happens when a ranged special is picked at it?",
-        "Firing a ranged special at an enemy off the screen: what does the ask admit, and what does the fighter do?",
-    ], "the ask instructions say the enemy is off the screen: there is no on-screen target, so the shot cannot be aimed to land and the fighter holds instead of firing", [
-        "the shot is hidden from the menu until the enemy returns",
-        "the option text aims the shot off screen and fires it blind",
-        "it deals double damage when the enemy walks back on",
-    ], ["src/executor/policies.mjs instructions", "src/state/arena.mjs inSight", "src/executor/actions.mjs out-of-sight hold"]))
+        "What happens to an ordinary flying ball when it goes out of the camera's view?",
+        "Can a flying ball hit a fighter who is outside the camera's view?",
+        "Where does the game remove a type-3 projectile that flies out of the stage?",
+    ], "The camera does not affect the ball. It can hit an off-screen fighter if their boxes meet. "
+       "The stage removes it once it goes more than 300 pixels past either end; its own lifetime can end it sooner.", [
+        "The ball stops at the edge of the visible screen.",
+        "The ball can fly off screen but cannot hit anyone there.",
+        "The ball is removed as soon as it crosses the end of the stage.",
+    ], ["px.js J6av @883878 (type 3, x < -300 or x > stage width + 300)", "px.js ZLbB @893696 (world hit boxes)"]))
     facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
         "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
@@ -2206,7 +2212,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "The catch box deals an automatic projectile hit.",
         "The opponent is automatically thrown without a hold.",
         "The fighter can catch the opponent only after the dizzy state ends.",
-    ], ["jev-harness/src/state/options.mjs:237-245", "catching frames H1-H3"]))
+    ], ["px.js ZLbB @893696 (kind-1 box contact)", "game walking frames 5 through 8; catching frames H1 through H3"]))
     for arrival, remaining, answer in (
         (8, 12, "The enemy is still dizzy, with about 4 ticks remaining."),
         (14, 12, "The enemy has recovered from the dizzy state before the catch reaches it."),
@@ -2220,7 +2226,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
             else "The enemy has recovered from the dizzy state before the catch reaches it.",
             "The enemy stays dizzy until it takes another hit.",
             "The catch reaches the enemy immediately, regardless of distance.",
-        ], ["jev-harness/src/state/options.mjs:237-245", "dizzy_duration"], {"arrival": arrival}))
+        ], ["px.js @902781 (dizzy pose chain)", "game walking frames 5 through 8"], {"arrival": arrival}))
     for fighter, data in fighters.items():
         hold = data["hold"]
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
@@ -2746,26 +2752,25 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
 
     # 7. Melee reach rules (stateless; grounded per-move rows are generated via generate_reach_ground_specs)
     facts.append(engine_fact("melee_reach", "rules", "beyond_contact_reach", [
-        "You pick a melee strike when the enemy's distance is beyond that move's contact reach (or off its line). Does anything walk you in, and does the strike touch the enemy?",
-        "What happens if you pick a no-travel melee strike while the enemy is beyond its contact reach or off your line?",
-        "When the enemy is past a melee move's contact reach, what happens if you pick that melee strike instead of closing in or lining up first?",
-    ], "nothing walks you in and the strike cannot touch the enemy from that distance or line; close_in or line_up first", [
-        "the fighter walks in automatically until the strike connects",
-        "a melee strike stretches its hitbox to reach any on-screen enemy",
-        "picking a melee strike out of reach automatically fires a ranged shot instead",
-    ], ["src/lf2data/frames.mjs contactReach", "src/executor/actions.mjs aimedAttack (no walk-in on melee)",
-        "council lf2-reach round 1"]))
+        "A fighter makes a stationary melee strike. The enemy stays beyond all of its hit boxes. What happens?",
+        "Can a stationary melee strike hit an enemy whose body stays outside its reach or depth?",
+        "What happens when the enemy's body never overlaps a stationary strike's attack box?",
+    ], "The strike plays from the fighter's position and misses that enemy.", [
+        "The fighter walks in automatically until the strike connects.",
+        "The strike stretches its hit box to reach the enemy.",
+        "The game substitutes a ranged attack.",
+    ], ["px.js ZLbB @893696 (world hit boxes)", "src/lf2data/frames.mjs contactReach"]))
 
     facts.append(engine_fact("melee_reach", "rules", "contact_reach_check", [
-        "How do you check from the board state and a melee move's contact reach whether an on-screen enemy is inside that move's reach?",
-        "Using the enemy's distance, line_gap, and a melee move's contact reach, when is the enemy inside a melee strike's reach?",
-        "What two board checks decide whether an on-screen enemy is within a melee strike's contact reach?",
-    ], "the enemy's distance must be at or within the move's contact reach and the enemy must be on your line (line_gap at most 12)", [
-        "only the enemy's distance matters; line_gap never affects melee strikes",
-        "the enemy only needs to be on screen and facing you",
-        "the enemy must be at least 25 pixels past the move's contact reach",
-    ], ["src/lf2data/frames.mjs contactReach = hitGap ?? reach + BODY_HALF",
-        "src/state/bot.mjs BOT.AIM_MAX_Z = 12", "council lf2-reach round 1"]))
+        "What must overlap for a melee strike to hit somebody?",
+        "How do the strike's attack box and the enemy's body determine whether a melee attack can hit?",
+        "What part of the melee hit test uses the depth difference between fighters?",
+    ], "The strike's attack box and the target's body box must overlap in horizontal position and height, "
+       "and their depth difference must be less than the attack box's depth limit. The default limit is 16 pixels.", [
+        "Only the enemy's horizontal distance matters.",
+        "The enemy only needs to be on screen and facing you.",
+        "All strikes use a depth limit of 12 pixels.",
+    ], ["px.js ZLbB @893696 (strict box overlap and depth; zero zwidth defaults to 16)"]))
 
     return facts
 
@@ -2805,9 +2810,10 @@ def generate_reach_ground_specs(fighters: dict) -> list[dict]:
                 "evidence": [
                     f"build/{fighter.lower()}.json {m['name']} contactReach={m['contactReach']}",
                     "src/lf2data/frames.mjs contactReach",
-                    "src/state/bot.mjs BOT.AIM_MAX_Z=12",
+                    "px.js ZLbB @893696 (strict move-specific depth)",
                 ],
-                "eng": {"contactReach": m["contactReach"], "travel": m["travel"]},
+                "eng": {"contactReach": m["contactReach"], "travel": m["travel"],
+                        "minDepth": m["minDepth"], "maxDepth": m["maxDepth"]},
             })
     return specs
 
@@ -4170,9 +4176,9 @@ def b_field(fact: dict, state: dict, arena_balls=None) -> tuple | None:
 
 def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """Grounded reach check on a real train/test state: is the enemy inside
-    this move's contact reach (frame data) and on your line (line_gap <= 12)?
+    this move's contact reach and attack-box depth from frame data?
     Enforces a clear margin on both distance (<= reach - 5 vs >= reach + 25)
-    and line_gap (<= 10 vs >= 18) so boundary noise is never taught."""
+    and line_gap around the move's actual depth limits."""
     eng = fact.get("eng") or {}
     reach = eng.get("contactReach")
     if reach is None:
@@ -4193,17 +4199,17 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
         return None
     in_x = dist <= reach - 5
     out_x = dist >= reach + 25
-    in_z = zgap <= 10
-    out_z = zgap >= 18
+    in_z = zgap <= eng["minDepth"] - 2
+    out_z = zgap >= eng["maxDepth"] + 2
     if not (in_x or out_x) or not (in_z or out_z):
         return None
     enemy = t["name"]
     move = fact["move"]
     opt_yes = f"yes: distance {dist} is within contact reach {reach} and {enemy} is on your line"
-    opt_far = f"no: distance {dist} is past contact reach {reach}; nothing walks you in, so close_in first"
-    opt_off = f"no: {enemy} is off your line (line_gap {zgap} is over 12); nothing lines you up, so line_up first"
-    opt_both = (f"no: distance {dist} is past contact reach {reach} and {enemy} is off your line "
-                f"(line_gap {zgap}); close_in and line_up first")
+    opt_far = f"no: distance {dist} is past contact reach {reach}"
+    opt_off = f"no: the attack boxes cannot cover a depth gap of {zgap} pixels"
+    opt_both = (f"no: distance {dist} is past contact reach {reach} and the attack boxes "
+                f"cannot cover a depth gap of {zgap} pixels")
     if in_x and in_z:
         ans = opt_yes
     elif out_x and in_z:
@@ -4828,11 +4834,13 @@ def main() -> int:
     if type(test_window) is not int or test_window < 0:
         parser.error(f"{args.split} must contain a nonnegative testWindow")
 
+    excluded_runs.update(test_ticks)
+
     print("Extracting live fighter move tables and enemykit lines from jev-harness (read-only)...")
     extracted = run_node_json(NODE_EXTRACT_FIGHTERS)
     fighters, rules = extracted["fighters"], extracted["rules"]
 
-    print(f"Sampling clean state-reading fights (excluded {len(excluded_runs)} val/sealed runs)...")
+    print(f"Sampling clean state-reading fights (excluded {len(excluded_runs)} val/test/sealed runs)...")
     samples = run_node_json(
         NODE_SAMPLE_STATES,
         env_extra={

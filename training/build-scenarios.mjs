@@ -885,6 +885,7 @@ const GROUPS = [
   { name: 'explosion_low_hp', match: (a) => a.arena.me.name?.toLowerCase() === 'firen' && a.arena.me.hp <= 35,
     donors: (a) => a.arena.me.name?.toLowerCase() === 'firen', edit: 'hp_low_mp_ok' },
   { name: 'lying_enemy', match: (a) => a.arena.threats[0]?.doing === 'knocked_down' },
+  // Sample near the stage boundary. This distance only selects scenes.
   { name: 'room_edge', match: (a) => edgeDist(a.arena) <= 80 },
   { name: 'ball_overlap_zone',
     match: (a, t, ask, profile) => ['neutral', 'walking'].includes(a.arena.threats[0]?.doing)
