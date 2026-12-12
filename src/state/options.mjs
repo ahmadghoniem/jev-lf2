@@ -6,7 +6,8 @@ import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X, RUN_SKID, RUN_START_ROOM } from './bot.mjs';
-import { framesFor, headerFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
+import { twoBeat, SPECIAL_SEQUENCE } from '../executor/press-plan.mjs';
+import { framesFor, headerFor, idFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
 const JUDGEMENT = ['targetDown'];
 const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolean).flatMap((s) => (s === 'judgement' ? JUDGEMENT : [s])));
@@ -39,7 +40,7 @@ export const ROLL_ROOM = 180;
 
 const RUN_OUT_ROOM = 150;
 
-const fighterIdOf = (profile) => index.find((r) => r.type === 0 && r.character?.toLowerCase() === profile?.name?.toLowerCase())?.id ?? null;
+const fighterIdOf = (profile) => idFor(profile?.name);
 
 const areaZCache = new Map();
 export function areaZWidth(myId, move) {
@@ -86,8 +87,8 @@ export function liftInReach(move, gap, depth, infront = true) {
   return boxes.some((b) => depth <= b.depth && gap <= (infront ? b.front : Math.max(b.front, behind)) + BODY_HALF);
 }
 
-function shotArrival(move, nearest, depth, profile, answerTicks) {
-  const at = fireTicks(move);
+function shotArrival(move, nearest, depth, profile, answerTicks, myId = null) {
+  const at = fireTicks(move, myId ?? fighterIdOf(profile));
   const lead = move.form === 'charge' ? 0 : (move.boxlessTicks ?? 0);
   const header = headerFor(profile.name);
   if (move.form === 'burst' || move.form === 'stream' || move.form === 'whirlwind') {
@@ -177,7 +178,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       if (m.name === 'jump_attack') return answerTicks + hitTicks;
       return arrival({ ...m, reach, hitTicks: swung.hitTicks });
     }
-    if (m.name === 'jump_attack') return answerTicks + fireTicks(m);
+    if (m.name === 'jump_attack') return answerTicks + fireTicks(m, myId ?? fighterIdOf(profile));
     return arrival(m);
   };
   const meleeBar = (m) => {
@@ -198,7 +199,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     : m.category === 'special' ? `special_${label(m)}` : label(m));
   const upClose = (m) => m.form === 'burst' || m.form === 'stream' || m.form === 'whirlwind';
   const rangedBar = (m) => {
-    const at = shotArrival(m, nearest, depth, profile, answerTicks);
+    const at = shotArrival(m, nearest, depth, profile, answerTicks, myId);
     const bar = attackBar({ arrivalTicks: at });
     if (bar) return bar;
     return !canDo(rangedName(m)) ? ['executor', 'no way to carry it out from here'] : null;
@@ -210,7 +211,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   if (explain) explain.gates = { ...explain.gates, runWindow };
   const shotInTime = (move) => {
     const flight = move.speed ? Math.ceil(nearest / move.speed) : move.flightTicks;
-    return flight == null || !Number.isFinite(nearest) || answerTicks + fireTicks(move) + flight <= windowLeft;
+    return flight == null || !Number.isFinite(nearest) || answerTicks + fireTicks(move, myId ?? fighterIdOf(profile)) + flight <= windowLeft;
   };
   const superPunch = profile.moves.find((m) => m.name === 'super_punch' && m.input === 'a');
   const onIt = (move) => (pain && superPunch && move.input === 'a' && move.name !== 'super_punch' ? superPunch : move);
@@ -438,7 +439,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '';
   return [
     ranged ? reachText(move, distance, myDoing, myFrame, myId) : `${describeMelee(move, asHit)}.`,
-    fireText(move, myId, distance),
+    fireText(move, myId ?? fighterIdOf(profile), distance),
     runText(move, profile, mp, hp, roomAhead),
     ranged ? fanText(move, distance) : '',
     ranged ? volleyText(move) : '',
@@ -461,7 +462,7 @@ function fireText(move, myId = null, distance = null) {
   if (move.kind === 'utility') return '';
   if (move.shield) return '';
   if (move.kind !== 'ranged' && move.hits > 1 && impactsText(move)) return '';
-  const at = fireTicks(move);
+  const at = fireTicks(move, myId);
   if (move.kind !== 'ranged') return `It hits ${at} ticks after the keys.`;
   const lead = move.form === 'charge' ? 0 : move.boxlessTicks ?? 0;
   const live = lead > 0 ? `; its hit is live from ${at + lead} ticks` : '';
@@ -525,13 +526,15 @@ const FORM_TEXT = {
   whirlwind: (move, myId) => `Raise a whirlwind that drifts ${move.area?.front ?? move.range} forward, pulling in and lifting anyone it touches, then hitting and freezing them. It reaches ${move.area?.back ?? move.range} behind${areaLine(myId, move)}.`,
 };
 
-export function fireTicks(move) {
-  const twoBeat = move.category === 'special' && /^[FUD][aj]$/.test(move.input ?? '');
-  const presses = (twoBeat ? 2 : 1) + (move.followUp?.length ?? 0);
+export function fireTicks(move, fighterId = null) {
+  const seq = SPECIAL_SEQUENCE[move.input];
+  const split = move.category === 'special' && !!seq && twoBeat(seq, seq.length, fighterId);
+  const presses = (split ? 2 : 1) + (move.followUp?.length ?? 0);
   const rise = move.input === 'j+a' ? JUMP_RISE_TICKS : 0;
   // A 3-key special types as Defend+direction, then the last key one tick later
-  // (the owner, 12-08); every press after the entry key keeps PRESS_EVERY spacing.
-  const span = presses <= 1 ? 0 : twoBeat ? 1 + (presses - 2) * PRESS_EVERY : (presses - 1) * PRESS_EVERY;
+  // (the owner, 12-08), unless frame 110 does not take that combo; every press
+  // after the entry key keeps PRESS_EVERY spacing.
+  const span = presses <= 1 ? 0 : split ? 1 + (presses - 2) * PRESS_EVERY : (presses - 1) * PRESS_EVERY;
   return rise + span + (move.hitTicks ?? move.startupTicks ?? 0);
 }
 const JUMP_RISE_TICKS = 7;
@@ -540,10 +543,11 @@ const ANSWER_TICKS = 10;
 const RUN_START_TICKS = 1;
 
 function meleeArrival(move, nearest, depth, profile, xComing = 0) {
+  const id = fighterIdOf(profile);
   const header = headerFor(profile.name);
   const runs = move.name === 'run_attack' || move.name === 'dash_attack';
   const walks = move.name === 'grab' || isHeldCharge(move);
-  if (!runs && !walks) return ANSWER_TICKS + fireTicks(move);
+  if (!runs && !walks) return ANSWER_TICKS + fireTicks(move, id);
   const speed = runs || isHeldCharge(move) ? header?.running_speed : header?.walking_speed;
   const speedZ = runs || isHeldCharge(move) ? header?.running_speedz : header?.walking_speedz;
   if (!speed || !Number.isFinite(nearest)) return null;
@@ -552,7 +556,7 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   if (gap > 0 && closing <= 0) return null;
   const gapZ = speedZ ? Math.max(0, depth - BOT.AIM_MAX_Z) : 0;
   const walk = Math.max(gap > 0 ? Math.ceil(gap / closing) : 0, speedZ ? Math.ceil(gapZ / speedZ) : 0);
-  return ANSWER_TICKS + (gap > 0 && runs ? RUN_START_TICKS : 0) + walk + fireTicks(move);
+  return ANSWER_TICKS + (gap > 0 && runs ? RUN_START_TICKS : 0) + walk + fireTicks(move, id);
 }
 
 function guardText(move) {

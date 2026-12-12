@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planAction } from '../src/executor/actions.mjs';
+import { twoBeat, pressPlan, SPECIAL_SEQUENCE } from '../src/executor/press-plan.mjs';
 import { createReceipts } from '../src/executor/receipts.mjs';
 import { framesFor, profileFor, profileById, index } from '../src/lf2data/tables.mjs';
 
@@ -111,27 +112,129 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   console.log(`1b) two-beat typing on the game's combo readers: ${cases.length - bad.length}/${cases.length} fire the intended special; not reached in the fixture: ${skipped.join(', ') || 'none'}`);
   assert.deepEqual(bad.map((c) => c.what), []);
   assert.ok(cases.length >= 400 && skipped.length <= 8, `${cases.length} cases, skipped ${skipped.length}`);
+
+  // 1c) Frame-110 one-tick rule across every fighter's 3-key specials: only Woody's Uj and Dj fall under it.
+  const oneTick = [];
+  for (const row of index) {
+    if (row.type !== 0) continue;
+    const profile = profileById(row.id);
+    if (!profile) continue;
+    for (const move of profile.moves ?? []) {
+      if (!['Fa', 'Ua', 'Da', 'Fj', 'Uj', 'Dj'].includes(move.input)) continue;
+      if (!twoBeat(SPECIAL_SEQUENCE[move.input], 3, row.id)) oneTick.push(`${profile.name} ${move.input}`);
+    }
+  }
+  assert.deepEqual(oneTick, ['Woody Uj', 'Woody Dj']);
+  assert.deepEqual(pressPlan(SPECIAL_SEQUENCE.Uj, 3, 10).groups, [['defend', 'up', 'jump']]);
+  assert.deepEqual(pressPlan(SPECIAL_SEQUENCE.Dj, 3, 10).groups, [['defend', 'down', 'jump']]);
+  assert.deepEqual(pressPlan(SPECIAL_SEQUENCE.Fa, 3, 10).groups, [['defend', 'forward'], ['attack']]);
+
+  // 1d) Woody's teleports on the extracted readers: fire from standing (0, 2) and walking (6)
+  // in one tick without ever entering frame 110; check leftover half-typed combos.
+  const woody = profileFor('woody');
+  const woodyFrames = framesFor(10);
+  const woodyReader = (startFrame = 0) => {
+    const field = (n) => Object.fromEntries(Object.entries(FIELD).map(([c, f]) => [f, woodyFrames[n]?.transitions?.[c] ?? 0]));
+    const f = {};
+    for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 110]) {
+      f[n] = field(n);
+      for (const to of Object.values(woodyFrames[n]?.transitions ?? {})) f[to] ??= { je: woodyFrames[to]?.mp ?? 0 };
+    }
+    const r = make();
+    Object.assign(r, { Dh: 0, wh: 0, Ts: startFrame, e0: { id: 10, f }, block: 0 });
+    return r;
+  };
+  const tickWalk = (r, pressed, held = []) => {
+    for (const key of ['u3', 'g3', 'f3', '_3', 'c3', 'r3', 'l3', 'n3']) r[key] = Math.max(0, r[key] - 1);
+    for (const key of pressed) { r[key] = 5; if (key === 'l3') r.n3 = 5; }
+    const before = r.Ts;
+    for (const name of ['sg', 'hg', 'ag', 'og', 'ng', 'rg', 'lg', 'cg', 'dg']) r[name]({ Ds: 1 });
+    if (r.Ts !== before) return r.Ts;
+    const dir = (ks) => ks.some((k) => ['u3', 'g3', 'f3', '_3'].includes(k));
+    if (r.Ts === 110) { if (--r.block <= 0) r.Ts = 0; }
+    else if (r.Ts === 0 && r.c3 === 5 && r.c3 > r.r3 && r.c3 > r.l3) { r.Ts = 110; r.block = 12; }
+    else if (r.Ts >= 5 && r.Ts <= 8 && !dir(held) && !dir(pressed)) r.Ts = 0;
+    else if (r.Ts >= 0 && r.Ts <= 4 && (dir(pressed) || dir(held))) r.Ts = 5;
+    return null;
+  };
+  const driveWoody = (action, r, initDown = []) => {
+    const snap = () => ({ ...arena(200), me: { ...me, id: 10, name: 'Woody', frame: r.Ts,
+      readers: Object.fromEntries(Object.entries(STAGES).map(([k, v]) => [k, r[v]])) } });
+    const plan = planAction(action, { arena: snap(), profile: woody, keys });
+    let down = [...initDown];
+    let entered110 = false;
+    for (let i = 0; i < 40; i++) {
+      const out = plan.step(snap(), { down });
+      const now = [...(out.hold ?? []), ...(out.tap ?? [])];
+      const got = tickWalk(r, now.filter((k) => !down.includes(k)).map((k) => code[k]).filter(Boolean),
+        now.map((k) => code[k]).filter(Boolean));
+      if (r.Ts === 110) entered110 = true;
+      if (got != null) return { got, entered110 };
+      down = now;
+    }
+    return { got: null, entered110 };
+  };
+  for (const [action, want] of [['special_teleport_to_enemy', 275], ['special_teleport_to_friend', 290]]) {
+    for (const [frame, initDown] of [[0, []], [2, []], [6, [keys.right]]]) {
+      const res = driveWoody(action, woodyReader(frame), initDown);
+      assert.equal(res.got, want, `${action} from frame ${frame} must fire ${want}`);
+      assert.equal(res.entered110, false, `${action} from frame ${frame} must not enter frame 110`);
+    }
+  }
+  const allLeftovers = [null, [], ['u3'], ['g3'], ['f3'], ['_3']];
+  let standWrong = 0, walkWrong = 0;
+  for (const [action, want] of [['special_teleport_to_enemy', 275], ['special_teleport_to_friend', 290]]) {
+    for (const left of allLeftovers) for (const pause of [0, 3, 8, 14]) {
+      const rs = woodyReader(0);
+      if (left) { tickWalk(rs, ['c3']); tickWalk(rs, []); for (const k of left) tickWalk(rs, [k]); }
+      for (let i = 0; i < pause; i++) tickWalk(rs, []);
+      if (driveWoody(action, rs).got !== want) standWrong++;
+
+      const rw = woodyReader(0);
+      if (left) { tickWalk(rw, ['c3']); tickWalk(rw, []); for (const k of left) tickWalk(rw, [k]); }
+      for (let i = 0; i < pause; i++) tickWalk(rw, []);
+      rw.Ts = 6; rw.block = 0;
+      if (driveWoody(action, rw, [keys.right]).got !== want) walkWrong++;
+    }
+  }
+  console.log(`1d) Woody one-tick teleports on extracted readers: standing ${48 - standWrong}/48 right, walking ${48 - walkWrong}/48 right (${walkWrong}/40 leftover wrong fires)`);
+  assert.equal(standWrong, 0, 'standing depth step clears every leftover before Woody teleports');
+  assert.equal(walkWrong, 20, 'walking one-tick press hits the expected 20/40 earlier-reader leftover wrong fires');
 }
 
 {
   const woody = profileFor('woody');
   const at = (frame, readers = {}) => ({ ...arena(200), me: { ...me, id: 10, name: 'Woody', frame, readers } });
   const p = planAction('special_teleport_to_enemy', { arena: at(0), profile: woody, keys });
-  const first = p.step(at(0), { down: [] });
-  assert.deepEqual(first.tap, [keys.defend, keys.up]);
-  const receipt = createReceipts().step({ action: 'special_teleport_to_enemy', by: 'model', fresh: true, keys: first.tap });
-  assert.equal(receipt.exec.action, 'special_teleport_to_enemy');
-  assert.deepEqual(receipt.pressed, [keys.defend, keys.up]);
-  for (let tick = 0; tick < 12; tick++) assert.equal(p.step(at(110, { 'up+jump': 2 }), { down: [] }).tap, undefined);
+  const stepOut = p.step(at(0), { down: [] });
+  assert.deepEqual(stepOut.tap, [keys.down]);
   assert.equal(p.busy(), true);
-  assert.deepEqual(p.step(at(0, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
+  assert.equal(p.step(at(0), { down: [keys.down] }).tap, undefined);
+  const fire = p.step(at(0), { down: [] });
+  assert.deepEqual(fire.tap, [keys.defend, keys.up, keys.jump]);
+  assert.equal(fire.trigger, keys.jump);
+  const receipt = createReceipts().step({ action: 'special_teleport_to_enemy', by: 'model', fresh: true, keys: fire.tap });
+  assert.equal(receipt.exec.action, 'special_teleport_to_enemy');
+  assert.deepEqual(receipt.pressed, [keys.defend, keys.up, keys.jump]);
   p.step(at(0), { down: [] });
   assert.equal(p.busy(), false);
+
   const ready = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 2 }), profile: woody, keys });
   assert.deepEqual(ready.step(at(0, { 'up+jump': 2 }), { down: [] }).tap, [keys.jump]);
   const half = planAction('special_teleport_to_enemy', { arena: at(0, { 'up+jump': 1 }), profile: woody, keys });
-  // Stage 1 is gone: a half-typed combo retypes both keys instead of resuming.
-  assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.defend, keys.up]);
+  assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.down]);
+  assert.deepEqual(half.step(at(0, { 'up+jump': 1 }), { down: [] }).tap, [keys.defend, keys.up, keys.jump]);
+
+  // From block frame 110, Woody's teleport waits for frame 0 instead of re-pressing Defend.
+  const fromBlk = planAction('special_teleport_to_enemy', { arena: at(110), profile: woody, keys });
+  assert.equal(fromBlk.step(at(110), { down: [] }).tap, undefined);
+  // Follow-up from jump frame 212 types all three keys in one tick too.
+  const airTele = planAction('then_teleport_to_enemy', { arena: at(212), profile: woody, keys });
+  assert.deepEqual(airTele.step(at(212), { down: [] }).tap, [keys.defend, keys.up, keys.jump]);
+
+  // Specials frame 110 takes (Woody's energy_ball, Fa) stay two-beat, including stage-1 retype and from block.
+  const halfFa = planAction('special_energy_ball', { arena: at(0, { 'right+attack': 1 }), profile: woody, keys });
+  assert.deepEqual(halfFa.step(at(0, { 'right+attack': 1 }), { down: [] }).tap, [keys.defend, keys.right]);
   const block = planAction('special_energy_ball', { arena: at(110), profile: woody, keys });
   assert.deepEqual(block.step(at(110), { down: [keys.defend] }).hold, []);
   assert.deepEqual(block.step(at(110), { down: [] }).tap, [keys.defend, keys.right]);
@@ -181,9 +284,9 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const tele = [6, 2, 0].map((f) => twoSteps('special_teleport_to_enemy', f));
   const ball = classify(planAction('special_energy_ball', { arena: at(111), profile: woody, keys }).step(at(111), { down: [] }));
   const mid = [282, 283].map((frame) => doing({ id: 10, frame, waiting: 0, slot: 'mid' }));
-  console.log(`11) teleport, first beat from walking(6), standing(2), standing(0): ${tele.join(' | ')}; ball from 111: ${ball}; frames 282, 283: ${mid.join(' ')}`);
-  // Standing frame 0 takes the combo, so the entry key follows on the second tick (two-beat, 12-08).
-  assert.deepStrictEqual(tele, ['press->wait', 'press->wait', 'press->other']);
+  console.log(`11) teleport walking(6), standing(2), standing(0): ${tele.join(' | ')}; ball from 111: ${ball}; frames 282, 283: ${mid.join(' ')}`);
+  // Frame 110 does not take Uj, so teleport stays one-tick with comboReady prep.
+  assert.deepStrictEqual(tele, ['wait->wait', 'step->wait', 'step->press']);
   assert.strictEqual(ball, 'press');
   assert.ok(mid.every((m) => m !== 'neutral'), `mid-teleport must not read neutral: ${mid.join(' ')}`);
 }

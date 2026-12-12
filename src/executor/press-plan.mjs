@@ -3,10 +3,16 @@
 //
 // A key sequence types as groups of simultaneously-pressed keys. A 3-key combo
 // (Defend + direction + key) types as Defend+direction, then the last key one
-// tick later (the owner, 12-08); every press after the entry key keeps the old
-// PRESS_EVERY spacing. Follow-ups type their link key the same way.
+// tick later (the owner, 12-08), unless the fighter's block-start frame (110)
+// does not take that combo (from frame data), in which case it types in one
+// tick. Every press after the entry key keeps PRESS_EVERY spacing. Follow-ups
+// type their link key the same way.
 
 import { PRESS_EVERY } from '../state/bot.mjs';
+import { takesCombo } from '../lf2data/frames.mjs';
+import { framesFor } from '../lf2data/tables.mjs';
+
+const BLOCK_START_FRAME = 110;
 
 // The engine's key names for each input combo, shared by the executor's
 // stances and the training graders.
@@ -31,12 +37,18 @@ export function comboOf(seq) {
   return `${COMBO_LETTER[seq[1]]}${COMBO_LETTER[seq[2]]}`;
 }
 
-export const twoBeat = (seq, entry) => entry === 3 && !!comboOf(seq) && DIRECTIONS.has(seq[1]);
-export const headGroups = (seq, entry) => (twoBeat(seq, entry) ? 2 : 1);
+export function twoBeat(seq, entry, id = null) {
+  const combo = comboOf(seq);
+  if (entry !== 3 || !combo || !DIRECTIONS.has(seq[1])) return false;
+  if (id == null) return true;
+  const frames = framesFor(id);
+  return !frames || takesCombo(frames, BLOCK_START_FRAME, combo);
+}
+export const headGroups = (seq, entry, id = null) => (twoBeat(seq, entry, id) ? 2 : 1);
 
-export function pressGroups(seq, entry) {
+export function pressGroups(seq, entry, id = null) {
   if (seq.length < 2) return seq.map((p) => [p]);
-  const head = twoBeat(seq, entry) ? [seq.slice(0, 2), [seq[2]]] : [seq.slice(0, entry)];
+  const head = twoBeat(seq, entry, id) ? [seq.slice(0, 2), [seq[2]]] : [seq.slice(0, entry)];
   return [...head, ...seq.slice(entry).map((p) => [p])];
 }
 
@@ -56,9 +68,9 @@ export const atPress = (groups, heads, step) => {
 };
 
 // The full plan for one key sequence: press groups plus the timing above.
-export function pressPlan(seq, entry = seq.length) {
-  const groups = pressGroups(seq, entry);
-  const heads = headGroups(seq, entry);
+export function pressPlan(seq, entry = seq.length, id = null) {
+  const groups = pressGroups(seq, entry, id);
+  const heads = headGroups(seq, entry, id);
   return {
     groups,
     heads,
