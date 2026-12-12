@@ -404,6 +404,17 @@ next run uses a new workspace):
       ("ageed"); no defence once every enemy reads 0 HP ("agredd"). A run gains no ground at the stage edge, and that
       is taught by the `run_out_at_edge` pairs plus Fact School ("this needs teaching afaik to the model"). Built on
       branches `exec` and `graders` (briefs `~/.mngr/pi/briefs/lf2-exec-change.md`, `lf2-graders-edge.md`).
+    - Checked in the game, 12-12 (`scratch/woody-teleport-check.py woody-1212`, `scratch/exec-check.py exec-1212
+      harvest-1211`): Woody's one-tick teleport fired on 61 of 70 picks (median 7 ticks), 0 wrong specials, the 9
+      misses all hits or blocks in the forced games; with the new executor a free fighter's pick pressed nothing on
+      2.3% of model ticks (harvest games: 19.2%, longest stall 33 ticks vs 4,246) and specials pressed keys on 135 of
+      206 picks (harvest 1,347 of 2,513).
+    - Build `data-t6` (commit `ff7a01c`): one heal harvest game moved to val (`split-final.json` `moved_to_val`) so
+      `heal_full_hp` has dev pairs (13 train / 0 dev otherwise; the throw-games route). Six families have no honest
+      train or dev pairs after the 131 harvest games and sit on `NO_HONEST_PAIRS` in `select_flips.py` (piercing vs
+      breaker, shot into an ice column, thrown weapon vs a strong ball, thrown weapon into a strike, shot into the
+      fire run, reflecting special vs a strong ball); their Fact School facts stay until the owner rules on
+      consistency. Check: `training/data-t6/flip-families.json` `no_honest_pairs`.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
