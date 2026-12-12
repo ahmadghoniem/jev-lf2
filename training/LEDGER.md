@@ -377,6 +377,14 @@ next run uses a new workspace):
       Rudolf's own invisibility with its rule taught like the enemy's); casting again stays the model's choice
       ("A second field or a second fire run over your own fire can be the right move" — "agreed").
     - The scenario report gets the "John casts the field with nothing coming" scene ("worth doing").
+    - The enemy-down hide stays (lying, getting up, both blinks): asked "should the enemy-down hide go entirely", the
+      owner: "no". The 12-11 "this stays" holds.
+    - A melee pick out of reach is taught by a can't-work pair family plus the Fact School rule, not by a walk-in, a
+      hide or a "N short of reach" line ("2. is off the table", "seems like 5. is the fix for that"; council lf2-reach
+      round 1, all seats). The label is the game's hit-box miss with the enemy's fastest approach, never our
+      executor's refusal (`~/.mngr/council/lf2-reach/report.md`).
+    - All of Neon's own-state survey is built, the lower-value items included ("i want all even the lower values one";
+      `scratch/harvest-review/neon-own-state.md`).
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
