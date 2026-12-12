@@ -61,6 +61,7 @@ KIND_GROUND_TRAIN = {
     "ball_class_clash": 6,
     "ball_clash": 6,
     "field_vs_object": 6,
+    "melee_reach_check": 8,
 }
 
 
@@ -69,7 +70,7 @@ NODE_EXTRACT_FIGHTERS = r"""
 const H = new URL('./src', process.env.HARNESS_URL).href;
 const { profileFor, framesFor, headerFor, index, weapons } = await import(`${H}/lf2data/tables.mjs`);
 const { enemyMoves, enemyMoveNow, specialDesc } = await import(`${H}/state/enemykit.mjs`);
-const { takesCombo, nextWindow, linkName, laneSpeed } = await import(`${H}/lf2data/frames.mjs`);
+const { takesCombo, nextWindow, linkName, laneSpeed, contactReach, lifeTicks } = await import(`${H}/lf2data/frames.mjs`);
 const { renameLink } = await import(`${H}/lf2data/move-names.mjs`);
 const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
 const { F } = await import(`${H}/state/fields.mjs`);
@@ -362,11 +363,14 @@ for (const name of TAUGHT) {
     for (const { frame } of chain) animTicks += (frame.wait ?? 0) + 1;
 
     let fieldSpawnTick = null;
+    let shieldActiveTicks = null;
     if (m.shield) {
       let el = 0;
       for (const { frame } of chain) {
-        if ((frame.opoint ?? []).some((o) => isNonCosmeticSpawn(o.oid, o.action ?? 0))) {
+        const op = (frame.opoint ?? []).find((o) => isNonCosmeticSpawn(o.oid, o.action ?? 0));
+        if (op) {
           fieldSpawnTick = el;
+          shieldActiveTicks = lifeTicks(framesFor(op.oid), op.action ?? 0);
           break;
         }
         el += (frame.wait ?? 0) + 1;
@@ -403,6 +407,7 @@ for (const name of TAUGHT) {
       effectTick: m.kind === 'utility' ? utilityEffectTick(chain, m) : (m.hitTicks ?? m.startupTicks ?? null),
       animTicks,
       fieldSpawnTick,
+      shieldActiveTicks,
       speed: m.speed ?? null,
       flightTicks: m.flightTicks ?? null,
       knocksDown: !!m.knocksDown,
@@ -450,6 +455,20 @@ for (const name of TAUGHT) {
       ...attackFacts(fr, { ...m, header, by: id }, chain) });
   }
 
+  const seenMelee = new Set();
+  const meleeReaches = [];
+  for (const m of p.moves.filter((x) => x.kind === 'melee' && !x.needsWeapon && !x.shield)) {
+    if (seenMelee.has(m.name)) continue;
+    seenMelee.add(m.name);
+    meleeReaches.push({
+      name: m.name,
+      category: m.category,
+      contactReach: contactReach(m),
+      travel: m.travel ?? 0,
+      leaps: !!m.leaps,
+    });
+  }
+
   out[name] = {
     id,
     archetype: p.archetype,
@@ -457,6 +476,7 @@ for (const name of TAUGHT) {
     basicGuardLine,
     basics,
     specials: mapped,
+    meleeReaches,
     followUps: followUps(fr, name),
     walkingSpeedz: header.walking_speedz,
     landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
@@ -696,6 +716,7 @@ const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 const { ICE_BALL } = await import(`${H}/lf2data/interactions.mjs`);
+const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const TAUGHT_SET = new Set(TAUGHT);
@@ -712,11 +733,20 @@ const PER_GAME = 3;
 const PER_GAME_SIT = { hold: 6, falling: 5, dizzy: 5 };
 const SPACING_SIT = { hold: 30 };
 const PER_SIT = 900;
-const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80 };
+const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
+  reach_close: 60, reach_in: 50, reach_out: 50, reach_far: 50, reach_off: 50 };
 const SIT_CAP = { noally: 60, john_full: 60, louis: 200, rudolf_transformed: 150,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
-  dennis_ball: 300, ball_hold: 200 };
+  dennis_ball: 300, ball_hold: 200,
+  reach_close: 600, reach_in: 500, reach_out: 500, reach_far: 500, reach_off: 500 };
+
+const meleeBounds = Object.fromEntries(TAUGHT.map((name) => {
+  const reaches = profileFor(name).moves
+    .filter((x) => x.kind === 'melee' && !x.needsWeapon && !x.shield)
+    .map((x) => contactReach(x));
+  return [name, { min: Math.min(...reaches), max: Math.max(...reaches) }];
+}));
 
 const out = [];
 const totals = {};
@@ -804,6 +834,17 @@ for (const d of dirs) {
       { nBalls: balls.length, ice: balls.some((b) => b.id === ICE_BALL) }]);
     if (has('Dennis') && balls.length >= 1) cands.push(['dennis_ball', { nBalls: balls.length }]);
     if (balls.length >= 1 && a.held != null) cands.push(['ball_hold', {}]);
+    if (th.length === 1 && a.held == null && th[0].onScreen !== false && th[0].doing !== 'knocked_down') {
+      const t0 = th[0];
+      const bnd = meleeBounds[mn];
+      if (bnd) {
+        if ((t0.zGap ?? 99) <= 10 && t0.gap <= bnd.min - 5) cands.push(['reach_close', {}]);
+        else if ((t0.zGap ?? 99) <= 10 && t0.gap <= bnd.max - 5) cands.push(['reach_in', {}]);
+        if ((t0.zGap ?? 99) <= 10 && t0.gap >= bnd.min + 25 && t0.gap < 200) cands.push(['reach_out', {}]);
+        if ((t0.zGap ?? 99) <= 10 && t0.gap >= 200) cands.push(['reach_far', {}]);
+        if ((t0.zGap ?? 0) >= 18) cands.push(['reach_off', {}]);
+      }
+    }
     if (!cands.length) continue;
 
     // The state is the one the student would see at that tick: the same
@@ -980,6 +1021,8 @@ def duration_of(m: dict) -> str | None:
     line = m["line"]
     if m.get("hiddenTicks"):
         return f"about {m['hiddenTicks']} ticks"
+    if m.get("shieldActiveTicks"):
+        return f"about {m['shieldActiveTicks']} ticks"
     if m.get("shield") and m["shield"].get("ticks"):
         return f"{m['shield']['ticks']} ticks"
     if m.get("goneTicks"):
@@ -2501,6 +2544,274 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
     return facts
 
 
+def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
+    """Own lasting moves, engine-verified edge rules, and melee reach (owner 12-12).
+    Every number is verified directly against px.js and build/*.json."""
+    facts: list[dict] = []
+
+    # 1. John's heal (heal_self, darkHp ceiling, passive regen ceiling, heal_other orb)
+    facts.append(engine_fact("john_heal", "John", "heal_rate_ceiling", [
+        "How does John's heal_self restore HP over time, and what ceiling stops it?",
+        "John casts heal_self: how much HP does it restore, over how many ticks, and where does the healing stop?",
+        "Describe the heal rate, duration, and HP ceiling of John's heal_self.",
+    ], "it heals over 100 ticks (8 HP every 8 ticks, up to 104 HP), stopping at the HP ceiling (darkHp), "
+         "which every hit lowers by a third of its damage", [
+        "it restores 100 HP instantly and always reaches 500 HP regardless of hits taken",
+        "it heals 8 HP every 8 ticks up to 500 max HP, ignoring the darkHp ceiling",
+        "it heals 1 HP every 12 ticks over 100 ticks and ends as soon as John is hit",
+    ], ["px.js @940349 S3=1100", "px.js @939856 S3%8==0 +8 capped at $e",
+        "px.js @903912 $e-=Math.floor(dmg/3)", "build/john.json heal_self state 1700"]))
+
+    facts.append(engine_fact("john_heal", "John", "heal_at_ceiling", [
+        "John's HP is already at his HP ceiling (darkHp), even if that ceiling is below 500. What happens if he casts heal_self?",
+        "What does John's heal_self do when his current HP has already reached his darkHp ceiling?",
+        "If John casts heal_self at his HP ceiling (darkHp), how much HP does it restore and what does it cost?",
+    ], "it restores nothing and still costs 350 MP: healing stops immediately once HP is at the darkHp ceiling", [
+        "it raises the darkHp ceiling by 104 HP and costs 350 MP",
+        "the cast is refused and no MP is taken",
+        "it restores 8 HP every 8 ticks until John reaches 500 HP",
+    ], ["px.js @939856 a.Je[J].qe<a.Je[J].$e?...:a.Je[J].S3=0", "build/john.json heal_self mp 350"]))
+
+    facts.append(engine_fact("john_heal", "rules", "passive_regen_ceiling", [
+        "How fast does passive HP regeneration refill, and what ceiling stops it?",
+        "Does passive HP regeneration restore HP past the darkHp ceiling lowered by hits?",
+        "What stops passive HP regeneration, and how does taking a hit move that ceiling?",
+    ], "passive regen restores 1 HP every 12 ticks and stops at the HP ceiling (darkHp), "
+         "which each hit lowers by a third of its damage", [
+        "passive regen restores 1 HP every 12 ticks all the way back to 500 HP",
+        "passive regen restores 8 HP every 8 ticks and never stops until full HP",
+        "passive regen only works while blocking and ignores darkHp",
+    ], ["px.js @930787 0<qe&&qe<$e&&0==Fl&&qe++", "px.js @903912 $e-=Math.floor(dmg/3)"]))
+
+    facts.append(engine_fact("john_heal", "John", "heal_orb", [
+        "Who can John's hovering heal orb (heal_other) heal, and how long does the orb hover if untouched?",
+        "John casts heal_other and leaves a heal orb in front of him. Who gets the heal on contact?",
+        "What happens when a fighter touches John's heal orb (heal_other), and which team can trigger it?",
+    ], "the first fighter of either team (ally, John, or enemy, even while invisible) who touches it consumes the orb "
+         "and receives the 100-tick heal (8 HP every 8 ticks, capped at darkHp); untouched, the orb hovers for 56 ticks", [
+        "only an ally on John's team can touch it; enemies pass through it with no effect",
+        "it heals every teammate on screen at once for 100 HP instantly",
+        "it damages enemies for 100 HP and heals allies for 100 HP",
+    ], ["build/john_ball.json healball itr kind 8 transitions.a=9 (ceil(500/9)=56)",
+        "px.js @894532 8==S.kind bypasses team and es!=0", "px.js @914705 S3=1000+d.Yo"]))
+
+    # 2. Rudolf's own invisibility (matching how the enemy version is taught)
+    facts.append(engine_fact("own_invisibility", "Rudolf", "own_hits_pass", [
+        "When you play Rudolf and your own invisible_ticks is counting down, how long does invisibility last and which enemy hits can touch you?",
+        "As Rudolf while your own invisibility is active, what happens when enemy strikes, balls or throws reach you?",
+        "Your own Rudolf is invisible (invisible_ticks set). How many ticks does it last, and what can hit you?",
+    ], "it lasts 180 ticks, and every hit except itr kinds 8 (heal orb) and 14 (solid wall or ice column) "
+         "passes through you, so enemy strikes, balls and throws deal nothing", [
+        "it only hides you from view and enemy hits still land normally",
+        "only projectiles pass through you while melee strikes still hit",
+        "it lasts 90 ticks and ends as soon as an enemy hit touches you",
+    ], ["px.js @931568 a.Je[J].es=1100-a.Je[J].Ts (-180)", "px.js @859621 es<0&&es++",
+        "px.js @894532 0!=e.Je[s].es&&8!=S.kind&&14!=S.kind"]))
+
+    facts.append(engine_fact("own_invisibility", "Rudolf", "own_mp_attack_clones", [
+        "While you are invisible as Rudolf, does attacking end it, does your MP refill, and what happens to your clones?",
+        "As invisible Rudolf, what happens to invisibility when you attack, to your MP refill, and to live shadow clones?",
+        "State how Rudolf's own invisibility affects attacking, MP regeneration, and his shadow clones.",
+    ], "attacking does not end invisibility, your MP does not refill while invisible, "
+         "and your live clones turn invisible with you for the same 180 ticks", [
+        "attacking ends invisibility right away while MP refills normally and clones stay visible",
+        "MP refills at double speed while invisible and clones vanish",
+        "attacking does not end invisibility, MP still refills normally, and clones stay visible",
+    ], ["px.js @931381 0<=a.Je[J].es (MP regen paused)", "px.js @931528 parent==J clones get es=-180",
+        "px.js no es reset on attacks"]))
+
+    # 3. Louis's own armour (matching how the enemy version is taught)
+    facts.append(engine_fact("own_louis_armour", "Louis", "own_armour_effect", [
+        "When you play Louis and your own armour is on, what happens when an ordinary enemy hit lands on you?",
+        "As Louis with your own armour on, how much damage does a plain enemy hit deal, does it stagger you, and what happens to your guard meter?",
+        "Your own Louis shows armour 'on' and takes an ordinary hit. What does it do to your HP, stance, and guard meter?",
+    ], "it deals a tenth of its damage (rounded down) without staggering you, and adds the hit's guard cost to "
+         "your guard meter, turning your armour off until the guard meter drains back to 1 or less", [
+        "it deals half its damage without staggering you and leaves your guard meter at 0",
+        "it deals 0 damage and keeps your armour on for every follow-up hit",
+        "it deals a tenth of its damage and staggers you normally",
+    ], ["px.js @902897 id==6 && h3<=1 && (Ts<20||state in 4,5,7)",
+        "px.js @910580 c=Math.floor(g/10)", "px.js @911037 h3+=d.Uo"]))
+
+    facts.append(engine_fact("own_louis_armour", "Louis", "own_armour_bypass_off", [
+        "When you play Louis, which enemy hits bypass your armour in full, and when is your own armour off?",
+        "As Louis, which hits ignore your own armour, and what turns your armour off?",
+        "Your own Louis armour fails to protect you against which hits and in which situations?",
+    ], "fire, ice and piercing hits (John's energy disk and Henry's super arrow) bypass your armour in full; "
+         "your armour is off while you attack, while your guard meter is above 1, and permanently after transforming into LouisEX", [
+        "only ball-breakers bypass your armour, and it stays on while you attack",
+        "melee punches bypass your armour while all projectiles are reduced to a tenth",
+        "your armour stays on at any guard meter until your HP drops below 150",
+    ], ["px.js @902897 effect 2/3/20..39, id 214/208 bypass", "px.js @902897 h3>1 or attacking turns armour off",
+        "px.js @929560 transform swaps id 6 -> 50"]))
+
+    # 4. Our own force field: ~167 ticks + our own energy balls fired through our own field
+    field_ticks = next(
+        (m.get("shieldActiveTicks") for m in fighters["John"]["specials"] if m.get("shield")),
+        167,
+    )
+    facts.append(engine_fact("own_force_field", "John", "own_field_duration", [
+        "How long does your own force field from John's energy_shield stay active, and what spends it early?",
+        "As John, once your force field forms, about how many ticks does it last if untouched and can it hurt John?",
+        "What is the active duration of John's own force field, and what happens when John or an enemy walks into it?",
+    ], f"it lasts about {field_ticks} ticks (500 HP draining 3 per tick), cannot hurt John or allies, "
+         "and is spent immediately if an enemy fighter walks into it", [
+        "it lasts 60 ticks and knocks down any fighter who touches it, including John",
+        "it lasts indefinitely until three energy balls hit it",
+        f"it lasts about {field_ticks} ticks and stays up even after knocking an enemy fighter down",
+    ], ["build/john_ball.json forcefield transitions.a=3", "px.js @859438 ceil(500/3)=167",
+        "px.js @894580 kind 9 skips same-team type 0", "px.js @902361 enemy type 0 sets field qe=0"]))
+
+    facts.append(engine_fact("own_force_field", "John", "own_ball_through_own_field", [
+        "As John, what happens if you fire your own energy_blast or energy_disk through your own standing force field?",
+        "Your own force field stands in front of you as John and you fire John's energy_blast or energy_disk through it. What happens?",
+        "Does John's own force field let John's own energy balls fly through forward, or does it send them back?",
+    ], "the field catches your own energy balls too: John's energy_blast is sent flying back behind you "
+         "(same team, so harmless to you, wasted), and John's energy_disk is knocked backwards before resuming homing", [
+        "your own energy balls pass straight through your own force field untouched",
+        "your own force field destroys your own energy balls and disappears",
+        "your own energy balls turn into ball-breakers when passing through your own field",
+    ], ["px.js @894580 ZLbB only skips same-team kind 9 for type 0 fighters, not type 3 balls",
+        "px.js @914797 kind 9 sets Ts=30 on type 3 non-3005 balls",
+        "build/john_ball.json rebounding spawns facing 1", "build/john_biscuit.json rebounding dvx=-14"]))
+
+    # 5. Summoning the ice sword with one already in hand + ice sword wear
+    sword = next(m["weapon"] for m in fighters["Freeze"]["specials"] if m.get("weapon"))
+    w_hp, w_drop = sword["weaponHp"], sword["dropHurt"]
+    facts.append(engine_fact("summon_sword_holding", "Freeze", "resummon", [
+        "Freeze is already holding an ice sword and casts summon_sword again. What does the game do to the old sword, the new sword, and Freeze's MP?",
+        "What happens when Freeze uses summon_sword while already holding an ice sword?",
+        "If Freeze casts summon_sword with an ice sword already in hand, does it refuse to cast, delete the old sword, or drop it?",
+    ], f"it still costs 150 MP, drops the old ice sword to the floor (taking {w_drop} durability wear on impact and "
+         f"leaving it on the ground for either fighter to pick up unless it shatters), and spawns a fresh {w_hp}-HP ice sword in hand", [
+        "the move refuses to start and refunds the 150 MP whenever Freeze is holding a weapon",
+        "it deletes the old ice sword cleanly and restores full durability for 0 MP",
+        "it stacks a second ice sword in hand for double swing damage",
+    ], ["px.js @880900 special combos only block dh==2 heavy weapons, not dh==1",
+        "build/freeze.json Sword mp=150 wpoint kind=3 drop, opoint kind=2 oid=213",
+        "px.js @900739 3==i.kind drops held weapon", "px.js @865018 ground hit v3-=35",
+        "px.js @933815 2==y.kind spawns fresh weapon7 v3=200"]))
+
+    facts.append(engine_fact("ice_sword_wear", "Freeze", "wear", [
+        "How much durability (weapon HP) does Freeze's summoned ice sword start with, what lowers it, and when does it shatter?",
+        "What lowers the durability of Freeze's ice sword (weapon7), and does swinging it in hand wear it down?",
+        "Give the starting durability of Freeze's ice sword and what reduces it until it breaks.",
+    ], f"it starts at {w_hp} HP; swinging it while held does not lower durability, while hitting the ground lowers it by {w_drop} "
+         "and taking a hit while dropped or thrown lowers it by that hit's damage (an unblockable 100-guard-cost hit shatters it at once); "
+         "it shatters when durability drops below 0", [
+        f"it starts at {w_hp} HP and loses {w_drop} on every melee swing until it reaches 0",
+        "it starts at 100 HP and shatters after a single drop or throw",
+        "it starts at 500 HP and drains 3 per tick while held",
+    ], ["build/weapon7.json weapon_hp=200 weapon_drop_hurt=35", "px.js @858035 v3=hr",
+        "px.js @865018 type 1 ground impact v3-=ar", "px.js @904199, @911037 unheld hit v3-=injury",
+        "px.js @934372 v3<0 shatters"]))
+
+    # 6. Rudolf's clones, lifted enemy ongoing effects (lift_no_flip already exists), frozen thaw blink (frozen_locked already exists)
+    facts.append(engine_fact("rudolf_clones", "Rudolf", "clones_details", [
+        "How much HP and MP do Rudolf's shadow clones have, and what state changes do they copy from Rudolf?",
+        "Describe the HP, MP cap, and shared effects of Rudolf's shadow clones.",
+        "When Rudolf turns invisible or transforms while his shadow clones are alive, what happens to the clones, and what are their HP and MP limits?",
+    ], "each of the 2 clones has 10 max HP, starts at 5 MP (regenerating up to a 150 MP cap), inherits Rudolf's "
+         "invisibility on spawn, and turns invisible or transforms alongside Rudolf whenever he does", [
+        "each clone has 500 HP and 500 MP like Rudolf, and stays visible when he turns invisible",
+        "each clone has 10 HP, 0 MP, and disappears as soon as Rudolf transforms",
+        "Rudolf spawns 1 clone with 100 HP that copies his current HP and MP",
+    ], ["build/rudolf.json +man oid=5 facing=20 (2 clones)", "px.js @933815 qe=Ke=$e=10, je=5",
+        "px.js @931381 parent!=-1 MP regen cap 150", "px.js @933200 es=parent.es",
+        "px.js @931528 invisibility copied", "px.js @922469, @926049, @927866 transform copied"]))
+
+    facts.append(engine_fact("lifted_enemy", "Henry", "lifted_effects", [
+        "Besides blocking an upright flip, what ongoing damage and weapon effects apply to an enemy lifted by Henry's sonata_of_the_death?",
+        "An enemy is lifted by Henry's sonata_of_the_death. What happens to its HP in the air, on landing, and to any held weapon?",
+        "What does Henry's flute lift status do to a lifted enemy until it hits the floor?",
+    ], "it cannot flip upright until landing, drops any held weapon, takes 9 HP damage every 12 ticks while airborne, "
+         "and takes 20 HP landing damage when it hits the floor", [
+        "it takes 0 airborne damage and can flip upright once Henry stops playing the flute",
+        "it keeps its held weapon and takes 30 HP landing damage like a neck throw",
+        "it takes 20 HP every 12 ticks in the air and 0 HP on landing",
+    ], ["px.js @915219 A3=-20 and disarm dh=0", "px.js @874206 flip requires 0<=A3",
+        "px.js @930921 A3<0 && Fl==0 deals 9 dmg", "px.js @864394 landing takes |A3|=20 dmg"]))
+
+    facts.append(engine_fact("frozen_thaw", "Freeze", "thaw_blink", [
+        "When a frozen enemy finishes its 91-tick ice pose without being hit, what invulnerability window starts as it thaws?",
+        "What happens right as a frozen enemy thaws out of its 91-tick ice pose untouched, compared with hitting it before thaw?",
+        "After 91 ticks in ice without taking a hit, what state and invulnerability does the thawing fighter enter?",
+    ], "thawing sets 20 ticks of thaw invulnerability (blink) as the fighter falls, so hits pass through during "
+         "those 20 ticks; hitting it before it thaws lands in full and knocks it down", [
+        "thawing leaves the fighter fully hittable with no invulnerability as it falls",
+        "thawing sets 180 ticks of invisibility like Rudolf's invisibility",
+        "thawing returns the fighter straight to standing neutral with full guard",
+    ], ["build/davis.json ice state 13 wait 90 (91 ticks) -> thaw -> falling",
+        "px.js @861772 202==this.Ts&&(this.es=20)", "px.js @894532 es!=0 skips hits except kind 8/14"]))
+
+    # 7. Melee reach rules (stateless; grounded per-move rows are generated via generate_reach_ground_specs)
+    facts.append(engine_fact("melee_reach", "rules", "beyond_contact_reach", [
+        "You pick a melee strike when the enemy's distance is beyond that move's contact reach (or off its line). Does anything walk you in, and does the strike touch the enemy?",
+        "What happens if you pick a no-travel melee strike while the enemy is beyond its contact reach or off your line?",
+        "When the enemy is past a melee move's contact reach, what happens if you pick that melee strike instead of closing in or lining up first?",
+    ], "nothing walks you in and the strike cannot touch the enemy from that distance or line; close_in or line_up first", [
+        "the fighter walks in automatically until the strike connects",
+        "a melee strike stretches its hitbox to reach any on-screen enemy",
+        "picking a melee strike out of reach automatically fires a ranged shot instead",
+    ], ["src/lf2data/frames.mjs contactReach", "src/executor/actions.mjs aimedAttack (no walk-in on melee)",
+        "council lf2-reach round 1"]))
+
+    facts.append(engine_fact("melee_reach", "rules", "contact_reach_check", [
+        "How do you check from the board state and a melee move's contact reach whether an on-screen enemy is inside that move's reach?",
+        "Using the enemy's distance, line_gap, and a melee move's contact reach, when is the enemy inside a melee strike's reach?",
+        "What two board checks decide whether an on-screen enemy is within a melee strike's contact reach?",
+    ], "the enemy's distance must be at or within the move's contact reach and the enemy must be on your line (line_gap at most 12)", [
+        "only the enemy's distance matters; line_gap never affects melee strikes",
+        "the enemy only needs to be on screen and facing you",
+        "the enemy must be at least 25 pixels past the move's contact reach",
+    ], ["src/lf2data/frames.mjs contactReach = hitGap ?? reach + BODY_HALF",
+        "src/state/bot.mjs BOT.AIM_MAX_Z = 12", "council lf2-reach round 1"]))
+
+    return facts
+
+
+def generate_reach_ground_specs(fighters: dict) -> list[dict]:
+    """Specs for state-grounded reach rows ('is the enemy inside this move's reach?').
+    Grounded only (no stateless reach-number memorization rows; reach_range stays dropped)."""
+    want_specials = {
+        "Woody": {"flip_kick"},
+        "Davis": {"dragon_punch"},
+        "Louis": {"shadowless_kick"},
+        "Dennis": {"many_foot"},
+        "Deep": {"strike"},
+        "Rudolf": {"leap_attack"},
+    }
+    specs: list[dict] = []
+    for fighter in TAUGHT:
+        melees = {m["name"]: m for m in fighters[fighter].get("meleeReaches", [])}
+        picks = []
+        if "punch" in melees:
+            picks.append(melees["punch"])
+        elif "super_punch" in melees:
+            picks.append(melees["super_punch"])
+        for sp in sorted(want_specials.get(fighter, ())):
+            if sp in melees:
+                picks.append(melees[sp])
+        for m in picks:
+            specs.append({
+                "group": "game_rule",
+                "dim": "game_rule",
+                "F": fighter,
+                "move": m["name"],
+                "kind": "melee_reach_check",
+                "qs": ["", ""],
+                "ans": "",
+                "pool": [],
+                "evidence": [
+                    f"build/{fighter.lower()}.json {m['name']} contactReach={m['contactReach']}",
+                    "src/lf2data/frames.mjs contactReach",
+                    "src/state/bot.mjs BOT.AIM_MAX_Z=12",
+                ],
+                "eng": {"contactReach": m["contactReach"], "travel": m["travel"]},
+            })
+    return specs
+
+
 def _ordinal(n: int) -> str:
     return "st" if n == 1 else "nd" if n == 2 else "rd" if n == 3 else "th"
 
@@ -3143,6 +3454,8 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         if F in TAUGHT:
             return (["ball2"], "F", "strike")
         return None
+    if kind == "melee_reach_check":
+        return (["reach_close", "reach_in", "reach_out", "reach_far", "reach_off"], "F", "reach")
     return None
 
 
@@ -3855,11 +4168,66 @@ def b_field(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
+def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    """Grounded reach check on a real train/test state: is the enemy inside
+    this move's contact reach (frame data) and on your line (line_gap <= 12)?
+    Enforces a clear margin on both distance (<= reach - 5 vs >= reach + 25)
+    and line_gap (<= 10 vs >= 18) so boundary noise is never taught."""
+    eng = fact.get("eng") or {}
+    reach = eng.get("contactReach")
+    if reach is None:
+        return None
+    me = state.get("me") or {}
+    if me.get("name") != fact["F"] or me.get("holding") != "none":
+        return None
+    threats = state.get("threats") or []
+    if len(threats) != 1:
+        return None
+    t = threats[0]
+    if t.get("on_screen") is False or t.get("doing") == "knocked_down":
+        return None
+    dist = t.get("distance")
+    zgap = t.get("line_gap")
+    line = t.get("line")
+    if not isinstance(dist, int) or not isinstance(zgap, int) or not line:
+        return None
+    in_x = dist <= reach - 5
+    out_x = dist >= reach + 25
+    in_z = zgap <= 10
+    out_z = zgap >= 18
+    if not (in_x or out_x) or not (in_z or out_z):
+        return None
+    enemy = t["name"]
+    move = fact["move"]
+    opt_yes = f"yes: distance {dist} is within contact reach {reach} and {enemy} is on your line"
+    opt_far = f"no: distance {dist} is past contact reach {reach}; nothing walks you in, so close_in first"
+    opt_off = f"no: {enemy} is off your line (line_gap {zgap} is over 12); nothing lines you up, so line_up first"
+    opt_both = (f"no: distance {dist} is past contact reach {reach} and {enemy} is off your line "
+                f"(line_gap {zgap}); close_in and line_up first")
+    if in_x and in_z:
+        ans = opt_yes
+    elif out_x and in_z:
+        ans = opt_far
+    elif in_x and out_z:
+        ans = opt_off
+    else:
+        ans = opt_both
+    wrongs = [o for o in (opt_yes, opt_far, opt_off, opt_both) if o != ans]
+    train = [
+        f"{enemy} is {dist} away, {line} (line_gap {zgap}). Your {move} has contact reach {reach}. Is {enemy} inside your {move}'s reach?",
+        f"With {enemy} at distance {dist} ({line}, line_gap {zgap}), is {enemy} inside the {reach} contact reach of your {move}?",
+    ]
+    test = (f"Your {move} has contact reach {reach}, and {enemy} is {dist} away ({line}, line_gap {zgap}). "
+            f"Is {enemy} inside this move's reach?")
+    return (train, test, ans, wrongs)
+
+
 BUILDERS = {
     "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
     "dizzyclock": b_dizzyclock, "grabtime": b_grabtime, "louishp": b_louishp,
     "louisarm": b_louisarm, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
+    "reach": b_reach,
 }
 
 
@@ -3889,7 +4257,9 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
         need_me = fact["F"] if me_filter == "F" else me_filter
         cands: list[dict] = []
         n_mirror = 0
+        per_sit_cands: list[list[dict]] = []
         for sit in sits:
+            bucket_cands: list[dict] = []
             for s in pools.get(sit, []):
                 if need_me is not None and s["me"] != need_me:
                     continue
@@ -3898,7 +4268,19 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                        for t in s["state"].get("threats", [])):
                     n_mirror += 1
                     continue
-                cands.append(s)
+                bucket_cands.append(s)
+            per_sit_cands.append(bucket_cands)
+        if builder_name == "reach" and len(per_sit_cands) > 1:
+            # Interleave in-reach / mid-out / far-out / off-line so every move
+            # gets a balanced mix of yes and no boards in both train and test.
+            max_len = max((len(b) for b in per_sit_cands), default=0)
+            for idx_s in range(max_len):
+                for b in per_sit_cands:
+                    if idx_s < len(b):
+                        cands.append(b[idx_s])
+        else:
+            for b in per_sit_cands:
+                cands.extend(b)
         if not cands:
             why = "no samples" if not n_mirror else f"{n_mirror} candidates all mirror-named"
             short.append(f"{fact['F']}/{fact['move']}/{fact['kind']}: {why}")
@@ -3909,6 +4291,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
         ordered = cands[offset:] + cands[:offset]
         bucket = ("g", fact["kind"], fact["F"], fact["move"])
         n_train = n_test = emitted = 0
+        reach_pol: dict[tuple[str, bool], int] = defaultdict(int)
         used_games: dict[str, int] = defaultdict(int)
         for per_game_cap in (1, 3):
             done = False
@@ -3927,8 +4310,15 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
                     continue
+                if builder_name == "reach":
+                    is_yes = ans.startswith("yes:")
+                    lim = (train_target // 2 if is_yes else train_target - train_target // 2) if peeked == "train" else (GROUND_TEST_PER_FACT // 2 if is_yes else GROUND_TEST_PER_FACT - GROUND_TEST_PER_FACT // 2)
+                    if reach_pol[(peeked, is_yes)] >= lim:
+                        continue
                 split = take_split(s["run"], bucket, train_target)
                 assert split == peeked, (fact["kind"], s["run"])
+                if builder_name == "reach":
+                    reach_pol[(split, ans.startswith("yes:"))] += 1
                 if split == "train":
                     instr = train_qs[n_train % len(train_qs)]
                     n_train += 1
@@ -4374,9 +4764,15 @@ def print_coverage_and_audit(
         f"price skipped inside 25-MP margin={sample_stats.get('price_skipped_margin', 0)}"
     )
     print("\nROWS BY KIND (train / test / total)")
+    max_kind = None
+    max_share = 0.0
     for kind in sorted({kind for kind, _ in by_kind}):
         train, test = (by_kind[kind, split] for split in ("train", "test"))
-        print(f"  {kind}: {train} / {test} / {train + test}")
+        share = (100.0 * train / tr_all) if tr_all else 0.0
+        if share > max_share:
+            max_share, max_kind = share, kind
+        print(f"  {kind}: {train} / {test} / {train + test} ({share:.2f}% train)")
+    print(f"  -> MAX KIND SHARE: {max_kind} = {max_share:.2f}% (bar <= 12.00%), train total = {tr_all} (bar >= 1800)")
     print("\nROWS BY FIGHTER (train / test / total)")
     for fighter in sorted({fighter for fighter, _ in by_fighter}):
         train, test = (by_fighter[fighter, split] for split in ("train", "test"))
@@ -4451,7 +4847,8 @@ def main() -> int:
     special_facts = generate_special_facts(fighters)
     rule_facts = (generate_game_rule_facts(fighters) + generate_part2_facts(fighters)
                   + generate_collision_facts(rules) + generate_meeting_facts(fighters, rules)
-                  + generate_final_review_facts(fighters))
+                  + generate_final_review_facts(fighters)
+                  + generate_own_state_and_reach_facts(fighters))
 
     rows: list[dict] = []
     rows.extend(materialize_fact_rows(special_facts))
@@ -4477,7 +4874,8 @@ def main() -> int:
     print(f"  grounded moments: {len(grounded['samples'])} states from "
           f"{grounded['gamesScanned']} games; per situation: "
           f"{dict(sorted(grounded['totals'].items()))}")
-    fight_facts = [f for f in rule_facts if grounded_targets(f) is not None]
+    fight_facts = ([f for f in rule_facts if grounded_targets(f) is not None]
+                   + generate_reach_ground_specs(fighters))
     ground_rows, ground_stats = materialize_grounded_rows(fight_facts, pools, game_split, bucket_train)
     rows.extend(ground_rows)
 
