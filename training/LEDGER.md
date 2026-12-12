@@ -491,6 +491,14 @@ next run uses a new workspace):
     - Qualia gets the public repo plus the data and frame-table archives; the trimmed `lf2-qualia-context` repo is
       archived ("go wtih your suggestion / make sure the qualia agent have everything it needs and the latest update";
       `plan.md` §4). The owner's go covers push, upload and one A100 once the build's checks pass.
+    - The data-t8 run (Qualia A100, 55 min, 3.3 credits) ended START_WON: every trained checkpoint broke the 15%
+      ungraded rule. Astra's engine-only regrade (branch `regrade`, `training/data-t8-regrade/`) left step 0 the only
+      eligible one; step 40 missed by one clash board (15 of 96, score 0.493 against 0.295), step 160 scored highest
+      (0.576) with 42% of clash picks ungraded. Reflex-credited grades were rejected for the pick: always-wait would
+      score about 90% on clash. All ten checkpoints (bf16) are on Drive, `gdrive:lf2-models/data-t8-evals/`.
+    - Downloads to the laptop are capped at two models ("as long only 2 models gets downloaded on my wifi thats
+      fine", "more than that no"). The owner chose steps 40 and 160, compared with each other, over step 40 against
+      step 0 ("no we won't do that! i'd go with c").
 
 ## The owner's rules on what the ask may say
 
