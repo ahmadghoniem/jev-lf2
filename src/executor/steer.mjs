@@ -9,4 +9,3 @@ export function aimedArena(arena, slot) {
   const t = ts.find((x) => x.slot === slot);
   return t ? { ...arena, threats: [t, ...ts.filter((x) => x !== t)] } : arena;
 }
-

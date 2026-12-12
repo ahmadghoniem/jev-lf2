@@ -15,7 +15,6 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | cheapestRangedMp | MP cost of our cheapest ranged move (null: none) |
 | canShoot | we can hit from range now: our plain attack is ranged, or mp >= cheapestRangedMp (`canShoot`, `src/executor/reflex.mjs`) |
 | upperHand | the foe is reeling, dizzy, falling or helpless (`upperHand`, `reflex.mjs`) |
-| keepOut | canShoot and not upperHand: a shooter stays out and does not run in |
 | enemyDoing | the foe's state as the harness reads it |
 | nearest | x gap to the nearest foe |
 | threatened | a foe swing or projectile can reach us within 12 ticks (0.4 s) |
@@ -34,5 +33,8 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 `jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too (since 2026-11-29). Removed judgement rules: `cannotStart`, `cannotEvade` (2026-11-29), `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`, `offScreen`, `needs`, `turnedInto`, `atStop` (12-08: those options stay on the menu with their facts; only `targetDown` and `executor` hide), `room`
 (12-11, the owner: the retreats stay on the menu at the wall with their room need in the text, and the executor no
 longer refuses a roll there).
+
+The plain run toward an enemy stays on the menu at close range and at the stage edge (12-12). The stage edge and walls
+stop travel. The executor types the chosen attack at any reach or depth, including when the enemy is off camera.
 
 MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground and can be hit again in N ticks.`, etc.). `close_in` is offered whenever the enemy is past punching range (including when MP is available for a shot). `dodge_up` and `dodge_down` are not menu options: only the lane dodge and fire step reflexes press them (the user, 2026-11-22: keep them off until those reflexes are handed to the model).
