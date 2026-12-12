@@ -4,15 +4,14 @@
 // The lesson: a no-travel melee move (punch, the heavy punch, and a standing special whose own travel is a few
 // pixels) that is on the menu and, started now, touches nothing over its whole hit window, is worse than the same
 // move started when the enemy is inside its reach. The label is the GAME's hit-box miss — the move's own frame
-// chain replayed against the enemy's position after his fastest approach (header running speed over the keys' delay
-// plus the time to the last hit) on a clean lane — never the executor's `{ hold: [] }` refusal (AGENTS.md rule 4).
+// chain replayed at the cast position against a bound on every approach over the keys' delay and hit window
+// on a clean lane (AGENTS.md rule 4).
 //
 // Each pair is two REAL moments of one saved game (no fabricated positions):
 //   A (works): the same fighter, same game, on the enemy's line, at least 25 px INSIDE the tested move's contact
-//              reach; the frame replay proves a damaging box touches the standing body.
+//              reach; the frame replay proves a damaging box touches the logged body.
 //   B (fails): a real far moment (at least 25 px outside the reach) or a real off-line moment (25 px beyond
-//              the move's z reach); the replay proves no damaging box ever touches the body even while the
-//              enemy sprints straight in along both axes over the whole window.
+//              the move's z reach); every damaging box misses every enemy position in the approach bound.
 //
 // The menu changes across the reach line (run_in, close_in, jump_back, line_up), so the sides may differ by THOSE
 // movement options only; `shared_options` records the names both sides offer and each pair carries a `margin`
@@ -71,7 +70,7 @@ function testedMoves(profile) {
   const out = [];
   const seen = new Set();
   for (const m of profile.moves ?? []) {
-    if (m.kind !== 'melee' || m.needsWeapon || m.shield || m.form || m.leaps) continue;
+    if (m.kind !== 'melee' || m.needsWeapon || m.shield || m.form || m.leaps || m.followUp) continue;
     if (['dash+a', 'run+a', 'j+a'].includes(m.input)) continue;
     if (m.name === 'super_punch') continue;   // never its own menu key: the punch option swaps to it when the enemy is open
     if (Math.abs(m.travel ?? 0) > MAX_MOVE_TRAVEL) continue;
@@ -108,14 +107,14 @@ function profileNameId(name) {
 
 // ---- frame-chain replay: the game's own boxes over the whole hit window ----
 // Walk the move from its entry, carrying its own (tiny) travel in the facing frame, and at every tick test the
-// damaging boxes against the body sample `bodyAt(tick)` returns (or null). Mirrors engine-targets.firstFrame's
+// damaging boxes against the supplied contact test. Mirrors engine-targets.firstFrame's
 // offset handling (offset accumulates the raw frame dvx, then x = me.x + dir * offset).
-function replayChain(meId, move, me, dir, bodyAt, delay) {
+function replayChain(meId, move, me, dir, canContact, delay) {
   const frames = framesFor(meId);
-  if (!frames?.[move.entry]) return { contacts: [], firstHitLocal: null, lastHitLocal: null, simReach: 0, ticks: 0 };
+  if (!frames?.[move.entry]) return { contacts: [], lastHitLocal: null };
   const out = [];
   let id = move.entry, local = 0, offset = 0, vx = 0;
-  let firstHitLocal = null, lastHitLocal = null, simReach = 0;
+  let lastHitLocal = null;
   const seen = new Set();
   for (let hop = 0; hop < 40 && frames[id] && !seen.has(id); hop++) {
     const fr = frames[id];
@@ -124,20 +123,57 @@ function replayChain(meId, move, me, dir, bodyAt, delay) {
     for (let w = 0; w <= fr.wait; w++, local++) {
       const tick = delay + local;
       const sample = { id: meId, frame: fr, dir, x: me.x + dir * offset, y: me.y ?? 0, z: me.z, tick };
-      if (damagingItr(fr).length) {
-        if (firstHitLocal == null) firstHitLocal = local;
+      const hits = damagingItr(fr);
+      if (hits.length) {
         lastHitLocal = local;
-        simReach = Math.max(simReach, Math.abs(offset) + Math.max(0, ...damagingItr(fr).map((it) => it.x + it.w - (fr.centerx ?? 0))));
+        if (canContact(sample, hits)) out.push({ tick, local });
       }
-      const body = bodyAt(tick);
-      if (body && contacts(sample, body).length) out.push({ tick, local });
       offset += vx;
     }
     const next = fr.next;
     if (typeof next !== 'number' || next <= 0 || next >= 999 || next === id) break;
     id = next;
   }
-  return { contacts: out, firstHitLocal, lastHitLocal, simReach, ticks: local, offset };
+  return { contacts: out, lastHitLocal };
+}
+
+const approachByFighter = new Map();
+function approachBound(foe) {
+  if (!approachByFighter.has(foe.id)) {
+    const header = headerFor(foe.name);
+    const frames = Object.values(framesFor(foe.id) ?? {});
+    // Teleports and transformations don't follow this fighter's speed and body bounds.
+    const outsideModel = frames.some((fr) => [400, 401, 501].includes(fr.state));
+    const speedFields = ['walking_speed', 'running_speed', 'jump_distance', 'dash_distance'];
+    const bounded = header && speedFields.every((key) => Number.isFinite(header[key]) && Number.isFinite(header[key + 'z']));
+    const velocity = (v) => Math.abs(v) < 500 ? Math.abs(v) : 0; // special reset values aren't speeds
+    const bodies = frames.flatMap((fr) => (fr.bdy ?? []).map((box) => {
+      const x = box.x - (fr.centerx ?? 0);
+      return Math.max(Math.abs(x), Math.abs(x + box.w));
+    }));
+    approachByFighter.set(foe.id, bounded && !outsideModel && bodies.length ? {
+      x: Math.max(...speedFields.map((key) => header[key]), header.rowing_distance ?? 0,
+        ...frames.map((fr) => velocity(fr.dvx))),
+      z: Math.max(...speedFields.map((key) => header[key + 'z']), ...frames.map((fr) => velocity(fr.dvz))),
+      body: Math.max(...bodies),
+    } : null);
+  }
+  return approachByFighter.get(foe.id);
+}
+
+// Independent signed intervals contain straight, diagonal, depth-only and stop-short
+// approaches, including a change of pose or facing. Ignoring vertical separation
+// and stage clamps can only keep more possible contacts in this rejection test.
+function reachableContact(foe, bound, sample, hits) {
+  const time = sample.tick + 1; // allow one tick for input/position sampling order
+  const width = time * bound.x + bound.body + 1; // integer position reads
+  const depth = time * bound.z + 1;
+  return hits.some((hit) => {
+    if (Math.abs(foe.z - sample.z) >= depth + (hit.zwidth || BOT.HIT_Z)) return false;
+    const left = sample.x + sample.dir * (hit.x - (sample.frame.centerx ?? 0));
+    const right = left + sample.dir * hit.w;
+    return Math.min(left, right) < foe.x + width && Math.max(left, right) > foe.x - width;
+  });
 }
 
 function buildStudentAsk(arena, character) {
@@ -255,7 +291,7 @@ function loadMoments(run) {
     out.push({
       run, tick: j.tick, arena: a, me, t0,
       gap: t0.gap, dz: Math.abs(t0.zGap ?? 0), onLine: Math.abs(t0.zGap ?? 0) <= BOT.AIM_MAX_Z,
-      doing: doing(t0), foeXComing: t0.xComing ?? 0, offScreen: t0.onScreen === false,
+      doing: doing(t0), offScreen: t0.onScreen === false,
       action: typeof j.action === 'string' ? j.action : null,
     });
   }
@@ -287,7 +323,6 @@ for (const info of catalog) {
       // the tested move must be affordable on both sides, so reach is the only difference
       const usable = list.filter((m) => (move.mp ?? 0) === 0 || (Number.isFinite(m.me.mp) && m.me.mp >= move.mp + 25));
       if (!usable.length) { recordDrop(splitName, 'move_unaffordable', fighter); continue; }
-      const sweep = replayChain(meId, move, { x: 0, y: 0, z: 0 }, 1, () => null, 0);
       const reach = contactReach(move);   // the number the menu prints; B still proves the full simulated boxes
       if (!Number.isFinite(reach) || reach <= 0) { recordDrop(splitName, 'no_reach', fighter); continue; }
       const near = [], far = [];
@@ -297,35 +332,25 @@ for (const info of catalog) {
         const foeDir = m.t0.facing === 'right' ? 1 : -1;
         const standBody = sampleOf(m.t0, framesFor(m.t0.id)?.[m.t0.frame], foeDir);
         if (!standBody) { recordDrop(splitName, 'no_body_sample', fighter); continue; }
-        const header = headerFor(m.t0.name) ?? {};
-        const speed = header.running_speed ?? 8;
-        const speedZ = header.running_speedz ?? 2;
         const outX = m.gap >= reach + REACH_MARGIN;
         const outZ = m.dz >= BOT.HIT_Z + REACH_MARGIN;     // off line beyond the move's z reach
         const inX = m.gap <= reach - REACH_MARGIN;
         const onLine = m.onLine;
         if (onLine && inX) {
           // A (works): a real on-line moment inside the contact reach; the replay proves a body touch
-          const rep = replayChain(meId, move, m.me, dir, () => standBody, delay);
+          const rep = replayChain(meId, move, m.me, dir, (sample, hits) =>
+            contacts(sample, standBody).some((hit) => hits.includes(hit)), delay);
           if (rep.contacts.length) near.push({ ...m, reach, delay, closure: 0, rep, bucket: 'in_reach' });
           else recordDrop(splitName, 'A_contact_not_confirmed', fighter);
         } else if (outX || outZ) {
-          // B (fails): the enemy sprints straight at us along both axes the whole window; the replay decides
-          const sx = (m.t0.x - m.me.x) >= 0 ? -1 : 1;
-          const sz = m.t0.z >= m.me.z ? -1 : 1;
-          const movingBody = (tick) => ({
-            ...standBody,
-            x: m.t0.x + sx * speed * Math.max(0, tick),
-            z: m.t0.z + sz * speedZ * Math.max(0, tick),
-          });
-          const rep = replayChain(meId, move, m.me, dir, movingBody, delay);
-          const closure = Math.ceil(speed * (delay + (sweep.lastHitLocal ?? 0)));
-          if (!rep.contacts.length) {
-            const locked = ['knocked_down', 'dizzy', 'frozen', 'staggered', 'casting', 'falling', 'broken_guard'].includes(m.doing);
-            if (locked || (m.doing !== 'running' && m.doing !== 'dashing' && m.foeXComing <= (header.walking_speed ?? 5))) {
-              far.push({ ...m, reach, delay, closure, rep, speed, bucket: bucketOf(m) });
-            } else recordDrop(splitName, 'B_enemy_closing_now', fighter);
-          } else recordDrop(splitName, 'B_contact_confirmed', fighter);
+          const bound = approachBound(m.t0);
+          if (!bound) { recordDrop(splitName, 'B_unbounded_approach', fighter); continue; }
+          const rep = replayChain(meId, move, m.me, dir, (sample, hits) =>
+            reachableContact(m.t0, bound, sample, hits), delay);
+          const closure = Math.ceil(bound.x * (delay + (rep.lastHitLocal ?? 0) + 1));
+          if (rep.lastHitLocal != null && !rep.contacts.length) {
+            far.push({ ...m, reach, delay, closure, rep, bound, bucket: bucketOf(m) });
+          } else recordDrop(splitName, 'B_contact_possible', fighter);
         } else {
           recordDrop(splitName, 'gap_inside_margins', fighter);
         }
@@ -333,8 +358,8 @@ for (const info of catalog) {
       if (!near.length) { recordDrop(splitName, 'no_A_moment', fighter); continue; }
       if (!far.length) { recordDrop(splitName, 'no_B_moment', fighter); continue; }
       funnelInc(splitName, 'considered');
-      // a run's A moment is reused by more than one B (it is the same fighter's own real near moment),
-      // but the B side (the pair id) never repeats, so no two rows share a saved moment.
+      // B supplies the unique pair ID. A can be reused as the same fighter's
+      // real near moment in this game.
       const perBucket = new Map();
       far.sort((a, b) => a.tick - b.tick);
       for (const B of far) {
@@ -412,11 +437,11 @@ for (const splitName of ['train', 'dev']) {
         a_gap: Math.round(A.gap), b_gap: Math.round(B.gap),
         a_doing: A.doing, b_doing: B.doing,
         effective_reach: Math.round(B.reach), keys_delay: B.delay,
-        last_hit_local: B.rep.lastHitLocal, closure_bound: B.closure, foe_running_speed: B.speed,
-        replay: { a_contacts: A.rep.contacts.length, b_sprinting_contacts: B.rep.contacts.length },
+        last_hit_local: B.rep.lastHitLocal, closure_bound: B.closure, foe_approach_bound: B.bound,
+        replay: { a_contacts: A.rep.contacts.length, b_reachable_contacts: B.rep.contacts.length },
         b_off_screen: !!B.offScreen,
       },
-      why: `${key} is on the menu in both real moments of ${B.run}. In A (tick ${A.tick}) the enemy stands ${Math.round(A.gap)} away, inside the move's contact reach (${Math.round(B.reach)}): the frame replay touches the body ${A.rep.contacts[0].local} ticks into the move. In B (tick ${B.tick}) the enemy is ${Math.round(B.gap)} away; even sprinting in at ${B.speed} a tick over the ${B.delay}-tick key delay and the whole hit window it never touches a damaging box (last hit ${B.rep.lastHitLocal} ticks in). The tested move's own text is identical on both sides; only the movement options differ.`,
+      why: `${key} touches the enemy's body ${A.rep.contacts[0].local} ticks after the keys in A (tick ${A.tick}). In B (tick ${B.tick}), every damaging box misses throughout the key delay and hit window, even if the enemy moves up to ${B.bound.x} per tick along the stage and ${B.bound.z} in depth, changes pose, or stops short on either axis.`,
       A: askA, B: askB, diff,
     };
     outRows[splitName].push({ row, bucket, fighter, key });
