@@ -49,7 +49,7 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # pairs). flip_up_edge returns only with its counterpart thrown_fall (AGENTS.md rule 5).
         "flip_up_edge", "thrown_fall", "grab_after_recovery",
         "thrown_weapon_vs_strong_ball", "thrown_weapon_into_strike", "shot_into_fire_run", "field_blocks_shot",
-        "ice_into_strong_ball", "incoming_super_arrow_vs_our_normal", "our_piercing_vs_breaker",
+        "ice_into_strong_ball", "our_piercing_vs_breaker",
         "reflect_strike_vs_strong_ball", "ball_into_ice_column",
         "juggle_weak_hit", "hold_fifth_punch",
         "run_out_at_edge", "melee_out_of_reach"]

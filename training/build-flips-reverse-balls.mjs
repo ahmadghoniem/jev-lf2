@@ -14,12 +14,14 @@
 //                                  on (B1+B2). Firen's 210 is never a conversion
 //                                  case: ice vs fire is both-stop (B7), and 210 is
 //                                  not in ICE_TURNS.
-//  incoming_super_arrow_vs_our_normal
-//                                  Henry's super arrow (208) incoming against our
-//                                  normal ball: ours stops, the arrow goes on
-//                                  (B1+B2, rank piercing > normal). A-side: the
-//                                  real foe's real normal ball, which our normal
-//                                  ball wipes out (B1+B3). Same-split donors only.
+//  incoming_piercing_vs_our_normal
+//                                  A real piercing ball (Henry's 208 super arrow
+//                                  or John's 214 disk) incoming against our
+//                                  normal ball: ours stops, the piercing ball
+//                                  goes on (B1+B2, rank piercing > normal).
+//                                  A-side: the real foe's real normal ball, which
+//                                  our normal ball wipes out (B1+B3). Same-split
+//                                  donors only; per-object counts in the report.
 //  our_piercing_vs_breaker         our piercing ball (John's 214 disk, Henry's 208
 //                                  arrow) into an incoming breaker (204): ours
 //                                  stops, theirs goes on (B1+B2). A-side: the real
@@ -28,25 +30,27 @@
 //                                  (Louis's 204) against Henry's real 208 arrow
 //                                  goes on (A) versus Henry's real 204 breaker,
 //                                  where both stop (B4 trade).
-//  reflect_strike_vs_strong_ball   our plain punch against an incoming ball with
-//                                  the foe inside punch reach: a normal ball is
-//                                  sent back (B3+B5), a strong ball goes through
-//                                  the swing and hits us (M1+B2). The foe is a
-//                                  real fighter who owns both ball classes (John,
+//  reflect_strike_vs_strong_ball   our plain swing (melee basic attack) or a
+//                                  reflecting melee special against an incoming
+//                                  ball with the foe inside strike reach: a
+//                                  normal ball is sent back (B3+B5), a strong
+//                                  ball goes through the swing and then hits us
+//                                  (M1+B2 plus a simulated track arrival after
+//                                  the swing's contact tick). The foe is a real
+//                                  fighter who owns both ball classes (John,
 //                                  Dennis), so both sides show the same foe and
-//                                  only the ball differs.
+//                                  only the ball differs. Variants plain and
+//                                  special share the proof; counts are separate.
 //  ball_into_ice_column            our normal ball into the enemy's standing ice
-//                                  column (212, arena.walls with breaks: true)
+//                                  column (212, arena.walls with breaks: true,
+//                                  now listed in state.danger like the field)
 //                                  stops with it (B1+S1); with the column off our
-//                                  line the ball flies on. EXPECTED BLOCKED BY
-//                                  DATA: standing columns never reach the student
-//                                  ask (semanticState lists only field walls in
-//                                  state.danger) and foeObjects never reads
-//                                  arena.walls, so the simulator cannot prove the
-//                                  meet either. The family is implemented anyway
-//                                  so the blocker is proven by the audit probe,
-//                                  not asserted: every attempted moment records
-//                                  whether the two asks came out identical.
+//                                  line the ball flies on. Proof: the actual
+//                                  column object is tracked through contact on
+//                                  both boards with the simulator's own contact
+//                                  pipeline (combatMove flight samples,
+//                                  contacts(), meet() on real frames), so the
+//                                  labeled B1+S1 stop is computed, not asserted.
 //
 // Every pair is built on a real CRAZY moment (runs/<id>/judgements.jsonl arena
 // rows, markThrown applied); donors are real balls from same-split moments,
@@ -58,7 +62,7 @@ import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { markThrown } from './history.mjs';
-import { engineTargets } from './engine-targets.mjs';
+import { engineTargets, combatMove, contacts, objectThing, foeObjects } from './engine-targets.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -70,7 +74,7 @@ const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
 const { MP_MARGIN } = await import('./pair-margins.mjs');
-const { ICE_TURNS } = await import(`${H}/lf2data/interactions.mjs`);
+const { ICE_TURNS, meet } = await import(`${H}/lf2data/interactions.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
 const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
@@ -88,10 +92,19 @@ const MAX_PER_RUN = 5;
 
 const TARGETS = {
   ice_into_strong_ball:            { train: 80, dev: 24, heldOut: false },
-  incoming_super_arrow_vs_our_normal: { train: 48, dev: 8, heldOut: false },
+  incoming_piercing_vs_our_normal: { train: 48, dev: 8, heldOut: false },
   our_piercing_vs_breaker:         { train: 56, dev: 12, heldOut: false },
   reflect_strike_vs_strong_ball:   { train: 70, dev: 20, heldOut: false },
   ball_into_ice_column:            { train: 20, dev: 8, heldOut: false },
+};
+// The reflecting-strike family pools two variants under one shared proof
+// (plain basic swing, reflecting melee special); each variant is required in
+// both splits, with its own count.
+const VARIANT_WANT = {
+  reflect_strike_vs_strong_ball: {
+    plain: { train: 35, dev: 10 },
+    special: { train: 35, dev: 10 },
+  },
 };
 const FAMILIES = Object.keys(TARGETS);
 
@@ -138,6 +151,13 @@ const STRONG_SHOOTERS = new Set([...SHOOTERS.piercing, ...SHOOTERS.breaker]);
 // Foes who own both a normal and a strong ball: family 4 stages the same real
 // foe on both sides and only the ball differs.
 const DUEL_FOES = new Set([...SHOOTERS.normal].filter((n) => STRONG_SHOOTERS.has(n)));
+// Fighters whose kit holds a reflecting melee special, and the move rule that
+// names one (copied from build-flips-elements.mjs: a special, melee, no
+// weapon, damaging, not a shield).
+const REFLECT_FIGHTERS = new Set(['Woody', 'Louis', 'Davis', 'Dennis', 'Deep', 'Rudolf']);
+const isReflectingMeleeSpecial = (m) => (
+  m && m.category === 'special' && m.kind === 'melee' && !m.needsWeapon && (m.damage ?? 0) > 0 && !m.shield
+);
 
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
@@ -236,8 +256,8 @@ const AUDIT_SPEC = {
     },
     rationale: `The labeled fact is state.danger[0].what ("a normal ball" vs "a piercing ball" / "a ball-breaker") for the real-ball variants, or the danger array itself for the no_incoming variant (good board: no incoming ball; bad board: a real transplanted strong ball). Other danger rows/etas only when a second inbound ball reorders or its eta shifts with the swapped ball's speed. Optional threats[0].name for the foe-swap variants; optional close_in/jump_back enemyReach clauses and the basic-swing eta the menu prints against each ball (legitimate punchBallText). Zero instruction or ice-blast option diffs.`,
   },
-  incoming_super_arrow_vs_our_normal: {
-    required: ['state.threats[0].name', 'state.danger[0].what'],
+  incoming_piercing_vs_our_normal: {
+    required: ['state.danger[0].what'],
     allowed: (p, profile) => {
       const swing = profile?.basicAttack ? label(profile.basicAttack) : 'punch';
       const i = /^state\.danger\[(\d+)\]\.(what|arrives_in_ticks)$/.exec(p);
@@ -248,7 +268,7 @@ const AUDIT_SPEC = {
       || p === 'options.jump_back'
       || p === `options.${swing}`;
     },
-    rationale: `The foe-swap to Henry (the arrow's real owner) changes state.threats[0].name and state.danger[0].what ("a normal ball" vs "a piercing ball"); other danger rows / own_projectiles etas only when a second ball reorders or its eta shifts with the swapped ball's speed; optional close_in/jump_back enemyReach clauses and punchBallText eta. Zero instruction diffs.`,
+    rationale: `The foe-swap to the piercing ball's real owner (Henry for 208, John for 214) changes state.danger[0].what ("a normal ball" vs "a piercing ball") and, on a swap, threats[0].name; other danger rows / own_projectiles etas only when a second ball reorders or its eta shifts with the swapped ball's speed; optional close_in/jump_back enemyReach clauses and punchBallText eta. Zero instruction diffs.`,
   },
   our_piercing_vs_breaker: {
     required: null,
@@ -271,18 +291,26 @@ const AUDIT_SPEC = {
   },
   reflect_strike_vs_strong_ball: {
     required: ['state.danger[0].what'],
-    allowed: (p, profile) => {
+    allowed: (p, profile, meta) => {
       const swing = profile?.basicAttack ? label(profile.basicAttack) : 'punch';
-      return p === 'state.danger[0].what'
-      || p === 'state.danger[0].arrives_in_ticks'
-      || p === `options.${swing}`;
+      const i = /^state\.danger\[(\d+)\]\.(what|arrives_in_ticks)$/.exec(p);
+      return !!i
+      || p === `options.${swing}`
+      || (p.startsWith('options.') && (meta?.ruledOut ?? []).includes(p.slice('options.'.length)));
     },
-    rationale: `Same real foe (John or Dennis, staged inside punch reach) on both sides; only the incoming ball differs, so state.danger[0].what ("a normal ball" vs "a piercing ball that chases"), optional arrives_in_ticks when speeds differ, and the basic-swing eta the menu prints against a normal ball only (legitimate punchBallText, as in reflect). Zero instruction or other option diffs.`,
+    rationale: `Same real foe (John or Dennis, staged inside strike reach) on both sides; only the incoming ball differs, so state.danger[0].what ("a normal ball" vs a piercing/breaker word), optional arrives_in_ticks when speeds differ, and only the ruled-out strike option(s) whose text the menu prints against the ball (plain punchBallText on the plain variant). Zero instruction or other option diffs.`,
   },
   ball_into_ice_column: {
-    required: ['state.danger[0].what'],
-    allowed: (p) => p === 'state.danger[0].what' || p === 'state.danger',
-    rationale: `The column's line is the labeled fact; in the full teacher state it would appear in state.danger. Expected to be unprovable: standing breakable columns never reach the student ask (semanticState lists only field walls), so the two asks come out identical and this required path is missing - the audit then proves the blocker instead of the pair.`,
+    required: [],
+    allowed: (p, profile, meta) => {
+      const i = /^state\.danger\[(\d+)\]\.(what|distance|side|line|line_gap|arrives_in_ticks)$/.exec(p);
+      return p === 'state.danger'
+      || !!i
+      || p === 'options.close_in'
+      || p === 'options.jump_back'
+      || (p.startsWith('options.') && (meta?.ruledOut ?? []).includes(p.slice('options.'.length)));
+    },
+    rationale: `Standing breakable columns are listed in state.danger like the field: the B board shows the real column on our line, the A board the same column moved off it, so the column row's line/line_gap/distance/side (and its index, i.e. the whole array) differs while the ruled-out shot stays offered on both. The contact itself is tracked per board by the builder with the simulator's contact pipeline.`,
   },
 };
 
@@ -303,6 +331,7 @@ const funnel = (split, fam, stage) => {
 };
 
 function auditPair(fam, A, B, ruledOut, profile, meta = {}) {
+  meta.ruledOut = ruledOut;
   if (FOREIGN_ASKS.has(A) || FOREIGN_ASKS.has(B)) {
     recordDrop(fam, 'foe_does_not_own_object');
     return { ok: false };
@@ -519,9 +548,13 @@ const ballFrameSpeed = (o) => {
   return v > 0 ? v : Math.abs(o.speed ?? 0);
 };
 
-function addDonor(bucket, foeName, rec) {
-  let list = DONORS[bucket].get(foeName);
-  if (!list) { list = []; DONORS[bucket].set(foeName, list); }
+// Donor buckets are keyed per split (`train:Foo`, `dev:Foo`) with a cap each:
+// a flat cap would let the train mining pass fill every bucket and starve dev.
+const dkey = (split, foeName) => `${split}:${foeName}`;
+function addDonor(bucket, split, foeName, rec) {
+  const k = dkey(split, foeName);
+  let list = DONORS[bucket].get(k);
+  if (!list) { list = []; DONORS[bucket].set(k, list); }
   if (list.length >= DONOR_CAPS[bucket]) return;
   list.push(rec);
 }
@@ -542,18 +575,53 @@ function mineDonors() {
           if (!cls) continue;
           const rec = {
             run, tick, meName, foeName: t0.name, foeId: t0.id,
-            ball: { id: o.id, name: o.name ?? `obj${o.id}`, frame: o.frame, speed: o.speed ?? 0 },
+            ball: { id: o.id, name: o.name ?? `obj${o.id}`, frame: o.frame, speed: o.speed ?? 0, y: o.y ?? 0 },
             split, fresh: true,
           };
           donorMined++;
-          if (cls === 'normal') addDonor('normalByFoe', t0.name, rec);
-          if (cls === 'piercing' || cls === 'breaker') addDonor('strongByFoe', t0.name, rec);
-          if (o.id === 208) addDonor('arrowByFoe', t0.name, rec);
-          if (o.id === 204) addDonor('breakerByFoe', t0.name, rec);
+          if (cls === 'normal') addDonor('normalByFoe', split, t0.name, rec);
+          if (cls === 'piercing' || cls === 'breaker') addDonor('strongByFoe', split, t0.name, rec);
+          if (o.id === 208) addDonor('arrowByFoe', split, t0.name, rec);
+          if (o.id === 204) addDonor('breakerByFoe', split, t0.name, rec);
         }
       }
     }
   }
+}
+
+// Standing ice-column frame (id 212, name 'column', has a body box): the frame
+// the contact tracker tests our ball's flight samples against.
+let colFrameCache = null;
+const columnFrame = () => colFrameCache ??= (() => {
+  const fs = framesFor(212) ?? {};
+  return Object.values(fs).find((f) => /^column/.test(f?.name ?? '') && (f.bdy ?? []).length) ?? null;
+})();
+
+// Track the actual column object through contact on one board: our shot's
+// flight samples from combatMove tested with contacts() against the real
+// column's body on real frames, classified by meet(). Returns the first
+// ball-column contact ({tick, meet}) or null when the ball flies on past it.
+function columnContact(arena, profile, option, wall) {
+  const parts = combatMove(option, arena, profile);
+  if (!parts?.length) return null;
+  const cf = columnFrame();
+  if (!cf) return null;
+  const col = { id: 212, frame: cf, dir: 1, x: wall.x, y: wall.y ?? 0, z: wall.z };
+  const colThing = objectThing({ id: 212, frame: cf });
+  if (!colThing || colThing.kind !== 'column') return null;
+  let best = null;
+  for (const part of parts) {
+    for (const smp of part.samples ?? []) {
+      const oursThing = part.thing(smp);
+      if (!oursThing || oursThing.kind !== 'ball') continue;
+      if (!contacts(smp, col).length) continue;
+      if (!best || smp.tick < best.tick) {
+        const m = meet(oursThing, colThing);
+        best = { tick: smp.tick, meet: { ours: m.ours, theirs: m.theirs, rules: m.rules } };
+      }
+    }
+  }
+  return best;
 }
 
 // ---------- pools ----------
@@ -593,14 +661,18 @@ const poolsFullTrain = () => splitPoolsFull('train');
 
 // ---------- main scan ----------
 mineDonors();
-const blockerProbe = { attempted: 0, askIdentical: 0, simContacts: 0, examples: [] };
+const blockerProbe = { attempted: 0, examples: [] };
 const sub = (opts, ks) => Object.fromEntries(ks.map((k) => [k, opts[k]]));
 let currentMe = null;
 const varCounters = { f4: 0 };
 
 for (const info of orderedCatalog) {
   if (splitPoolsFull('train') && splitPoolsFull('dev')) break;
-  const split = devRuns.has(info.run) ? 'dev' : 'train';
+  // A run in neither set (sealed, test-moments, or unknown to the split) is
+  // skipped, never defaulted to train (council lf2-worker-review: the old
+  // `? 'dev' : 'train'` leaked sealed holdout runs into train).
+  const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
+  if (!split) continue;
   if (info.isMirrorRun) continue;
   if (split === 'train' ? !needRunFor('train', info) : !needRunFor('dev', info)) continue;
   currentSplit = split;
@@ -618,176 +690,336 @@ for (const info of orderedCatalog) {
     const id = `${info.run}/${tick}`;
     const prioBase = null;
     const sign = Math.sign(t0.x - a.me.x) || 1;
-    const faceThreat = { ...a.me, facing: sign };
-    const faceMe = { ...t0, facing: -sign };
     // Families 1-4 need a lane with no field walls or breakables; family 6
     // reads the breakables itself.
     const cleanLane = (a.walls ?? []).every((w) => !w.field && !w.breaks);
 
-    // ---- family 6: ball_into_ice_column (expected data-blocked; probe) ----
+    // ---- family 6: ball_into_ice_column ----
+    // B: the real standing breakable column on our line - our normal ball
+    // stops with it (B1+S1, computed by tracking the actual column object
+    // through contact). A: the same real column moved off our line, so the
+    // ball flies on. The column is visible in state.danger on both boards.
+    // Enemy balls elsewhere on the boards are allowed background; only the
+    // corridor between us and the column must be empty, so our ball provably
+    // reaches the column first.
     if (source === 'arena' && SHOOTERS.normal.has(a.me.name) && myStand && !a.held
-        && !unhittable(t0) && (tDoing === 'neutral' || tDoing === 'walking')
-        && (a.energy ?? []).length === 0 && (a.flying ?? []).length === 0 && (a.ownEnergy ?? []).length === 0
+        && !unhittable(t0) && (a.ownEnergy ?? []).length === 0
         && canCollect(split, 'ball_into_ice_column', info.run, tick, 25)) {
       funnel(split, 'ball_into_ice_column', 'entered');
-      // Standing breakable column between us and the foe on roughly our line,
-      // read straight from arena.walls (the ask's object scan never looks there).
+      // On our line the way the student sees it (|dz| within AIM_MAX_Z, the
+      // same lane test behind the danger row's 'on your line').
       const w = (a.walls ?? []).find((w2) => w2.breaks && !w2.field && w2.infront
-        && (w2.gap ?? 0) < (t0.gap ?? 0) && Math.abs(w2.dz ?? 0) <= (w2.zHalf ?? 20) + 30);
+        && (w2.gap ?? 0) < (t0.gap ?? 0) && Math.abs(w2.dz ?? 99) <= 13);
       if (!w) {
         recordDrop('ball_into_ice_column', 'no_column_on_line');
+      } else if ([...(a.energy ?? []), ...(a.flying ?? [])]
+        .some((o) => o.infront && Math.abs(o.dz ?? 99) <= 20 && (o.gap ?? 0) < (w.gap ?? 0) + 30)) {
+        // Another ball crosses the corridor to the column: our shot might
+        // meet it first, so the column stop is not provable here.
+        recordDrop('ball_into_ice_column', 'ball_in_corridor');
       } else {
-        // B: the real column on our line. A: the same real column moved off
-        // our line, so our normal ball would fly on. Both sides keep a real
-        // logged column; only its lane differs.
         const offZ = (w.zHalf ?? 20) + 50;
         const wA = { ...w, z: w.z + offZ, dz: (w.dz ?? 0) + offZ, zGap: (w.zGap ?? 0) + offZ };
         const swapW = (walls2) => (walls2 ?? []).map((w2) => (w2 === w ? wA : w2));
-        const meFace = { ...a.me, facing: sign };
-        const arenaA = { ...a, me: meFace, threats: [t0], walls: swapW(a.walls) };
-        const arenaB = { ...a, me: meFace, threats: [t0] };
-        const A = buildStudentAsk(arenaA, a.me.name);
-        const B = buildStudentAsk(arenaB, a.me.name);
+        const meFace = { ...a.me, facing: sign >= 0 ? 'right' : 'left' };
+        const tFace = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
+        const arenaA = { ...a, me: meFace, threats: [tFace], answerTicks: 2, walls: swapW(a.walls) };
+        const arenaB = { ...a, me: meFace, threats: [tFace], answerTicks: 2 };
         blockerProbe.attempted++;
-        const diffAB = computeAskDiff(A, B);
-        if (!diffAB.length) blockerProbe.askIdentical++;
-        else blockerProbe.examples.push({ run: info.run, tick, diff: diffAB.slice(0, 4) });
-        // The simulator cannot see the column either way (its object scan
-        // reads only flying, energy and items): no engine proof exists, so the
-        // pair cannot be pooled and the blocker is recorded instead.
-        const cands = Object.keys(B.options).filter((k) => {
+        // Candidate shot keys straight from the kit (the simulator only reads
+        // the key): our normal-ball moves, affordable with margin, reaching
+        // the column. The menu offer is checked after the sim proves contact.
+        const keyMoves = new Map();
+        for (const k of [label(profile.basicAttack), 'shoot',
+          ...(profile.moves ?? []).flatMap((m) => (m.category === 'special' ? [`special_${label(m)}`] : [label(m)]))]) {
           const m = moveForOptionKey(profile, k);
-          return m && ballClassOf(m) === 'normal' && !m.form
-            && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
-        });
-        const outB = engineTargets(arenaB, profile, sub(B.options, cands), []);
-        if (Object.keys(outB).length) blockerProbe.simContacts++;
-        recordDrop('ball_into_ice_column',
-          diffAB.length ? 'blocked:unexpected_ask_diff' : 'blocked:asks_identical_no_sim_contact');
-      }
-    }
-
-    // ---- family 4: reflect_strike_vs_strong_ball ----
-    // Real foe who owns both ball classes (John, Dennis), staged inside punch
-    // reach (unchanged between sides); A: his real normal ball, which the punch
-    // sends back (B3+B5); B: his real strong ball, which goes through the swing
-    // and hits us (M1+B2). me is never an ice shooter: Freeze's fist turns
-    // normal balls to ice instead of sending them back, a different family.
-    if (source === 'arena' && DUEL_FOES.has(t0.name) && !SHOOTERS.ice.has(a.me.name) && myStand && !a.held
-        && t0.onScreen !== false && Math.abs(t0.zGap ?? 99) <= 20 && (t0.gap ?? 999) <= 120
-        && !unhittable(t0) && enemyHitWindow(t0).hittableIn === 0
-        && (tDoing === 'neutral' || tDoing === 'walking')
-        && cleanLane
-        && canCollect(split, 'reflect_strike_vs_strong_ball', info.run, tick, 20)) {
-      funnel(split, 'reflect_strike_vs_strong_ball', 'entered');
-      const pReach = contactReach(profile.basicAttack);
-      const pHit = profile.basicAttack?.hitTicks ?? 3;
-      // The basic swing's menu key is its label ('punch' for punch-users,
-      // 'kick' for kickers): options.mjs keys the basic attack by meleeName.
-      const strikeKey = label(profile.basicAttack);
-      if (!(pReach > 0)) {
-        recordDrop('reflect_strike_vs_strong_ball', 'no_basic_attack_reach');
-      } else {
-        const varIdx = varCounters.f4++;
-        const tGap = Math.max(40, Math.min(pReach - 2, 58)) - (varIdx % 4) * 4;
-        const tNear = syncThreat({
-          ...t0, x: a.me.x + sign * tGap, dx: sign * tGap, gap: tGap,
-          range: Math.hypot(tGap, 0), z: a.me.z, dz: 0, zGap: 0,
-          infront: true, aligned: true, facing: -sign, frame: 0, waiting: 0, blink: 0,
-        });
-        const meFace = { ...a.me, facing: sign };
-        const ballSpeed = (d) => ballFrameSpeed({ id: d.ball.id, frame: d.ball.frame, speed: d.ball.speed });
-        const key = (d) => `${d.run}/${d.tick}/${d.ball.id}`;
-        const usable = (d) => d.split === split && !DONOR_USED.has(key(d)) && ballSpeed(d) >= 8;
-        const order = (list) => list
-          .filter(usable)
-          .sort((p, q) => (p.meName === currentMe ? 0 : 1) - (q.meName === currentMe ? 0 : 1))
-          .slice(0, 4);
-        const nCands = order(DONORS.normalByFoe.get(t0.name) ?? []);
-        const sCands = order(DONORS.strongByFoe.get(t0.name) ?? []);
-        if (!nCands.length || !sCands.length) {
-          recordDrop('reflect_strike_vs_strong_ball', !nCands.length ? 'no_normal_donor' : 'no_strong_donor');
+          if (m && ballClassOf(m) === 'normal' && !m.form
+            && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)
+            && !keyMoves.has(k)) keyMoves.set(k, m); // no range prefilter: the simulator decides contact (12-12)
+        }
+        if (!keyMoves.size) {
+          recordDrop('ball_into_ice_column', 'no_candidate_options');
         } else {
-          // One shared distance, taken from the normal ball's speed: both
-          // boards show the ball at the same range so only its class differs
-          // (dbg-punch recipe: arrives 3-6 ticks after the swing's hit).
-          const dist = Math.max(60, Math.round(35 + ballSpeed(nCands[0]) * (3 + pHit + (varIdx % 4))));
-          const mkBall = (d) => {
-            const bGap = dist;
-            return {
-              slot: 50 + (varIdx % 7), id: d.ball.id, name: d.ball.name, type: 3, frame: d.ball.frame, hp: 500,
-              x: a.me.x + sign * bGap, y: 0, z: a.me.z, dx: sign * bGap, dz: 0, dy: 0,
-              gap: bGap, zGap: 0, yGap: 0, range: bGap, side: sign >= 0 ? 'right' : 'left',
-              infront: true, aligned: true, group: t0.team ?? 2, energy: true, inFlight: true,
-              closing: true, passed: false, hostile: true, speed: d.ball.speed, pace: d.ball.speed, vz: 0,
-            };
-          };
-          let done4 = false;
-          outer4:
-          for (const dN of nCands) {
-            for (const dS of sCands) {
-              const bA = mkBall(dN);
-              const bB = mkBall(dS);
-              // The ball must arrive after the punch lands (answerTicks 2 +
-              // hit ticks) so the swing is live on both menus, and the punch
-              // must meet it (belt and braces: the formula above aims the ball
-              // at the punch box 3-6 ticks after the hit).
-              const etaA = ticksToMeet(bA, meFace, -sign);
-              const etaB = ticksToMeet(bB, meFace, -sign);
-              if (!(etaA >= 2 + pHit) || !(etaB >= 2 + pHit)) {
-                recordDrop('reflect_strike_vs_strong_ball', 'ball_arrives_too_early');
-                continue;
-              }
-              const arenaA = { ...a, me: meFace, threats: [tNear], answerTicks: 2, energy: [bA], flying: [bA] };
-              const arenaB = { ...a, me: meFace, threats: [tNear], answerTicks: 2, energy: [bB], flying: [bB] };
-              const A = buildStudentAsk(arenaA, a.me.name);
-              const B = buildStudentAsk(arenaB, a.me.name);
-              if (!(strikeKey in A.options) || !(strikeKey in B.options)) {
-                recordDrop('reflect_strike_vs_strong_ball', 'strike_not_offered');
-                continue;
-              }
-              const targetA = engineTargets(arenaA, profile, { [strikeKey]: A.options[strikeKey] }, []);
-              const targetB = engineTargets(arenaB, profile, { [strikeKey]: B.options[strikeKey] }, []);
-              const vA = targetA[strikeKey]?.values;
-              const vB = targetB[strikeKey]?.values;
-              const aOk = vA?.meet_ours === 'goes_on'
-                && ['sent_back', 'sent_back_homes', 'stops', 'turned_sent_back'].includes(vA?.meet_theirs);
-              const bOk = vB?.meet_ours === 'no_meeting' && (targetB[strikeKey]?.rules ?? []).includes('M1');
-              if (!aOk || !bOk) {
-                recordDrop('reflect_strike_vs_strong_ball',
-                  !vA?.meet_ours || !vB?.meet_ours ? 'no_meeting_in_sim' : (!aOk ? 'a_punch_not_proven' : 'b_punch_not_proven'));
-                continue;
-              }
-              const whatA = (A.state.danger ?? [])[0]?.what ?? '';
-              const whatB = (B.state.danger ?? [])[0]?.what ?? '';
-              if (!(whatA.startsWith('a normal ball')) || !(whatB.startsWith('a piercing ball') || whatB.startsWith('a ball-breaker'))) {
-                recordDrop('reflect_strike_vs_strong_ball', 'danger_word_mismatch');
-                continue;
-              }
-              const check = auditPair('reflect_strike_vs_strong_ball', A, B, [strikeKey], profile);
-              if (check.ok) {
-                DONOR_USED.add(key(dN));
-                DONOR_USED.add(key(dS));
-                done4 = true;
-                recordCollected(split, 'reflect_strike_vs_strong_ball', info.run, tick, {
-                  family: 'reflect_strike_vs_strong_ball', id, run: info.run, names,
-                  verification: 'frame_simulator',
-                  evidence: {
-                    A: { run: dN.run, tick: dN.tick, foe: t0.name, ball: { id: dN.ball.id, name: dN.ball.name, frame: dN.ball.frame }, meet: vA },
-                    B: { run: dS.run, tick: dS.tick, foe: t0.name, ball: { id: dS.ball.id, name: dS.ball.name, frame: dS.ball.frame }, meet: vB },
+          let pooled6 = false;
+          for (const k of keyMoves.keys()) {
+            if (pooled6) break;
+            // B must compute the B1+S1 stop on the real column; A (same
+            // column moved off line) must compute no contact: the ball flies
+            // on past the column's line.
+            const hitB = columnContact(arenaB, profile, k, w);
+            const bOk = hitB && hitB.meet.ours === 'stops' && hitB.meet.theirs === 'stops'
+              && hitB.meet.rules.includes('B1') && hitB.meet.rules.includes('S1');
+            if (!bOk || columnContact(arenaA, profile, k, wA) !== null) {
+              recordDrop('ball_into_ice_column', !hitB ? 'b_no_column_contact' : (bOk ? 'a_column_contact' : 'b_not_column_stop'));
+              continue;
+            }
+            const A = buildStudentAsk(arenaA, a.me.name);
+            const B = buildStudentAsk(arenaB, a.me.name);
+            if (!(k in A.options) || !(k in B.options)) {
+              recordDrop('ball_into_ice_column', 'shot_not_offered');
+              continue;
+            }
+            const colRowB = (B.state.danger ?? []).find((d) => String(d.what ?? '').toLowerCase().includes('column'));
+            if (!colRowB) {
+              recordDrop('ball_into_ice_column', 'b_column_not_visible');
+              blockerProbe.examples.push({ run: info.run, tick, note: 'column missing from student danger list' });
+              continue;
+            }
+            const check = auditPair('ball_into_ice_column', A, B, [k], profile);
+            if (check.ok) {
+              pooled6 = true;
+              recordCollected(split, 'ball_into_ice_column', info.run, tick, {
+                family: 'ball_into_ice_column', id, run: info.run, names,
+                verification: 'frame_simulator',
+                evidence: {
+                  A: { run: info.run, tick, foe: t0.name, column: { gap: Math.round(w.gap ?? 0) }, contact: null },
+                  B: {
+                    run: info.run, tick, foe: t0.name,
+                    column: { gap: Math.round(w.gap ?? 0), danger: colRowB },
+                    contact: { option: k, ...columnContact(arenaB, profile, k, w) },
                   },
-                  ruled_out: [strikeKey], bad_side: 'B',
-                  why: `The same foe (${t0.name}) staged inside punch reach with ${dN.ball.name} (a normal ball, A) versus ${dS.ball.name} (a strong ball, B), both real balls from same-split moments. The simulator proves the plain swing sends the normal ball back (B3/B5) but the strong ball goes through the swing and hits us (M1/B2).`,
-                  A, B, diff: check.diff,
-                }, prioBase, { source });
-                break outer4;
-              }
+                },
+                ruled_out: [k], bad_side: 'B',
+                why: `A standing ice column sits on our line at ${Math.round(w.gap ?? 0)} (B, visible as "${colRowB.what}"); with the same column off our line the shot flies on (A). Tracking the actual column object through contact: our normal ball meets it at tick ${hitB.tick} and both stop (B1+S1). The simulator's contact pipeline proves each side.`,
+                A, B, diff: check.diff,
+              }, prioBase, { source });
             }
           }
-          if (!done4) recordDrop('reflect_strike_vs_strong_ball', 'no_donor_pair_proved');
+          if (!pooled6 && !keyMoves.size) recordDrop('ball_into_ice_column', 'no_candidate_options');
         }
       }
     }
+
+    // ---- family 4: reflect_strike_vs_strong_ball (variants plain, special) ----
+    // Real foe who owns both ball classes (John, Dennis). A: his real normal
+    // ball, which the strike sends back (B3+B5); B: his real strong ball, which
+    // goes through the swing (M1 pass-through, no_meeting) and then hits us -
+    // the ball's own simulated track must still arrive at our body after the
+    // swing's contact tick. me is never an ice shooter: Freeze's fist turns
+    // normal balls to ice instead of sending them back, a different family.
+    // Variant plain uses the melee basic attack; variant special uses a
+    // reflecting melee special from the fighter's own kit. Both share this
+    // proof; pooled and selected counts are kept per variant.
+    if (source === 'arena' && DUEL_FOES.has(t0.name) && !SHOOTERS.ice.has(a.me.name) && myStand && !a.held
+        && t0.onScreen !== false && Math.abs(t0.zGap ?? 99) <= 40 && (t0.gap ?? 999) <= 300
+        && !unhittable(t0) && enemyHitWindow(t0).hittableIn === 0
+        && canCollect(split, 'reflect_strike_vs_strong_ball', info.run, tick, 20)) {
+      funnel(split, 'reflect_strike_vs_strong_ball', 'entered');
+      const fam4 = 'reflect_strike_vs_strong_ball';
+      const pooledV = (v) => pools[fam4][split].filter((r) => r.variant === v).length;
+      const needV = (v) => pooledV(v) < VARIANT_WANT[fam4][v][split];
+      if (!needV('plain') && !needV('special')) {
+        recordDrop(fam4, 'variant_targets_met');
+      } else {
+        // Enumerate strike options from a preliminary ask with the foe staged
+        // close (inside every reach): the plain melee basic plus affordable
+        // reflecting melee specials from our own kit.
+        const foeFacing = sign >= 0 ? 'left' : 'right';
+        const meFacing = sign >= 0 ? 'right' : 'left';
+        const tNear0 = syncThreat({
+          ...t0, x: a.me.x + sign * 40, dx: sign * 40, gap: 40,
+          range: 40, z: a.me.z, dz: 0, zGap: 0,
+          infront: true, aligned: true, facing: foeFacing, frame: 0, waiting: 0, blink: 0,
+        });
+        const meFace0 = { ...a.me, facing: meFacing };
+        const ask0 = buildStudentAsk({ ...a, me: meFace0, threats: [tNear0], answerTicks: 2 }, a.me.name);
+        const strikeCands = [];
+        const basicKey = label(profile.basicAttack);
+        if (profile.basicAttack?.kind === 'melee' && contactReach(profile.basicAttack) > 0
+            && (basicKey in ask0.options) && needV('plain')) {
+          strikeCands.push({
+            variant: 'plain', key: basicKey, move: profile.basicAttack,
+            reach: contactReach(profile.basicAttack), pHit: profile.basicAttack?.hitTicks ?? 3,
+          });
+        }
+        if (needV('special') && REFLECT_FIGHTERS.has(a.me.name)) {
+          for (const m of profile.moves ?? []) {
+            if (!isReflectingMeleeSpecial(m)) continue;
+            const k = `special_${label(m)}`;
+            if (!(k in ask0.options)) continue;
+            if (!((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)) continue;
+            if (!(contactReach(m) > 0)) continue;
+            if (!combatMove(k, { ...a, me: meFace0, threats: [tNear0], answerTicks: 2 }, profile)) {
+              recordDrop(fam4, 'special_never_simulates');
+              continue;
+            }
+            strikeCands.push({
+              variant: 'special', key: k, move: m,
+              reach: contactReach(m), pHit: m.hitTicks ?? 3,
+            });
+            if (strikeCands.filter((c) => c.variant === 'special').length >= 3) break;
+          }
+        }
+        if (!strikeCands.length) {
+          recordDrop(fam4, 'no_strike_candidates');
+        } else {
+          const ballSpeed = (d) => ballFrameSpeed({ id: d.ball.id, frame: d.ball.frame, speed: d.ball.speed });
+          const dkeyOf = (d) => `${d.run}/${d.tick}/${d.ball.id}`;
+          const usable = (d) => d.split === split && !DONOR_USED.has(dkeyOf(d)) && ballSpeed(d) >= 8;
+          // Prefer donors flying at torso height (real inbound balls ride
+          // ~27px up): ground-scraped balls rarely meet the swing and never
+          // reach the standing body, so they only burn asks.
+          const order = (list) => list
+            .filter(usable)
+            .sort((p, q) => (p.meName === currentMe ? 0 : 1) - (q.meName === currentMe ? 0 : 1))
+            .slice(0, 4);
+          const nCands = order(DONORS.normalByFoe.get(dkey(split, t0.name)) ?? []);
+          const sCands = order(DONORS.strongByFoe.get(dkey(split, t0.name)) ?? []);
+          if (!nCands.length || !sCands.length) {
+            recordDrop(fam4, !nCands.length ? 'no_normal_donor' : 'no_strong_donor');
+          } else {
+            // Each variant pools its own pair per moment: a plain success
+            // never blocks the special attempt (and vice versa).
+            const doneV = { plain: false, special: false };
+            // Simulator-first search: the engine decides contact from stub
+            // options (it only reads the option key), so each (candidate,
+            // donor pair, geometry) is proven BEFORE any ask is built. Asks
+            // (+ menu, audit) run only for sim-proven combos.
+            const stubOpts = (key) => ({ [key]: 1 });
+            const swingArena = (tGap) => {
+              const tNear = syncThreat({
+                ...t0, x: a.me.x + sign * tGap, dx: sign * tGap, gap: tGap,
+                range: Math.hypot(tGap, 0), z: a.me.z, dz: 0, zGap: 0,
+                infront: true, aligned: true, facing: foeFacing, frame: 0, waiting: 0, blink: 0,
+              });
+              const meFace = { ...a.me, facing: meFacing };
+              return { tNear, meFace, arena: { ...a, me: meFace, threats: [tNear], answerTicks: 2 } };
+            };
+            const swingEndOf = (cand, arena) => {
+              let end = null;
+              for (const part of combatMove(cand.key, arena, profile) ?? []) {
+                for (const smp of part.samples ?? []) {
+                  if (smp.tick != null && (end == null || smp.tick > end)) end = smp.tick;
+                }
+              }
+              return end;
+            };
+            const proveCombo = (cand, dN, dS, tNear, meFace, dist, yBall) => {
+              const mkBall = (d) => ({
+                slot: 50 + (varCounters.f4 % 7), id: d.ball.id, name: d.ball.name, type: 3, frame: d.ball.frame, hp: 500,
+                x: a.me.x + sign * dist, y: yBall, z: a.me.z, dx: sign * dist, dz: 0, dy: 0,
+                gap: dist, zGap: 0, yGap: 0, range: dist, side: sign >= 0 ? 'right' : 'left',
+                infront: true, aligned: true, group: t0.team ?? 2, energy: true, inFlight: true,
+                closing: true, passed: false, hostile: true, speed: d.ball.speed, pace: d.ball.speed, vz: 0,
+              });
+              const bA = mkBall(dN);
+              const bB = mkBall(dS);
+              const arenaA = { ...a, me: meFace, threats: [tNear], answerTicks: 2, energy: [bA], flying: [bA] };
+              const arenaB = { ...a, me: meFace, threats: [tNear], answerTicks: 2, energy: [bB], flying: [bB] };
+              const simA = engineTargets(arenaA, profile, stubOpts(cand.key), []);
+              const simB = engineTargets(arenaB, profile, stubOpts(cand.key), []);
+              const vA = simA[cand.key]?.values;
+              const vB = simB[cand.key]?.values;
+              const aOk = vA?.meet_ours === 'goes_on'
+                && ['sent_back', 'sent_back_homes', 'stops', 'turned_sent_back'].includes(vA?.meet_theirs);
+              const hasM1 = vB?.meet_ours === 'no_meeting' && (simB[cand.key]?.rules ?? []).includes('M1');
+              const hasUs = vB?.us != null && vB.us !== 'missed' && vB.us !== 'no_contact';
+              const bOk = hasM1 && hasUs;
+              // Diagnostic when the swing touches through but the hit is
+              // unproven: does the ball's own track ever reach our body, and
+              // if so, before/during/after the swing's contact tick?
+              let usDiag = '';
+              if (hasM1 && !hasUs) {
+                const contactTick = simB[cand.key]?.tick;
+                const tr = foeObjects(arenaB).find((t) => t.object.slot === bB.slot && t.object.id === bB.id);
+                const at = tr?.arrival?.tick;
+                usDiag = at == null ? ':ball_never_arrives'
+                  : contactTick == null ? ':no_contact_tick'
+                  : at <= contactTick ? ':already_past' : ':arrives_after_swing';
+              }
+              return { arenaA, arenaB, tNear, meFace, bA, bB, vA, vB, simB, ok: aOk && bOk, aOk, hasM1, usDiag };
+            };
+            for (const cand of strikeCands) {
+              if (doneV[cand.variant]) continue;
+              if (!needV(cand.variant)) continue;
+              const varIdx = varCounters.f4++;
+              // Staged geometries to search (far + close): both boards of a
+              // pair always share one geometry; only the ball class differs.
+              const tGaps = [...new Set([
+                Math.max(40, Math.min(cand.reach - 2, 58)) - (varIdx % 4) * 4,
+                Math.max(32, Math.min(cand.reach - 2, 44)),
+              ])];
+              let pooledCand = false;
+              pairLoop:
+              for (const tGap of tGaps) {
+                const { tNear, meFace, arena } = swingArena(tGap);
+                const send = swingEndOf(cand, arena);
+                if (send == null) {
+                  recordDrop(fam4, `swing_not_simulatable:${cand.variant}`);
+                  continue;
+                }
+                // Order strong donors per normal donor by speed match: the
+                // shared distance must land both balls inside the swing
+                // window, so mismatched speeds can never both prove.
+                const sBySpeed = (dN) => [...sCands].sort((p, q) =>
+                  Math.abs(ballSpeed(p) - ballSpeed(dN)) - Math.abs(ballSpeed(q) - ballSpeed(dN)));
+                for (const dN of nCands) {
+                  // Distance centers both arrivals on the swing's end tick.
+                  const vPair = (ballSpeed(dN) + ballSpeed(sBySpeed(dN)[0])) / 2 || ballSpeed(dN);
+                  const distsFor = [...new Set(
+                    [0.7, 0.85, 1.0, 1.15, 1.3].map((mul) => Math.max(60, Math.round(vPair * send * mul)))
+                  )];
+                  for (const dS of sBySpeed(dN)) {
+                    // Donor heights first, then the standard torso heights.
+                    const yCands = [...new Set([dN.ball.y ?? 0, dS.ball.y ?? 0, -27, -20])];
+                    for (const dist of distsFor) {
+                      for (const yBall of yCands) {
+                      const r = proveCombo(cand, dN, dS, tNear, meFace, dist, yBall);
+                      if (!r.ok) {
+                        recordDrop(fam4, !r.vA?.meet_ours || !r.vB?.meet_ours
+                          ? `no_meeting_in_sim:${cand.variant}`
+                          : (!r.aOk ? `a_strike_not_proven:${cand.variant}`
+                            : (!r.hasM1 ? `b_no_pass_through:${cand.variant}` : `b_hit_not_proven${r.usDiag}:${cand.variant}`)));
+                        continue;
+                      }
+                      // Sim-proven: now build the real asks (menu, audit).
+                      const A = buildStudentAsk(r.arenaA, a.me.name);
+                      const B = buildStudentAsk(r.arenaB, a.me.name);
+                      if (!(cand.key in A.options) || !(cand.key in B.options)) {
+                        recordDrop(fam4, `strike_not_offered:${cand.variant}`);
+                        continue;
+                      }
+                      const whatA = (A.state.danger ?? [])[0]?.what ?? '';
+                      const whatB = (B.state.danger ?? [])[0]?.what ?? '';
+                      if (!(whatA.startsWith('a normal ball')) || !(whatB.startsWith('a piercing ball') || whatB.startsWith('a ball-breaker'))) {
+                        recordDrop(fam4, `danger_word_mismatch:${cand.variant}`);
+                        continue;
+                      }
+                      const check = auditPair(fam4, A, B, [cand.key], profile, { variant: cand.variant });
+                      if (check.ok) {
+                        DONOR_USED.add(dkeyOf(dN));
+                        DONOR_USED.add(dkeyOf(dS));
+                        doneV[cand.variant] = true;
+                        pooledCand = true;
+                        recordCollected(split, fam4, info.run, tick, {
+                          family: fam4, variant: cand.variant, id, run: info.run, names,
+                          verification: 'frame_simulator',
+                          evidence: {
+                            A: { run: dN.run, tick: dN.tick, foe: t0.name, ball: { id: dN.ball.id, name: dN.ball.name, frame: dN.ball.frame }, meet: r.vA },
+                            B: {
+                              run: dS.run, tick: dS.tick, foe: t0.name, ball: { id: dS.ball.id, name: dS.ball.name, frame: dS.ball.frame },
+                              meet: r.vB, rules: r.simB[cand.key]?.rules, strike_contact_tick: r.simB[cand.key]?.tick,
+                            },
+                          },
+                          ruled_out: [cand.key], bad_side: 'B',
+                          why: `The same foe (${t0.name}) staged inside strike reach with ${dN.ball.name} (a normal ball, A) versus ${dS.ball.name} (a strong ball, B), both real balls from same-split moments at ${dist}px. The simulator proves the ${cand.variant === 'plain' ? 'plain swing' : `special ${cand.key}`} sends the normal ball back (B3/B5) but the strong ball goes through the swing (M1) and hits us (${r.vB.us}).`,
+                          A, B, diff: check.diff,
+                        }, prioBase, { source });
+                        break pairLoop;
+                      }
+                      }
+                    }
+                  }
+                }
+              }
+              if (!pooledCand) recordDrop(fam4, `no_donor_pair_proved:${cand.variant}`);
+            }
+
+          }
+        }
+      }
+    }
+
 
     // ---- shared ball-swap construction (mirrors the landed
     // incoming_piercing_vs_our_normal family) ----
@@ -989,7 +1221,7 @@ for (const info of orderedCatalog) {
       const why1 = (donor, dy) => `Our real ice blast against a real ball at ${Math.round(baseConv?.gap ?? baseStrong?.gap ?? 0)}: a B6-convertible ball turns to ice and flies back while ours goes on (A), a strong ball (${donor.ball.name}) wipes out the blast and flies on (B). Both balls are real same-split moments; the simulator proves each side.${dy ? ` The swapped ball rides ${dy}px off the real ball's height so the lanes meet (x/z gap identical); the rank rule is height-free.` : ''}`;
 
       if (baseConv) {
-        const sameFoeStrong = speedOrdered(DONORS.strongByFoe.get(t0.name) ?? [], baseConv);
+        const sameFoeStrong = speedOrdered(DONORS.strongByFoe.get(dkey(split, t0.name)) ?? [], baseConv);
         if (sameFoeStrong.length) {
           buildBallSwapPair({
             fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
@@ -1001,7 +1233,7 @@ for (const info of orderedCatalog) {
           // Foe has no strong ball of his own: swap the foe to a real strong
           // ball's owner for the bad board (landed-family foe-swap pattern).
           const swapOwners = ['John', 'Henry', 'Louis']
-            .map((n) => [n, speedOrdered(DONORS.strongByFoe.get(n) ?? [], baseConv)])
+            .map((n) => [n, speedOrdered(DONORS.strongByFoe.get(dkey(split, n)) ?? [], baseConv)])
             .filter(([, l]) => l.length);
           if (swapOwners.length) {
             buildBallSwapPair({
@@ -1017,7 +1249,7 @@ for (const info of orderedCatalog) {
       } else if (baseStrong) {
         const strongWord = ballClsOf(baseStrong) === 'breaker' ? 'a ball-breaker' : 'a piercing ball';
         const sameFoeConv = speedOrdered(
-          (DONORS.normalByFoe.get(t0.name) ?? []).filter((d) => ICE_TURNS.has(d.ball.id)), baseStrong);
+          (DONORS.normalByFoe.get(dkey(split, t0.name)) ?? []).filter((d) => ICE_TURNS.has(d.ball.id)), baseStrong);
         if (sameFoeConv.length) {
           buildBallSwapPair({
             fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
@@ -1033,10 +1265,10 @@ for (const info of orderedCatalog) {
         // ball here at all, so the good board is the bare blast and the bad
         // board transplants a real strong ball (same foe first, else swap the
         // foe to a real strong-ball owner).
-        const noInDonors = ((DONORS.strongByFoe.get(t0.name) ?? []).length
-          ? DONORS.strongByFoe.get(t0.name)
+        const noInDonors = ((DONORS.strongByFoe.get(dkey(split, t0.name)) ?? []).length
+          ? DONORS.strongByFoe.get(dkey(split, t0.name))
           : (['John', 'Henry', 'Louis']
-            .map((n) => DONORS.strongByFoe.get(n) ?? [])
+            .map((n) => DONORS.strongByFoe.get(dkey(split, n)) ?? [])
             .find((l) => l.length)) ?? [])
           .filter((d) => d.split === split && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
           .sort((p, q) => Math.abs(p.ball.speed - 18) - Math.abs(q.ball.speed - 18))
@@ -1047,7 +1279,7 @@ for (const info of orderedCatalog) {
           buildNoIncomingPair({
             fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
             donorCands: noInDonors,
-            swapFoe: (DONORS.strongByFoe.get(t0.name) ?? []).some((d) => noInDonors.includes(d)) ? null : noInDonors[0].foeName,
+            swapFoe: (DONORS.strongByFoe.get(dkey(split, t0.name)) ?? []).some((d) => noInDonors.includes(d)) ? null : noInDonors[0].foeName,
             // No incoming ball on the A board: the simulator's clash report
             // says our blast meets nothing, i.e. it flies on.
             candidates: iceCands, proveBase: (v) => v?.meet_ours === 'no_meeting',
@@ -1061,48 +1293,68 @@ for (const info of orderedCatalog) {
     }
 
 
-    // ---- family 2: incoming_super_arrow_vs_our_normal ----
+    // ---- family 2: incoming_piercing_vs_our_normal ----
     // me a normal-ball shooter (never Freeze: his blast is the conversion
     // family). Good board: the real foe's real inbound normal ball, which our
-    // normal ball wipes out (B1+B3). Bad board: Henry's real super arrow (208)
-    // at the same geometry - our ball is destroyed and the arrow goes on
-    // (B1+B2, rank piercing > normal). Henry is the arrow's only owner, so the
-    // bad board swaps the foe to Henry.
-    if (source === 'arena' && SHOOTERS.normal.has(a.me.name) && t0.name !== 'Henry' && myStand && !a.held
+    // normal ball wipes out (B1+B3). Bad board: a real piercing ball (Henry's
+    // 208 super arrow or John's 214 disk) at the same geometry - our ball is
+    // destroyed and the piercing ball goes on (B1+B2, rank piercing > normal).
+    // The bad board swaps the foe to the piercing ball's real owner, unless
+    // that owner is already the foe (or is us - no staged mirrors).
+    if (source === 'arena' && SHOOTERS.normal.has(a.me.name) && myStand && !a.held
         && !unhittable(t0) && (t0.gap ?? 999) >= 100 && cleanLane
-        && canCollect(split, 'incoming_super_arrow_vs_our_normal', info.run, tick, 20)) {
-      funnel(split, 'incoming_super_arrow_vs_our_normal', 'entered');
+        && canCollect(split, 'incoming_piercing_vs_our_normal', info.run, tick, 20)) {
+      funnel(split, 'incoming_piercing_vs_our_normal', 'entered');
       const theirs = [...(a.energy ?? []), ...(a.flying ?? [])]
         .filter((o) => o.group !== a.me.team && isRealInboundBall(o, t0) && onLine(o) && ballClsOf(o) === 'normal')
         .sort((p, q) => p.gap - q.gap);
       const baseBall = theirs[0] ?? null;
       if (!baseBall) {
-        recordDrop('incoming_super_arrow_vs_our_normal', 'no_base_ball');
+        recordDrop('incoming_piercing_vs_our_normal', 'no_base_ball');
       } else {
-        const arrows = (DONORS.arrowByFoe.get('Henry') ?? [])
-          .filter((d) => d.split === split && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
+        const piercers = [
+          ...(DONORS.arrowByFoe.get(dkey(split, 'Henry')) ?? []),
+          ...((DONORS.strongByFoe.get(dkey(split, 'John')) ?? []).filter((d) => ballClsOf(d.ball) === 'piercing')),
+        ]
+          .filter((d) => d.split === split && d.foeName !== a.me.name && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
           .sort((p, q) => Math.abs(p.ball.speed - baseBall.speed) - Math.abs(q.ball.speed - baseBall.speed))
           .slice(0, 4);
-        if (!arrows.length) {
-          recordDrop('incoming_super_arrow_vs_our_normal', 'no_arrow_donor');
+        if (!piercers.length) {
+          recordDrop('incoming_piercing_vs_our_normal', 'no_piercing_donor');
         } else {
           const shotCands = (A) => Object.keys(A.options).filter((k) => {
             const m = moveForOptionKey(profile, k);
             return m && isNormalBallMove(m) && !m.form
               && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
           });
-          buildBallSwapPair({
-            fam: 'incoming_super_arrow_vs_our_normal', split, info, tick, a, t0, profile,
-            baseBall, donorCands: arrows, swapFoe: 'Henry', goodBoard: 'base',
-            candidates: shotCands,
-            proveGood: (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'stops',
-            proveBad: (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'goes_on',
-            baseWord: 'a normal ball', donorWord: 'a piercing ball',
-            why: (donor, dy) => `A real inbound normal ball from ${t0.name} at ${Math.round(baseBall.gap)}: our normal ball wipes it out (A). Against Henry's real super arrow (208) from ${donor.run}/${donor.tick} at the same geometry, our normal ball is destroyed and the arrow flies on (B). Same-split donors; the simulator proves both boards (B1/B3 vs B1/B2).${dy ? ` The arrow rides ${dy}px off the normal ball's height so the lanes meet (x/z gap identical).` : ''}`,
-          });
+          // One pair per donor owner at most per moment: swapping the foe to
+          // the donor's real owner keeps ownership honest on both boards.
+          const byOwner = new Map();
+          for (const d of piercers) {
+            if (!byOwner.has(d.foeName)) byOwner.set(d.foeName, []);
+            byOwner.get(d.foeName).push(d);
+          }
+          const before2 = pools.incoming_piercing_vs_our_normal[split].length;
+          for (const [owner, ds] of byOwner) {
+            if (pools.incoming_piercing_vs_our_normal[split].length > before2) break;
+            const swapFoe = owner === t0.name ? null : owner;
+            buildBallSwapPair({
+              fam: 'incoming_piercing_vs_our_normal', split, info, tick, a, t0, profile,
+              baseBall, donorCands: ds, swapFoe, goodBoard: 'base',
+              candidates: shotCands,
+              proveGood: (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'stops',
+              proveBad: (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'goes_on',
+              baseWord: 'a normal ball', donorWord: 'a piercing ball',
+              why: (donor, dy) => `A real inbound normal ball from ${t0.name} at ${Math.round(baseBall.gap)}: our normal ball wipes it out (A). Against ${donor.foeName}'s real piercing ball (${donor.ball.name}) from ${donor.run}/${donor.tick} at the same geometry, our normal ball is destroyed and the piercing ball flies on (B). Same-split donors; the simulator proves both boards (B1/B3 vs B1/B2).${dy ? ` The piercing ball rides ${dy}px off the normal ball's height so the lanes meet (x/z gap identical).` : ''}`,
+            });
+          }
+          if (pools.incoming_piercing_vs_our_normal[split].length === before2) {
+            recordDrop('incoming_piercing_vs_our_normal', 'no_donor_proved_owner_loop');
+          }
         }
       }
     }
+
 
     // ---- family 3: our_piercing_vs_breaker ----
     // Variant piercing_swallowed: me a piercing-ball shooter (John's 214 disk,
@@ -1120,11 +1372,16 @@ for (const info of orderedCatalog) {
       const theirs = [...(a.energy ?? []), ...(a.flying ?? [])]
         .filter((o) => o.group !== a.me.team && isRealInboundBall(o, t0) && onLineNear(o, 60))
         .sort((p, q) => p.gap - q.gap);
-      const shotCands = (A) => Object.keys(A.options).filter((k) => {
+      // Candidates are picked by the outgoing move's actual class, never by
+      // what else the shooter owns (Henry owns both a piercing arrow and a
+      // breaker palm): the piercing branch fires piercing balls only, the
+      // breaker_trade branch breaker balls only.
+      const shotCandsFor = (cls, minRange) => (A) => Object.keys(A.options).filter((k) => {
         const m = moveForOptionKey(profile, k);
-        const cls = ballClassOf(m);
-        return m && (SHOOTERS.breaker.has(a.me.name) ? cls === 'breaker' : cls === 'piercing') && !m.form
+        return m && ballClassOf(m) === cls && !m.form
           && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
+        // No range prefilter (owner 12-12, executor ruling): the shot is cast from where we stand and the simulator
+        // decides whether it meets the ball; `minRange` is kept only as the call shape.
       });
       const oursGoesOn = (v) => v?.meet_ours === 'goes_on' && v?.meet_theirs === 'stops';
       const bothStop = (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'stops';
@@ -1138,7 +1395,7 @@ for (const info of orderedCatalog) {
           // Swap the foe to a real breaker owner for the bad board (never the
           // me fighter: Henry vs Henry is a staged mirror).
           const breakerOwners = ['Louis', 'Henry'].filter((n) => n !== a.me.name && n !== t0.name);          const swapOwners = breakerOwners
-            .map((n) => [n, (DONORS.breakerByFoe.get(n) ?? [])
+            .map((n) => [n, (DONORS.breakerByFoe.get(dkey(split, n)) ?? [])
               .filter((d) => d.split === split && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
               .sort((p, q) => Math.abs(p.ball.speed - baseBall.speed) - Math.abs(q.ball.speed - baseBall.speed))
               .slice(0, 4)])
@@ -1149,7 +1406,7 @@ for (const info of orderedCatalog) {
             buildBallSwapPair({
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall, donorCands: swapOwners[0][1], swapFoe: swapOwners[0][0], goodBoard: 'base',
-              candidates: shotCands,
+              candidates: shotCandsFor('piercing', baseBall.gap),
               proveGood: oursGoesOn, proveBad: oursSwallowed,
               baseWord: 'a normal ball', donorWord: 'a ball-breaker',
               why: (donor, dy) => `A real inbound normal ball from ${t0.name} at ${Math.round(baseBall.gap)}: our piercing ball goes through it and flies on (A). Against ${donor.foeName}'s real ball-breaker (204) from ${donor.run}/${donor.tick} at the same geometry, our ball stops and the breaker flies on (B). Same-split donors; the simulator proves both boards (rank piercing > normal, breaker > piercing).${dy ? ` The breaker rides ${dy}px off the normal ball's height so the lanes meet (x/z gap identical).` : ''}`,
@@ -1159,7 +1416,7 @@ for (const info of orderedCatalog) {
       } else if (SHOOTERS.breaker.has(a.me.name) && t0.name === 'Henry') {        const baseArrow = theirs.find((o) => o.id === 208) ?? null;
         const baseBreaker = theirs.find((o) => o.id === 204) ?? null;
         if (baseArrow) {
-          const palms = (DONORS.breakerByFoe.get('Henry') ?? [])
+          const palms = (DONORS.breakerByFoe.get(dkey(split, 'Henry')) ?? [])
             .filter((d) => d.split === split && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
             .sort((p, q) => Math.abs(p.ball.speed - baseArrow.speed) - Math.abs(q.ball.speed - baseArrow.speed))
             .slice(0, 4);
@@ -1170,14 +1427,14 @@ for (const info of orderedCatalog) {
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall: baseArrow, donorCands: palms, swapFoe: null, goodBoard: 'base',
               variant: 'breaker_trade',
-              candidates: shotCands,
+              candidates: shotCandsFor('breaker', baseArrow.gap),
               proveGood: oursGoesOn, proveBad: bothStop,
               baseWord: 'a piercing ball', donorWord: 'a ball-breaker',
               why: (donor, dy) => `Henry's real super arrow (208) at ${Math.round(baseArrow.gap)}: our ball-breaker goes through it and flies on (A). Against Henry's real ball-breaker (204) from ${donor.run}/${donor.tick} at the same geometry, both balls stop (B, a B4 trade). Same foe, same-split donors; the simulator proves both boards.${dy ? ` The palm rides ${dy}px off the arrow's height so the lanes meet (x/z gap identical).` : ''}`,
             });
           }
         } else if (baseBreaker) {
-          const arrows = (DONORS.arrowByFoe.get('Henry') ?? [])
+          const arrows = (DONORS.arrowByFoe.get(dkey(split, 'Henry')) ?? [])
             .filter((d) => d.split === split && !DONOR_USED.has(`${d.run}/${d.tick}/${d.ball.id}`))
             .sort((p, q) => Math.abs(p.ball.speed - baseBreaker.speed) - Math.abs(q.ball.speed - baseBreaker.speed))
             .slice(0, 4);
@@ -1188,7 +1445,7 @@ for (const info of orderedCatalog) {
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall: baseBreaker, donorCands: arrows, swapFoe: null, goodBoard: 'swap',
               variant: 'breaker_trade',
-              candidates: shotCands,
+              candidates: shotCandsFor('breaker', baseBreaker.gap),
               proveGood: oursGoesOn, proveBad: bothStop,
               baseWord: 'a ball-breaker', donorWord: 'a piercing ball',
               why: (donor, dy) => `Henry's real ball-breaker (204) at ${Math.round(baseBreaker.gap)}: our ball-breaker stops with it, a B4 trade (B). Against Henry's real super arrow (208) from ${donor.run}/${donor.tick} at the same geometry, our breaker goes through it and flies on (A). Same foe, same-split donors; the simulator proves both boards.${dy ? ` The arrow rides ${dy}px off the palm's height so the lanes meet (x/z gap identical).` : ''}`,
@@ -1223,12 +1480,70 @@ const selectDiverse = (rows, want) => {
 
 const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
-  for (const f of FAMILIES) selected[split][f] = selectDiverse(pools[f][split], TARGETS[f][split]);
+  for (const f of FAMILIES) {
+    if (f in VARIANT_WANT) {
+      // Round-robin across variants with one shared per-run cap (and at most
+      // one pair per moment: two variants of the same moment would share an
+      // id and double-count exposure).
+      const perRun = new Map();
+      const usedIds = new Set();
+      const out = [];
+      const lists = Object.fromEntries(Object.entries(VARIANT_WANT[f])
+        .map(([v, want]) => [v, { rows: shuffle(pools[f][split].filter((r) => r.variant === v)), want: want[split] }]));
+      const got = Object.fromEntries(Object.keys(lists).map((v) => [v, 0]));
+      for (;;) {
+        let progress = false;
+        for (const v of Object.keys(lists)) {
+          if (got[v] >= lists[v].want) continue;
+          const nxt = lists[v].rows.find((r) => !usedIds.has(r.id) && (perRun.get(r.run) ?? 0) < MAX_PER_RUN);
+          if (!nxt) continue;
+          usedIds.add(nxt.id);
+          perRun.set(nxt.run, (perRun.get(nxt.run) ?? 0) + 1);
+          out.push(nxt);
+          got[v]++;
+          progress = true;
+        }
+        if (!progress) break;
+      }
+      selected[split][f] = out;
+    } else {
+      selected[split][f] = selectDiverse(pools[f][split], TARGETS[f][split]);
+    }
+  }
 }
 
 // ---------- integrity checks (exit 1 on failure; bad data is never written) ----------
 const failures = [];
 {
+  // Provenance: every run id referenced anywhere in an output line (bases,
+  // donors, receipts, why text) must belong to that line's split. A train
+  // line never references a val or sealed game; a dev line never references
+  // a train or sealed game. Sealed and test-moments games are forbidden
+  // everywhere. A hit fails the run before anything is written.
+  const RUN_ID_RE = /\b20\d{2}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\b/g;
+  const valSet = new Set(SPLIT.val ?? []);
+  const sealedSet = new Set(SPLIT.sealed ?? []);
+  for (const split of ['train', 'dev']) {
+    for (const f of FAMILIES) {
+      for (const r of selected[split][f]) {
+        const ids = new Set(JSON.stringify(r).match(RUN_ID_RE) ?? []);
+        for (const id of ids) {
+          if (sealedSet.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:sealed_run:${id}`);
+          else if (testRuns.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:test_run:${id}`);
+          else if (split === 'train' && valSet.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:val_run:${id}`);
+          else if (split === 'dev' && trainRuns.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:train_run:${id}`);
+        }
+      }
+    }
+  }
+  // The reflecting-strike family requires both variants in both splits.
+  for (const split of ['train', 'dev']) {
+    for (const v of Object.keys(VARIANT_WANT.reflect_strike_vs_strong_ball)) {
+      if (!selected[split].reflect_strike_vs_strong_ball.some((r) => r.variant === v)) {
+        failures.push(`missing_variant:${split}:reflect_strike_vs_strong_ball:${v}`);
+      }
+    }
+  }
   const trainSel = new Set(FAMILIES.flatMap((f) => selected.train[f].map((r) => r.run)));
   for (const f of FAMILIES) {
     for (const r of selected.dev[f]) {
@@ -1273,6 +1588,11 @@ const summarize = (split) => {
   for (const f of FAMILIES) {
     const fu = funnels[split][f] ?? { entered: 0, pooled: 0, drops: {} };
     lines.push(`  ${split}/${f}: entered ${fu.entered ?? 0}, pooled ${fu.pooled ?? 0}, selected ${selected[split][f].length} (target ${TARGETS[f][split]})`);
+    if (f in VARIANT_WANT) {
+      for (const v of Object.keys(VARIANT_WANT[f])) {
+        lines.push(`    variant ${v}: pooled ${pools[f][split].filter((r) => r.variant === v).length}, selected ${selected[split][f].filter((r) => r.variant === v).length} (target ${VARIANT_WANT[f][v][split]})`);
+      }
+    }
   }
   return lines.join('\n');
 };
@@ -1318,9 +1638,25 @@ const report = {
     funnel: { train: funnels.train[f] ?? null, dev: funnels.dev[f] ?? null },
     auditDrops: auditDrops[f],
     examples: { train: exampleRow('train', f), dev: exampleRow('dev', f) },
+    // Per-object coverage for the merged piercing family (208 super arrow,
+    // 214 disk), counted from the selected rows' bad-side donor ball.
+    ...(f === 'incoming_piercing_vs_our_normal' ? {
+      byObject: Object.fromEntries(['train', 'dev'].map((sp) => [sp,
+        Object.fromEntries([...new Set(selected[sp][f].map((r) => r.evidence?.B?.ball?.id))].map((id) => [
+          String(id), selected[sp][f].filter((r) => r.evidence?.B?.ball?.id === id).length,
+        ]))])),
+    } : {}),
+    // Per-variant coverage for the shared-proof reflecting-strike family.
+    ...(f === 'reflect_strike_vs_strong_ball' ? {
+      byVariant: Object.fromEntries(['train', 'dev'].map((sp) => [sp, Object.fromEntries(
+        [...new Set(pools[f][sp].map((r) => r.variant))].map((v) => [v, {
+          pooled: pools[f][sp].filter((r) => r.variant === v).length,
+          selected: selected[sp][f].filter((r) => r.variant === v).length,
+        }]))])),
+    } : {}),
   }])),
-  ball_into_ice_column_blocker: {
-    note: 'Standing breakable columns never reach the student ask (semanticState lists only field walls in state.danger) and the simulator object scan never reads arena.walls, so no pair in this family can be proved. The probe below is the proof, not an assertion.',
+  ball_into_ice_column_probe: {
+    note: 'Standing breakable columns are listed in state.danger like the field. Each attempt tracks the actual column object through contact on both boards with the simulator contact pipeline (combatMove flight samples, contacts(), meet()): the B board must compute a B1+S1 stop, the A board (same column moved off line) no contact.',
     ...blockerProbe,
   },
   failures: zeroFamilies.length
@@ -1331,6 +1667,6 @@ const report = {
 writeFileSync(REPORT_OUT, `${JSON.stringify(report, null, 2)}\n`);
 console.log(`report -> ${REPORT_OUT}`);
 if (blockerProbe.attempted) {
-  console.log(`family 6 blocker probe: ${blockerProbe.askIdentical}/${blockerProbe.attempted} attempted moments produced identical A/B asks, ${blockerProbe.simContacts} simulator contacts seen`);
+  console.log(`family 6 probe: ${blockerProbe.attempted} attempted moments, column-contact examples: ${blockerProbe.examples.length}`);
 }
 if (zeroFamilies.length) process.exitCode = 1;
