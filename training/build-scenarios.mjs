@@ -116,6 +116,21 @@ const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, grou
 // (move.shield) and utility moves (teleport, invisibility, clones, heals) never pass through anyone.
 const isRealAttack = (option, move) => (option === 'shoot' || option === 'punch'
     || move?.kind === 'melee' || move?.kind === 'ranged') && !move?.shield && move?.kind !== 'utility';
+const isNoTravelMelee = (move) => !!move && move.kind === 'melee' && !move.shield && !move.leaps
+    && move.name !== 'run_attack' && move.name !== 'dash_attack' && (move.travel ?? 0) <= 60;
+const foeNotClosing = (foe, foeDoing) => (foe.xComing ?? 0) <= 0
+    && !['running', 'dashing', 'attacking', 'winding_up_attack'].includes(foeDoing);
+// Frame-data reach proof for no-travel melee moves (council lf2-reach D1): even under worst-case
+// enemy sprint across answerTicks + last hit tick, the strike stays at least 25 px short of contact.
+function noTravelOutOfReach(arena, move, foeDoing) {
+  if (!isNoTravelMelee(move)) return false;
+  const foe = arena.threats?.[0];
+  if (!foe || foeDoing === 'knocked_down' || !foeNotClosing(foe, foeDoing)) return false;
+  const foeRun = headerFor(foe.name)?.running_speed ?? 8;
+  const lastHit = Math.max(move.hitTicks ?? move.startupTicks ?? 6, ...(move.hitAt ?? [0]));
+  const windowTicks = (arena.answerTicks ?? 0) + lastHit + 2;
+  return foe.gap > contactReach(move) + foeRun * windowTicks + 25;
+}
 // The hardest hit of a move from the game data (fall 0 counts as 20, LEDGER "Hitting a falling body").
 function maxFallOf(move, fighterId) {
   if (!move?.entry) return null;
@@ -785,6 +800,13 @@ function judge(ask, tracks, keys) {
         if (graded && graded.value !== 'ungraded') verdicts[option] = graded;
       }
     }
+    // Out-of-reach no-travel melee move (council lf2-reach round 1): on a clean board with no
+    // active/static threat and the enemy not closing, a no-travel melee move proven short even
+    // against worst-case enemy sprint over its hit window cannot touch the enemy.
+    if (!active && !tracks.staticTracks.length && verdicts[option].value === 'pass'
+        && verdicts[option].reason === 'unaffected_by_facts' && noTravelOutOfReach(arena, move, foeDoing)) {
+      verdicts[option] = fail('melee_out_of_reach');
+    }
     // Blink gate: an invisible foe cannot be hit (every hit passes through him, LEDGER "Get-up blink");
     // a blinking one getting up may not be. Only real attacks downgrade: shields and utility moves
     // (teleport, invisibility, clones, heals) are not swings at him. Invisible cover fails every attack
@@ -942,6 +964,77 @@ const GROUPS = [
   { name: 'field_returns',
     match: (a, t, ask, profile) => t.staticTracks.some((s) => s.type === 'field')
       && hasOption(ask, profile, (m) => (m.spawns ?? []).some((id) => spawnsState(id, 3000))) },
+  // 12-12 scenario scenes (owner: "worth doing", lying-down non-attack specials, council lf2-reach).
+  { name: 'john_field_nothing_coming',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'john'
+      && !!ask.options.special_energy_shield && !ask.blocked.includes('special_energy_shield')
+      && a.arena.me.mp >= 100 + MP_MARGIN
+      && t.active.length === 0
+      && !(a.arena.flying ?? []).length
+      && !(a.arena.energy ?? []).some((e) => e.hostile)
+      && !(a.arena.items ?? []).some((i) => i.hostile)
+      && a.arena.threats[0]?.gap > 120
+      && foeNotClosing(a.arena.threats[0], a.arena.threats[0]?.doing) },
+  { name: 'lying_enemy_john_field',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'john'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !!ask.options.special_energy_shield && !ask.blocked.includes('special_energy_shield')
+      && a.arena.me.mp >= 100 + MP_MARGIN },
+  { name: 'lying_enemy_john_heal',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'john'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !!ask.options.special_heal_self && !ask.blocked.includes('special_heal_self')
+      && a.arena.me.mp >= 350 + MP_MARGIN
+      && a.arena.me.hp <= (a.arena.me.darkHp ?? 500) - 5,
+    donors: (a) => a.arena.me.name?.toLowerCase() === 'john'
+      && a.arena.threats[0]?.doing === 'knocked_down'
+      && a.arena.me.hp <= (a.arena.me.darkHp ?? 500) - 5 },
+  { name: 'lying_enemy_woody',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'woody'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !!ask.options.special_teleport_to_enemy && !ask.blocked.includes('special_teleport_to_enemy')
+      && a.arena.me.mp >= 50 + MP_MARGIN },
+  { name: 'lying_enemy_freeze_no_sword',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'freeze'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !a.arena.held
+      && !!ask.options.special_summon_sword && !ask.blocked.includes('special_summon_sword')
+      && a.arena.me.mp >= 150 + MP_MARGIN },
+  { name: 'lying_enemy_freeze_holding_sword',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'freeze'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && a.arena.held?.id === 213
+      && !!ask.options.special_summon_sword && !ask.blocked.includes('special_summon_sword')
+      && a.arena.me.mp >= 150 + MP_MARGIN,
+    donors: (a) => a.arena.me.name?.toLowerCase() === 'freeze'
+      && a.arena.threats[0]?.doing === 'knocked_down'
+      && a.arena.held?.id === 213 },
+  { name: 'lying_enemy_rudolf',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'rudolf'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !!ask.options.special_invisibility && !!ask.options.special_shadow_clones
+      && !ask.blocked.includes('special_invisibility') && !ask.blocked.includes('special_shadow_clones')
+      && a.arena.me.mp >= 350 + MP_MARGIN,
+    donors: (a) => a.arena.me.name?.toLowerCase() === 'rudolf'
+      && a.arena.threats[0]?.doing === 'knocked_down' },
+  { name: 'lying_enemy_louis',
+    match: (a, t, ask) => a.arena.me.name?.toLowerCase() === 'louis'
+      && a.arena.threats[0]?.doing === 'knocked_down' && t.active.length === 0
+      && !!ask.options.special_transform && a.arena.me.hp <= 145,
+    donors: (a) => a.arena.me.name?.toLowerCase() === 'louis'
+      && a.arena.threats[0]?.doing === 'knocked_down' },
+  { name: 'melee_out_of_reach',
+    match: (a, t, ask, profile) => {
+      if (t.active.length || t.staticTracks.length) return false;
+      const foe = a.arena.threats[0];
+      if (!foe || foe.doing === 'knocked_down') return false;
+      const ntm = Object.keys(ask.options).map((o) => moveFor(profile, o)).filter(isNoTravelMelee);
+      return ntm.length > 0 && ntm.every((m) => noTravelOutOfReach(a.arena, m, foe.doing));
+    },
+    accept: (grades, ask, profile) => {
+      const ntm = Object.keys(ask.options).filter((o) => isNoTravelMelee(moveFor(profile, o)));
+      return ntm.length > 0 && ntm.every((o) => grades[o]?.reason === 'melee_out_of_reach');
+    } },
 ];
 
 // ---- scan val games ----
@@ -1126,6 +1219,24 @@ function renderEdited(group, donor, ticks) {
     if (hp == null || hp > 35) return { reason: 'no_observed_hp_at_or_below_35' };
     edit = { field: 'hp', from: arena.me.hp, to: hp, pool: 'observed val Firen hp' };
     arena.me.hp = hp;
+  } else if (group === 'lying_enemy_john_heal' || group === 'lying_enemy_rudolf') {
+    const pool = mpPool.get(arena.me.name) ?? [];
+    const mp = sampleAtOrAbove(pool, 350) ?? (pool.length ? Math.max(...pool) : null);
+    if (mp == null || mp < 375) return { reason: 'no_observed_mp_at_375' };
+    edit = { field: 'mp', from: arena.me.mp, to: mp, pool: `observed val ${arena.me.name} mp` };
+    arena.me.mp = mp;
+  } else if (group === 'lying_enemy_freeze_holding_sword') {
+    const pool = mpPool.get(arena.me.name) ?? [];
+    const mp = sampleAtOrAbove(pool, 150) ?? (pool.length ? Math.max(...pool) : null);
+    if (mp == null || mp < 175) return { reason: 'no_observed_mp_at_175' };
+    edit = { field: 'mp', from: arena.me.mp, to: mp, pool: 'observed val Freeze mp' };
+    arena.me.mp = mp;
+  } else if (group === 'lying_enemy_louis') {
+    const pool = hpPool.get(arena.me.name) ?? [];
+    const hp = sampleAtOrBelow(pool, 150) ?? (pool.length ? Math.min(...pool) : null);
+    if (hp == null || hp > 145) return { reason: 'no_observed_hp_at_or_below_145' };
+    edit = { field: 'hp', from: arena.me.hp, to: hp, pool: 'observed val Louis hp' };
+    arena.me.hp = hp;
   } else {
     return { reason: 'no_supported_edit_for_group' };
   }
@@ -1148,7 +1259,10 @@ function renderEdited(group, donor, ticks) {
   return { ask, grades, edit, groups: grade.groups ?? [] };
 }
 
-const EDIT_FILL = ['henry_vs_firen_firerun', 'john_heal_full_hp', 'invisible_rudolf', 'explosion_low_hp'];
+const EDIT_FILL = [
+  'henry_vs_firen_firerun', 'john_heal_full_hp', 'invisible_rudolf', 'explosion_low_hp',
+  'lying_enemy_john_heal', 'lying_enemy_freeze_holding_sword', 'lying_enemy_rudolf', 'lying_enemy_louis',
+];
 // Ticks per run for real defend keys in edited re-grades (same fidelity as the natural scan).
 const editedTicksCache = new Map();
 function editedTicksFor(run) {
@@ -1168,20 +1282,27 @@ const donorBoards = [];
   }
   donorBoards.allRuns = allRuns;
 }
-async function collectDonors(need) {
+async function collectDonors(need, filter = null) {
   const out = [];
   for (const run of [...valRuns].sort()) {
     if (out.length >= need) break;
     const p = join(harnessDir, 'runs', run, 'judgements.jsonl');
     if (!existsSync(p)) continue;
+    let fromRun = 0;
     for await (const row of jsonLines(p)) {
-      if (out.length >= need || !row.arena?.me) continue;
+      if (out.length >= need || fromRun >= 12 || !row.arena?.me) continue;
       let j;
       try { j = readSavedRow(row); } catch { continue; }
       const { me, threats: [foe] = [] } = j.arena ?? {};
       if (!me || !foe || me.hp <= 0 || foe.hp <= 0 || !profileFor(me.name)) continue;
       if (String(me.name).toLowerCase() === String(foe.name).toLowerCase()) continue;
+      if (filter) {
+        let ok = false;
+        try { ok = filter({ arena: withDoing(j.arena) }); } catch { ok = false; }
+        if (!ok) continue;
+      }
       out.push({ run, tick: row.tick, j });
+      fromRun++;
     }
   }
   return out;
@@ -1193,11 +1314,9 @@ for (const group of EDIT_FILL) {
   const def = GROUPS.find((d) => d.name === group);
   let donors = [...(byGroup.get(group) ?? []), ...(gatedPool.get(group) ?? [])]
     .map((c) => ({ run: c.run, tick: c.tick, j: { arena: c.ask.arena, tick: c.tick } }));
-  if (!donors.length && def.donors) {
-    const pool = await collectDonors(400);
-    donors = pool.filter(({ j }) => {
-      try { return def.donors({ arena: j.arena }); } catch { return false; }
-    }).slice(0, 60).map(({ run, tick, j }) => ({ run, tick, j }));
+  if (def.donors) {
+    const extra = await collectDonors(80, def.donors);
+    donors = [...donors, ...extra];
   }
   let made = 0;
   for (const donor of donors) {
