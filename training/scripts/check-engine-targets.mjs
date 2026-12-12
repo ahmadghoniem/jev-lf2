@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
-const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection, combatMove, fighterHit, sampleOf, straightCatchWindow } = await import('../engine-targets.mjs');
+const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection, combatMove, fighterHit, sampleOf, straightCatchWindow, foeObjects, objectThing } = await import('../engine-targets.mjs');
+const { probePaths } = await import('../probe-paths.mjs');
+const { pathVerdict } = await import('../probe-path-grades.mjs');
 const { framesFor, profileFor } = await import('../../src/lf2data/tables.mjs');
 const { meet } = await import('../../src/lf2data/interactions.mjs');
 
@@ -87,6 +89,41 @@ assert.ok(swingParts.every((part) => part.samples.every((sample) => !fighterHit(
 assert.deepEqual(target('special_energy_ball', davis, farFoe, [ball(205, 190)])?.values, trade.values);
 assert.equal(combatMove('run_attack', farArena, davisProfile), null);
 assert.equal(combatMove('dash_attack', farArena, davisProfile), null);
+
+// The original cast grader leaves locomotion's own links to the path replay.
+// Check both boundaries of the double tap, then check a real projectile's
+// boxes against the standing, crouching, airborne and advancing bodies.
+const pathArena = {
+  ...farArena, me: { ...davis, x: 150 }, threats: [{ ...dennis, x: 330, gap: 180 }],
+  stageWidth: 700, stageDepth: { top: -40, bottom: 50 }, answerTicks: 2,
+};
+const paths = (option, arena = pathArena) => probePaths(option, arena, davisProfile, 40);
+assert.equal(paths('run_in').length, 2);
+for (const p of paths('run_in')) {
+  assert.equal(p.samples[2].x, 150);
+  assert.ok(p.samples[4].x > 150 && p.samples[4].frame.state === 2);
+}
+assert.ok(paths('close_in')[0].samples[25].x > paths('close_distance')[0].samples[25].x);
+assert.ok(paths('jump_up')[0].samples[10].y < 0);
+assert.equal(paths('jump_up')[0].samples[10].x, 150);
+assert.ok(paths('jump_over')[0].samples[10].x > 150);
+for (const [option, entry, air] of [['run_attack', 85, false], ['dash_attack', 90, true], ['jump_attack', 80, true]]) {
+  for (const p of paths(option)) {
+    const attack = p.parts[0].samples[0];
+    assert.ok(p.samples.some((s) => s.frame.id === entry));
+    assert.equal(attack.y < 0, air);
+    assert.equal(attack.x > 150, option !== 'jump_attack');
+  }
+}
+assert.deepEqual(paths('punch').map((p) => p.samples[3].frame.id), [60, 65]);
+const airborneAvoid = ball(205, 390, { group: dennis.team, facing: 'left', y: -38, speed: 20 });
+const [incomingBall] = foeObjects({ ...pathArena, energy: [airborneAvoid] });
+const track = { ...incomingBall, type: 'ball', entity: incomingBall.object, thing: objectThing };
+const gradePath = (option) => pathVerdict(option, { arena: pathArena, profile: davisProfile }, track);
+assert.equal(gradePath('jump_up').value, 'pass');
+assert.equal(gradePath('run_in').value, 'fail');
+assert.equal(gradePath('close_in').value, 'fail');
+assert.equal(gradePath('punch').value, 'fail');
 
 // The reflecting strike cannot reach Davis, but it can meet the ball several
 // ticks later. A fighter-to-fighter reach prefilter would discard this strike.

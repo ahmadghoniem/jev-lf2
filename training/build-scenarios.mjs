@@ -15,7 +15,7 @@
 // full timing plus later-hit proof) using the same engine functions from engine-targets.mjs and
 // interactions.mjs. Small game-rule graders cover what the meeting table does not model (heal clamped at
 // full HP, freeze hits skipping frozen bodies, thrown landing charge, weak hits passing through falling
-// bodies, grab arrival vs the dizzy pose clock, John's shield timing, fire-run volley/melee outcomes) --
+// bodies, grab arrival vs the dizzy pose clock, fire-run volley/melee outcomes) --
 // each cites px.js or the frame data, never a displayed estimate. Chair rule (12-11): an option is works
 // only with a decisive engine result; every group needs a decisive result for the mechanic it names
 // (accept gate per group) or the board is dropped. As a backstop, any natural board that shares its
@@ -30,7 +30,7 @@
 //   henry_vs_firen_firerun, invisible_rudolf, john_heal_full_hp.
 //   Pair/reverse extras: mp_unaffordable, unblockable_incoming, icicle_on_frozen, reflect_vs_strong,
 //   ice_converts, ice_vs_firen, our_piercing_vs_breaker, weapon_vs_ball, ball_vs_column,
-//   fire_run_vs_normal, field_timing, late_grab, explosion_low_hp, lying_enemy, room_edge,
+//   fire_run_vs_normal, late_grab, explosion_low_hp, lying_enemy, room_edge,
 //   ball_overlap_zone, normal_into_reflect, field_returns.
 //
 // The owner's Henry-Firen group: Firen in his fire run closing on Henry's line, Henry with at least 225 MP
@@ -44,8 +44,8 @@
 // keeping the rest of the moment real. Each edited board carries edited:true plus an edit receipt
 // ({field, from, to, pool}) and is re-rendered and re-graded; edited boards recheck sealed collision
 // groups and keep the 15-tick spacing like natural boards. Henry boards still need super-works/plain-fails.
-// Groups whose edited field cannot cover them (flip_after_throw needs a throw flag; late_grab needs timing)
-// stay thin and are reported as such.
+// Ice vs Firen uses an observed fireball and its owner from one val moment on
+// a clear Freeze val board.
 //
 // Run: node --max-old-space-size=6144 training/build-scenarios.mjs <build dir>
 // (heavy: takes the shared lock first, see the task brief).
@@ -85,6 +85,8 @@ const { BOT } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { contactReach, BODY_HALF, damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
+const { hasProbePath } = await import('./probe-paths.mjs');
+const { fromMeeting, objectMeeting, pathVerdict, raceStrike } = await import('./probe-path-grades.mjs');
 const { resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { framesFor, headerFor, profileFor } = await import('../src/lf2data/tables.mjs');
 const { MP_MARGIN } = await import('./pair-margins.mjs');
@@ -101,12 +103,9 @@ const ownFacing = (dir) => dir > 0 ? 'right' : 'left';
 const STOPPED = new Set(['stops', 'sent_back', 'turned_sent_back', 'sent_back_homes']);
 const BLOCKED = new Set(['block_holds', 'block_breaks']);
 const FREE = new Set(['neutral', 'walking']);
-const MOVING_IN = new Set(['close_in', 'close_distance', 'run_in', 'grab']);
-const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'run_out', 'roll_away', 'jump_back', 'jump_up']);
+const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'roll_away']);
 const IN_PLACE_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'invisible', 'clone', 'transform']);
-const RECOVERABLE_STATIC = new Set(['blocking', 'shooting', 'attacking', 'recovering', 'landing', 'casting']);
 const FOE_OBJECTS = new Set(['ball', 'weapon']);
-const GRAVITY = 1.7;
 
 const verdict = (value, reason, rules = [], group = null, tick = null) => ({ value, reason, rules, group, tick });
 const unknown = (reason) => verdict('ungraded', reason);
@@ -165,14 +164,6 @@ function fallRemaining(foe) {
   }
   return null;
 }
-// Earliest tick John's shield is up, from the move data (entry + first kind-9 frame).
-function shieldFormsAt(arena, move) {
-  const forms = (f) => f.opoint?.some((op) => pose({ id: op.oid, frame: op.action })?.itr?.some((hit) => hit.kind === 9));
-  const first = firstFrame(fields({ id: arena.me.id }), move.entry, forms, 0);
-  if (!first) return null;
-  return (arena.answerTicks ?? 0) + (move.startupTicks ?? 0) + first.tick;
-}
-
 function strikeTrack(arena, striker, fireRun = false) {
   const frames = fields(striker), body = sampleOf(arena.me, pose(arena.me));
   const samples = [];
@@ -251,26 +242,6 @@ function threatsFor(arena) {
   return { active, staticTracks };
 }
 
-function runOut(arena, track, body) {
-  const delay = arena.answerTicks;
-  if (track.type === 'swing' && track.samples.length === 1 && track.arrival.tick > delay) return unknown('swing_track_incomplete');
-  if (!FREE.has(doing(arena.me))) return unknown('run_start_from_current_pose');
-  const header = headerFor(arena.me.name);
-  if (!header?.running_speed || !arena.stageWidth) return unknown('run_track_unknown');
-  const dir = Math.sign(arena.me.x - arena.threats[0].x) || -body.dir;
-  const limit = Math.max(0, dir > 0 ? arena.stageWidth - body.x : body.x);
-  if (arena.walls?.some((w) => (w.x - body.x) * dir > 0 && Math.abs(w.z - body.z) <= w.zHalf)) {
-    return unknown('run_wall_path_unavailable');
-  }
-  const hit = track.samples.find((sample) => {
-    const elapsed = Math.max(0, sample.tick - delay);
-    const distance = elapsed ? header.walking_speed + (elapsed - 1) * header.running_speed : 0;
-    return fighterHit(sample, { ...body, dir: elapsed ? dir : body.dir, x: body.x + dir * Math.min(limit, distance) });
-  });
-  if (hit) return fail('running_track_intersects', [], null, hit.tick);
-  return pass('running_track_clear', [], null, track.arrival.tick);
-}
-
 function rollInvulnerability(me) {
   const frames = fields(me), seen = new Set();
   let ticks = 0;
@@ -325,79 +296,12 @@ function gradeStance(option, ask, track, keys, body) {
   return decision(held, result.value, result.rules, option === 'defend' && blocking && held ? ['G4'] : []);
 }
 
-function fromMeeting(ours, theirs, result, tick, ok, reason, extraRules = []) {
-  const rules = [...new Set([...result.rules, ...extraRules])];
-  const group = ours && theirs ? groupKey(ours, theirs, result.rules?.length ? result.rules : rules) : null;
-  return { ...verdict(ok ? 'pass' : 'fail', reason, rules, group, tick),
-    meeting: { ours: result.ours, theirs: result.theirs } };
-}
-
-function raceStrike(parts, track, body) {
-  const arrival = track.arrival.tick;
-  for (const foe of track.samples) {
-    if (foe.tick > arrival) break;
-    const foeHit = null;
-    for (const part of parts) {
-      for (const own of part.samples.filter((s) => s.tick === foe.tick)) {
-        const attack = part.thing(own);
-        if (!attack) continue;
-        const hitEnemy = fighterHit(own, foe);
-        const hitAttack = contacts(foe, own).length > 0;
-        if (!hitEnemy && !hitAttack) continue;
-        const attacker = track.thing(foe, foeHit ?? fighterHit(track.arrival, body));
-        const result = meet(attack, attacker);
-        if (result.ours === 'unsettled') return verdict('unsettled', 'unsettled_engine_meeting');
-        if (track.type === 'fire_run') {
-          if (result.rules.includes('R4') && hitAttack) return fromMeeting(attack, attacker, result, foe.tick, false, 'run_destroys_counter', ['R1']);
-          if (hitEnemy && foe.tick < arrival) return fromMeeting(attack, attacker, result, foe.tick, true, 'hit_ends_fire_run', ['R2']);
-          if (foe.tick === arrival && (hitEnemy || hitAttack)) return fromMeeting(attack, attacker, result, foe.tick, false, 'run_hits_us', ['R1']);
-        } else if (foe.tick === arrival) {
-          return fromMeeting(attack, attacker, result, foe.tick, false, 'grounded_swing_hits_us');
-        } else if (hitEnemy) {
-          return unknown('earlier_hit_vs_grounded_swing');
-        }
-      }
-    }
-  }
-  return null;
-}
-
 function attackTracks(option, arena, profile) {
   return combatMove(option, arena, profile)?.map((part) => {
     const first = part.samples[0];
     if (!first || part.thing(first)?.kind !== 'field') return part;
     return { ...part, samples: flight({ ...first, frame: first.frame.id, speed: 0 }, first.tick, 0, arena.stageWidth) };
   });
-}
-
-function objectMeeting(parts, track) {
-  const arrival = track.arrival.tick;
-  const candidates = [];
-  for (const part of parts) {
-    for (const own of part.samples) {
-      if (own.tick > arrival) break;
-      const attack = part.thing(own);
-      if (!attack) continue;
-      for (const foe of track.samples) {
-        if (foe.tick !== own.tick || !contacts(own, foe).length && !contacts(foe, own).length) continue;
-        const target = objectThing(foe);
-        if (!target) continue;
-        const result = meet(attack, target);
-        if (result.theirs === 'unsettled') candidates.push(verdict('unsettled', 'unsettled_engine_meeting', [], null, own.tick));
-        else if (own.tick === arrival && STOPPED.has(result.theirs) && !resolvesFirstSameTick(attack.kind, target.kind)) {
-          candidates.push(verdict('ungraded', 'same_tick_object_order', [], null, own.tick));
-        } else candidates.push(fromMeeting(attack, target, result, own.tick, STOPPED.has(result.theirs),
-          STOPPED.has(result.theirs) ? 'incoming_stopped_or_returned' : 'incoming_continues'));
-      }
-    }
-  }
-  candidates.sort((a, b) => a.tick - b.tick);
-  const first = candidates[0];
-  if (!first) return null;
-  if (candidates.some((v) => v.tick === first.tick && v.value === 'unsettled')) return verdict('unsettled', 'unsettled_engine_meeting');
-  if (candidates.some((v) => v.tick === first.tick && v.value === 'ungraded')) return unknown('same_tick_object_order');
-  if (candidates.some((v) => v.tick === first.tick && v.group !== first.group)) return unknown('ambiguous_engine_contact');
-  return first;
 }
 
 function gradeAttack(option, ask, track, engine, body) {
@@ -435,46 +339,8 @@ function gradeAttack(option, ask, track, engine, body) {
   return fail('attack_does_not_intercept_before_contact', track.type === 'fire_run' ? ['R1'] : [], null, track.arrival.tick);
 }
 
-function staticReadyAt(me, delay) {
-  const stance = doing(me);
-  if (FREE.has(stance)) return delay;
-  if (!RECOVERABLE_STATIC.has(stance)) return null;
-  const left = ticksToEnd(fields(me), me.frame, me.waiting ?? 0);
-  return Number.isFinite(left) && left <= 20 ? Math.max(delay, left) : null;
-}
-
-function staticJumpOver(arena, tracks, body) {
-  const { me, threats: [foe], answerTicks: delay } = arena;
-  const header = headerFor(me.name);
-  const start = staticReadyAt(me, delay);
-  if (start == null || !header?.jump_height || !header?.jump_distance) return unknown('static_action_path_unavailable');
-  const dir = Math.sign(foe.x - me.x) || body.dir;
-  const standFrame = fields(me)?.[0] ?? body.frame;
-  const airFrame = fields(me)?.[212] ?? standFrame;
-  const landFrame = fields(me)?.[215] ?? standFrame;
-  let x = me.x, y = 0, vy = header.jump_height, landed = false, landTicks = 0;
-  for (let tick = start; tick <= 65; tick++) {
-    let frame = standFrame;
-    if (tick >= start + 4) {
-      if (!landed) {
-        x += dir * header.jump_distance; y += vy; vy += GRAVITY;
-        if (y >= 0) { y = 0; landed = true; frame = landFrame; } else frame = airFrame;
-      } else { if (++landTicks > 3) break; frame = landFrame; }
-    }
-    const at = { ...body, dir, x, y, frame };
-    for (const track of tracks) {
-      const hazard = objectThing(track.samples[0]);
-      if (!hazard || hazard.kind === 'groundfire') continue;
-      const sample = track.samples.find((s) => s.tick === tick);
-      if (sample && fighterHit(sample, at)) {
-        return { ...fail('melee_into_static_danger', [hazard.kind === 'field' ? 'F3' : 'M4'], null, tick), track };
-      }
-    }
-  }
-  return pass('static_danger_not_engaged');
-}
-
 function staticVerdict(option, ask, tracks) {
+  if (!tracks.length) return pass('static_danger_not_engaged');
   const { arena, profile } = ask;
   const { me, answerTicks: delay } = arena;
   const move = moveFor(profile, option);
@@ -482,8 +348,11 @@ function staticVerdict(option, ask, tracks) {
   if (STATIC_SAFE_AWAY.has(option) || (move?.kind === 'utility' && IN_PLACE_UTILITY.has(move.effect))) {
     return pass('static_danger_not_engaged');
   }
-  if (option === 'jump_over') return body ? staticJumpOver(arena, tracks, body) : unknown('static_action_path_unavailable');
-  if (!isAttackOption(option) && !MOVING_IN.has(option)) return unknown('static_action_path_unavailable');
+  if (hasProbePath(option)) {
+    const grades = tracks.map((track) => ({ ...pathVerdict(option, ask, track, true), track }));
+    return grades.find((v) => v.value === 'fail') ?? grades.find((v) => v.value === 'ungraded') ?? grades[0];
+  }
+  if (!isAttackOption(option)) return unknown('static_action_path_unavailable');
   const parts = isAttackOption(option) ? attackTracks(option, arena, profile) : null;
   for (const track of tracks) {
     const hazard = objectThing(track.samples[0]);
@@ -518,10 +387,8 @@ function gradeActive(option, ask, track, engine, keys, body) {
   const tick = track.arrival.tick;
   const move = moveFor(profile, option);
   if (option === 'wait' || option === 'defend') return gradeStance(option, ask, track, keys, body);
-  if (option === 'close_distance' && /(?:Already at|already at) its stop distance/.test(ask.options[option])) {
-    return gradeStance('wait', ask, track, keys, body);
-  }
-  if (MOVING_IN.has(option)) {
+  if (hasProbePath(option)) return pathVerdict(option, ask, track);
+  if (option === 'grab') {
     return unknown('walk_in_vs_incoming_unproven');
   }
   if (option === 'roll_away') {
@@ -531,7 +398,6 @@ function gradeActive(option, ask, track, engine, keys, body) {
     return duration && tick < begin + duration && FREE.has(doing(me))
       ? pass('invulnerable_roll', [], null, tick) : unknown('roll_window_unproven');
   }
-  if (option === 'run_out') return runOut(arena, track, body);
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
   if (option.startsWith('special_teleport') || option === 'special_invisibility' || option === 'special_shadow_clones') {
@@ -706,21 +572,6 @@ function judge(ask, tracks, keys) {
         verdicts[option] = pass('grab_catches_dizzy_before_recovery', [], null, delay + walk.latest + 1);
       } else verdicts[option] = unknown('grab_recovery_overlaps_catch_window');
     }
-    // John's shield cast against an incoming ball: the field must be up before the ball arrives.
-    // formsAt from the move data; arrival from the traced ball. The engine has no our-field model,
-    // so the timed verdict overrides here (chair: field timing as John).
-    if (move?.shield && arena.me.name?.toLowerCase() === 'john') {
-      const ball = tracks.active.filter((s) => s.type === 'ball' && s.arrival)
-        .sort((a, b) => a.arrival.tick - b.arrival.tick)[0];
-      if (ball) {
-        const formsAt = shieldFormsAt(arena, move);
-        if (formsAt != null) {
-          verdicts[option] = formsAt <= ball.arrival.tick
-            ? pass('field_forms_in_time', ['F1'], null, ball.arrival.tick)
-            : fail('field_cast_too_late', [], null, ball.arrival.tick);
-        }
-      }
-    }
     // Fire run not yet on us: grade shots against the runner's body (R2/R3/R4), overriding only the
     // no-threat default. Engine-proven grades from real tracks always stand.
     if (verdicts[option].value === 'pass' && verdicts[option].reason === 'unaffected_by_facts'
@@ -811,10 +662,9 @@ const GROUPS = [
     accept: (grades, ask, profile) => {
       const superMove = ourMoveWith(profile, (m) => (m.spawns ?? []).includes(208));
       const superName = superMove && optionForMove(profile, superMove);
-      const fiveName = hasOption(ask, profile, (m) => m.fan && (m.spawns ?? []).some((id) => [201, 202].includes(id)));
-      return superName && ask.options[superName] && grades[superName]?.value === 'works'
-        && grades.shoot?.value === 'fails'
-        && (!fiveName || grades[fiveName]?.value === 'fails');
+      return ask.arena.me.mp >= superMove?.mp + MP_MARGIN && superName && ask.options[superName]
+        && grades[superName]?.reason === 'hit_ends_fire_run' && grades[superName]?.value === 'works'
+        && grades.shoot?.reason === 'run_destroys_counter';
     } },
   { name: 'invisible_rudolf', match: (a) => a.arena.threats[0]?.name?.toLowerCase() === 'rudolf'
       && Number.isFinite(a.arena.threats[0]?.blink) && a.arena.threats[0].blink < 0,
@@ -853,7 +703,14 @@ const GROUPS = [
   { name: 'ice_converts', match: (a, t) => a.arena.me.name?.toLowerCase() === 'freeze'
       && arrivingBall(t, (s) => ICE_TURNS.has(s.entity.id)) },
   { name: 'ice_vs_firen', match: (a, t) => a.arena.me.name?.toLowerCase() === 'freeze'
-      && arrivingBallId(t, 210) },
+      && a.arena.threats[0]?.name?.toLowerCase() === 'firen' && arrivingBallId(t, 210),
+    accept: (grades, ask) => {
+      const ice = grades.special_ice_blast;
+      const move = moveFor(ask.profile, 'special_ice_blast');
+      return ice?.reason === 'incoming_stopped_or_returned' && ice.rules?.includes('B7')
+        && grades.wait?.value === 'fails'
+        && ask.arena.me.mp >= move?.mp + MP_MARGIN;
+    } },
   { name: 'our_piercing_vs_breaker',
     match: (a, t, ask, profile) => arrivingBallCls(t, 'breaker')
       && hasOption(ask, profile, (m) => (m.spawns ?? []).some((id) => [208, 214].includes(id))) },
@@ -870,18 +727,9 @@ const GROUPS = [
       const nm = hasOption(ask, profile, (m) => (m.spawns ?? []).some((id) => spawnsState(id, 3000) && ![209, 210].includes(id)));
       return nm && grades[nm]?.value === 'fails';
     } },
-  { name: 'field_timing',
-    match: (a, t, ask, profile) => a.arena.me.name?.toLowerCase() === 'john'
-      && hasOption(ask, profile, (m) => !!m.shield)
-      && t.active.some((s) => s.type === 'ball' && s.arrival),
-    accept: (grades, ask, profile) => {
-      const nm = hasOption(ask, profile, (m) => !!m.shield);
-      return nm && ['field_forms_in_time', 'field_cast_too_late'].includes(grades[nm]?.reason);
-    } },
   { name: 'late_grab',
-    match: (a, t, ask, profile) => a.arena.threats[0]?.doing === 'dizzy'
-      && hasOption(ask, profile, (m) => m.effect === 'grab' || m.kind === 'grapple' || label(m) === 'grab'),
-    accept: (grades) => grades.grab?.value === 'fails' },
+    match: (a, t, ask) => a.arena.threats[0]?.doing === 'dizzy' && !!ask.options.grab,
+    accept: (grades) => grades.grab?.reason === 'grab_arrives_after_recovery' },
   { name: 'explosion_low_hp', match: (a) => a.arena.me.name?.toLowerCase() === 'firen' && a.arena.me.hp <= 35,
     donors: (a) => a.arena.me.name?.toLowerCase() === 'firen', edit: 'hp_low_mp_ok' },
   { name: 'lying_enemy', match: (a) => a.arena.threats[0]?.doing === 'knocked_down' },
@@ -997,6 +845,8 @@ const distanceOK = (ticks, tick, gap) => !ticks.some((used) => Math.abs(used - t
 const idOf = (run, tick) => `${run}/${tick}`;
 
 const mpPool = new Map(), hpPool = new Map(), negBlink = [];
+const henryMpSources = new Map();
+const fireballDonors = [];
 const pushPool = (map, key, value) => {
   if (!Number.isFinite(value)) return;
   if (!map.has(key)) map.set(key, []);
@@ -1039,12 +889,24 @@ for (const run of [...valRuns].sort()) {
     const ask = buildRowAsk(run, j);
     if (!ask) { drop('scan', 'missing_ask'); continue; }
     pushPool(mpPool, me.name, arena.me.mp);
+    if (me.name?.toLowerCase() === 'henry' && !henryMpSources.has(me.mp)) {
+      henryMpSources.set(me.mp, idOf(run, tick));
+    }
     pushPool(hpPool, me.name, arena.me.hp);
     if (Number.isFinite(foe.blink) && foe.blink < 0) negBlink.push(foe.blink);
     const delay = arena.answerTicks;
     if (!Number.isInteger(delay) || delay < 0 || delay > 10) { drop('scan', 'answer_ticks_out_of_range'); continue; }
     let tracks;
     try { tracks = threatsFor(arena); } catch { drop('scan', 'tracks_failed'); continue; }
+    const fireball = foe.name?.toLowerCase() === 'firen' && arena.threats.length === 1
+      && tracks.active.find((t) => t.entity.id === 210 && t.entity.group === foe.team
+        && t.arrival.tick >= 6 && t.arrival.tick <= 20);
+    // Both objects stay within the view after translation even on a centered
+    // camera (397 px half-width minus the 30 px visibility margin).
+    if (fireball && Math.max(foe.gap, fireball.entity.gap) <= 367
+        && !fireballDonors.some((d) => d.run === run && Math.abs(d.tick - tick) < 15)) {
+      fireballDonors.push({ run, tick, me, foe, ball: fireball.entity });
+    }
     tracks.active = tracks.active.filter((t) => t.arrival.tick < delay + 12);
     if (tracks.active.length > 1) { drop('scan', 'overlapping_active_threats'); continue; }
     let grade;
@@ -1122,7 +984,14 @@ for (const def of GROUPS) {
 const sampleAtOrAbove = (pool, line) => (pool ?? []).filter((v) => v - line >= MP_MARGIN).sort((a, b) => a - b)[0];
 const sampleAtOrBelow = (pool, line) => (pool ?? []).filter((v) => line - v >= 5).sort((a, b) => b - a)[0];
 
-function renderEdited(group, donor, ticks) {
+function scenarioPosition(entity, base, x, z) {
+  const dx = x - base.x, dy = entity.y - base.y, dz = z - base.z;
+  return { ...entity, x, z, dx, dy, dz, gap: Math.abs(dx), yGap: Math.abs(dy), zGap: Math.abs(dz), range: Math.hypot(dx, dz),
+    side: dx >= 0 ? 'right' : 'left', infront: (dx >= 0) === (base.facing === 'right'),
+    aligned: Math.abs(dz) <= BOT.AIM_MAX_Z, onScreen: true };
+}
+
+function renderEdited(group, donor, ticks, fireballDonor = null) {
   const def = GROUPS.find((d) => d.name === group);
   const arena = JSON.parse(JSON.stringify(donor.ask ? donor.ask.arena : donor.j.arena));
   let edit = null;
@@ -1130,8 +999,21 @@ function renderEdited(group, donor, ticks) {
     const pool = mpPool.get(arena.me.name) ?? [];
     const mp = sampleAtOrAbove(pool, 200) ?? (pool.length ? Math.max(...pool) : null);
     if (mp == null || mp < 225) return { reason: 'no_observed_mp_at_225' };
-    edit = { field: 'mp', from: arena.me.mp, to: mp, pool: 'observed val Henry mp' };
+    edit = { field: 'mp', from: arena.me.mp, to: mp, donor: henryMpSources.get(mp), pool: 'observed val Henry mp' };
     arena.me.mp = mp;
+  } else if (group === 'ice_vs_firen') {
+    const { me, stageWidth, stageDepth } = arena;
+    const { foe, ball } = fireballDonor;
+    const dx = me.x - fireballDonor.me.x, dz = me.z - fireballDonor.me.z;
+    const inStage = (e) => e.x + dx >= 0 && e.x + dx <= stageWidth && e.z + dz >= stageDepth?.top
+      && e.z + dz <= stageDepth?.bottom;
+    if (!inStage(foe) || !inStage(ball) || foe.team === me.team || foe.slot === me.slot || ball.slot === me.slot) {
+      return { reason: 'fireball_donor_geometry' };
+    }
+    arena.threats = [scenarioPosition(foe, me, foe.x + dx, foe.z + dz)];
+    arena.energy = [scenarioPosition(ball, me, ball.x + dx, ball.z + dz)];
+    edit = { field: 'threats+energy', from: donor.j.arena.threats[0].name, to: 'Firen and his fireball',
+      donor: `${fireballDonor.run}/${fireballDonor.tick}`, translation: { x: dx, z: dz } };
   } else if (group === 'john_heal_full_hp') {
     const pool = mpPool.get('John') ?? mpPool.get(arena.me.name) ?? [];
     const mp = sampleAtOrAbove(pool, 350) ?? (pool.length ? Math.max(...pool) : null);
@@ -1192,7 +1074,7 @@ function renderEdited(group, donor, ticks) {
 }
 
 const EDIT_FILL = [
-  'henry_vs_firen_firerun', 'john_heal_full_hp', 'invisible_rudolf', 'explosion_low_hp',
+  'henry_vs_firen_firerun', 'ice_vs_firen', 'john_heal_full_hp', 'invisible_rudolf', 'explosion_low_hp',
   'lying_enemy_john_heal', 'lying_enemy_freeze_holding_sword', 'lying_enemy_rudolf', 'lying_enemy_louis',
 ];
 // Ticks per run for real defend keys in edited re-grades (same fidelity as the natural scan).
@@ -1250,6 +1132,13 @@ for (const group of EDIT_FILL) {
     const extra = await collectDonors(80, def.donors);
     donors = [...donors, ...extra];
   }
+  if (group === 'ice_vs_firen') {
+    donors = await collectDonors(180, ({ arena }) => arena.me.name?.toLowerCase() === 'freeze'
+      && FREE.has(arena.me.doing) && arena.me.y === 0 && arena.me.mp >= 100 + MP_MARGIN
+      && arena.threats.length === 1 && !arena.allies?.length && !arena.held && !arena.items?.length
+      && !arena.flying?.length && !arena.energy?.length && !arena.ownEnergy?.length && !arena.walls?.length
+      && Number.isInteger(arena.answerTicks) && arena.answerTicks >= 0 && arena.answerTicks <= 10);
+  }
   let made = 0;
   for (const donor of donors) {
     if (stats.natural + stats.edited >= 15 || made >= 15) break;
@@ -1258,7 +1147,19 @@ for (const group of EDIT_FILL) {
     const base = { run: donor.run, tick: donor.tick, j: donor.j,
       ask: donor.ask ?? buildRowAsk(donor.run, donor.j) };
     if (!base.ask) { drop(group, 'edited_donor_no_ask'); continue; }
-    const got = renderEdited(group, base, editedTicksFor(donor.run));
+    if (!distanceOK(groupRunTicks(group, donor.run), donor.tick, 15)) { drop(group, 'edited_tick_spacing'); continue; }
+    const ticks = editedTicksFor(donor.run);
+    let got;
+    if (group === 'ice_vs_firen') {
+      for (const source of fireballDonors) {
+        got = renderEdited(group, base, ticks, source);
+        if (got.ask) break;
+        drop('ice_vs_firen_source', got.reason);
+      }
+      got ??= { reason: 'no_val_fireball_donor' };
+    } else {
+      got = renderEdited(group, base, ticks);
+    }
     if (!got.ask) {
       drop(group, got.reason);
       if ((gateEditedExamples[group] ??= []).length < 3 && got.grades) {
@@ -1271,7 +1172,6 @@ for (const group of EDIT_FILL) {
     // Edited boards recheck the stated spacing rule (chair 12-11). No sealed-bucket gate: see the note
     // at the scan loop (game IDs are the leak rule; buckets are meeting types, counted below).
     // Edited boards keep the 15-tick spacing against every other kept board of the run.
-    if (!distanceOK(groupRunTicks(group, donor.run), donor.tick, 15)) { drop(group, 'edited_tick_spacing'); continue; }
     const works = Object.keys(grades).filter((o) => grades[o].value === 'works');
     output.push({ id: `${idOf(donor.run, donor.tick)}#${group}+edit${made}`, group, run: donor.run, tick: donor.tick,
       edited: true, edit, state: ask.state,

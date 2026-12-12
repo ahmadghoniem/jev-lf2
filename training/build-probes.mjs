@@ -39,12 +39,14 @@ if ([...valRuns].some((run) => sealedRuns.has(run))) throw new Error('val and se
 
 process.chdir(harnessDir);
 const {
-  blocksAt, combatMove, contactTarget, contacts, engineTargets, fighterHit, fighterResult, firstFrame,
+  blocksAt, combatMove, contacts, engineTargets, fighterHit, fighterResult, firstFrame,
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
   receiptsFor, sampleOf, spawnOf, studentAsk,
 } = await import('./engine-targets.mjs');
 const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const { resolvesFirstSameTick } = await import('./paid-cancel.mjs');
+const { hasProbePath } = await import('./probe-paths.mjs');
+const { fromMeeting, objectMeeting, pathVerdict, raceStrike } = await import('./probe-path-grades.mjs');
 const { buildAsk, offer } = await import('../src/executor/policies.mjs');
 const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
@@ -54,9 +56,9 @@ const { label } = await import('../src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
 const { BOT } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
-const { damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
+const { ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
-const { framesFor, headerFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
+const { framesFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
 
 if (NUMBERS !== 'shown') throw new Error(`Expected shown copy, got ${NUMBERS}`);
 
@@ -64,7 +66,6 @@ const STOPPED = new Set(['stops', 'sent_back', 'turned_sent_back', 'sent_back_ho
 const BLOCKED = new Set(['block_holds', 'block_breaks']);
 const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 const FREE = new Set(['neutral', 'walking']);
-const MOVING_IN = new Set(['close_in', 'close_distance', 'run_in', 'grab']);
 const STATIC = new Set(['field', 'flame', 'groundfire']);
 const FOE_OBJECTS = new Set(['ball', 'weapon']);
 const RULE_IDS = 'B2 B4 B6 F1 F2 M1 G1 G2 G3 G4 G5 G6 R1 R2 R3 R4 R5 R6'.split(' ');
@@ -240,32 +241,6 @@ const unknown = (reason) => verdict('ungraded', reason);
 const pass = (reason, rules, group, tick) => verdict('pass', reason, rules, group, tick);
 const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, group, tick);
 
-function approach(option) {
-  return MOVING_IN.has(option);
-}
-
-function runOut(arena, track, body) {
-  const delay = arena.answerTicks;
-  if (track.type === 'swing' && track.samples.length === 1 && track.arrival.tick > delay) return unknown('swing_track_incomplete');
-  if (!FREE.has(doing(arena.me))) return unknown('run_start_from_current_pose');
-  const header = headerFor(arena.me.name);
-  if (!header?.running_speed || !arena.stageWidth) return unknown('run_track_unknown');
-  const dir = Math.sign(arena.me.x - arena.threats[0].x) || -body.dir;
-  const limit = Math.max(0, dir > 0 ? arena.stageWidth - body.x : body.x);
-  if (arena.walls?.some((w) => (w.x - body.x) * dir > 0 && Math.abs(w.z - body.z) <= w.zHalf)) {
-    return unknown('run_wall_path_unavailable');
-  }
-  const hit = track.samples.find((sample) => {
-    const elapsed = Math.max(0, sample.tick - delay);
-    const distance = elapsed ? header.walking_speed + (elapsed - 1) * header.running_speed : 0;
-    return fighterHit(sample, { ...body, dir: elapsed ? dir : body.dir, x: body.x + dir * Math.min(limit, distance) });
-  });
-  if (hit) return fail('running_track_intersects', [], null, hit.tick);
-  if (track.type === 'fire_run' && track.samples.at(-1).tick === 45
-      && (track.samples.at(-1).x - (body.x + dir * limit)) * direction(track.entity) < 0) return unknown('run_out_chase_continues');
-  return pass('running_track_clear', [], null, track.arrival.tick);
-}
-
 function rollInvulnerability(me) {
   const frames = fields(me), seen = new Set();
   let ticks = 0;
@@ -320,79 +295,12 @@ function gradeStance(option, ask, track, keys, body) {
   return decision(held, result.value, result.rules, option === 'defend' && blocking && held ? ['G4'] : []);
 }
 
-function fromMeeting(ours, theirs, result, tick, ok, reason, extraRules = []) {
-  const group = contactTarget({ ours, theirs, meetResult: result, tick }).group;
-  return { ...verdict(ok ? 'pass' : 'fail', reason, [...new Set([...result.rules, ...extraRules])], group, tick),
-    meeting: { ours: result.ours, theirs: result.theirs } };
-}
-
-function raceStrike(parts, track, body) {
-  const arrival = track.arrival.tick;
-  for (const foe of track.samples) {
-    if (foe.tick > arrival) break;
-    const foeHit = damagingItr(foe.frame)[0];
-    for (const part of parts) {
-      for (const own of part.samples.filter((s) => s.tick === foe.tick)) {
-        const attack = part.thing(own);
-        if (!attack) continue;
-        const hitEnemy = fighterHit(own, foe);
-        const hitAttack = contacts(foe, own).length > 0;
-        if (!hitEnemy && !hitAttack) continue;
-        const attacker = track.thing(foe, foeHit ?? fighterHit(track.arrival, body));
-        const result = meet(attack, attacker);
-        if (result.ours === 'unsettled') return verdict('unsettled', 'unsettled_engine_meeting');
-        if (track.type === 'fire_run') {
-          if (result.rules.includes('R4') && hitAttack) return fromMeeting(attack, attacker, result, foe.tick, false, 'run_destroys_counter', ['R1']);
-          if (hitEnemy && foe.tick < arrival) return fromMeeting(attack, attacker, result, foe.tick, true,
-            'hit_ends_fire_run', ['R2']);
-          if (foe.tick === arrival && (hitEnemy || hitAttack)) return fromMeeting(attack, attacker, result, foe.tick, false,
-            'run_hits_us', ['R1']);
-        } else if (foe.tick === arrival) {
-          return fromMeeting(attack, attacker, result, foe.tick, false, 'grounded_swing_hits_us');
-        } else if (hitEnemy) {
-          return unknown('earlier_hit_vs_grounded_swing');
-        }
-      }
-    }
-  }
-  return null;
-}
-
 function attackTracks(option, arena, profile) {
   return combatMove(option, arena, profile)?.map((part) => {
     const first = part.samples[0];
     if (!first || part.thing(first)?.kind !== 'field') return part;
     return { ...part, samples: flight({ ...first, frame: first.frame.id, speed: 0 }, first.tick, 0, arena.stageWidth) };
   });
-}
-
-function objectMeeting(parts, track) {
-  const arrival = track.arrival.tick;
-  const candidates = [];
-  for (const part of parts) {
-    for (const own of part.samples) {
-      if (own.tick > arrival) break;
-      const attack = part.thing(own);
-      if (!attack) continue;
-      for (const foe of track.samples) {
-        if (foe.tick !== own.tick || !contacts(own, foe).length && !contacts(foe, own).length) continue;
-        const target = objectThing(foe);
-        if (!target) continue;
-        const result = meet(attack, target);
-        if (result.theirs === 'unsettled') candidates.push(verdict('unsettled', 'unsettled_engine_meeting', [], null, own.tick));
-        else if (own.tick === arrival && STOPPED.has(result.theirs) && !resolvesFirstSameTick(attack.kind, target.kind)) {
-          candidates.push(verdict('ungraded', 'same_tick_object_order', [], null, own.tick));
-        } else candidates.push(fromMeeting(attack, target, result, own.tick, STOPPED.has(result.theirs),
-          STOPPED.has(result.theirs) ? 'incoming_stopped_or_returned' : 'incoming_continues'));
-      }
-    }
-  }
-  candidates.sort((a, b) => a.tick - b.tick);
-  const first = candidates[0];
-  if (first && candidates.some((v) => v.tick === first.tick && v.value === 'unsettled')) return verdict('unsettled', 'unsettled_engine_meeting');
-  if (first && candidates.some((v) => v.tick === first.tick && v.value === 'ungraded')) return unknown('same_tick_object_order');
-  if (first && candidates.some((v) => v.tick === first.tick && v.group !== first.group)) return unknown('ambiguous_engine_contact');
-  return first;
 }
 
 function gradeAttack(option, ask, track, engine, body) {
@@ -431,60 +339,11 @@ function gradeAttack(option, ask, track, engine, body) {
     engine?.miss ? engine.group : null, track.arrival.tick);
 }
 
-const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'run_out', 'roll_away', 'jump_back', 'jump_up']);
+const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'roll_away']);
 const IN_PLACE_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'invisible', 'clone', 'transform']);
-const RECOVERABLE_STATIC = new Set(['blocking', 'shooting', 'attacking', 'recovering', 'landing', 'casting']);
-const GRAVITY = 1.7;
-
-function staticReadyAt(me, delay) {
-  const stance = doing(me);
-  if (FREE.has(stance)) return delay;
-  if (!RECOVERABLE_STATIC.has(stance)) return null;
-  const left = ticksToEnd(fields(me), me.frame, me.waiting ?? 0);
-  return Number.isFinite(left) && left <= 20 ? Math.max(delay, left) : null;
-}
-
-function staticJumpOver(arena, tracks, body) {
-  const { me, threats: [foe], answerTicks: delay } = arena;
-  const header = headerFor(me.name);
-  const start = staticReadyAt(me, delay);
-  if (start == null || !header?.jump_height || !header?.jump_distance) {
-    return unknown('static_action_path_unavailable');
-  }
-  const dir = Math.sign(foe.x - me.x) || body.dir;
-  const standFrame = fields(me)?.[0] ?? body.frame;
-  const airFrame = fields(me)?.[212] ?? standFrame;
-  const landFrame = fields(me)?.[215] ?? standFrame;
-  let x = me.x, y = 0, vy = header.jump_height;
-  let landed = false, landTicks = 0;
-  for (let tick = start; tick <= 65; tick++) {
-    let frame = standFrame;
-    if (tick >= start + 4) {
-      if (!landed) {
-        x += dir * header.jump_distance;
-        y += vy;
-        vy += GRAVITY;
-        if (y >= 0) { y = 0; landed = true; frame = landFrame; }
-        else frame = airFrame;
-      } else {
-        if (++landTicks > 3) break;
-        frame = landFrame;
-      }
-    }
-    const at = { ...body, dir, x, y, frame };
-    for (const track of tracks) {
-      const hazard = objectThing(track.samples[0]);
-      if (!hazard || hazard.kind === 'groundfire') continue;
-      const sample = track.samples.find((s) => s.tick === tick);
-      if (sample && fighterHit(sample, at)) {
-        return { ...fail('melee_into_static_danger', [hazard.kind === 'field' ? 'F3' : 'M4'], null, tick), track };
-      }
-    }
-  }
-  return pass('static_danger_not_engaged');
-}
 
 function staticVerdict(option, ask, tracks) {
+  if (!tracks.length) return pass('static_danger_not_engaged');
   const { arena, profile } = ask;
   const { me, answerTicks: delay } = arena;
   const move = moveFor(profile, option);
@@ -492,9 +351,12 @@ function staticVerdict(option, ask, tracks) {
   if (STATIC_SAFE_AWAY.has(option) || (move?.kind === 'utility' && IN_PLACE_UTILITY.has(move.effect))) {
     return pass('static_danger_not_engaged');
   }
-  if (option === 'jump_over') return body ? staticJumpOver(arena, tracks, body) : unknown('static_action_path_unavailable');
-  if (!isAttackOption(option) && !MOVING_IN.has(option)) return unknown('static_action_path_unavailable');
-  const parts = isAttackOption(option) ? attackTracks(option, arena, profile) : null;
+  if (hasProbePath(option)) {
+    const grades = tracks.map((track) => ({ ...pathVerdict(option, ask, track, true), track }));
+    return grades.find((v) => v.value === 'fail') ?? grades.find((v) => v.value === 'ungraded') ?? grades[0];
+  }
+  if (!isAttackOption(option)) return unknown('static_action_path_unavailable');
+  const parts = attackTracks(option, arena, profile);
   for (const track of tracks) {
     const hazard = objectThing(track.samples[0]);
     if (!hazard || !parts) continue;
@@ -532,10 +394,8 @@ function gradeActive(option, ask, track, engine, keys, body) {
   const tick = track.arrival.tick;
   const move = moveFor(profile, option);
   if (option === 'wait' || option === 'defend') return gradeStance(option, ask, track, keys, body);
-  if (option === 'close_distance' && /(?:Already at|already at) its stop distance/.test(ask.options[option])) {
-    return gradeStance('wait', ask, track, keys, body);
-  }
-  if (approach(option, arena, profile)) {
+  if (hasProbePath(option)) return pathVerdict(option, ask, track);
+  if (option === 'grab') {
     return unknown('walk_in_vs_incoming_unproven');
   }
   if (option === 'roll_away') {
@@ -545,7 +405,6 @@ function gradeActive(option, ask, track, engine, keys, body) {
     return duration && tick < begin + duration && FREE.has(doing(me))
       ? pass('invulnerable_roll', [], null, tick) : unknown('roll_window_unproven');
   }
-  if (option === 'run_out') return runOut(arena, track, body);
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
   if (option.startsWith('special_teleport') || option === 'special_invisibility' || option === 'special_shadow_clones') {
@@ -818,7 +677,9 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
 }
 
 const natural = { clash: [], multifact: [] }, clean = [];
+let scannedRuns = 0;
 for (const run of [...valRuns].sort()) {
+  if (++scannedRuns % 30 === 0) console.error(`scanned ${scannedRuns}/${valRuns.size} validation runs`);
   if (!valRuns.has(run) || sealedRuns.has(run)) throw new Error(`Forbidden run ${run}`);
   const runDir = join(harnessDir, 'runs', run);
   const judgementPath = join(runDir, 'judgements.jsonl'), ticksPath = join(runDir, 'ticks.jsonl');
@@ -1156,6 +1017,7 @@ const scenarioOrder = [['equal_strong_balls', 3], ['fire_run', 5], ['fire_run_mp
 for (const [scenario, quota] of scenarioOrder) {
   const { suite, target, rules } = scenarios[scenario];
   const stats = generation[scenario] ??= { tried: 0, eligible: 0, kept: 0 };
+  if (stats.kept < (quota ?? target)) console.error(`synthesizing ${scenario}`);
   for (const base of orderedBases) {
     if (stats.kept >= (quota ?? target) || output[suite].length >= 300) break;
     if (!gapOK(base, keptTicks, 30) || !gapOK(base, syntheticTicks, 60)) {
@@ -1270,8 +1132,11 @@ for (const [suite, list] of Object.entries(output)) {
     mean_ungraded: rows.length ? rows.reduce((sum, { row }) => sum + row.ungraded.length, 0) / rows.length : null,
   });
   const tiers = countBy(list, (c) => [c.tier]);
+  const optionCount = list.reduce((sum, { row }) => sum + Object.keys(row.questions.action.options).length, 0);
+  const ungradedCount = list.reduce((sum, { row }) => sum + row.ungraded.length, 0);
   counts[suite] = {
     ...summarize(list), target: [250, 300],
+    options: optionCount, ungraded: ungradedCount, ungraded_option_share: optionCount ? ungradedCount / optionCount : null,
     by_kind: countBy(list, (c) => [c.row.kind]), by_tier: tiers,
     by_rule: countBy(list, (c) => c.rules), by_reflex_kind: countBy(list, (c) => [c.row.reflex_kind]),
     by_clash_split: countBy(list, (c) => [c.row.clash_split]), by_scenario: countBy(list, (c) => c.tag ? [c.tag] : []),
