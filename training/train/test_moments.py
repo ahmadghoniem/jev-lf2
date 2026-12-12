@@ -170,6 +170,8 @@ with tempfile.TemporaryDirectory() as td:
         {"evidence": {"A": {"meet": {"shoot": good}}, "B": {"meet": {"shoot": trade}}}})
     assert not moments.piercing_swallowed(
         {"evidence": {"A": {"meet": {"shoot": trade}}, "B": {"meet": {"shoot": swallow}}}})
+    assert not moments.piercing_swallowed({"evidence": {
+        "A": {"meet": {"pierce": good}}, "B": {"meet": {"other": swallow}}}})
     assert not moments.piercing_swallowed({"evidence": {"A": {}, "B": {"meet": {"shoot": swallow}}}})
     assert not moments.piercing_swallowed({"evidence": {"B": {"meet": {"shoot": swallow}}}})
     assert not moments.piercing_swallowed({})

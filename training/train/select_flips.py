@@ -40,17 +40,8 @@ DROPPED_BY_RULING = {
     "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
     "thrown_weapon_into_strike": "12-12: owner drops the weapon-into-strike lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
 }
-# NO_HONEST_PAIRS (12-12 build data-t6, after 131 harvest games): the four
-# reverse-ball families built honestly yield no train or no dev pairs yet. Their
-# Fact School facts stay; the owner decides whether the consistency rule drops
-# the facts too. The two weapon families are NOT here: the owner dropped them by
-# ruling, so they sit in DROPPED_BY_RULING above, visibly, not as empty builds.
-NO_HONEST_PAIRS = {
-    "our_piercing_vs_breaker": "0 train / 0 dev: our piercing ball never met an enemy ball-breaker in a provable spot",
-    "ball_into_ice_column": "0 / 0: no provable shot into an ice column",
-    "shot_into_fire_run": "6 train / 0 dev",
-    "reflect_special_vs_strong_ball": "4 train / 0 dev",
-}
+# All four formerly empty lessons now have mandatory coverage in KEEP.
+NO_HONEST_PAIRS = {}
 # PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
 # the B side with the frame simulator; the builder code stays untouched.
 PENDING_REDESIGN = {
@@ -93,8 +84,8 @@ ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike",
                      "our_piercing_vs_breaker", "ball_into_ice_column",
                      "shot_into_fire_run"}
 # A row is engine-verified when its verification text carries one of these
-# markers (substring: shot_into_fire_run records "frame_simulator R4/B3 + ...",
-# icicle_on_frozen records the bare "frame_simulator"). substring, not exact, so
+# leading markers ( shot_into_fire_run records "frame_simulator R4/B3 + ...",
+# icicle_on_frozen records the bare "frame_simulator"). This way,
 # a builder may name the checks it ran after the marker without losing the proof.
 VERIFIED_MARKERS = ("frame_simulator", "reflex_and_meet")
 MIN_DEV = 40
@@ -145,7 +136,7 @@ for split, rows in all_rows.items():
             continue
         if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
                 and (fam not in ENGINE_VERIFIED
-                     or any(marker in (r.get("verification") or "") for marker in VERIFIED_MARKERS))):
+                     or (r.get("verification") or "").partition(" ")[0] in VERIFIED_MARKERS)):
             keep.append(r)
         else:
             retired.append(r)
@@ -155,8 +146,7 @@ for split, rows in all_rows.items():
     # B1+B2 rank piercing > normal on the good board and breaker > piercing on the
     # bad board, tracked by the builder's `meet` values, so the selector refuses a
     # row whose evidence says otherwise (nothing disappears silently; the reason
-    # is recorded). No row of this family is required to exist until the builders
-    # produce one; only a mislabeled one is rejected.
+    # is recorded). Both splits must still have survivors.
     kept_rows = []
     for r in keep:
         if r.get("family") == "our_piercing_vs_breaker" and not moments.piercing_swallowed(r):

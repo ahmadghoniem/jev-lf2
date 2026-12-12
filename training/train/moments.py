@@ -44,7 +44,6 @@ _GLUED_RE = re.compile(rf"({RUN})[/:](\d+)")
 # fire_run/inferno run length prints "with your MP now it runs N ticks").
 SCALAR_FAMILIES = {"mp_unaffordable_special", "explosion_low_hp",
                    "heal_full_hp", "louis_armour_hp"}
-SCALAR_STATE_PREFIXES = ("state.me.hp", "state.me.mp")
 SCALAR_DERIVED_OPTIONS = {"options.special_fire_run", "options.special_inferno"}
 
 
@@ -72,16 +71,10 @@ def is_scalar_donor(row):
     `why` name a donor moment that many pairs share, so it is not claimed."""
     if row.get("family") not in SCALAR_FAMILIES:
         return False
-    diffs = row.get("diff") or []
-    if not diffs:
-        return False
-    for path in diffs:
-        if path in SCALAR_DERIVED_OPTIONS:
-            continue
-        if any(path == prefix or path.startswith(prefix + ".") for prefix in SCALAR_STATE_PREFIXES):
-            continue
-        return False
-    return True
+    diffs = set(row.get("diff") or [])
+    line = "state.me.mp" if row["family"] == "mp_unaffordable_special" else "state.me.hp"
+    derived = SCALAR_DERIVED_OPTIONS if row["family"] == "explosion_low_hp" else set()
+    return line in diffs and diffs <= {line} | derived
 
 
 def piercing_swallowed(row):
@@ -95,11 +88,11 @@ def piercing_swallowed(row):
     """
     a = ((row.get("evidence") or {}).get("A") or {}).get("meet") or {}
     b = ((row.get("evidence") or {}).get("B") or {}).get("meet") or {}
-    good = any(v.get("meet_ours") == "goes_on" and v.get("meet_theirs") == "stops"
-               for v in a.values())
-    bad = any(v.get("meet_ours") == "stops" and v.get("meet_theirs") == "goes_on"
-              for v in b.values())
-    return good and bad
+    keys = row.get("ruled_out", list(a))
+    return bool(keys) and all(
+        a.get(k, {}).get("meet_ours") == "goes_on" and a[k].get("meet_theirs") == "stops"
+        and b.get(k, {}).get("meet_ours") == "stops" and b[k].get("meet_theirs") == "goes_on"
+        for k in keys)
 
 
 def claimed_moments(row):
