@@ -79,6 +79,18 @@ for (const row of index.filter((r) => r.type === 0)) {
 }
 const INJECTED = new WeakSet(), FOREIGN_ASKS = new WeakSet();
 
+// A live projectile is written into several ask lists at once (energy, flying,
+// ownEnergy) as separate JSON objects that share one physical slot. A swap that
+// matched by JavaScript identity replaced only the copy in the list the caller
+// held; engine-targets' foeObjects dedups by slot and reads flying first, so a
+// stale copy left in another list is the one the engine sees. Match by physical
+// slot across every list (chair 12-12).
+const sameSlot = (x, y) => {
+  if (!x || !y) return false;
+  return x.slot != null && y.slot != null ? x.slot === y.slot : x === y;
+};
+const swapProjectile = (list, from, to) => (list ?? []).map((o) => (sameSlot(o, from) ? to : o));
+
 const HELPLESS_SET = new Set(['broken_guard', 'caught', 'frozen', 'drinking', 'throwing', 'casting']);
 const VULNERABLE_SET = new Set([...HELPLESS_SET, 'recovering']);
 
@@ -1131,7 +1143,7 @@ for (const info of orderedCatalog) {
             ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
             speed: donor.ball.speed, pace: donor.ball.speed,
           };
-          const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
+          const swapBall = (list) => swapProjectile(list, baseBall, bB);
           const arenaB = { ...a, me: meFace, threats: [tB], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
           const B = buildStudentAsk(arenaB, a.me.name);
           const inB = converters.filter((k) => k in B.options);
@@ -1211,7 +1223,7 @@ for (const info of orderedCatalog) {
             ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
             speed: donor.ball.speed, pace: donor.ball.speed,
           };
-          const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bA : o));
+          const swapBall = (list) => swapProjectile(list, baseBall, bA);
           const arenaA = { ...a, me: meFace, threats: [tA], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
           const arenaB = { ...a, me: meFace, threats: [tB], answerTicks: 2 };
           const A = buildStudentAsk(arenaA, a.me.name);
@@ -1410,7 +1422,7 @@ for (const info of orderedCatalog) {
         };
         const meFace = { ...a.me, facing: faceThreat };
         const tSame = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
-        const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
+        const swapBall = (list) => swapProjectile(list, baseBall, bB);
         const arenaA = { ...a, me: meFace, threats: [tSame], answerTicks: 2 };
         const arenaB = { ...a, me: meFace, threats: [tSame], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
         const A = buildStudentAsk(arenaA, a.me.name);
@@ -1488,7 +1500,7 @@ for (const info of orderedCatalog) {
         };
         const meFace = { ...a.me, facing: faceThreat };
         const tSame = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
-        const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bA : o));
+        const swapBall = (list) => swapProjectile(list, baseBall, bA);
         const arenaA = { ...a, me: meFace, threats: [tSame], answerTicks: 2, energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy) };
         const arenaB = { ...a, me: meFace, threats: [tSame], answerTicks: 2 };
         const A = buildStudentAsk(arenaA, a.me.name);
