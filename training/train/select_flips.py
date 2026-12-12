@@ -37,8 +37,8 @@ DROPPED_BY_RULING = {
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
-    "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
-    "thrown_weapon_into_strike": "12-12: owner drops the weapon-into-strike lesson ('drop two weapon lessons narrowly'); 0 train / 0 dev",
+    "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('we can drop that instead of chasing it i agree'); 0 train / 0 dev",
+    "thrown_weapon_into_strike": "12-12: owner drops the weapon-into-strike lesson ('we can drop that instead of chasing it i agree'); 0 train / 0 dev",
 }
 # All four formerly empty lessons now have mandatory coverage in KEEP.
 NO_HONEST_PAIRS = {}

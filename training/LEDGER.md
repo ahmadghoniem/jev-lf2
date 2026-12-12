@@ -323,8 +323,8 @@ next run uses a new workspace):
   - One stage-edge field showing only the nearer edge ("having both at the same time redundant"; ruled, not built yet:
     `src/executor/policies.mjs:95-96` still computes both `roomBehind` and `roomAhead`); flip_up next to
     the edge is taught as a bad pick (ruled, not built yet: no flip-up-at-edge teaching found).
-  - The fixed `REACH_SLACK` goes ("agreed"; ruled, not built yet: still `src/lf2data/frames.mjs:7`, used in `actions.mjs`, `reflex.mjs`, `options.mjs`).
-  - Volley loop line (ruled, not built yet: `src/state/options.mjs:719` still prints the old wording): "Pressing Attack again while it fires adds a round: N more shots of X for M MP, taking T ticks."
+  - The fixed `REACH_SLACK` goes ("agreed"; built: no `REACH_SLACK` left under `src/`, checked 12-12).
+  - Volley loop line (built: `src/state/options.mjs:567`, checked 12-12): "Pressing Attack again while it fires adds a round: N more shots of X for M MP, taking T ticks."
     No "as long as the MP lasts", no "N more rounds".
   - No paid-cancel-vs-block family: paying MP against a block's chip HP is a trade, not waste ("agreed you are right").
   - Two enemies: no second question; the code targets the nearest enemy (`arena.threats` sorted by range,

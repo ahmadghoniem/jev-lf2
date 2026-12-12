@@ -2108,8 +2108,8 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "both carry on unchanged",
     ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
     # arrow_vs_breaker (the weapon-versus-strong-ball lesson) removed 12-12: the
-    # owner drops the two weapon lessons narrowly ("drop two weapon lessons
-    # narrowly") and keeps the normal-ball one above (thrown_weapon_vs_ball /
+    # owner drops the two weapon lessons ("we can drop that instead of chasing
+    # it i agree"); the chair kept the normal-ball one above (thrown_weapon_vs_ball /
     # arrow_vs_normal_ball). The pair family it backed is in select_flips.py's
     # DROPPED_BY_RULING.
     facts.append(engine_fact("whirlwind_vs_ball", "Freeze", "whirlwind", [
