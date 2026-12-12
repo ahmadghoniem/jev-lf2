@@ -3,7 +3,7 @@ import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, weapons, index } from '../lf2data/tables.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
-import { plainName, rowingOf, landsIn } from './options.mjs';
+import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT } from './bot.mjs';
 
@@ -1028,6 +1028,8 @@ export function semanticState({ arena, profile = null }) {
   const myAirborne = myDoing === 'in_the_air' || myDoing === 'falling' || myY < 0;
   const myLand = myAirborne ? landsIn({ y: myY, vy: me.vy }) : null;
   const myPoseLeft = poseTicksLeft(me, myDoing, held);
+  const grip = myDoing === 'holding_enemy' && Number.isFinite(me.holdTimer)
+    ? holdGripProgress(framesFor(me.id), me.frame, me.waiting) : null;
   const myHitIn = hittableInTicks(me);
   const myCeiling = hpCeiling(me);
   const myHeal = healingTicks(me, myDoing, arena.items, held);
@@ -1058,6 +1060,7 @@ export function semanticState({ arena, profile = null }) {
       ...(lifted && { lifted_by: lifted }),
       ...(me.thrown && !lifted && { thrown: true }),
       ...(me.holdPunches != null && { punches_this_hold: me.holdPunches }),
+      ...(grip && { hold_timer_at_grip: me.holdTimer - grip.cost - grip.hitstopCost }),
       facing: me.facing,
       keys_in_ticks: Number.isFinite(arena?.answerTicks) ? arena.answerTicks : 10,
       // Ground behind you in the retreat direction (a number the model reads against

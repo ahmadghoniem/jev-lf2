@@ -434,6 +434,7 @@ function readRunSet(path, extractor) {
 }
 
 const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const baseDevRuns = readRunSet(BASE_DEV_PATH, (r) => r.run);
 const baseTrainRuns = readRunSet(BASE_TRAIN_PATH, (r) => r.run);
 const priorSplitRuns = new Set();

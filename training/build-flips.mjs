@@ -9,7 +9,7 @@ import { markThrown } from './history.mjs';
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, resetFrameMemory, enemyHitWindow } = await import(`${H}/state/arena.mjs`);
-const { setMenuFiltersOff, label, canFlip, landsIn } = await import(`${H}/state/options.mjs`);
+const { setMenuFiltersOff, label, canFlip, landsIn, holdGripProgress } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { isBallShotMove } = await import('./paid-cancel.mjs');
 const { ballSpent } = await import(`${H}/state/enemykit.mjs`);
@@ -144,34 +144,33 @@ function observedRunVals(frames) {
 // effects (2/20/21/22 ignore the fall gate, H1/R1). A move is weak only when
 // every injuring hit carries fall 40 or less with no lift, no fire and no
 // cold (cold effects 3/30 freeze instead of passing through, engine rule).
-// Hold timer math, ported from training/engine-tools/hold_timer.py (the same
-// arithmetic the engine runs on the catching frames' decreases). k punches at
-// harness timing (+1 idle tick per punch): throwPossibleAfter(k) tells whether
-// a throw can still start after k punches. At +1 every fighter throws after
-// up to 4 but not 5, so the 5th punch ends the hold; verified against the
-// script's table for all 10 fighters (Davis/Dennis/Woody cost 50 a punch,
-// the rest 47).
-function holdTimerMath(meId) {
-  const frames = framesFor(meId);
-  const dec = (n) => Math.abs(frames?.[n]?.cpoint?.find((c) => c.kind === 1)?.decrease ?? NaN);
-  const wait = (n) => frames?.[n]?.wait ?? NaN;
-  if (!frames?.[120] || !frames?.[121] || !frames?.[122] || !frames?.[123]) return null;
-  const catchCost = wait(120) * dec(120);
-  const punchCost = wait(122) * dec(122) + (wait(123) + 1) * dec(123);
-  const idleCost = dec(121);
-  if (![catchCost, punchCost, idleCost].every((v) => Number.isFinite(v) && v >= 0) || punchCost <= 0 || idleCost <= 0) return null;
-  const maxThrowsAfter = (extra) => {
-    let t = 300 - catchCost, n = 0;
-    const throws = [];
-    for (;;) {
-      t -= idleCost * (1 + extra);
-      if (t < 0) break;
-      throws.push(n);
-      t -= punchCost; n++;
-    }
-    return throws.length ? Math.max(...throws) : -1;
+// ALJM charges the current grip tick before accepting Attack. If Attack is
+// pressed on that tick, q3 has already counted the punch entry's first pose
+// tick by the next snapshot. At the next grip, even an immediate throw needs
+// one more idle-grip charge. Bound the injury frame's possible hitstop.
+function gripBranches({ me, threats: [foe], answerTicks }) {
+  if (!Number.isFinite(me.holdTimer) || !Number.isFinite(answerTicks)) return null;
+  const frames = framesFor(me.id);
+  const toGrip = holdGripProgress(frames, me.frame, me.waiting);
+  if (!toGrip) return null;
+  const punchEntry = Math.abs(toGrip.grip.aaction);
+  const throwEntry = Math.abs(toGrip.grip.taction);
+  const punch = holdGripProgress(frames, punchEntry, 1);
+  const cpointAfter = (entry) => frames?.[frames?.[entry]?.next]?.cpoint?.find((c) => c.kind === 1);
+  const punchDamage = cpointAfter(punchEntry)?.injury;
+  const throwDamage = cpointAfter(throwEntry)?.throwinjury;
+  if (!punch || !(punchDamage > 0) || !(throwDamage > punchDamage) || foe.hp < punchDamage + HP_MARGIN) return null;
+  const idle = -toGrip.grip.decrease;
+  const delay = Math.max(1, Math.ceil(answerTicks));
+  const remaining = me.holdTimer - toGrip.cost;
+  const earliest = remaining - idle * (1 + Math.max(0, delay - 1 - toGrip.ticks - toGrip.hitstopTicks));
+  const latest = remaining - toGrip.hitstopCost - idle * (1 + Math.max(0, delay - 1 - toGrip.ticks));
+  return {
+    frame: me.frame, waiting: me.waiting, timer: me.holdTimer, keysDelay: delay, punches: me.holdPunches,
+    remainingGripTicks: toGrip.ticks, idleCost: idle, punchDamage, throwDamage,
+    throwNow: [latest, earliest],
+    throwAfterPunch: [latest - punch.cost - punch.hitstopCost - idle, earliest - punch.cost - idle],
   };
-  return { catchCost, punchCost, idleCost, maxThrowsAfter1: maxThrowsAfter(1) };
 }
 function juggleMoveInfo(profile, key, meId) {
   const m = moveForOptionKey(profile, key);
@@ -344,9 +343,9 @@ const AUDIT_SPEC = {
     rationale: 'Same shape as falling_enemy_weak (standing vs falling, per-attack fall facts), plus the named still-landing moves: every ruled-out move is all-fall-40-or-less with no lift and no fire, proven per hit by the simulator within the physics landing window.',
   },
   hold_fifth_punch: {
-    required: ['state.me.punches_this_hold'],
-    allowed: (p) => p === 'state.me.punches_this_hold',
-    rationale: 'Only the hold count changes (4 vs 3). Same geometry, same timer, same menu: punch_held plus a throw on both boards. The per-fighter timer math (frame decreases, H1-H3) proves the 5th punch ends the hold while the 4th keeps it.',
+    required: ['state.me.punches_this_hold', 'state.me.hold_timer_at_grip'],
+    allowed: (p) => /^state\.(me\.(punches_this_hold|hold_timer_at_grip|hp|mp|guard_meter|keys_in_ticks|room_behind)|threats\[0\]\.(hp|hp_ceiling|mp|distance|line_gap|lands_in_ticks))$/.test(p),
+    rationale: 'Two saved asks in the same hold. The remaining timer and catching frame prove the next punch leaves time to throw on A and forfeits the throw on B. Real position and HP/MP can shift during the intervening punch.',
   },
   falling_enemy_late: {
     required: ['state.threats[0].doing', 'state.threats[0].distance'],
@@ -815,6 +814,7 @@ for (const info of orderedCatalog) {
   const runHasNaturalFall = (HAS_SPLIT || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
 
+  let earlierGrips = [];
   for (const { tick, arena: a, source, action: savedPick } of frames) {
     scannedTicks++;
     const t0 = a.threats[0];
@@ -1077,49 +1077,57 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // The dizzy-grab hold (chair 12-12): from real neck holds in the saved
-    // games. The game rule (H1-H3, training/engine-tools/hold_timer.py): at
-    // the harness's punch timing the 5th punch ends the hold before a throw
-    // can start, so the throw (30 HP on landing) is lost. B is a hold after
-    // 4 punches where punching again ends it while throw_forward or
-    // throw_backward would still work (both offered on B proves it); ruled
-    // out: the extra punch (punch_held). A is the same hold a punch earlier
-    // (count 3), where punching keeps the hold and the throw stays possible.
-    // Per-fighter timer math from frame data (catch/punch/idle costs); if the
-    // menu lacks punch_held or both throws on either board the pair is
-    // dropped and the funnel reports it.
-    if (source === 'arena' && doing(a.me) === 'holding_enemy' && !a.held
-        && t0.onScreen !== false && Number.isFinite(a.me.holdPunches) && a.me.holdPunches === 4
-        && canCollect(split, 'hold_fifth_punch', info.run, tick, 25)) {
-      const tm = holdTimerMath(a.me.id);
-      if (!tm) { recordDrop('hold_fifth_punch', 'hold_timer_not_modelled'); }
-      else if (tm.maxThrowsAfter1 !== 4) { recordDrop('hold_fifth_punch', 'fifth_punch_meter_mismatch'); }
-      else {
-      const B = buildStudentAsk({ ...a }, a.me.name);
-      const A = buildStudentAsk({ ...a, me: { ...a.me, holdPunches: 3 } }, a.me.name);
-      const ruledOut = ['punch_held'];
-      const throwOn = (ask) => ['throw_forward', 'throw_backward'].some((k) => k in ask.options);
-      if (!('punch_held' in A.options && 'punch_held' in B.options)) { recordDrop('hold_fifth_punch', 'punch_not_offered'); }
-      else if (!throwOn(B)) { recordDrop('hold_fifth_punch', 'throw_not_offered_on_B'); }
-      else if (!throwOn(A)) { recordDrop('hold_fifth_punch', 'throw_not_offered_on_A'); }
-      else {
-      const check = auditPair('hold_fifth_punch', A, B, ruledOut, profile);
-      if (check.ok) {
-        recordCollected(split, 'hold_fifth_punch', info.run, tick, {
-          family: 'hold_fifth_punch', id, run: info.run, names,
-          ruled_out: ruledOut, bad_side: 'B',
-          verification: 'hold_timer.py per-fighter math + menu',
-          evidence: {
-            run: info.run, tick, holder: a.me.name,
-            catch_cost: tm.catchCost, punch_cost: tm.punchCost, idle_per_tick: tm.idleCost,
-            throw_possible_after_up_to: tm.maxThrowsAfter1,
-            receipt: 'training/engine-tools/hold_timer.py, training/clashes/engine-proofs.md H1-H3',
-          },
-          why: `${a.me.name} holds the enemy at 4 punches (B). Punching again (5th, 15 HP) ends the hold before a throw can start (timer ${300 - tm.catchCost} - 5x${tm.punchCost + 2 * tm.idleCost} < 0 at the next grip), so the throw's 30 HP landing is lost — throw instead, as offered. At 3 punches (A) punching keeps the hold and the throw stays possible.`,
-          A, B, diff: check.diff,
-        }, prioBase, { source });
+    // Contrast two real asks in one grab. Three completed/started punches
+    // are close enough in time that a later ask showing four still belongs
+    // to that grab; starting another grab and getting to four needs longer.
+    const holdFamily = 'hold_fifth_punch';
+    const count = a.me.holdPunches;
+    const inGrip = source === 'arena' && myDoing === 'holding_enemy' && tDoing === 'caught'
+      && !a.held && t0.onScreen !== false && (count === 3 || count === 4);
+    if (!inGrip) {
+      earlierGrips = [];
+    } else {
+      const proof = gripBranches(a);
+      if (count === 3 && proof?.throwAfterPunch[0] >= 0) {
+        earlierGrips.push({ tick, arena: a, proof });
       }
-      }
+      if (count === 4 && canCollect(split, holdFamily, info.run, tick, 25)) {
+        if (!proof) recordDrop(holdFamily, 'no_saved_timer_or_frame_proof');
+        else if (proof.throwNow[0] < 0) recordDrop(holdFamily, 'throw_now_not_proven');
+        else if (proof.throwAfterPunch[1] >= 0) recordDrop(holdFamily, 'fifth_can_still_leave_time_to_throw');
+        else {
+          const B = buildStudentAsk(a, a.me.name);
+          const offersBoth = (ask) => Object.hasOwn(ask.options, 'punch_held')
+            && ['throw_forward', 'throw_backward'].some((key) => Object.hasOwn(ask.options, key))
+            && !ask.state.danger?.length;
+          const donors = earlierGrips.filter((x) => x.tick < tick && tick - x.tick <= 25
+            && x.arena.me.id === a.me.id && x.arena.threats[0].slot === t0.slot
+            && x.arena.threats[0].id === t0.id && x.proof.timer > proof.timer
+            && Math.abs(x.arena.me.hp - a.me.hp) <= HP_MARGIN
+            && Math.abs(x.arena.threats[0].hp - t0.hp) <= proof.punchDamage + HP_MARGIN);
+          if (!offersBoth(B)) recordDrop(holdFamily, 'B_missing_safe_options');
+          else if (!donors.length) recordDrop(holdFamily, 'no_real_earlier_grip');
+          else for (const donor of donors.reverse()) {
+            const A = buildStudentAsk(donor.arena, a.me.name);
+            if (!offersBoth(A)) { recordDrop(holdFamily, 'A_missing_safe_options'); continue; }
+            const ruledOut = ['punch_held'];
+            const check = auditPair(holdFamily, A, B, ruledOut, profile);
+            if (!check.ok) continue;
+            recordCollected(split, holdFamily, info.run, tick, {
+              family: holdFamily, id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'B',
+              verification: 'saved_grip_timer_and_frame_chain',
+              evidence: {
+                A: { run: info.run, tick: donor.tick, ...donor.proof },
+                B: { run: info.run, tick, ...proof },
+                rule: 'H1-H3: negative timer on the idle grip releases the victim before Attack can start a throw',
+              },
+              why: `In this saved grip, B still has time to throw. The fifth punch would leave at most ${proof.throwAfterPunch[1]} on the timer when a throw could first start, so the grip would end first. On the earlier board A, one more punch leaves at least ${donor.proof.throwAfterPunch[0]} and a throw can still start.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+            break;
+          }
+        }
       }
     }
 

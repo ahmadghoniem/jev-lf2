@@ -79,8 +79,17 @@ def kind(pr):
 
 
 report, bad = {}, []
+all_rows = {}
 for split in ("train", "dev"):
-    rows = [json.loads(l) for l in open(D / f"flips-{split}-all.jsonl", encoding="utf8") if l.strip()]
+    with (D / f"flips-{split}-all.jsonl").open(encoding="utf8") as lines:
+        all_rows[split] = [json.loads(line) for line in lines if line.strip()]
+flip_counterparts = {"flip_up_edge", "thrown_fall"}
+counterpart_counts = {}
+for split, rows in all_rows.items():
+    counts = Counter(r.get("family") for r in rows)
+    counterpart_counts[split] = {family: counts[family] for family in sorted(flip_counterparts)}
+counterparts_ready = all(all(counts.values()) for counts in counterpart_counts.values())
+for split, rows in all_rows.items():
     keep, retired = [], []
     seen = set()
     for r in rows:
@@ -91,6 +100,9 @@ for split in ("train", "dev"):
             retired.append({**r, "retired_why": "duplicate family and moment id"})
             continue
         seen.add((fam, r.get("id")))
+        if fam in flip_counterparts and not counterparts_ready:
+            retired.append({**r, "retired_why": "edge flip and thrown fall both need train and dev pairs"})
+            continue
         if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
                 and (fam not in ENGINE_VERIFIED or r.get("verification") in VERIFIED_MARKERS)):
             keep.append(r)
@@ -113,6 +125,7 @@ for fam in KEEP:
 report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
                                      if report["dev"][fam].get("state_only", 0) < MIN_DEV}
 report["missing"] = bad
+report["flip_counterparts"] = {"ready": counterparts_ready, "before_selection": counterpart_counts}
 report["dropped_by_ruling"] = DROPPED_BY_RULING
 report["pending_redesign"] = PENDING_REDESIGN
 report["no_honest_pairs"] = NO_HONEST_PAIRS

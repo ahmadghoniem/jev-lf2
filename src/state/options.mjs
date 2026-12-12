@@ -697,6 +697,32 @@ export const NECK_HOLD = new Set([120, 121, 122, 123]);
 export const HOLD_PUNCH_FRAME = 122;
 const HOLD_LAST_PUNCH = 5;
 
+// Timer drain until the next idle grip. The injury frame can spend one
+// extra tick in hitstop: Rqv3 advances waiting from 0 to 1 and stalls q3
+// for two updates. At waiting 1 it can still have one update left to stall.
+export function holdGripProgress(frames, frame, waiting) {
+  if (!Number.isInteger(waiting) || waiting < 0) return null;
+  let ticks = 0, cost = 0, hitstopTicks = 0, hitstopCost = 0;
+  for (let hop = 0; hop < NECK_HOLD.size; hop++) {
+    const f = frames?.[frame];
+    const cp = f?.cpoint?.find((c) => c.kind === 1);
+    if (cp?.decrease < 0 && cp.aaction && cp.taction) {
+      return { ticks, cost, hitstopTicks, hitstopCost, grip: cp };
+    }
+    if (!cp || !(cp.decrease > 0) || !Number.isInteger(f.wait) || waiting > f.wait) return null;
+    const remaining = f.wait + 1 - waiting;
+    ticks += remaining;
+    cost += remaining * cp.decrease;
+    if (cp.injury > 0 && waiting <= 1) {
+      hitstopTicks++;
+      hitstopCost += cp.decrease;
+    }
+    frame = f.next;
+    waiting = 0;
+  }
+  return null;
+}
+
 function holdHits(frames) {
   const grip = Object.values(frames ?? {}).flatMap((f) => (f.name === 'catching' ? f.cpoint ?? [] : []))
     .find((c) => c.kind === 1 && (c.aaction || c.taction));
