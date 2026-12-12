@@ -394,7 +394,13 @@ const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
 for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const forbiddenEverywhere = new Set([...testRuns]);
 
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
+// Sealed and test-moments games are dropped before any manifest/judgements file
+// is opened (peekRun reads both): a sealed holdout game must never be peeked,
+// even to learn its fighters.
+const sealedEverywhere = new Set(SPLIT.sealed ?? []);
+const allRunDirs = readdirSync(RUNS_DIR)
+  .filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d) && !sealedEverywhere.has(d))
+  .sort().reverse();
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -547,6 +553,95 @@ const ballFrameSpeed = (o) => {
   const v = Math.abs(f?.dvx ?? 0);
   return v > 0 ? v : Math.abs(o.speed ?? 0);
 };
+
+// A donor's real approach speed: its frame dvx (the field the simulator's
+// flight actually uses), falling back to the logged speed.
+const donorSpeed = (donor) => ballFrameSpeed({ id: donor.ball.id, frame: donor.ball.frame, speed: donor.ball.speed });
+
+// A candidate shot provably flies clear of every real object on the board:
+// its own combatMove flight samples are tested with contacts() against every
+// foe object's own track, tick by tick, and none touch. An empty verdict from
+// engineTargets is not by itself proof of clear flight (a spend or an
+// unsimulatable cast also returns nothing); this walks the flight instead.
+function clearFlight(arena, profile, option) {
+  const parts = combatMove(option, arena, profile);
+  if (!parts?.length) return false;
+  const tracks = foeObjects(arena);
+  if (!tracks.length) return true;
+  for (const part of parts) {
+    for (const smp of part.samples ?? []) {
+      const ours = part.thing(smp);
+      if (!ours || ours.kind !== 'ball') continue;
+      for (const track of tracks) {
+        for (const theirs of track.byTick.get(smp.tick) ?? []) {
+          if (contacts(smp, theirs).length || contacts(theirs, smp).length) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// A transplanted donor keeps the real ball's identity, velocity, orientation,
+// remaining lifetime and owner; only id/name/frame/speed/y change, and
+// everything else comes from the real base object the foe was already flying.
+const donorBall = (baseBall, donor, y) => ({
+  ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
+  speed: donorSpeed(donor), pace: donorSpeed(donor), y,
+});
+
+// Replace the base ball in a list by matching slot AND id AND group: the JSON
+// round-trip gives energy and flying separate objects with the same slot, so an
+// identity swap leaves the original behind, but a bare slot match could clobber
+// an unrelated object. Owner and type come from the real base object; only the
+// identity/speed/height change.
+const swapBallBySlot = (list, baseBall, bB) => (list ?? []).map((o) => (
+  o.slot === baseBall.slot && o.id === baseBall.id && o.group === baseBall.group ? { ...o, ...bB } : o));
+
+// The transplanted donor must be the real ball: its frame exists and is a live
+// ball state, its class matches the recorded one, its speed is the frame's own
+// dvx, its owner is the foe shown (or the swapped foe), and its coordinates sit
+// on the base ball's lane (same z, x on the base's side). Returns null when
+// honest, else a drop reason.
+function donorSwapAudit({ arenaSwap, baseBall, donor, t0, dy, swapFoe }) {
+  const fr = framesFor(donor.ball.id)?.[donor.ball.frame];
+  if (!fr) return 'donor_frame_missing';
+  const cls = (ballClsOf({ id: donor.ball.id, frame: donor.ball.frame }) ?? null);
+  if (!cls) return 'donor_not_live_ball';
+  const speed = donorSpeed(donor);
+  if (!(speed > 0)) return 'donor_no_speed';
+  const balls = [...(arenaSwap.energy ?? []), ...(arenaSwap.flying ?? [])]
+    .filter((o) => o.group === (t0.team ?? null));
+  // Ownership: exactly the foe's team owns the transplanted object and its id
+  // is one the foe really spawns.
+  const ownerId = idForName(swapFoe ?? t0.name);
+  if (ownerId != null && !OWNERS.get(donor.ball.id)?.has(ownerId)) return 'donor_not_owned_by_foe';
+  const b = balls.find((o) => o.id === donor.ball.id);
+  if (!b) return 'swap_ball_missing';
+  if (Math.abs((b.z ?? 0) - (baseBall.z ?? 0)) > 0.5) return 'swap_z_moved';
+  if (Math.abs((b.y ?? 0) - ((baseBall.y ?? 0) + dy)) > 0.5) return 'swap_y_wrong';
+  if (Math.sign(b.x - arenaSwap.me.x) !== Math.sign(baseBall.x - arenaSwap.me.x)) return 'swap_side_moved';
+  // Orientation must be the travel direction (toward us).
+  const want = b.x >= arenaSwap.me.x ? 'left' : 'right';
+  if (b.facing != null && b.facing !== want) return 'swap_facing_wrong';
+  return null;
+}
+
+// A verdict that landed on the first tick from two objects with different clash
+// groups is ambiguous: the labelled contact cannot be credited to one object.
+const ambiguousAny = (target, keys) => keys.some((k) => target[k]?.ambiguous);
+
+// Our shot flies down the lane, so the transplanted donor must be the only
+// enemy ball left on that lane (infront, |zGap| <= 20, still flying and not
+// passed). Any second on-lane ball could be the first thing our shot meets,
+// making the labelled contact ambiguous, so this rejects the moment.
+function loneBallOnLane(arenaSwap, donorId) {
+  const meTeam = arenaSwap.me.team;
+  const onLane = [...(arenaSwap.energy ?? []), ...(arenaSwap.flying ?? [])]
+    .filter((o) => o.group != null && o.group !== meTeam && o.inFlight && !o.passed
+      && o.infront && Math.abs(o.zGap ?? 99) <= 20);
+  return onLane.length === 1 && onLane[0].id === donorId;
+}
 
 // Donor buckets are keyed per split (`train:Foo`, `dev:Foo`) with a cap each:
 // a flat cap would let the train mining pass fill every bucket and starve dev.
@@ -944,7 +1039,7 @@ for (const info of orderedCatalog) {
                 range: Math.hypot(tGap, 0), z: a.me.z, dz: 0, zGap: 0,
                 infront: true, aligned: true, facing: foeFacing, frame: 0, waiting: 0, blink: 0,
               });
-              const meFace = { ...a.me, facing: meFacing };
+              const meFace = { ...a.me, facing: meFacing };  // meFacing is a word
               return { tNear, meFace, arena: { ...a, me: meFace, threats: [tNear], answerTicks: 2 } };
             };
             const swingEndOf = (cand, arena) => {
@@ -1099,7 +1194,11 @@ for (const info of orderedCatalog) {
       candidates, proveGood, proveBad, goodBoard, baseWord, donorWord, variant, why,
     }) {
       const meta = variant ? { variant } : {};
-      const meFace = { ...a.me, facing: Math.sign(t0.x - a.me.x) || 1 };
+      // Facing is a word ('right'/'left'), never a number: the engine's
+      // direction() maps the word to a sign and null otherwise, so a numeric
+      // facing makes sampleOf() return null and the foe body is lost
+      // (engine-targets.mjs:36,378). Keep the sign separate.
+      const meFace = { ...a.me, facing: (t0.x - a.me.x) >= 0 ? 'right' : 'left' };
       const tFaceBase = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
       const tFaceSwap = syncThreat(swapFoe
         ? { ...t0, id: idForName(swapFoe), name: swapFoe, frame: 0, waiting: 0, infront: true }
@@ -1123,16 +1222,23 @@ for (const info of orderedCatalog) {
       if (!nearBase(askBase.state.danger, baseWord, baseBall.gap)) { recordDrop(fam, 'base_danger_mismatch'); return; }
       for (const donor of donorCands) {
         for (const dy of SHIFTS) {
-          const bB = {
-            ...baseBall, id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame,
-            speed: donor.ball.speed, pace: donor.ball.speed, y: (baseBall.y ?? 0) + dy,
-          };
-          const swapBall = (list) => (list ?? []).map((o) => (o === baseBall ? bB : o));
+          const bB = donorBall(baseBall, donor, (baseBall.y ?? 0) + dy);
+          // The JSON round-trip gives energy and flying different objects with
+          // the same slot, and foeObjects() takes flying first
+          // (engine-targets.mjs:368). Swap by slot+id in every list, or the
+          // original ball survives in flying and the donor never meets anything.
           const arenaSwap = {
             ...a, me: meFace, threats: [tFaceSwap], answerTicks: 2,
-            energy: swapBall(a.energy), flying: swapBall(a.flying), ownEnergy: swapBall(a.ownEnergy),
+            energy: swapBallBySlot(a.energy, baseBall, bB),
+            flying: swapBallBySlot(a.flying, baseBall, bB),
+            ownEnergy: swapBallBySlot(a.ownEnergy, baseBall, bB),
           };
+          const swapAudit = donorSwapAudit({ arenaSwap, baseBall, donor, t0, dy, swapFoe });
+          if (swapAudit) { recordDrop(fam, `swap_audit:${swapAudit}`); continue; }
+          const oneBall = loneBallOnLane(arenaSwap, donor.ball.id);
+          if (!oneBall) { recordDrop(fam, 'swap_not_lone_ball'); continue; }
           const targetSwap = engineTargets(arenaSwap, profile, sub(askBase.options, cands), []);
+          if (ambiguousAny(targetSwap, cands)) { recordDrop(fam, 'swap_ambiguous_contact'); continue; }
           const ruledOut = goodBoard === 'base'
             ? goodOnBase.filter((k) => proveBad(targetSwap[k]?.values))
             : cands.filter((k) => proveGood(targetSwap[k]?.values) && badOnBase.includes(k));
@@ -1186,7 +1292,8 @@ for (const info of orderedCatalog) {
       fam, split, info, tick, a, t0, profile, donorCands, swapFoe,
       candidates, proveBase, proveSwap, donorWord, why,
     }) {
-      const meFace = { ...a.me, facing: Math.sign(t0.x - a.me.x) || 1 };
+      const meFace = { ...a.me, facing: (t0.x - a.me.x) >= 0 ? 'right' : 'left' };
+      const sign = (t0.x - a.me.x) >= 0 ? 1 : -1;
       const tFaceBase = syncThreat({ ...t0, frame: 0, waiting: 0, infront: true });
       const tFaceSwap = syncThreat(swapFoe
         ? { ...t0, id: idForName(swapFoe), name: swapFoe, frame: 0, waiting: 0, infront: true }
@@ -1196,12 +1303,16 @@ for (const info of orderedCatalog) {
       const cands = candidates(askBase);
       if (!cands.length) { recordDrop(fam, 'no_candidate_options'); return; }
       const targetBase = engineTargets(arenaBase, profile, sub(askBase.options, cands), []);
-      const goodOnBase = cands.filter((k) => proveBase(targetBase[k]?.values));
+      // A is the real moment with no on-line ball: the blast flies on, proven
+      // by walking its own flight samples against every real object's track
+      // (clearFlight). An empty verdict alone is not that proof - a spent or
+      // unsimulatable cast also returns nothing.
+      const goodOnBase = cands.filter((k) => clearFlight(arenaBase, profile, k)
+        && (targetBase[k]?.values == null || targetBase[k].values.meet_ours === 'no_meeting'));
       if (!goodOnBase.length) {
         recordDrop(fam, targetBase[cands[0]]?.values?.meet_ours ? 'a_collision_not_confirmed' : 'a_no_meeting_in_sim');
         return;
       }
-      const sign = meFace.facing;
       for (const donor of donorCands) {
         const vF = ballFrameSpeed({ id: donor.ball.id, frame: donor.ball.frame, speed: donor.ball.speed });
         for (const frac of [0.6, 0.75, 0.45]) {
@@ -1212,12 +1323,16 @@ for (const info of orderedCatalog) {
               x: a.me.x + sign * dist, y: dy, z: a.me.z, dx: sign * dist, dz: 0, dy: 0,
               gap: dist, zGap: 0, yGap: 0, range: dist, side: sign >= 0 ? 'right' : 'left',
               infront: true, aligned: true, group: t0.team ?? 2, energy: true, inFlight: true,
-              closing: true, passed: false, hostile: true, speed: donor.ball.speed, pace: donor.ball.speed, vz: 0,
+              closing: true, passed: false, hostile: true, vz: 0,
+              facing: sign >= 0 ? 'left' : 'right',
+              speed: donorSpeed(donor), pace: donorSpeed(donor),
             };
             const arenaSwap = {
               ...a, me: meFace, threats: [tFaceSwap], answerTicks: 2,
               energy: [bB], flying: [bB],
             };
+            // The swap board holds exactly this one ball, so a meet on it is
+            // necessarily the transplanted donor's contact.
             const targetSwap = engineTargets(arenaSwap, profile, sub(askBase.options, cands), []);
             const ruledOut = goodOnBase.filter((k) => proveSwap(targetSwap[k]?.values));
             if (!ruledOut.length) {
@@ -1236,7 +1351,8 @@ for (const info of orderedCatalog) {
                 verification: 'frame_simulator',
                 variant: 'no_incoming',
                 evidence: {
-                  A: { run: info.run, tick, foe: t0.name, ball: null, meet: Object.fromEntries(ruledOut.map((k) => [k, targetBase[k].values])) },
+                  A: { run: info.run, tick, foe: t0.name, ball: null, meet: Object.fromEntries(ruledOut.map((k) => [k, targetBase[k]?.values])) },
+                  A_clear_flight: Object.fromEntries(ruledOut.map((k) => [k, clearFlight(arenaBase, profile, k)])),
                   B: { run: donor.run, tick: donor.tick, foe: swapFoe ?? t0.name, ball: { id: donor.ball.id, name: donor.ball.name, frame: donor.ball.frame }, y_shift: dy, meet: Object.fromEntries(ruledOut.map((k) => [k, targetSwap[k].values])) },
                 },
                 ruled_out: ruledOut, bad_side: 'B',
