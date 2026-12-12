@@ -84,7 +84,7 @@ const wrap = (me, foe) => ({
   const fires = (st.danger ?? []).filter((x) => x.what === "enemy's ground fire");
   assert.equal(fires.length, 2, `two patches: ${JSON.stringify(st.danger)}`);
   assert.deepEqual(fires[0], { what: "enemy's ground fire", distance: 80 - BODY_HALF, side: 'front', length: 66,
-    line: 'on your line', line_gap: 0, burns_for_ticks: 75 });
+    line: 'on your line', burns_for_ticks: 75 });
   assert.equal(fires[1].distance, 380 - BODY_HALF);
   assert.equal(fires[1].burns_for_ticks, 6);
   assert.ok(!fires.some((f) => f.under_you), 'a burnt-out flame under us is not fire');

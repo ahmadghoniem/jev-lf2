@@ -477,8 +477,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
                                           needReach: true, reach: contactReach(move),
                                           mp: move.allowedWhenShort ? 0 : move.mp }));
       }
-      return stance(keyedSpecial(keys, seq, entry, { blocked: move.effect === 'weapon' ? (a) => !!a.held : null,
-                                                    mp: move.allowedWhenShort ? 0 : move.mp }));
+      // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
+      // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
+      return stance(keyedSpecial(keys, seq, entry, { mp: move.allowedWhenShort ? 0 : move.mp }));
     }
     const field = !!move.shield;
     const melee = move.kind === 'melee' && !field;

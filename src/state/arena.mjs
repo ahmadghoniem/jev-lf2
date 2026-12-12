@@ -868,8 +868,8 @@ export function semanticState({ arena, profile = null }) {
           what: "enemy's ground fire",
           ...(under ? { under_you: true } : { distance: Math.round(p.gap), side: p.infront ? 'front' : 'behind' }),
           length: Math.round(p.x1 - p.x0),
+          // `line` already uses the fire's own touch width, so no line_gap (owner 12-12: "could be made slightly smaller")
           line: lineOf(p, p.zw),
-          line_gap: lineGap(p),
           ...(p.left != null && { burns_for_ticks: p.left }),
           ...(under && doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}),
         };
