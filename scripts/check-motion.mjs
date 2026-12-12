@@ -367,6 +367,8 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const order = aimedArena(a, 11).threats.map((t) => t.slot).join(',');
   console.log(`19b) threats as the plan reads them, aimed at slot 11: ${order} (expect 11,12)`);
   assert.strictEqual(order, '11,12');
+  assert.deepEqual(aimedArena({ ...a, threats: [a.threats[0]] }, 11).threats, [],
+    'a disappeared pinned target leaves no replacement for the current pick');
 }
 
 {
