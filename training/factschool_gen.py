@@ -718,6 +718,7 @@ import path from 'node:path';
 
 const H = new URL('./src', process.env.HARNESS_URL).href;
 const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
+const { runEdgeProof } = await import(new URL('./training/run-edge.mjs', process.env.HARNESS_URL));
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 const { ICE_BALL } = await import(`${H}/lf2data/interactions.mjs`);
@@ -743,7 +744,7 @@ const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
 const SIT_CAP = { noally: 60, john_full: 60, louis: 200, rudolf_transformed: 150,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
-  dennis_ball: 300, ball_hold: 200,
+  dennis_ball: 300, ball_hold: 200, run_edge: 120, run_mid: 120,
   reach_close: 600, reach_in: 500, reach_out: 500, reach_far: 500, reach_off: 500 };
 
 const meleeBounds = Object.fromEntries(TAUGHT.map((name) => {
@@ -820,6 +821,8 @@ for (const d of dirs) {
     const johnFull = mn === 'John' && (a.me.hp ?? 0) >= (a.me.hpMax ?? 500);
 
     const cands = [];
+    const runProof = runEdgeProof(a);
+    if (runProof) cands.push([runProof.atEdge ? 'run_edge' : 'run_mid', {}]);
     if (falling) cands.push(['falling', {}]);
     if (dizzy) cands.push(['dizzy', {}]);
     if (frozen && has('Freeze')) cands.push(['frozen', {}]);
@@ -2177,6 +2180,18 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "The ball can fly off screen but cannot hit anyone there.",
         "The ball is removed as soon as it crosses the end of the stage.",
     ], ["px.js J6av @883878 (type 3, x < -300 or x > stage width + 300)", "px.js ZLbB @893696 (world hit boxes)"]))
+    facts.append(engine_fact("run_out_at_edge", "rules", "running_room", [
+        "Your back is at the stage edge. Does running away gain ground?",
+        "How does the ground you gain by running away change between the stage edge and mid-stage?",
+        "What limits a straight run away when you are already at the end of the stage?",
+    ], "At the stage edge, running farther outward gains no ground. Mid-stage, the same run gains ground "
+       "when the path is clear.", [
+        "A running fighter can keep moving beyond the end of the stage.",
+        "Running away gains the same ground at the edge and in the middle.",
+        "Running away at the edge makes the fighter bounce back.",
+    ], ["px.js J6av @883505 (ordinary fighter x clamped to stage bounds)",
+        "px.js @872386 (running step uses the fighter's running speed)",
+        "_res_bg/lf/bg_x3.txt (Lion Forest width 3200)"]))
     facts.append(engine_fact("catch_transform", "Rudolf", "hold", [
         "What happens when Rudolf uses his transform while holding an enemy, and what does the first transform cost?",
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
@@ -3403,6 +3418,8 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         # the data checks forbid mirror matches anywhere (their Rudolf
         # exception keys off the game id, which facts rows do not carry).
         return None
+    if kind == "run_out_at_edge":
+        return (["run_edge", "run_mid"], None, "runedge")
     if kind == "off_screen_shot":
         return None  # one static rule; stays stateless
     if kind == "catch_transform":
@@ -3729,6 +3746,23 @@ def b_dizzyclock(fact: dict, state: dict, arena_balls=None) -> tuple | None:
                f"about {max(1, R - 10)} ticks (recovery starts at meter 50)",
                "only when another hit lands"]
     return (train, test, ans, wrongs)
+
+
+def b_runedge(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    room = state.get("me", {}).get("room_behind")
+    if room != 0 and (not isinstance(room, int) or room < 200):
+        return None
+    train = [
+        f"There are {room} pixels of stage behind you. Does running straight away gain ground on a clear path?",
+        "The enemy is in front of you. If you run straight away, does the stage leave room for a running step?",
+    ]
+    test = "Does running straight away from the enemy gain ground from this position?"
+    at_edge = "No. You are already at the stage edge, so the stage clamps your position."
+    has_room = "Yes. There is room behind you for a full running step."
+    other = "You bounce toward the enemy after the first running step."
+    if room == 0:
+        return train, test, at_edge, [has_room, other]
+    return train, test, has_room, [at_edge, other]
 
 
 def b_grabtime(fact: dict, state: dict, arena_balls=None) -> tuple | None:
@@ -4230,7 +4264,7 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
 
 BUILDERS = {
     "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
-    "dizzyclock": b_dizzyclock, "grabtime": b_grabtime, "louishp": b_louishp,
+    "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
     "louisarm": b_louisarm, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
     "reach": b_reach,
@@ -4276,9 +4310,8 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 bucket_cands.append(s)
             per_sit_cands.append(bucket_cands)
-        if builder_name == "reach" and len(per_sit_cands) > 1:
-            # Interleave in-reach / mid-out / far-out / off-line so every move
-            # gets a balanced mix of yes and no boards in both train and test.
+        if builder_name in ("reach", "runedge") and len(per_sit_cands) > 1:
+            # Interleave situations so both splits get examples of each outcome.
             max_len = max((len(b) for b in per_sit_cands), default=0)
             for idx_s in range(max_len):
                 for b in per_sit_cands:
@@ -4297,7 +4330,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
         ordered = cands[offset:] + cands[:offset]
         bucket = ("g", fact["kind"], fact["F"], fact["move"])
         n_train = n_test = emitted = 0
-        reach_pol: dict[tuple[str, bool], int] = defaultdict(int)
+        per_outcome: dict[tuple[str, bool], int] = defaultdict(int)
         used_games: dict[str, int] = defaultdict(int)
         for per_game_cap in (1, 3):
             done = False
@@ -4316,15 +4349,15 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
                     continue
-                if builder_name == "reach":
-                    is_yes = ans.startswith("yes:")
+                if builder_name in ("reach", "runedge"):
+                    is_yes = ans.lower().startswith("yes")
                     lim = (train_target // 2 if is_yes else train_target - train_target // 2) if peeked == "train" else (GROUND_TEST_PER_FACT // 2 if is_yes else GROUND_TEST_PER_FACT - GROUND_TEST_PER_FACT // 2)
-                    if reach_pol[(peeked, is_yes)] >= lim:
+                    if per_outcome[(peeked, is_yes)] >= lim:
                         continue
                 split = take_split(s["run"], bucket, train_target)
                 assert split == peeked, (fact["kind"], s["run"])
-                if builder_name == "reach":
-                    reach_pol[(split, ans.startswith("yes:"))] += 1
+                if builder_name in ("reach", "runedge"):
+                    per_outcome[(split, ans.lower().startswith("yes"))] += 1
                 if split == "train":
                     instr = train_qs[n_train % len(train_qs)]
                     n_train += 1
