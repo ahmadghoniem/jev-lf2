@@ -199,7 +199,9 @@ const AUDIT_SPEC = {
   icicle_on_frozen: {
     required: ['state.threats[0].doing'],
     allowed: (p, profile) => {
-      if (p === 'state.threats[0].doing' || p === 'state.threats[0].vulnerable' || p === 'state.threats[0].armour' || p === 'instructions') return true;
+      // open_ticks: since 12-12 the state prints how long a frozen enemy stays frozen (own-state branch).
+      if (p === 'state.threats[0].doing' || p === 'state.threats[0].vulnerable' || p === 'state.threats[0].armour'
+        || p === 'state.threats[0].open_ticks' || p === 'instructions') return true;
       if (p.startsWith('options.')) {
         const k = p.slice('options.'.length);
         if (['special_icicle', 'special_ice_blast', 'special_whirlwind', 'punch', 'rush_attack', 'run_attack', 'dash_attack'].includes(k)) {
