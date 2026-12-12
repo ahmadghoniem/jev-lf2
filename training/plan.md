@@ -14,7 +14,7 @@ make decisions on its own, not that we would give it optimal answers".
 | Can't-work pairs, 16 a step at 0.5 (`train/select_flips.py` KEEP), including the lying/getting-up pairs with attacks put back on the menu; a kept family with no pairs in train or dev fails the build; family sizes by Seat B's tiers (council lf2-final-review round 3, D13) | owner 12-10/12-11 |
 | 360 steps (about 3 passes over Fact School and the pairs, with an exposure check on both), warmup 20, cosine 1e-5 to a tenth, eval and save every 40, every eval checkpoint kept | owner 12-11 with the council (lf2-final-review round 3, D12) |
 | Checkpoint pick: probe mean of the clash and multi-fact probes (`build-probes.mjs`) with a 0.05 tie band, ties on the can't-work family mean; step 0 (the untrained start) competes, and if it wins nothing is exported (`START_WON`). One eligibility rule: more than 15% ungraded probe picks. No other gates | council lf2-recipe; owner 12-11 |
-| Data: one build named by date, from the merged code, `build-data.sh <name>`, same `split.json` as data-t5 | owner 12-10 |
+| Data: `data-t8` (`build-data.sh data-t8`, 12-12), from the merged code, same `split.json` as data-t5. 16 pairs a step stays (owner 12-12: kept unless changed) | owner 12-10, 12-12 |
 | Where: a new Qualia workspace; Qualia clones a pinned commit of the public repo and gets one uploaded data archive (no holdout files); the sealed holdout never leaves this machine and is read once per locked model | owner 12-09, 12-11 |
 
 ## 2. The bar
@@ -26,7 +26,22 @@ make decisions on its own, not that we would give it optimal answers".
 
 ## 3. Order
 1. Data build on the laptop; `scripts/check-data.py` clean; `seal_build.py` writes the upload set (`bundle.txt`).
-2. Final review council (`~/.mngr/council/lf2-final-review/`), on the frozen commit and build.
+2. Final review council (`~/.mngr/council/lf2-final-review/`, rounds 1-6), then Astra's review of the fill plan and
+   its fixes (`~/.mngr/council/lf2-fill/`, 12-12). The owner gave the go for push, upload and one A100 on 12-12,
+   once the build and its checks pass.
 3. Qualia: check the GPU credits and the agent's AI usage; new workspace; upload the archive; its in-house audit of
    the data; the run (`run.sh`); remove the GPU as soon as it ends.
 4. Download the picked checkpoint, `compile_check.py` on the build's val, the sealed holdout read once, the games.
+
+## 4. What Qualia's agent gets (12-12)
+- The code and docs: a clone of the public repo `ahmadghoniem/jev-lf2` at the pinned commit given in the handoff
+  (this repo is its root; start at `training/AGENTS.md`). The old `lf2-qualia-context` repo is retired and archived.
+- Two uploads, neither holding a sealed file:
+  - `data-t8.tgz`: the sealed build's upload set (`bundle.txt` lists it; the archive omits `bundle.txt`). Extract into
+    `<work>/data`, so `DATA=<work>/data/data-t8`.
+  - `engine-tables.tgz`: the generated frame tables `build/` (every fighter's frames, moves and objects, parsed from
+    the game files by `scripts/build-move-tables.mjs`; gitignored). Extract into the clone's root, so the harness
+    code and `training/engine-tools/` can answer engine questions there. Training does not read them.
+- The run: `DATA=<work>/data/data-t8 WORK=<work> SAVE_ROOT=<persistent dir> bash training/train/run.sh`. Leave
+  `SMOKE` and `CKPT` unset (any value turns them on). `train/preflight.py` runs first and stops on a wrong bundle; the
+  base model downloads at the revision `train/colab_setup.sh` pins. Remove the GPU as soon as the run ends.

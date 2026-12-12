@@ -476,6 +476,21 @@ next run uses a new workspace):
     agreed to the key scrub, the merge into `jev-harness/training/` and the path fixes ("yes do it", "agreed").
   - Run length: 360 steps with an eval every 40 (9 snapshots; the owner 12-11, built, `train/run.sh:29`), and a stronger eval suite
     ("check per step instead of per 100").
+  - Rulings 12-12 (session 606becb0), filling the empty pair families for data-t8:
+    - Consistency over caution: "i want consistency as much as possible if they should get a pair but the circustances
+      aren't there we create the circumectances forcefully", and "may rule could've been too cautious if you are sure
+      you would do a good job for our purpose then go ahead". Built by placing real game objects (an ice column, a
+      breaker ball, a fire run) into real saved boards, each outcome proved by the frame simulation
+      (`training/build-flips-reverse-balls.mjs`, `build-flips-reverse-field.mjs`, `build-flips-elements.mjs`).
+    - The two thrown-weapon lessons (thrown weapon against a strong ball, thrown weapon into a strike) are dropped from
+      the pairs and Fact School: "we can drop that instead of chasing it i agree". The normal-ball arrow fact stays.
+    - One pair per moment stays; a borrowed HP or MP number no longer counts as a shared moment, and builders pick an
+      unused partner instead of reusing a board ("agreed", `training/train/select_flips.py`).
+    - The ball builder starts first in `build-data.sh` ("do 1"); splitting it per family waits until it is proven safe
+      ("leave 2 when you are 100% it won't cause problems": its donors are used once across families).
+    - Qualia gets the public repo plus the data and frame-table archives; the trimmed `lf2-qualia-context` repo is
+      archived ("go wtih your suggestion / make sure the qualia agent have everything it needs and the latest update";
+      `plan.md` §4). The owner's go covers push, upload and one A100 once the build's checks pass.
 
 ## The owner's rules on what the ask may say
 
