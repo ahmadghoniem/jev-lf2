@@ -15,6 +15,7 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   checked on the shared names it lists, and every ruled-out move must be among
   them. Every other pair keeps the exact-set check.
 - a probe whose fails are not offered, or with no passing option left;
+- a named scenario group with zero boards;
 - a target that does not sum to 1 or names a move that is not offered;
 - a game in more than one split of its family: natural rows (train/val/holdout and the
   split's val/sealed lists), Fact School state rows (facts/train vs facts/test) or
@@ -442,6 +443,7 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
 
 # Scenarios: the per-eval suite (owner 12-11). Every board is a val moment, every option carries an
 # engine grade, edited boards carry their receipt, and the Henry group proves the super arrow.
+scenario_counts = Counter()
 for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
     where = f"scenarios.jsonl {r['id']}"
     check_state(r["state"], where)
@@ -455,6 +457,9 @@ for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
         bad("scenario option has no engine grade", where)
     if r.get("edited") and not (r.get("edit") or {}).get("field"):
         bad("edited scenario board has no edit receipt", where)
+    if donor := (r.get("edit") or {}).get("donor"):
+        if donor.partition("/")[0] not in val_runs:
+            bad("scenario donor from outside split.val", where)
     if r.get("group") == "henry_vs_firen_firerun":
         if grades.get("special_super_arrow", {}).get("value") != "works":
             bad("henry group board without working super arrow", where)
@@ -466,8 +471,18 @@ for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
     check_run_refs(_l, where, flip_runs["train"] | train_nat_runs | sealed_runs,
                    "scenario board references a training or sealed run")
     check_test_ticks(_l, where)
-if not raw_lines("scenarios.jsonl"):
+    scenario_counts[r.get("group")] += 1
+if not scenario_counts:
     bad("scenarios.jsonl missing or empty", "build")
+scenario_report = D / "scenarios-report.json"
+named_groups = {"henry_vs_firen_firerun", "ice_vs_firen", "late_grab"}
+if scenario_report.is_file():
+    named_groups.update(json.loads(scenario_report.read_text(encoding="utf8"))["groups"])
+else:
+    bad("scenarios-report.json missing", "build")
+empty_groups = sorted(group for group in named_groups if not scenario_counts[group])
+if empty_groups:
+    bad("named scenario groups have zero boards", ", ".join(empty_groups))
 
 # Fact School
 for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
