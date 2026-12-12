@@ -261,6 +261,7 @@ const testRuns = (() => {
   } catch { return new Set(); }
 })();
 
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -526,7 +527,7 @@ const donorSpeed = (d) => {
 // tick-indexed from now), before the weapon reaches the foe's body and
 // before the ball reaches ours — and after our keys could have launched it.
 function meetsInboundBeforeFoe(parts, ballSamples, foeSamples, usBody, keysTicks) {
-  const samples = (parts ?? []).filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+  const samples = (parts ?? []).flatMap((p) => p.samples);
   if (!samples.length || !ballSamples.length) return { ok: false, reason: 'ball_meeting_not_proven' };
   const ballAt = new Map(ballSamples.map((s) => [s.tick, s]));
   const foeAt = new Map((foeSamples ?? []).map((s) => [s.tick, s]));
@@ -644,7 +645,7 @@ for (const info of runCatalog) {
         const A1 = buildStudentAsk(arenaA1, a.me.name);
         const reachA1 = foeBody ? ruledOut.every((k) => {
           const parts = combatMove(k, arenaA1, profile) ?? [];
-          return parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, foeBody).length > 0));
+          return parts.some((p) => p.samples.some((s) => contacts(s, foeBody).length > 0));
         }) : false;
         if (!reachA1) { recordDrop('thrown_weapon_vs_strong_ball', 'clear_path_reach_not_confirmed'); return null; }
         const check = auditPair('thrown_weapon_vs_strong_ball', A1, B, ruledOut, profile, names);
@@ -841,7 +842,7 @@ for (const info of runCatalog) {
               recordDrop('thrown_weapon_into_strike', 'strike_meet_not_confirmed'); return false;
             }
             const bparts = combatMove(k, { ...a }, profile) ?? [];
-            const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+            const samples = bparts.flatMap((p) => p.samples);
             if (!samples.length || !foeSamples.length) {
               recordDrop('thrown_weapon_into_strike', 'fist_interception_not_proven'); return false;
             }
@@ -866,7 +867,7 @@ for (const info of runCatalog) {
             }
             if (!strikeTicks) strikeTicks = { fist_tick: tFist, body_tick: tBody };
             const apart = combatMove(k, arenaA, profile) ?? [];
-            const reaches = standBody ? apart.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+            const reaches = standBody ? apart.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
             if (!reaches) { recordDrop('thrown_weapon_into_strike', 'standing_contact_not_confirmed'); return false; }
             return true;
           });
@@ -905,7 +906,7 @@ for (const info of runCatalog) {
         recordDrop('shot_into_fire_run', 'fire_meet_not_confirmed'); return false;
       }
       const parts = combatMove(k, arenaA, profile) ?? [];
-      const reaches = standBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
+      const reaches = standBody ? parts.some((p) => p.samples.some((s) => contacts(s, standBody).length > 0)) : false;
       if (!reaches) { recordDrop('shot_into_fire_run', 'standing_contact_not_confirmed'); return false; }
       const samples = simShotSamples(k, arenaB);
       if (!samples.length || !foeSamples.length) {
@@ -929,24 +930,7 @@ for (const info of runCatalog) {
       if (ticks && ticks.tHit == null) { ticks.tHit = tHit; ticks.tArr = tArr; }
       return true;
     };
-    // Shot flight WITHOUT combatMove's static-foe trim: a fleeing foe is
-    // still caught by a faster ball past the frozen-foe contact tick, and
-    // the R3 comparison must see that catch. The extension continues flight()
-    // from the last trimmed sample (frame identity reverse-looked-up).
-    const simShotSamples = (k, arenaB) => {
-      const bparts = combatMove(k, arenaB, profile) ?? [];
-      let samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
-      const last = samples[samples.length - 1];
-      if (last) {
-        const frames = framesFor(last.id);
-        const fid = frames ? Object.keys(frames).find((kk) => frames[kk] === last.frame) : null;
-        if (fid != null) {
-          const seed = Math.abs(last.frame.dvx ?? 0) || 7;
-          samples = samples.concat(flight({ id: last.id, frame: Number(fid), x: last.x, y: last.y ?? 0, z: last.z ?? 0, dir: last.dir, speed: seed }, last.tick + 1));
-        }
-      }
-      return samples;
-    };
+    const simShotSamples = (k, arena) => (combatMove(k, arena, profile) ?? []).flatMap((part) => part.samples);
     // A strong ball on the menu must be proven to reach Firen in B before
     // the lesson claims it still lands (R3).
     const strongProof = (k, arenaB, foeSamples) => {
@@ -1109,13 +1093,13 @@ for (const info of runCatalog) {
         // Frame-simulator A proof: with the field out of the line the same
         // shot reaches John — or the pair is dropped.
         const parts = combatMove(k, { ...a, walls: (a.walls ?? []).filter((w) => !w.field) }, profile) ?? [];
-        const reaches = johnBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, johnBody).length > 0)) : false;
+        const reaches = johnBody ? parts.some((p) => p.samples.some((s) => contacts(s, johnBody).length > 0)) : false;
         if (!reaches) { recordDrop('field_blocks_shot', 'no_field_contact_not_confirmed'); return false; }
         // Frame-simulator B proof against the live foe: the shot touches
         // the field's live box before it touches John (per-tick John
         // track) — never John first.
         const bparts = combatMove(k, { ...a }, profile) ?? [];
-        const samples = bparts.filter((p) => !p.counterOnly).flatMap((p) => p.samples);
+        const samples = bparts.flatMap((p) => p.samples);
         let tField = null, tJohn = null;
         for (const s of samples) {
           if (contacts(s, fieldTarget).length > 0 && tField == null) tField = s.tick;
@@ -1159,7 +1143,7 @@ for (const info of runCatalog) {
           const pastBody = sampleOf(pastT, framesFor(pastT.id)?.[pastT.frame]);
           const reachPast = ruledOut.every((k) => {
             const parts = combatMove(k, arenaA2, profile) ?? [];
-            return pastBody ? parts.filter((p) => !p.counterOnly).some((p) => p.samples.some((s) => contacts(s, pastBody).length > 0)) : false;
+            return pastBody ? parts.some((p) => p.samples.some((s) => contacts(s, pastBody).length > 0)) : false;
           });
           if (!reachPast) recordDrop('field_blocks_shot', 'past_field_contact_not_confirmed');
           else {

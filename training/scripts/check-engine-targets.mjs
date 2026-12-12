@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../../', import.meta.url)));
-const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection, combatMove } = await import('../engine-targets.mjs');
-const { profileFor } = await import('../../src/lf2data/tables.mjs');
+const { engineTargets, fighterResult, groupKey, groupSplit, logTargets, observedProjection, combatMove, fighterHit, sampleOf, straightCatchWindow } = await import('../engine-targets.mjs');
+const { framesFor, profileFor } = await import('../../src/lf2data/tables.mjs');
 const { meet } = await import('../../src/lf2data/interactions.mjs');
 
 function fighter(id, name, x, fields = {}) {
@@ -73,26 +73,32 @@ assert.equal(target('defend', davis, jumpingDeep), undefined);
 
 const overlapping = fighter(9, 'Dennis', 5, { frame: 110, doing: 'blocking' });
 const deadZone = target('special_energy_ball', davis, overlapping);
-assert.deepEqual(deadZone?.values, { enemy: 'no_contact' });
+assert.equal(deadZone, undefined);
 
-// Owner 12-11: an out-of-reach punch is never a body hit. The loosened gate
-// simulates the swing only against an interceptable ball (normal, by object)
-// or a thrown weapon, and every out-of-reach melee sample is counterOnly, so
-// neither the engine body branch nor any family body read may count it.
-const farFoe = fighter(9, 'Dennis', 400);
-const farArena = (energy) => ({ me: davis, threats: [farFoe], held: null, answerTicks: 0, energy, flying: [] });
+// Attack geometry comes from the objects and bodies, not the distance to
+// the primary target. An off-line foe does not prevent a same-line clash.
+const farFoe = fighter(9, 'Dennis', 400, { z: 80, zGap: 80, aligned: false });
+const farArena = { me: davis, threats: [farFoe], held: null, answerTicks: 0, energy: [], flying: [] };
 const davisProfile = profileFor('Davis');
-for (const b of [ball(205, 190), ball(208, 190, { frame: 0 })]) {
-  const parts = combatMove('punch', farArena([b]), davisProfile);
-  assert.ok(parts && parts.length > 0 && parts.every((p) => p.counterOnly));
-  const v = target('punch', davis, farFoe, [b]);
-  assert.ok(!v || v.values.enemy == null || v.values.enemy === 'no_contact');
-}
-// A piercing ball opens no gate for a non-punch melee special: the swing
-// cannot meet it, so there is nothing to simulate.
-const leapArena = farArena([ball(208, 190, { frame: 0 })]);
-const leapParts = combatMove('special_leap_attack', leapArena, davisProfile);
-assert.equal(leapParts, null);
+const farBody = sampleOf(farFoe, framesFor(farFoe.id)[0]);
+const swingParts = combatMove('punch', farArena, davisProfile);
+assert.ok(swingParts.length > 0);
+assert.ok(swingParts.every((part) => part.samples.every((sample) => !fighterHit(sample, farBody))));
+assert.deepEqual(target('special_energy_ball', davis, farFoe, [ball(205, 190)])?.values, trade.values);
+assert.equal(combatMove('run_attack', farArena, davisProfile), null);
+assert.equal(combatMove('dash_attack', farArena, davisProfile), null);
+
+// The reflecting strike cannot reach Davis, but it can meet the ball several
+// ticks later. A fighter-to-fighter reach prefilter would discard this strike.
+const reflector = fighter(1, 'Deep', 140, { frame: 260, doing: 'attacking' });
+const reflection = target('special_energy_ball', davis, reflector);
+assert.equal(reflection?.values.meet_ours, 'sent_back');
+assert.equal(reflection?.tick, 9);
+
+const dizzy = fighter(9, 'Dennis', 55, { frame: 226, doing: 'dizzy' });
+const grabProof = straightCatchWindow({ ...farArena, threats: [dizzy] });
+assert.ok(grabProof?.earliest >= 0 && grabProof?.latest >= grabProof.earliest);
+assert.equal(straightCatchWindow({ ...farArena, threats: [{ ...dizzy, z: 30 }] })?.earliest, null);
 
 const firen = fighter(7, 'Firen', 0);
 const column = ball(212, 57, { frame: 0, y: 0, closing: false, hostile: false, speed: 0 });

@@ -11,14 +11,13 @@ const harness = fileURLToPath(new URL('../', import.meta.url));
 const { markThrown } = await import('./history.mjs');
 const { offer, buildAsk } = await import('../src/executor/policies.mjs');
 const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../src/state/arena.mjs');
-const { ballSpent, ticksToMeet } = await import('../src/state/enemykit.mjs');
-const { inboundWeapon, incoming, punchBack } = await import('../src/executor/reflex.mjs');
-const { framesFor, index, profileFor, weapons } = await import('../src/lf2data/tables.mjs');
-const { damagingItr, lifeTicks, nextHit, contactReach, BODY_HALF, ticksToEnd } =
+const { ballSpent } = await import('../src/state/enemykit.mjs');
+const { inboundWeapon } = await import('../src/executor/reflex.mjs');
+const { framesFor, headerFor, index, profileFor, weapons } = await import('../src/lf2data/tables.mjs');
+const { lifeTicks, ticksToEnd } =
   await import('../src/lf2data/frames.mjs');
-const { BOT, meleeReach } = await import('../src/state/bot.mjs');
+const { BOT } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
-const { planAction } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { swingSpan } = await import('../src/lf2data/swing.mjs');
@@ -29,8 +28,10 @@ const BALL = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
 const HORIZON = 90;
 const CAN_START = new Set(['neutral', 'walking']);
 const FIGHTERS = new Map(index.filter((row) => row.type === 0).map((row) => [row.character, row.id]));
+const projectiles = new Set(index.filter((row) => row.type === 3).map((row) => row.id));
 const frameFiles = new Map(index.map((row) => [row.id, row.file]));
 const defaultCenters = new Map();
+const strikeMoves = new Map();
 const sorted = (values) => [...new Set(values)].sort();
 const direction = (facing) => facing === 'right' ? 1 : facing === 'left' ? -1 : null;
 const finite = (...values) => values.every(Number.isFinite);
@@ -107,12 +108,45 @@ function bounds(sample, box) {
 function overlap(hitter, hit, target, body, alongOnly = false) {
   const a = bounds(hitter, hit), b = bounds(target, body);
   return a.left < b.right && b.left < a.right && (alongOnly
-    || (a.top < b.bottom && b.top < a.bottom && Math.abs(hitter.z - target.z) <= (hit.zwidth || BOT.HIT_Z)));
+    || (a.top < b.bottom && b.top < a.bottom && Math.abs(hitter.z - target.z) < (hit.zwidth || BOT.HIT_Z)));
 }
 
 export function contacts(hitter, target, alongOnly = false) {
   return (hitter.frame.itr ?? []).filter((hit) => hitBox(hit)
     && (target.frame.bdy ?? []).some((body) => overlap(hitter, hit, target, body, alongOnly)));
+}
+
+// Walk poses cycle through 5-8. Bound the first catch over every walk
+// phase and dizzy body, so neither the initial gait phase nor the exact
+// frame on the recovery boundary can flip a verdict.
+export function straightCatchWindow(arena) {
+  const { me, threats: [foe] } = arena;
+  const dir = Math.sign(foe.x - me.x);
+  const speed = headerFor(me.name)?.walking_speed;
+  if (!dir || !(speed > 0) || !CAN_START.has(doing(me)) || me.y !== 0 || foe.y !== 0
+      || !finite(me.x, me.z, foe.x, foe.z) || me.hitFreeze > 0 || foe.hitFreeze > 0) return null;
+  if (arena.walls?.some((wall) => (wall.x - me.x) * dir > 0 && (foe.x - wall.x) * dir > 0
+      && Math.abs(wall.z - me.z) <= wall.zHalf)) return null;
+  const frames = framesFor(me.id);
+  const foes = framesFor(foe.id);
+  if (foes?.[foe.frame]?.state !== 16) return null;
+  const walk = [5, 6, 7, 8].map((id) => sampleOf(me, frames?.[id], dir));
+  const dizzy = [226, 227, 228, 229].map((id) => sampleOf(foe, foes[id]));
+  if (walk.some((pose) => !pose?.frame.itr.some((box) => box.kind === 1))
+      || dizzy.some((pose) => !pose?.frame.bdy?.length)) return null;
+  const gap = Math.abs(foe.x - me.x);
+  let earliest = null, latest = null;
+  for (let step = 0; step <= Math.ceil(gap / speed); step++) {
+    // J6av floors the internal x before contacts are tested. Check both
+    // possible reported coordinates when the logged position lost a fraction.
+    const x = me.x + dir * step * speed;
+    const matches = [Math.floor(x), Math.ceil(x)].flatMap((px) => walk.flatMap((pose) =>
+      dizzy.map((body) => pose.frame.itr.some((box) => box.kind === 1
+        && body.frame.bdy.some((bdy) => overlap({ ...pose, x: px }, box, body, bdy))))));
+    if (earliest == null && matches.some(Boolean)) earliest = step;
+    if (matches.every(Boolean)) { latest = step; break; }
+  }
+  return { earliest, latest, speed, depthGap: Math.abs(foe.z - me.z) };
 }
 
 export function fighterHit(hitter, target) {
@@ -122,7 +156,7 @@ export function fighterHit(hitter, target) {
     .every((key) => hit[key] === first[key])) ? first : null;
 }
 
-export function flight(entity, start = 0, depth = 0) {
+export function flight(entity, start = 0, depth = 0, stageWidth) {
   const frames = framesFor(entity.id);
   const initial = frames?.[entity.frame];
   if (!initial || !finite(entity.x, entity.y, entity.z, entity.dir) || !entity.dir) return [];
@@ -134,6 +168,8 @@ export function flight(entity, start = 0, depth = 0) {
   let at = entity.frame, waited = entity.waiting ?? 0, spawned = waited > 0;
   let vx = entity.speed ?? 0;
   for (let i = 0; i <= remaining; i++) {
+    // J6av removes type-3 objects outside the stage plus 300 px on either side.
+    if (projectiles.has(entity.id) && Number.isFinite(stageWidth) && (x < -300 || x > stageWidth + 300)) break;
     const frame = frames[at];
     const tick = start + i;
     const sample = { id: entity.id, frame, dir: entity.dir, x, y, z, tick };
@@ -141,7 +177,7 @@ export function flight(entity, start = 0, depth = 0) {
     if (!spawned && depth < 2) {
       for (const op of frame.opoint ?? []) {
         if (op.oid !== entity.id || op.kind === 2) continue;
-        result.push(...flight(spawnOf(sample, op), tick + 1, depth + 1));
+        result.push(...flight(spawnOf(sample, op), tick + 1, depth + 1, stageWidth));
       }
       spawned = true;
     }
@@ -193,14 +229,21 @@ export function firstFrame(frames, entry, test, waiting = 0) {
   return null;
 }
 
-function objectTrack(object, me) {
+function objectTrack(object, me, stageWidth) {
   const frame = framesFor(object.id)?.[object.frame];
-  if (!frame || object.passed || (object.energy && ballSpent(object))) return [];
-  const stationary = ['field', 'groundfire', 'column', 'flame'].includes(objectThing({ id: object.id, frame })?.kind)
-    && !object.closing;
-  if (!stationary && (!object.closing || !finite(object.speed) || object.speed <= 0)) return [];
-  const dir = direction(object.facing) ?? (object.x > me.x ? -1 : 1);
-  return flight({ ...object, dir, speed: stationary ? 0 : object.speed });
+  if (!frame || (object.energy && ballSpent(object))) return [];
+  const kind = objectThing({ id: object.id, frame })?.kind;
+  const stationary = ['field', 'groundfire', 'column', 'flame'].includes(kind) && !object.closing;
+  const loggedDirection = direction(object.facing);
+  const inbound = object.closing && !object.passed && finite(object.speed) && object.speed > 0;
+  const dir = loggedDirection ?? (inbound || stationary ? Math.sign(me.x - object.x) || 1 : null);
+  // A known travelling object can meet the cast even if it is not closing
+  // on the caster. With no heading, only the legacy inbound inference is usable.
+  const velocity = Number.isFinite(object.vx) ? object.vx * dir
+    : inbound ? object.speed
+    : loggedDirection && object.energy && Math.abs(frame.dvx) < 500 ? Math.abs(frame.dvx) : null;
+  if (!dir || (!stationary && (!finite(velocity) || velocity === 0))) return [];
+  return flight({ ...object, dir, speed: stationary ? 0 : velocity }, 0, 0, stageWidth);
 }
 
 function victimOf(fighter, blocking, fromBehind) {
@@ -226,9 +269,10 @@ export function fighterResult(hit, hitter, target, fighter, blocking) {
 
 export function combatMove(option, arena, profile) {
   const { me, threats: [foe], held } = arena;
-  const charge = option === 'dash_attack' || option === 'run_attack';
-  if (charge && planAction(option, { arena, profile })?.as !== 'punch') return null;
-  const plain = charge || ['shoot', 'punch', 'rush_attack'].includes(option);
+  // These use their own running/airborne links and body paths. The standing
+  // punch trace cannot establish the spot or pose of their Attack.
+  if (['run_attack', 'dash_attack', 'jump_attack', 'rush_attack'].includes(option)) return null;
+  const plain = ['shoot', 'punch'].includes(option);
   const move = plain ? profile.basicAttack : profile.moves.find((m) =>
     (m.category === 'special' ? `special_${label(m)}` : label(m)) === option);
   if (!move || move.kind === 'utility' || move.fan || move.drifts
@@ -247,32 +291,6 @@ export function combatMove(option, arena, profile) {
   const from = { ...me, dir };
   const parts = [];
   const swing = plain && held && move.kind === 'melee' && swingSpan(me.id, held.id);
-  const punch = option === 'punch' && move.kind === 'melee' && !held;
-  const back = punch ? punchBack(arena, profile, { delay: arena.answerTicks ?? 10 }) : null;
-  const linesUp = foe.zGap <= BOT.AIM_MAX_Z && (!fromBlock || foe.infront);
-  const inReach = foe.gap <= (swing ? swing.reach + BODY_HALF : contactReach(move));
-  // A melee swing can meet an inbound ball or weapon even when the foe who
-  // threw it is out of reach (reflecting a ball is the point), but only
-  // against something it can intercept: a normal ball (state 3000 on its own
-  // frames) or a thrown weapon (state 1002) — looked up by object, never
-  // class. A piercing ball, a flame or John's field opens nothing: the swing
-  // cannot meet those. The frame simulator still decides contact per side.
-  // Moments with clean lanes behave exactly as before (no inbound objects,
-  // gate unchanged).
-  const hasInbound = [...(arena.flying ?? []), ...(arena.energy ?? [])]
-    .some((o) => {
-      if (o.hostile === false || (!o.closing && !o.inFlight) || o.passed || o.carried) return false;
-      if (o.group != null && me && o.group === me.team) return false;
-      const fr = framesFor(o.id)?.[o.frame];
-      if (!fr) return false;
-      const t = objectThing({ id: o.id, frame: fr });
-      return !!t && (t.kind === 'weapon' || (t.kind === 'ball' && t.cls === 'normal'));
-    });
-  if (!move.shield && !fromBlock && !linesUp && !back?.inTime) return null;
-  if (move.range && foe.gap > move.range && !fromBlock) return null;
-  if (move.kind === 'melee' && !move.shield && !inReach && !fromBlock
-      && !back?.inTime && !punch && !hasInbound) return null;
-  if (move.form === 'charge' && !linesUp) return null;
   if (swing) {
     const first = firstFrame(frames, 20, (frame) => frame.wpoint.some((p) => p.kind === 1 && p.attacking > 0));
     const point = first?.frame.wpoint.find((wp) => wp.kind === 1 && wp.attacking > 0);
@@ -284,21 +302,16 @@ export function combatMove(option, arena, profile) {
     const frame = { ...weapon, itr: weapon.itr.filter((box) => box.kind === 5)
       .map((box) => ({ ...box, ...strength, kind: 0 })) };
     const sample = { ...caster, id: held.id, x, y, frame, tick: delay + swing.hit };
-    // Out-of-reach melee is never a body hit (owner 12-11; chair 12-12 D9):
-    // the held-weapon swing carries the same marker as the bare swing.
-    parts.push({ samples: [sample], thing: () => moveThing({ ...sample, frame: first.frame }, { entry: 20 }, strength, held.id), counterOnly: !inReach });
+    parts.push({ samples: [sample], thing: () => moveThing({ ...sample, frame: first.frame }, { entry: 20 }, strength, held.id),
+      partial: true });
   } else if (move.kind === 'melee' || move.form === 'charge') {
     const first = firstFrame(frames, move.entry, (frame) => frame.itr.some(hitBox));
-    const caster = first?.ground && sampleOf(from, first.frame, back?.inTime ? direction(me.facing) : dir);
+    const caster = first?.ground && sampleOf(from, first.frame, dir);
     if (caster) {
       const sample = { ...caster, x: caster.x + caster.dir * first.x,
         tick: delay + Math.min(move.hitAt?.[0] ?? Infinity, first.tick) };
       const hit = first.frame.itr.find(hitBox);
-      // Out-of-reach melee is never a body hit (owner 12-11): the sample is
-      // simulatable for an interceptable ball, but families reading body-hit
-      // samples must ignore counterOnly samples, and attackTargets skips the
-      // foe-body branch for them.
-      parts.push({ samples: [sample], thing: () => moveThing(sample, move, hit), counterOnly: !inReach });
+      parts.push({ samples: [sample], thing: () => moveThing(sample, move, hit), partial: true });
     }
   }
   if ((move.kind === 'ranged' && move.form !== 'charge') || move.shield) {
@@ -306,21 +319,24 @@ export function combatMove(option, arena, profile) {
     const first = firstFrame(frames, move.entry, (frame) => frame.opoint.some((op) =>
       (move.shield || spawnIds.includes(op.oid)) && !ballSpent({ ...op, id: op.oid, frame: op.action, energy: true })));
     if (!first?.ground) return null;
-    const caster = sampleOf(from, first.frame, dir);
     const ops = first.frame.opoint.filter((op) => (move.shield || spawnIds.includes(op.oid))
       && !ballSpent({ id: op.oid, frame: op.action, energy: true }));
-    if (!caster || ops.length !== 1) return null;
-    const shot = spawnOf(caster, ops[0]);
+    if (ops.length !== 1 && !(ops.length === 2 && ops[0].oid === ops[1].oid
+        && ops[0].facing % 2 !== ops[1].facing % 2)) return null;
+    const caster = sampleOf({ ...from, x: from.x + dir * first.x }, first.frame, dir);
+    if (!caster) return null;
     const start = delay + (move.shield ? first.tick : move.hitTicks ?? first.tick);
-    const knownArrival = ticksToMeet(shot, foe, shot.dir, HORIZON - start);
-    const samples = flight(shot, start);
-    const firstLive = samples[0]?.tick;
-    const body = sampleOf(foe, framesFor(foe.id)?.[foe.frame]);
-    const seenContact = body && samples.find((sample) => contacts(sample, body).length > 0)?.tick;
-    const end = move.shield ? firstLive : seenContact ?? (knownArrival == null ? HORIZON
-      : start + Math.max(move.boxlessTicks ?? 0, knownArrival));
-    parts.push({ samples: samples.filter((sample) => sample.tick <= end), thing: objectThing,
-      partial: move.homes || move.form === 'whirlwind' });
+    for (const op of ops) {
+      const shot = spawnOf(caster, op);
+      const samples = flight(shot, start, 0, arena.stageWidth);
+      const guardContact = samples.find((sample) => {
+        const body = guardedBodyAt(foe, sample.tick);
+        return body && contacts(sample, body).length;
+      });
+      const end = move.shield ? samples[0]?.tick : guardContact?.tick ?? HORIZON;
+      parts.push({ samples: samples.filter((sample) => sample.tick <= end), thing: objectThing,
+        partial: move.homes || move.form === 'whirlwind' });
+    }
   }
   return parts.length ? parts : null;
 }
@@ -357,7 +373,7 @@ export function foeObjects(arena) {
         || (!object.energy && !object.inFlight)) continue;
     if (!slots.has(object.slot)) slots.set(object.slot, object);
   }
-  const active = [...slots.values()].map((object) => ({ object, samples: objectTrack(object, me) }));
+  const active = [...slots.values()].map((object) => ({ object, samples: objectTrack(object, me, arena.stageWidth) }));
   const body = sampleOf(me, framesFor(me.id)?.[me.frame]);
   return active.map(({ object, samples }) => {
     samples.sort((a, b) => a.tick - b.tick);
@@ -371,29 +387,50 @@ export function foeObjects(arena) {
   }).filter((track) => track.samples.length);
 }
 
+function moveAtStrikeFrame(fighter, frames, at) {
+  const key = `${fighter.id}:${at}`;
+  if (!strikeMoves.has(key)) {
+    const moves = profileFor(fighter.name)?.moves ?? [];
+    strikeMoves.set(key, moves.find((move) => firstFrame(frames, move.entry, (frame) => frame.id === at)));
+  }
+  return strikeMoves.get(key);
+}
+
 export function foeStrikes(arena) {
   const { me } = arena;
   const target = sampleOf(me, framesFor(me.id)?.[me.frame]);
   return arena.threats.flatMap((fighter) => {
-    if ((fighter.dy ?? 0) < -5 || ['in_the_air', 'dashing'].includes(fighter.doing)) return [];
     const frames = framesFor(fighter.id);
-    const weapon = (arena.items ?? []).find((item) => item.holder != null && item.holder === fighter.slot);
-    const estimate = nextHit(frames, fighter.frame, fighter.waiting ?? 0, HORIZON, weapon?.id);
-    if (!estimate || !target || !finite(fighter.gap, fighter.zGap)) return [];
-    if (fighter.gap > Math.max(estimate.reach, estimate.sweep ?? 0) + BODY_HALF) return [];
-    const first = firstFrame(frames, fighter.frame, (frame) => damagingItr(frame).length > 0, fighter.waiting ?? 0);
-    const initial = first && sampleOf(fighter, first.frame);
-    if (!initial || !first.ground) return [];
-    const timing = incoming({ ...arena, threats: [fighter] }, { within: HORIZON });
-    const tick = timing?.ticks ?? first.tick;
-    const sample = { ...initial, tick, x: initial.x + initial.dir * (first.x + Math.max(0, tick - first.tick) * (estimate.speed ?? 0)) };
-    const hit = fighterHit(sample, target);
-    const along = contacts(sample, target, true).length > 0;
-    if (!hit && !along) return [];
-    const profiles = profileFor(fighter.name)?.moves ?? [];
-    const move = profiles.find((candidate) => firstFrame(frames, candidate.entry,
-      (frame) => frame.id === first.frame.id));
-    return [{ fighter, sample, hit, thing: moveThing(sample, move, hit ?? damagingItr(first.frame)[0]) }];
+    const dir = direction(fighter.facing);
+    if (!target || !dir || fighter.y !== 0 || (fighter.dy ?? 0) < -5) return [];
+    let at = fighter.frame, waiting = fighter.waiting ?? 0, x = fighter.x;
+    let vx = Number.isFinite(fighter.vx) ? fighter.vx * dir : 0;
+    const result = [];
+    let bodyContactFound = false;
+    for (let tick = 0; tick <= HORIZON; tick++) {
+      const frame = frames?.[at];
+      if (!frame || ![3, 18, 19].includes(frame.state) || frame.dvy < 0) break;
+      const sample = { id: fighter.id, x, y: fighter.y, z: fighter.z, dir, frame, tick };
+      const attacks = frame.itr.filter(hitBox);
+      if (attacks.length) {
+        const move = moveAtStrikeFrame(fighter, frames, at);
+        // Stance choices use the first body encounter. Counterattacks can
+        // meet later strike frames, including swings well away from our body.
+        const hit = fighterHit(sample, target);
+        const along = contacts(sample, target, true).length > 0;
+        result.push({ fighter, sample, hit, bodyEncounter: along && !bodyContactFound,
+          thing: moveThing(sample, move, hit ?? attacks[0]) });
+        bodyContactFound ||= !!hit;
+      }
+      if (Math.abs(frame.dvx) < 500 && frame.dvx) vx = frame.dvx;
+      x += dir * vx;
+      if (Number.isFinite(arena.stageWidth)) x = Math.max(0, Math.min(arena.stageWidth, x));
+      if (++waiting > frame.wait) {
+        at = frame.next;
+        waiting = 0;
+      }
+    }
+    return result;
   });
 }
 
@@ -401,6 +438,23 @@ export function blocksAt(fighter, tick) {
   if ((fighter.doing ?? doing(fighter)) !== 'blocking') return false;
   const left = ticksToEnd(framesFor(fighter.id), fighter.frame, fighter.waiting ?? 0);
   return left == null || tick >= left ? null : true;
+}
+
+// The standing block chain is in place while the guard stays up. Outside
+// that chain the ask does not tell us what the target will press next.
+function guardedBodyAt(fighter, tick) {
+  if (blocksAt(fighter, tick) !== true) return null;
+  const frames = framesFor(fighter.id);
+  let at = fighter.frame;
+  let remaining = tick + (fighter.waiting ?? 0);
+  while (frames?.[at]?.state === 7) {
+    const frame = frames[at];
+    if (frame.dvx || frame.dvy) return null;
+    if (remaining <= frame.wait) return sampleOf(fighter, frame);
+    remaining -= frame.wait + 1;
+    at = frame.next;
+  }
+  return null;
 }
 
 function stanceTargets(option, arena, objects, strikes, keys) {
@@ -415,7 +469,7 @@ function stanceTargets(option, arena, objects, strikes, keys) {
       const along = arrival ?? samples.find((sample) => contacts(sample, base, true).length > 0);
       return along ? [{ sample: along, thing: objectThing(along), hit: fighterHit(along, base), projectile: true, object }] : [];
     }),
-    ...strikes.map(({ sample, thing, hit, fighter }) => ({ sample, thing, hit, fighter })),
+    ...strikes.filter((strike) => strike.bodyEncounter).map(({ sample, thing, hit, fighter }) => ({ sample, thing, hit, fighter })),
   ];
   const candidates = affected.flatMap(({ sample, thing, hit, object, projectile, fighter }) => {
     if (!thing || sample.tick < delay || sample.tick > delay + 1) return [];
@@ -444,7 +498,6 @@ function stanceTargets(option, arena, objects, strikes, keys) {
 function attackTargets(parts, arena, objects, strikes) {
   const { me, threats: [foe] } = arena;
   const oursBody = sampleOf(me, framesFor(me.id)?.[me.frame]);
-  const foeBody = sampleOf(foe, framesFor(foe.id)?.[foe.frame]);
   const targets = [];
   for (const part of parts) {
     if (!part.samples.length) continue;
@@ -472,21 +525,19 @@ function attackTargets(parts, arena, objects, strikes) {
         }
         if (contactAtTick) { miss = null; break; }
       }
-      if (miss) targets.push(miss);
+      if (miss && !part.partial) targets.push(miss);
       if (arrival && arrival.tick < part.samples[0].tick && samples.length) {
         targets.push({ values: {}, rules: [], tick: arrival.tick });
       }
     }
     for (const strike of strikes) {
-      const ours = part.samples.find((sample) => sample.tick === strike.sample.tick);
-      if (!ours || !oursBody || !foeBody) continue;
+      const ours = part.samples.find((sample) => sample.tick === strike.sample.tick
+        && (fighterHit(sample, strike.sample) || contacts(strike.sample, sample).length || contacts(sample, strike.sample).length));
+      if (!ours || !oursBody) continue;
       const oursThing = part.thing(ours);
       if (!oursThing) continue;
-      const enemyBody = { ...foeBody, x: strike.sample.x, frame: strike.sample.frame };
-      // Chair 12-12 D9: an out-of-reach swing never counts as a body hit,
-      // so the strike race consults counterOnly before crediting one. The
-      // meeting itself (and our own hit, `us`) is still recorded.
-      const hit = part.counterOnly ? null : fighterHit(ours, enemyBody);
+      const enemyBody = strike.sample;
+      const hit = fighterHit(ours, enemyBody);
       const touches = hit || contacts(strike.sample, ours).length || contacts(ours, strike.sample).length;
       if (!touches) continue;
       const meetResult = collision(oursThing, strike.thing);
@@ -497,19 +548,14 @@ function attackTargets(parts, arena, objects, strikes) {
         ? fighterResult(strike.hit, strike.sample, oursBody, me, false) : null;
       targets.push(contactTarget({ ours: oursThing, theirs: strike.thing, tick: ours.tick, meetResult }, us, enemy));
     }
-    if (part.counterOnly || !foeBody || blocksAt(foe, 0) !== true) continue;
-    const hitAt = part.samples.find((sample) => contacts(sample, foeBody).length);
-    const blocking = hitAt && blocksAt(foe, hitAt.tick);
-    if (hitAt && blocking) {
-      const ours = part.thing(hitAt);
-      const enemy = fighterResult(fighterHit(hitAt, foeBody), hitAt, foeBody, foe, true);
-      if (ours && enemy) targets.push(contactTarget({ ours, theirs: fighterThing(foe, true), tick: hitAt.tick }, null, enemy));
-    } else if (!hitAt && !part.partial) {
-      const first = part.samples[0];
-      const ours = part.thing(first);
-      if (ours && blocksAt(foe, first.tick)) {
-        targets.push({ ...contactTarget({ ours, theirs: fighterThing(foe, true), tick: first.tick }, null, noContact), miss: true });
-      }
+    if (blocksAt(foe, 0) !== true) continue;
+    const contact = part.samples.map((sample) => ({ sample, body: guardedBodyAt(foe, sample.tick) }))
+      .find(({ sample, body }) => body && contacts(sample, body).length);
+    if (contact) {
+      const { sample, body } = contact;
+      const ours = part.thing(sample);
+      const enemy = fighterResult(fighterHit(sample, body), sample, body, foe, true);
+      if (ours && enemy) targets.push(contactTarget({ ours, theirs: fighterThing(foe, true), tick: sample.tick }, null, enemy));
     }
   }
   return targets;

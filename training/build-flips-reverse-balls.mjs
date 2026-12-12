@@ -362,6 +362,7 @@ function readRunSet(path, extractor) {
 const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
 // With --split the sealed games are excluded by the split itself and dev is the
 // val list; train is every other catalog run (split.json's train array is empty).
+for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
 const forbiddenEverywhere = new Set([...testRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
@@ -971,19 +972,16 @@ for (const info of orderedCatalog) {
       const live = [...(a.energy ?? []), ...(a.flying ?? [])];
       const theirs = live.filter((o) => o.group !== a.me.team && isRealInboundBall(o, t0))
         .sort((p, q) => p.gap - q.gap);
-      // Real convertible balls can sit closer than 100; the option filter
-      // (blast range >= base ball gap) keeps only shots that reach.
       const cand = (cls, ids) => theirs.find((o) => onLineNear(o, 60) && ballClsOf(o) === cls && (!ids || ids.has(o.id))) ?? null;
       const baseConv = cand('normal', ICE_TURNS);
       const baseStrong = cand('piercing') ?? cand('breaker');
       const speedOrdered = (list, base) => (base
         ? [...list].sort((p, q) => Math.abs(p.ball.speed - base.speed) - Math.abs(q.ball.speed - base.speed)).slice(0, 4)
         : []);
-      const iceCands = (minGap) => (A) => Object.keys(A.options).filter((k) => {
+      const iceCands = (A) => Object.keys(A.options).filter((k) => {
         const m = moveForOptionKey(profile, k);
         return m && ballClassOf(m) === 'ice' && !m.form
-          && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)
-          && (!m.range || m.range >= minGap);
+          && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
       });
       const strongWordOf = (d) => (ballClsOf(d) === 'breaker' ? 'a ball-breaker' : 'a piercing ball');
       const aConvert = (v) => v?.meet_ours === 'goes_on' && v?.meet_theirs === 'turned_sent_back';
@@ -996,7 +994,7 @@ for (const info of orderedCatalog) {
           buildBallSwapPair({
             fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
             baseBall: baseConv, donorCands: sameFoeStrong, swapFoe: null, goodBoard: 'base',
-            candidates: iceCands(baseConv.gap), proveGood: aConvert, proveBad: bSwallowed,
+            candidates: iceCands, proveGood: aConvert, proveBad: bSwallowed,
             baseWord: 'a normal ball', donorWord: strongWordOf, why: why1,
           });
         } else {
@@ -1009,7 +1007,7 @@ for (const info of orderedCatalog) {
             buildBallSwapPair({
               fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
               baseBall: baseConv, donorCands: swapOwners[0][1], swapFoe: swapOwners[0][0], goodBoard: 'base',
-              candidates: iceCands(baseConv.gap), proveGood: aConvert, proveBad: bSwallowed,
+              candidates: iceCands, proveGood: aConvert, proveBad: bSwallowed,
               baseWord: 'a normal ball', donorWord: strongWordOf, why: why1,
             });
           } else {
@@ -1024,7 +1022,7 @@ for (const info of orderedCatalog) {
           buildBallSwapPair({
             fam: 'ice_into_strong_ball', split, info, tick, a, t0, profile,
             baseBall: baseStrong, donorCands: sameFoeConv, swapFoe: null, goodBoard: 'swap',
-            candidates: iceCands(baseStrong.gap), proveGood: aConvert, proveBad: bSwallowed,
+            candidates: iceCands, proveGood: aConvert, proveBad: bSwallowed,
             baseWord: strongWord, donorWord: 'a normal ball', why: why1,
           });
         } else {
@@ -1052,7 +1050,7 @@ for (const info of orderedCatalog) {
             swapFoe: (DONORS.strongByFoe.get(t0.name) ?? []).some((d) => noInDonors.includes(d)) ? null : noInDonors[0].foeName,
             // No incoming ball on the A board: the simulator's clash report
             // says our blast meets nothing, i.e. it flies on.
-            candidates: iceCands(t0.gap), proveBase: (v) => v?.meet_ours === 'no_meeting',
+            candidates: iceCands, proveBase: (v) => v?.meet_ours === 'no_meeting',
             proveSwap: bSwallowed, donorWord: strongWordOf,
             why: (donor, dy) => `Our real ice blast fires at ${t0.name} with no incoming ball and flies on (A); with ${donor.foeName}'s real strong ball (${donor.ball.name}) from ${donor.run}/${donor.tick} transplanted onto the same line, the blast stops and the ball goes on (B). Both boards are one labeled fact apart: whether a strong ball meets our blast (B1+B2). The simulator proves each side.${dy ? ` The ball rides ${dy}px off our line so the lanes meet (x/z gap identical); the rank rule is height-free.` : ''}`,
           });
@@ -1091,8 +1089,7 @@ for (const info of orderedCatalog) {
           const shotCands = (A) => Object.keys(A.options).filter((k) => {
             const m = moveForOptionKey(profile, k);
             return m && isNormalBallMove(m) && !m.form
-              && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)
-              && (!m.range || m.range >= baseBall.gap);
+              && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
           });
           buildBallSwapPair({
             fam: 'incoming_super_arrow_vs_our_normal', split, info, tick, a, t0, profile,
@@ -1123,12 +1120,11 @@ for (const info of orderedCatalog) {
       const theirs = [...(a.energy ?? []), ...(a.flying ?? [])]
         .filter((o) => o.group !== a.me.team && isRealInboundBall(o, t0) && onLineNear(o, 60))
         .sort((p, q) => p.gap - q.gap);
-      const shotCandsFor = (minRange) => (A) => Object.keys(A.options).filter((k) => {
+      const shotCands = (A) => Object.keys(A.options).filter((k) => {
         const m = moveForOptionKey(profile, k);
         const cls = ballClassOf(m);
         return m && (SHOOTERS.breaker.has(a.me.name) ? cls === 'breaker' : cls === 'piercing') && !m.form
-          && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort)
-          && (!m.range || m.range >= minRange);
+          && ((m.mp ?? 0) + MP_MARGIN <= a.me.mp || !!m.allowedWhenShort);
       });
       const oursGoesOn = (v) => v?.meet_ours === 'goes_on' && v?.meet_theirs === 'stops';
       const bothStop = (v) => v?.meet_ours === 'stops' && v?.meet_theirs === 'stops';
@@ -1153,7 +1149,7 @@ for (const info of orderedCatalog) {
             buildBallSwapPair({
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall, donorCands: swapOwners[0][1], swapFoe: swapOwners[0][0], goodBoard: 'base',
-              candidates: shotCandsFor(baseBall.gap),
+              candidates: shotCands,
               proveGood: oursGoesOn, proveBad: oursSwallowed,
               baseWord: 'a normal ball', donorWord: 'a ball-breaker',
               why: (donor, dy) => `A real inbound normal ball from ${t0.name} at ${Math.round(baseBall.gap)}: our piercing ball goes through it and flies on (A). Against ${donor.foeName}'s real ball-breaker (204) from ${donor.run}/${donor.tick} at the same geometry, our ball stops and the breaker flies on (B). Same-split donors; the simulator proves both boards (rank piercing > normal, breaker > piercing).${dy ? ` The breaker rides ${dy}px off the normal ball's height so the lanes meet (x/z gap identical).` : ''}`,
@@ -1174,7 +1170,7 @@ for (const info of orderedCatalog) {
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall: baseArrow, donorCands: palms, swapFoe: null, goodBoard: 'base',
               variant: 'breaker_trade',
-              candidates: shotCandsFor(baseArrow.gap),
+              candidates: shotCands,
               proveGood: oursGoesOn, proveBad: bothStop,
               baseWord: 'a piercing ball', donorWord: 'a ball-breaker',
               why: (donor, dy) => `Henry's real super arrow (208) at ${Math.round(baseArrow.gap)}: our ball-breaker goes through it and flies on (A). Against Henry's real ball-breaker (204) from ${donor.run}/${donor.tick} at the same geometry, both balls stop (B, a B4 trade). Same foe, same-split donors; the simulator proves both boards.${dy ? ` The palm rides ${dy}px off the arrow's height so the lanes meet (x/z gap identical).` : ''}`,
@@ -1192,7 +1188,7 @@ for (const info of orderedCatalog) {
               fam: 'our_piercing_vs_breaker', split, info, tick, a, t0, profile,
               baseBall: baseBreaker, donorCands: arrows, swapFoe: null, goodBoard: 'swap',
               variant: 'breaker_trade',
-              candidates: shotCandsFor(baseBreaker.gap),
+              candidates: shotCands,
               proveGood: oursGoesOn, proveBad: bothStop,
               baseWord: 'a ball-breaker', donorWord: 'a piercing ball',
               why: (donor, dy) => `Henry's real ball-breaker (204) at ${Math.round(baseBreaker.gap)}: our ball-breaker stops with it, a B4 trade (B). Against Henry's real super arrow (208) from ${donor.run}/${donor.tick} at the same geometry, our breaker goes through it and flies on (A). Same foe, same-split donors; the simulator proves both boards.${dy ? ` The arrow rides ${dy}px off the palm's height so the lanes meet (x/z gap identical).` : ''}`,
