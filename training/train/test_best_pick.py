@@ -7,6 +7,9 @@ import torch
 from safetensors.torch import load_file, save_file
 
 TRAIN_DIR = Path(__file__).resolve().parent
+# banded_pick now delegates the pick math to pick_reason.banded_pick_decision (shared with run.sh's
+# START_WON reason); exec that module into the namespaces so the extracted banded_pick still runs.
+pick_reason_src = (TRAIN_DIR / "pick_reason.py").read_text(encoding="utf8")
 tree = ast.parse((TRAIN_DIR / "train.py").read_text(encoding="utf8"))
 names = {"save", "best_meta", "banded_pick", "promote", "pick_key", "hard_blunders", "probe_pick", "eval_all",
          "save_resume_state", "validate_resume_selection"}
@@ -77,6 +80,7 @@ def run(case):
                     "graded_n": 10, "ungraded_rate": 0.2 if case == "ineligible_fallback" else 0.0}
 
         ns.update(evaluate=evaluate, eval_flips=eval_flips, probe_score=probe_score)
+        exec(compile(pick_reason_src, str(TRAIN_DIR / "pick_reason.py"), "exec"), ns)
         exec(compile_nodes(functions), ns)
         log(event="start", args={"pick": "probes", "steps": 2})
         with torch.no_grad():
@@ -167,6 +171,7 @@ for case in ("straight", "resumed", "missing", "mismatch", "no_meta", "bad_weigh
 # Step 0 (the untrained start) competes in the pick: banded_pick no longer drops it, and only
 # the 15% ungraded-picks rule decides eligibility.
 ns_step0 = {}
+exec(compile(pick_reason_src, str(TRAIN_DIR / "pick_reason.py"), "exec"), ns_step0)
 exec(compile_nodes([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "banded_pick"]), ns_step0)
 banded = ns_step0["banded_pick"]
 # Step 0 (the untrained start) always competes and is the floor: a trained

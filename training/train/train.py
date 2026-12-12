@@ -3,6 +3,7 @@ import argparse, collections, contextlib, json, math, os, random, re, shutil, su
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure, enforce_cycle
+from pick_reason import banded_pick_decision, start_won_reason
 
 import torch
 import torch.nn.functional as F
@@ -385,6 +386,22 @@ def logits_of(recs):
     return lgk[0]
 
 
+def batched_logits(units):
+    """One logits tensor per rec, for a list of rec-lists (each unit encoded in its own order; a pair's two
+    halves stay associated through the returned list). Uses micro_batches, so the padded tokens in one forward
+    stay under --token-budget. Each rec's logits depend only on its own masked row, so the eval reads are the
+    same as one-at-a-time; batching only merges the forwards. A unit whose recs differ in length may be split
+    across forwards -- harmless, since the halves do not interact."""
+    flat = [(r, ui, ri) for ui, rs in enumerate(units) for ri, r in enumerate(rs)]
+    out = [None] * len(units)
+    for grp in micro_batches(flat):
+        for (_r, ui, ri), lg in zip(grp, logits_of([g[0] for g in grp])):
+            if out[ui] is None:
+                out[ui] = [None] * len(units[ui])
+            out[ui][ri] = lg
+    return out
+
+
 def micro_batches(its):
     its = sorted(its, key=lambda it: len(it[0]["ids"])); groups, cur = [], []
     for it in its:
@@ -623,11 +640,14 @@ def flip_loss(pr, recs, lgs):
 def eval_flips(rows_, name):
     set_eval_loop()
     m.eval(); fam = {}; split = {}
+    pairs = []
     for pr in rows_:
         recs = flip_recs(pr, False)
-        if not recs:
-            continue
-        lgs = logits_of(recs)
+        if recs:
+            pairs.append((pr, recs))
+    # One forward per micro-batch of the pairs' recs (the same order the old one-at-a-time loop read them in),
+    # so the per-pair numbers and family order are identical; only the batching differs.
+    for (pr, recs), lgs in zip(pairs, batched_logits([recs for _pr, recs in pairs])):
         ps = [F.softmax(lg.float(), -1) for lg in lgs]
         idx = [recs[0]["names"].index(r) for r in pr["ruled_out"]]
         pa, pb = ps[0][idx].sum().item(), ps[1][idx].sum().item()
@@ -735,31 +755,10 @@ def pick_key(rec):
 
 
 def banded_pick(history, band):
-    # Step 0 (the untrained start) always competes and is the floor (council
-    # lf2-recipe + Neon's plan, 12-11): a trained checkpoint can only win if it
-    # is eligible (the 15% ungraded rule) and its probe_mean is at or above
-    # step 0's. The tie band only ranges over those contenders plus step 0, so
-    # a checkpoint below step 0 can never win through the band; with no such
-    # contender step 0 wins and the run exports nothing (run.sh writes START_WON).
-    cands = list(history)
-    s0 = next((h for h in cands if h["step"] == 0), None)
-    if s0 is None or s0.get("probe_mean") is None:
-        pool = [h for h in cands if h["eligible"]] or cands
-        top = max(h["probe_mean"] for h in pool)
-        tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
-        # Ties break on the flip families' mean (what this run trains), not val_pos, which only scores the attack rows
-        # this run leaves out (Neon, 12-11).
-        return max(tied, key=lambda h: (h.get("family_mean") or 0.0, h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
-    contenders = [h for h in cands if h["step"] != 0 and h["eligible"]
-                  and h.get("probe_mean") is not None and h["probe_mean"] >= s0["probe_mean"]]
-    if not contenders:
-        return s0, [s0["step"]]
-    pool = contenders + [s0]
-    top = max(h["probe_mean"] for h in pool)
-    tied = [h for h in pool if round(top - h["probe_mean"], 4) < band]
-    # Ties break on the flip families' mean (what this run trains), not val_pos, which only scores the attack rows
-    # this run leaves out (Neon, 12-11).
-    return max(tied, key=lambda h: (h.get("family_mean") or 0.0, h["probe_mean"], -h["step"])), sorted(h["step"] for h in tied)
+    # The pick math lives in pick_reason.banded_pick_decision, shared with run.sh's START_WON explanation so both
+    # report the same reason (the owner, 12-12). This wrapper keeps the (winner, tied_steps) contract train.py used.
+    win, tied_steps, _code, _text = banded_pick_decision(history, band)
+    return win, tied_steps
 
 
 def best_meta(rec):
@@ -1195,6 +1194,10 @@ def probe_pick(step_num, fl, res, val_preds):
     supported = {k: v for k, v in fams.items() if k in PLANNED_FAMILIES and (v.get("n") or 0) >= 20}
     failing = {k: {"joint_pass": v["joint_pass"], "top_ruled_out": v["top_ruled_out"]} for k, v in supported.items()
                if v["joint_pass"] < 0.70 or v["top_ruled_out"] > 0.08}
+    # The exact family sets the pick reads: the planned families with a supported dev family count (the tie-break
+    # mean) and the planned families left out of it (too few dev pairs, or missing a dev face entirely).
+    supported_families = sorted(supported)
+    excluded_families = sorted(PLANNED_FAMILIES - set(supported))
     fam_mean = round(sum(v["joint_pass"] for v in supported.values()) / max(1, len(supported)), 4) if supported else None
     gate_flips = not missing and not failing and (fam_mean is None or fam_mean >= 0.85)
     clash = probe_score(clash_probes, "clash_probes"); multi = probe_score(multifact_probes, "multifact_probes")
@@ -1218,7 +1221,9 @@ def probe_pick(step_num, fl, res, val_preds):
            "blunder_support_short": [t for t, k in blunder_support.items() if k < 300],
            "gate_blunder": gate_blunder, "gate_flips": gate_flips, "gate_probes": gate_probes,
            "failing_probes": failing_probes, "missing_families": missing, "failing_families": failing,
-           "unsupported_families": sorted(set(fams) - set(supported)), "family_mean": fam_mean,
+           "unsupported_families": sorted(set(fams) - set(supported)),
+           "supported_families": supported_families, "excluded_families": excluded_families,
+           "family_mean": fam_mean,
            "val_top1": res["action"]["top1"], "val_kl": res["action"]["kl"]}
     log(event="select_score", S=rec["score"], **rec)
     return rec
@@ -1242,15 +1247,18 @@ def report_scenarios(step_num):
         out = {}
         try:
             with torch.no_grad():
+                # One rec per board (the board is the unit), encoded together but each read on its own logits.
+                # Skipped boards (no action item) stay None; the order is file order, so the top-pick counts and
+                # the reported per-board prediction are the same as the old one-at-a-time loop.
+                board_rows, board_recs = [], []
                 for r in rows:
                     its = [it for it in items(r, train=False, list_on=True) if it[4] == "action"]
                     if not its:
                         out[r["id"]] = None
                         continue
-                    rec = its[0][0]
-                    lg = logits_of([rec])[0]
-                    names = rec["names"]
-                    pred = names[int(lg.float().argmax().item())]
+                    board_rows.append(r); board_recs.append(its[0][0])
+                for r, rec, lgs in zip(board_rows, board_recs, batched_logits([[rec] for rec in board_recs])):
+                    pred = rec["names"][int(lgs[0].float().argmax().item())]
                     out[r["id"]] = (pred, (r.get("grades") or {}).get(pred, {}).get("value"))
         finally:
             m.train()
@@ -1620,6 +1628,7 @@ train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
 step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0
+parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
 
 resume_file = resolve_resume_path()
 if resume_file is not None:
@@ -1690,7 +1699,9 @@ except ValueError as error:
     sys.exit(str(error))
 
 log(event="flips", train=len(flips_train), dev=len(flips_dev), held_out=sorted(HELD), select_skip=sorted(SKIP),
-    per_step=args.flips_per_step)
+    per_step=args.flips_per_step, planned_families=sorted(PLANNED_FAMILIES),
+    planned_without_dev=sorted(PLANNED_FAMILIES - set(_dev_fams)),
+    dev_families=sorted(_dev_fams))
 _manifest = Path(args.data) / "manifest.json"
 _info = dict(json.loads(_manifest.read_text(encoding="utf8"))) if _manifest.exists() else {}
 try:
@@ -1731,7 +1742,9 @@ while step < total:
     own = args.fact_denominator == "own"
     w_fight = sum(it[3] for it in its if not (own and it[4] == "fact")) or 1.0
     n_fact = sum(1 for it in its if it[4] == "fact") or 1
-    parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
+    # parts and the loss are logged over the same interval: both accumulate over the steps since the last log and
+    # are averaged by run_n at the log (line ~1809), so the parts no longer describe only the last step.
+    step_parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
     for grp in micro_batches(its):
         lgk, _ = logits_k([g[0] for g in grp])
         loss = 0.0
@@ -1739,12 +1752,12 @@ while step < total:
             for (rec, t, b, w, qid), lg in zip(grp, lgs):
                 ql, lp = question_loss(lg, t, b, rec)
                 if own and qid == "fact":
-                    loss = loss + w * ql / n_fact; parts["fact"] += (w * ql / n_fact).item() / len(lgk)
+                    loss = loss + w * ql / n_fact; step_parts["fact"] += (w * ql / n_fact).item() / len(lgk)
                     continue
-                loss = loss + w * ql / w_fight; parts["action"] += (w * ql / w_fight).item() / len(lgk)
+                loss = loss + w * ql / w_fight; step_parts["action"] += (w * ql / w_fight).item() / len(lgk)
                 if args.brier and rec.get("rk") == "pos":
                     br = args.brier * w * ((lp.exp() - t.to(lp.device)) ** 2).sum() / w_fight
-                    loss = loss + br; parts["brier"] += br.item() / len(lgk)
+                    loss = loss + br; step_parts["brier"] += br.item() / len(lgk)
         loss = loss / len(lgk)
         loss.backward(); run_loss += loss.item()
     if flips_train and args.flips_per_step:
@@ -1774,7 +1787,7 @@ while step < total:
                     halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
                     fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
                     bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
-                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
+                fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
             # Every live pair: the good board gets its half of the contrast (flip_good_loss).
             for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
                 lgk, _ = logits_k([g[0] for g in grp])
@@ -1783,14 +1796,16 @@ while step < total:
                     pr, recs = live[j]
                     fl = fl + args.flip_weight * sum(flip_good_loss(pr, recs, lgs[n_], bad_m[j][i])
                                                      for i, lgs in enumerate(lgk)) / len(lgk) / max(1, len(live))
-                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item()
+                fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
             got_ = len(live)
         else:
             for pr, recs in live:
                 lgk, _ = logits_k(recs)
                 fl = args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in lgk) / len(lgk) / max(1, len(live))
-                fl.backward(); run_loss += fl.item(); parts["flip"] += fl.item(); got_ += 1
+                fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item(); got_ += 1
         flips_seen += got_
+    for _k in parts:
+        parts[_k] += step_parts[_k]
     run_n += 1
     torch.nn.utils.clip_grad_norm_(m.parameters(), 1.0)
     opt.step(); sched.step(); opt.zero_grad(set_to_none=True); step += 1; steps_this_run += 1
@@ -1801,13 +1816,14 @@ while step < total:
             extra_log["loop_k"] = step_k
         elif LOOP_KS:
             extra_log["loop_ks"] = list(LOOP_KS)
-        extra_log["parts"] = {k: round(v, 4) for k, v in parts.items()}
+        extra_log["parts"] = {k: round(v / max(1, run_n), 4) for k, v in parts.items()}
         if FACTS_SCHED:
             extra_log["facts_per_step"] = n_facts; extra_log["fact_weight"] = fact_w
         log(event="train", step=step, of=total, loss=round(run_loss / max(1, run_n), 4), lr=lrs[0],
             flips_seen=flips_seen, s_per_step=round((time.time() - t0) / max(1, steps_this_run), 2),
             mem_gb=round(torch.cuda.max_memory_allocated() / 2**30, 1) if DEV == "cuda" else 0, **extra_log)
         run_loss = run_n = 0.0
+        parts = {k: 0.0 for k in parts}
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
         if args.keep_evals:
@@ -1861,15 +1877,19 @@ del opt, sched
 if DEV == "cuda":
     torch.cuda.empty_cache()
 if USE_GUARDED and best_ckpt is not None:
+    # The note is the same text run.sh writes into START_WON (pick_reason.start_won_reason), so the run's own
+    # log, the arm's START_WON marker and the owner's read all carry the same, accurate reason.
     if best_ckpt["step"] == 0:
+        _code, _note = start_won_reason(eval_history, args.tie_band)
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=best_ckpt["eligible"], score=best_ckpt["score"],
-            note="step 0 kept the pick: no eligible trained checkpoint at or above step 0; nothing exported (START_WON)")
+            reason=_code, note=_note + " (START_WON)")
     elif not best_ckpt["eligible"]:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=False, score=best_ckpt["score"],
+            reason="no_checkpoint_eligible",
             note="no checkpoint passed the ungraded-picks check; picked best score")
     else:
         log(event="checkpoint_pick", step=best_ckpt["step"], eligible=True, score=best_ckpt["score"],
-            note="picked best eligible checkpoint")
+            reason="trained_won", note="picked best eligible checkpoint")
 
 from safetensors.torch import load_file
 best_weights = OUT / "best" / "model.safetensors"
