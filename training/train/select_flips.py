@@ -28,6 +28,7 @@ DROPPED_BY_RULING = {
     "paid_cancel_vs_free_defence": "12-11: owner drops the family (paid cancels are Fact School knowledge, not flips)",
     "burning_enemy_melee": "12-11: owner drops the family (covers Inferno and ground fire we step out of and get punished anyway)",
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
+    "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
 }
 # PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
 # the B side with the frame simulator; the builder code stays untouched.
@@ -40,7 +41,7 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
         "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
         "falling_enemy_late",
-        "lying_filter_off", "room_no_room",
+        "lying_filter_off",
         "explosion_low_hp", "heal_full_hp", "normal_ball_into_fire_run",
         "field_returns_normal_ball"]
 STATE_ONLY_ONLY = set()
