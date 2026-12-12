@@ -392,6 +392,18 @@ next run uses a new workspace):
       has no wall-retreat fact, so both sides stay consistent. In `select_flips.py` it is listed as dropped by ruling.
     - No second worker-review round; the final council round reviews the finished build ("skip that one i think we've
       done enough").
+    - Executor (council lf2-executor round 1, `~/.mngr/council/lf2-executor/round-1/`; owner after it): the executor
+      presses what was picked and the game decides. All 15 controls both seats would remove go ("remove all yes let's
+      do it"): the reach, line, lift and off-screen holds, the jump-attack line refusal, upper-hand spacing, run and
+      dash attack approach and give-up, the dash-to-run swap, run early stops and time cap, run steering and drift,
+      close-in backstep and depth lock, the roll lease over reflexes, the mid-air turn, grab pursuit (grab is a
+      straight walk into the dizzy enemy: "since it's the model's choice tihs can go as well"), auto depth keys, the
+      MP-loop and teleport key monopoly, and `on_screen` follows the camera. A ball from behind: the reflex turns and
+      blocks ("you can block a ball coming from behind if you turn and press block (that's it)"). The ground-fire
+      step stays ("agreed"); the keyboard's added direction, one reflex priority rule and ask timing stay as they are
+      ("ageed"); no defence once every enemy reads 0 HP ("agredd"). A run gains no ground at the stage edge, and that
+      is taught by the `run_out_at_edge` pairs plus Fact School ("this needs teaching afaik to the model"). Built on
+      branches `exec` and `graders` (briefs `~/.mngr/pi/briefs/lf2-exec-change.md`, `lf2-graders-edge.md`).
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
