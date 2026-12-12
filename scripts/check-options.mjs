@@ -628,11 +628,11 @@ for (const x of [60, 250]) {
   };
   const ask = buildAsk({ arena: drinkArena, options: offer(drinkArena, profileFor('Davis')), profile: profileFor('Davis'), audience: 'student' });
   assert.strictEqual(ask.state.me.keys_in_ticks, 7);
-  assert.strictEqual(ask.state.threats[0].open_ticks, 310);
+  assert.strictEqual(ask.state.threats[0].open_ticks, 155); // milk drains 2 a tick
   assert.doesNotMatch(ask.questions.action.instructions, /Your keys go in|is drinking and cannot/);
   const beerAsk = buildAsk({ arena: { ...drinkArena, threats: [{ ...drinkArena.threats[0], weaponId: 123 }], items: [{ slot: 50, id: 123, name: 'weapon8', holder: 1, hp: 201 }] },
     options: offer(drinkArena, profileFor('Davis')), profile: profileFor('Davis'), audience: 'student' });
-  assert.strictEqual(beerAsk.state.threats[0].open_ticks, 101);
+  assert.strictEqual(beerAsk.state.threats[0].open_ticks, 51); // beer drains 4 a tick
   console.log('C7-C10 option/state checks: ok');
 }
 {

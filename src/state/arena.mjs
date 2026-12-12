@@ -455,7 +455,8 @@ function openTicks(t, items = []) {
     const id = b?.id ?? t.weaponId ?? (b?.name === 'weapon6' ? 122 : b?.name === 'weapon8' ? 123 : null);
     if (id !== 122 && id !== 123) return null;
     const hp = Number.isFinite(b?.hp) ? b.hp : (weapons[id]?.weaponHp ?? 450);
-    return Math.max(1, id === 123 ? Math.ceil(hp / 2) : Math.ceil(hp));
+    // EAyD runs twice per tick (@928013 & @929206): milk drains 2/tick, beer 4/tick (saved games 12-10 agree).
+    return Math.max(1, id === 123 ? Math.ceil(hp / 4) : Math.ceil(hp / 2));
   }
   const pain = painWindow(t);
   if (pain) return pain.left;

@@ -533,7 +533,7 @@ const PLACED_TICKS = 300;
 
 function placedOf(frames, action, flipped, self, depth = 0) {
   const dir = flipped ? -1 : 1;
-  let pos = 0, ticks = 0, life = 0, hp = OBJECT_HP, front = null, back = null, ended = false;
+  let pos = 0, ticks = 0, life = 0, hp = OBJECT_HP, front = null, back = null, ended = false, hpOut = null;
   const sweep = (lo, hi) => { front = Math.max(front ?? -Infinity, hi); back = Math.max(back ?? -Infinity, -lo); };
   for (let id = action, step = 0; step < 200 && frames.has(id) && ticks < PLACED_TICKS; step++) {
     const f = frames.get(id);
@@ -557,6 +557,9 @@ function placedOf(frames, action, flipped, self, depth = 0) {
     ticks += wait;
     const drain = f.transitions?.a;
     if (drain > 0 && f.transitions?.d != null) {
+      // The tick its hp runs out: the object stops acting there; its destroy frames only play out (John's field:
+      // ceil(500/3) = 167, px.js @859438, where the frame chain alone gave 177).
+      if (hp - drain * wait <= 0 && hpOut == null) hpOut = ticks - wait + Math.ceil(hp / drain);
       hp -= drain * wait;
       if (hp <= 0) { id = f.transitions.d; hp = Infinity; continue; }
     }
@@ -566,7 +569,7 @@ function placedOf(frames, action, flipped, self, depth = 0) {
   }
   if (front == null) return null;
   return { front: Math.round(front), back: Math.round(back), travel: Math.round(Math.abs(pos)),
-           ticks: ended ? Math.max(ticks, life) : Infinity };
+           ticks: ended ? Math.max(ticks, life) : Infinity, ...(hpOut != null && { hpOut }) };
 }
 
 function elementOf(itrs) {
@@ -851,7 +854,8 @@ export function buildObjectIndex(parsedById) {
         const box = chainFrom(frames, action).flatMap((f) => f.itr ?? []).find((it) => it.kind === 9 && it.injury > 0);
         if (!box) return null;
         const placed = placedOf(frames, action, false, id);
-        return { damage: box.injury, fall: box.fall, bdefend: box.bdefend ?? 0, knocksDown: box.fall > 60, ticks: placed?.ticks ?? 0 };
+        return { damage: box.injury, fall: box.fall, bdefend: box.bdefend ?? 0, knocksDown: box.fall > 60,
+                 ticks: placed?.hpOut ?? placed?.ticks ?? 0 };
       },
       element: elementOf(hits),
     });
