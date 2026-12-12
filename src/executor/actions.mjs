@@ -1,12 +1,12 @@
 
 import { P4_KEYS } from './keyboard.mjs';
-import { doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
-import { BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { doing, unhittable } from '../state/arena.mjs';
+import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
-import { framesFor, profileFor, headerFor, idFor, REELING } from '../lf2data/tables.mjs';
+import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
 import { label, canFlip } from '../state/options.mjs';
-import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
+import { STANDING } from './reflex.mjs';
+import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
 const hasRoll = (profile) => profile?.canRoll !== false;
@@ -15,20 +15,6 @@ const standoffFor = (profile, mp = Infinity) =>
   (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
 
 const MIN_GAP = BODY_HALF;
-const APART_TICKS = 10;
-
-function keepApart(until = MIN_GAP) {
-  let away = null;
-  let ticks = 0;
-  const limit = Math.round(APART_TICKS * until / MIN_GAP);
-  return (a, keys, t) => {
-    if (t.gap >= (away ? until : MIN_GAP)) { away = null; ticks = 0; return null; }
-    if (ticks >= limit) return null;
-    ticks++;
-    away ??= Math.abs(t.x - a.me.x) >= 1 ? (t.x >= a.me.x ? 'left' : 'right') : opposite(a.me.facing);
-    return { hold: [keys[away]] };
-  };
-}
 
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false }) {
   const plan = pressPlan(seq, entry, fighterId);
@@ -309,20 +295,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'close_distance' || name === 'close_in') {
     if (!target) return null;
-    const apart = keepApart();
     return stance((a) => {
       const t = enemy(a);
       if (!t) return { hold: [] };
-      const apartKeys = apart(a, keys, t);
-      if (apartKeys) return apartKeys;
-      const w = weaponOnLane(a) ?? laneDanger(a);
-      const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
-      const standoff = standoffFor(profile, a.me.mp);
-      const ownPunch = name === 'close_in' ? attackReach(profile, t) : null;
-      const stopAt = ownPunch ?? closeStopAt(profile, a.me, t);
-      const held = ownPunch == null && theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
-      const far = Math.abs(t.x - a.me.x) > Math.max(stopAt, meleeReach(profile)) + LINE_UP_GAP;
-      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held, ...(far ? { zDead: BOT.AIM_MAX_Z } : {}) });
+      const stopAt = name === 'close_in' ? attackReach(profile, t) : closeStopAt(profile, a.me, t);
+      const hold = toward(a, keys, t, { stopAt });
       if (!hold.length && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
       if (!t.infront && !hold.includes(keys.left) && !hold.includes(keys.right)) {
         return { hold, tap: [keys[dirTo(a.me, t)]] };
@@ -341,8 +318,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'run_in' || name === 'run_out') {
     if (!target) return null;
-    const stopGap = () => meleeReach(profile) + RUN_SKID;
-    return stance(runStance(keys, { toward: name === 'run_in', stopGap }), { runs: true });
+    return stance(runStance(keys, name === 'run_in'), { runs: true });
   }
 
   if (name === 'grab') {
@@ -409,12 +385,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'run_attack' || name === 'dash_attack') {
     if (!target) return null;
-    return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeHitReach(profile),
-                                       header: headerFor(profile?.name),
-                                       skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
-                                       swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
-                                       band: name === 'dash_attack' ? dashBand(profile) : null,
-                                       dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
+    return stance(chargeStance(keys, name === 'dash_attack'), { runs: true });
   }
 
   if (name.startsWith('special_')) {
@@ -542,225 +513,77 @@ function jumpBack(keys) {
 }
 const JUMP_TAKEOFF = 8;
 
-function runStance(keys, { toward, stopGap }) {
+function runStance(keys, towardEnemy) {
   let phase = 'ready';
   let dir = null;
-  let ticks = 0;
+  let brake = 0;
   return (a) => {
     const t = enemy(a);
     const now = doing(a.me);
-    ticks++;
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
-      dir = toward ? dirTo(a.me, t) : opposite(dirTo(a.me, t));
-      phase = roomTo(a, dir) < RUN_START_ROOM || (toward && t.gap <= stopGap(a)) ? 'done' : 'tap';
-      ticks = 0;
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
+      dir = towardEnemy ? dirTo(a.me, t) : opposite(dirTo(a.me, t));
+      phase = 'run';
+      return { hold: [keys[dir]], run: keys[dir] };
     }
     if (phase === 'run') {
-      const there = !t || roomTo(a, dir) < RUN_EDGE || inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))
-        || (toward ? dirTo(a.me, t) !== dir || t.gap <= stopGap(a) : ticks > RUN_TICKS);
-      const never = now !== 'running' && ticks > RUN_START_TICKS;
-      if (!there && !never) {
-        const steer = now === 'running' ? (toward ? runInSteer(a, keys, t, stopGap(a)) : runOutDrift(a, keys)) : [];
-        return { hold: [keys[dir], ...steer] };
-      }
-      phase = 'stop'; ticks = 0;
+      const sign = dir === 'right' ? 1 : -1;
+      const atWall = (a.walls ?? []).some((w) => !w.field && Math.sign(w.dx) === sign
+        && Math.abs(w.dx) <= w.half + BODY_HALF && inLane(w));
+      if (roomTo(a, dir) > 0 && !atWall) return { hold: [keys[dir]] };
+      phase = 'brake';
     }
-    if (phase === 'stop') {
-      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
-      phase = 'done';
+    if (phase === 'brake' && now === 'running' && brake <= 6) {
+      return brake++ % 2 ? { hold: [keys[opposite(dir)]] } : { hold: [] };
     }
-    if (t && !t.infront && ACTIONABLE.has(now)) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+    phase = 'done';
     return { hold: [] };
   };
 }
-// run_in holds up/down toward the enemy's lane with the same rule close_in uses:
-// no depth input while a ball or thrown weapon threatens the lane, and the wide aim
-// band while far so a small lane gap does not cost running speed.
-function runInSteer(a, keys, t, stop) {
-  if (!t) return [];
-  if (weaponOnLane(a) ?? laneDanger(a)) return [];
-  const far = Math.abs(t.x - a.me.x) > stop + LINE_UP_GAP;
-  const zDead = far ? BOT.AIM_MAX_Z : BOT.Z_DEADZONE;
-  const dz = onStage(a, t.z) - a.me.z;
-  if (dz < -zDead) return depthStep(a, keys, -1);
-  if (dz > zDead) return depthStep(a, keys, 1);
-  return [];
-}
-// run_out drifts off a non-homing incoming ball's lane only when the drift clears
-// every other incoming line and leads neither into a wall, the stage edge nor ground fire.
-function runOutDrift(a, keys) {
-  const lane = laneDanger(a);
-  if (!lane || lane.homes) return [];
-  const vz = headerFor(a.me.name)?.running_speedz ?? 0;
-  const eta = Math.max(0, lane.eta ?? 0);
-  if (!(vz > 0) || !(eta > 0)) return [];
-  const lines = laneLines(a, VOLLEY_BAND);
-  const { top = -Infinity, bottom = Infinity } = a.stageDepth ?? {};
-  const fire = groundFireUnder(a);
-  let best = null;
-  for (const dir of ['up', 'down']) {
-    const sign = dir === 'up' ? -1 : 1;
-    const z1 = a.me.z + sign * vz * eta;
-    if (z1 < top || z1 > bottom) continue;
-    if (fire && Math.abs((fire.z ?? 0) - z1) <= BOT.HIT_Z) continue;
-    if ((a.walls ?? []).some((w) => Math.abs(w.dx ?? 0) <= (w.half ?? 0) + BODY_HALF + 40
-        && (Math.sign(w.dz ?? 0) === sign || (w.dz ?? 0) === 0)
-        && Math.abs(w.dz ?? 0) - (w.zHalf ?? 0) < Math.abs(z1 - a.me.z) + LANE_CLEAR)) continue;
-    const clear = Math.min(...lines.map((l) => Math.abs(l.laneDz - sign * vz * eta)));
-    if (clear < LANE_CLEAR) continue;
-    if (!best || clear > best.clear) best = { dir, clear };
-  }
-  return best ? [keys[best.dir]] : [];
-}
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, header = null }) {
-  const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
-  const dashReach = (dashMove?.reach ?? reach) + BODY_HALF;
-  const startup = dashMove?.startupTicks ?? 0;
+
+const DASH_START_TICKS = 4;
+function chargeStance(keys, dash) {
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
-  let lastAhead = null;
-  let lastZ = null;
-  let closest = Infinity;
-  let closestAt = 0;
-  let atHelpless = false;
   const run = (a) => {
-    const t = enemy(a);
-    atHelpless = !!t && helpless(t);
     const now = doing(a.me);
-    ticks++;
     if (phase === 'ready') {
+      const t = enemy(a);
       if (!t || unhittable(t) || !ACTIONABLE.has(now)) return { hold: [] };
-      closest = Infinity;
-      if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
-      if (dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !(t.gap < near && runLevels(a, t, header, reach + skid))) {
-        const along = t.gap > far ? [keys[dirTo(a.me, t)]] : [];
-        const plan = dashPlan(a, t, header, near, far, dashReach);
-        if (!plan.ahead || Math.abs(t.z - a.me.z) > plan.deepest) return { hold: [...depthTo(a, keys, t.z), ...along] };
-      }
-      if (!dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !runLevels(a, t, header, reach + skid)) {
-        const along = t.gap > reach + skid ? [keys[dirTo(a.me, t)]] : [];
-        return { hold: [...depthTo(a, keys, t.z), ...along] };
-      }
       dir = dirTo(a.me, t);
-      phase = now === 'running' && a.me.facing === dir ? 'run' : 'tap';
-      ticks = 0;
+      phase = 'run';
+      if (now !== 'running' || a.me.facing !== dir) return { hold: [keys[dir]], run: keys[dir] };
     }
-    const behind = t && dirTo(a.me, t) !== dir && Math.abs(t.x - a.me.x) > BOT.X_DEADZONE;
-    if (behind && (phase === 'tap' || (phase === 'run' && now !== 'running'))) {
-      phase = 'ready';
-      return { hold: [] };
-    }
-    if (behind && phase === 'run') { phase = 'stop'; ticks = 0; }
-    if (phase === 'run' && now === 'running' && t) {
-      if (t.gap < closest - CLOSING_MIN) { closest = t.gap; closestAt = ticks; }
-      if (ticks - closestAt > NOT_CLOSING_TICKS) { phase = 'stop'; ticks = 0; }
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
-    }
-    if (phase === 'run' && t && inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))) { phase = 'stop'; ticks = 0; }
     if (phase === 'run') {
-      if (now !== 'running') {
-        if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
-        return { hold: [keys[dir]] };
-      }
-      const steer = t ? depthTo(a, keys, t.z) : [];
-      const level = t && Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      if (!level && ticks >= CHARGE_GIVE_UP && !runLevels(a, t, header, reach + skid)
-          && !(dash && dashPlan(a, t, header, near, far, dashReach).ahead)) { phase = 'done'; return { hold: [] }; }
-      const plan = dash && t ? dashPlan(a, t, header, near, far, dashReach) : null;
-      const angled = !!plan && !level && plan.now;
-      const keepZ = level || !plan?.ahead ? steer : [];
-      if (dash && t && t.gap > far) return { hold: [keys[dir], ...keepZ] };
-      if (dash && t && t.gap >= near) {
-        if (!level && !angled) return { hold: [keys[dir], ...keepZ] };
-        phase = 'dash'; ticks = 0; lastAhead = aheadOf(a, t); lastZ = a.me.z;
-        return { hold: [keys[dir], ...(angled ? steer : [])], tap: [keys.jump] };
-      }
+      if (now !== 'running' || a.me.facing !== dir) return { hold: [keys[dir]] };
       if (dash) {
-        if (!level) return { hold: [keys[dir], ...steer] };
-        phase = 'done'; return { hold: [keys[dir]], tap: [keys.attack] };
+        phase = 'dash';
+        return { hold: [keys[dir]], tap: [keys.jump] };
       }
-      const receding = t ? Math.max(0, -(t.xComing ?? 0)) * swing : 0;
-      const there = !t || t.gap + receding <= reach + skid;
-      if (!there || !level) return { hold: [keys[dir], ...steer] };
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
     }
-    if (phase === 'stop') {
-      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
-      phase = 'done';
-    }
     if (phase === 'dash') {
-      const frame = framesFor(a.me.id)?.[a.me.frame];
-      if (frame?.state !== 5 || a.me.facing !== dir) {
-        if (t) lastAhead = aheadOf(a, t);
-        if (ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
-        phase = 'done'; return { hold: [] };
+      if (framesFor(a.me.id)?.[a.me.frame]?.state === 5) {
+        phase = 'done';
+        return { hold: [], tap: [keys.attack] };
       }
-      const ahead = t ? aheadOf(a, t) : null;
-      const closing = ahead !== null && lastAhead !== null ? lastAhead - ahead : 0;
-      lastAhead = ahead;
-      const atHit = ahead === null ? -1 : ahead - closing * (1 + startup);
-      const zSpeed = lastZ === null ? 0 : a.me.z - lastZ;
-      lastZ = a.me.z;
-      const zAtHit = t ? Math.abs(t.z - (a.me.z + zSpeed * (1 + startup))) : Infinity;
-      if (!t || unhittable(t) || atHit < 0) { phase = 'done'; return { hold: [] }; }
-      if (zAtHit < BOT.HIT_Z && atHit <= dashReach) { phase = 'done'; return { hold: [], tap: [keys.attack] }; }
-      return { hold: [keys[dir]] };
+      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
+      phase = 'done';
     }
     return { hold: [] };
   };
-  run.busy = () => phase !== 'ready' && phase !== 'done';
-  run.committed = () => run.busy() && (atHelpless || phase === 'dash');
-  return faced(keys, run);
+  run.busy = () => phase === 'run' || phase === 'dash';
+  run.committed = () => phase === 'dash';
+  return run;
 }
-const helpless = (t) => !!framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
-const CHARGE_GIVE_UP = 16;
-function runLevels(a, t, header, swingAt) {
-  if (!t || !header?.running_speed || !header?.running_speedz) return false;
-  const closing = header.running_speed / 1.2 - Math.max(0, -(t.xComing ?? 0));
-  if (closing <= 0) return false;
-  const ticks = Math.max(0, t.gap - swingAt) / closing;
-  return Math.abs(t.z - a.me.z) - BOT.AIM_MAX_Z <= header.running_speedz * ticks;
-}
-function dashPlan(a, t, header, near, far, reach) {
-  const none = { now: false, ahead: false, deepest: 0 };
-  if (!t || !header?.dash_distance || !header?.dash_distancez || !header?.running_speed) return none;
-  const away = Math.max(0, -(t.xComing ?? 0));
-  const dashClosing = header.dash_distance - away;
-  const runClosing = header.running_speed - away;
-  if (dashClosing <= 0 || runClosing <= 0) return none;
-  const dz = Math.abs(t.z - a.me.z);
-  const miss = (g) => Math.abs(dz - header.dash_distancez * Math.max(0, Math.ceil((g - reach) / dashClosing)));
-  const fits = (g) => g >= near && g <= far && miss(g) <= BOT.AIM_MAX_Z;
-  let best = Infinity;
-  for (let g = t.gap - runClosing; g >= near; g -= runClosing) if (fits(g)) best = Math.min(best, miss(g));
-  const now = fits(t.gap) && miss(t.gap) <= best;
-  const deepest = header.dash_distancez * Math.ceil((far - reach) / dashClosing);
-  return { now, ahead: now || best < Infinity, deepest };
-}
-const DASH_START_TICKS = 4;
-const aheadOf = (a, t) => (a.me.facing === 'left' ? -t.dx : t.dx);
-const CLOSING_MIN = 8;
-const NOT_CLOSING_TICKS = 6;
-const RUN_TICKS = 16;
-const RUN_EDGE = 80;
-const HELPLESS_SKID = 20;
+
 const CLOSE_SLACK = 40;
 export const closeStopAt = (profile, me, t) =>
-  Math.max(standoffFor(profile, me.mp), upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK);
+  Math.max(standoffFor(profile, me.mp), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
 export const reachStopAt = (profile, me, t) =>
-  (!upperHand(t) && !standoffFor(profile, me.mp) ? meleeReach(profileFor(t.name)) + CLOSE_SLACK : null);
+  standoffFor(profile, me.mp) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
 const ACTIONABLE = new Set(['neutral', 'walking', 'running']);
@@ -810,8 +633,6 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
   return out;
 }
 
-const LINE_UP_GAP = 60;
-
 const WALL_Z_MARGIN = 6;
 const WALL_CONTACT = 6;
 const WALL_LOOK = 40;
@@ -824,13 +645,6 @@ function wallAhead(arena, t, sign) {
 }
 
 const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
-
-function wallBetween(arena, t) {
-  const sign = Math.sign(t.x - arena.me.x);
-  const gap = Math.abs(t.x - arena.me.x);
-  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
-    && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
-}
 
 function onStage(arena, z) {
   const { top = -Infinity, bottom = Infinity } = arena.stageDepth ?? {};
@@ -856,10 +670,6 @@ function depthStep(arena, keys, step) {
   const side = wall.dx >= 0 ? 'right' : 'left';
   return doing(arena.me) === 'running' ? [] : [keys[side === 'right' ? 'left' : 'right']];
 }
-
-const weaponOnLane = (arena) =>
-  airborne(arena).find((i) => i.hostile
-    && i.zGap <= BOT.DODGE_Z && i.range <= BOT.DODGE_X) ?? null;
 
 export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'

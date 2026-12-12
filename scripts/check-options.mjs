@@ -273,7 +273,7 @@ for (const x of [60, 250]) {
   const first = plan.step(arena);
   console.log('henry air arrow 40 off the line: holds', first.hold.join('|'), 'taps', (first.tap ?? []).join('|'));
   assert.deepStrictEqual(first.hold, [], 'no lane walk-in before jump_attack');
-  assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line');
+  assert.deepEqual(first.tap, ['Space'], 'the picked air arrow jumps even off the line');
 }
 {
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };
@@ -636,21 +636,13 @@ for (const x of [60, 250]) {
   console.log('C7-C10 option/state checks: ok');
 }
 {
-  // run_in offer gate: past the brake-start stop with room ahead; its text states the stop (walk-in timing review).
-  const { meleeReach } = await import('../src/state/bot.mjs');
   const firen = profileFor('Firen');
-  const stop = meleeReach(firen) + 40;
   const menuAt = (gap, roomAhead, roomBehind = 500) => buildOptions({ profile: firen, nearest: gap, mp: 400,
     hp: 400, hpMax: 500, hasTarget: true, aligned: true, roomAhead, roomBehind });
-  assert.ok(!('run_in' in menuAt(stop - 1, 500)), 'run_in hidden inside the stop');
-  assert.ok(!('run_in' in menuAt(stop, 500)), 'run_in hidden at the stop');
-  assert.ok('run_in' in menuAt(stop + 1, 500), 'run_in offered past the stop');
-  assert.ok(!('run_in' in menuAt(stop + 1, 119)), 'run_in hidden with 119 ahead');
-  assert.ok('run_in' in menuAt(stop + 1, 120), 'run_in offered with 120 ahead');
-  assert.match(menuAt(stop + 1, 500).run_in, new RegExp(`stops ${stop} away`), 'run_in text states the brake-start gap');
-  assert.match(menuAt(stop + 1, 500).run_out, /Needs 150 of ground behind you\./, 'run_out text states its room need');
-  assert.match(menuAt(stop + 1, 500).roll_away, /Needs 180 of ground behind you\./, 'roll_away text states its room need');
-  assert.match(menuAt(stop + 1, 500).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
+  assert.match(menuAt(20, 0).run_in, /run straight ahead/, 'run in remains offered nearby and at the edge');
+  assert.match(menuAt(100, 100, 0).run_out, /stage edge is 0 away/, 'run out describes the available stage room');
+  assert.match(menuAt(100, 100).roll_away, /Needs 180 of ground behind you\./, 'roll_away text states its room need');
+  assert.match(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
 
   // No wall hide (the owner, 12-11): all three retreats stay on the menu with 50 behind, their room need in the text.
   const short = (extra = {}) => buildOptions({ profile: firen, nearest: 100, mp: 400, hp: 400, hpMax: 500,

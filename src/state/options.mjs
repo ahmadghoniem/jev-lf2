@@ -1,11 +1,11 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { contactReach, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
+import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X, RUN_SKID, RUN_START_ROOM } from './bot.mjs';
+import { standoffOf, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { twoBeat, SPECIAL_SEQUENCE } from '../executor/press-plan.mjs';
 import { framesFor, headerFor, idFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
@@ -38,7 +38,6 @@ export function landsIn(t) {
 
 export const ROLL_ROOM = 180;
 
-const RUN_OUT_ROOM = 150;
 
 const fighterIdOf = (profile) => idFor(profile?.name);
 
@@ -150,11 +149,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const inTime = (move) => { const at = arrival(move); return at == null || at <= windowLeft; };
   const knownEnd = !REELING.has(enemyDoing) || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
-  const timing = (move, verb) => {
-    const at = arrival(move);
-    if (!Number.isFinite(at)) return '';
-    return `${verb} in and hitting takes ${at - answerTicks} ticks after the keys.`;
-  };
   const isLying = enemyWindow ? enemyWindow.lying : targetDown;
   const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
   const landTicks = enemyWindow ? enemyWindow.landsIn : enemyLandTicks;
@@ -227,7 +221,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const mode = held && WEAPON_MODE[move.name];
     const swung = swungOf(move);
     const swingReach = swung?.reach ?? null;
-    const asSwungMove = swung ? { ...move, reach: swingReach ?? move.reach, hitTicks: swung.hitTicks ?? move.hitTicks } : move;
     const swingIntro = swung
       ? `${mode.intro} ${plainName(held.name)}${mode.tail}${swingReach ? `, reaching ${swingReach + BODY_HALF}` : ''}: ${swung.damage}.`
         + (move.name === 'punch' && swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.`
@@ -239,11 +232,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         : moveFacts(move, { profile, mp, hp, asHit: onIt(move), roomAhead })),
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       move.name === 'jump_attack' ? 'It goes straight up from where you stand.'
-        : move.shield ? 'It is cast where you stand.'
-        : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
-        : '',
+        : move.shield ? 'It is cast where you stand.' : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
-      move.name === 'run_attack' ? timing(asSwungMove, 'Running') : '',
+      move.name === 'run_attack' ? 'Attack as soon as the run starts.'
+        : move.name === 'dash_attack' ? 'Jump from the run to dash straight ahead, then attack as soon as the dash starts.' : '',
       downNote(down(move)),
       cost(move),
     ].filter(Boolean).join(' ');
@@ -293,21 +285,15 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const way = dz > 0 ? ' down' : dz < 0 ? ' up' : '';
     options.line_up = `Walk${way} into the enemy's line${ticks != null ? `: lining up takes ${ticks} ticks after the keys` : ''}.`;
   }
-  const runStop = Math.round(meleeReach(profile) + RUN_SKID);
-  if (hasTarget && nearest > meleeReach(profile) + RUN_SKID && roomAhead >= RUN_START_ROOM) {
-    options.run_in = `Run at the enemy. It stops ${runStop} away, with a 6-tick skid to stop.`;
-  } else if (hasTarget) {
-    skip('run_in', 'executor',
-      roomAhead < RUN_START_ROOM ? `${Math.round(roomAhead)} of ground ahead, needs ${RUN_START_ROOM} to start` : `already ${Math.round(nearest)} away, inside the ${runStop} run-in stop`);
+  if (hasTarget) {
+    options.run_in = 'Double-tap toward the enemy and run straight ahead. The stage edge and walls stop the run.';
   }
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  // The retreats stay on the menu at the wall, with their room need in the text (the owner, 12-11: the menu hides
-  // nothing beyond a lying or getting-up enemy and moves the executor has no plan for).
   if (hasTarget) {
-    options.run_out = 'Run away from the enemy — double-tap away from it. '
-      + `Needs ${RUN_OUT_ROOM} of ground behind you.`;
+    options.run_out = 'Double-tap away from the enemy and run straight. The stage edge and walls stop the run.'
+      + (Number.isFinite(roomBehind) ? ` The stage edge is ${Math.round(roomBehind)} away in that direction.` : '');
   }
 
   const closeIdle = hasTarget && targetOnScreen && atCloseStop;
@@ -400,20 +386,6 @@ export function mpLine(move, mp = null) {
   }
   if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
-}
-
-// The point-blank miss distance lives on the move (move.spawnDeadzone, computed
-// once in src/lf2data/profile.mjs). The menu no longer prints it (the owner,
-// 12-09); the row filter reads the move data instead of this text.
-function dashDepthText(profile, move, depth) {
-  const header = headerFor(profile.name);
-  const band = dashBand(profile);
-  if (!header?.dash_distancez || !band) return 'You are not level with the enemy, so this needs you to line up first.';
-  const deepest = header.dash_distancez * Math.ceil((band.far - (move.reach ?? 0) - BODY_HALF) / header.dash_distance);
-  const off = Math.round(depth);
-  return depth <= deepest
-    ? `The enemy is ${off} off your line: the dash goes diagonally and crosses it on the way in.`
-    : `The enemy is ${off} off your line, more than a dash crosses (${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
 export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, asHit = move, roomAhead = Infinity }) {
