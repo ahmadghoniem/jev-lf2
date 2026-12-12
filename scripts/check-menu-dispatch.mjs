@@ -4,7 +4,7 @@ import { offer } from '../src/executor/policies.mjs';
 import { readArena, semanticState, enemyHitWindow, ownProjectiles } from '../src/state/arena.mjs';
 import { createInvalidationCounter, isStampValid, runLoop, STALE_MS } from '../src/executor/loop.mjs';
 import { P4_KEYS } from '../src/executor/keyboard.mjs';
-import { profileFor } from '../src/lf2data/tables.mjs';
+import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
 
 const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf8')
   .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === tick);
@@ -350,6 +350,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     Date.now = () => base + tick * 33;
     const taps = [];
     const holds = [];
+    const releases = [];
     const rows = [];
     const pool = {
       next: async () => {
@@ -363,7 +364,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
       hold: async (keys) => { holds.push({ tick, keys: [...keys] }); kb.stats.down = [...keys]; kb.unseen = [...keys]; },
       tap: async (key) => { taps.push({ tick, key }); kb.stats.down.push(key); kb.unseen.push(key); return true; },
-      releaseAll: async () => { kb.stats.down = []; kb.unseen = []; },
+      releaseAll: async () => { releases.push(tick); kb.stats.down = []; kb.unseen = []; },
       quickDouble: async () => {},
     };
     const policy = {
@@ -380,7 +381,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     } finally {
       Date.now = realNow;
     }
-    return { counts, taps, holds, rows };
+    return { counts, taps, holds, releases, rows };
   }
   const woodyEnt = (extra = {}) => ({
     slot: 0, type: 0, id: 10, name: 'Woody', x: 100, y: 0, z: 300, Ts: 0, waiting: 0,
@@ -390,6 +391,71 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     slot: 1, type: 0, id: 11, name: 'Davis', x: 140, y: 0, z: 300, Ts: 0, waiting: 0,
     qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1, ...extra,
   });
+
+  // Rear projectile: turn to the object instead of facing its owner, then press Defend.
+  {
+    const star = (x, As = 0) => ({ slot: 52, type: 1, id: 202, name: 'rudolf_weapon',
+      x, y: 0, z: 300, Ts: 40, As, group: 1, dh: -1 });
+    const rear = await runScripted({
+      seconds: 0.2,
+      frames: (t) => [woodyEnt({ x: 400, As: t >= 4 ? 1 : 0 }), davisEnt({ x: 550 }),
+        star(t === 1 ? 296 : t === 2 ? 314 : t === 3 ? 376 : 388)],
+      decide: async () => ({ action: 'wait' }),
+    });
+    assert.deepEqual(rear.holds.find(({ tick }) => tick === 3)?.keys, [P4_KEYS.left], 'the rear star first gets a turn');
+    assert.deepEqual(rear.holds.find(({ tick }) => tick === 4)?.keys, [P4_KEYS.defend], 'block follows the turn toward the star');
+
+    const terminalFight = (cloneHp) => runScripted({
+      seconds: 0.2,
+      frames: (t) => [woodyEnt({ x: 400 }), davisEnt({ id: 5, name: 'Rudolf', x: 550, qe: t < 3 ? 500 : 0 }),
+        davisEnt({ id: 5, name: 'Rudolf', slot: 2, x: 540, qe: cloneHp }),
+        star(t === 1 ? 504 : t === 2 ? 486 : t === 3 ? 424 : 412, 1)],
+      decide: async () => ({ action: 'defend' }),
+    });
+    const defeated = await terminalFight(0);
+    assert.equal(defeated.rows.find(({ tick }) => tick === 3)?.arena.foesDown, true);
+    assert.ok(defeated.releases.includes(3), 'all keys release on the first post-KO tick');
+    assert.ok(defeated.rows.filter(({ tick }) => tick >= 3).every(({ source, action }) => source === 'idle' && action === 'wait'));
+    assert.ok(defeated.taps.every(({ tick }) => tick < 3), 'no fresh keys after KO even with an incoming star');
+    const clone = await terminalFight(5);
+    assert.equal(clone.rows.find(({ tick }) => tick === 3)?.arena.foesDown, false);
+    assert.deepEqual(clone.holds.find(({ tick }) => tick === 3)?.keys, [P4_KEYS.defend],
+      'a living clone keeps the fight and front projectile block active');
+  }
+
+  // The two burning-run exits come from the frame's Defend and Jump links.
+  {
+    const burning = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 260 }), davisEnt({ x: 450, z: 350 })];
+    for (const [action, key] of [['then_stop_running_d', P4_KEYS.defend], ['then_stop_running_j', P4_KEYS.jump]]) {
+      const fight = await runScripted({
+        seconds: 0.15, frames: burning,
+        decide: (_tick, { options }) => {
+          assert.ok(action in options, `${action} appears on the burning-run frame`);
+          return Promise.resolve({ action });
+        },
+      });
+      assert.ok(fight.taps.some((tap) => tap.key === key), `frame 260 dispatches ${key}`);
+    }
+    const waiting = await runScripted({ seconds: 0.15, frames: burning, decide: async () => ({ action: 'wait' }) });
+    assert.equal(waiting.taps.length, 0);
+    assert.ok(waiting.holds.every(({ keys }) => keys.length === 0), 'a steerable pose adds no depth key on wait');
+
+    for (const first of [275, 290]) {
+      const frames = framesFor(10);
+      for (let frame = first; frame <= first + 13; frame++) {
+        assert.equal(frames[frame].name, 'teleport');
+        assert.deepEqual(frames[frame].transitions, frame >= first + 11 ? { Ua: 70, Fj: 252 } : {});
+      }
+      const fight = await runScripted({
+        seconds: 0.25,
+        frames: (t) => [woodyEnt({ Ts: t < 3 ? first + 10 : first + 11 }), davisEnt({ x: 450 })],
+        decide: async () => ({ action: 'then_flip_kick' }),
+      });
+      assert.ok(fight.releases.includes(2), 'keys release before the teleport link opens');
+      assert.ok(fight.taps.length > 0 && fight.taps.every((tap) => tap.tick >= 3), 'the live teleport link types');
+      assert.ok(fight.taps.some((tap) => tap.key === P4_KEYS.attack), 'the follow-up sends its Attack trigger');
+    }
+  }
 
   // 4c. Immediate route: unchanged context executes; a threat change on the
   // settle tick no longer invalidates (only age, reflex or a hit do), so the
@@ -463,7 +529,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(defQueued.rows.some((r) => r.action === 'close_distance' && r.source === 'student'), 'queued answer dispatches despite the threat change');
     assert.equal(defQueued.counts.answers.used, 2, 'both answers recorded used');
 
-    // Queued in deferred first (tick 3, while the dash-in is still running),
+    // Queued in deferred first (tick 3, after the dash Jump key),
     // still dispatched after the threat change at tick 4: the keys are free
     // and nothing hit us or took them.
     let resolveQueued;
@@ -472,7 +538,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       seconds: 0.4,
       frames: (t) => {
         if (t === 3) resolveQueued?.({ action: 'close_distance' });
-        return [woodyEnt(), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 226 })];
+        return [woodyEnt({ Ts: t === 2 ? 9 : t === 3 ? 213 : 0 }), davisEnt({ x: 400, Ts: t >= 4 ? 60 : 226 })];
       },
       decide: () => {
         calls2++;
@@ -597,9 +663,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(landPreKept.taps.some((x) => x.key === P4_KEYS.defend), 'stored landing taps defend for the roll');
   }
 
-  // 4g. Unplanned roll_away does not set rollUntil or suppress defence reflexes; Dennis shooting no longer drops a reply by itself
+  // 4g. Both a planned and an unavailable roll yield to a swing block.
   {
-    // No enemy -> planAction('roll_away') returns null -> rollUntil stays 0 -> reflex on tick 3 is NOT suppressed
     let resolveRoll;
     let calls = 0;
     const noPlanRoll = await runScripted({
@@ -617,9 +682,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
     });
     assert.equal(noPlanRoll.rows.find((r) => r.tick === 2)?.action, 'roll_away');
-    assert.equal(noPlanRoll.rows.find((r) => r.tick === 3)?.source, 'reflex', 'unplanned roll_away must not set rollUntil or suppress block_swing');
+    assert.equal(noPlanRoll.rows.find((r) => r.tick === 3)?.source, 'reflex', 'unavailable roll yields to block');
 
-    // Planned roll_away (enemy present) DOES set rollUntil and suppresses block_swing on tick 3
     let resolvePlannedRoll;
     let callsPlanned = 0;
     const plannedRoll = await runScripted({
@@ -634,7 +698,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         return new Promise(() => {});
       },
     });
-    assert.equal(plannedRoll.rows.find((r) => r.tick === 3)?.source, 'student', 'planned roll_away sets rollUntil and keeps ownership');
+    const blocked = plannedRoll.rows.find((r) => r.tick === 3);
+    assert.deepEqual([blocked?.source, blocked?.action], ['reflex', 'defend'], 'a started roll yields to block');
 
     // Dennis starting chasing-ball shooting wind-up (frame 298) on the settle
     // tick drops nothing by itself: no reflex took the keys and nobody was hit.

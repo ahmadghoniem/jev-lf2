@@ -3,9 +3,9 @@ import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, 
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { createGameTelemetry } from '../telemetry/summary.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd, nextWindow, BODY_HALF } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow, BODY_HALF, mpLoopFrames, findLink } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
-import { targetOf, steerLane as steerAt, aimedArena } from './steer.mjs';
+import { targetOf, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts } from './receipts.mjs';
 import { enrichHitReceipts } from './hitlog.mjs';
 import { P4_KEYS } from './keyboard.mjs';
@@ -39,7 +39,6 @@ const IDLE_REASK_TICKS = 4;
 const CHANGE_DOINGS = new Set(['winding_up_attack', 'attacking', 'shooting', 'dizzy']);
 const LANDINGS = new Set(['land_roll', 'land_dash_away', 'land_dash_toward']);
 const PLAIN_JUMP = new Set([212]);
-const DEFENCE = new Set(['block_thrown', 'block_swing', 'lane_dodge', 'fire_step']);
 
 // Late-answer rule (council lf2-r9 step 3): an answer counts as late only when
 // it is over STALE_MS old, or the reflex took the keys, or we were hit. One
@@ -120,21 +119,11 @@ const KEY_STATES = new Set([1, 2, 3, 4, 5, 7]);
 const DECIDED_TICKS = 90;
 const ROLL_OWNS_MS = 1000;
 
-const loopSets = new Map();
-function inMpLoop(frames, id, frame) {
-  if (!frames) return false;
-  let set = loopSets.get(id);
-  if (!set) {
-    set = new Set();
-    for (const [i, f] of Object.entries(frames)) {
-      if (!(f?.mp < 0 && f.transitions?.d != null)) continue;
-      const seen = [];
-      for (let n = Number(i); frames[n] && !seen.includes(n) && seen.length < 30; n = Math.abs(frames[n].next ?? 0)) seen.push(n);
-      seen.forEach((n) => set.add(n));
-    }
-    loopSets.set(id, set);
-  }
-  return set.has(frame);
+function frameAllowsAction(frames, me, action, win) {
+  const frame = frames?.[me.frame];
+  if (!frame || (frame.name !== 'teleport' && !mpLoopFrames(frames).has(me.frame))) return true;
+  if (action === 'defend') return !!frames[frame.transitions?.d];
+  return action.startsWith('then_') && findLink(frames, win, action.slice(5), me.name)?.startsIn === 0;
 }
 
 const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack', 'jump_attack', 'punch'].includes(a);
@@ -266,7 +255,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let latencyMs = null;
   const attackCode = (keys ?? P4_KEYS).attack;
   const contextCounter = createInvalidationCounter();
-  const ROLLING = (frame) => frame >= 102 && frame <= 107;
   let paused = false;
   let pausedAtMs = 0;
   const fromPage = (res) => {
@@ -355,8 +343,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // Event detection runs before reflex takeover and before any consumer of settled replies.
     let epoch = contextCounter.observeArena(arena, myDoing);
 
-    let reflex = reflexFor(arena, { profile });
-    if (over && reflex && !DEFENCE.has(reflex.kind)) reflex = null;
+    let reflex = over ? null : reflexFor(arena, { profile });
     const holding = myDoing === 'holding_enemy';
     const holdStarted = holding && !wasHolding;
     if (holdStarted) { gripSince = nowMs; holdPunches = 0; }
@@ -370,17 +357,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
     if (reflex?.kind === 'fire_step' && isStampValid(answered, epoch, nowMs, staleMs)
         && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
-    if (reflex?.action === 'defend' && inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) reflex = null;
-    if (nowMs < rollUntil) {
-      const running = myDoing === 'running';
-      const dodge = reflex?.action?.startsWith('dodge_') && !running && !ROLLING(arena.me.frame);
-      const block = reflex?.thrown && reflex.action === 'defend' && reflex.eta <= 3 && !ROLLING(arena.me.frame);
-      if (dodge) rollUntil = 0;
-      else if (!block) reflex = null;
-    }
+    const myFrames = framesFor(arena.me.id);
+    if (reflex && !frameAllowsAction(myFrames, arena.me, reflex.action, null)) reflex = null;
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
-    const myFrames = framesFor(arena.me.id);
     const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
       && !String(action).startsWith('then_');
     if (plainJump && !flipped) fallSince = nowMs;
@@ -520,7 +500,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       }
       standing = null;
     }
-    if (over && !reflex) {
+    if (over) {
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null; standing = null;
       idleWhy = 'every enemy is down';
     }
@@ -622,16 +602,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
     };
-    const steerLane = (hold, a) => steerAt(hold, a, keys ?? P4_KEYS, moveTarget);
-    const heldFrame = framesFor(arena.me.id)?.[arena.me.frame];
     if (landing && !isStampValid(landing, epoch, nowMs, staleMs)) {
       if (nowMs - landing.askedAtMs > staleMs) counts.stale++;
       else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       landing = null;
     }
-    const landingNow = flipped && !action.startsWith('then_')
+    const landingNow = !over && flipped && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
-    if (landingNow) {
+    if (over) {
+      await kb.releaseAll();
+    } else if (landingNow) {
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
       if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
@@ -640,12 +620,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
       if (step.tap?.length) landingTappedFor = fallSince;
-    } else if (inMpLoop(framesFor(arena.me.id), arena.me.id, arena.me.frame)) {
-      counts.loopHolds = (counts.loopHolds ?? 0) + 1;
-      await kb.hold(steerLane([], arena));
-    } else if (heldFrame?.name === 'teleport') {
-      counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
-      await kb.hold([]);
+    } else if (!frameAllowsAction(myFrames, arena.me, action, win)) {
+      if (myFrames[arena.me.frame].name === 'teleport') counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
+      else counts.loopHolds = (counts.loopHolds ?? 0) + 1;
+      await kb.releaseAll();
     } else {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
@@ -653,7 +631,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         attackOf = action;
       }
       if (plannedFor !== action) {
-        planned = planAction(action, { arena, profile, keys });
+        planned = planAction(action, { arena, profile, keys, blockSide: reflex?.face });
         if (source === policy.name && isTrackedAttack(action)) {
           const move = action.startsWith('special_') ? findSpecial(profile, action)
             : action === 'punch_held' ? { entry: HOLD_PUNCH_FRAME }
@@ -678,7 +656,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           lastAsk = 0;
         }
         if (step.run) await kb.quickDouble(step.run);
-        await kb.hold(steerLane(steadyShot(step.hold ?? [], arena, myDoing), arena), { again: !!plan.runs });
+        await kb.hold(steadyShot(step.hold ?? [], arena, myDoing), { again: !!plan.runs });
         let triggerSent = false;
         for (const code of step.tap ?? []) {
           const beforeDispatch = kb.dispatchCount?.(code);

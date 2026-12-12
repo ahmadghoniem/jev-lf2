@@ -106,12 +106,12 @@ assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, termina
   const farPunch = { ...at(0), threats: [{ ...at(0).threats[0], x: 150, dx: 150, gap: 150, range: 150 }] };
   const punchStep = planAction('punch', { arena: farPunch, profile: profileFor('Davis'), keys }).step(farPunch, { down: [] });
   assert.deepEqual(punchStep.hold, []);
-  assert.equal(punchStep.tap, undefined);
+  assert.deepEqual(punchStep.tap, [keys.attack]);
 }
 console.log('attack trigger: final Jump and actual keyboard dispatch verified');
 {
-  // One number (the owner, 12-08 D3): printed reach and the fire gate use the same
-  // centre-to-centre contact distance; the gate fires at it and holds one past it.
+  // The menu preserves the measured contact distance. The executor types the
+  // same input on either side of it.
   const { buildOptions } = await import('../src/state/options.mjs');
   const mk = (id, name, gap) => ({
     me: { id, name, frame: 0, waiting: 0, x: 0, y: 0, z: 0, facing: 'right', hp: 500, mp: 500 },
@@ -123,15 +123,15 @@ console.log('attack trigger: final Jump and actual keyboard dispatch verified');
   assert.match(buildOptions({ profile: firen, myId: 7, nearest: 59, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true }).punch, /reaching 59\./, 'Firen punch prints contact 59');
   assert.ok(fires('punch', mk(7, 'Firen', 59), firen), 'Firen punch fires at 59');
-  assert.ok(!fires('punch', mk(7, 'Firen', 60), firen), 'Firen punch holds at 60');
+  assert.ok(fires('punch', mk(7, 'Firen', 60), firen), 'Firen punch still fires at 60');
   const davis = profileFor('Davis');
   assert.match(buildOptions({ profile: davis, myId: 11, nearest: 150, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true }).special_dragon_punch, /reaching 136\./, 'dragon_punch prints contact 136');
   assert.ok(fires('special_dragon_punch', mk(11, 'Davis', 136), davis), 'dragon_punch fires at 136');
-  assert.ok(!fires('special_dragon_punch', mk(11, 'Davis', 137), davis), 'dragon_punch holds at 137');
+  assert.ok(fires('special_dragon_punch', mk(11, 'Davis', 137), davis), 'dragon_punch still fires at 137');
   assert.match(buildOptions({ profile: firen, myId: 7, nearest: 93, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true }).special_explosion, /within 93 in front and 93 behind/, 'explosion prints 93');
   assert.ok(fires('special_explosion', mk(7, 'Firen', 93), firen), 'explosion fires at 93');
-  assert.ok(!fires('special_explosion', mk(7, 'Firen', 94), firen), 'explosion holds at 94');
-  console.log('one-number reach: printed reach and fire gate agree');
+  assert.ok(fires('special_explosion', mk(7, 'Firen', 94), firen), 'explosion still fires at 94');
+  console.log('measured reach remains in the menu and does not veto an input');
 }

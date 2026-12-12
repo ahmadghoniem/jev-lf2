@@ -106,9 +106,9 @@ for (let i = 0; i < 20; i++) { const h = clean.step(arenaAt(null)); if (h.hold.l
 const wHold = [];
 for (let i = 0; i < 20; i++) { const h = closing.step(arenaAt(120, 5)); if (h.hold.length) { wHold.push(...h.hold); break; } }
 console.log('close_distance holds with a clean lane:', cleanHold.join(',') || '(none)', '(expect x + depth)');
-console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(none)', '(expect x only, no depth)');
+console.log('close_distance holds with a weapon inbound:', wHold.join(',') || '(none)', '(expect x + depth)');
 assert.strictEqual(cleanHold.length, 2, 'clean lane holds x + depth');
-assert.strictEqual(wHold.length, 1, 'weapon inbound holds x only, no depth');
+assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen close walk');
 
 {
   const reflex = createReflex();

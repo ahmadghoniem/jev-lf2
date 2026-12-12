@@ -1,13 +1,12 @@
 
 import { P4_KEYS } from './keyboard.mjs';
-import { doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
-import { contactReach, BODY_HALF, dashBand, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
+import { doing, unhittable } from '../state/arena.mjs';
+import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
-import { framesFor, profileFor, headerFor, idFor, REELING } from '../lf2data/tables.mjs';
-import { swingSpan } from '../lf2data/swing.mjs';
-import { label, canFlip, areaZWidth, liftInReach, fireTicks } from '../state/options.mjs';
-import { laneDanger, laneLines, LANE_CLEAR, VOLLEY_BAND, STANDING, upperHand, punchBack } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, meleeHitReach, attackReach, DASH_MIN_GAP, PRESS_EVERY, RUN_SKID, RUN_START_ROOM } from '../state/bot.mjs';
+import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
+import { label, canFlip } from '../state/options.mjs';
+import { STANDING } from './reflex.mjs';
+import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
 const hasRoll = (profile) => profile?.canRoll !== false;
@@ -16,46 +15,10 @@ const standoffFor = (profile, mp = Infinity) =>
   (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
 
 const MIN_GAP = BODY_HALF;
-const APART_TICKS = 10;
 
-function keepApart(until = MIN_GAP) {
-  let away = null;
-  let ticks = 0;
-  const limit = Math.round(APART_TICKS * until / MIN_GAP);
-  return (a, keys, t) => {
-    if (t.gap >= (away ? until : MIN_GAP)) { away = null; ticks = 0; return null; }
-    if (ticks >= limit) return null;
-    ticks++;
-    away ??= Math.abs(t.x - a.me.x) >= 1 ? (t.x >= a.me.x ? 'left' : 'right') : opposite(a.me.facing);
-    return { hold: [keys[away]] };
-  };
-}
-
-function hasInterceptable(a, reach, allowFlying = true, startup = 0, maxZ = BOT.AIM_MAX_Z) {
-  for (const w of a.walls ?? []) {
-    if (!w.breaks) continue;
-    const infront = w.infront ?? ((w.dx ?? 0) >= 0) === (a.me.facing === 'right');
-    if (!infront || Math.abs(w.dz ?? 0) > (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ) continue;
-    if (reach == null || Math.max(0, Math.abs(w.dx ?? 0) - (w.half ?? 0)) <= reach) return true;
-  }
-  if (!allowFlying) return false;
-  for (const i of a.flying ?? []) {
-    if (!i.hostile) continue;
-    const infront = i.infront ?? ((i.dx ?? 0) >= 0) === (a.me.facing === 'right');
-    if (!infront || Math.abs(i.dz ?? 0) > maxZ) continue;
-    const dist = Number.isFinite(i.range) ? Math.max(0, i.range - (i.speed ?? 0) * startup) : Infinity;
-    if (reach == null || (i.range ?? Infinity) <= reach || dist <= reach) return true;
-  }
-  return false;
-}
-
-function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, needReach = false, reach = 45,
-                             maxZ = BOT.AIM_MAX_Z, canReach = null, startup = 0,
-                             profile = null, homes = false, anyDepth = false, mp = 0, meetBall = false,
-                             inPlace = false, intercepts = false }) {
+function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false }) {
   const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
-  const reachTo = (t) => (typeof reach === 'function' ? reach(t) : reach);
   let step = 0;
   let jumped = false;
   const started = () => step > 0 && step < plan.span;
@@ -71,10 +34,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     if (mine !== 'in_the_air') jumped = false;
     if (step === 0 && mine === 'running') return { hold: [keys[opposite(a.me.facing)]] };
     if (step === 0 && !canStart(a.me, mine, seq)) return { hold: [] };
-    const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
-    const xLimit = needReach ? reachTo(t) : null;
-    const sending = () => (meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)
-      || hasInterceptable(a, xLimit, intercepts, startup, zLimit);
     // A move cast in place (a shield such as John's force field) needs no hittable target: it is still cast while the
     // enemy lies down, since his shots can still be in the air (the owner, 12-11; 00-46-36: John idle 232 ticks while
     // Firen lay down). The camera holds nothing back: the game has no screen (a ball leaves only 300 past the stage
@@ -83,21 +42,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     if (!inPlace && unhittable(t)) {
       if (started()) step = 0;
       return { hold: [] };
-    }
-    const dz = t.z - a.me.z;
-    const allowAnyDepth = anyDepth || homes || inPlace;
-    if (canReach) {
-      if (!sending() && !started() && !canReach(t, dz)) {
-        return { hold: [] };
-      }
-    } else {
-      if (!allowAnyDepth && Math.abs(dz) > zLimit && !sending()) {
-        if (started()) step = 0;
-        return { hold: [] };
-      }
-      if (needReach && !sending() && !started() && t.gap > reachTo(t)) {
-        return { hold: [] };
-      }
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
@@ -165,7 +109,7 @@ function faced(keys, run) {
   return step;
 }
 
-function jumpAttackStance(keys, { ranged = false } = {}) {
+function jumpAttackStance(keys) {
   let phase = 'ready';
   let ticks = 0;
   const run = (a) => {
@@ -174,7 +118,6 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     if (phase === 'ready') {
       if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [] };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
@@ -325,7 +268,7 @@ export function planAction(name, ctx = {}) {
   const plan = planFor(name, ctx);
   return plan?.kind === 'stance' && plan.stop ? { ...plan, step: stopRunFirst(plan.step, ctx.keys ?? P4_KEYS) } : plan;
 }
-function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
+function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}) {
   const { threats } = arena;
   const target = threats[0];
   const fighterId = arena?.me?.id ?? idFor(profile?.name);
@@ -341,31 +284,26 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     // the model picked it, the executor carries it out (M1).
     const block = (a, { down = [], before = null } = {}) => {
       const t = enemy(a);
-      const side = t ? dirTo(a.me, t) : a.me.facing;
+      const side = blockSide ?? (t ? dirTo(a.me, t) : a.me.facing);
       const turn = side !== a.me.facing ? [keys[side]] : [];
+      if (blockSide && turn.length) return { hold: turn };
       if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
       return { hold: [...turn, keys.defend] };
     };
     const stopped = stopRunFirst(block, keys);
-    return stance((a, o) => (doing(a.me) === 'running' ? { hold: [keys.defend] } : stopped(a, o)), { stop: false });
+    return stance((a, o) => {
+      if (doing(a.me) !== 'running') return stopped(a, o);
+      return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend] };
+    }, { stop: false });
   }
 
   if (name === 'close_distance' || name === 'close_in') {
     if (!target) return null;
-    const apart = keepApart();
     return stance((a) => {
       const t = enemy(a);
       if (!t) return { hold: [] };
-      const apartKeys = apart(a, keys, t);
-      if (apartKeys) return apartKeys;
-      const w = weaponOnLane(a) ?? laneDanger(a);
-      const theirs = upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK;
-      const standoff = standoffFor(profile, a.me.mp);
-      const ownPunch = name === 'close_in' ? attackReach(profile, t) : null;
-      const stopAt = ownPunch ?? closeStopAt(profile, a.me, t);
-      const held = ownPunch == null && theirs > standoff && Math.abs(t.x - a.me.x) <= stopAt;
-      const far = Math.abs(t.x - a.me.x) > Math.max(stopAt, meleeReach(profile)) + LINE_UP_GAP;
-      const hold = toward(a, keys, t, { stopAt, noDepth: !!w || held, ...(far ? { zDead: BOT.AIM_MAX_Z } : {}) });
+      const stopAt = name === 'close_in' ? attackReach(profile, t) : closeStopAt(profile, a.me, t);
+      const hold = toward(a, keys, t, { stopAt });
       if (!hold.length && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
       if (!t.infront && !hold.includes(keys.left) && !hold.includes(keys.right)) {
         return { hold, tap: [keys[dirTo(a.me, t)]] };
@@ -384,18 +322,21 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
 
   if (name === 'run_in' || name === 'run_out') {
     if (!target) return null;
-    const stopGap = () => meleeReach(profile) + RUN_SKID;
-    return stance(runStance(keys, { toward: name === 'run_in', stopGap }), { runs: true });
+    return stance(runStance(keys, name === 'run_in'), { runs: true });
   }
 
   if (name === 'grab') {
-    const slot = target?.slot;
-    return target ? stance((a) => {
+    if (!target) return null;
+    const slot = target.slot;
+    const dir = dirTo(arena.me, target);
+    let ended = false;
+    return stance((a) => {
+      if (ended) return { hold: [] };
       const t = a.threats.find((x) => x.slot === slot);
-      if (!t || framesFor(t.id)?.[t.frame]?.state !== DIZZY_STATE) return { hold: [] };
-      const hold = toward(a, keys, t, { xDead: 0 });
-      return { hold: hold.length ? hold : [keys[dirTo(a.me, t)]] };
-    }) : null;
+      if (framesFor(t?.id)?.[t?.frame]?.state === DIZZY_STATE) return { hold: [keys[dir]] };
+      ended = true;
+      return { hold: [] };
+    });
   }
   if (name === 'flip_up' || name === 'stay_down') {
     const open = (a) => canFlip(framesFor(a.me.id), a.me);
@@ -440,31 +381,19 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
   }
 
   if (name === 'shoot' || name === 'punch') {
-    const melee = name !== 'shoot';
-    const shotRange = !melee ? profile?.basicAttack?.range : null;
-    const sw = melee && arena?.held?.id != null ? swingSpan(arena.me?.id, arena.held.id) : null;
-    return stance(aimedAttack(keys, { fighterId, profile, meetBall: melee, intercepts: !melee,
-                                       startup: !melee && profile?.basicAttack ? fireTicks(profile.basicAttack, fighterId) : 0,
-                                       needReach: melee || !!shotRange,
-                                       reach: sw ? sw.reach + BODY_HALF : melee ? (t) => attackReach(profile, t) : (shotRange ?? 0) }));
+    return stance(aimedAttack(keys, { fighterId }));
   }
 
   if (name === 'jump_attack') {
     // No reach or lane refusal: a jump that starts is the model's pick; the
     // stance below only fires the shot once airborne.
     if (!target) return null;
-    const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
-    return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
+    return stance(jumpAttackStance(keys));
   }
 
   if (name === 'run_attack' || name === 'dash_attack') {
     if (!target) return null;
-    return stance(chargeStance(keys, { dash: name === 'dash_attack', reach: meleeHitReach(profile),
-                                       header: headerFor(profile?.name),
-                                       skid: helpless(target) ? HELPLESS_SKID : RUN_SKID,
-                                       swing: profile.moves?.find((m) => m.name === 'run_attack')?.startupTicks ?? 0,
-                                       band: name === 'dash_attack' ? dashBand(profile) : null,
-                                       dashMove: profile.moves?.find((m) => m.name === 'dash_attack') ?? null }), { runs: true });
+    return stance(chargeStance(keys, name === 'dash_attack'), { runs: true });
   }
 
   if (name.startsWith('special_')) {
@@ -473,33 +402,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS } = {}) {
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
     if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 }));
-    if (move.kind === 'utility') {
-      if (move.effect === 'grab' || move.effect === 'lift') {
-        return stance(aimedAttack(keys, { seq, entry, fighterId, profile,
-                                          canReach: move.effect === 'lift' && move.lift?.boxes?.length
-                                            ? (t, dz) => liftInReach(move, t.gap, Math.abs(dz), t.infront) : null,
-                                          needReach: true, reach: contactReach(move),
-                                          mp: move.allowedWhenShort ? 0 : move.mp }));
-      }
+    if (move.kind === 'utility' && move.effect !== 'grab' && move.effect !== 'lift') {
       // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
       // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
       return stance(keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp }));
     }
-    const field = !!move.shield;
-    const melee = move.kind === 'melee' && !field;
-    const isHeldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
-    const hasArea = move.form === 'burst' || move.form === 'whirlwind';
-    // The press turns to face the enemy first, so the starting gate always uses
-    // the front reach (Freeze's whirlwind: 195), even when it starts behind us.
-    // The back reach covers enemies that end up behind once the whirlwind is out.
-    const areaReach = (t) => move.area?.front ?? move.range ?? 0;
-    return stance(aimedAttack(keys, { seq, entry, fighterId, profile, homes: !!move.homes, anyDepth: isHeldCharge, inPlace: field,
-                                      maxZ: hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
-                                      startup: fireTicks(move, fighterId),
-                                      intercepts: !field && move.form !== 'whirlwind' && (melee || move.form !== 'charge'),
-                                      mp: move.allowedWhenShort ? 0 : move.mp,
-                                      needReach: !field && !isHeldCharge && (melee || !!move.range),
-                                      reach: melee ? contactReach(move) : hasArea ? areaReach : (move.range ?? 0) }));
+    return stance(aimedAttack(keys, { seq, entry, fighterId, inPlace: !!move.shield,
+                                      mp: move.allowedWhenShort ? 0 : move.mp }));
   }
 
   return null;
@@ -571,7 +480,6 @@ function jumpWith(keys, toward) {
     }
     if (phase === 'air') {
       if (doing(a.me) !== 'in_the_air' && ticks > 2) { phase = 'done'; return { hold: [] }; }
-      if (t && !t.infront && ticks > 2) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     return { hold: [] };
   };
@@ -602,7 +510,6 @@ function jumpBack(keys) {
     }
     if (phase === 'air') {
       if (doing(a.me) !== 'in_the_air' && ticks > 2) { phase = 'done'; return { hold: [] }; }
-      if (t && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     return { hold: [] };
   };
@@ -612,225 +519,77 @@ function jumpBack(keys) {
 }
 const JUMP_TAKEOFF = 8;
 
-function runStance(keys, { toward, stopGap }) {
+function runStance(keys, towardEnemy) {
   let phase = 'ready';
   let dir = null;
-  let ticks = 0;
+  let brake = 0;
   return (a) => {
     const t = enemy(a);
     const now = doing(a.me);
-    ticks++;
     if (phase === 'ready') {
       if (!t || !ACTIONABLE.has(now)) return { hold: [] };
-      dir = toward ? dirTo(a.me, t) : opposite(dirTo(a.me, t));
-      phase = roomTo(a, dir) < RUN_START_ROOM || (toward && t.gap <= stopGap(a)) ? 'done' : 'tap';
-      ticks = 0;
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
+      dir = towardEnemy ? dirTo(a.me, t) : opposite(dirTo(a.me, t));
+      phase = 'run';
+      return { hold: [keys[dir]], run: keys[dir] };
     }
     if (phase === 'run') {
-      const there = !t || roomTo(a, dir) < RUN_EDGE || inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))
-        || (toward ? dirTo(a.me, t) !== dir || t.gap <= stopGap(a) : ticks > RUN_TICKS);
-      const never = now !== 'running' && ticks > RUN_START_TICKS;
-      if (!there && !never) {
-        const steer = now === 'running' ? (toward ? runInSteer(a, keys, t, stopGap(a)) : runOutDrift(a, keys)) : [];
-        return { hold: [keys[dir], ...steer] };
-      }
-      phase = 'stop'; ticks = 0;
+      const sign = dir === 'right' ? 1 : -1;
+      const atWall = (a.walls ?? []).some((w) => !w.field && Math.sign(w.dx) === sign
+        && Math.abs(w.dx) <= w.half + BODY_HALF && inLane(w));
+      if (roomTo(a, dir) > 0 && !atWall) return { hold: [keys[dir]] };
+      phase = 'brake';
     }
-    if (phase === 'stop') {
-      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
-      phase = 'done';
+    if (phase === 'brake' && now === 'running' && brake <= 6) {
+      return brake++ % 2 ? { hold: [keys[opposite(dir)]] } : { hold: [] };
     }
-    if (t && !t.infront && ACTIONABLE.has(now)) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+    phase = 'done';
     return { hold: [] };
   };
 }
-// run_in holds up/down toward the enemy's lane with the same rule close_in uses:
-// no depth input while a ball or thrown weapon threatens the lane, and the wide aim
-// band while far so a small lane gap does not cost running speed.
-function runInSteer(a, keys, t, stop) {
-  if (!t) return [];
-  if (weaponOnLane(a) ?? laneDanger(a)) return [];
-  const far = Math.abs(t.x - a.me.x) > stop + LINE_UP_GAP;
-  const zDead = far ? BOT.AIM_MAX_Z : BOT.Z_DEADZONE;
-  const dz = onStage(a, t.z) - a.me.z;
-  if (dz < -zDead) return depthStep(a, keys, -1);
-  if (dz > zDead) return depthStep(a, keys, 1);
-  return [];
-}
-// run_out drifts off a non-homing incoming ball's lane only when the drift clears
-// every other incoming line and leads neither into a wall, the stage edge nor ground fire.
-function runOutDrift(a, keys) {
-  const lane = laneDanger(a);
-  if (!lane || lane.homes) return [];
-  const vz = headerFor(a.me.name)?.running_speedz ?? 0;
-  const eta = Math.max(0, lane.eta ?? 0);
-  if (!(vz > 0) || !(eta > 0)) return [];
-  const lines = laneLines(a, VOLLEY_BAND);
-  const { top = -Infinity, bottom = Infinity } = a.stageDepth ?? {};
-  const fire = groundFireUnder(a);
-  let best = null;
-  for (const dir of ['up', 'down']) {
-    const sign = dir === 'up' ? -1 : 1;
-    const z1 = a.me.z + sign * vz * eta;
-    if (z1 < top || z1 > bottom) continue;
-    if (fire && Math.abs((fire.z ?? 0) - z1) <= BOT.HIT_Z) continue;
-    if ((a.walls ?? []).some((w) => Math.abs(w.dx ?? 0) <= (w.half ?? 0) + BODY_HALF + 40
-        && (Math.sign(w.dz ?? 0) === sign || (w.dz ?? 0) === 0)
-        && Math.abs(w.dz ?? 0) - (w.zHalf ?? 0) < Math.abs(z1 - a.me.z) + LANE_CLEAR)) continue;
-    const clear = Math.min(...lines.map((l) => Math.abs(l.laneDz - sign * vz * eta)));
-    if (clear < LANE_CLEAR) continue;
-    if (!best || clear > best.clear) best = { dir, clear };
-  }
-  return best ? [keys[best.dir]] : [];
-}
-function chargeStance(keys, { dash, reach, band = null, dashMove = null, swing = 0, skid = RUN_SKID, header = null }) {
-  const near = band?.near ?? DASH_MIN_GAP, far = band?.far ?? Infinity;
-  const dashReach = (dashMove?.reach ?? reach) + BODY_HALF;
-  const startup = dashMove?.startupTicks ?? 0;
+
+const DASH_START_TICKS = 4;
+function chargeStance(keys, dash) {
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
-  let lastAhead = null;
-  let lastZ = null;
-  let closest = Infinity;
-  let closestAt = 0;
-  let atHelpless = false;
   const run = (a) => {
-    const t = enemy(a);
-    atHelpless = !!t && helpless(t);
     const now = doing(a.me);
-    ticks++;
     if (phase === 'ready') {
+      const t = enemy(a);
       if (!t || unhittable(t) || !ACTIONABLE.has(now)) return { hold: [] };
-      closest = Infinity;
-      if (wallBetween(a, t)) return { hold: toward(a, keys, t) };
-      if (dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !(t.gap < near && runLevels(a, t, header, reach + skid))) {
-        const along = t.gap > far ? [keys[dirTo(a.me, t)]] : [];
-        const plan = dashPlan(a, t, header, near, far, dashReach);
-        if (!plan.ahead || Math.abs(t.z - a.me.z) > plan.deepest) return { hold: [...depthTo(a, keys, t.z), ...along] };
-      }
-      if (!dash && Math.abs(t.z - a.me.z) > BOT.AIM_MAX_Z && !runLevels(a, t, header, reach + skid)) {
-        const along = t.gap > reach + skid ? [keys[dirTo(a.me, t)]] : [];
-        return { hold: [...depthTo(a, keys, t.z), ...along] };
-      }
       dir = dirTo(a.me, t);
-      phase = now === 'running' && a.me.facing === dir ? 'run' : 'tap';
-      ticks = 0;
+      phase = 'run';
+      if (now !== 'running' || a.me.facing !== dir) return { hold: [keys[dir]], run: keys[dir] };
     }
-    const behind = t && dirTo(a.me, t) !== dir && Math.abs(t.x - a.me.x) > BOT.X_DEADZONE;
-    if (behind && (phase === 'tap' || (phase === 'run' && now !== 'running'))) {
-      phase = 'ready';
-      return { hold: [] };
-    }
-    if (behind && phase === 'run') { phase = 'stop'; ticks = 0; }
-    if (phase === 'run' && now === 'running' && t) {
-      if (t.gap < closest - CLOSING_MIN) { closest = t.gap; closestAt = ticks; }
-      if (ticks - closestAt > NOT_CLOSING_TICKS) { phase = 'stop'; ticks = 0; }
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
-    }
-    if (phase === 'run' && t && inLane(wallAhead(a, t, dir === 'right' ? 1 : -1))) { phase = 'stop'; ticks = 0; }
     if (phase === 'run') {
-      if (now !== 'running') {
-        if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
-        return { hold: [keys[dir]] };
-      }
-      const steer = t ? depthTo(a, keys, t.z) : [];
-      const level = t && Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      if (!level && ticks >= CHARGE_GIVE_UP && !runLevels(a, t, header, reach + skid)
-          && !(dash && dashPlan(a, t, header, near, far, dashReach).ahead)) { phase = 'done'; return { hold: [] }; }
-      const plan = dash && t ? dashPlan(a, t, header, near, far, dashReach) : null;
-      const angled = !!plan && !level && plan.now;
-      const keepZ = level || !plan?.ahead ? steer : [];
-      if (dash && t && t.gap > far) return { hold: [keys[dir], ...keepZ] };
-      if (dash && t && t.gap >= near) {
-        if (!level && !angled) return { hold: [keys[dir], ...keepZ] };
-        phase = 'dash'; ticks = 0; lastAhead = aheadOf(a, t); lastZ = a.me.z;
-        return { hold: [keys[dir], ...(angled ? steer : [])], tap: [keys.jump] };
-      }
+      if (now !== 'running' || a.me.facing !== dir) return { hold: [keys[dir]] };
       if (dash) {
-        if (!level) return { hold: [keys[dir], ...steer] };
-        phase = 'done'; return { hold: [keys[dir]], tap: [keys.attack] };
+        phase = 'dash';
+        return { hold: [keys[dir]], tap: [keys.jump] };
       }
-      const receding = t ? Math.max(0, -(t.xComing ?? 0)) * swing : 0;
-      const there = !t || t.gap + receding <= reach + skid;
-      if (!there || !level) return { hold: [keys[dir], ...steer] };
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
     }
-    if (phase === 'stop') {
-      if (now === 'running' && ticks <= 6) return ticks % 2 ? { hold: [] } : { hold: [keys[opposite(dir)]] };
-      phase = 'done';
-    }
     if (phase === 'dash') {
-      const frame = framesFor(a.me.id)?.[a.me.frame];
-      if (frame?.state !== 5 || a.me.facing !== dir) {
-        if (t) lastAhead = aheadOf(a, t);
-        if (ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
-        phase = 'done'; return { hold: [] };
+      if (framesFor(a.me.id)?.[a.me.frame]?.state === 5) {
+        phase = 'done';
+        return { hold: [], tap: [keys.attack] };
       }
-      const ahead = t ? aheadOf(a, t) : null;
-      const closing = ahead !== null && lastAhead !== null ? lastAhead - ahead : 0;
-      lastAhead = ahead;
-      const atHit = ahead === null ? -1 : ahead - closing * (1 + startup);
-      const zSpeed = lastZ === null ? 0 : a.me.z - lastZ;
-      lastZ = a.me.z;
-      const zAtHit = t ? Math.abs(t.z - (a.me.z + zSpeed * (1 + startup))) : Infinity;
-      if (!t || unhittable(t) || atHit < 0) { phase = 'done'; return { hold: [] }; }
-      if (zAtHit < BOT.HIT_Z && atHit <= dashReach) { phase = 'done'; return { hold: [], tap: [keys.attack] }; }
-      return { hold: [keys[dir]] };
+      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
+      phase = 'done';
     }
     return { hold: [] };
   };
-  run.busy = () => phase !== 'ready' && phase !== 'done';
-  run.committed = () => run.busy() && (atHelpless || phase === 'dash');
-  return faced(keys, run);
+  run.busy = () => phase === 'run' || phase === 'dash';
+  run.committed = () => phase === 'dash';
+  return run;
 }
-const helpless = (t) => !!framesFor(t.id)?.[t.frame]?.itr?.some((i) => i.kind === 6);
-const CHARGE_GIVE_UP = 16;
-function runLevels(a, t, header, swingAt) {
-  if (!t || !header?.running_speed || !header?.running_speedz) return false;
-  const closing = header.running_speed / 1.2 - Math.max(0, -(t.xComing ?? 0));
-  if (closing <= 0) return false;
-  const ticks = Math.max(0, t.gap - swingAt) / closing;
-  return Math.abs(t.z - a.me.z) - BOT.AIM_MAX_Z <= header.running_speedz * ticks;
-}
-function dashPlan(a, t, header, near, far, reach) {
-  const none = { now: false, ahead: false, deepest: 0 };
-  if (!t || !header?.dash_distance || !header?.dash_distancez || !header?.running_speed) return none;
-  const away = Math.max(0, -(t.xComing ?? 0));
-  const dashClosing = header.dash_distance - away;
-  const runClosing = header.running_speed - away;
-  if (dashClosing <= 0 || runClosing <= 0) return none;
-  const dz = Math.abs(t.z - a.me.z);
-  const miss = (g) => Math.abs(dz - header.dash_distancez * Math.max(0, Math.ceil((g - reach) / dashClosing)));
-  const fits = (g) => g >= near && g <= far && miss(g) <= BOT.AIM_MAX_Z;
-  let best = Infinity;
-  for (let g = t.gap - runClosing; g >= near; g -= runClosing) if (fits(g)) best = Math.min(best, miss(g));
-  const now = fits(t.gap) && miss(t.gap) <= best;
-  const deepest = header.dash_distancez * Math.ceil((far - reach) / dashClosing);
-  return { now, ahead: now || best < Infinity, deepest };
-}
-const DASH_START_TICKS = 4;
-const aheadOf = (a, t) => (a.me.facing === 'left' ? -t.dx : t.dx);
-const CLOSING_MIN = 8;
-const NOT_CLOSING_TICKS = 6;
-const RUN_TICKS = 16;
-const RUN_EDGE = 80;
-const HELPLESS_SKID = 20;
+
 const CLOSE_SLACK = 40;
 export const closeStopAt = (profile, me, t) =>
-  Math.max(standoffFor(profile, me.mp), upperHand(t) ? 0 : meleeReach(profileFor(t.name)) + CLOSE_SLACK);
+  Math.max(standoffFor(profile, me.mp), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
 export const reachStopAt = (profile, me, t) =>
-  (!upperHand(t) && !standoffFor(profile, me.mp) ? meleeReach(profileFor(t.name)) + CLOSE_SLACK : null);
+  standoffFor(profile, me.mp) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
 const ACTIONABLE = new Set(['neutral', 'walking', 'running']);
@@ -843,13 +602,13 @@ const enemy = (arena) => arena.threats[0] ?? null;
 
 const dirTo = (me, t) => (t && t.x >= me.x ? 'right' : 'left');
 
-function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BOT.Z_DEADZONE,
-                             noDepth = false } = {}) {
+function toward(arena, keys, t, { stopAt = 0 } = {}) {
   if (!t) return [];
   const out = [];
   const dx = t.x - arena.me.x;
   const dz = onStage(arena, t.z) - arena.me.z;
-  const wall = Math.abs(dx) > xDead && Math.abs(dx) > stopAt ? wallAhead(arena, t, Math.sign(dx)) : null;
+  const advance = Math.abs(dx) > BOT.X_DEADZONE && Math.abs(dx) > stopAt;
+  const wall = advance ? wallAhead(arena, t, Math.sign(dx)) : null;
   if (wall) {
     const clear = wall.zHalf + WALL_Z_MARGIN;
     if (inLane(wall)) {
@@ -866,21 +625,14 @@ function toward(arena, keys, t, { stopAt = 0, xDead = BOT.X_DEADZONE, zDead = BO
     }
     out.push(keys[dx >= 0 ? 'right' : 'left']);
     const into = (wall.z - arena.me.z) * dz > 0;
-    if (!noDepth && !into) {
-      if (dz < -zDead) out.push(keys.up);
-      if (dz > zDead) out.push(keys.down);
-    }
-    return out;
+    if (into) return out;
+  } else if (advance) {
+    out.push(keys[dx >= 0 ? 'right' : 'left']);
   }
-  if (Math.abs(dx) > xDead && Math.abs(dx) > stopAt) out.push(keys[dx >= 0 ? 'right' : 'left']);
-  if (!noDepth) {
-    if (dz < -zDead) out.push(keys.up);
-    if (dz > zDead) out.push(keys.down);
-  }
+  if (dz < -BOT.Z_DEADZONE) out.push(keys.up);
+  if (dz > BOT.Z_DEADZONE) out.push(keys.down);
   return out;
 }
-
-const LINE_UP_GAP = 60;
 
 const WALL_Z_MARGIN = 6;
 const WALL_CONTACT = 6;
@@ -894,13 +646,6 @@ function wallAhead(arena, t, sign) {
 }
 
 const inLane = (w) => !!w && Math.abs(w.dz) < w.zHalf + WALL_Z_MARGIN;
-
-function wallBetween(arena, t) {
-  const sign = Math.sign(t.x - arena.me.x);
-  const gap = Math.abs(t.x - arena.me.x);
-  return (arena.walls ?? []).find((w) => Math.sign(w.dx) === sign && Math.abs(w.dx) - w.half < gap
-    && (inLane(w) || Math.abs(t.z - w.z) < w.zHalf + WALL_Z_MARGIN)) ?? null;
-}
 
 function onStage(arena, z) {
   const { top = -Infinity, bottom = Infinity } = arena.stageDepth ?? {};
@@ -926,10 +671,6 @@ function depthStep(arena, keys, step) {
   const side = wall.dx >= 0 ? 'right' : 'left';
   return doing(arena.me) === 'running' ? [] : [keys[side === 'right' ? 'left' : 'right']];
 }
-
-const weaponOnLane = (arena) =>
-  airborne(arena).find((i) => i.hostile
-    && i.zGap <= BOT.DODGE_Z && i.range <= BOT.DODGE_X) ?? null;
 
 export const isAttackOption = (name) => name === 'shoot' || name === 'punch'
   || name === 'jump_attack' || name === 'run_attack' || name === 'dash_attack'

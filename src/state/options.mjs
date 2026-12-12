@@ -1,11 +1,11 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { contactReach, ticksToEnd, nextHit, holdTransform, dashBand, BODY_HALF, linkName } from '../lf2data/frames.mjs';
+import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
 import { mpRegenPerSecond } from './fields.mjs';
-import { standoffOf, meleeReach, PRESS_EVERY, BOT, RUN_OUT_MAX_X, RUN_SKID, RUN_START_ROOM } from './bot.mjs';
+import { standoffOf, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { twoBeat, SPECIAL_SEQUENCE } from '../executor/press-plan.mjs';
 import { framesFor, headerFor, idFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
@@ -38,7 +38,6 @@ export function landsIn(t) {
 
 export const ROLL_ROOM = 180;
 
-const RUN_OUT_ROOM = 150;
 
 const fighterIdOf = (profile) => idFor(profile?.name);
 
@@ -122,7 +121,7 @@ function hitBarFor({ targetDown, hittableIn, arrivalTicks }) {
 export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
-                               hasTarget = false, threatened = false, targetOnScreen = true,
+                               hasTarget = false, threatened = false, targetOnScreen = true, closeInEligible = targetOnScreen,
                                helpless = false, weaponInbound = false,
                                roomBehind = Infinity, roomAhead = Infinity, allies = 0, pain = null, enemyLaysFire = false,
                                depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
@@ -150,11 +149,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const inTime = (move) => { const at = arrival(move); return at == null || at <= windowLeft; };
   const knownEnd = !REELING.has(enemyDoing) || Number.isFinite(windowLeft);
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
-  const timing = (move, verb) => {
-    const at = arrival(move);
-    if (!Number.isFinite(at)) return '';
-    return `${verb} in and hitting takes ${at - answerTicks} ticks after the keys.`;
-  };
   const isLying = enemyWindow ? enemyWindow.lying : targetDown;
   const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
   const landTicks = enemyWindow ? enemyWindow.landsIn : enemyLandTicks;
@@ -227,7 +221,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const mode = held && WEAPON_MODE[move.name];
     const swung = swungOf(move);
     const swingReach = swung?.reach ?? null;
-    const asSwungMove = swung ? { ...move, reach: swingReach ?? move.reach, hitTicks: swung.hitTicks ?? move.hitTicks } : move;
     const swingIntro = swung
       ? `${mode.intro} ${plainName(held.name)}${mode.tail}${swingReach ? `, reaching ${swingReach + BODY_HALF}` : ''}: ${swung.damage}.`
         + (move.name === 'punch' && swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.`
@@ -239,11 +232,10 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         : moveFacts(move, { profile, mp, hp, asHit: onIt(move), roomAhead })),
       !swung && move.name === 'punch' ? punchBallText(move, ballBack, answerTicks) : '',
       move.name === 'jump_attack' ? 'It goes straight up from where you stand.'
-        : move.shield ? 'It is cast where you stand.'
-        : misaligned && move.name === 'dash_attack' ? dashDepthText(profile, move, depth)
-        : '',
+        : move.shield ? 'It is cast where you stand.' : '',
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
-      move.name === 'run_attack' ? timing(asSwungMove, 'Running') : '',
+      move.name === 'run_attack' ? 'Attack as soon as the run starts.'
+        : move.name === 'dash_attack' ? 'Jump from the run to dash straight ahead, then attack as soon as the dash starts.' : '',
       downNote(down(move)),
       cost(move),
     ].filter(Boolean).join(' ');
@@ -265,17 +257,17 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ].filter(Boolean).join(' ');
   }
   const hold = holdHits(framesFor(myId));
-  const catchBox = framesFor(myId)?.[5]?.itr?.find((i) => i.kind === 1);
+  const walkFrame = framesFor(myId)?.[5];
+  const catchBox = walkFrame?.itr?.find((i) => i.kind === 1);
+  const header = headerFor(profile.name);
   if (hasTarget && enemyDoing === 'dizzy' && hold && catchBox) {
     if (canDo('grab')) {
-      const at = arrival({ name: 'grab', reach: catchBox.x + catchBox.w - (framesFor(myId)[5].centerx ?? 0) });
-      const walk = Number.isFinite(at)
-        ? `Walking in and catching it takes ${at - answerTicks} ticks after the keys, and it stays dizzy ${windowLeft} more.`
-        : '';
-      options.grab = [
-        'Walk into the dizzy enemy and grab it by the neck.',
-        Number.isFinite(windowLeft) ? walk : '',
-      ].filter(Boolean).join(' ');
+      const reach = contactReach({ reach: catchBox.x + catchBox.w - (walkFrame.centerx ?? 0) });
+      const walk = depth < (catchBox.zwidth ?? BOT.HIT_Z) && header?.walking_speed > 0
+        ? Math.ceil(Math.max(0, nearest - reach) / header.walking_speed) : null;
+      options.grab = 'Walk straight toward the dizzy enemy on your current line and grab it by the neck.'
+        + (Number.isFinite(walk) && Number.isFinite(windowLeft)
+          ? ` Catching it takes ${walk} ticks after the keys, and it stays dizzy ${windowLeft} more.` : '');
     } else skip('grab', 'executor', 'no way to carry it out from here');
   }
   if (turnedFrom) {
@@ -285,7 +277,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     } else skip('turn_back', 'executor', 'no way to carry it out from here');
   }
 
-  const header = headerFor(profile.name);
   if (hasTarget && misaligned) {
     const speedZ = header?.walking_speedz;
     const ticks = speedZ > 0 && Number.isFinite(depth)
@@ -293,24 +284,18 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const way = dz > 0 ? ' down' : dz < 0 ? ' up' : '';
     options.line_up = `Walk${way} into the enemy's line${ticks != null ? `: lining up takes ${ticks} ticks after the keys` : ''}.`;
   }
-  const runStop = Math.round(meleeReach(profile) + RUN_SKID);
-  if (hasTarget && nearest > meleeReach(profile) + RUN_SKID && roomAhead >= RUN_START_ROOM) {
-    options.run_in = `Run at the enemy. It stops ${runStop} away, with a 6-tick skid to stop.`;
-  } else if (hasTarget) {
-    skip('run_in', 'executor',
-      roomAhead < RUN_START_ROOM ? `${Math.round(roomAhead)} of ground ahead, needs ${RUN_START_ROOM} to start` : `already ${Math.round(nearest)} away, inside the ${runStop} run-in stop`);
+  if (hasTarget) {
+    options.run_in = 'Double-tap toward the enemy and run straight ahead. The stage edge and walls stop the run.';
   }
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
-  // The retreats stay on the menu at the wall, with their room need in the text (the owner, 12-11: the menu hides
-  // nothing beyond a lying or getting-up enemy and moves the executor has no plan for).
   if (hasTarget) {
-    options.run_out = 'Run away from the enemy — double-tap away from it. '
-      + `Needs ${RUN_OUT_ROOM} of ground behind you.`;
+    options.run_out = 'Double-tap away from the enemy and run straight. The stage edge and walls stop the run.'
+      + (Number.isFinite(roomBehind) ? ` The stage edge is ${Math.round(roomBehind)} away in that direction.` : '');
   }
 
-  const closeIdle = hasTarget && targetOnScreen && atCloseStop;
+  const closeIdle = hasTarget && closeInEligible && atCloseStop;
   const stopAt = Math.max(Math.round(closeStop ?? standoff), BODY_HALF);
   const stopping = `, stopping ${stopAt} away`;
   options.close_distance = hasTarget && !targetOnScreen
@@ -320,9 +305,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       ? 'Turn to face the enemy.'
       : 'Stay at the stop distance.')
     : `${behind ? 'Turn around and walk' : 'Walk'} toward the enemy${stopping}.`;
-  if (hasTarget && targetOnScreen && plainReach != null && xGap != null && xGap > plainReach) {
+  if (hasTarget && closeInEligible && plainReach != null && xGap != null && xGap > plainReach) {
     const ours = Math.round(plainReach), walk = behind ? 'Turn around and walk' : 'Walk';
-    if (reachStop != null) {
+    if (targetOnScreen && reachStop != null) {
       const stop = Math.round(reachStop);
       if (xGap > reachStop) {
         options.close_distance = `${walk} toward the enemy and stop ${stop} away, just outside its punch reach (${enemyReach}). `
@@ -338,9 +323,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const swingNote = inItsReach && enemySwingTicks != null ? `, and its quickest hit lands ${enemySwingTicks} ticks after it starts one` : '';
   const takeoff = ((f) => (f?.[210] && f?.[211] ? f[210].wait + f[211].wait + 3 : 5))(framesFor(myId));
   const jumpBackFacts = () => (inItsReach || (enemyReach == null && nearest <= JUMP_BACK_X)
-    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} away, facing it. `
+    ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} further away. `
       + `You leave the ground ${takeoff} ticks after the keys${swingNote}. Needs ${carry} of ground behind you.`
-    : `Jump back: you land ${carry} further away, facing it. Needs ${carry} of ground behind you.`);
+    : `Jump back: you land ${carry} further away. Needs ${carry} of ground behind you.`);
   if (hasTarget) {
     options.roll_away = [
       'Roll away from the enemy: a run, then a tumble along the ground, ending 200 further away.',
@@ -350,7 +335,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
   if (downJump) {
     options.jump_back = [
-      `Jump back: you land ${carry} away, facing it.`,
+      `Jump back: you land ${carry} further away.`,
       `Needs ${carry} of ground behind you.`,
     ].join(' ');
   } else if (hasTarget && nearest <= RUN_OUT_MAX_X) {
@@ -400,20 +385,6 @@ export function mpLine(move, mp = null) {
   }
   if (move.hpCost) parts.push(`HP cost ${move.hpCost}.`);
   return parts.join(' ');
-}
-
-// The point-blank miss distance lives on the move (move.spawnDeadzone, computed
-// once in src/lf2data/profile.mjs). The menu no longer prints it (the owner,
-// 12-09); the row filter reads the move data instead of this text.
-function dashDepthText(profile, move, depth) {
-  const header = headerFor(profile.name);
-  const band = dashBand(profile);
-  if (!header?.dash_distancez || !band) return 'You are not level with the enemy, so this needs you to line up first.';
-  const deepest = header.dash_distancez * Math.ceil((band.far - (move.reach ?? 0) - BODY_HALF) / header.dash_distance);
-  const off = Math.round(depth);
-  return depth <= deepest
-    ? `The enemy is ${off} off your line: the dash goes diagonally and crosses it on the way in.`
-    : `The enemy is ${off} off your line, more than a dash crosses (${deepest}): you walk part of it first, then the dash goes diagonally.`;
 }
 
 export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, asHit = move, roomAhead = Infinity }) {
@@ -546,7 +517,7 @@ function meleeArrival(move, nearest, depth, profile, xComing = 0) {
   const id = fighterIdOf(profile);
   const header = headerFor(profile.name);
   const runs = move.name === 'run_attack' || move.name === 'dash_attack';
-  const walks = move.name === 'grab' || isHeldCharge(move);
+  const walks = isHeldCharge(move);
   if (!runs && !walks) return ANSWER_TICKS + fireTicks(move, id);
   const speed = runs || isHeldCharge(move) ? header?.running_speed : header?.walking_speed;
   const speedZ = runs || isHeldCharge(move) ? header?.running_speedz : header?.walking_speedz;

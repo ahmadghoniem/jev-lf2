@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { planAction } from '../src/executor/actions.mjs';
+import { closeStopAt, planAction } from '../src/executor/actions.mjs';
 import { twoBeat, pressPlan, SPECIAL_SEQUENCE } from '../src/executor/press-plan.mjs';
 import { createReceipts } from '../src/executor/receipts.mjs';
 import { framesFor, profileFor, profileById, index } from '../src/lf2data/tables.mjs';
@@ -362,21 +362,13 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
 }
 
 {
-  const { steerLane } = await import('../src/executor/steer.mjs');
-  const firen = { ...me, id: 7, name: 'Firen', frame: 257 };
-  const two = (aFirst) => {
-    const a = { slot: 11, dz: 40, gap: 200 }, b = { slot: 12, dz: -40, gap: 120 };
-    return { me: firen, threats: aFirst ? [a, b] : [b, a] };
-  };
-  const swapped = steerLane([], two(false), keys, 11).join('+') || '-';
-  const gone = steerLane([], { me: firen, threats: [{ slot: 12, dz: -40, gap: 120 }] }, keys, 11).join('+') || '-';
-  console.log(`19) run steering at slot 11 with slot 12 nearer: ${swapped}; slot 11 gone: ${gone} (expect ${keys.down}; -)`);
-  assert.deepStrictEqual([swapped, gone], [keys.down, '-']);
   const { aimedArena } = await import('../src/executor/steer.mjs');
   const a = { me: { ...me, id: 7, name: 'Firen', frame: 0, z: 0 }, threats: [{ slot: 12, dz: -40, z: -40, gap: 120 }, { slot: 11, dz: 40, z: 40, gap: 200 }] };
   const order = aimedArena(a, 11).threats.map((t) => t.slot).join(',');
   console.log(`19b) threats as the plan reads them, aimed at slot 11: ${order} (expect 11,12)`);
   assert.strictEqual(order, '11,12');
+  assert.deepEqual(aimedArena({ ...a, threats: [a.threats[0]] }, 11).threats, [],
+    'a disappeared pinned target leaves no replacement for the current pick');
 }
 
 {
@@ -385,14 +377,14 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const first = (held) => { const out = planAction('punch', { arena: at(held), profile: freeze, keys }).step(at(held), { down: [] });
     return (out.tap ?? []).includes(keys.attack) ? 'swing' : (out.hold ?? []).some((k) => k === keys.left || k === keys.right) ? 'walk' : 'other'; };
   const sword = first({ id: 213, name: 'ice_sword' }), bare = first(null);
-  console.log(`21b) gap 75: with the ice sword ${sword}, empty-handed ${bare} (expect swing, other)`);
-  assert.deepStrictEqual([sword, bare], ['swing', 'other']);
+  assert.deepStrictEqual([sword, bare], ['swing', 'swing'], 'the chosen punch swings with either reach');
 }
 {
   const davis = profileFor('Davis');
-  const punch150 = planAction('punch', { arena: { ...arena(150), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys }).step(arena(150), { down: [] });
+  const farDavis = { ...arena(150), me: { ...me, id: 11, name: 'Davis' } };
+  const punch150 = planAction('punch', { arena: farDavis, profile: davis, keys }).step(farDavis, { down: [] });
   assert.deepStrictEqual(punch150.hold, [], '150-unit punch has no walk-in keys');
-  assert.ok(!(punch150.tap ?? []).includes(keys.attack), '150-unit punch does not swing out of reach');
+  assert.deepStrictEqual(punch150.tap, [keys.attack], '150-unit punch swings from where it stands');
 
   const run50Plan = planAction('run_attack', { arena: { ...arena(50), me: { ...me, id: 11, name: 'Davis' } }, profile: davis, keys });
   assert.equal(run50Plan.as, undefined, 'run_attack at gap 50 no longer rewrites to punch');
@@ -463,9 +455,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
     [keys.defend, keys.up], 'whirlwind fires at gap 100, dz 20',
   );
 
-  // 4. Interceptable projection in hasInterceptable & form-based interceptors.
-  // One contact basis (step 2): the intercept fires out to contact (dist 136 =
-  // dragon_punch contact 136) and refuses past it, with no slack on top.
+  // An interceptor passing inside or outside contact does not change the chosen combo.
   const ball178 = { slot: 51, id: 207, name: 'davis_ball', energy: true, frame: 0, x: 178, z: 0, dx: 178, dz: 0,
     range: 178, speed: 14, infront: true, hostile: true, closing: true };
   const aDragonBall = { me: { ...me, id: 11, name: 'Davis', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball178] };
@@ -475,9 +465,9 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   );
   const ballPast = { ...ball178, x: 180, dx: 180, range: 180 };
   const aDragonPast = { ...aDragonBall, flying: [ballPast] };
-  assert.equal(
+  assert.deepStrictEqual(
     planAction('special_dragon_punch', { arena: aDragonPast, profile: davis, keys }).step(aDragonPast, { down: [] }).tap,
-    undefined, 'dragon_punch does not start past contact (dist 138)',
+    [keys.defend, keys.up], 'dragon_punch starts past contact',
   );
   const ball120 = { ...ball178, x: 120, dx: 120, range: 120 };
   for (const [name, id, action, expected] of [
@@ -489,10 +479,10 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       expected, `${action} fires to intercept ball at range 120`,
     );
   }
-  // Freeze's whirlwind hits fighters only (px.js: kinds 15/16 act when the victim's type is 0), so it never fires at a ball.
+  // The game resolves which objects the whirlwind affects.
   const freezeBall = { me: { ...me, id: 8, name: 'Freeze', frame: 0 }, threats: arena(300).threats, items: [], held: null, flying: [ball120] };
-  assert.equal(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
-    undefined, 'whirlwind does not fire at a ball');
+  assert.deepStrictEqual(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
+    [keys.defend, keys.up], 'whirlwind is typed even outside fighter contact');
 
   // 5. roll_away has no wall refusal (the owner, 12-11): planned and pressed with 50 behind.
   const cornered = {
@@ -505,66 +495,67 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.ok((rollPlan.step(cornered, { down: [] }).hold ?? []).length > 0, 'rollAway presses its keys at the edge');
 }
 {
-  // run_in steers onto the enemy's lane and brakes at meleeReach + RUN_SKID (walk-in timing review).
-  const { meleeReach } = await import('../src/state/bot.mjs');
   const firen = profileFor('Firen');
-  const stop = meleeReach(firen) + 40;
-  assert.ok(stop > 80 && stop < 130, `Firen run-in stop ${stop} near punch contact plus skid`);
-  const foeAt = (x, z, extra = {}) => ({ slot: 11, id: 2, name: 'John', x, z, y: 0, dx: x, dz: z,
-    gap: Math.abs(x), zGap: Math.abs(z), range: Math.hypot(x, z), infront: x >= 0, aligned: Math.abs(z) <= 13,
-    facing: 'left', doing: 'neutral', hp: 400, mp: 100, ...extra });
-  const runArena = (me, threats, extra = {}) => ({ me: { slot: 0, id: 7, name: 'Firen', frame: 9,
-      facing: 'right', hp: 400, mp: 300, x: 0, z: 0, ...me },
-    threats, items: [], held: null, flying: [], energy: [], walls: [], stageWidth: 1800, ...extra });
-  const runSteps = (arena, name, n = 4) => {
-    const plan = planAction(name, { arena, profile: firen, keys });
-    const outs = [];
-    for (let i = 0; i < n; i++) outs.push(plan.step(arena, { down: [] }));
-    return outs;
+  const setup = (gap, dz = 30) => {
+    const a = arena(gap);
+    return { ...a, me: { ...me, id: 7, x: 900 },
+      threats: a.threats.map((t) => ({ ...t, id: 11, frame: 0, x: 900 + gap, z: dz, dz, zGap: Math.abs(dz) })),
+      stageWidth: 1800 };
   };
-  const holds = (arena, name) => runSteps(arena, name).map((o) => (o.hold ?? []).join('+'));
-  // At or inside the brake-start gap, or with no room ahead, the run never starts.
-  for (const [gap, room, why] of [[stop - 1, 1800, 'inside stop'], [stop, 1800, 'at stop'], [stop + 60, 100, 'no room']]) {
-    const arena = runArena({ x: 1800 - room }, [foeAt(gap, 0)]);
-    assert.ok(runSteps(arena, 'run_in').every((o) => o.hold.length <= 1 && !(o.tap ?? []).length),
-      `run_in does nothing ${why} (gap ${gap}, room ${room})`);
+  const onFrame = (a, frame) => ({ ...a, me: { ...a.me, frame } });
+  const pick = (name, a) => planAction(name, { arena: a, profile: firen, keys });
+  const far = setup(450);
+  const near = setup(24);
+  const ball = { slot: 51, id: 207, frame: 0, energy: true, hostile: true, closing: true,
+    range: 260, speed: 14, dz: 0, infront: true };
+  const moving = (a) => ({ ...onFrame(a, 9), energy: [ball] });
+  for (const [name, dir] of [['run_in', keys.right], ['run_out', keys.left]]) {
+    const plan = pick(name, near);
+    assert.deepEqual(plan.step(near), { hold: [dir], run: dir }, `${name} starts even at the old stop`);
+    for (let n = 0; n < 20; n++) {
+      assert.deepEqual(plan.step(moving(near)), { hold: [dir] }, `${name} stays straight and keeps running`);
+    }
+    const x = dir === keys.left ? 0 : near.stageWidth;
+    assert.deepEqual(plan.step({ ...moving(near), me: { ...moving(near).me, x } }), { hold: [] },
+      `${name} releases at the stage edge`);
   }
-  // Steering: down onto the lane once running; straight when aligned or walking; none under lane danger.
-  assert.deepStrictEqual(holds(runArena({ frame: 9 }, [foeAt(stop + 150, 30)]), 'run_in').slice(1),
-    ['KeyL+Comma', 'KeyL+Comma', 'KeyL+Comma'], 'run_in steers down onto the lane');
-  assert.deepStrictEqual(holds(runArena({ frame: 9 }, [foeAt(stop + 150, 0)]), 'run_in').slice(1),
-    ['KeyL', 'KeyL', 'KeyL'], 'run_in holds straight on-lane');
-  assert.deepStrictEqual(holds(runArena({ frame: 0 }, [foeAt(stop + 150, 30)]), 'run_in').slice(1),
-    ['KeyL', 'KeyL', 'KeyL'], 'no steering before the run starts');
-  assert.deepStrictEqual(holds(runArena({ frame: 9 }, [foeAt(stop + 150, 10)]), 'run_in').slice(1),
-    ['KeyL', 'KeyL', 'KeyL'], 'small lane gap ignored while far');
-  assert.deepStrictEqual(holds(runArena({ frame: 9 }, [foeAt(stop + 10, 10)]), 'run_in').slice(1),
-    ['KeyL+Comma', 'KeyL+Comma', 'KeyL+Comma'], 'small lane gap steered when near');
-  const laneBall = { slot: 51, id: 207, name: 'davis_ball', energy: true, hostile: true, closing: true,
-    frame: 0, x: 320, z: 0, dx: 320, dz: 0, range: 320, speed: 14, infront: true };
-  assert.deepStrictEqual(holds(runArena({ frame: 9 }, [foeAt(stop + 150, 30)], { energy: [laneBall] }), 'run_in').slice(1),
-    ['KeyL', 'KeyL', 'KeyL'], 'ball on the lane suspends steering');
+  const edge = { ...near, me: { ...near.me, x: 0 } };
+  assert.equal(pick('run_out', edge).step(edge).run, keys.left, 'an edge pick still types the run first');
+  const blockedRun = pick('run_out', near);
+  blockedRun.step(near);
+  assert.deepEqual(blockedRun.step({ ...moving(near), walls: [{ dx: -26, dz: 0, half: 14, zHalf: 10 }] }),
+    { hold: [] }, 'the wall stops the run even when the wall is on the other side from the enemy');
 
-  // run_out drifts off a non-homing ball's lane only onto a clear lane.
-  const outArena = (energy, stageDepth) => runArena({ frame: 9, x: 900 }, [foeAt(1000, 0)], { energy, stageDepth });
-  const farBall = (slot, range, dz, extra = {}) => ({ slot, id: 207, name: 'davis_ball', energy: true,
-    hostile: true, closing: true, frame: 0, x: 900 + range, z: dz, dx: range, dz, range, speed: 14, infront: true, ...extra });
-  const homing = { ...farBall(52, 260, 0), id: 214, name: 'dennis_chase' };
-  assert.deepStrictEqual(holds(outArena([farBall(51, 260, 0)]), 'run_out').slice(1),
-    ['KeyJ+KeyI', 'KeyJ+KeyI', 'KeyJ+KeyI'], 'run_out drifts off the ball lane');
-  assert.deepStrictEqual(holds(outArena([]), 'run_out').slice(1),
-    ['KeyJ', 'KeyJ', 'KeyJ'], 'run_out holds straight with no ball');
-  assert.deepStrictEqual(holds(outArena([homing]), 'run_out').slice(1),
-    ['KeyJ', 'KeyJ', 'KeyJ'], 'run_out never drifts off a homing ball');
-  assert.deepStrictEqual(holds(outArena([farBall(51, 260, 0), farBall(53, 260, -27)]), 'run_out').slice(1),
-    ['KeyJ+Comma', 'KeyJ+Comma', 'KeyJ+Comma'], 'run_out takes the clear side');
-  assert.deepStrictEqual(holds(outArena([farBall(51, 260, 0), farBall(53, 260, 27)]), 'run_out').slice(1),
-    ['KeyJ+KeyI', 'KeyJ+KeyI', 'KeyJ+KeyI'], 'run_out takes the clear side, mirrored');
-  assert.deepStrictEqual(holds(outArena([farBall(51, 260, 0)], { top: -10, bottom: 400 }), 'run_out').slice(1),
-    ['KeyJ+Comma', 'KeyJ+Comma', 'KeyJ+Comma'], 'run_out avoids the stage edge');
-  assert.deepStrictEqual(holds(outArena([farBall(51, 120, 0)]), 'run_out').slice(1),
-    ['KeyJ', 'KeyJ', 'KeyJ'], 'run_out holds straight when the ball is too close to clear');
+  const run = pick('run_attack', far);
+  assert.deepEqual(run.step(far), { hold: [keys.right], run: keys.right });
+  assert.deepEqual(run.step(onFrame(far, 9)), { hold: [keys.right], tap: [keys.attack] },
+    'running attack strikes as soon as the run starts even far off the target line');
+  const dash = pick('dash_attack', near);
+  assert.deepEqual(dash.step(near), { hold: [keys.right], run: keys.right });
+  assert.deepEqual(dash.step(onFrame(near, 9)), { hold: [keys.right], tap: [keys.jump] },
+    'a close dash does not become a running attack');
+  assert.deepEqual(dash.step({ ...onFrame(near, 213), threats: [] }), { hold: [], tap: [keys.attack] },
+    'dash attacks even after the target disappears');
+  const failed = pick('dash_attack', near);
+  failed.step(near);
+  const running = onFrame(near, 9);
+  failed.step(running);
+  for (let n = 0; n < 4; n++) assert.deepEqual(failed.step(running), { hold: [keys.right] });
+  assert.deepEqual(failed.step(running), { hold: [] }, 'a dash that never starts releases the keys');
+  assert.equal(failed.busy(), false);
+}
 
+{
+  const base = arena(100);
+  const start = { ...base, me: { ...me, id: 7 } };
+  const airborne = { ...start, me: { ...start.me, frame: 212 },
+    threats: [{ ...base.threats[0], x: -80, infront: false }] };
+  for (const [pick, direction] of [['jump_back', [keys.left]], ['jump_up', []], ['jump_over', [keys.right]]]) {
+    const jump = planAction(pick, { arena: start, profile, keys });
+    assert.deepEqual(jump.step(start), { hold: direction, tap: [keys.jump] });
+    for (let n = 0; n < 7; n++) assert.deepEqual(jump.step(airborne), { hold: direction });
+    for (let n = 0; n < 7; n++) assert.deepEqual(jump.step(airborne), { hold: [] }, `${pick} leaves air facing alone`);
+  }
 }
 
 // 12-12 (council lf2-offscreen D1): a shot picked at an enemy off the camera is typed like any other; Firen's fire ball
@@ -577,4 +568,42 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const first = p.step(off, { down: [] });
   assert.ok(first.tap?.includes(keys.defend), `fire ball at an off-screen enemy is typed: ${JSON.stringify(first)}`);
   console.log('12-12 off-screen shot is typed: ok');
+}
+
+{
+  const henry = profileFor('Henry');
+  const far = arena(900);
+  const setup = { ...far, me: { ...me, id: 4, name: 'Henry' },
+    threats: far.threats.map((t) => ({ ...t, z: 120, dz: 120, zGap: 120 })) };
+  const pick = (name) => planAction(name, { arena: setup, profile: henry, keys });
+  assert.deepEqual(pick('shoot').step(setup).tap, [keys.attack], 'shot fires outside its reach and lane');
+  const lift = pick('special_sonata_of_the_death');
+  assert.deepEqual(lift.step(setup).tap, [keys.defend, keys.up], 'contact lift types outside its box');
+  assert.deepEqual(lift.step(setup).tap, [keys.jump]);
+
+  const jump = pick('jump_attack');
+  assert.deepEqual(jump.step(setup).tap, [keys.jump], 'ranged jump starts off lane');
+  const airborne = { ...setup, me: { ...setup.me, frame: 212 } };
+  for (let i = 0; i < 6; i++) assert.deepEqual(jump.step(airborne), { hold: [] });
+  assert.deepEqual(jump.step(airborne).tap, [keys.attack], 'the chosen jump attack fires airborne');
+
+  const down = { ...setup, threats: setup.threats.map((t) => ({ ...t, doing: 'knocked_down' })) };
+  for (const name of ['shoot', 'punch', 'jump_attack', 'special_sonata_of_the_death']) {
+    const plan = pick(name);
+    assert.deepEqual(plan.step(down), { hold: [] }, `${name} waits if the target goes down before the first key`);
+    assert.ok(plan.step(setup).tap?.length, `${name} starts when the target gets back up`);
+  }
+}
+
+{
+  const live = { ...arena(8), me: { ...me, id: 7 },
+    threats: [{ ...arena(8).threats[0], id: 11, name: 'Davis', frame: 0, z: 4, dz: 4, zGap: 4 }] };
+  const ahead = { ...live, threats: live.threats.map((t) => ({ ...t, helpless: true })) };
+  assert.equal(closeStopAt(profile, live.me, live.threats[0]), closeStopAt(profile, live.me, ahead.threats[0]),
+    'the same close stop applies when the target is helpless');
+  assert.deepEqual(planAction('close_in', { arena: live, profile, keys }).step(live).hold, [keys.down],
+    'close in inside punch reach holds depth without an overlap backstep');
+  const level = { ...live, threats: live.threats.map((t) => ({ ...t, z: 3 })) };
+  assert.deepEqual(planAction('close_in', { arena: level, profile, keys }).step(level).hold, [],
+    'close in keeps its 3-pixel depth dead zone and punch stop');
 }

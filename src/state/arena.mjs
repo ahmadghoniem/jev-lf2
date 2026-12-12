@@ -256,7 +256,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const flying = relevantFlying([...ground, ...energy], me);
 
   const foes = fighters.filter((f) => f !== me && f.team !== me.team);
-  const foesDown = !threats.length && foes.some((f) => !f.alive);
+  const foesDown = foes.length > 0 && foes.every((f) => f.hp <= 0);
   return { me, threats, allies, held, items: ground, energy, ownEnergy, walls, flying, stageWidth, stageDepth,
            nearest: threats[0]?.gap ?? Infinity, foesDown };
 }
@@ -1089,7 +1089,7 @@ export function semanticState({ arena, profile = null }) {
         ...(effectIn != null && { takes_effect_in: effectIn }),
         // The off-screen note used to repeat this in the instructions; the row
         // carries it instead (the owner, step 4). Present only when off screen.
-        ...(inSight(t, profile) ? {} : { on_screen: false }),
+        ...(t.onScreen === false ? { on_screen: false } : {}),
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),

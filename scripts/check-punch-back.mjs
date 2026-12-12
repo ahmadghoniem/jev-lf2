@@ -107,8 +107,8 @@ const step = planAction('punch', { arena: live, profile }).step(live);
 assert.ok(step.tap?.includes('KeyK'), `expected the punch, got ${JSON.stringify(step)}`);
 assert.equal(step.hold?.length ?? 0, 0);
 const quiet = arena({ guard: 0, mp: 500 }, ball({ range: 40, speed: 30, dz: 0 }));
-const waited = planAction('punch', { arena: quiet, profile }).step(quiet);
-assert.ok(!waited.tap?.includes('KeyK'), `a ball that is not the case should not be punched now: ${JSON.stringify(waited)}`);
+const pressed = planAction('punch', { arena: quiet, profile }).step(quiet);
+assert.deepEqual(pressed, step, 'the same punch is typed regardless of the ball return forecast');
 
 const lineOf = (name) => enemyMoves({ id: index.find((r) => r.character === name).id, name });
 const ice = lineOf('Freeze').find((l) => l.includes('turns to ice'));

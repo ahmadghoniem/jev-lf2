@@ -208,7 +208,6 @@ const NOT_FOLLOW = new Set([0, 1, 2, 7]);
 export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   const first = frames?.[frameId];
   if (!first || NOT_FOLLOW.has(first.state)) return null;
-  const loop = mpLoopFrames(frames);
   const found = [];
   const open = new Map();
   let id = frameId;
@@ -223,7 +222,7 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
     const here = new Set();
     for (const [key, raw] of Object.entries(f.transitions ?? {})) {
       const to = Math.abs(raw);
-      if (raw === 999 || raw === 0 || !frames[to] || (loop.has(id) && (key === 'd' || key === 'j'))) continue;
+      if (raw === 999 || raw === 0 || !frames[to]) continue;
       const k = `${key}>${to}`;
       here.add(k);
       const had = prev.has(k) ? open.get(k) : null;
@@ -250,7 +249,9 @@ function baseLinkName(frames, link, links, fighter = null) {
   const raw = frames[link.to]?.name;
   const name = fighter ? renameLink(fighter, raw, link.to, link.key) : raw;
   const otherName = (l) => (fighter ? renameLink(fighter, frames[l.to]?.name, l.to, l.key) : frames[l.to]?.name);
-  const clash = links.some((l) => l !== link && l.to !== link.to && otherName(l) === name);
+  const loopExit = mpLoopFrames(frames).has(link.frame) && (link.key === 'd' || link.key === 'j');
+  const clash = links.some((l) => l !== link && otherName(l) === name
+    && (l.to !== link.to || (loopExit && l.key !== link.key)));
   return clash ? `${name}_${link.key}` : name;
 }
 
