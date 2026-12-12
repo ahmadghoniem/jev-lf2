@@ -281,7 +281,9 @@ next run uses a new workspace):
   council's per-moment numbers. Which other Fact School facts belong in the description instead goes to the council
   ("we shouldn't bloat the fact school with such things that goes with the special desc").
 - No bottles or weapon pick-ups for our side (12-06: "i won't do it ... i want to get over with this porject").
-- Reach in the menu reads "<N> short of reach." / "In reach." (12-06: "it would be better").
+- Reach in the menu is the printed reach only (", reaching N", `src/state/options.mjs:682`). The 12-06 wording
+  ("<N> short of reach." / "In reach.", "it would be better") was dropped by council lf2-r8 (`3d28564`, 12-08: "No 'N
+  short of reach' line"), shown to the owner without objection, and kept out by council lf2-reach (12-12).
 - `rush_attack` (walk in and hit) leaves the menu: `close_in` then `punch` does the same, and the model picked it 0
   times in 5,928 answers on 12-05 (`jev-harness/runs/2026-12-05T*/judgements.jsonl`); done at export: `training/export.mjs:106`
   drops `rush_attack` picks and `src/lf2data/saved-runs.mjs` converts the rest. Its "Walking in takes Infinity ticks" text went with it (12-06).
