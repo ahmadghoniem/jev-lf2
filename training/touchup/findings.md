@@ -209,3 +209,13 @@ offered on 0 of 270 asks in his two 12-05 games). `3d28564` (12-08) removed that
 its four Woody games on `main`, and 98 times in 222 asks in the fair-test Woody v Dennis (`2026-12-13T20-21-32`). In
 those games Woody stays where he is and casts (tick 210: x 1263 before and after, MP 141 to 109). `wait` is on the
 menu (201 of those 222 asks). Fact School in data-t8 does teach it ("only with an ally on your side", 28 train rows mention the ally moves), and step 160 picks it anyway.
+
+## F12. Henry picks the flute the moment he can afford it (12-13)
+
+The owner saw Henry use the flute (`special_sonata_of_the_death`, MP 350) as a weapon fell to the ground. Every flute
+pick in the 12-12 games was made with MP at or just above its cost: 350, 350, 350, 350, 352, 355, 357 and 376 MP
+(`runs/2026-12-12T00-52-15` t229, `01-09-15` t370 and t751, `20-29-04` t950, `19-43-29` t2003,
+`../wt-oldexec/runs/2026-12-12T21-04-41` t1623). At `19-43-29` t2003 Rudolf was 473 px away and running; the flute lifts
+only within 156 in front, and the model gave it 0.60. Weapons and items are not in the state at all, and
+`phase.enemies_left` was 1 at every pick, so a fallen weapon was not counted as an enemy; the star landing at t1999 was a
+coincidence of timing.

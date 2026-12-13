@@ -51,3 +51,8 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   executor's jobs then and now.
 - For the owner to rule on: per executor job, keep it in the executor or give it to the model; the reflex rules; the
   pair family sizes and a small attack-row share; then the touch-up run.
+
+## Before the touch-up is designed (the owner, 12-13)
+- Every finding gets a second opinion from Neon ("we would run every finding by neon at so we can see how it would do
+  as a 2nd opinion, not now"), including the distance-damage wording (one number now, or the current band plus the best
+  one) and the ally-only moves (shown, taught).

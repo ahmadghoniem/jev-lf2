@@ -30,6 +30,7 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   - Our own lasting moves sit in the state (`own_objects`, `own_clones`, own invisibility); casting again stays the model's choice (12-12: "agreed").
   - Hit log records burn damage, HP-halving and heals too (12-09: "agreed").
 - **Menu hides (12-08, 12-10, 12-11, 12-12):**
+  - **Ally-only moves stay on the menu with no ally; the model must learn not to pick them** (12-13: "keep offering them, and fix the training so the model learns to connect allies: 0 with not picking them" — "that's what i meant"). Woody picked teleport-to-ally 98 times in 222 asks with `phase.allies: 0` (`findings.md` F11).
   - **Falling-enemy hide deleted** (`df4ad87`, 12-10: "The model should work both out on its own. Don't fix the 55-tick bug; delete the rule"; menu prints raw `Fall N` at `src/state/options.mjs:579-582`).
   - **Out-of-reach hide stays removed** (12-08: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins."; 12-10: "it's crutches for the models"; `scripts/check-options.mjs`).
   - **`room` hide and executor roll refusals removed** (12-11, session 440f311b; `docs/option-rules.md:33-34`).
