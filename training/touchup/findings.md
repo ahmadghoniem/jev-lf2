@@ -163,3 +163,23 @@ unseen delay was tried on `main` (`9cb3bac`) and reverted (`be24b8d`): the owner
 - **`sonata_lift` / `stay_down` bias precedent (12-05):** in the 25 baseline games `stay_down` was picked 99% over
   `flip_up` because no natural training row offered either and all 88 `sonata_lift` pairs pushed `flip_up` down
   (`training/train/select_flips.py:11-12`). Direct precedent for unbalanced pair families distorting live picks (H3).
+
+## F9. Five games of step 160 on the fair-test harness (12-13)
+
+Branch `fairtest` (`../wt-fairtest`, `8fd5ee2`): the pre-12-10 guard check back, and a pending answer survives a reflex
+(only a reflex's start drops earlier answers; losing HP does not). Step 160, CRAZY, the five fixtures Henry v Rudolf,
+Rudolf v John, John v Davis, Woody v Dennis, Deep v Freeze; compared with the same fixtures from the 12-12 games
+(step 160 on `main`, 10 games) and the 12-05 games (the 12-05 model, 7 games). Runs: `runs/fairtest.txt`.
+
+| | 12-05 model | step 160, `main` | step 160, fair test |
+|---|---|---|---|
+| Net HP a game (dealt - lost) | +190 | -303 | -241 |
+| Survived | 5 of 7 won | 0 of 10 | 2 of 5 to the time limit, 3 lost |
+| Guard breaks a game | 0.9 | 12.1 | 4.4 |
+| Reflex ends that hand the keys to the model | 49 of 94 | 0 of 335 | 12 of 72 |
+| Idle share of ticks | 7.5% | 12.3% | 7.8% |
+| Picks: defend / plain attacks | 0% / 18% | 49% / 7% | 28% / 24% |
+
+At the 72 reflex ends of the fair test, the model's answer was "too old" 38 times: a question was asked a median 2
+ticks before the reflex ended, so its answer was still on the way and the one before it had aged past 250 ms. Five
+games are few; the direction is clear on guard breaks, idle time and the handover, not on net HP.
