@@ -223,5 +223,16 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.deepEqual(kinds.slice(0, 6).filter(Boolean), [], `no reaction in the first 6 ticks: ${kinds}`);
   assert.equal(kinds[6], 'block_thrown', `blocked on its 6th tick: ${kinds}`);
   assert.equal(createReflex()(gustAt(1, 0))?.kind, 'block_thrown', 'a gust first seen mid-flight is treated as old');
+  // Nor is the gust foreseen from the caster's windup (Neon 05846e41): Louis's phoenix palm and Henry's dragon palm on
+  // their first windup frame drew a lane dodge 8-9 ticks before the gust existed.
+  const { laneLines } = await import('../src/executor/reflex.mjs');
+  for (const [name, id] of [['Louis', 6], ['Henry', 4]]) {
+    const caster = { me: { id: 1, frame: 0, x: 0, y: 0, z: 300, guard: 0, hp: 400, facing: 'right' },
+      threats: [{ slot: 1, id, name, frame: 235, waiting: 0, x: 130, y: 0, z: 300, dx: 130, dy: 0, dz: 0, gap: 130,
+        zGap: 0, yGap: 0, facing: 'left' }], items: [], energy: [], walls: [], flying: [] };
+    const foreseen = laneLines(caster).some((l) => l.what === 'throw');
+    assert.ok(foreseen, `${name}'s windup is read as a coming throw by the telemetry lane reader`);
+    assert.notEqual(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s gust windup draws no reflex dodge`);
+  }
   console.log('C17 the reflex sees a foe gust from its 6th tick: ok');
 }

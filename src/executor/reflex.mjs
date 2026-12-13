@@ -198,6 +198,10 @@ export function laneLines(arena, band = LANE_CLEAR) {
     if (!facingUs) continue;
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
+    // The reflex does not foresee a gust from the caster's windup either (gustFilter sets the flag): before this, the
+    // lane dodge still reacted on tick 0 of Louis's phoenix palm and Henry's dragon palm, 8-9 ticks before the gust
+    // spawned (Neon 12-14, conversation 05846e41: 22 such starts in the 90 saved games).
+    if (arena.gustSpawnsUnseen && spawn.oid === GUST_ID) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
     lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
                  slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
@@ -286,6 +290,7 @@ function swingBlockWorks(me, threat) {
 // a gust spawned on is remembered per slot and its age is counted along that chain only; a gust this reflex did not
 // see spawn is treated as old, and without the game's `waiting` count the age is the number of reflex calls since.
 export const GUST_UNSEEN_TICKS = 6;
+const GUST_ID = index.find((r) => r.file === 'henry_wind')?.id;
 export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   if (item?.name !== 'henry_wind') return Infinity;
   const frames = framesFor(index.find((r) => r.file === 'henry_wind')?.id) ?? {};
@@ -315,8 +320,8 @@ function gustFilter() {
       const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
       return age < GUST_UNSEEN_TICKS;
     };
-    if (!gusts.some(young)) return arena;
-    return { ...arena, energy: (arena.energy ?? []).filter((i) => !young(i)),
+    if (!gusts.some(young)) return { ...arena, gustSpawnsUnseen: true };
+    return { ...arena, gustSpawnsUnseen: true, energy: (arena.energy ?? []).filter((i) => !young(i)),
              flying: (arena.flying ?? []).filter((i) => !young(i)) };
   };
 }
