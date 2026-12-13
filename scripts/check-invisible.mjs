@@ -167,7 +167,7 @@ const wrap = (me, foe) => ({
 }
 
 // 4. me symmetry & new fields: invisible_ticks, armour, fall_meter, hittable_in_ticks, lands_in_ticks,
-// pose_ticks_left, hp_ceiling, healing_ticks, holding_hp, turned_from, stored_form.
+// pose_ticks_left, healing_ticks, holding_hp, turned_from, stored_form. No hp_ceiling (the owner, 12-09 and 12-13).
 {
   const foe = foeBase({ x: 200, dx: 200, gap: 200, range: 200 });
 
@@ -214,7 +214,7 @@ const wrap = (me, foe) => ({
   assert.equal(pose({ frame: 202, waiting: 0, blink: 20 }).hittable_in_ticks, 20, 'thaw f202 emits hittable_in_ticks');
   assert.equal(pose({ id: 5, name: 'Rudolf', frame: 257, waiting: 0 }).pose_ticks_left, 2, 'Rudolf f257 (next 1280) pose_ticks_left');
 
-  // hp_ceiling & healing_ticks (S3, Gs, milk drinking) on both me and threat
+  // healing_ticks (S3, Gs, milk drinking) on both me and threat; recoverable HP is not stated
   const stHeal = semanticState({
     arena: wrap(
       { ...meJohn, slot: 0, hp: 310, darkHp: 420, hpMax: 500, heal: 1064, healTick: 0 },
@@ -222,12 +222,12 @@ const wrap = (me, foe) => ({
     ),
     profile: profileFor('John'),
   });
-  assert.equal(stHeal.me.hp_ceiling, 420);
+  assert.equal(stHeal.me.hp_ceiling, undefined);
   assert.equal(stHeal.me.healing_ticks, 64);
-  assert.equal(stHeal.threats[0].hp_ceiling, 380);
+  assert.equal(stHeal.threats[0].hp_ceiling, undefined);
   assert.equal(stHeal.threats[0].healing_ticks, 48);
 
-  // Full darkHp or missing darkHp omits hp_ceiling; inactive heal omits healing_ticks
+  // Inactive heal omits healing_ticks
   const stFull = semanticState({
     arena: wrap({ ...meJohn, slot: 0, darkHp: 500, hpMax: 500, heal: 0 }, foeBase({ darkHp: undefined })),
     profile: profileFor('John'),
@@ -313,12 +313,12 @@ const wrap = (me, foe) => ({
   ];
   const arena = readArena(raw, { slot: 0, stageWidth: 1800 });
   const st = semanticState({ arena, profile: profileFor('Rudolf') });
-  assert.equal(st.me.hp_ceiling, 420);
+  assert.equal(st.me.hp_ceiling, undefined);
   assert.equal(st.me.healing_ticks, 80);
   assert.equal(st.me.invisible_ticks, 120);
   assert.equal(st.me.holding, 'ice sword');
   assert.equal(st.me.holding_hp, 165);
-  assert.equal(st.threats[0].hp_ceiling, 450);
+  assert.equal(st.threats[0].hp_ceiling, undefined);
   assert.deepEqual(st.own_objects, [
     { what: 'ice column', distance: 100, side: 'front', line: 'on your line', ticks_left: 151 },
   ]);

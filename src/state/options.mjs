@@ -395,7 +395,10 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   if (band && band.fall != null && asHit === move) asHit = { ...move, fall: band.fall, damage: band.injury, knocksDown: band.fall > 60 };
   const guardMove = band?.bdefend != null ? { ...move, bdefend: band.bdefend, breaksGuard: band.bdefend > 60 } : move;
   const ph = ranged ? (move.phases ?? []).filter((p) => p.injury > 0) : [];
-  const arrivalPhase = ranged && !move.falloff && !move.homes && ph.length > 1 && Number.isFinite(distance) && move.speed
+  // A move whose damage changes with its flight time (Dennis's chasing ball 65 then 40, Rudolf's star 25 then 22) is
+  // told only the damage for the enemy's distance now (the owner, 12-13: show one number, from the current state). For
+  // a homing ball the straight-line flight is the shortest it can take.
+  const arrivalPhase = ranged && !move.falloff && ph.length > 1 && Number.isFinite(distance) && move.speed
     ? (() => {
         const flight = Math.max(move.boxlessTicks ?? 0, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed));
         return ph.find((p) => flight < p.until) ?? ph.at(-1);
@@ -450,8 +453,9 @@ function reachText(move, distance, myDoing, myFrame, myId = null) {
   const from = move.input === 'j+a' ? 'Jump and fire from the air. ' : '';
   const formText = FORM_TEXT[move.form]?.(move, myId);
   if (move.form && formText !== undefined) return formText;
-  if (move.homes) return `${from}Flies until it hits, steers itself to the enemy, and does the same damage at any distance.`;
-  if (!move.falloff) return `${from}Flies until it hits and does the same damage at any distance.`;
+  const sameDamage = (move.phases ?? []).filter((p) => p.injury > 0).length <= 1;
+  if (move.homes) return `${from}Flies until it hits${sameDamage ? ', steers itself to the enemy, and does the same damage at any distance' : ' and steers itself to the enemy'}.`;
+  if (!move.falloff) return `${from}Flies until it hits${sameDamage ? ' and does the same damage at any distance' : ''}.`;
   const maxReach = move.falloff.length === 1 ? move.falloff[0].to : move.range ?? Math.max(...move.falloff.map((b) => b.to));
   return `${from}Reaches ${maxReach}.`;
 }

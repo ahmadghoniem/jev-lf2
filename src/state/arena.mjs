@@ -383,13 +383,6 @@ const FIGHTER_NAME_BY_ID = new Map(index.filter((r) => r.type === 0 && r.charact
 const ITEM_NAME_BY_ID = new Map(index.filter((r) => ITEM_TYPES.has(r.type) && r.file).map((r) => [r.id, r.file]));
 const fighterNameById = (id) => (id != null ? FIGHTER_NAME_BY_ID.get(id) ?? null : null);
 
-function hpCeiling(f) {
-  if (!Number.isFinite(f?.darkHp)) return null;
-  const cap = f.hpMax || 500;
-  const v = Math.max(0, Math.round(f.darkHp));
-  return v < cap ? v : null;
-}
-
 // Heal-over-time counters verified in px.js:
 // - John heal_self (f255 state 1700) & heal_other orb (itr kind 8): S3 = 1100, counts down 1099..1000 (+8 HP every %8===0 up to darkHp; @939851, @914705)
 // - Jan's heal angel (hit_Fa 4): Gs = 100, counts down 99..0 (+8 HP every %8===0 up to darkHp; @700403, @940158)
@@ -1031,7 +1024,6 @@ export function semanticState({ arena, profile = null }) {
   const grip = myDoing === 'holding_enemy' && Number.isFinite(me.holdTimer)
     ? holdGripProgress(framesFor(me.id), me.frame, me.waiting) : null;
   const myHitIn = hittableInTicks(me);
-  const myCeiling = hpCeiling(me);
   const myHeal = healingTicks(me, myDoing, arena.items, held);
   const myArmour = louisArmour(me, myDoing);
   const turnedFrom = fighterNameById(me.turnedFrom);
@@ -1040,7 +1032,6 @@ export function semanticState({ arena, profile = null }) {
   return {
     me: {
       hp: health(me),
-      ...(myCeiling != null && { hp_ceiling: myCeiling }),
       ...(myHeal != null && { healing_ticks: myHeal }),
       mp: mana(me),
       guard_meter: guardMeter(me),
@@ -1076,7 +1067,6 @@ export function semanticState({ arena, profile = null }) {
       const land = airborneNow ? landsIn({ y, vy: t.vy }) : null;
       const open = openTicks(t, arena.items);
       const tHeld = heldByThreat(t, arena.items);
-      const tCeiling = hpCeiling(t);
       const tHeal = healingTicks(t, t.doing, arena.items);
       return {
         ...(threats.length > 1 ? { id: `e${t.slot}` } : {}),
@@ -1110,7 +1100,6 @@ export function semanticState({ arena, profile = null }) {
         ...(tHeld?.weaponHp != null && { holding_hp: tHeld.weaponHp }),
         ...(louisArmour(t) && { armour: louisArmour(t) }),
         hp: health(t),
-        ...(tCeiling != null && { hp_ceiling: tCeiling }),
         ...(tHeal != null && { healing_ticks: tHeal }),
         mp: `${Math.min(t.mp ?? 0, MP_CAP)} of ${MP_CAP}`,
         ...(enemyMoves(t) && !near.slice(0, i).some((o) => o.id === t.id) && { special_moves: enemyMoves(t) }),

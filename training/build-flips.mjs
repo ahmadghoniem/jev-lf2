@@ -345,7 +345,7 @@ const AUDIT_SPEC = {
   },
   hold_fifth_punch: {
     required: ['state.me.punches_this_hold', 'state.me.hold_timer_at_grip'],
-    allowed: (p) => /^state\.(me\.(punches_this_hold|hold_timer_at_grip|hp|mp|guard_meter|keys_in_ticks|room_behind)|threats\[0\]\.(hp|hp_ceiling|mp|distance|line_gap|lands_in_ticks))$/.test(p),
+    allowed: (p) => /^state\.(me\.(punches_this_hold|hold_timer_at_grip|hp|mp|guard_meter|keys_in_ticks|room_behind)|threats\[0\]\.(hp|mp|distance|line_gap|lands_in_ticks))$/.test(p),
     rationale: 'Two saved asks in the same hold. The remaining timer and catching frame prove the next punch leaves time to throw on A and forfeits the throw on B. Real position and HP/MP can shift during the intervening punch.',
   },
   falling_enemy_late: {
