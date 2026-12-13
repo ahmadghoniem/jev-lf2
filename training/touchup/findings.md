@@ -200,3 +200,12 @@ games are few; the direction is clear on guard breaks, idle time and the handove
   px off our line (an arrow needs about 16). The aim hold that waited for the line went with the 12-12 executor
   removals, which the fair-test branch keeps.
 - **"rolls"**: no roll was pressed in that game; the backward moves are the `run_out` picks and 4 reflex sidesteps.
+
+## F11. Woody casts "teleport to an ally" in a one-on-one (12-13)
+
+The 12-05 harness hid moves that need an ally when there is none (the `needs` hide; Woody's teleport to an ally was
+offered on 0 of 270 asks in his two 12-05 games). `3d28564` (12-08) removed that hide, so the menu now offers "MP cost
+50. Gone 18 ticks; reappears next to an ally." with no ally on the stage. Step 160 picked it 42, 99, 44 and 78 times in
+its four Woody games on `main`, and 98 times in 222 asks in the fair-test Woody v Dennis (`2026-12-13T20-21-32`). In
+those games Woody stays where he is and casts (tick 210: x 1263 before and after, MP 141 to 109). `wait` is on the
+menu (201 of those 222 asks). The 12-12 data has no pair or Fact School row on casting an ally-only move with no ally.
