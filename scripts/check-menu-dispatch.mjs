@@ -438,6 +438,21 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     }
     const waiting = await runScripted({ seconds: 0.15, frames: burning, decide: async () => ({ action: 'wait' }) });
     assert.equal(waiting.taps.length, 0);
+
+    // 12-14 (the owner: a late landing answer "would no longer replace the current action ... this would apply to all
+    // submenus"): a landing pick or a `then_` link arriving with its window closed is dropped, and the fighter keeps
+    // what it was doing instead of going idle.
+    const standing = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 0 }), davisEnt({ x: 450 })];
+    for (const late of ['land_roll', 'then_stop_running_d']) {
+      let n = 0;
+      const fight = await runScripted({
+        seconds: 0.2, frames: standing,
+        decide: async () => ({ action: n++ === 0 ? 'close_in' : late }),
+      });
+      assert.ok((fight.counts.answers.windowClosed ?? 0) >= 1, `${late} with its window closed is counted`);
+      assert.ok(fight.rows.every(({ action }) => action !== late), `${late} never becomes the action`);
+      assert.ok(!fight.rows.some(({ idleWhy }) => idleWhy === 'landed'), `${late} does not idle the fighter`);
+    }
     assert.ok(waiting.holds.every(({ keys }) => keys.length === 0), 'a steerable pose adds no depth key on wait');
 
     for (const first of [275, 290]) {

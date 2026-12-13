@@ -400,6 +400,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (r === newest) newest = null;
     }
 
+    // A pick that only works inside a window (a landing move, a `then_` link) arriving after that window has closed
+    // does not replace what the fighter is doing, and a fresh question goes out (the owner, 12-14: a late landing
+    // answer "would no longer replace the current action ... this would apply to all submenus that have items that
+    // would no longer be doable in the new window"). Before this, a late land_* replaced a jump attack in flight and
+    // the landing cleanup then set the fighter idle (1,294 idle ticks in the 25 fair-test games, Neon 70b53d36).
+    const windowClosed = (pick) => {
+      if (LANDINGS.has(pick)) return !flipped;
+      if (!String(pick).startsWith('then_')) return false;
+      const frames = framesFor(arena.me.id);
+      return !findLink(frames, nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0), pick.slice(5), arena.me.name);
+    };
     if (newest) {
       const { result, askedAtMs, askedAt, rolling, epoch: askedEpoch } = newest;
       const tookMs = nowMs - askedAtMs;
@@ -415,6 +426,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         // Invalidated since the ask: the reflex took the keys or we were hit.
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
         counts.answers.invalidated++;
+      } else if (windowClosed(result.action)) {
+        counts.answers.windowClosed = (counts.answers.windowClosed ?? 0) + 1;
+        lastAsk = 0;
       } else {
         answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
         idleTicks = 0;
