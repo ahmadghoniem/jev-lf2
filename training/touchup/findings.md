@@ -257,3 +257,22 @@ pick: 16 (step 40), 18 (160), 3 (320), 3 (360); running away: 0, 3, 0, 0; unpaid
 `gate_blunder`). Against that, step 360 fails more probes (79 of 162 against 42 at step 160), and block's place went to
 walking in (`close_in`/`close_distance` top in 13 groups) and jump attack (top in 4), and `stay_down` is top in 5.
 Both runs trained on a random K in {1, 2, 3} per step and are evaluated and served at K = 2.
+
+## F16. Questions that give the answer away (Neon, conversation 3babcea1; 12-14)
+
+The untrained model (step 0 of the 12-12 run) scores 42.7% on the Fact School test against 26.2% chance
+(`log.jsonl` `facts_test`; 1,151 of 1,240 test rows have 4 options). The cues, measured with no model on
+`training/data-t8/facts/test.jsonl`: picking the option sharing the most words with the question gets 41.8%, the
+longest option 34.9%, and 80% of test rows sit in kinds where some such shortcut beats chance by 12 points or more.
+Examples: `price` prints every special's cost in the question, so the dearest one is always the unaffordable answer
+(85 of 85 rows) without reading the state's MP; `melee_reach_check` prints the reach and the distance (160 of 160);
+`follow_up_link` names the move whose `then_` key is the answer; 28 of 36 hand-written rule kinds have a right answer
+1.5-4.6 times longer than its distractors (the `rules` group: 57% at step 0, longest option 61%). Every kind is capped
+at 4 options (`training/factschool_gen.py` `make_option_set`, `min(3, len(others))`).
+
+The other test sets: on the scenario groups, always picking `wait` scores 60%, because every option a group's facts do
+not touch is graded `works` (`training/build-scenarios.mjs`, `unaffected_by_facts`); 8 lying-enemy groups grade no
+option `fails`. On the multifact probes, `wait` works on all 19 `field_between_behind_mp` boards. In the pair
+families, five menu sentences change only the ruled-out option's text between the two boards (`flip_up`'s edge
+sentence, `stay_down`'s throw charge, `run_out`'s edge distance, `punch`'s ball timing, the lying-enemy note), so the
+board can be told apart from the text alone.
