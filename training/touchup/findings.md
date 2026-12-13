@@ -219,3 +219,11 @@ the old-executor Henry v Rudolf game t1623). At `19-43-29` t2003 Rudolf was 473 
 only within 156 in front, and the model gave it 0.60. Weapons and items are not in the state at all, and
 `phase.enemies_left` was 1 at every pick, so a fallen weapon was not counted as an enemy; the star landing at t1999 was a
 coincidence of timing.
+
+## F13. Shots picked with the enemy off our line (12-13)
+
+Ranged picks (plain shots and ball specials) made with the enemy more than 20 px off our line: the 12-05 model 20 of 247
+(8%), step 160 on `main` 220 of 962 (23%), step 160 in the 25 fair-test games 102 of 482 (21%). Until 12-12 the
+executor's aim hold kept such a shot until the line matched; since then it fires where it stands. Example, the owner's
+note "fired into the lane while no one was there" (second fair-test batch, Woody v Deep): Woody's energy ball picked at
+ticks 38, 157, 659, 837 and 992 with Deep 35 to 56 px off the line.
