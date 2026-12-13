@@ -491,7 +491,7 @@ const areaLine = (myId, move) => (myId != null ? `, ${areaZWidth(myId, move)} of
 // burst is only the two explosions, whirlwind only Freeze's, charge only fire_run;
 // stream is also Firzen's ball, which keeps the generic reach line.
 const FORM_TEXT = {
-  burst: (move, myId) => `Set off a blast around you once: it hits anyone within ${move.area.front} in front and ${move.area.back} behind you${areaLine(myId, move)}.`,
+  burst: (move, myId) => `Set off a blast around you once: it hits anyone within ${move.area.front === move.area.back ? `${move.area.front} around you` : `${move.area.front} in front and ${move.area.back} behind you`}${areaLine(myId, move)}.`,
   stream: (move, myId) => move.name === 'inferno'
     ? `Pour fire out in front of you, reaching ${move.area?.front ?? move.range}${areaLine(myId, move)}.`
     : (move.area?.front ?? move.range) != null
@@ -639,9 +639,10 @@ function swing(weaponId, myId = null, mode = null) {
     return { damage: `${atk.injury}`, freezes: atk.effect === 3,
              fall: atk.fall ?? 20, bdefend: atk.bdefend ?? 0, hitTicks: span?.hit ?? null, reach: span?.reach ?? null };
   }
-  const run = hit.run?.injury;
   const span = myId != null ? swingSpan(myId, weaponId) : null;
-  return { damage: `${hit.normal.injury}${run && run !== hit.normal.injury ? ` (${run} on the run)` : ''}`,
+  // The summoned weapon's own line gives the standing swing only (the owner, 12-09 #16: "keep only 30"); once it is
+  // in hand, each weapon attack's own line gives its damage.
+  return { damage: `${hit.normal.injury}`,
            freezes: hit.normal.effect === 3, fall: hit.normal.fall ?? 20, bdefend: hit.normal.bdefend ?? 0, hitTicks: span?.hit ?? null, reach: span?.reach ?? null };
 }
 

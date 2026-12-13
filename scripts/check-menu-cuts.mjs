@@ -88,7 +88,7 @@ for (const [name, id] of Object.entries(IDS)) {
 
 // The owner's descriptions are wired in, with this moment's numbers.
 const firen = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 60, mp: 300, ...base });
-assert.match(firen.special_explosion, /Set off a blast around you once: it hits anyone within 93 in front and 93 behind you, 37 off line\./);
+assert.match(firen.special_explosion, /Set off a blast around you once: it hits anyone within 93 around you, 37 off line\./);
 assert.match(firen.special_inferno ?? buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 500, ...base }).special_inferno,
   /Pour fire out in front of you, reaching 173/);
 assert.match(buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 500, ...base }).special_fire_run,

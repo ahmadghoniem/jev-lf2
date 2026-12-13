@@ -554,7 +554,7 @@ for (const x of [60, 250]) {
   assert.doesNotMatch(freezeSwordOpts.run_attack, /\b30\b/);
   const summonOpts = buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 50, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });
-  assert.match(summonOpts.special_summon_sword, /Swing damage 30 \(40 on the run\)\./);
+  assert.match(summonOpts.special_summon_sword, /Swing damage 30\./);
 
   // C7: multi-band phoenix_palm at 200 prints one damage (55), not "up close"
   const louis200 = buildOptions({ profile: profileFor('Louis'), myId: 6, nearest: 200, mp: 500, hp: 500, hpMax: 500,
