@@ -185,6 +185,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let appliedMs = 0;
   let planned = null;
   let plannedFor = null;
+  // A started special that moves along the lanes keeps steering onto his line through its MP loop frames and after a
+  // new answer replaces it, while its frames play (the owner, 12-13: steering "brought back"; actions.mjs `steered`).
+  let steering = null;
   let lastAsk = 0;
   let lastDoing = null;
   let lastFoe = null;
@@ -612,6 +615,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       landing = null;
     }
+    if (planned?.steerKeys && plannedFor === action && source === policy.name) steering = planned;
+    const steerNow = steering?.steerKeys?.(aimedArena(arena, moveTarget)) ?? null;
+    if (steerNow == null) steering = null;
     const landingNow = !over && flipped && !action.startsWith('then_')
       ? (landingKeys(framesFor(arena.me.id), arena.me) && landing && landing.askedAtMs >= fallSince ? landing.choice : 'none') : null;
     if (over) {
@@ -628,7 +634,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     } else if (!frameAllowsAction(myFrames, arena.me, action, win)) {
       if (myFrames[arena.me.frame].name === 'teleport') counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
       else counts.loopHolds = (counts.loopHolds ?? 0) + 1;
-      await kb.releaseAll();
+      if (steerNow?.length) await kb.hold(steerNow);
+      else await kb.releaseAll();
     } else {
       if (source !== policy.name || !isAttack(action)) attackOf = null;
       else if (plannedFor !== action) {
@@ -661,7 +668,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           lastAsk = 0;
         }
         if (step.run) await kb.quickDouble(step.run);
-        await kb.hold(steadyShot(step.hold ?? [], arena, myDoing), { again: !!plan.runs });
+        const { up: upKey, down: downKey } = keys ?? P4_KEYS;
+        const held = steerNow?.length && steering !== planned
+          ? [...(step.hold ?? []).filter((k) => k !== upKey && k !== downKey), ...steerNow] : step.hold ?? [];
+        await kb.hold(steadyShot(held, arena, myDoing), { again: !!plan.runs });
         let triggerSent = false;
         for (const code of step.tap ?? []) {
           const beforeDispatch = kb.dispatchCount?.(code);

@@ -642,3 +642,35 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.ok(swung, 'run attack still swings after 16 ticks off the line');
   console.log('12-13 steering onto the line: ok');
 }
+
+{
+  // Neon's review of 6d8da63 (12-13): steering reaches every lane special, and the air dash does not overshoot.
+  const steerOf = (name, char, id, frame, dz) => {
+    const mine = { ...me, id, name: char, frame };
+    const foe = { ...arena(80).threats[0], z: dz, dz, zGap: Math.abs(dz) };
+    const a = { ...arena(80), me: mine, threats: [foe] };
+    const plan = planAction(name, { arena: { ...a, me: { ...mine, frame: 0 } }, profile: profileFor(char), keys });
+    return plan.steerKeys?.(a);
+  };
+  assert.deepEqual(steerOf('special_whirlwind_kick', 'Dennis', 9, 285, 30), [keys.down], "Dennis's whirlwind kick steers in its MP loop");
+  assert.deepEqual(steerOf('special_fire_run', 'Firen', 7, 258, -30), [keys.up], "Firen's fire run steers in its MP loop");
+  assert.deepEqual(steerOf('special_dash_sword', 'Deep', 1, 300, 30), [keys.down], "Deep's dash sword steers late in the move");
+  assert.deepEqual(steerOf('special_tiger_dash', 'Woody', 10, 253, 10), [], 'a 10 px gap is not steered in the air (dvz 4 drifts ~36)');
+  assert.deepEqual(steerOf('special_tiger_dash', 'Woody', 10, 253, 30), [keys.down], 'a 30 px gap is');
+  assert.equal(steerOf('special_tiger_dash', 'Woody', 10, 0, 30), null, 'no steering before the move starts');
+
+  // A dash already on his line (3 < dz < 16) does not hold Up/Down at the jump.
+  const davis = profileFor('Davis');
+  const dme = { ...me, id: 11, name: 'Davis', frame: 9 };
+  const close = { ...arena(120), me: dme, threats: [{ ...arena(120).threats[0], z: 8, dz: 8, zGap: 8 }] };
+  const dash = planAction('dash_attack', { arena: close, profile: davis, keys });
+  const jump = dash.step(close, { down: [] });
+  assert.deepEqual(jump, { hold: [keys.right], tap: [keys.jump] }, `an on-line dash goes straight: ${JSON.stringify(jump)}`);
+  // Run past him while off his line: go now instead of running on.
+  const past = { ...close, threats: [{ ...close.threats[0], x: -40, dx: -40, z: 60, dz: 60, zGap: 60, infront: false }] };
+  const offLine = { ...close, threats: [{ ...close.threats[0], z: 60, dz: 60, zGap: 60 }] };
+  const run = planAction('run_attack', { arena: offLine, profile: davis, keys });
+  assert.ok(!run.step(offLine, { down: [] }).tap?.includes(keys.attack), 'off his line the run steers first');
+  assert.ok(run.step(past, { down: [] }).tap?.includes(keys.attack), 'a run that passed him swings instead of running on');
+  console.log('12-13 steering review fixes: ok');
+}

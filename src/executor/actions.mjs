@@ -58,7 +58,8 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     // ball, a held charge and a move cast in place go at any depth. Ranged picks made off the line: 8% on 12-05, 21-23%
     // after the hold went (training/touchup/findings.md F13).
     const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
-    if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs((t.z ?? a.me.z) - a.me.z) > zLimit
+    // Measured to the nearest depth we can stand on, so an enemy past the stage's edge does not hold the pick forever.
+    if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs(onStage(a, t.z ?? a.me.z) - a.me.z) > zLimit
         && !interceptable(a, zLimit) && !(meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)) {
       return { hold: depthTo(a, keys, t.z), lineHold: true };
     }
@@ -118,19 +119,32 @@ function steerFrames(myId, move) {
 
 // While such a frame plays, hold Up or Down toward the enemy's line, as the CPU does (the owner, 12-13: Woody's knee
 // "steer run into special"; Henry v Woody 2026-12-13T20-08-50 t14, the CPU's fly crash closed 23 to 7 off the line).
+// A frame that launches us into the air with its `dvz` (Woody's 253: dvz 4, about 9 ticks of flight with no friction)
+// drifts about dvz * 9 px off the line it starts from, so it is steered only while the gap is over half of that
+// (Neon's review 12-13: a 4-13 px gap became a 36 px miss the other way).
+const AIR_STEER_TICKS = 9;
+function steer(keys, myId, frames, a) {
+  const t = enemy(a);
+  if (!t || !frames.has(a.me.frame)) return null;
+  const f = framesFor(myId)?.[a.me.frame];
+  const launch = framesFor(myId) && [...frames].map((id) => framesFor(myId)[id]).find((x) => x?.dvz && x.dvz !== 550 && x.dvy);
+  if (launch && f?.state !== 19 && f?.state !== 301 && Math.abs(onStage(a, t.z) - a.me.z) <= launch.dvz * AIR_STEER_TICKS / 2) return [];
+  return depthTo(a, keys, t.z);
+}
 function steered(keys, fighterId, move, run) {
   const frames = fighterId != null ? steerFrames(fighterId, move) : new Set();
   if (!frames.size) return run;
   const step = (a, ctx) => {
     const out = run(a, ctx);
-    const t = enemy(a);
-    if (!t || !frames.has(a.me.frame)) return out;
-    const steer = depthTo(a, keys, t.z);
-    return { ...out, hold: [...(out.hold ?? []).filter((k) => k !== keys.up && k !== keys.down), ...steer] };
+    const keysNow = steer(keys, fighterId, frames, a);
+    if (keysNow == null) return out;
+    return { ...out, hold: [...(out.hold ?? []).filter((k) => k !== keys.up && k !== keys.down), ...keysNow] };
   };
   step.busy = () => run.busy?.() || false;
   step.committed = run.committed;
   step.pending = run.pending;
+  // The loop keeps steering a started special through its MP loop frames and after a new answer (loop.mjs `steering`).
+  step.steerKeys = (a) => steer(keys, fighterId, frames, a);
   return step;
 }
 
@@ -465,11 +479,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     if (!move || !SPECIAL_SEQUENCE[move.input]) return null;
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
-    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 }));
+    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(steered(keys, fighterId, move, keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 })));
     if (move.kind === 'utility' && move.effect !== 'grab' && move.effect !== 'lift') {
       // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
       // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
-      return stance(keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp }));
+      return stance(steered(keys, fighterId, move, keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp })));
     }
     const hasArea = move.form === 'burst' || move.form === 'whirlwind';
     const heldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
@@ -630,6 +644,7 @@ const DASH_START_TICKS = 4;
 // (within HIT_Z), or after CHARGE_GIVE_UP ticks of running if we cannot get there, so the pick is never dropped.
 const CHARGE_GIVE_UP = 16;
 function chargeStance(keys, dash) {
+  let angled = [];
   let phase = 'ready';
   let dir = null;
   let ticks = 0;
@@ -647,11 +662,16 @@ function chargeStance(keys, dash) {
       const t = enemy(a);
       const steer = t ? depthTo(a, keys, t.z) : [];
       const level = !t || Math.abs(t.z - a.me.z) < BOT.HIT_Z;
-      if (!level && ++ticks <= CHARGE_GIVE_UP) return { hold: [keys[dir], ...steer] };
+      // Once we have run past him, waiting longer for his line only takes us farther away: go now.
+      const passed = !!t && dirTo(a.me, t) !== dir;
+      if (!level && !passed && ++ticks <= CHARGE_GIVE_UP) return { hold: [keys[dir], ...steer] };
       ticks = 0;
       if (dash) {
+        // Up/Down held at the jump sets a dash's depth speed for its whole flight: only when still off his line
+        // (as 12-05's `angled` dash, d163912), never on it.
         phase = 'dash';
-        return { hold: [keys[dir], ...steer], tap: [keys.jump] };
+        angled = level ? [] : steer;
+        return { hold: [keys[dir], ...angled], tap: [keys.jump] };
       }
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
@@ -661,8 +681,7 @@ function chargeStance(keys, dash) {
         phase = 'done';
         return { hold: [], tap: [keys.attack] };
       }
-      const t = enemy(a);
-      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir], ...(t ? depthTo(a, keys, t.z) : [])] };
+      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir], ...angled] };
       phase = 'done';
     }
     return { hold: [] };
@@ -772,6 +791,7 @@ export function landingStep(choice, arena, keys) {
 }
 
 const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
+                            steerKeys: step.steerKeys ?? null,
                             committed: step.committed ?? (() => false), pending: step.pending ?? (() => false), runs, stop });
 
 const STOP_REPRESS_TICKS = 7;
