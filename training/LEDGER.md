@@ -414,7 +414,8 @@ next run uses a new workspace):
       train or dev pairs after the 131 harvest games and sit on `NO_HONEST_PAIRS` in `select_flips.py` (piercing vs
       breaker, shot into an ice column, thrown weapon vs a strong ball, thrown weapon into a strike, shot into the
       fire run, reflecting special vs a strong ball); their Fact School facts stay until the owner rules on
-      consistency. Check: `training/data-t6/flip-families.json` `no_honest_pairs`.
+      consistency. data-t6 was deleted 12-13 (the owner: data-t6 and data-t7 "are right now redundant"); in
+      data-t8 the list is empty after the 12-12 fills below. Check: `training/data-t8/flip-families.json` `no_honest_pairs`.
   - Hit log: also record burn damage, the HP-halving case and heals ("agreed").
   - Hides: the falling-enemy hide goes, restoring the 12-01 ruling that Neon round 3 (`08afc6d`) reversed (built in
     `df4ad87`, which deleted the rule and prints raw fall; "i'd want
