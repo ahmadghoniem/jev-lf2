@@ -395,6 +395,16 @@ def check_margin(r, where):
         mt = re.search(r"< (\d+(?:\.\d+)?) MP cost of", r.get("why") or "")
         if not mt or float(mt.group(1)) != line:
             bad("mp line does not match the named move cost", where)
+        # 12-14 (the owner, session ffb9f88e:3480): no move is taught as working on a board where it does nothing.
+        # Ally-only moves need a real ally; Henry's flute is for several enemies.
+        good = r["B"] if r.get("bad_side") == "A" else r["A"]
+        good = json.loads(good) if isinstance(good, str) else good
+        phase = (good.get("state") or {}).get("phase") or {}
+        ally_only = {"special_teleport_to_friend", "special_heal_other"}
+        if phase.get("allies", 0) == 0 and ally_only & set(r.get("ruled_out") or []):
+            bad("ally-only move taught as working with no ally", where)
+        if phase.get("enemies_left", 1) < 2 and "special_sonata_of_the_death" in (r.get("ruled_out") or []):
+            bad("flute taught as working against one enemy", where)
 
 
 # Pairs: the files the trainer reads (flips-*-all) and the families kept out of it.

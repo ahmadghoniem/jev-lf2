@@ -674,6 +674,25 @@ const NORMAL_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Denn
 const PUNCH_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Dennis', 'John']);
 const NON_HELD_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Freeze', 'Deep', 'John', 'Rudolf']);
 
+// mp_unaffordable_special teaches "fails below its price, works above it". A move that does nothing on the board where
+// it is affordable must not be taught as working there (the owner, 12-14, session ffb9f88e:3480: "the training data told
+// Woody to teleport to an ally that is not there ... They shouldn't be getting that much emphasis"; data-t8 had
+// teleport-to-ally on 11 pairs and heal-ally on 15, every good board with `phase.allies: 0`, and Henry's flute on 11,
+// every one against a single enemy: "it's not really wise to use [the flute] against one enemy"). Real allies are the
+// same-team fighters that are not our own clones (src/state/arena.mjs `realAllies`).
+const ALLY_ONLY = new Set(['heal_ally', 'teleport_to_ally']);
+function worksOnBoard(move, arena) {
+  if (ALLY_ONLY.has(move.effect)) {
+    return (arena.allies ?? []).some((x) => !(x.parent != null && arena.me?.slot != null && x.parent === arena.me.slot));
+  }
+  if (move.effect === 'lift') return (arena.threats ?? []).length >= 2;
+  return true;
+}
+// An even spread across specials (the owner, 12-14: Henry had 43/43/42 pairs on three specials while others had 2):
+// each special gets at most this many pairs per split, and the least-used candidate is taken first.
+const MP_PAIRS_PER_SPECIAL = { train: 12, dev: 4 };
+const mpPairsBySpecial = new Map();
+
 function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
   const sign = t0.dx >= 0 ? 1 : -1;
@@ -1198,8 +1217,11 @@ for (const info of orderedCatalog) {
         return best;
       };
       const candidates = [];
+      const used = (spec) => mpPairsBySpecial.get(`${split}:${a.me.name}:${spec.name}`) ?? 0;
       for (const spec of paidSpecials) {
         if (spec.mp === cheapestRanged) continue;
+        if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
+        if (used(spec) >= (MP_PAIRS_PER_SPECIAL[split] ?? Infinity)) { recordDrop('mp_unaffordable_special', 'special_cap'); continue; }
         const lo = atMost(spec.mp - MP_MARGIN), hi = atLeast(spec.mp + MP_MARGIN);
         if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
           candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
@@ -1208,18 +1230,21 @@ for (const info of orderedCatalog) {
         }
       }
       if (candidates.length) {
-        const { spec, mpA, mpB, srcA, srcB } = candidates[varIdx % candidates.length];
+        const fewest = Math.min(...candidates.map((c) => used(c.spec)));
+        const least = candidates.filter((c) => used(c.spec) === fewest);
+        const { spec, mpA, mpB, srcA, srcB } = least[varIdx % least.length];
         varIdx++;
         const A = buildStudentAsk({ ...a, me: { ...a.me, mp: mpA } }, a.me.name);
         const B = buildStudentAsk({ ...a, me: { ...a.me, mp: mpB } }, a.me.name);
         const ruledOut = Object.keys(A.options).filter((k) => {
           if (!k.startsWith('special_')) return false;
           const m = moveForOptionKey(profile, k);
-          return m && !m.allowedWhenShort && m.mp > mpA && m.mp <= mpB;
+          return m && !m.allowedWhenShort && m.mp > mpA && m.mp <= mpB && worksOnBoard(m, a);
         });
         if (ruledOut.length) {
           const check = auditPair('mp_unaffordable_special', A, B, ruledOut, profile);
           if (check.ok) {
+            mpPairsBySpecial.set(`${split}:${a.me.name}:${spec.name}`, used(spec) + 1);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'A',
