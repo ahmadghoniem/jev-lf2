@@ -1698,6 +1698,23 @@
       "owner_words": "seems like this needs to be back asap the model from the state can tell what he should be doing yet being off the line is smth that needs fixing",
       "receipt": null,
       "finding": "F10, F13"
+    },
+    {
+      "id": "steering_brought_back",
+      "area": "executor",
+      "title": "Steering onto the enemy's line brought back: runs, dashes and lane-steering specials",
+      "what": "422d557 (12-12) removed the run steering, so a run attack swung as soon as the run started, wherever the line was, and no special ever held Up/Down. 6d8da63 (12-13) brings back the steering only: run and dash attacks hold Up/Down toward his line while running and go once on it (within 16), or after 16 ticks if they cannot get there; specials that move along the lanes (Woody's fly crash, Firen's fire run, Deep's dash sword, Dennis's whirlwind kick, Mark's body attack, Julian's rowing) hold Up/Down toward his line while they play. The 12-05 reach waits and run stops stay removed.",
+      "example": "The CPU's Woody steered his fly crash from 23 px off Henry's line to 7 (Henry v Woody, fair test, tick 14); ours went straight.",
+      "commits": [
+        "422d557",
+        "6d8da63"
+      ],
+      "date": "2026-12-13",
+      "status": "brought_back",
+      "decided_by": "owner",
+      "owner_words": "yeah this needs to be brough back as well",
+      "receipt": null,
+      "finding": null
     }
   ],
   "preempted": [
