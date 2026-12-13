@@ -576,22 +576,27 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const setup = { ...far, me: { ...me, id: 4, name: 'Henry' },
     threats: far.threats.map((t) => ({ ...t, z: 120, dz: 120, zGap: 120 })) };
   const pick = (name) => planAction(name, { arena: setup, profile: henry, keys });
-  assert.deepEqual(pick('shoot').step(setup).tap, [keys.attack], 'shot fires outside its reach and lane');
+  // Line hold back (the owner, 12-13): 120 off the line, nothing is typed; on the line, from any distance, it is.
+  const onLine = { ...setup, threats: setup.threats.map((t) => ({ ...t, z: 0, dz: 0, zGap: 0 })) };
+  for (const name of ['shoot', 'punch', 'jump_attack', 'special_sonata_of_the_death']) {
+    assert.ok(!pick(name).step(setup).tap?.length, `${name} waits while the enemy is 120 off the line`);
+  }
+  assert.deepEqual(pick('shoot').step(onLine).tap, [keys.attack], 'shot fires on the line outside its reach');
   const lift = pick('special_sonata_of_the_death');
-  assert.deepEqual(lift.step(setup).tap, [keys.defend, keys.up], 'contact lift types outside its box');
-  assert.deepEqual(lift.step(setup).tap, [keys.jump]);
+  assert.deepEqual(lift.step(onLine).tap, [keys.defend, keys.up], 'contact lift types outside its box on the line');
+  assert.deepEqual(lift.step(onLine).tap, [keys.jump]);
 
   const jump = pick('jump_attack');
-  assert.deepEqual(jump.step(setup).tap, [keys.jump], 'ranged jump starts off lane');
-  const airborne = { ...setup, me: { ...setup.me, frame: 212 } };
+  assert.deepEqual(jump.step(onLine).tap, [keys.jump], 'ranged jump starts on the line');
+  const airborne = { ...onLine, me: { ...onLine.me, frame: 212 } };
   for (let i = 0; i < 6; i++) assert.deepEqual(jump.step(airborne), { hold: [] });
   assert.deepEqual(jump.step(airborne).tap, [keys.attack], 'the chosen jump attack fires airborne');
 
-  const down = { ...setup, threats: setup.threats.map((t) => ({ ...t, doing: 'knocked_down' })) };
+  const down = { ...onLine, threats: onLine.threats.map((t) => ({ ...t, doing: 'knocked_down' })) };
   for (const name of ['shoot', 'punch', 'jump_attack', 'special_sonata_of_the_death']) {
     const plan = pick(name);
     assert.deepEqual(plan.step(down), { hold: [] }, `${name} waits if the target goes down before the first key`);
-    assert.ok(plan.step(setup).tap?.length, `${name} starts when the target gets back up`);
+    assert.ok(plan.step(onLine).tap?.length, `${name} starts when the target gets back up`);
   }
 }
 

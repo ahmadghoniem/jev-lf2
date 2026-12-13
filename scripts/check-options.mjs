@@ -273,7 +273,7 @@ for (const x of [60, 250]) {
   const first = plan.step(arena);
   console.log('henry air arrow 40 off the line: holds', first.hold.join('|'), 'taps', (first.tap ?? []).join('|'));
   assert.deepStrictEqual(first.hold, [], 'no lane walk-in before jump_attack');
-  assert.deepEqual(first.tap, ['Space'], 'the picked air arrow jumps even off the line');
+  assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line (line hold back, owner 12-13)');
 }
 {
   const davis = { id: 11, frame: 0, guard: 0, x: 0, z: 0, y: 0, facing: 'right', mp: 300, hp: 400, hpMax: 500 };

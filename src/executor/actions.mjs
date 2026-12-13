@@ -4,8 +4,8 @@ import { doing, unhittable } from '../state/arena.mjs';
 import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
-import { label, canFlip } from '../state/options.mjs';
-import { STANDING } from './reflex.mjs';
+import { label, canFlip, areaZWidth } from '../state/options.mjs';
+import { STANDING, punchBack } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
@@ -16,7 +16,16 @@ const standoffFor = (profile, mp = Infinity) =>
 
 const MIN_GAP = BODY_HALF;
 
-function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false }) {
+// Something on our line in front that the attack would meet anyway: a breakable wall, or a hostile ball or weapon
+// flying at us (12-05's line-hold exception, restored with the hold on 12-13).
+function interceptable(a, maxZ) {
+  const front = (o) => o.infront ?? ((o.dx ?? 0) >= 0) === (a.me.facing === 'right');
+  if ((a.walls ?? []).some((w) => w.breaks && front(w) && Math.abs(w.dz ?? 0) <= (w.zHalf ?? BOT.AIM_MAX_Z) + maxZ)) return true;
+  return (a.flying ?? []).some((i) => i.hostile && front(i) && Math.abs(i.dz ?? 0) <= maxZ);
+}
+
+function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false,
+                             maxZ = null, anyDepth = false, profile = null, meetBall = false }) {
   const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
   let step = 0;
@@ -42,6 +51,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     if (!inPlace && unhittable(t)) {
       if (started()) step = 0;
       return { hold: [] };
+    }
+    // Line hold (the owner, 12-13: "this needs to be back asap"; removed 12-12 in ddb386e): a picked attack waits with
+    // the keys up while the enemy is farther off our line than its hit reaches, and is typed once he is on it. A homing
+    // ball, a held charge and a move cast in place go at any depth. Ranged picks made off the line: 8% on 12-05, 21-23%
+    // after the hold went (training/touchup/findings.md F13).
+    const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
+    if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs((t.z ?? a.me.z) - a.me.z) > zLimit
+        && !interceptable(a, zLimit) && !(meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)) {
+      return { hold: [], lineHold: true };
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
@@ -109,7 +127,7 @@ function faced(keys, run) {
   return step;
 }
 
-function jumpAttackStance(keys) {
+function jumpAttackStance(keys, { ranged = false } = {}) {
   let phase = 'ready';
   let ticks = 0;
   const run = (a) => {
@@ -118,6 +136,7 @@ function jumpAttackStance(keys) {
     if (phase === 'ready') {
       if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
+      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [], lineHold: true };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
@@ -381,14 +400,15 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
   }
 
   if (name === 'shoot' || name === 'punch') {
-    return stance(aimedAttack(keys, { fighterId }));
+    return stance(aimedAttack(keys, { fighterId, maxZ: BOT.AIM_MAX_Z, profile, meetBall: name === 'punch' }));
   }
 
   if (name === 'jump_attack') {
     // No reach or lane refusal: a jump that starts is the model's pick; the
     // stance below only fires the shot once airborne.
     if (!target) return null;
-    return stance(jumpAttackStance(keys));
+    const jump = profile?.moves?.find((m) => m.name === 'jump_attack');
+    return stance(jumpAttackStance(keys, { ranged: jump?.kind === 'ranged' }));
   }
 
   if (name === 'run_attack' || name === 'dash_attack') {
@@ -407,7 +427,20 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
       // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
       return stance(keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp }));
     }
+    const hasArea = move.form === 'burst' || move.form === 'whirlwind';
+    const heldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
+    // A lift reaches deeper close in (the flute: 34 off the line, 76 within 72): the depth of the box that covers the
+    // enemy's distance now, or the farthest box's depth while he is beyond them all (no reach hold).
+    const liftZ = (a) => {
+      const boxes = move.lift?.boxes ?? [];
+      const gap = enemy(a)?.gap ?? 0;
+      const fit = boxes.filter((b) => gap <= b.front + BODY_HALF);
+      return Math.max(BOT.AIM_MAX_Z, ...(fit.length ? fit : boxes).map((b) => b.depth));
+    };
     return stance(aimedAttack(keys, { seq, entry, fighterId, inPlace: !!move.shield,
+                                      maxZ: move.effect === 'lift' && move.lift?.boxes?.length ? liftZ
+                                        : hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
+                                      anyDepth: !!move.homes || heldCharge,
                                       mp: move.allowedWhenShort ? 0 : move.mp }));
   }
 
