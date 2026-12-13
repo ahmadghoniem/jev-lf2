@@ -52,7 +52,7 @@ const boot = (f) => {
 const arm = (name) => { const xs = g.filter((r) => r.arm === name); const c = (o) => xs.filter((r) => r.outcome === o).length;
   return { games: xs.length, won: c('won'), lost: c('lost'), other: xs.length - c('won') - c('lost'), winPct: +(100 * c('won') / Math.max(1, xs.length)).toFixed(1),
     dealtPerK: +mean(xs.map((r) => r.dealtPerK)).toFixed(1), takenPerK: +mean(xs.map((r) => r.takenPerK)).toFixed(1), netHp: +mean(xs.map((r) => r.net)).toFixed(1) }; };
-// Elo-style rating per arm (training/LEDGER.md "Game telemetry", 12-10): plain sequential Elo,
+// Elo-style rating per arm (owner 12-10): plain sequential Elo,
 // not Bradley-Terry. Results arrive in game order so a sequential update is natural, and it stays
 // finite when one arm sweeps every pair, where Bradley-Terry's MLE blows up. Each pair is one
 // head-to-head game: the better result wins (won > other > lost, net-HP tiebreak), fixed K=32,

@@ -1,4 +1,4 @@
-// Game telemetry (training/LEDGER.md "Game telemetry", 12-10): per-game numbers that land in
+// Game telemetry (owner 12-10): per-game numbers that land in
 // the run's manifest next to the loop summary —
 // - the average MP the student had when a special it picked actually started. Read off the tick
 //   rows, not the ask: a pick only counts once its entry frame plays after the keys went out

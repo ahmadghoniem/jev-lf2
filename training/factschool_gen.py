@@ -2551,7 +2551,7 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
     ], ["px.js @894517 0!=e.Je[s].es&&8!=S.kind&&14!=S.kind",
          "px.js @931568 a.Je[J].es=1100-a.Je[J].Ts",
          "src/state/arena.mjs enemyHitWindow",
-         "training/LEDGER.md Rudolf's invisibility"]))
+         "training/clashes/engine-proofs.md Rudolf's invisibility"]))
     return facts
 
 
@@ -3378,7 +3378,7 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
     cannot carry an honest state-dependent question: it must name only
     fighters, moves and objects present in the state, ask about that state,
     and compute the answer from the state plus the engine rules in
-    LEDGER.md / clashes/engine-proofs.md. Kinds whose answer cannot change
+    clashes/engine-proofs.md. Kinds whose answer cannot change
     with the state (ally, catch, flips, grab, heal, off-screen, thrown
     weapons, whirlwind, throw landing, hold timing, hold best, juggle
     summaries, invisible body) stay stateless rows
@@ -4266,7 +4266,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
     """State-grounded versions of the fight facts: each row carries a real
     train/test game state, names only fighters, moves and objects present in
     that state, asks about that state, and answers from the state plus the
-    engine rules (LEDGER.md, clashes/engine-proofs.md). A builder returns
+    engine rules (clashes/engine-proofs.md). A builder returns
     None when a state cannot carry an honest state-dependent question, so
     those facts keep their stateless rows only. Splits reuse the shared
     take_split, so a game teaches one Fact School split only. Per-fact train

@@ -28,11 +28,8 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 |---|---|---|
 | targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
-| cap | plain melee, plain shots | the same move (name and keys) is listed already: the punch's second frame (65) |
 
-`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too (since 2026-11-29). Removed judgement rules: `cannotStart`, `cannotEvade` (2026-11-29), `inBand`, `noThreat`, `keepOut`, `fightBack`, `far`, `close`, `outOfRange`, `runWindow`, `inTime`, `drinking`, `downJump`, `weaponInbound`, `depth`, `offScreen`, `needs`, `turnedInto`, `atStop` (12-08: those options stay on the menu with their facts; only `targetDown` and `executor` hide), `room`
-(12-11, the owner: the retreats stay on the menu at the wall with their room need in the text, and the executor no
-longer refuses a roll there).
+`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown` and `executor` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
 
 The plain run toward an enemy stays on the menu at close range and at the stage edge (12-12). The stage edge and walls
 stop travel. The executor types the chosen attack at any reach or depth, including when the enemy is off camera.

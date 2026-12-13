@@ -39,16 +39,8 @@ Never print API keys.
   No HTML page is made per run (the user, 2026-10-18). After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip, with Gemini 4 Argon at low effort (`--model`
-  to change). On the same 5 clips, 4 at once, Argon Low took 46-83 s a clip (95 s in all) and
-  Flash Low 18-52 s (52 s), but Flash Low replied with working notes instead of a report in 2 of
-  9 clips and Argon Low in 0 of 5 (2026-10-18). Stock agy (no agent, about 60 tools) on the same
-  5 clips opened only the clip with view_file, gave the same causes, and read 22-37k tokens a
-  clip against 15-23k, so the agent keeps view_file alone (`scratch/agy-stock/`). agy is asked
-  first for anything odd in the clip, then one neutral question per moment. Flash at medium took about 2 min a clip.
-  `--parallel N` asks N clips at once after all are cut (default 4). At medium, run at most 2 agy clips at once: 6 at once took
-  8-10 minutes each and hit the 600 s limit. Grok is not used for clip review: it sees no
-  video, only the digest and still crops (removed 2026-10-22). Crops place
-  the camera from the stage width in the manifest (`loop.stageWidth`, logged since 2026-10-16).
+  to change); `--parallel N` asks N clips at once after all are cut (default 4; at medium effort, at most 2).
+  Crops place the camera from the stage width in the manifest (`loop.stageWidth`).
 - Offline checks, no game needed: `node scripts/check-*.mjs` (notably `check-options`, `check-one-question`, `check-paired`, `check-hit-log`, `check-punch-back`, `check-menu-dispatch`, `check-move-names`).
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
@@ -116,13 +108,11 @@ header comment is its documentation. Before writing a script over `runs/`, read 
 
 ## Ledgers
 
-- `training/clashes/open-issues.md`: every open cause behind the user's game notes, with runs, ticks, a rerunnable
-  check and fix status. Read it before analysing new notes, and update it after.
-- `training/LEDGER.md`: settled facts about the student model, the game rules we kept working out (MP, the
-  Attack buffer, the fall meter, hitting a falling body, lane steering, the crouch and dash links), results by series
-  label with the 12-01 corrections, the scorer's label, the user's rulings with receipts, and where work runs.
-- `training/plan.md`: the next run (loop arm only, 12-11), its order of work and its bar. Older plans, each
-  past fix with its check and part 2's game test are in `training/archive/docs/`.
+- `training/touchup/README.md`: the active context folder for the touch-up (index to `plan.md`, `findings.md`,
+  `rulings.md`, and `infra.md`).
+- `training/clashes/engine-proofs.md`: `px.js`-verified game mechanics and clash rules (read before claiming what
+  happens in the engine).
+- `training/reference/comment-facts.md`: undocumented `px.js`, OS/CDP/ffmpeg/CUDA quirks and empirical constants.
 - `node training/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
 
 ## Running games
@@ -131,8 +121,9 @@ header comment is its documentation. Before writing a script over `runs/`, read 
   before saying games are running.
 - Rotate fighters and matchups across a batch unless told otherwise.
 - Prefer Qualia/Colab over the user's laptop for training and heavy evals.
-- After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-series.mjs`,
-  `paired-report.mjs`; council lf2-s8 round 2); offline checks come first. Loop arm only (12-11); the paired games play the picked checkpoint against step 0, the untrained start (council lf2-recipe, owner 12-11).
+- After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-games.sh`,
+  `scripts/paired-series.mjs`, `scripts/paired-report.mjs`), one student served at a time; offline checks come first.
+  Loop arm only; both arms are passed to `paired-games.sh` (against whichever baseline the owner selects for the run).
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on

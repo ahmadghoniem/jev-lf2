@@ -1,0 +1,77 @@
+# Active owner rulings (consolidated 12-13)
+
+Every standing ruling that binds the harness, asks, data, and training for the touch-up, with the owner's words and receipt (`<session>:<line>` or session id; open with `recall.py`). Where code holds a rule or number, the cite points at the code.
+
+## Executor and reflex
+- **Reflex or fixed rule only as a last resort** (`7fc923f6:502`, 11-25): leave decisions to the model whenever it has time to answer.
+- **Block rule (12-10, `142c3d6`):** "so we got by the nov 27 consensus that give up early is removed, cleanup the left over". The reflex blocks every hit that is not a pass-through (`bdefend <= 60` and in front); `swingBlockWorks` checks `bdefend <= UNBLOCKABLE` only (`src/executor/reflex.mjs:272-278`), and `guardHolds` (`src/executor/reflex.mjs:258-261`) remains only for `punchBack` (`src/executor/reflex.mjs:126`). Under review in `findings.md` F1/F6/F8.
+- **Off-line balls are not blocked (12-12, session 440f311b):** "yeah great catch remove it" (after the reflex blocked Louis's gust passing off our line after 66 of 119 sidesteps). Check: `src/executor/reflex.mjs:166-175,333`; `scripts/check-dodge.mjs` C15.
+- **15 executor controls removed (12-12, session 440f311b, council lf2-executor round 1):** "remove all yes let's do it" — the reach, line, lift and off-screen holds, jump-attack line refusal, upper-hand spacing, run/dash attack approach and give-up, dash-to-run swap, run early stops and time cap, run steering and drift, close-in backstep and depth lock, roll lease over reflexes, mid-air turn, grab pursuit ("since it's the model's choice tihs can go as well"), auto depth keys, MP-loop and teleport key monopoly, and `on_screen` following the camera. Under review for the touch-up (`README.md`, `plan.md` H4).
+- **Other 12-12 executor/reflex rulings (session 440f311b):**
+  - Ball from behind: the reflex turns and blocks ("you can block a ball coming from behind if you turn and press block (that's it)", `src/executor/reflex.mjs:337-339`).
+  - Ground-fire step stays ("agreed", `src/executor/reflex.mjs:292-300`); keyboard added direction, one reflex priority rule and ask timing stay ("ageed"); no defence once every enemy reads 0 HP ("agredd").
+  - Dizzy grab is a model menu option, no automatic reflex (12-05, session dacaaa54: "i'd want to remove this automatic reflex"; `3e8bb34`).
+  - Summon sword is keyed into full hands like any special; state `holding` and teaching decide, not the executor or menu ("executor shouldn't have a say in this so remove it"; "he should have it in it's state and if he is holding one by observing the state he shouldn't pick the sword").
+
+## Asks, state and menu
+- **Founding intent (`9e623e2a:281`, 11-21):** "it would make decisions on its own, not that we would give it optimal answers".
+- **No answers handed over (`ef13f71e:11504`, 10-31):** "we shouldn't make it plain obvious in the desc of the attack type as we did before". Raw state and game rules are fine; advice and worked-out verdicts are not (`archive/docs/neon-review-2026-11-21.md:124-135`).
+- **A calculator is welcome (`31baf90f:928`, 11-25; `65a5618e:2364`, 11-03):** "a calculator in the model hand's is better than working those numbers out from the tokens".
+- **One copy of asks, shown numbers (12-02):** "just switch to our proven shown" (`src/state/student.mjs:7,10`: `NUMBERS = 'shown'`, `withoutSaid` is identity; no regex stripping).
+- **Text rules:**
+  - No "N ticks to afford" line (`c20dcd73:5855`: "tbh i think it shoudn't be added again").
+  - No "N short of reach" line: menu prints only `, reaching N` (`src/state/options.mjs:660`; council lf2-r8 `3d28564`, lf2-reach 12-12).
+  - No enemy `height` in state (12-08: "i think that's not worth adding"); `lands_in_ticks` stays.
+  - Homing ball in `danger` says `chases` (12-06: "i'd use chases instead of homes since the move is called chasing ball").
+  - No ball miss-zone line in the menu (12-09, session addc8876: "agreed remove it"; `training/train/filter.py:27-42` uses `move.spawnDeadzone` from `src/lf2data/profile.mjs:702`).
+  - No bottles or weapon pick-ups for our side (12-06: "i won't do it ... i want to get over with this porject").
+  - **No recoverable-HP field in the state** (12-09, session addc8876: "no i don't want that"; reaffirmed 12-13 and `hp_ceiling` from `01b30dd` removed in `79c7cc0`: "take it out it's redundant, the model knows the cap is 500").
+  - Enemy ground fire sits in `danger` as where and how long only; our own fire is not listed there (12-12, session 440f311b: "agreed it should be in the danger list"; `scripts/check-invisible.mjs`).
+  - Our own lasting moves sit in the state (`own_objects`, `own_clones`, own invisibility); casting again stays the model's choice (12-12: "agreed").
+  - Hit log records burn damage, HP-halving and heals too (12-09: "agreed").
+- **Menu hides (12-08, 12-10, 12-11, 12-12):**
+  - **Falling-enemy hide deleted** (`df4ad87`, 12-10: "The model should work both out on its own. Don't fix the 55-tick bug; delete the rule"; menu prints raw `Fall N` at `src/state/options.mjs:579-582`).
+  - **Out-of-reach hide stays removed** (12-08: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins."; 12-10: "it's crutches for the models"; `scripts/check-options.mjs`).
+  - **`room` hide and executor roll refusals removed** (12-11, session 440f311b; `docs/option-rules.md:33-34`).
+  - **Lying + get-up + thaw-blink hide stays** (`src/state/options.mjs:112-119`, `src/executor/policies.mjs:12,64`; 12-10: "I want to hide what the model cannot make use of ... to help the model ask faster ... the token would be lower"; 12-12: asked "should the enemy-down hide go entirely", "no"; getting up and thaw blink are one case: "exactly so they should be treated as one, we should use the game codebase as reference"; thaw: "hide it").
+  - **Invisible Rudolf keeps the menu** (`src/state/arena.mjs:550` `Math.max(0, t.blink)`; 12-10 D3: "invisible = the menu stays"; 12-11: "state it as a fact" that hits pass through him, "The only reason we are hiding options is for when the model is laying down or getting up ... nothing else"). Rolling and recovery rolls are not hidden ("We won't be hiding those").
+
+### House rules for asks (every field or sentence must pass all four)
+1. **Raw facts only — never conclusions, verdicts, or waiting hints.**
+   - *Allowed:* `hp: "228 of 500"`, `mp: "319 of 500"`, `guard_meter: "18 of 30"`, `guard_state: "none"`, `facing: "left"`, `distance: 107`, `move: "casts a force field"`, `takes_effect_in: 6`, `hittable_in_ticks: 18`, `arrives_in_ticks: 9`, `MP cost 150`, `Normal ball`, `Piercing ball`, `Ball-breaker`, `Fall N`.
+   - *Forbidden:* `"this is the time to spend MP"`, `"get out of its reach or block first"`, `"so this would miss now"`, `"picked now, nothing comes out until your MP reaches N, in T ticks"`.
+2. **No teacher-only cheat sheets.** The local model sees the same plain facts as any cloud model.
+3. **Neutral state fields for *what is happening and when*; fighter kit & Fact School for *what each move does*.**
+   - Every enemy threat uses the same neutral fields (`doing`, `move`, `takes_effect_in`). Never add a special `danger` row for one move's wind-up, a per-ask `leaves` field, or per-ask verdict tags ("Your guard is worn").
+   - Standing stage objects (projectiles, force fields, enemy ground fire) stay as normal `state.danger` entries.
+   - Move mechanics live in `src/state/enemykit.mjs` for untaught fighters and in Fact School for the 10 taught fighters; each combat option prints its own damage, MP cost and raw `Fall N`.
+   - Guard state, guard meter, fall meter, facing, pose, move and timing each keep their own state field.
+4. **Menu filters are for physical execution or proven speed savings only — never to hide "bad" ideas.**
+   - Active hides (`docs/option-rules.md`): `executor` (`src/executor/policies.mjs:101-103`, no plan to carry it out from here) and `targetDown` (`src/state/options.mjs:112-119`, lying down + arrivals before `hittableIn` during get-up/thaw blink; hides ~10 options in ~19% of asks, ~1,000 tokens / 100 ms each).
+   - Legal-to-press useless moves (unaffordable specials, `defend` while guard is broken, retreats at the wall) stay on the menu and are taught.
+   - No exploiting CPU-specific quirks (no "its computer runs away about half the time").
+
+## Data, pair families and Fact School
+- **Engine-only rows, never model-written (12-05: "agreed"; 12-10: "We can synthesize data"):** every row comes from game engine tables, real logs, or scripted/forced games played out by the real game and proved by the engine (12-11 night, session 440f311b; scripted dev kept out of tie-break; 12-12, session 606becb0: "i want consistency as much as possible if they should get a pair but the circustances aren't there we create the circumectances forcefully").
+- **Data checks before sealing (12-05: "i'd want some data checks"):** `python -I training/scripts/check-data.py <build>` runs in `training/build-data.sh:64`.
+- **No mirror matches anywhere (dacaaa54:3589, 12-05):** "all the possible combination we could do except character facing the same character" (repeated in quiz dictation: "remove that please").
+- **Owned objects only (12-09, session addc8876):** never inject a ball on an enemy who cannot fire it or a Freeze into a non-Freeze game ("shouldn't be a case to begin with"; `training/build-flips-projectiles.mjs:370`).
+- **Consistency across Fact School and pairs (12-11 night, session 440f311b):** "we need to be consistent we can't have moves in x and y and other moves only in y or x", except where a pair label would rest on our executor (`training/AGENTS.md` rule 4). Facts retired from Fact School go into the move's description (12-09: "we won't be teaching through fact school but teaching them alongside ... the moves desc").
+- **No teaching by absence (12-11, session 440f311b):** "i don't like teaching absentisim" — skip narrow edge cases (Inferno/ground fire on an already-burning enemy) rather than teaching "don't use them".
+- **No R2 defensive-credit fight rows (95fca229, 12-04):** "Leave R2 out" ("teaching the model to do smth that the harness does it on it's behalf is kind of redundant"). Check on `data-t5` train starts (no HP lost / no KD over 45 ticks): `defend` 951 / 26.4 HP, `jump_back` 387 / 40.2, `roll` 132 / 31.1, `wait` 86 / 15.3 vs placebos `punch` 27 / 34.1 and `dash_attack` 28 / 28.5 — "no HP lost" makes any move look protective.
+- **Pair-family rulings (`training/train/select_flips.py:34-74`):**
+  - `downed_enemy_hittable` stays out (95fca229, 12-03: "agreed").
+  - `louis_armour_hp` and `sonata_lift` left pairs for Fact School (dacaaa54, 12-05: "i want that gone and only noted in the fact school").
+  - `DROPPED_BY_RULING` (`select_flips.py:34-42`): `paid_cancel_vs_free_defence`, `burning_enemy_melee`, `falling_enemy_weak` (12-11); `room_no_room` (12-12: "Agreed", 0/0 honest yield), `field_cast_too_late` (12-12: "agreed drop it ... a very narrow edge case"), `thrown_weapon_vs_strong_ball` and `thrown_weapon_into_strike` (12-12, session 606becb0: "we can drop that instead of chasing it i agree"; normal-ball arrow fact stays in `factschool_gen.py:2101`).
+  - Active families include `melee_out_of_reach` (12-12, council lf2-reach: "2. is off the table", "seems like 5. is the fix for that"), `run_out_at_edge` (12-12: "this needs teaching afaik to the model"), `flip_up_edge` paired with `thrown_fall` (`select_flips.py:61,117-122`), `lying_filter_off` (12-10/12-11).
+  - Neck hold stays a Fact School fact ("4 punches into a throw is the highest damage you can get out of a dizzy grab", `factschool_gen.py:2446`), no pairs.
+  - One pair per source moment across families (`select_flips.py:170-180`, 12-12: "agreed"); borrowed HP/MP scalar donors do not count as a shared moment.
+  - `PENDING_REDESIGN` (`select_flips.py:47-50`): `field_punishes_walk_in`, `invisible_filter_off`.
+  - Ball builder starts first in `training/build-data.sh:30` (12-12: "do 1"; splitting per family waits: "leave 2 when you are 100% it won't cause problems").
+
+## Training, eval and downloads
+- **Loop arm only, no head (12-05, session dacaaa54; 12-09, 12-11):** "in essence i won't be training a with head variant again"; "loop only". Trains one random K in `{1, 2, 3}` per step (`training/train/train.py:319`), served at K = 2 (`training/train/run.sh:66,128`).
+- **12-12 recipe (`training/train/run.sh:53,80-91`):** `--skip-fight-rows` (Fact School 20/step at 0.40, can't-work pairs 16/step at 0.50), 360 steps, eval and save every 40 (`--keep-evals`), warmup 20, cosine lr `1e-5` to `1e-6`, step 0 competes (`START_WON`), 15% ungraded is the only eligibility rule (`train.py:62-63,1214-1215`; other gates diagnostic), ties break on flip-family mean (`0.05` tie band).
+- **Touch-up scope (12-11, session 440f311b; 12-13, session b5304089):** a touch-up fixes measured misses (e.g. small attack-row share, pair balance, executor/reflex adjustments — `README.md`).
+- **Downloads capped at two models (12-12, session 606becb0):** "as long only 2 models gets downloaded on my wifi thats fine", "more than that no".
+- **Paired games (12-05, session dacaaa54):** 40 pairs CRAZY, one student served at a time (`scripts/paired-games.sh`, `scripts/check-paired.mjs`: "i don't wnat a flag for it as i always want it done").

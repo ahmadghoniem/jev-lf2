@@ -59,7 +59,7 @@ p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
 p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
 p.add_argument("--pick", choices=["part2", "probes"], default="part2",
-               help="probes (E1, E4; plan.md section 3): the only eligibility rule is the 15% ungraded-picks check "
+               help="probes (E1, E4; training/touchup/rulings.md): the only eligibility rule is the 15% ungraded-picks check "
                     "(flip and blunder gates are diagnostics logged per eval); score = mean of the clash and "
                     "multi-fact scores, val_pos ties")
 p.add_argument("--tie-band", type=float, default=0.0,

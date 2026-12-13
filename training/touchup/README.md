@@ -35,16 +35,19 @@ gets the model back on its feet. Read this folder first; other docs only where a
 - Nothing is built, reverted or retrained without the owner's go.
 
 ## Files
-- `plan.md`: the investigation plan (drafted by Claude and Neon).
-- `findings.md`: verified findings, each with its check.
-- The canvas: Hypermark `src/annotate/lf2-regression.html` (`bun run dev:annotate`, then `/lf2-regression.html`).
+- `plan.md`: investigation hypotheses (H1–H8), open research items, worker tracks, and decision list.
+- `findings.md`: verified findings (F1–F8) plus earlier run baselines, each with its check.
+- `rulings.md`: standing owner rulings (executor, reflex, asks, data/pairs, training/downloads) with quotes and receipts.
+- `infra.md`: model architecture, Qualia launch recipe, Capy/Weave limits, Instabox/locks, and laptop disk state.
+- On-demand reference outside this folder: `training/clashes/engine-proofs.md` (`px.js` game rules), `training/reference/comment-facts.md` (runtime/CDP/CUDA quirks & constants), `AGENTS.md` (harness commands & rules).
+- The canvas (in the sibling Hypermark repo): `bun run dev:annotate`, then open /lf2-regression.html (source src/annotate/lf2-regression.html).
 
 ## The two runs
 | | 12-05 baseline | 12-12 |
 |---|---|---|
-| Model | `train/models/t5-loop-head-bf16`, step 100 of 600, looped (layers 9-17, K=2) | `train/models/t8-eval160-bf16`, step 160 of 360, looped the same way |
+| Model | `train/models/t5-loop-head-bf16`, step 100 of 600, looped (layers 9-17, K=2) | `train/models/t8-eval160-bf16` (step 160) and `t8-eval40-bf16` (step 40) of 360, looped the same way |
 | Data | `data-t5`: 1,513 attack rows, Fact School, 88,570 head rows (the head is not served) | `data-t8`: Fact School and can't-work pairs, no attack rows |
-| Harness in its games | `d163912` | `main` of 12-12 (`1cfaed5`); last night's A/B: `oldexec` branch |
+| Harness in its games | `d163912` | `main` of 12-12 (`1cfaed5`); A/B: `oldexec` branch (current `main` is `be24b8d`, after `9cb3bac` gust delay was reverted pending options) |
 | Games | 25 (`runs/paired-t5-loop.jsonl`) | step 160: 40, step 40: 6 (`runs/paired-t8-160v40.jsonl`); old-executor A/B: 9 (`../wt-oldexec/runs/`) |
 
 Run lists: `runs/{loop-head,challenger,control,oldexec}.txt`; the scripts behind `findings.md` are in `tools/`.

@@ -27,7 +27,7 @@ worn guard (it was only labelled "guard worn"); what changed for them is the lan
 stepped out of the star's line even when the timing was tight. For melee swings the old rule refused the block.
 
 What changed: before `142c3d6` (12-10) the swing block refused a hit that would break the guard
-(`git show 142c3d6 -- src/executor/reflex.mjs`: `Math.max(0, guard - ticks) + bdefend <= GUARD_BREAK` went), and a
+(`142c3d6` on `src/executor/reflex.mjs`: `Math.max(0, guard - ticks) + bdefend <= GUARD_BREAK` went), and a
 lane dodge under a worn guard stepped out even when the timing was tight. It went because a guard-breaking hit is
 still blocked at a tenth of its damage (the 11-27 finding behind dropping "give up early"); the per-move count of HP
 lost after a guard-breaking block against unblocked, which the 12-10 ruling said would decide exceptions, was never
@@ -136,6 +136,30 @@ So F1's rise is not explained by the rule per hit; it is that step 160 stands in
 105 enemy gusts (`henry_wind`, Henry's or Louis's) in the 80 games: the reflex took the keys on 57, at a median of 1-2
 ticks after the gust appeared (blocked 41, stepped off 16); we still lost HP within 20 ticks after 59. Check:
 `node training/touchup/tools/gust-react.mjs training/touchup/runs/<arm>.txt`. The gust's frame 0 has `bdefend 60` and
-frame 1 `bdefend 36` (`henry_wind-r.txt`), so blocking it on those frames breaks the guard by itself. Changed on
-`main` `9cb3bac` (the owner's request): the gust is unseen on its first frame (see `src/state/arena.mjs`
-`GUST_UNSEEN_FRAMES`).
+frame 1 `bdefend 36` (`henry_wind-r.txt`), so blocking it on those frames breaks the guard by itself. A first-frame
+unseen delay was tried on `main` (`9cb3bac`) and reverted (`be24b8d`): the owner wants options to pick from first
+("i want to know a few options to pick from first"); options pending.
+
+## Baselines and earlier run results (consolidated 12-13)
+
+- **12-05 `data-t5` run (Qualia A100s; `train/models/t5-plain-bf16/log.jsonl`, `train/models/t5-loop-head-bf16/log.jsonl`):**
+  Both arms peaked at step 100 and failed the run's gates (`GATES_FAILED`; gates were dropped afterwards). Fact School
+  test top-1 rose from 39% (step 0) to 72% at step 100 and 83% at step 600 (plain), and `val_pos` from 5% to 67-78%.
+  Multi-fact probes fell from 13/28 to 5/28 (~3 SE); bad-move avoidance on 809 val rows fell from 84.6% to ~70%. The
+  apparent clash rise (31% -> 37-43%) was an ungraded-pick scoring bug fixed in `61dec71` (`probe_credit` returns `None`).
+  Cause (council lf2-recipe, 12-11): all 1,513 fight rows were landed attacks seen ~13 times over 600 steps at batch 32;
+  `banded_pick` excluded step 0 and `--no-step0-eval` skipped loop step 0.
+- **12-12 `data-t8` run (Qualia A100, 55 min, 3.3 credits; `train/models/t8-eval160-bf16/log.jsonl`):**
+  Ended `START_WON`: every trained checkpoint broke the 15% ungraded-picks rule. Astra's engine-only regrade (branch
+  `regrade`) still left step 0 the only eligible checkpoint: step 40 missed by one clash board (15 of 96, score 0.493
+  against 0.295), step 160 scored highest (0.576) with 42% of clash picks ungraded. Reflex-credited grades were rejected
+  for the pick (always-wait scores ~90% on clash). All 10 checkpoints (bf16) are on Drive at `gdrive:lf2-models/data-t8-evals/`.
+- **Loop depth K cheap test (12-05, `engine-tools/loop_k_check.py`, `engine-tools/local-results/loop-k-check.log`):**
+  Part 2 `plain-shown-loop` (one random K in 1-3 per step) scored 69.2% vs `plain-shown` 71.6% (`archive/part2-student-scores.md`).
+  On the 12-05 98-row quiz, `t5-loop-head` step 100 failed 60 vs `t5-plain` step 100 64 (`engine-tools/local-results/cheap-check-loop-head-s100.json`,
+  `cheap-check-plain-s100.json`). Serving `t5-loop-head` at K = 1, 2, 3, 4 failed 61, 60, 59, 61 of 98 (K=1 and K=2 picked
+  the same move on 92 of 98 while median confidence fell 0.84, 0.75, 0.56, 0.42). At this data size extra serve-time trips
+  buy nothing; whether training with the loop helps remains untested (origin of damped loop: RELOAD, arXiv:2611.07736).
+- **`sonata_lift` / `stay_down` bias precedent (12-05):** in the 25 baseline games `stay_down` was picked 99% over
+  `flip_up` because no natural training row offered either and all 88 `sonata_lift` pairs pushed `flip_up` down
+  (`training/train/select_flips.py:11-12`). Direct precedent for unbalanced pair families distorting live picks (H3).

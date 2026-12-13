@@ -6,9 +6,11 @@ const H = fileURLToPath(new URL('../', import.meta.url)).split(String.fromCharCo
 const ROOT = H.slice(0, H.lastIndexOf('/'));
 const N = `${H}/training`, B = `${H}/training/serve`;
 const docs = process.argv.slice(2).length ? process.argv.slice(2) : [
-  `${N}/AGENTS.md`, `${N}/LEDGER.md`, `${N}/plan.md`, `${N}/cleanup-log.md`, `${N}/council-research.md`,
-  ...readdirSync(`${N}/research`).filter((f) => f.endsWith('.md')).map((f) => `${N}/research/${f}`),
+  `${N}/AGENTS.md`,
+  ...readdirSync(`${N}/touchup`).filter((f) => f.endsWith('.md')).map((f) => `${N}/touchup/${f}`),
   ...readdirSync(`${N}/clashes`).filter((f) => f.endsWith('.md')).map((f) => `${N}/clashes/${f}`),
+  `${N}/reference/comment-facts.md`,
+  `${B}/README.md`,
   `${ROOT}/CLAUDE.md`, `${H}/AGENTS.md`, ...readdirSync(`${H}/docs`).filter((f) => f.endsWith('.md')).map((f) => `${H}/docs/${f}`),
 ];
 const BASES = [N, H, `${H}/src`, `${H}/src/state`, `${H}/src/executor`, `${H}/src/lf2data`, `${H}/src/student`, `${H}/scripts`,
