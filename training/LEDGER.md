@@ -542,7 +542,9 @@ next run uses a new workspace):
   8 subagents at once per thread tree, nested 3 deep (Settings, Threads). Driving it: the `capy` CLI (`capy dock`)
   only turns a computer into a runner. Threads are started, read and messaged over the HTTP API
   (`https://api.capy.ai/api/v1`: `POST /threads` takes `model` and `machineSize`; `GET /threads/{id}/messages`), with a
-  bearer key minted at capy.ai/settings/api (none minted on 12-13). Usage: capy.ai/settings/org/usage (web); the API
+  bearer key minted at capy.ai/settings/api (minted 12-13, saved to `~/.config/capy/api-key`, expires 2027-01-12).
+  Weave is connected as a personal custom endpoint (12-13, the owner: "agreed that's fine"), serving only its `auto`
+  model ("Weave auto"; the Anthropic models its key lists are unticked). Usage: capy.ai/settings/org/usage (web); the API
   lists a usage-balance endpoint, untested. Model `deepseek/deepseek-v4.1-flash-1017` costs $0.30 in and $1.20 out per
   million tokens; its free `-ads` twin runs only in threads started from the app, and only from US, CA, UK, AU, NZ or
   IE addresses. The connected Codex and SuperGrok seats run without credits. Docs: docs.capy.ai `dock`, `machines`,

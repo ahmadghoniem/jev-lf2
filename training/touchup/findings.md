@@ -18,10 +18,11 @@ Check: `node training/touchup/tools/guard-breaks.mjs training/touchup/runs/<arm>
 Example: `runs/2026-12-12T18-58-25` (Henry vs Rudolf, CRAZY), ticks 1011-1062. A star staggers Henry at 1011 and
 puts his guard meter at 45 (the break line is 30; it drains 1 a tick). At 1022 the meter is still 36 and the reflex
 blocks the next star: the guard breaks at 1026. Henry stands idle ("answer too old") until 1038; at 1039 the meter is
-36 and the reflex blocks again: broken at 1044. Idle again ("answer too old"), the reflex blocks at 1056 with the
-meter at 36: broken at 1059, idle ("answer invalidated after reflex"). Three breaks in 37 ticks (about 1.2 s). Of
-the 52 ticks from 1011 to 1062, the keys were idle on 29, the reflex's on 10 and the model's on 13 (nine of them while
-staggered, before the first block). These are thrown stars: before `142c3d6` a thrown block was still raised with a
+36 and the reflex blocks again: broken at 1043. Idle again ("answer too old"), the reflex blocks at 1056 with the
+meter at 36: broken at 1058, idle ("answer invalidated after reflex"). Three breaks in 33 ticks (about 1.1 s; Neon's
+recount, 12-13). Of the 52 ticks from 1011 to 1062, the keys were idle on 29, all of them with the guard broken; the
+reflex's on 10 and the model's on 13 (the model itself picked defend at 1020-1021, before the reflex took over at 1022).
+These are thrown stars: before `142c3d6` a thrown block was still raised with a
 worn guard (it was only labelled "guard worn"); what changed for them is the lane dodge, which under a worn guard
 stepped out of the star's line even when the timing was tight. For melee swings the old rule refused the block.
 
@@ -47,12 +48,21 @@ volleys more (reflex block starts per game: swings 3.4 → 15.6, thrown 3.4 → 
 F1 and F2 overlap: a broken guard ends the block reflex, the pending answer is dropped, the fighter stands idle and
 the next hits land. Check: `node training/touchup/tools/idle-why.mjs <list>`, `node training/touchup/tools/idle-hp.mjs <list>`.
 
-What changed (read in the code, 12-13): on `d163912` a model answer that arrived during a reflex was kept and used
-when the reflex ended if it was at most 250 ms old, and an answer asked after the threat began took the keys from the
-reflex (`answerOwns`). Since `f9e748e` (12-06, "one invalidation counter") every reflex tick and every HP loss bumps
-an epoch (`src/executor/loop.mjs` `createInvalidationCounter`, `observeReflex`), and an answer asked in an older epoch
-is dropped on restore (`loop.mjs` "answer invalidated after reflex"); `answerOwns` was retired. `08afc6d` (12-06)
-added the first form of the drop; `7dd30eb` (12-11) kept it as "late answers by age or reflex/hit only".
+Who gets the keys when a reflex ends: baseline the model 136 of 295 times (idle 158); step 160 the model 0 of 1,121
+(idle 1,117); old-exec 0 of 181. Check: `node` over `ticks.jsonl`, source `reflex*` followed by a non-reflex source
+(Neon's count, reproduced by Claude 12-13).
+
+Of the HP that `idle-hp.mjs` counts for step 160, 73.6% landed while we were already helpless or blocking (guard
+broken 41.9%, blocking 14.5%, staggered, dizzy); 26.4%, about 94 HP a game, landed in a stance where we could have
+acted (neutral, landing, walking). So the number above overstates what a kept answer could save; 94 HP a game is
+the bound (Neon, 12-13, from `t[i-1].me.doing`).
+
+What changed (read in the code, 12-13, Neon's correction): on `d163912` a model answer that arrived during a thrown
+block or lane dodge was parked and used when the reflex ended if it was at most 250 ms old; one asked after the threat
+began took the keys from `block_thrown`/`block_swing` (`answerOwns`). `f9e748e` (12-06) bumped the epoch only when a
+new defence reflex started (and on danger, swing or dizzy changes), so an answer asked during a reflex survived it.
+`7dd30eb` (12-11) made every reflex tick and every HP loss bump it (`git show f9e748e:src/executor/loop.mjs` against
+`src/executor/loop.mjs` `createInvalidationCounter`): no answer can survive a reflex, and the parking branch is dead.
 
 ## F3. Picks: defend went from 0% to 45%, two thirds of it with nothing being swung (12-13)
 
@@ -68,3 +78,40 @@ added the first form of the drop; `7dd30eb` (12-11) kept it as "late answers by 
 `defend` was on the baseline's menu (150 of its first 153 asks in `runs/2026-12-05T00-46-57`); it never picked it.
 Check: `node scripts/pick-outcomes.mjs $(cat training/touchup/runs/<arm>.txt) --out <f>` then group by `group`,
 `foeState`, `dealt`, `dropped`.
+
+## F4. The block habit comes from training, not the harness (12-13)
+
+- The 12-05 model scored on the 12-12 run's own 1,206 boards (`engine-tools/local-results/rescore-t5loop.json`) picked
+  defend 0 times (punch 520, shoot 139). Check: count `picks` in that file.
+- The 12-12 run (`train/models/t8-eval160-bf16/log.jsonl`): `our_guard_broken` `mean_p_good` 0.030 at step 0, 0.714 at
+  step 40, 0.589 at 160; defend the top pick in 0, 16 and 18 of 40 scenario groups (Neon; the first two checked by
+  Claude in the log).
+- Cause: `9b40db8` (12-12) ran the two-board contrast on every pair family, so the 756 pairs where block is the move
+  that only works on one board push block up on the board where it works; `--skip-fight-rows` left nothing to balance
+  it. data-t5 had more block pairs (800 of 1,832) without the contrast, and its model never picked block.
+
+## F5. A quarter of attack attempts are cancelled before they start (12-13)
+
+Step 160, 39 manifests (`manifest.json` `loop.attackReceipts`): 3,044 attempts, 1,251 started, 807 (26.5%) ended by
+a newer answer (`new_answer`), 482 short of MP, 185 replaced, 157 by the swing-block reflex. The 12-05 harness kept no
+receipts, so there is no baseline number. Until `7dd30eb` (12-11) a different answer replaced an attack being lined up
+only if it scored at least twice as high (`CLOSE_CALL`), and specials held 15 ticks (`SETUP_HOLD_TICKS`); `53da709`
+put back a 10-tick hold for specials only.
+
+## F6. What the model did when the old rule handed it a guard-breaking hit (12-13, approximate)
+
+On the 12-05 harness the swing block refused a hit that would break the guard. Approximation of those moments: an
+enemy within 90 px on our line winding up or attacking, our guard meter 15 or more, the reflex not holding the keys,
+we standing, walking, running or blocking. 55 such moments in 25 games: the model punched 22 times, stood idle 23
+times ("answer too old"), fired a special or shot 8, run-attacked once. Over the next 30 ticks we lost 42 HP and dealt
+14 per moment; 9 still ended in a break. Check: `node training/touchup/tools/worn-handoff.mjs training/touchup/runs/loop-head.txt`.
+WeaverOS is running the exact per-move count (`~/.mngr/pi/briefs/lf2-guardbreak-cost.md`).
+
+## F7. The reflex reacted to an enemy gust within 0-3 ticks of its appearing (12-13)
+
+105 enemy gusts (`henry_wind`, Henry's or Louis's) in the 80 games: the reflex took the keys on 57, at a median of 1-2
+ticks after the gust appeared (blocked 41, stepped off 16); we still lost HP within 20 ticks after 59. Check:
+`node training/touchup/tools/gust-react.mjs training/touchup/runs/<arm>.txt`. The gust's frame 0 has `bdefend 60` and
+frame 1 `bdefend 36` (`henry_wind-r.txt`), so blocking it on those frames breaks the guard by itself. Changed on
+`main` `9cb3bac` (the owner's request): the gust is unseen on its first frame (see `src/state/arena.mjs`
+`GUST_UNSEEN_FRAMES`).
