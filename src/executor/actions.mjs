@@ -91,6 +91,49 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
   return faced(keys, run);
 }
 
+// Frames of a special that move along the lanes while Up or Down is held: Firen's burning run (state 19), Deep's dash
+// sword (state 301), and frames with their own `dvz` (Dennis's whirlwind kick, Woody's fly crash, Mark's body attack;
+// training/clashes/engine-proofs.md "Lane steering"; 550 keeps the speed and is not a steer).
+const steerCache = new Map();
+function steerFrames(myId, move) {
+  const key = `${myId}:${move.entry}`;
+  if (steerCache.has(key)) return steerCache.get(key);
+  const cf = framesFor(myId) ?? {};
+  // From the entry frame on, so the key is already down when a one-frame `dvz` (Woody's 253) is read.
+  const chain = [];
+  let last = -1;
+  for (let id = move.entry, seen = new Set(); cf[id] && !seen.has(id) && seen.size < 40;) {
+    seen.add(id);
+    const f = cf[id];
+    chain.push(id);
+    if (f.state === 19 || f.state === 301 || (f.dvz && f.dvz !== 550)) last = chain.length - 1;
+    const next = f.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    id = next;
+  }
+  const out = new Set(chain.slice(0, last + 1));
+  steerCache.set(key, out);
+  return out;
+}
+
+// While such a frame plays, hold Up or Down toward the enemy's line, as the CPU does (the owner, 12-13: Woody's knee
+// "steer run into special"; Henry v Woody 2026-12-13T20-08-50 t14, the CPU's fly crash closed 23 to 7 off the line).
+function steered(keys, fighterId, move, run) {
+  const frames = fighterId != null ? steerFrames(fighterId, move) : new Set();
+  if (!frames.size) return run;
+  const step = (a, ctx) => {
+    const out = run(a, ctx);
+    const t = enemy(a);
+    if (!t || !frames.has(a.me.frame)) return out;
+    const steer = depthTo(a, keys, t.z);
+    return { ...out, hold: [...(out.hold ?? []).filter((k) => k !== keys.up && k !== keys.down), ...steer] };
+  };
+  step.busy = () => run.busy?.() || false;
+  step.committed = run.committed;
+  step.pending = run.pending;
+  return step;
+}
+
 // (press timing lives in ./press-plan.mjs, shared with the training graders)
 function resumeAt(me, seq, entry, forward) {
   if (entry !== 3 || !comboOf(seq)) return null;
@@ -438,11 +481,11 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
       const fit = boxes.filter((b) => gap <= b.front + BODY_HALF);
       return Math.max(BOT.AIM_MAX_Z, ...(fit.length ? fit : boxes).map((b) => b.depth));
     };
-    return stance(aimedAttack(keys, { seq, entry, fighterId, inPlace: !!move.shield,
+    return stance(steered(keys, fighterId, move, aimedAttack(keys, { seq, entry, fighterId, inPlace: !!move.shield,
                                       maxZ: move.effect === 'lift' && move.lift?.boxes?.length ? liftZ
                                         : hasArea ? (a) => areaZWidth(a.me.id, move) : BOT.AIM_MAX_Z,
                                       anyDepth: !!move.homes || heldCharge,
-                                      mp: move.allowedWhenShort ? 0 : move.mp }));
+                                      mp: move.allowedWhenShort ? 0 : move.mp })));
   }
 
   return null;
@@ -582,6 +625,10 @@ function runStance(keys, towardEnemy) {
 }
 
 const DASH_START_TICKS = 4;
+// Steering onto the enemy's line while running (the owner, 12-13: "this needs to be brought back as well"; the 12-05
+// harness steered its runs and dashes, d163912 chargeStance). The run attack or dash goes once we are on his line
+// (within HIT_Z), or after CHARGE_GIVE_UP ticks of running if we cannot get there, so the pick is never dropped.
+const CHARGE_GIVE_UP = 16;
 function chargeStance(keys, dash) {
   let phase = 'ready';
   let dir = null;
@@ -597,9 +644,14 @@ function chargeStance(keys, dash) {
     }
     if (phase === 'run') {
       if (now !== 'running' || a.me.facing !== dir) return { hold: [keys[dir]] };
+      const t = enemy(a);
+      const steer = t ? depthTo(a, keys, t.z) : [];
+      const level = !t || Math.abs(t.z - a.me.z) < BOT.HIT_Z;
+      if (!level && ++ticks <= CHARGE_GIVE_UP) return { hold: [keys[dir], ...steer] };
+      ticks = 0;
       if (dash) {
         phase = 'dash';
-        return { hold: [keys[dir]], tap: [keys.jump] };
+        return { hold: [keys[dir], ...steer], tap: [keys.jump] };
       }
       phase = 'done';
       return { hold: [keys[dir]], tap: [keys.attack] };
@@ -609,7 +661,8 @@ function chargeStance(keys, dash) {
         phase = 'done';
         return { hold: [], tap: [keys.attack] };
       }
-      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir]] };
+      const t = enemy(a);
+      if (++ticks <= DASH_START_TICKS) return { hold: [keys[dir], ...(t ? depthTo(a, keys, t.z) : [])] };
       phase = 'done';
     }
     return { hold: [] };

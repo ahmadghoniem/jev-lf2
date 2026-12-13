@@ -506,7 +506,7 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const onFrame = (a, frame) => ({ ...a, me: { ...a.me, frame } });
   const pick = (name, a) => planAction(name, { arena: a, profile: firen, keys });
   const far = setup(450);
-  const near = setup(24);
+  const near = setup(24, 0); // on his line: the run steers first when off it (12-13)
   const ball = { slot: 51, id: 207, frame: 0, energy: true, hostile: true, closing: true,
     range: 260, speed: 14, dz: 0, infront: true };
   const moving = (a) => ({ ...onFrame(a, 9), energy: [ball] });
@@ -529,8 +529,9 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
 
   const run = pick('run_attack', far);
   assert.deepEqual(run.step(far), { hold: [keys.right], run: keys.right });
-  assert.deepEqual(run.step(onFrame(far, 9)), { hold: [keys.right], tap: [keys.attack] },
-    'running attack strikes as soon as the run starts even far off the target line');
+  // 12-13 (the owner: steering "needs to be brought back as well"): off his line the run steers onto it first.
+  assert.deepEqual(run.step(onFrame(far, 9)), { hold: [keys.right, keys.down] },
+    'running attack steers onto the target line before it strikes');
   const dash = pick('dash_attack', near);
   assert.deepEqual(dash.step(near), { hold: [keys.right], run: keys.right });
   assert.deepEqual(dash.step(onFrame(near, 9)), { hold: [keys.right], tap: [keys.jump] },
@@ -612,4 +613,32 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const level = { ...live, threats: live.threats.map((t) => ({ ...t, z: 3 })) };
   assert.deepEqual(planAction('close_in', { arena: level, profile, keys }).step(level).hold, [],
     'close in keeps its 3-pixel depth dead zone and punch stop');
+}
+
+{
+  // Steering onto the enemy's line (the owner, 12-13: "this needs to be brought back as well"; as on 12-05).
+  const woody = profileFor('Woody');
+  const wme = { ...me, id: 10, name: 'Woody', frame: 253 };
+  const below = { ...arena(80).threats[0], z: 23, dz: 23, zGap: 23 };
+  const flying = { ...arena(80), me: wme, threats: [below] };
+  const knee = planAction('special_tiger_dash', { arena: { ...flying, me: { ...wme, frame: 0 } }, profile: woody, keys });
+  assert.deepEqual(knee.step(flying, { down: [] }).hold, [keys.down], "Woody's fly crash steers down onto the enemy's line");
+  const onLine = { ...flying, threats: [{ ...below, z: 0, dz: 0, zGap: 0 }] };
+  assert.deepEqual(knee.step(onLine, { down: [] }).hold, [], 'no steer once on his line');
+
+  const davis = profileFor('Davis');
+  const dme = { ...me, id: 11, name: 'Davis', frame: 9 };
+  const runOff = { ...arena(300), me: dme, threats: [{ ...arena(300).threats[0], z: 40, dz: 40, zGap: 40 }] };
+  const charge = planAction('run_attack', { arena: runOff, profile: davis, keys });
+  const running = { ...runOff, me: { ...dme, frame: 9 } };
+  charge.step(running, { down: [] });
+  const steer = charge.step(running, { down: [] });
+  assert.ok(steer.hold.includes(keys.down) && !steer.tap?.includes(keys.attack), `run attack steers before swinging: ${JSON.stringify(steer)}`);
+  const level = { ...running, threats: [{ ...running.threats[0], z: 5, dz: 5, zGap: 5 }] };
+  assert.ok(charge.step(level, { down: [] }).tap?.includes(keys.attack), 'run attack swings once on his line');
+  const stuck = planAction('run_attack', { arena: runOff, profile: davis, keys });
+  let swung = false;
+  for (let i = 0; i < 20 && !swung; i++) swung = !!stuck.step(running, { down: [] }).tap?.includes(keys.attack);
+  assert.ok(swung, 'run attack still swings after 16 ticks off the line');
+  console.log('12-13 steering onto the line: ok');
 }
