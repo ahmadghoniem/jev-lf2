@@ -47,7 +47,11 @@ gets the model back on its feet. Read this folder first; other docs only where a
 |---|---|---|
 | Model | `train/models/t5-loop-head-bf16`, step 100 of 600, looped (layers 9-17, K=2) | `train/models/t8-eval160-bf16` (step 160) and `t8-eval40-bf16` (step 40) of 360, looped the same way |
 | Data | `data-t5`: 1,513 attack rows, Fact School, 88,570 head rows (the head is not served) | `data-t8`: Fact School and can't-work pairs, no attack rows |
-| Harness in its games | `d163912` | `main` of 12-12 (`1cfaed5`); A/B: `oldexec` branch (current `main` is `be24b8d`, after `9cb3bac` gust delay was reverted pending options) |
+| Harness in its games | `d163912` (branch `harness-1205`) | `main` of 12-12 (`1cfaed5`, branch `harness-1212`; games also ran on `6c5ab61` and `3edd0f5`, tooling commits only); A/B: `oldexec` branch |
 | Games | 25 (`runs/paired-t5-loop.jsonl`) | step 160: 40, step 40: 6 (`runs/paired-t8-160v40.jsonl`); old-executor A/B: 9 (`../wt-oldexec/runs/`) |
 
 Run lists: `runs/{loop-head,challenger,control,oldexec}.txt`; the scripts behind `findings.md` are in `tools/`.
+
+Comparing the harnesses (the owner, 12-14: "so that we can put them in comparison easily"): `git log harness-1205..harness-1212`
+lists the 368 commits between the two runs' games (`changes.json` groups them into decisions); `git log harness-1212..main`
+lists everything since the 12-12 games (the touch-up fixes); `git diff harness-1212 main -- src` shows the code.
