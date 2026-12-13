@@ -246,3 +246,14 @@ Neon's second opinion (agy conversation 63cb5f72) found these; each was rechecke
   `training/touchup/runs/challenger.txt`), not 0; and the fair-test John v Davis game counted as won was not: at tick
   6010 Davis (338 HP) moved from `threats` to `allies` in the game reader and the loop ended the game as won, so the
   fair test won 6 of 24 real games.
+
+## F15. Steps 40, 160 and 360 of the 12-12 run, from its log (Neon, conversation 686b5dbc; 12-14)
+
+From `training/train/models/t8-eval160-bf16/log.jsonl` (the same file as `t8-eval40-bf16`'s): every trained checkpoint
+broke the 15% ungraded-picks rule, so the trainer's own pick was step 0 (`checkpoint_pick`, `all_trained_ineligible`);
+steps 40 and 160 were downloaded by hand (session 606becb0, the two-model cap). Scenario groups with block as the top
+pick: 16 (step 40), 18 (160), 3 (320), 3 (360); running away: 0, 3, 0, 0; unpaid specials on the blunder set: 200, 93,
+29, 25 of 3,660. Steps 320 and 360 are the only checkpoints that pass both diagnostic gates (`gate_flips`,
+`gate_blunder`). Against that, step 360 fails more probes (79 of 162 against 42 at step 160), and block's place went to
+walking in (`close_in`/`close_distance` top in 13 groups) and jump attack (top in 4), and `stay_down` is top in 5.
+Both runs trained on a random K in {1, 2, 3} per step and are evaluated and served at K = 2.
