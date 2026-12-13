@@ -187,7 +187,7 @@ games are few; the direction is clear on guard breaks, idle time and the handove
 ## F10. The owner's notes on the fair-test games (12-13)
 
 - **"runs backward way too often for no reason"** (Henry v Rudolf, Deep v Freeze): step 160 picks `run_out` 15.2 times a
-  game on `main` (40 games) and 12.8 in the fair test; 607 of 607 and 63 of 64 with nothing in `danger`, 129 and 15 of
+  game on `main` (40 games) and 12.8 in the fair test; 585 of 607 and 63 of 64 with nothing in `danger`, 129 and 15 of
   them while the enemy was dizzy or down. The 12-05 model had `run_out` on 150 of 153 menus (`runs/2026-12-05T00-46-57`)
   and picked it 0 times in 25 games. data-t8 has 59 `run_out_at_edge` pairs where `run_out` is the move that works on
   one board, the same push as F4; in the run's evals `run_out` is the top pick in 0 of 80 board groups at step 0 and 3
