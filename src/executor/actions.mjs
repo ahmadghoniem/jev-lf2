@@ -5,7 +5,7 @@ import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../l
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
 import { label, canFlip, areaZWidth } from '../state/options.mjs';
-import { STANDING, punchBack } from './reflex.mjs';
+import { STANDING, punchBack, incoming, inboundWeapon } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
@@ -24,10 +24,20 @@ function interceptable(a, maxZ) {
   return (a.flying ?? []).some((i) => i.hostile && front(i) && Math.abs(i.dz ?? 0) <= maxZ);
 }
 
+// One key per beat (Defend, then the direction, then the key), as the 12-05 executor typed every combo. Used after a
+// turn: the two-beat start presses Defend and the direction together, and that direction is the key the turn just
+// tapped, so the game reads a double tap, starts a run, and Defend in a run is a roll (fair-test Henry v Rudolf
+// 2026-12-13T19-13-39 t16-22: Left tapped at 16, released at 20, Defend+Left at 21, rolling at 22). Defend first puts
+// the fighter in the block pose (frame 110, which takes these combos), where the direction cannot start a run.
+const sequentialPlan = (seq) => ({
+  groups: seq.map((p) => [p]), heads: 1, span: seq.length * PRESS_EVERY,
+  tickAt: (i) => i * PRESS_EVERY, at: (s) => (s % PRESS_EVERY === 0 ? s / PRESS_EVERY : -1),
+});
+
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false,
                              maxZ = null, anyDepth = false, profile = null, meetBall = false }) {
-  const plan = pressPlan(seq, entry, fighterId);
-  const { groups, heads } = plan;
+  let plan = pressPlan(seq, entry, fighterId);
+  let turned = false;
   let step = 0;
   let jumped = false;
   const started = () => step > 0 && step < plan.span;
@@ -65,16 +75,18 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
-      if (step > 0 && step < heads * PRESS_EVERY) step = 0;
+      if (step > 0 && step < plan.heads * PRESS_EVERY) step = 0;
+      // The owner, 12-14: "face the other way, then defend, not defend then face the other way".
+      if (plan.heads > 1 && seq[0] === 'defend' && seq.includes('forward')) { plan = sequentialPlan(seq); turned = true; }
       return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     if (step < plan.span) {
       const tickIdx = plan.at(step);
-      const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
-      const index = resume ? heads - 1 : tickIdx;
-      if (index < 0 || index >= groups.length) { step++; return { hold: [] }; }
+      const resume = step === 0 && !turned ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
+      const index = resume ? plan.heads - 1 : tickIdx;
+      if (index < 0 || index >= plan.groups.length) { step++; return { hold: [] }; }
       if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
-      const presses = resume ?? groups[index];
+      const presses = resume ?? plan.groups[index];
       if (!presses || !comboOpen(a.me, seq, entry, presses)) return { hold: [] };
       const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
       if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
@@ -367,9 +379,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
       if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
       return { hold: [...turn, keys.defend] };
     };
+    // Defend while running is the game's roll. As on 12-05 (d163912), a block picked mid-run brakes first and then
+    // blocks; it rolls only when a hit is due within 12 ticks or a weapon is inbound, when braking would take the hit.
+    // 7dd30eb (12-11) dropped that condition with the threat gate, so every running block rolled (Neon 12-13: 133 such
+    // rolls in 40 games on main, 52 in the 25 fair-test games; the owner, 12-14: a fix that restores what was there).
     const stopped = stopRunFirst(block, keys);
     return stance((a, o) => {
-      if (doing(a.me) !== 'running') return stopped(a, o);
+      if (doing(a.me) !== 'running' || !(incoming(a, { within: 12 }) || inboundWeapon(a))) return stopped(a, o);
       return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend] };
     }, { stop: false });
   }

@@ -674,3 +674,36 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.ok(run.step(past, { down: [] }).tap?.includes(keys.attack), 'a run that passed him swings instead of running on');
   console.log('12-13 steering review fixes: ok');
 }
+
+{
+  // 12-14 accidental rolls. (1) A block picked mid-run brakes first, then blocks; it rolls (Defend while running) only
+  // when a hit is due within 12 ticks, as on 12-05 (d163912; 7dd30eb had made every running block a roll).
+  const henry = profileFor('Henry');
+  const runner = { ...me, id: 4, name: 'Henry', frame: 9 };
+  const calm = { me: runner, threats: [{ slot: 11, id: 11, name: 'Davis', frame: 0, waiting: 0, x: 300, z: 0, y: 0, dx: 300,
+    dz: 0, gap: 300, zGap: 0, yGap: 0, facing: 'left', infront: true }], items: [], energy: [], walls: [], flying: [] };
+  const braking = planAction('defend', { arena: calm, profile: henry, keys }).step(calm, { down: [] });
+  assert.ok(!braking.hold.includes(keys.defend), `a calm running block brakes first: ${JSON.stringify(braking)}`);
+  const hot = { ...calm, threats: [{ ...calm.threats[0], frame: 70, x: 30, dx: 30, gap: 30 }] };
+  assert.deepEqual(planAction('defend', { arena: hot, profile: henry, keys }).step(hot, { down: [] }).hold, [keys.defend],
+    'a running block with a hit due within 12 ticks rolls, as on 12-05');
+
+  // (2) The owner: "face the other way, then defend, not defend then face the other way". A Defend+forward special (Henry's super arrow is D>J)
+  // picked with the enemy behind turns first and then types one key per beat, so Defend never shares a tick with the
+  // direction the turn just tapped (that double tap ran and rolled: 2026-12-13T19-13-39 t16-22).
+  const stand = { ...me, id: 4, name: 'Henry', frame: 0, mp: 500 };
+  const behind = { me: stand, threats: [{ ...calm.threats[0], x: -300, dx: -300, infront: false }],
+    items: [], energy: [], walls: [], flying: [] };
+  const arrow = planAction('special_super_arrow', { arena: behind, profile: henry, keys });
+  const first = arrow.step(behind, { down: [] });
+  assert.deepEqual(first.tap, [keys.left], `the turn comes first: ${JSON.stringify(first)}`);
+  const turnedMe = { ...behind, me: { ...stand, facing: 'left' }, threats: [{ ...behind.threats[0], infront: true }] };
+  const taps = [];
+  for (let i = 0; i < 8; i++) { const s = arrow.step(turnedMe, { down: [] }); if (s.tap?.length) taps.push(s.tap); }
+  assert.deepEqual(taps, [[keys.defend], [keys.left], [keys.jump]], `then Defend, the direction, the key: ${JSON.stringify(taps)}`);
+  // In front: the two-beat typing is unchanged.
+  const ahead = { ...behind, threats: [{ ...behind.threats[0], x: 300, dx: 300, infront: true }] };
+  const plain = planAction('special_super_arrow', { arena: ahead, profile: henry, keys });
+  assert.deepEqual(plain.step(ahead, { down: [] }).tap, [keys.defend, keys.right], 'an enemy in front: Defend+direction together');
+  console.log('12-14 no accidental rolls (running block, turn before a Defend combo): ok');
+}
