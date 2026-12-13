@@ -202,3 +202,19 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   }
   console.log('C15 a gust passing off our line is not blocked; on our line it is: ok');
 }
+
+{
+  // C16 (the owner, 12-13): a foe gust is not seen on its first frame (Henry's 0, Louis's start 50-52), then is.
+  const base = [
+    { slot: 0, type: 0, id: 1, name: 'Deep', x: 0, y: 0, z: 0, Ts: 0, qe: 500, je: 500, As: 0, group: 0, _h: -1 },
+    { slot: 1, type: 0, id: 11, name: 'Davis', x: 300, y: 0, z: 0, Ts: 0, waiting: 0, qe: 500, je: 500, As: 1, group: 1, _h: -1 },
+  ];
+  const gust = (frame) => readArena([...base, { slot: 60, type: 3, id: 209, name: 'henry_wind', x: 120, y: 0, z: 0, Ts: frame, group: 1 }], { slot: 0 });
+  for (const f of [0, 50, 51, 52]) {
+    const a = gust(f);
+    assert.equal(a.energy.length, 0, `frame ${f}: gust not seen`);
+    assert.equal(a.unseen?.[0]?.name, 'henry_wind', `frame ${f}: gust kept for the log`);
+  }
+  for (const f of [1, 2, 53]) assert.equal(gust(f).energy.length, 1, `frame ${f}: gust seen`);
+  console.log('C16 a foe gust is unseen on its first frame, seen after: ok');
+}
