@@ -227,3 +227,18 @@ Ranged picks (plain shots and ball specials) made with the enemy more than 20 px
 executor's aim hold kept such a shot until the line matched; since then it fires where it stands. Example, the owner's
 note "fired into the lane while no one was there" (second fair-test batch, Woody v Deep): Woody's energy ball picked at
 ticks 38, 157, 659, 837 and 992 with Deep 35 to 56 px off the line.
+
+## F14. Neon's swarm review: what was rechecked (12-13)
+
+Neon's second opinion (agy conversation 63cb5f72) found these; each was rechecked here before it went in.
+- The MP pairs push ally and flute moves up with no ally or out of reach: in `training/data-t8/flips-train-all.jsonl`,
+  family `mp_unaffordable_special` rules out `special_teleport_to_friend` on 11 pairs and `special_heal_other` on 15,
+  every one with `phase.allies: 0` on the board where the move "works"; `flip_good_loss`
+  (`training/train/train.py:611-616`) raises the move there. The flute's 11 pairs have the good board at 375-379 MP
+  (two at 493 and 500) with the enemy 4 to 401 px away, four of them past the flute's 156.
+- The same family skips each fighter's cheapest ranged special (`if (spec.mp === cheapestRanged) continue;`,
+  `training/build-flips-projectiles.mjs:1202`), so those specials get no "can't afford it" pairs.
+- Picking block while running rolls: the block stance holds Defend while running (`src/executor/actions.mjs:358-359`),
+  and Defend during a run is the game's roll.
+- A landing answer clears the action to idle (`src/executor/loop.mjs:484-486`, `idleWhy = 'landed'`).
+- F5 counted 39 of the 40 games: `training/touchup/runs/challenger.txt` has no newline after its last line.
