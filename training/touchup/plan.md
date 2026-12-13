@@ -61,12 +61,23 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - Neon: steps 40 / 160 / 360 compared from the 12-12 log (no games, no download); the landing dash, the flute's
   reach, the false win, and the idle wait for an answer.
 - Both WeaverOS jobs are reviewed with Neon before they are committed (the owner, 12-14).
+- Neon: questions that give the answer away (Fact School, probes, scenarios, pairs; the owner: "we can't be giving away
+  the answers ... add more options ... or don't give away the answers or both. this should apply everywhere"), and
+  which other reflex triggers react within the first ticks of a move (the owner: "not just the gust wind there might be
+  other specials that need this kind of fix").
+
+## Done on 12-14 (owner's go, session ffb9f88e:3874)
+- `dd38192` the reflex sees a foe gust from its 6th tick (option B not included).
+- `dcd914e` Rudolf's transform only while a form is stored.
+- `5e0fdad` a landing pick or `then_` link arriving after its window closed is dropped instead of idling the fighter.
 
 ## Waiting on the owner (12-14)
-- Rudolf's transform: offered only after a catch (the hold menu has `turn_into_held`), or only while `stored_form` is set.
-- The landing-answer bug (F14): the fix is new code, so it waits for the owner.
-- Option B on every reflex, with a short gust delay (the owner wants the delay: "I don't want them to be avoided on the
-  first frame because it doesn't feel fair"); blocks that would break the guard are a wider discussion.
+- Option B on every reflex (an answer asked after a threat appears takes the keys back): the owner is not sure.
+- Neon's bridge for "answer too old" (keep the answer asked during the reflex, or the last non-special pick, until the
+  next answer lands; conversation 70b53d36): not built.
+- A block answer held back behind a lining-up special (the 10-tick setup hold): the owner wants alternatives.
+- Landing picks expiring after 250 ms during a 21-tick jump; offering `land_*` during a jump attack (it cannot run).
+- The false win: the game reader reads fighters after the match has left to the menu (Neon 70b53d36 question 3).
 - The cheapest-ranged skip, the jump attacks in the reach family, the edge get-up balance: explained, not decided.
 - Distance damage: current only (on `main`) or current plus the best band.
 
