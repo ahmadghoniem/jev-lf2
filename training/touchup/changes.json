@@ -1,0 +1,1575 @@
+{
+  "areas": [
+    {
+      "id": "overview",
+      "title": "Live play, one tick at a time",
+      "how_now": [
+        {
+          "text": "Every tick (one game frame, 30 a second, about 33 ms), the harness reads the running game over Chrome DevTools Protocol (CDP), builds a plain fight summary (a state), checks emergency reflexes, and asks the local AI student at most one question at a time.",
+          "example": "In Henry vs Rudolf (2026-12-12T18-58-25), tick 4 reads Rudolf 164 px away winding up a throw, lets the lane-dodge reflex step up, and logs the full tick alongside every hit.",
+          "cite": "src/executor/loop.mjs:291-304"
+        },
+        {
+          "text": "Exactly one question is ever in flight end to end (no overlapping calls, no target-picker second question). The student runs on this laptop at 127.0.0.1:8090 and scores every move on the menu in one pass.",
+          "example": "When Henry faces Rudolf, the harness sends one choice question (`action`) with Henry's current menu; if a new threat appears while waiting, the old call is marked superseded and holds the single slot until it settles.",
+          "cite": "src/executor/loop.mjs:31-36"
+        },
+        {
+          "text": "A reflex (an automatic emergency rule) takes the keys only when a hit or fire is due faster than an AI answer can arrive. Every other tick runs the student's chosen move through the executor (the code that translates a move name into key presses).",
+          "example": "Across the 40 step-160 games, the student held the keys for 78.9% of ticks (1,881 ticks per game), reflexes took 5.6% (133 ticks per game), and the fighter stood idle for 11.6% (276 ticks per game).",
+          "cite": "src/executor/loop.mjs:351-385"
+        },
+        {
+          "text": "Every tick, every question with its full arena snapshot and withheld options, every attack attempt receipt, and every in-game hit record is saved into runs/<id>/ so future training data and diagnostics are built from real game logs.",
+          "example": "Each finished match writes ticks.jsonl, judgements.jsonl, notes.jsonl, and manifest.json, recording counts such as 476 asks, 133 reflex ticks, and per-attempt attack outcomes.",
+          "cite": "src/executor/loop.mjs:588-593"
+        }
+      ]
+    },
+    {
+      "id": "cycle",
+      "title": "From games to a new student",
+      "how_now": [
+        {
+          "text": "Saved CRAZY-difficulty games are scored and split whole-game into train, validation, and sealed holdout sets; mirror matches (same fighter on both sides) are excluded everywhere.",
+          "example": "data-t8 splits real games via split-final.json into train, val, and 156 sealed games (3,806 sealed rows) that training and tuning never read.",
+          "cite": "training/build-data.sh:25-32"
+        },
+        {
+          "text": "One scripted pipeline builds can't-work pairs across 10 builders, generates Fact School quizzes, filters impossible rows, builds checkpoint-pick probes and diagnostic scenario boards, seals the holdout, and runs data checks that stop on any error.",
+          "example": "build-data.sh runs independent builders 3 at a time (starting the slow ball builder first), seals the 14-file upload bundle in bundle.txt, and checks every row with check-data.py.",
+          "cite": "training/build-data.sh:30-66"
+        },
+        {
+          "text": "On rented GPUs (Qualia A100), preflight verifies hashes and leak isolation before training the looped UltraBERT-380M student (layers 9-17 looped at K=2 for serving) for 360 steps, evaluating every 40 steps.",
+          "example": "The 12-12 data-t8 run trained on one A100 for 55 minutes (3.3 credits), saving all 10 eval checkpoints (eval-0 through eval-360) so re-picking never requires retraining.",
+          "cite": "training/train/run.sh:26-54"
+        },
+        {
+          "text": "After choosing a checkpoint and converting it to bf16 (half-precision weights without any training-only heads), the student plays 40 paired CRAZY games on a fixed 20-matchup ring against the baseline, one student server running at a time.",
+          "example": "paired-games.sh starts the challenger on port 8090 alone for its 40 games, stops it, starts the control on port 8091 alone for its 40 games, then writes a paired report with win/HP/Elo summaries.",
+          "cite": "scripts/paired-games.sh:14-26"
+        }
+      ]
+    },
+    {
+      "id": "tick",
+      "title": "One tick of the loop",
+      "how_now": [
+        {
+          "text": "Each tick (1/30 s) waits for the game's frame signature to advance via CDP, reads all entities and drains any newly recorded hits from the game's hit queue.",
+          "example": "If a fighter stands still for 5 ticks while walking with no harness direction key held, the loop calls kb.unstick() to clear a stuck game key.",
+          "cite": "src/executor/loop.mjs:291-315"
+        },
+        {
+          "text": "The loop updates the invalidation epoch, evaluates emergency reflexes, settles any returning student answer, tracks attack-attempt receipts, and decides whether a new question is due.",
+          "example": "A new question fires immediately on fight changes (enemy starts attacking, shoots, goes dizzy, a new projectile flies, we start falling, a neck hold begins, a block takes guard damage, or a follow-up window opens), or otherwise every 33 ms (or reply time).",
+          "cite": "src/executor/loop.mjs:542-567"
+        },
+        {
+          "text": "While our fighter is locked in a knockdown or its own uninterruptible move longer than the expected answer latency (about 2-4 ticks, ~0.1 s), the loop waits before asking so the answer arrives right when keys work again.",
+          "example": "If Freeze is staggered with 12 ticks (0.4 s) left and replies take 3 ticks (0.1 s), the loop waits 9 ticks (0.3 s) before asking.",
+          "cite": "src/executor/loop.mjs:523-567"
+        },
+        {
+          "text": "Once all enemies read 0 HP (arena.foesDown), reflexes and new questions stop, keys are released, and after 90 ticks (3.0 s) with no living enemy the match ends as a win.",
+          "example": "When Rudolf hits 0 HP, the loop sets action to wait ('every enemy is down') and stops blocking lingering hits after the KO.",
+          "cite": "src/executor/loop.mjs:339-341"
+        }
+      ]
+    },
+    {
+      "id": "handoff",
+      "title": "The answer handoff",
+      "how_now": [
+        {
+          "text": "Every arriving answer is checked against two rules only: age (must be at most 250 ms old, about 7.5 ticks) and the invalidation epoch. Every settled answer lands in exactly one bucket: used, stale, or invalidated.",
+          "example": "If an ask was sent 280 ms ago (over the 250 ms cutoff), its answer is counted as stale and ignored even if nothing hit us.",
+          "cite": "src/executor/loop.mjs:75-77"
+        },
+        {
+          "text": "On main today (restored 12-13), the invalidation epoch bumps only when a reflex starts (not on every tick it holds) or when we are knocked down/staggered/guard-broken. Plain HP loss no longer drops a pending answer, so an answer asked during a reflex survives it and takes the keys when the reflex ends.",
+          "example": "When Henry's block reflex starts at tick 1022, earlier answers are dropped, but a fresh question asked at tick 1023 during the block parks in standing and takes over when the block ends if under 250 ms old.",
+          "cite": "src/executor/loop.mjs:47-73"
+        },
+        {
+          "text": "If the student picks a different move while a special is still lining up (within the 10-tick, about 0.3 s, setup hold before its first key) or while a multi-key special, jump, or dash is committed mid-sequence, the new answer parks in deferred until the active move finishes or is interrupted.",
+          "example": "In Henry vs Rudolf (2026-12-12T18-58-25), tick 539, Henry was lining up special_five_arrows while a newly arrived defend answer waited in deferred.",
+          "cite": "src/executor/loop.mjs:252-253"
+        },
+        {
+          "text": "If the student picks the exact same special again while its plan is still lining up or mid-combo, the executor keeps the running plan instead of restarting it from step 0.",
+          "example": "Before this guard (53da709), 503 of 1,223 special picks across 39 runs were restarted from scratch before their first key could fire.",
+          "cite": "src/executor/loop.mjs:432-439"
+        },
+        {
+          "text": "When a reflex ends and no valid standing answer is waiting (expired past 250 ms, invalidated, or none asked yet), the fighter stands idle with a logged reason ('answer too old', 'answer invalidated after reflex', or 'no answer since the reflex') until the next answer lands.",
+          "example": "In the 5 fair-test games (F9), 12 of 72 reflex ends handed keys straight back to the model (up from 0 of 335 on 12-12 main), while 38 of 72 were still 'answer too old' because an ask was sent 2 ticks before the reflex ended.",
+          "cite": "src/executor/loop.mjs:488-507"
+        }
+      ]
+    },
+    {
+      "id": "read",
+      "title": "Reading the game into a state",
+      "how_now": [
+        {
+          "text": "readArena reads every live fighter, item, energy object, and solid wall directly from the game's entity pool, sorts living enemies by distance so the nearest enemy is always threats[0], and tracks item/energy velocities and held weapons.",
+          "example": "In Henry vs Woody, Woody at 130 px is threats[0] with dx, dz, dy, gap, zGap, facing, doing (e.g. winding_up_attack), guard meter, fall meter, and whether he is on screen.",
+          "cite": "src/state/arena.mjs:134-174"
+        },
+        {
+          "text": "semanticState turns the raw arena into plain neutral JSON facts for me (hp, mp, guard_meter, guard_state, fall_meter, holding, stance, facing, keys_in_ticks, room_behind, plus timing clocks like pose_ticks_left, lands_in_ticks, hittable_in_ticks, healing_ticks, invisible_ticks, armour) with no verdicts or advice.",
+          "example": "When Louis fights with guard meter 0 and standing, state.me carries hp: '420 of 500', mp: '310 of 500', armour: 'on', room_behind: 240, keys_in_ticks: 3.",
+          "cite": "src/state/arena.mjs:1032-1060"
+        },
+        {
+          "text": "Our own active projectiles (own_projectiles), standing objects (own_objects: force field, heal orb, ice columns, merged ground-fire patches with ticks_left), and clones (own_clones) are listed in the state so the model knows what it already has on the field.",
+          "example": "After John casts his force field, state.own_objects lists { what: 'force field', distance: 60, side: 'front', line: 'on your line', ticks_left: 162 }.",
+          "cite": "src/state/arena.mjs:933-986"
+        },
+        {
+          "text": "state.danger uses one shared rule across live play and saved-ask replay: hostile flying balls/weapons within 200 px (or farther if arriving within 20 ticks, about 0.7 s, on our hit line), enemy force fields, enemy ice columns, and merged enemy ground-fire patches with burns_for_ticks (and under_you when standing in fire).",
+          "example": "When Dennis fires a chasing ball 150 px away, state.danger shows its distance, side, arrives_in_ticks, line, line_gap, and the plain word 'chases'.",
+          "cite": "src/state/arena.mjs:1127-1168"
+        },
+        {
+          "text": "Each enemy threat carries neutral timing fields (doing, move, takes_effect_in, open_ticks, hittable_in_ticks, lands_in_ticks, invisible_ticks, holding, armour) — and for the 10 taught fighters, studentCopy strips special_moves from threats because the model learns their kits in Fact School.",
+          "example": "When Rudolf turns invisible on frame 257, threats[0] adds invisible_ticks: 180 (6.0 s) and keeps the full move menu instead of printing any verdict.",
+          "cite": "src/state/arena.mjs:1061-1107"
+        }
+      ]
+    },
+    {
+      "id": "menu",
+      "title": "The question: fight state and move menu",
+      "how_now": [
+        {
+          "text": "Every caller (live play, ask replay, and data builders) builds the ask through one shared function, buildAsk, with one choice question ('Choose what to do next in this fight.') and shown numbers — no regex post-stripping.",
+          "example": "student.mjs sets NUMBERS = 'shown' and withoutSaid as identity, so the exact menu text written by options.mjs is what the model reads in training and in live games.",
+          "cite": "src/executor/policies.mjs:134-141"
+        },
+        {
+          "text": "Every fighter's specials and follow-ups use the owner's unified move names from move-names.json (with saved legacy logs converted at read time by saved-runs.mjs).",
+          "example": "Davis's ball1 is special_energy_ball, Deep's blast is special_sword_wave, Henry's 5_arrow is special_five_arrows, and Firen's burn_run is special_fire_run.",
+          "cite": "src/lf2data/move-names.json:2-58"
+        },
+        {
+          "text": "Each option prints only raw, current-moment numbers derived from game frame tables: MP/HP cost, contact reach (centre-to-centre, no extra slack), damage at the enemy's current distance, ticks until it hits/arrives, raw Fall N, and Guard cost.",
+          "example": "Dennis's special_chasing_ball prints only the single damage that applies at the enemy's distance now (65 up close or 40 farther out), Freeze's special_summon_sword prints only the standing swing damage (30), and an even explosion reads 'within N around you'.",
+          "cite": "src/state/options.mjs:390-427"
+        },
+        {
+          "text": "Special situations swap in their own dedicated menus: neck holds offer punch_held, throw_forward, throw_backward, and Rudolf's turn_into_held; falling offers flip_up and stay_down with stage-edge distance and throw landing charge; flips/jumps offer land_roll, land_dash_away, and land_dash_toward; active combo links add then_* follow-ups.",
+          "example": "When knocked down with 30 px of room behind us, flip_up states its flip/crouch tick lengths and 'The edge of the stage is 30 behind you, so you land no more than N from the enemy.'",
+          "cite": "src/state/options.mjs:855-903"
+        },
+        {
+          "text": "Movement options always include close_distance, run_in, run_out, roll_away, jump_up, jump_over, defend, and wait, plus close_in when past punch reach, line_up when off the enemy's z-line, jump_back within 160 px, and grab when the enemy is dizzy.",
+          "example": "When Henry is 200 px away and 24 px below Davis, line_up states 'Walk up into the enemy's line: lining up takes 4 ticks after the keys.'",
+          "cite": "src/state/options.mjs:280-360"
+        }
+      ]
+    },
+    {
+      "id": "hides",
+      "title": "What the move menu hides",
+      "how_now": [
+        {
+          "text": "Only two menu filter rules exist today: executor (the executor has no key plan for that move from here) and targetDown (a speed filter hiding attacks when the enemy cannot be hit at all).",
+          "example": "Legal-but-useless moves stay on the menu so training teaches the model not to pick them: unaffordable specials, defend while guard is broken, retreats against the wall, and out-of-reach attacks all stay shown.",
+          "cite": "docs/option-rules.md:25-36"
+        },
+        {
+          "text": "targetDown hides melee attacks, shots, lifts, grabs, and striking follow-ups whenever the enemy is lying down (state 14) or an attack would arrive during the enemy's get-up blink (15 ticks, 0.5 s) or thaw blink (20 ticks, about 0.7 s). Non-attack moves like John's force field, teleport, healing, and movement stay on the menu.",
+          "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 736, Rudolf lay knocked down so targetDown hid dash_attack and other strikes; across the 40 step-160 games this fired on 11.7% of asks (55.5 asks/game), saving roughly 1,000 tokens per ask.",
+          "cite": "src/state/options.mjs:112-119"
+        },
+        {
+          "text": "Falling enemies, jumping enemies, rolling enemies, and invisible Rudolf are NOT hidden: every attack stays on the menu with raw Fall N, lands_in_ticks, and invisible_ticks so the model decides itself.",
+          "example": "When Rudolf turns invisible (blink < 0), enemyHitWindow clamps blinkLeft with Math.max(0, t.blink) so hittableIn stays 0 and all attacks remain on the menu.",
+          "cite": "src/state/arena.mjs:528-531"
+        },
+        {
+          "text": "One distance cutoff still remains under the executor rule: jump_back is withheld whenever the nearest enemy is farther than 160 px (RUN_OUT_MAX_X).",
+          "example": "In Henry vs Rudolf tick 1 (164 px apart), jump_back was withheld with 'already 164 away, past the 160 a jump back starts from' — happening 265.1 times per game across the 40 step-160 games.",
+          "cite": "src/state/options.mjs:341-345"
+        }
+      ]
+    },
+    {
+      "id": "reflex",
+      "title": "Reflexes: the last resort",
+      "how_now": [
+        {
+          "text": "The reflex runs every tick in fixed priority order: (1) fire_step out of enemy ground fire, (2) lane_dodge up or down off an incoming non-homing ball/star/throw, (3) block_thrown for a ball or weapon arriving within 6 ticks (0.2 s), and (4) block_swing for a melee hit due within 6 ticks (0.2 s).",
+          "example": "If Firen's ground fire is under Dennis while standing (2026-12-12T19-25-24 tick 2224), fire_step presses down immediately unless a fresh model answer already picked a moving or special action.",
+          "cite": "src/executor/reflex.mjs:287-354"
+        },
+        {
+          "text": "lane_dodge checks all non-homing hostile balls, stars, and throw windups within a 60 px depth band and steps up or down once only 4 ticks (about 0.1 s) of dodge margin remain. Chasing balls are excluded from lane_dodge so they fall through to block_thrown.",
+          "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 509, Woody's energy ball 194 px away on our line (arriving in ~8 ticks, about 0.3 s) triggered lane_dodge (dodge_up).",
+          "cite": "src/executor/reflex.mjs:301-327"
+        },
+        {
+          "text": "block_thrown blocks any blockable ball or thrown weapon (bdefend <= 60) arriving within 6 ticks (0.2 s) whose projected arrival depth is inside its hit box z-width (engine default 16 px). If the shot comes from behind, the reflex turns to face it and blocks; it yields if our fighter is already mid-special or rolling into melee reach.",
+          "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 12, Rudolf's star 93 px behind Henry (~3 ticks out) made block_thrown turn Henry left and press Defend.",
+          "cite": "src/executor/reflex.mjs:331-341"
+        },
+        {
+          "text": "block_swing blocks any enemy melee swing on our line due within 6 ticks (0.2 s) whenever bdefend <= 60 (not unblockable) and our fighter can defend or roll — with no guard-meter check, so it blocks even when the hit will break our guard. It commits up to maxBlockTicks before resting.",
+          "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 714, Henry's guard meter was already 38 (above 30) and block_swing blocked Woody's run_attack anyway, breaking Henry's guard at tick 716.",
+          "cite": "src/executor/reflex.mjs:272-278"
+        },
+        {
+          "text": "All reflexes stop when our fighter is flipping or plain-jumping, when our guard is already broken (for blocks), when the current frame disallows the action (teleport/MP-loop frames), or once all enemies are at 0 HP. Automatic dizzy-grab is gone; punchBack no longer acts as a reflex and only supplies timing text to the punch menu line.",
+          "example": "When Rudolf is dizzy, no reflex grabs him — the model must pick the grab option on the menu.",
+          "cite": "src/executor/loop.mjs:366-375"
+        }
+      ]
+    },
+    {
+      "id": "executor",
+      "title": "The executor: a pick becomes keys",
+      "how_now": [
+        {
+          "text": "planAction maps each menu name to a stateful key stance that outputs keys to hold and keys to tap each tick. Since the 12-12 removals, attacks fire immediately from where the fighter stands with no walk-in, line-up, reach, or off-screen holds.",
+          "example": "Picking Henry's shoot fires an arrow immediately even if Rudolf is 40 px off Henry's line (F10: tick 1029 in fair-test Henry vs Rudolf fired into an empty lane).",
+          "cite": "src/executor/actions.mjs:19-73"
+        },
+        {
+          "text": "Specials and follow-ups share one press plan (press-plan.mjs) with the training graders: 3-key combos (Defend + direction + Attack/Jump) type Defend+direction on tick 0 and the final key 1 tick later, except combos whose fighter block-start frame 110 cannot take them (Woody's teleports Uj/Dj), which type in one tick after a down-step reset.",
+          "example": "Davis's energy ball (D->A) presses Defend+forward on tick 0 and Attack on tick 1; Woody's teleport_to_enemy (D^J) steps Down to reset the reader if needed, then presses Defend+Up+Jump together.",
+          "cite": "src/executor/press-plan.mjs:40-81"
+        },
+        {
+          "text": "If a fighter is running and the model picks a standing move, stopRunFirst brakes by tapping the opposite direction for up to 14 ticks (about 0.5 s). Before attacks, faced() auto-turns toward the target; during close_distance, close_in, and line_up, wallAhead steers around standing walls or force fields.",
+          "example": "In Freeze vs Henry (2026-12-12T20-10-36) tick 2076, Freeze picked close_distance with an ice column 79 px ahead, and wallAhead steered Freeze around the column instead of walking into it.",
+          "cite": "src/executor/actions.mjs:605-635"
+        },
+        {
+          "text": "run_in and run_out double-tap toward or away from the enemy and hold straight until the stage edge or a wall stops the run (no steering, no early punch-range stop, no ball-lane drift). roll_away double-taps away, presses Defend once running, and picks up or down via rollSide. grab walks straight toward a dizzy foe on the current line.",
+          "example": "Picking run_out at mid-stage runs straight back until a newer answer arrives or the stage edge triggers the brake.",
+          "cite": "src/executor/actions.mjs:522-548"
+        },
+        {
+          "text": "At the lowest layer, keyboard.mjs dispatches keyDown/keyUp over CDP, tracks the game's 4-key combo reader to defuse accidental specials with a neutral direction tap, holds back rapid left/right re-presses within 200 ms so walking never triggers an unintended run, and releases all keys on pause or death.",
+          "example": "Across the 40 step-160 games, keyboard.mjs defused 1.57 accidental combos per game and held back 17.27 accidental double-taps per game.",
+          "cite": "src/executor/keyboard.mjs:108-148"
+        }
+      ]
+    },
+    {
+      "id": "hits",
+      "title": "The hit log",
+      "how_now": [
+        {
+          "text": "Patches applied to the game's own script (px-patches.json) push a structured record into Sh7E._hits whenever HP changes: unblocked hits, blocked hits (with guardBroken flag), lifts, post-lift damage ticks, whirlwind pulls/freezes, grab punches/throws, HP halving, John/milk heals, landing damage, and frozen shatters.",
+          "example": "When Woody's run_attack breaks Henry's guard at tick 716 (2026-12-12T19-00-23), the game pushes { victim: 0, hitter: 11, id: 10, frame: 76, hp: 2, blocked: true, guardBroken: true }.",
+          "cite": "training/game-patch/px-patches.json:28-101"
+        },
+        {
+          "text": "Each tick, openEntityPool splices Sh7E._hits out of the game alongside the entity snapshot, and enrichHitReceipts resolves every object id and frame into a readable move name and attaches the cast id from receipts.mjs.",
+          "example": "A projectile spawned by Dennis's chasing ball carries its cast id even across reflection/conversion frames so damage is attributed to the exact decision that cast it.",
+          "cite": "src/executor/hitlog.mjs:187-210"
+        },
+        {
+          "text": "Attack attempt receipts (createAttackReceipts) log the full life of every attack pick from attempt to key trigger to engine frame entry (started) or cancellation reason (new_answer, short_mp, reflex:block_swing, interrupted_by_hit, replaced).",
+          "example": "Across 39 step-160 manifests (F5), 3,044 attack attempts produced 1,251 starts, 807 cancelled by new_answer (26.5%), 482 dropped by short_mp, and 157 interrupted by block_swing.",
+          "cite": "src/executor/receipts.mjs:40-82"
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "title": "Building the training data",
+      "how_now": [
+        {
+          "text": "training/build-data.sh runs the full build into <name>.building and renames it only on complete success: scoring saved CRAZY runs (score.mjs), exporting splits (export.mjs), running all 10 pair builders + Fact School + parity checks in parallel (JOBS=3, reverse-balls started first), selecting pairs, filtering, building probes and scenarios, sealing, and checking.",
+          "example": "Building data-t8 scored 161,594 decisions, produced 2,705 train / 504 dev pairs, 2,350 train / 1,240 test Fact School rows, 96 clash probes, 66 multi-fact probes, and 1,044 scenario boards.",
+          "cite": "training/build-data.sh:25-67"
+        },
+        {
+          "text": "filter.py backs up raw splits to pre-council-final/ and strips train/val/holdout rows that collide with test-moments or dev pairs or imitate a ruled-out move (using ball actions and spawnDeadzone directly from build/_profiles.json).",
+          "example": "A close-range Freeze ice_blast inside its spawnDeadzone (point-blank miss zone) is dropped from imitation rows without needing the menu to print a warning sentence.",
+          "cite": "training/train/filter.py:27-85"
+        },
+        {
+          "text": "seal_build.py writes sealed.json (all 156 sealed games and 3,806 row ids), appends holdout SHA-256 digests to sealed_digests.txt, hashes every file into manifest.json, and writes the 14-file upload allowlist bundle.txt (excluding holdouts, retired pairs, and raw logs).",
+          "example": "Uploading only bundle.txt saves ~59 MB per Qualia upload and guarantees holdout.jsonl is never sent to a training GPU.",
+          "cite": "training/train/seal_build.py:21-74"
+        },
+        {
+          "text": "check-data.py runs after sealing and fails the build on any mirror match, split/sealed game leak anywhere in a line, HP/MP margin violation, pair option mismatch (outside allowed movement differences in shared_options), or holdout file listed in bundle.txt.",
+          "example": "Any training pair referencing a validation, test, or sealed game id even inside nested donor provenance fails check-data.py before the build finishes.",
+          "cite": "training/scripts/check-data.py:197-266"
+        }
+      ]
+    },
+    {
+      "id": "factschool",
+      "title": "Fact School (rule quizzes)",
+      "how_now": [
+        {
+          "text": "factschool_gen.py generates multiple-choice quizzes directly from the game's frame tables, profiles, and engine-verified rules across 74 kinds (in data-t8: 2,350 train rows and 1,240 test rows), never written by an AI.",
+          "example": "Examples include melee reach checks ('can Davis punch at distance 95?'), object-specific ball clashes (Freeze's ice_blast converts Dennis's ball but stops with Firen's fireball), Louis's 150 HP transform threshold, and 4 punches + throw being the max dizzy-hold damage.",
+          "cite": "training/factschool_gen.py:1071-1116"
+        },
+        {
+          "text": "About 29% of rows (675 of 2,350 train, 354 of 1,240 test in data-t8) are grounded on real saved game states from their own split (split by whole game via take_split so train and test never share a fight), asking questions whose answer varies with the live state.",
+          "example": "A grounded field_vs_object row shows a real fight state with John's force field on screen and asks what happens to the specific ball object currently in play.",
+          "cite": "training/factschool_gen.py:3207-3230"
+        },
+        {
+          "text": "No single Fact School kind is allowed to dominate training (capped under 12% of train rows; max kind in data-t8 is ball_reflect at 202 of 2,350 = 8.6%), price distractors clear the 25 MP margin, and every lesson kept in pairs has a matching Fact School fact (and vice versa, except executor-dependent labels).",
+          "example": "When John's field_cast_too_late and two narrow thrown-weapon lessons were dropped by owner ruling on 12-12, they were removed from both Fact School and the pair families.",
+          "cite": "training/factschool_gen.py:2101-2142"
+        }
+      ]
+    },
+    {
+      "id": "pairs",
+      "title": "Pair families (can't-work pairs)",
+      "how_now": [
+        {
+          "text": "Ten specialized builders create pairs of two nearly identical fight boards (A and B) from real CRAZY games: one board where a move works and one board where a game rule makes that move fail (e.g. not enough MP, guard broken, out of melee reach, enemy ball is piercing, or back at the stage edge).",
+          "example": "In an our_guard_broken pair, board A has guard_state 'none' (defend blocks the incoming hit) and board B has guard_state 'broken' (defend fails because the guard is already shattered).",
+          "cite": "training/build-flips.mjs:36-47"
+        },
+        {
+          "text": "Every pair must satisfy strict game-truth rules: projectiles only come from enemies who can actually fire them, HP/MP values come from real observed runs at least 5 HP / 25 MP from the boundary (40 HP gain for heals), and engine-verified families carry a frame-simulator contact proof.",
+          "example": "In melee_out_of_reach (build-flips-reach.mjs), board A is inside contactReach and proven to touch, while board B misses even if the enemy sprints in during the key delay.",
+          "cite": "training/build-flips-reach.mjs:451-568"
+        },
+        {
+          "text": "select_flips.py keeps 28 active families (2,705 train / 504 dev pairs in data-t8), enforces one pair per source moment across ALL families (prioritizing smaller families so dedupe never empties them), requires both train and dev pairs for every kept family (rule 8), and logs retired, DROPPED_BY_RULING (7), and PENDING_REDESIGN (2) families visibly in flip-families.json.",
+          "example": "In data-t8, our_guard_broken (476 train) and unblockable_incoming (280 train) make up 756 of 2,705 train pairs (28%) where defend is the move being contrasted.",
+          "cite": "training/train/select_flips.py:34-74"
+        },
+        {
+          "text": "Pairs whose menu adds or drops movement options across a boundary (like melee_out_of_reach adding close_in/run_in) carry shared_options so both boards are scored on the exact same option names.",
+          "example": "A melee_out_of_reach pair encodes both board A (in reach) and board B (out of reach) over the shared options (punch, defend, wait, specials, etc.), excluding close_in which only appears on B.",
+          "cite": "training/train/train.py:566-589"
+        }
+      ]
+    },
+    {
+      "id": "run",
+      "title": "Training recipe and launch",
+      "how_now": [
+        {
+          "text": "training/train/run.sh requires an explicit DATA path (no default), runs preflight.py to verify bundle hashes and sealed-game exclusion before touching the GPU, installs the pinned transformers version, and runs the loop arm only (--loop 9,17,2, no plain arm and no consequence head).",
+          "example": "On Qualia, launching with DATA=/work/data/data-t8 runs 360 steps, 20-step warmup, cosine learning rate from 1e-5 down to 1e-6, evaluating and saving every 40 steps with --keep-evals and --extend never.",
+          "cite": "training/train/run.sh:9-54"
+        },
+        {
+          "text": "The 12-12 recipe passes --skip-fight-rows, so the 1,788 landed-attack rows in train.jsonl are left out of training batches entirely. Every optimizer step trains only 20 Fact School rows (weight 0.40) and 16 can't-work flip pairs (weight 0.50).",
+          "example": "Over 360 steps, the model sees 7,200 Fact School draws (over 2,350 rows, max 4 showings) and 5,760 pair draws (over 2,705 pairs, max 3 showings).",
+          "cite": "training/train/run.sh:80-91"
+        },
+        {
+          "text": "Before step 1 begins, exposure.py checks every dataset (fight rows if used, Fact School rows, and flip pairs by family+moment) and refuses to start if any row would be shown more than 4 times over the planned run.",
+          "example": "At 360 steps with 20 facts/step (7,200 draws / 2,350 rows = 3.06 -> max 4 showings), exposure passes; raising to 500 steps would exceed 4 showings and abort before step 1.",
+          "cite": "training/train/exposure.py:17-34"
+        },
+        {
+          "text": "Inside the model (vela3_encoder.py), the 24-layer UltraBERT-380M encoder has 16 local layers (128-token window) and 8 global layers (every 3rd). During training, each step randomly picks loop depth K in {1, 2, 3} for damped passes through layers 9-17; eval and live serving always run K=2.",
+          "example": "In a single forward pass, each option token [O_i] is scored by cosine similarity against the mean pooled state plus an MLP term; K=2 runs layers 9-17 twice with damped updates h = h + (g - h) / k.",
+          "cite": "training/train/vela3_encoder.py:104-118"
+        }
+      ]
+    },
+    {
+      "id": "losses",
+      "title": "The trainer's losses",
+      "how_now": [
+        {
+          "text": "Fact School uses standard cross-entropy loss over each quiz's answer options, averaged over its own denominator (--fact-denominator own) and multiplied by its schedule weight (0.40).",
+          "example": "With 20 Fact School rows per step, each row contributes 0.40 / 20 = 0.02 of the Fact School gradient term regardless of whether fight rows are enabled.",
+          "cite": "training/train/train.py:1751-1756"
+        },
+        {
+          "text": "Can't-work pairs use --flip-loss push_down (weight 0.50), combining three terms on every pair family: (1) push down the ruled-out move on the bad board relative to all other options, (2) keep the other options' relative distribution close to the good board (0.1 MSE), and (3) a two-board contrast requiring the ruled-out move's margin to be at least 1.0 higher on the good board than on the bad board.",
+          "example": "On an our_guard_broken pair, the bad-board term pushes defend down when guard is broken, while flip_good_loss pushes defend UP on the intact-guard board so its margin beats the bad board by at least 1.0 — which with 756 block pairs and no fight rows drove defend picks to 45% in live games (F3, F4).",
+          "cite": "training/train/train.py:611-633"
+        },
+        {
+          "text": "When fight rows are enabled (not skipped), positive rows use cross-entropy plus a 0.5 Brier calibration penalty, 'unlike' rows penalize the bad pick's probability (-log(1 - p)), and ranking pairs use logsigmoid; in the 12-12 run (--skip-fight-rows) all three are inactive (weight 0).",
+          "example": "In the 12-05 run, 1,513 landed-attack fight rows (plus 88,570 consequence-head rows) balanced the flip pairs so the 12-05 model picked defend 0% of the time and plain attacks 46.6% of the time (F3, F4).",
+          "cite": "training/train/train.py:414-426"
+        }
+      ]
+    },
+    {
+      "id": "eval_pick",
+      "title": "Eval and checkpoint pick",
+      "how_now": [
+        {
+          "text": "At step 0 and every 40 steps, train.py scores clash probes (96 boards), multi-fact probes (66 boards), all 28 flip-dev families (504 pairs), validation asks, Fact School test rows (1,240), and the diagnostic scenario suite (1,044 boards), all batched under --token-budget.",
+          "example": "A probe pick gets credit 1.0 if not in fails/ungraded, 0.0 if in fails, and None (excluded from denominator) if ungraded; the probe score is the equal mean of clash and multi-fact scores.",
+          "cite": "training/train/train.py:1146-1178"
+        },
+        {
+          "text": "The ONLY eligibility rule is the 15% ungraded-picks check on both probe suites (hard-blunder and flip-family gates are logged as diagnostics only). Step 0 always competes and sets the floor: a trained checkpoint can only win if it is eligible and its probe_mean is at or above step 0's.",
+          "example": "In the 12-12 data-t8 run, every trained checkpoint exceeded 15% ungraded picks on clash probes (step 160 had 42% ungraded despite the highest graded score 0.576), so step 0 won and run.sh wrote START_WON instead of exporting a model.",
+          "cite": "training/train/pick_reason.py:54-92"
+        },
+        {
+          "text": "Among eligible contenders at or above step 0, any checkpoint within a 0.05 probe_mean tie band of the top score ties, and ties break on flip-family mean (over planned families with at least 20 dev pairs), then probe_mean, then earlier step.",
+          "example": "If step 120 scores 0.54 and step 160 scores 0.57 (within 0.05), whichever has the higher dev flip-family joint_pass mean wins.",
+          "cite": "training/train/pick_reason.py:21-24"
+        },
+        {
+          "text": "The scenario suite (scenarios.jsonl) logs per-group works/fails/ungraded rates and top 3 picks next to step 0 at every eval, purely for inspection (never affecting the pick). Kept eval-* checkpoints can also be re-scored locally with rescore_checkpoint.py without retraining.",
+          "example": "Looking at the 12-12 eval log's scenario groups exposed the defend bias immediately: defend was the top pick in 0 of 40 groups at step 0, 16 at step 40, and 18 at step 160 (F4).",
+          "cite": "training/train/train.py:1232-1320"
+        },
+        {
+          "text": "The sealed holdout (holdout.jsonl) is locked behind SHA-256 digests and can only be scored once per locked model via --eval-only --sealed end --lock <lock.json>, which atomically writes <lock.json>.used.",
+          "example": "If a training script ever accidentally passes holdout.jsonl as --select or --extra-evals, train.py aborts immediately at startup.",
+          "cite": "training/train/train.py:119-151"
+        }
+      ]
+    },
+    {
+      "id": "games",
+      "title": "Serving and paired match play",
+      "how_now": [
+        {
+          "text": "vela_server.py serves the chosen student on localhost with --bf16 and --compile enabled by default, max_rows=1 (one ask at a time), and no request log. Compiled pads each ask up to multiples of 128 tokens (up to 2,560) and warms up all shapes at startup.",
+          "example": "At K=2 (layers 9-17 looped twice), compiled bf16 answers in 90.7 ms median / 123.3 ms p90 on this laptop (~3-4 ticks) and matches uncompiled bf16 on 398 of 400 top picks.",
+          "cite": "training/serve/scripts/vela_server.py:17-50"
+        },
+        {
+          "text": "paired-games.sh and paired-series.mjs run 40 CRAZY games per arm (2 reps of 20 fixed non-mirror matchups around the 10-fighter ring), serving ONLY one student at a time and refusing to play if the other arm's server is up or if src/ has uncommitted changes.",
+          "example": "Every game in the ring pairs each of the 10 fighters (Henry, Rudolf, John, Woody, Deep, Davis, Dennis, Freeze, Louis, Firen) against the next fighter (+1) and the fighter 3 seats over (+3), twice per arm.",
+          "cite": "src/paired.mjs:18-21"
+        },
+        {
+          "text": "Every completed game is checked for valid finish (won/lost/time, >= 60 ticks), exact fixture, pinned model SHA-256, pinned renderer hash, and bf16+compile flags; paired-report.mjs computes win rate, net HP, and Elo, and is not valid until all in-game owner notes (notes.jsonl) are read.",
+          "example": "In the 12-12 vs 12-05 comparison, step 160 lost about 259 net HP per game where the 12-05 loop-head model won about 132 net HP per game, sparking the touch-up investigation.",
+          "cite": "src/paired.mjs:72-95"
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "id": "one_student_at_a_time",
+      "area": "games",
+      "title": "Paired series runs one student at a time, no flag",
+      "what": "Replaced the alternating two-server match runner and --only flag with a single-student-at-a-time flow: paired-series.mjs plays whichever arm still has games left and refuses to run if the other arm's server is up; paired-games.sh starts each arm's server in turn.",
+      "example": "In the 12-12 series, step 160 played its 40 games alone on port 8090 before its server stopped and step 40 started alone on port 8091.",
+      "commits": ["3c05af8", "f03a3a9"],
+      "date": "2026-12-05",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "i don't wnat a flag for it as i always want it done",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "server_defaults_baked",
+      "area": "games",
+      "title": "Baked bf16, torch.compile, batch=1, and no request log into student server",
+      "what": "Made --bf16 and --compile the default in vela_server.py, locked Compiled to max_rows=1 (one ask at a time), removed request logging without a flag, and dropped the old 100 ms bar and no-games rule.",
+      "example": "Starting vela_server.py --model <dir> now always compiles 1 x 128..2560 buckets in bf16 and leaves ask logging solely to each run's judgements.jsonl.",
+      "commits": ["8afdbf3", "60e7472", "8dc21a9"],
+      "date": "2026-12-05",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "i want to bake them in as the defaults; don't make it behind a flag",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "one_question_end_to_end",
+      "area": "overview",
+      "title": "One question at a time end to end; multi-enemy target question removed",
+      "what": "Fixed MAX_IN_FLIGHT = 1 (removed --in-flight flag) and deleted the extra which_target question for multi-enemy fights. A superseded ask holds the single slot until it settles, the client waits past deadline (late = miss), a lost server connection counts as a miss so the game plays on, and check-one-question.mjs fails if any of this changes.",
+      "example": "When two enemies are on screen, the harness targets the nearest automatically and sends only one action choice question.",
+      "commits": ["5b9b833", "db676d3", "ad0aa25"],
+      "date": "2026-12-05",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "dizzy_grab_reflex_removed",
+      "area": "reflex",
+      "title": "Automatic dizzy-grab reflex removed",
+      "what": "Deleted the grabDizzy automatic reflex so grabbing a stunned (dizzy) enemy is purely the model's choice via the grab menu option.",
+      "example": "When Davis stuns Louis into a dizzy state, the reflex no longer walks in to grab him; the model must pick grab from the menu.",
+      "commits": ["3e8bb34"],
+      "date": "2026-12-05",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "i'd want to remove this automatic reflex",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "jumping_enemy_hide_removed",
+      "area": "hides",
+      "title": "Jumping-enemy part of targetDown menu hide removed",
+      "what": "Removed hiding attacks when the enemy is jumping (leaving only knocked-down hiding); it had hidden moves on only 1.6% of asks in the 12-05 games (~84 ms each).",
+      "example": "When Woody jumps in the air, Henry's shoot and special_five_arrows stay on the menu instead of being hidden.",
+      "commits": ["f220289", "f9e748e"],
+      "date": "2026-12-05",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "if it ain't saving much we could remove it",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "deferred_cleared_by_fresh_answer",
+      "area": "handoff",
+      "title": "Deferred move no longer overrides a newer answer",
+      "what": "Cleared any parked deferred answer whenever a newer valid answer arrives and takes effect immediately, stopping an older deferred pick from firing late.",
+      "example": "If defend was parked during a move and a fresher punch answer arrives after the move finishes, punch runs and the old defend is discarded.",
+      "commits": ["3b08e4e"],
+      "date": "2026-12-05",
+      "status": "changed",
+      "decided_by": "sol review",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "consequence_head_removed",
+      "area": "build",
+      "title": "Consequence head removed end to end from data, encoder, and trainer",
+      "what": "Removed the auxiliary consequence-prediction head (88,570 head-train rows in data-t5, head_mlp/head_out layers, head loss, head eval, and head gate) because served models never used it.",
+      "example": "data-t5 built 88,570 head-train.jsonl rows (~412 MB) and trained t5-loop-head with --head; data-t8 builds no head files and vela3_encoder.py rejects any config with decision.head.",
+      "commits": ["60e7472", "f4dd388", "5013def"],
+      "date": "2026-12-05",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "in essence i won't be training a with head variant again",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "swing_block_keeps_keys",
+      "area": "reflex",
+      "title": "Swing block keeps keys against pre-swing answers",
+      "what": "Fixed block_swing so an answer asked before the enemy started swinging no longer replaces the block for a tick (matching block_thrown).",
+      "example": "If the student picked punch before Woody wound up a run_attack, block_swing holds Defend instead of letting the old punch answer drop the block.",
+      "commits": ["b2aebce"],
+      "date": "2026-12-05",
+      "status": "changed",
+      "decided_by": "sol review",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "owned_objects_and_data_checks",
+      "area": "build",
+      "title": "Owned-objects-only rule, check-data.py, and 4-showing exposure cap",
+      "what": "Added an enemy-ownership check in pair builders (dropping 18,656 invalid-owner strong-ball candidates where an enemy was given a ball it cannot fire), created scripts/check-data.py to audit every build before sealing, and enforced a hard 4-showing exposure cap at trainer launch (exposure.py).",
+      "example": "On data-t5's split, rejecting foreign projectiles cut the piercing pair pool from 300/40 down to 33/2 real John pairs; check-data.py now catches any foreign ball or leak automatically.",
+      "commits": ["d7371c7", "75a78a7", "bf18b7a", "914586d"],
+      "date": "2026-12-05",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "i'd want some data checks; shouldn't be a case to begin with",
+      "receipt": "addc8876",
+      "finding": null
+    },
+    {
+      "id": "attack_receipts_added",
+      "area": "hits",
+      "title": "Attack attempt receipts added to ticks and manifest",
+      "what": "Added createAttackReceipts to tie every chosen attack to its judgement tick, whether its trigger key actually dispatched, when the game entered its move frames, and why it ended if cancelled.",
+      "example": "In the 12-12 games, manifest.json loop.attackReceipts revealed that 807 of 3,044 attack attempts (26.5%) were cancelled by a newer answer before starting (F5).",
+      "commits": ["db676d3"],
+      "date": "2026-12-05",
+      "status": "new",
+      "decided_by": "sol review",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F5"
+    },
+    {
+      "id": "archetype_edge_steers_removed",
+      "area": "read",
+      "title": "Removed archetype, edge_behind, and steers from state; enemy moves shortened",
+      "what": "Deleted redundant state fields me.archetype, edge_behind, and steers, removed 'about' filler wording at the source, and returned enemy move labels to short plain looks since specials are taught in Fact School.",
+      "example": "Instead of printing archetype: 'ranged' on Henry, state.me omits it and later replaced edge_behind with the plain number room_behind.",
+      "commits": ["5c83ac0", "6dbfb02", "0d35c7a"],
+      "date": "2026-12-06",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "specials are already taught",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "mirror_matches_removed",
+      "area": "build",
+      "title": "Mirror matches removed everywhere",
+      "what": "Banned fighter-vs-same-fighter setups in menu/series, dropped mirror games from data builders, probes, and Fact School, and made check-data.py fail on any mirror row (except game-real Rudolf transforms).",
+      "example": "Henry vs Henry never appears in paired-series fixtures, Fact School, or flip pairs.",
+      "commits": ["6dbfb02", "52fbf88", "0d35c7a"],
+      "date": "2026-12-06",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "all the possible combination we could do except character facing the same character",
+      "receipt": "dacaaa54:3589",
+      "finding": null
+    },
+    {
+      "id": "shared_danger_filter_and_own_projectiles",
+      "area": "read",
+      "title": "One shared danger filter, 'chases' wording, and own_projectiles in state",
+      "what": "Unified the flying-threat filter across live play and saved-ask replay (only live hurting items/balls within 200 px or arriving in <= 20 ticks on our hit line; dead ground frames ignored), renamed homing balls to 'chases', and added state.own_projectiles (later expanded in d0301b9 with full danger-matching geometry and fixed whirlwind/sword-wave flight math).",
+      "example": "When Dennis shoots a chasing ball, danger labels it 'chases' and when Henry fires an arrow, own_projectiles lists its distance, side, line, line_gap, and arrives_in_ticks.",
+      "commits": ["0d35c7a", "08afc6d", "f9e748e", "d0301b9"],
+      "date": "2026-12-06",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "i'd use chases instead of homes since the move is called chasing ball",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "special_move_renames",
+      "area": "menu",
+      "title": "Specials and follow-ups renamed to owner's names via one table",
+      "what": "Renamed every fighter's specials and follow-ups to the owner's chosen names in src/lf2data/move-names.json (e.g. ball1 -> energy_ball, blast -> sword_wave, 5_arrow -> five_arrows, burn_run -> fire_run, blastpush -> dragon_palm/phoenix_palm), updated builders/Fact School/hit reports, and added one read-time converter (saved-runs.mjs) for old game logs.",
+      "example": "Deep's blast/blast2/blast3 became special_sword_wave and then_sword_wave_2/3 across live menus, hit logs, and training data.",
+      "commits": ["4e01707", "e0dac64", "3d28564", "f64d41c", "4132d74", "7d1abc9"],
+      "date": "2026-12-06",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "menu_text_trimmed_no_verdicts",
+      "area": "menu",
+      "title": "Menu text trimmed 18.7% and verdicts/advice removed at source",
+      "what": "Cut filler openers, 'Costs no MP.', repeated key-delay clauses, ball-class/clash prose (moved to Fact School), and all advice/verdict tails ('this would miss', defend/run_out/run_attack advice). Deleted student.mjs regex stripping (withoutSaid is now identity) so the menu writes clean facts directly.",
+      "example": "Across 25 saved games, the 12-06 menu cuts saved 158 tokens (18.7%) per ask while keeping all raw damage, MP, guard, and tick numbers.",
+      "commits": ["3c5e8da", "bc1b5c2", "05f1cb7", "66813de"],
+      "date": "2026-12-06",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "we shouldn't make it plain obvious in the desc of the attack type as we did before",
+      "receipt": "ef13f71e:11504",
+      "finding": null
+    },
+    {
+      "id": "no_walkin_inside_attacks_line_up_added",
+      "area": "executor",
+      "title": "Attacks no longer walk in; line_up added and rush_attack removed",
+      "what": "Removed automatic walking/chasing inside attack plans so attacks fire from where you stand, added line_up as a separate option to walk onto the enemy's z-line, and deleted rush_attack from menus, probes, and exports.",
+      "example": "If Davis is 30 px below Henry, picking punch no longer walks Davis onto Henry's line first — the model must pick line_up (or close_in) before punching.",
+      "commits": ["f9e748e", "61dec71"],
+      "date": "2026-12-06",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins.",
+      "receipt": null,
+      "finding": "F3"
+    },
+    {
+      "id": "out_of_reach_hide_tried_and_reverted",
+      "area": "hides",
+      "title": "Out-of-reach attack hide added then removed as a crutch",
+      "what": "f9e748e (12-06) hid attacks that could not reach the enemy; bfe69b7 (12-08) removed that hide completely so every attack stays on the menu at any distance (later taught by the melee_out_of_reach pair family).",
+      "example": "In fair-test Henry vs Rudolf tick 1169, Rudolf was dizzy 467 px away and jump_attack stayed on the menu — step 160 picked it anyway (F10).",
+      "commits": ["f9e748e", "bfe69b7"],
+      "date": "2026-12-08",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "Remove the outOfReach hide and keep the downed-enemy hide; it's crutches for the models",
+      "receipt": null,
+      "finding": "F10"
+    },
+    {
+      "id": "enemy_height_tried_and_reverted",
+      "area": "read",
+      "title": "Enemy height field added to state then removed",
+      "what": "f9e748e (12-06) added enemy height alongside lands_in_ticks; bfe69b7 (12-08) removed height while keeping lands_in_ticks.",
+      "example": "When an enemy jumps or falls, threats[0] shows lands_in_ticks: 14 without a separate height field.",
+      "commits": ["f9e748e", "bfe69b7"],
+      "date": "2026-12-08",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "i think that's not worth adding",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "falling_enemy_hide_tried_and_reverted",
+      "area": "hides",
+      "title": "Falling-enemy menu hide added then deleted; raw Fall N shown instead",
+      "what": "08afc6d (12-06) hid weak or late attacks against a falling enemy; df4ad87 (12-11) deleted the falling-enemy hide completely and printed each move's raw Fall N on the menu so the model works out fall > 40 and landing timing itself.",
+      "example": "Against a falling Davis, punch shows 'Fall 20.' and Louis's phoenix_palm shows 'Fall 70.' on the menu instead of hiding punch.",
+      "commits": ["08afc6d", "df4ad87"],
+      "date": "2026-12-11",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "The model should work both out on its own. Don't fix the 55-tick bug; delete the rule",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "lying_rising_thaw_hide_unified",
+      "area": "hides",
+      "title": "Lying, get-up blink, and thaw blink unified into targetDown; invisible Rudolf keeps menu",
+      "what": "Unified lying down (state 14), get-up blink (15 ticks, 0.5 s), and frozen thaw blink (20 ticks, about 0.7 s) into one targetDown speed hide, while fixing invisible Rudolf (blink < 0) so his menu is never hidden.",
+      "example": "When Freeze thaws out of ice (frame 202), attacks arriving during the 20-tick blink are hidden; when Rudolf turns invisible (blink -180), all attacks stay on the menu with invisible_ticks in state.",
+      "commits": ["08afc6d", "df4ad87", "ddb386e"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "I want to hide what the model cannot make use of ... to help the model ask faster; invisible = the menu stays; exactly so they should be treated as one",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "invalidation_counter_simplified",
+      "area": "handoff",
+      "title": "7-kind change checks replaced by one invalidation epoch counter",
+      "what": "Replaced the old 7-kind snapshot/change invalidation logic with a single epoch counter and the 250 ms age cutoff, ensuring every settled answer lands in exactly one bucket (used, stale, or invalidated).",
+      "example": "Instead of checking 7 separate state fields on every arriving answer, loop.mjs compares askedEpoch === epoch and nowMs - askedAtMs <= 250.",
+      "commits": ["f9e748e", "7dd30eb"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "council lf2-r7 / lf2-r9",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F2"
+    },
+    {
+      "id": "answers_survive_reflex_brought_back",
+      "area": "handoff",
+      "title": "Every-tick reflex & HP-loss answer drop undone; answers survive a reflex again",
+      "what": "7dd30eb (12-11) made every single reflex tick and every HP loss bump the invalidation epoch, which made 0 of 1,121 reflex ends hand keys to the model (vs 136 of 295 on 12-05). 97e805f (12-13) restored the pre-12-11 rule on main: only a reflex's start or a knockdown bumps the epoch, and plain HP loss no longer drops a pending answer.",
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) ticks 1011-1062, Henry stood idle 29 of 52 ticks after guard breaks; in the 5 fair-test games with this fix back, reflex-to-model handovers rose from 0/335 to 12/72 and idle ticks fell from 12.3% to 7.8% (F2, F9).",
+      "commits": ["7dd30eb", "97e805f"],
+      "date": "2026-12-13",
+      "status": "brought_back",
+      "decided_by": "owner",
+      "owner_words": "i'm against this change tbh i don't like it",
+      "receipt": null,
+      "finding": "F2, F9"
+    },
+    {
+      "id": "lane_dodge_tracks_chasing_spawns",
+      "area": "reflex",
+      "title": "Lane dodge checks projected chasing spawns",
+      "what": "Updated laneLines so enemy throw windups that spawn a chasing ball (e.g. Dennis's chasing_ball) are marked homes: true and excluded from lane_dodge before the ball even leaves the hand.",
+      "example": "When Dennis winds up chasing_ball, lane_dodge does not waste a sidestep that the ball would curve into anyway.",
+      "commits": ["f9e748e"],
+      "date": "2026-12-06",
+      "status": "changed",
+      "decided_by": "council lf2-r7",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "ungraded_picks_excluded_and_15pct_rule",
+      "area": "eval_pick",
+      "title": "Ungraded probe picks left out of score; 15% ungraded rule is only eligibility gate",
+      "what": "Fixed probe_credit so ungraded picks return None instead of counting as passes (which had inflated the 12-05 clash curve from 31% to 43%), removed the 'wasteful' paid-cancel penalty, and made the 15% ungraded-picks limit the sole eligibility rule (moving blunder and flip gates to diagnostics).",
+      "example": "In the 12-12 run, step 160 scored 0.576 on graded clash picks but had 42% ungraded picks, failing the 15% rule.",
+      "commits": ["61dec71", "ad6778b", "0e13773", "9b5f65b"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "hit_log_engine_receipts",
+      "area": "hits",
+      "title": "In-game hit receipt queue wired into ticks.jsonl (expanded to grabs, lifts, heals, halving, shatters)",
+      "what": "Added px.js telemetry patches (Sh7E._hits) reading unblocked/blocked hits, guard breaks, lifts, post-lift damage, whirlwind pulls/freezes, grab punches/throws, HP halving, John/milk heals, landing damage, and frozen shatters directly from the game into ticks.jsonl.",
+      "example": "Adding the grab-punch/throw hook closed the 9 of 80 HP drops that previously had no hit record.",
+      "commits": ["05f1cb7", "7dd4f15", "7178fda", "3364b63", "03df8ce", "aa5e289"],
+      "date": "2026-12-11",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "agreed you can do it",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "hit_log_leech_patch_reverted",
+      "area": "hits",
+      "title": "Jan-chaser leech hit-log patch added then reverted",
+      "what": "aa5e289 added a 'leech' telemetry hook that accidentally made the Gs HP-recovery countdown unconditional (healing every fighter up to +8 HP per 8 ticks); 67dceff removed it immediately (affecting 6 non-CRAZY test games, none in training splits).",
+      "example": "During the 6 test games on 12-10/11, fighters unexpectedly gained +8 HP every 8 ticks until 67dceff dropped the patch.",
+      "commits": ["aa5e289", "67dceff"],
+      "date": "2026-12-11",
+      "status": "reverted",
+      "decided_by": "Spark / bug fix",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "state_timing_and_room_fields",
+      "area": "read",
+      "title": "Added keys_in_ticks, room_behind, drinking open_ticks (fixed milk/beer drain)",
+      "what": "Added me.keys_in_ticks (expected answer lead in ticks), me.room_behind (distance to the nearer wall behind us), and enemy drinking open_ticks — later fixing milk/beer drain rates to 2 and 4 per tick because EAyD runs twice a tick, and John's field duration to 167 ticks (was 177).",
+      "example": "When Henry has 85 px between himself and the left stage edge, state.me.room_behind reads 85 so he can compare it against roll_away's 180 room need.",
+      "commits": ["05f1cb7", "3d28564", "c00712e"],
+      "date": "2026-12-08",
+      "status": "new",
+      "decided_by": "council lf2-r7 / lf2-r8",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "menu_move_wording_and_single_reach",
+      "area": "menu",
+      "title": "One contact reach basis (REACH_SLACK deleted), fixed shield/whirlwind/stay_down facts",
+      "what": "Deleted REACH_SLACK (+25) and binary reach clauses so printed reach matches centre-to-centre contact reach; fixed Firzen stream crash, stay_down landing charge (30, Mark 50), whirlwind on frozen (refreezes, never fires at balls), and field wording ('hurts anyone who walks into it', 167 ticks).",
+      "example": "Every fighter's punch now prints exact contactReach (e.g. ', reaching 84') without adding 25 px of hidden slack or saying 'N short of reach'.",
+      "commits": ["b1cc465", "bfe69b7", "3d28564", "f265ded", "c00712e"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "hurts anyone who walks into it",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "legacy_hides_and_room_hide_removed",
+      "area": "hides",
+      "title": "Removed turnedInto, offScreen, needs, atStop, and wall room menu hides",
+      "what": "Deleted five old menu hides (turnedInto, offScreen, needs, atStop in 3d28564; wall room hide for run_out/roll_away/jump_back and executor wall roll refusal in 3c60e5e) so retreats stay on the menu with their room need printed.",
+      "example": "Even with room_behind: 20 at the corner, roll_away and run_out remain on the menu with their printed room distance instead of disappearing.",
+      "commits": ["3d28564", "3c60e5e"],
+      "date": "2026-12-11",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "shared_press_plan_two_beat_and_woody_1tick",
+      "area": "executor",
+      "title": "Shared press plan: two-beat 3-key specials, Woody teleports 1-tick, stage-1 resume deleted",
+      "what": "Moved special and follow-up key timing into one shared module (press-plan.mjs) used by both the executor and training graders: 3-key specials type Defend+direction then the final key 1 tick later, except Woody's teleports (Uj/Dj) which frame 110 cannot take and keep 1-tick typing after a down-step reset. Deleted stage-1 combo resume (which fired wrong specials on 69/268 checks).",
+      "example": "Typing Freeze's ice_blast sends Defend+forward on tick 0 and Attack on tick 1; typing Woody's teleport_to_enemy sends Defend+Up+Jump on one tick.",
+      "commits": ["3d28564", "7dd30eb", "a7e5986", "d1a890d", "c679549"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "guard_check_removed_from_reflex",
+      "area": "reflex",
+      "title": "Guard-meter refusal removed from block reflex and lane dodge",
+      "what": "142c3d6 (12-10) deleted the guard-meter check (`guard - ticks + bdefend <= 30`) from block_swing, block_thrown, and lane_dodge so the reflex blocks every blockable hit (`bdefend <= 60`) even when it will break the guard. In step-160 games guard breaks rose from 0.52 to 9.47/game (F1), though per-hit breaks still cost less than unblocked hits (38.9 vs 55.7 HP over 30 ticks, F8).",
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) ticks 1022-1058, Henry's guard meter sat at 36 and the reflex blocked three stars in 33 ticks (about 1.1 s), breaking his guard three times in a row (F1).",
+      "commits": ["142c3d6"],
+      "date": "2026-12-10",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "so we got by the nov 27 consensus that give up early is removed, cleanup the left over",
+      "receipt": null,
+      "finding": "F1, F6, F8"
+    },
+    {
+      "id": "guard_check_restoration_pending",
+      "area": "reflex",
+      "title": "Restoring pre-12-10 guard check in reflex (tested on fairtest branch)",
+      "what": "Branch fairtest (01a1288, not on main) restores the pre-12-10 guard check in block_swing and lane_dodge alongside keeping answers through a reflex. Across 5 fair-test games on CRAZY, guard breaks fell from 12.1 to 4.4/game (F9), but per-hit breaks save HP over unblocked hits (F8); awaiting owner ruling on whether to keep or restore the guard check on main.",
+      "example": "On fairtest Henry vs Rudolf, Rudolf vs John, John vs Davis, Woody vs Dennis, and Deep vs Freeze, 2 of 5 survived to time limit (vs 0 of 10 on 12-12 main) and guard breaks dropped nearly two-thirds (F9).",
+      "commits": ["01a1288"],
+      "date": "2026-12-13",
+      "status": "pending",
+      "decided_by": "pending owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F1, F8, F9"
+    },
+    {
+      "id": "executor_tactical_overrides_removed",
+      "area": "executor",
+      "title": "Close-call override, tactical overrides, item detours, and wall auto-attack removed",
+      "what": "7dd30eb (12-11) removed CLOSE_CALL (requiring 2x score to replace a lining-up attack), the 15-tick ask-blocking setup hold, auto-defend after held moves, defend's 12-tick threat wait, wait's auto-turn, auto-attacking breakable walls, item detours, and burst; made --policy force fail loudly if a forced move is missing.",
+      "example": "Picking wait now holds position with zero keys instead of turning around automatically, and picking defend presses Defend immediately even with no enemy swinging.",
+      "commits": ["7dd30eb"],
+      "date": "2026-12-11",
+      "status": "removed",
+      "decided_by": "council lf2-r9",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F5"
+    },
+    {
+      "id": "special_setup_hold_brought_back",
+      "area": "handoff",
+      "title": "10-tick setup hold for specials and same-pick plan preservation brought back",
+      "what": "After 7dd30eb's removal of the setup hold dropped special start rates to 9 of 92, 53da709 (12-11) brought back a 10-tick (about 0.3 s) setup hold for specials only (parking a different answer until the first key, hit, reflex, or lost plan, without blocking asks) and stopped a repeated pick of the same special from restarting its plan. Also allowed shields to cast while the enemy is lying down or off screen.",
+      "example": "In 39 student runs, 95% of started specials sent their first key within 10 ticks (about 0.3 s); parking competing answers during those 10 ticks stopped specials from cancelling mid-setup.",
+      "commits": ["7dd30eb", "53da709"],
+      "date": "2026-12-11",
+      "status": "brought_back",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F5"
+    },
+    {
+      "id": "run_in_out_steering_tried_and_removed",
+      "area": "executor",
+      "title": "run_in lane-steering/punch-stop and run_out ball-lane drift added then removed",
+      "what": "3d28564 (12-08) made run_in steer onto the enemy's z-line and stop at punch contact + skid, and made run_out drift off a non-homing ball's lane. Both were removed four days later in the 12-12 executor cleanup (422d557) so run_in and run_out run straight until the stage edge or a wall.",
+      "example": "On 12-08, picking run_in from 300 px away lined up vertically and braked right at punch range; today it double-taps forward and holds straight until a new answer arrives.",
+      "commits": ["3d28564", "422d557"],
+      "date": "2026-12-12",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "remove all yes let's do it",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "fifteen_executor_controls_removed_1212",
+      "area": "executor",
+      "title": "15 executor controls removed on 12-12 (aim holds, steering, dash/run helpers, grab pursuit)",
+      "what": "Removed 15 automatic executor behaviours in one sweep: reach/line/lift/off-screen holds before attacks, jump-attack line refusal, upper-hand spacing, run/dash attack approach and give-up, dash-to-run swap, run early stops/time cap/steering/drift, close-in backstep and depth lock, roll lease over reflexes, mid-air turn, grab pursuit, auto depth keys (steerLane), MP-loop/teleport key monopoly (narrowed to frameAllowsAction), silent retargeting when a pinned target dies, and summon-sword full-hands refusal.",
+      "example": "With the aim/line hold gone, Henry fired shoot at tick 1031 in fair-test Henry vs Rudolf while Rudolf stood 38-43 px off Henry's line (F10: 'fired at an empty line'); Firen can now fire at an off-screen Henry 600 px away; Freeze can re-summon ice sword into full hands.",
+      "commits": ["7f54cb6", "43624b3", "ddb386e", "422d557", "e3a172d", "ae87b96", "d3b202d", "2e5e9c9", "34a24ea"],
+      "date": "2026-12-12",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "remove all yes let's do it; since it's the model's choice tihs can go as well; executor shouldn't have a say in this so remove it",
+      "receipt": "440f311b",
+      "finding": "F3, F10"
+    },
+    {
+      "id": "which_executor_jobs_to_restore_pending",
+      "area": "executor",
+      "title": "Touch-up review: which removed executor jobs to keep out vs bring back",
+      "what": "After seeing step 160 miss shots off-line and struggle with movement on 12-12/13 (F3, F10), the owner opened a per-job review of the removed executor controls (such as aim/line holds and movement helpers) to decide which ones the executor should keep versus leave to the model.",
+      "example": "On 12-12 main, step 160's plain attacks dealt HP within 25 ticks only 22% of the time (vs 41% for the 12-05 model, F3), and Henry fired arrows into an empty line (F10).",
+      "commits": [],
+      "date": "2026-12-13",
+      "status": "pending",
+      "decided_by": "pending owner",
+      "owner_words": "we could keep what the executor was doing good, and the quick wins that we could remove from the executor's responsibilities and put into the model without disturbing how it would behave ... instead of our ambitious approach of removing most of the executor stuff",
+      "receipt": "b5304089",
+      "finding": "F3, F10"
+    },
+    {
+      "id": "offline_balls_not_blocked",
+      "area": "reflex",
+      "title": "Block reflex no longer blocks balls passing off our line",
+      "what": "Tightened block_thrown's depth check from DODGE_Z (25 px) to the projectile's actual hit-box z-width (hitZOf, engine default 16 px) so a ball already sidestepped safely off our line is no longer blocked.",
+      "example": "In the 12-11 harvest games, after 66 of 119 sidesteps of Louis's gust the reflex still raised a block against the gust passing 21-24 px off line (459 needless block ticks); 5ec9644 stopped that.",
+      "commits": ["5ec9644"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "yeah great catch remove it",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "rear_ball_turn_and_block_and_post_ko",
+      "area": "reflex",
+      "title": "Block reflex turns to block rear shots; all defence stops after KO",
+      "what": "Updated block_thrown so a blockable ball/weapon arriving from behind turns the fighter toward it and presses Defend, and disabled reflexes and asks once every enemy reads 0 HP (arena.foesDown).",
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 12, Henry faced right while Rudolf's star approached from the left, so block_thrown turned Henry left to block it.",
+      "commits": ["74774a9"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "you can block a ball coming from behind if you turn and press block (that's it); agredd",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "gust_delay_tried_and_reverted",
+      "area": "reflex",
+      "title": "First-frame gust reaction delay tried and reverted",
+      "what": "9cb3bac (12-13) hid enemy henry_wind gusts from the reflex and ask on Henry's frame 0 and Louis's start frames 50-52 (5-6 ticks, about 0.2 s) because reacting on frame 0 felt like cheating (F7: reflex reacted at median 1-2 ticks on 57 of 105 gusts). be24b8d (12-13) reverted the src change so the owner can choose among options first.",
+      "example": "In Davis vs Louis (2026-12-12T19-21-12) tick 1490, the reflex blocked Louis's gust 4 ticks out — frame 0/1 has bdefend 60/36 and breaks guard by itself.",
+      "commits": ["9cb3bac", "be24b8d"],
+      "date": "2026-12-13",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "feels like cheating; i want to know a few options to pick from first",
+      "receipt": null,
+      "finding": "F7"
+    },
+    {
+      "id": "gust_options_pending",
+      "area": "reflex",
+      "title": "Gust reaction options awaiting owner choice",
+      "what": "After reverting 9cb3bac in be24b8d, choosing how to handle Henry's and Louis's gusts (e.g. unseen reaction delay vs letting the model handle gusts vs dodge/block rules) is waiting on the owner to pick from options.",
+      "example": "Across 80 games (F7), 105 enemy gusts appeared: the reflex took the keys on 57 within 0-3 ticks (blocked 41, sidestepped 16), and our fighter still lost HP within 20 ticks after 59 of them.",
+      "commits": ["be24b8d"],
+      "date": "2026-12-13",
+      "status": "pending",
+      "decided_by": "pending owner",
+      "owner_words": "i want to know a few options to pick from first",
+      "receipt": null,
+      "finding": "F7"
+    },
+    {
+      "id": "ice_columns_and_ground_fire_in_danger",
+      "area": "read",
+      "title": "Standing ice columns and enemy ground-fire patches added to state.danger",
+      "what": "Added enemy standing ice columns (freeze_column) and merged enemy ground-fire patches (distance, side, length, line, burns_for_ticks, under_you — no line_gap) to state.danger so the model sees them before walking or shooting into them.",
+      "example": "When Firen's fire_run leaves flames on our line, state.danger merges touching flames into one patch with burns_for_ticks before Deep leaps into it.",
+      "commits": ["dae11ab", "0116862", "7f54cb6"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "agreed it should be in the danger list; could be made slightly smaller",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "own_lasting_objects_and_rich_state",
+      "area": "read",
+      "title": "Own lasting objects, clones, and full self/enemy state clocks added",
+      "what": "Added state.own_objects (force field, ground fire, ice columns, heal orb with ticks_left), state.own_clones, and self/enemy fields invisible_ticks, armour, fall_meter, hittable_in_ticks, lands_in_ticks, pose_ticks_left, healing_ticks, holding_hp, turned_from, stored_form, lifted, and frozen open_ticks (+28 tokens median).",
+      "example": "When Rudolf casts shadow clones and invisibility, state carries both me.invisible_ticks and own_clones with each clone's HP and stance.",
+      "commits": ["8285335", "01b30dd"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "i want all even the lower values one",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "hp_ceiling_added_and_reverted",
+      "area": "read",
+      "title": "hp_ceiling field added to state then removed",
+      "what": "01b30dd (12-12) added hp_ceiling (recoverable dark-HP cap) to me and threats despite the 12-09 ruling against it; 79c7cc0 (12-13) removed hp_ceiling from both.",
+      "example": "State now reports only hp: '228 of 500' without a separate hp_ceiling field.",
+      "commits": ["01b30dd", "79c7cc0"],
+      "date": "2026-12-13",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "no i don't want that; take it out it's redundant, the model knows the cap is 500",
+      "receipt": "addc8876",
+      "finding": null
+    },
+    {
+      "id": "show_what_applies_now_menu_1213",
+      "area": "menu",
+      "title": "Menu shows only current-distance damage, even explosion wording, and standing weapon swing",
+      "what": "79c7cc0 and 5f9f1eb (12-13) finished the 'show only what applies now' rules: flight-time moves (Dennis's chasing_ball 65->40, Rudolf's star 25->22) print only the single damage at the enemy's current distance (dropping 'same damage at any distance'), even explosions read 'within N around you', and Freeze's summon_sword prints only the standing swing damage (30).",
+      "example": "When Dennis faces an enemy 350 px away, special_chasing_ball prints 'Damage is 40.' instead of listing both close and far phases.",
+      "commits": ["79c7cc0", "5f9f1eb"],
+      "date": "2026-12-13",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "keep only 30",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "louis_grab_distance_pending",
+      "area": "menu",
+      "title": "Louis's grab (whirlwind_throw) distance boundary still states both outcomes",
+      "what": "Row 7 of the 12-08/12-09 'show what applies now' table is still unfinished: Louis's whirlwind_throw menu text states both distance outcomes because its exact distance boundary has not yet been proven from frame data.",
+      "example": "Louis's special_whirlwind_throw menu line still describes both close and far outcomes instead of only the one that applies at the current gap.",
+      "commits": ["5f9f1eb"],
+      "date": "2026-12-13",
+      "status": "pending",
+      "decided_by": "pending frame proof / owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "filter_reads_move_data",
+      "area": "build",
+      "title": "Data filter reads ball moves and spawnDeadzone directly from _profiles.json",
+      "what": "Updated filter.py so ball actions and point-blank miss zones come from build/_profiles.json (move.spawnDeadzone) instead of hardcoded move lists or regex-matching menu text, allowing the menu to drop the ball miss-zone sentence.",
+      "example": "Freeze's ice_blast deadzone (counting his 19 px forward step) is read from _profiles.json directly by filter.py.",
+      "commits": ["8423d5f", "f265ded"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "agreed remove it",
+      "receipt": "addc8876",
+      "finding": null
+    },
+    {
+      "id": "parallel_build_upload_allowlist_and_preflight",
+      "area": "build",
+      "title": "Parallel data build, 14-file upload allowlist, whole-game isolation, and preflight.py",
+      "what": "Made build-data.sh run builders in parallel (JOBS=3) with the slow ball builder starting first, shrunk Qualia uploads by 59 MB via bundle.txt allowlist, moved check-data.py after seal_build.py, excluded whole test games from training splits, and added preflight.py to verify hashes, leak isolation, and encoder acceptance before touching a GPU.",
+      "example": "Starting build-flips-reverse-balls.mjs alongside score/export cut wall time on data-t8 after it had taken 32 of data-t7's 47 minutes alone.",
+      "commits": ["9b5f65b", "6c3739a", "abd8d34", "747eef3", "849a06a", "5d27142", "a3a8e5e"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "do both; do 1",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "harvest_games_and_split_final",
+      "area": "build",
+      "title": "132 harvest games added to split-final.json (with throw & heal games moved to val)",
+      "what": "Assigned all 132 harvest games from 12-11/12 into split-final.json (every 4th game to val) and moved 3 real throw games and 1 heal harvest game to validation so thrown_fall and heal_full_hp have real dev pairs.",
+      "example": "Moving 3 Davis/Freeze/Woody vs Louis throw games to val gave thrown_fall 8 real dev pairs (up from 0).",
+      "commits": ["fd061ef", "a93289d", "89dc264", "501bbc7"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "go ahead",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "round_named_files_renamed",
+      "area": "build",
+      "title": "Round-named scripts and flags renamed to what they do",
+      "what": "Renamed legacy round-numbered scripts and trainer options (such as train_r4.py -> train.py, score-r4.mjs -> score.mjs, export-r4.mjs -> export.mjs, build-probes-d9.mjs -> build-probes.mjs, --pick touchup -> --pick probes) so every file and flag says what it does.",
+      "example": "The data pipeline now invokes training/score.mjs, training/export.mjs, training/build-probes.mjs, and training/train/train.py instead of round-numbered filenames.",
+      "commits": ["d089a47"],
+      "date": "2026-12-10",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "docs_consolidated_into_touchup",
+      "area": "build",
+      "title": "Docs consolidated into training/touchup/",
+      "what": "Consolidated scattered active docs (LEDGER, plan, cleanup-log, council-research, open-issues, vela-addons — deleted) into training/touchup/{README,plan,findings,rulings,infra}.md, moved px.js rules into engine-proofs.md, corrected 16 doc-vs-code contradictions, and repointed check-docs.mjs.",
+      "example": "Every active owner ruling now lives in one file (training/touchup/rulings.md) with quotes, receipts, and code line citations.",
+      "commits": ["8857ac4"],
+      "date": "2026-12-13",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "one place with the context needed moving; do that; agreed",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "factschool_retired_narrow_kinds",
+      "area": "factschool",
+      "title": "Retired narrow/redundant Fact School kinds and moved shared facts to move descriptions",
+      "what": "Dropped ball_class, guard_worn_vs_free_block, and 7 narrow kinds covered by shared move descriptions, plus later dropped John's field_cast_too_late and the two strong-ball/strike weapon lessons by owner ruling.",
+      "example": "data-t5 had 108 ball_class train rows; data-t8 replaced them with object-specific ball_clash and ball_class_clash questions.",
+      "commits": ["914586d", "7dd4f15", "9055703", "6e01564"],
+      "date": "2026-12-12",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "we won't be teaching through fact school but teaching them alongside ... the moves desc; agreed drop it ... a very narrow edge case",
+      "receipt": "606becb0",
+      "finding": null
+    },
+    {
+      "id": "factschool_grounded_and_game_split",
+      "area": "factschool",
+      "title": "Fact School split by whole game and grounded on real game states",
+      "what": "Split Fact School rows strictly by game (take_split with global disjointness), grounded fight-rule questions on real train/test game states whose answers depend on the state (growing from 320 to 675 state-carrying train rows), and capped every kind at <= 12% of train.",
+      "example": "Instead of only stateless trivia, a grounded melee_reach_check row shows a real fight state with distance 92 and asks whether the fighter's punch reaches.",
+      "commits": ["b8ec612", "a7f956c", "e3ef450", "ae60a26"],
+      "date": "2026-12-11",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "factschool_expanded_to_74_kinds",
+      "area": "factschool",
+      "title": "Fact School expanded from 53 to 74 kinds for consistency with pairs and own-state",
+      "what": "Added 20+ new Fact School kinds covering whirlwind on frozen & vs ball, fire run vs ball, arrow vs normal ball, lying/rising/thaw blink, per-fighter juggle moves, dizzy timing, 4-punch-throw best hold, invisible body, John heal rate/ceiling, own field/armour/invisibility/clones, resummoning sword into full hands, ice sword wear, melee reach checks (128 rows), and run_out at stage edge.",
+      "example": "Every fighter now has a hold_best fact teaching that 4 punches followed by a throw is the highest damage from a dizzy grab (with Rudolf's transform exception).",
+      "commits": ["914586d", "8423d5f", "b8ec612", "8285335", "ee8a74b", "9055703", "84f4d6f"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "we need to be consistent we can't have moves in x and y and other moves only in y or x",
+      "receipt": "440f311b",
+      "finding": null
+    },
+    {
+      "id": "pairs_retired_from_t5",
+      "area": "pairs",
+      "title": "Retired louis_armour_hp, sonata_lift, downed_enemy_hittable, and flip_air_invulnerable from pairs",
+      "what": "Removed four pair families from training: louis_armour_hp and sonata_lift (one-fighter rules moved to Fact School after sonata_lift caused 99% stay_down picks in 12-05 games), downed_enemy_hittable (hidden live), and flip_air_invulnerable (covered by hides/Fact School).",
+      "example": "In the 25 baseline games, sonata_lift's 88 unbalanced pairs had pushed flip_up down so hard that the 12-05 model picked stay_down 99% of the time.",
+      "commits": ["60e7472", "914586d", "05e456c", "41da351"],
+      "date": "2026-12-06",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "i want that gone and only noted in the fact school",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "pairs_strict_proofs_margins_and_dedupe",
+      "area": "pairs",
+      "title": "Engine-verified pairs, shared HP/MP margins, one pair per source moment, rule-8 gate",
+      "what": "Enforced frame-simulator contact proofs on clash/element/fall/reach families, shared 5 HP / 25 MP margins (40 HP heal gain) from real observed runs, one pair per source moment across all families in select_flips.py, and hard build failure if any kept family hits zero in train or dev (reversing the temporary 12-11 dropped_empty allowance).",
+      "example": "Moment deduplication in data-t8 cleanly retired 144 overlapping train pairs and 28 dev pairs while keeping smaller families like field_blocks_shot intact.",
+      "commits": ["41da351", "4ebed40", "20d41e6", "9e37a09", "5fd78ca", "bb14d18", "9532d40", "0a5a00b", "cda776d", "6e01564", "24e86ac", "7905d6d"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "we need to bullet proof ourselves; agreed",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "pairs_expanded_7_to_28_families",
+      "area": "pairs",
+      "title": "Active pair families expanded from 7 (data-t5) to 28 (data-t8)",
+      "what": "Built and wired 23 new or rebuilt engine-verified pair families across 7 new builders (elements, knowledge, falls, reverse-field, reverse-balls, edge, reach), bringing training pairs from 1,832 (7 families) to 2,705 (28 families) — including icicle_on_frozen, incoming_piercing_vs_our_normal, normal_ball_into_reflecting_strike, ice_ball_converts_ours, falling_enemy_late, lying_filter_off, explosion_low_hp, heal_full_hp, normal_ball_into_fire_run, field_returns_normal_ball, flip_up_edge + thrown_fall, grab_after_recovery, field_blocks_shot, ice_into_strong_ball, reflect_strike_vs_strong_ball, juggle_weak_hit, hold_fifth_punch, run_out_at_edge, melee_out_of_reach, our_piercing_vs_breaker, ball_into_ice_column, shot_into_fire_run, and reflect_special_vs_strong_ball.",
+      "example": "data-t8 added 59 run_out_at_edge pairs where run_out works mid-stage and fails at the corner; paired with two-board contrast and no attack rows, step 160 started picking run_out 15.2 times/game with nothing in danger (F10).",
+      "commits": ["914586d", "41da351", "7b314ba", "5a97dc1", "1d765f4", "4d0904e", "3a8d31a", "5d05669", "a0dcc54", "864f8e7", "ebcc24a", "9741b37", "34495e6", "ff7a01c", "89b0a1d", "57bb77f", "a799b4c", "a6952a1", "a69245e", "18a990a", "4378c92", "ce61cb0", "1b5e4ba", "6d8951b", "4a9fee7"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": "i want consistency as much as possible if they should get a pair but the circustances aren't there we create the circumectances forcefully; this needs teaching afaik to the model",
+      "receipt": "606becb0",
+      "finding": "F10"
+    },
+    {
+      "id": "pairs_dropped_by_ruling",
+      "area": "pairs",
+      "title": "Seven pair families tried and dropped by ruling (DROPPED_BY_RULING)",
+      "what": "Built and then removed from KEEP by owner ruling: paid_cancel_vs_free_defence (depended on our reflex, moved to Fact School), burning_enemy_melee and falling_enemy_weak (no teaching by absence on Inferno/ground fire), room_no_room (0/0 honest yield), field_cast_too_late (narrow edge case), and thrown_weapon_vs_strong_ball / thrown_weapon_into_strike (0/0 yield, dropped narrowly).",
+      "example": "paid_cancel_vs_free_defence built 300/80 pairs on 12-06, was thinned to 22/3 on 12-07, and was dropped completely on 12-11 under rule 4 because its label rested on our reflex rather than the game.",
+      "commits": ["05e456c", "7dd4f15", "41da351", "20d41e6", "1d765f4", "44af88a", "6e01564"],
+      "date": "2026-12-12",
+      "status": "reverted",
+      "decided_by": "owner",
+      "owner_words": "i don't like teaching absentisim; Agreed; agreed drop it ... a very narrow edge case; we can drop that instead of chasing it i agree",
+      "receipt": "440f311b, 606becb0",
+      "finding": null
+    },
+    {
+      "id": "pairs_pending_redesign",
+      "area": "pairs",
+      "title": "Two pair families held in PENDING_REDESIGN (field_punishes_walk_in, invisible_filter_off)",
+      "what": "Kept out of KEEP in select_flips.py until their B-sides have frame-simulator proof instead of relying on harness steering (field_punishes_walk_in: 111/19 retired) or unsimulated invisibility hits (invisible_filter_off: 150/25 retired).",
+      "example": "field_punishes_walk_in's B-side assumed John steps out and chases, which was harness steering rather than a pure engine rule.",
+      "commits": ["7b314ba", "20d41e6"],
+      "date": "2026-12-11",
+      "status": "pending",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "loop_arm_only_random_k",
+      "area": "run",
+      "title": "Loop arm only (no plain arm), random K in {1, 2, 3} instead of joint 1-4",
+      "what": "Dropped the plain and plain-head arms so run.sh trains only the looped student (--loop 9,17,2). Removed --loop-ks 1,2,3,4 from the launcher so each training step samples one random K in {1, 2, 3} (serving at K=2) instead of averaging all 4 depths per step.",
+      "example": "12-05 trained t5-plain and t5-loop-head (--loop-ks 1,2,3,4); 12-12 trained only one loop arm with random K in {1, 2, 3}.",
+      "commits": ["8afdbf3", "ad6778b"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "loop only",
+      "receipt": "dacaaa54",
+      "finding": null
+    },
+    {
+      "id": "skip_fight_rows_in_1212_recipe",
+      "area": "losses",
+      "title": "Landed-attack fight rows removed from training (--skip-fight-rows)",
+      "what": "After council lf2-recipe found that data-t5's 1,513 fight rows were all landed attacks seen ~13 times and drove multi-fact probes down, the 12-12 recipe passed --skip-fight-rows (attack weight 0), training solely on Fact School and can't-work pairs. Combined with two-board contrast on 756 block pairs, this left nothing to balance defend and run_out upward pushes (F3, F4, F10).",
+      "example": "In live play, attack picks dropped from 46.6% (12-05) to 10.8% (12-12 step 160), while defend jumped from 0% to 45.1% (67% with nobody attacking, F3).",
+      "commits": ["7507054", "945783a", "ad6778b"],
+      "date": "2026-12-11",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F3, F4, F10"
+    },
+    {
+      "id": "training_schedule_and_exposure_updates",
+      "area": "run",
+      "title": "360-step schedule, lr 1e-5, single-phase Fact School, explicit DATA, full exposure cap",
+      "what": "Changed the training schedule from 600 steps / warmup 60 / eval every 100 / lr 8e-6 / two-phase Fact School (0:20:0.40, 350:10:0.10) to 360 steps / warmup 20 / eval every 40 / lr 1e-5 / single-phase Fact School (0:20:0.40) / --extend never. Extended the 4-showing cap to Fact School and pairs, and made DATA mandatory with no default.",
+      "example": "At 360 steps with eval every 40, the 12-12 run logged 10 checkpoints (0, 40, 80, ..., 360) instead of 6, catching the step-40 and step-160 peaks cleanly.",
+      "commits": ["ad6778b", "3467f04", "86eab3f", "ab42ba5", "f40148b"],
+      "date": "2026-12-11",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "Make DATA explicit",
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "two_board_contrast_on_all_families",
+      "area": "losses",
+      "title": "Two-board contrast loss applied to every pair family (and shared_options support)",
+      "what": "86eab3f (12-11) added two-board contrast (flip_good_loss) for two-option pairs so flip_up_edge would not teach 'never flip'; 9b40db8 (12-12) expanded two-board contrast to EVERY pair family and added shared_options encoding for melee_out_of_reach. Because 756 pairs had defend as the move that works on the good board (and 59 had run_out), flip_good_loss actively raised defend and run_out on good boards (F4, F10).",
+      "example": "On our_guard_broken dev pairs in the 12-12 eval log, mean_p_good for defend jumped from 0.030 at step 0 to 0.714 at step 40 and 0.589 at step 160 (F4).",
+      "commits": ["86eab3f", "9b40db8"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "fine by me",
+      "receipt": null,
+      "finding": "F4, F10"
+    },
+    {
+      "id": "pair_balance_and_attack_share_pending",
+      "area": "losses",
+      "title": "Touch-up decision: pair-family balance, contrast loss, and small attack-row share",
+      "what": "Open decision for the touch-up run on how to eliminate the 45% defend and 15/game run_out habits without re-introducing attack-row bias (choosing whether to rebalance block/retreat pair counts, adjust flip_good_loss, and/or add a small fight-row share).",
+      "example": "756 of 2,705 data-t8 train pairs (28%) contrast defend, and 59 contrast run_out — both became over-picked in live games despite never being picked by the 12-05 model (F3, F4, F10).",
+      "commits": [],
+      "date": "2026-12-13",
+      "status": "pending",
+      "decided_by": "pending owner",
+      "owner_words": "We could add some attack rows, but not a lot because adding a lot would make the model biased. 28% of the pairs about blocking, so I need to figure out why is that.",
+      "receipt": "b5304089",
+      "finding": "F3, F4, F10"
+    },
+    {
+      "id": "step0_floor_and_flip_tiebreak",
+      "area": "eval_pick",
+      "title": "Step 0 competes as the floor (START_WON); ties break on flip-family mean",
+      "what": "Removed --no-step0-eval so step 0 always runs and sets the floor (writing START_WON via shared pick_reason.py instead of exporting when no eligible trained checkpoint beats step 0), and switched the 0.05 tie-band tiebreaker from val_pos (which scores skipped attack rows) to dev flip-family joint_pass mean.",
+      "example": "On 12-12, step 0 won cleanly with START_WON (all trained checkpoints failed the 15% ungraded check) instead of silently exporting a failing model with GATES_FAILED.",
+      "commits": ["ad6778b", "945783a", "9b5f65b", "f40148b"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": null
+    },
+    {
+      "id": "scenario_eval_suite_and_rescore",
+      "area": "eval_pick",
+      "title": "Diagnostic scenario eval suite (1,044 val boards), batched eval, and local rescoring",
+      "what": "Added build-scenarios.mjs (1,044 engine-graded val boards across scenario groups) logged beside step 0 at every eval as a diagnostic report, batched pair/scenario evals for speed, updated probe grading to cast-position replay, and added rescore_checkpoint.py to re-score kept checkpoints locally.",
+      "example": "Rescoring the 12-05 model on the 12-12 run's 1,206 boards with rescore_checkpoint.py proved it picked defend 0 times (punch 520, shoot 139), confirming the block habit came from training (F4).",
+      "commits": ["e856e47", "498e2c6", "472de9a", "dfc9390", "aef9f9c", "f40148b", "bc7405e", "c013251"],
+      "date": "2026-12-12",
+      "status": "new",
+      "decided_by": "owner",
+      "owner_words": null,
+      "receipt": null,
+      "finding": "F4"
+    },
+    {
+      "id": "paired_opponent_telemetry_and_downloads",
+      "area": "games",
+      "title": "Paired baseline set to t5-loop-head, Elo/telemetry reports added, downloads capped at 2 models",
+      "what": "Switched the paired-games opponent to t5-loop-head, added Elo ratings to paired-report.mjs plus per-game telemetry/arm-digest/ask-window/pick-outcomes tools, and capped local Wi-Fi downloads from Qualia/Drive at two models per run.",
+      "example": "After the 12-12 run, only two checkpoints (step 160 and step 40) were downloaded locally for the paired games while all 10 stayed on Drive.",
+      "commits": ["86e2787", "4987408", "04aa946", "6c5ab61", "3edd0f5", "1cfaed5"],
+      "date": "2026-12-12",
+      "status": "changed",
+      "decided_by": "owner",
+      "owner_words": "as long only 2 models gets downloaded on my wifi thats fine",
+      "receipt": "606becb0",
+      "finding": null
+    }
+  ],
+  "preempted": [
+    {
+      "behaviour": "Swing block reflex (block_swing): automatically presses Defend on any melee swing due within 6 ticks (0.2 s) with bdefend <= 60, regardless of guard meter",
+      "where": "src/executor/reflex.mjs:343-350",
+      "fires_per_game": "15.75 episodes/game (69.6 ticks/game; 630 starts and 164 attack attempts interrupted across 40 step-160 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "our_guard_broken", "where": "training/build-flips.mjs:36" },
+        { "kind_or_family": "unblockable_incoming", "where": "training/build-flips-projectiles.mjs:1088" },
+        { "kind_or_family": "melee_out_of_reach", "where": "training/build-flips-reach.mjs:451" },
+        { "kind_or_family": "rule_guard", "where": "training/factschool_gen.py:1496" },
+        { "kind_or_family": "basic_guard", "where": "training/factschool_gen.py:1973" },
+        { "kind_or_family": "block_interaction", "where": "training/factschool_gen.py:1133" },
+        { "kind_or_family": "blocked_hits", "where": "training/factschool_gen.py:1154" },
+        { "kind_or_family": "contacts_against_block", "where": "training/factschool_gen.py:1172" }
+      ],
+      "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 714, Henry's guard meter was already 38 (over the 30 break line) and block_swing forced Defend against Woody's run_attack instead of letting the model jump, counter, or avoid the break — shattering Henry's guard at tick 716."
+    },
+    {
+      "behaviour": "Projectile/thrown-weapon block reflex (block_thrown): automatically turns and presses Defend on any blockable ball, gust, or thrown weapon arriving within 6 ticks (0.2 s) inside its hit-box z-width",
+      "where": "src/executor/reflex.mjs:331-341",
+      "fires_per_game": "9.63 episodes/game (44.5 ticks/game; 385 starts across 40 games: 220 thrown weapons, 165 energy balls; 20 from behind; 42 with enemy henry_wind gust; 25 attack attempts interrupted)",
+      "lessons_preempted": [
+        { "kind_or_family": "incoming_piercing_vs_our_normal", "where": "training/build-flips-projectiles.mjs:1030" },
+        { "kind_or_family": "normal_ball_into_reflecting_strike", "where": "training/build-flips-elements.mjs:191" },
+        { "kind_or_family": "ice_ball_converts_ours", "where": "training/build-flips-elements.mjs:235" },
+        { "kind_or_family": "reflect_special_vs_strong_ball", "where": "training/build-flips-elements.mjs:275" },
+        { "kind_or_family": "ice_into_strong_ball", "where": "training/build-flips-reverse-balls.mjs:241" },
+        { "kind_or_family": "our_piercing_vs_breaker", "where": "training/build-flips-reverse-balls.mjs:269" },
+        { "kind_or_family": "reflect_strike_vs_strong_ball", "where": "training/build-flips-reverse-balls.mjs:276" },
+        { "kind_or_family": "normal_ball_into_fire_run", "where": "training/build-flips-knowledge.mjs:46" },
+        { "kind_or_family": "shot_into_fire_run", "where": "training/build-flips-reverse-field.mjs:254" },
+        { "kind_or_family": "field_returns_normal_ball", "where": "training/build-flips-knowledge.mjs:48" },
+        { "kind_or_family": "field_blocks_shot", "where": "training/build-flips-reverse-field.mjs:259" },
+        { "kind_or_family": "our_guard_broken", "where": "training/build-flips.mjs:36" },
+        { "kind_or_family": "unblockable_incoming", "where": "training/build-flips-projectiles.mjs:1088" },
+        { "kind_or_family": "ball_clash", "where": "training/factschool_gen.py:1293" },
+        { "kind_or_family": "ball_class_clash", "where": "training/factschool_gen.py:2005" },
+        { "kind_or_family": "ball_reflect", "where": "training/factschool_gen.py:2034" },
+        { "kind_or_family": "punch_vs_ball", "where": "training/factschool_gen.py:1339" },
+        { "kind_or_family": "fire_run_vs_ball", "where": "training/factschool_gen.py:2124" },
+        { "kind_or_family": "field_vs_object", "where": "training/factschool_gen.py:2022" },
+        { "kind_or_family": "thrown_weapon_vs_ball", "where": "training/factschool_gen.py:2101" },
+        { "kind_or_family": "whirlwind_vs_ball", "where": "training/factschool_gen.py:2115" }
+      ],
+      "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 819, Woody's energy ball was 130 px away (~4 ticks out) and block_thrown forced Defend even with Henry's guard at 62 and 110 MP available; in Davis vs Louis (2026-12-12T19-21-12) tick 1490, block_thrown blocked Louis's gust (which breaks guard on frame 0/1) instead of letting Davis answer."
+    },
+    {
+      "behaviour": "Lane sidestep reflex (lane_dodge) + dodge_up/dodge_down omitted from menu: automatically steps up or down off any non-homing ball, star, gust, or throw windup on our line once 4 ticks (about 0.1 s) of dodge margin remain",
+      "where": "src/executor/reflex.mjs:301-327",
+      "fires_per_game": "3.17 episodes/game (18.9 ticks/game; 127 starts across 40 games: 65 throw windups, 50 balls, 12 stars; 6 with enemy henry_wind gust; 26 attack attempts interrupted)",
+      "lessons_preempted": [
+        { "kind_or_family": "incoming_piercing_vs_our_normal", "where": "training/build-flips-projectiles.mjs:1030" },
+        { "kind_or_family": "normal_ball_into_reflecting_strike", "where": "training/build-flips-elements.mjs:191" },
+        { "kind_or_family": "ice_ball_converts_ours", "where": "training/build-flips-elements.mjs:235" },
+        { "kind_or_family": "reflect_special_vs_strong_ball", "where": "training/build-flips-elements.mjs:275" },
+        { "kind_or_family": "ice_into_strong_ball", "where": "training/build-flips-reverse-balls.mjs:241" },
+        { "kind_or_family": "our_piercing_vs_breaker", "where": "training/build-flips-reverse-balls.mjs:269" },
+        { "kind_or_family": "reflect_strike_vs_strong_ball", "where": "training/build-flips-reverse-balls.mjs:276" },
+        { "kind_or_family": "normal_ball_into_fire_run", "where": "training/build-flips-knowledge.mjs:46" },
+        { "kind_or_family": "shot_into_fire_run", "where": "training/build-flips-reverse-field.mjs:254" },
+        { "kind_or_family": "field_returns_normal_ball", "where": "training/build-flips-knowledge.mjs:48" },
+        { "kind_or_family": "field_blocks_shot", "where": "training/build-flips-reverse-field.mjs:259" },
+        { "kind_or_family": "ball_clash", "where": "training/factschool_gen.py:1293" },
+        { "kind_or_family": "ball_class_clash", "where": "training/factschool_gen.py:2005" },
+        { "kind_or_family": "ball_reflect", "where": "training/factschool_gen.py:2034" },
+        { "kind_or_family": "punch_vs_ball", "where": "training/factschool_gen.py:1339" },
+        { "kind_or_family": "fire_run_vs_ball", "where": "training/factschool_gen.py:2124" },
+        { "kind_or_family": "field_vs_object", "where": "training/factschool_gen.py:2022" },
+        { "kind_or_family": "rule_ball_rules", "where": "training/factschool_gen.py:1784" }
+      ],
+      "example": "In Davis vs Louis (2026-12-12T19-21-12) tick 2015, lane_dodge stepped Davis down away from Louis's gust windup (~11 ticks out); in Henry vs Woody (2026-12-12T19-00-23) tick 509, lane_dodge stepped Henry off Woody's energy ball (~8 ticks out), taking away any chance for the model to fire back, punch-reflect, or clash."
+    },
+    {
+      "behaviour": "Ground-fire sidestep reflex (fire_step): steps up or down when standing in enemy ground fire if the model's fresh answer is wait, defend, or punch",
+      "where": "src/executor/reflex.mjs:292-300",
+      "fires_per_game": "0.07 episodes/game (0.4 ticks/game; 3 starts across 40 games — only 4 games faced Firen; 1 attack attempt interrupted)",
+      "lessons_preempted": [
+        { "kind_or_family": "ground_fire_effect", "where": "training/factschool_gen.py:1188" },
+        { "kind_or_family": "ground_fire_block", "where": "training/factschool_gen.py:1277" },
+        { "kind_or_family": "rule_ground_fire", "where": "training/factschool_gen.py:1800" }
+      ],
+      "example": "In Dennis vs Firen (2026-12-12T19-25-24) tick 2224, Dennis stood 4 px off Firen's ground fire and fire_step automatically held down to step out of it."
+    },
+    {
+      "behaviour": "Downed/rising/thaw-blink menu hide (targetDown): withholds all strikes, shots, lifts, grabs, and striking follow-ups while the enemy lies down or would be hit during get-up/thaw blink",
+      "where": "src/state/options.mjs:112-119",
+      "fires_per_game": "55.5 asks/game (2,219 of 19,038 asks = 11.7%; 17,552 attack options withheld across 40 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "lying_filter_off", "where": "training/build-flips.mjs:40" },
+        { "kind_or_family": "invulnerable_window", "where": "training/factschool_gen.py:1475" },
+        { "kind_or_family": "frozen_thaw", "where": "training/factschool_gen.py:2746" },
+        { "kind_or_family": "rule_combat_states", "where": "training/factschool_gen.py:1831" }
+      ],
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 736, Rudolf lay knocked down and targetDown hid punch, shoot, dash_attack, and specials — so the 300 lying_filter_off pairs trained in data-t8 never face a live menu with attacks offered on a lying foe."
+    },
+    {
+      "behaviour": "Executor unhittable(t) attack hold: even if an attack answer is already active when the enemy enters knocked_down, the executor presses zero keys instead of swinging (except for shields)",
+      "where": "src/executor/actions.mjs:42-45",
+      "fires_per_game": "10.6 ticks/game (424 ticks across 40 games where a model attack pick produced empty keys against a knocked_down enemy)",
+      "lessons_preempted": [
+        { "kind_or_family": "lying_filter_off", "where": "training/build-flips.mjs:40" },
+        { "kind_or_family": "invulnerable_window", "where": "training/factschool_gen.py:1475" },
+        { "kind_or_family": "rule_combat_states", "where": "training/factschool_gen.py:1831" }
+      ],
+      "example": "In Freeze vs Louis (2026-12-12T19-27-56) tick 1990, Freeze had special_ice_blast active while Louis was knocked_down 1,012 px away, and aimedAttack held empty keys instead of firing."
+    },
+    {
+      "behaviour": "Distance cutoff hiding jump_back past 160 px (RUN_OUT_MAX_X): withholds jump_back under the executor rule whenever the nearest enemy is farther than 160 px",
+      "where": "src/state/options.mjs:341-345",
+      "fires_per_game": "265.1 asks/game (10,602 asks across 40 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "run_out_at_edge", "where": "training/build-flips-edge.mjs:46" }
+      ],
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 1, Rudolf started 164 px away so jump_back was withheld ('already 164 away, past the 160 a jump back starts from')."
+    },
+    {
+      "behaviour": "Special setup hold (10 ticks, about 0.3 s) and committed-move lock: parks any different model answer in deferred while a special lines up or types its combo, or while a jump/dash is committed",
+      "where": "src/executor/loop.mjs:252-253",
+      "fires_per_game": "16.20 deferred answers/game (56.4 ticks/game; 648 deferred answers across 40 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "unblockable_incoming", "where": "training/build-flips-projectiles.mjs:1088" },
+        { "kind_or_family": "our_guard_broken", "where": "training/build-flips.mjs:36" },
+        { "kind_or_family": "follow_up_link", "where": "training/factschool_gen.py:2915" }
+      ],
+      "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 539, the model switched to defend while special_five_arrows was still lining up; the setup hold parked defend in deferred instead of blocking right away."
+    },
+    {
+      "behaviour": "Teleport and MP-loop key release (frameAllowsAction): releases all keys during teleport or MP-draining loop frames unless the pick is defend (with a d transition) or an immediately-open then_* link",
+      "where": "src/executor/loop.mjs:127-132",
+      "fires_per_game": "48.25 ticks/game (32.08 teleportWaits + 16.18 loopHolds ticks/game; 1,930 ticks across 40 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "follow_up_link", "where": "training/factschool_gen.py:2915" },
+        { "kind_or_family": "rule_mp", "where": "training/factschool_gen.py:1663" }
+      ],
+      "example": "While Woody is mid-teleport or Firen is inside his fire_run MP-drain loop, any non-defend / non-link model pick (or reflex) is held off with all keys released until the frames end."
+    },
+    {
+      "behaviour": "Short-MP executor abort (short_mp): when the model picks an unaffordable special, the executor refuses to type its keys, drops to idle ('short of MP for it'), and forces an immediate re-ask",
+      "where": "src/executor/loop.mjs:657-662",
+      "fires_per_game": "12.57 drops/game (44.6 idle ticks/game; 503 drops and 495 closed attack receipts across 40 games)",
+      "lessons_preempted": [
+        { "kind_or_family": "mp_unaffordable_special", "where": "training/build-flips-projectiles.mjs:1221" },
+        { "kind_or_family": "price", "where": "training/factschool_gen.py:3307" }
+      ],
+      "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 1144, Henry had 61 MP and picked a more expensive special; instead of pressing a dead combo into the game, the executor aborted to idle so a fresh ask went out immediately."
+    },
+    {
+      "behaviour": "Automatic wall/field steering (wallAhead / depthStep): during close_distance, close_in, and line_up, the executor automatically steers up or down around standing ice columns or force fields",
+      "where": "src/executor/actions.mjs:611-629",
+      "fires_per_game": "1.9 near-wall ticks/game (74 ticks across 40 games with a standing wall/field within 80 px x and 40 px z during approach/line-up)",
+      "lessons_preempted": [
+        { "kind_or_family": "field_vs_object", "where": "training/factschool_gen.py:2022" },
+        { "kind_or_family": "ball_into_ice_column", "where": "training/build-flips-reverse-balls.mjs:287" }
+      ],
+      "example": "In Freeze vs Henry (2026-12-12T20-10-36) tick 2076, Freeze picked close_distance with a standing ice column 79 px ahead on his line (dz 4), and wallAhead steered Freeze around it instead of walking straight into it."
+    },
+    {
+      "behaviour": "Running brake (stopRunFirst), auto-turn (faced), roll depth picker (rollSide), and keyboard combo defusal / double-tap holdback (defuse / runs)",
+      "where": "src/executor/actions.mjs:692-704",
+      "fires_per_game": "6.8 running-brake ticks/game (274 ticks), 1.57 combo defusals/game (63), 17.27 double-tap holdbacks/game (691) across 40 games",
+      "lessons_preempted": [
+        { "kind_or_family": "melee_out_of_reach", "where": "training/build-flips-reach.mjs:451" },
+        { "kind_or_family": "run_out_at_edge", "where": "training/build-flips-edge.mjs:46" }
+      ],
+      "example": "When a fighter is mid-run and the model picks punch or a special, stopRunFirst taps the opposite direction for up to 14 ticks (about 0.5 s) to brake before firing; keyboard.mjs also inserts neutral taps to prevent accidental specials or unintended runs."
+    },
+    {
+      "behaviour": "Flip/plain-jump reflex suppression and landing-crouch gate (flipped / landingNow): suppresses all reflexes while flipping or plain-jumping and only taps a land_* pick asked after the fall started on landing frame 215",
+      "where": "src/executor/loop.mjs:615-627",
+      "fires_per_game": "1.50 landings/game (60 landings across 40 games: 56 none, 4 land_roll)",
+      "lessons_preempted": [
+        { "kind_or_family": "flip_up_edge", "where": "training/build-flips-falls.mjs:7" },
+        { "kind_or_family": "thrown_fall", "where": "training/build-flips-falls.mjs:13" },
+        { "kind_or_family": "landing_crouch", "where": "training/factschool_gen.py:2923" },
+        { "kind_or_family": "flip_body_window", "where": "training/factschool_gen.py:2200" }
+      ],
+      "example": "In 56 of 60 flip/plain-jump landings across the 40 step-160 games, no fresh post-fall landing choice had arrived in time so landingNow held empty keys ('none') through the crouch frame."
+    }
+  ]
+}
