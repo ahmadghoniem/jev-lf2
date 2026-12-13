@@ -242,3 +242,7 @@ Neon's second opinion (agy conversation 63cb5f72) found these; each was rechecke
   and Defend during a run is the game's roll.
 - A landing answer clears the action to idle (`src/executor/loop.mjs:484-486`, `idleWhy = 'landed'`).
 - F5 counted 39 of the 40 games: `training/touchup/runs/challenger.txt` has no newline after its last line.
+- Two counts given on 12-13 were wrong (rechecked): step 160 on `main` won 4 of its 40 games (manifests in
+  `training/touchup/runs/challenger.txt`), not 0; and the fair-test John v Davis game counted as won was not: at tick
+  6010 Davis (338 HP) moved from `threats` to `allies` in the game reader and the loop ended the game as won, so the
+  fair test won 6 of 24 real games.
