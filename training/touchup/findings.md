@@ -183,3 +183,20 @@ Rudolf v John, John v Davis, Woody v Dennis, Deep v Freeze; compared with the sa
 At the 72 reflex ends of the fair test, the model's answer was "too old" 38 times: a question was asked a median 2
 ticks before the reflex ended, so its answer was still on the way and the one before it had aged past 250 ms. Five
 games are few; the direction is clear on guard breaks, idle time and the handover, not on net HP.
+
+## F10. The owner's notes on the fair-test games (12-13)
+
+- **"runs backward way too often for no reason"** (Henry v Rudolf, Deep v Freeze): step 160 picks `run_out` 15.2 times a
+  game on `main` (40 games) and 12.8 in the fair test; 607 of 607 and 63 of 64 with nothing in `danger`, 129 and 15 of
+  them while the enemy was dizzy or down. The 12-05 model had `run_out` on 150 of 153 menus (`runs/2026-12-05T00-46-57`)
+  and picked it 0 times in 25 games. data-t8 has 59 `run_out_at_edge` pairs where `run_out` is the move that works on
+  one board, the same push as F4; in the run's evals `run_out` is the top pick in 0 of 80 board groups at step 0 and 3
+  at step 160 (`train/models/t8-eval160-bf16/log.jsonl`). Example: Henry v Rudolf tick 760, Rudolf dizzy 361 px away,
+  nothing in danger: `run_out` 0.22 over `jump_attack` 0.14.
+- **"it jumps on its own"**: `jump_attack` 9.2 a game on `main` (51 of 92 from over 120 px), 39 a game in the fair
+  test (18 of 195 from over 120 px; 0.9 a game for the 12-05 model). Example: tick 1169, Rudolf dizzy 467 px away,
+  `jump_attack` 0.39. The menu offers every attack at any range since the out-of-reach hide went (`bfe69b7`, 12-08).
+- **"fired at an empty line"** (Henry v Rudolf tick 1051): `shoot` was picked at 1029 and fired at 1031 with Rudolf 38-43
+  px off our line (an arrow needs about 16). The aim hold that waited for the line went with the 12-12 executor
+  removals, which the fair-test branch keeps.
+- **"rolls"**: no roll was pressed in that game; the backward moves are the `run_out` picks and 4 reflex sidesteps.
