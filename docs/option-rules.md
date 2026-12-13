@@ -27,7 +27,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | rule | options | withheld when |
 |---|---|---|
 | targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
-| executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
+| executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`); Rudolf's `special_transform` while no form is stored (it needs a prior catch; the owner, 12-14) |
 
 `jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown` and `executor` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
 
