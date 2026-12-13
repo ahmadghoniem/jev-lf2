@@ -2,6 +2,9 @@
 
 Every standing ruling that binds the harness, asks, data, and training for the touch-up, with the owner's words and receipt (`<session>:<line>` or session id; open with `recall.py`). Where code holds a rule or number, the cite points at the code.
 
+- **Only the 10 base fighters count** (12-14, session ffb9f88e: "We don't care about Julian's or Mark, we only care about the 10 base characters. So this should be added into the notes for the touch up so we don't get accidental fixes or mentions of other characters"): Henry, Rudolf, John, Woody, Deep, Davis, Dennis, Freeze, Louis, Firen. Fixes, findings, pairs and checks target these; other fighters are left as the code handles them, without new work or mentions.
+- **Move away from constant blocking** (12-14, session ffb9f88e): "we are trying to move away from constant defending because it would mean our guard will break anyways ... stalling the game till your guard is broken ... that is really a fool's play." Blocking that breaks our own guard (F1, F14) is a training miss to fix, not a style to keep.
+
 ## Executor and reflex
 - **Reflex or fixed rule only as a last resort** (`7fc923f6:502`, 11-25): leave decisions to the model whenever it has time to answer.
 - **Block rule (12-10, `142c3d6`):** "so we got by the nov 27 consensus that give up early is removed, cleanup the left over". The reflex blocks every hit that is not a pass-through (`bdefend <= 60` and in front); `swingBlockWorks` checks `bdefend <= UNBLOCKABLE` only (`src/executor/reflex.mjs:272-278`), and `guardHolds` (`src/executor/reflex.mjs:258-261`) remains only for `punchBack` (`src/executor/reflex.mjs:126`). Under review in `findings.md` F1/F6/F8.
@@ -30,7 +33,8 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   - Our own lasting moves sit in the state (`own_objects`, `own_clones`, own invisibility); casting again stays the model's choice (12-12: "agreed").
   - Hit log records burn damage, HP-halving and heals too (12-09: "agreed").
 - **Menu hides (12-08, 12-10, 12-11, 12-12):**
-  - **Ally-only moves stay on the menu with no ally; the model must learn not to pick them** (12-13: "keep offering them, and fix the training so the model learns to connect allies: 0 with not picking them" — "that's what i meant"). Woody picked teleport-to-ally 98 times in 222 asks with `phase.allies: 0` (`findings.md` F11).
+  - **Ally-only moves stay on the menu with no ally; the model must learn not to pick them** (12-13: "keep offering them, and fix the training so the model learns to connect allies: 0 with not picking them" — "that's what i meant"). Kept in the training data but de-emphasized, since 1v1 is what we play (12-14: "They shouldn't be getting that much emphasis. They should be just taught ... we don't want to remove them from the training pairs ... de-emphasizing them so we would know that they are in the training data").
+  - **Henry's flute is a move for several enemies** (12-14: "it's not really wise to use [the flute] against one enemy"): no pair teaches it as a good pick against one enemy. Woody picked teleport-to-ally 98 times in 222 asks with `phase.allies: 0` (`findings.md` F11).
   - **Falling-enemy hide deleted** (`df4ad87`, 12-10: "The model should work both out on its own. Don't fix the 55-tick bug; delete the rule"; menu prints raw `Fall N` at `src/state/options.mjs:579-582`).
   - **Out-of-reach hide stays removed** (12-08: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins."; 12-10: "it's crutches for the models"; `scripts/check-options.mjs`).
   - **`room` hide and executor roll refusals removed** (12-11, session 440f311b; `docs/option-rules.md:33-34`).
@@ -73,6 +77,7 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 ## Training, eval and downloads
 - **Loop arm only, no head (12-05, session dacaaa54; 12-09, 12-11):** "in essence i won't be training a with head variant again"; "loop only". Trains one random K in `{1, 2, 3}` per step (`training/train/train.py:319`), served at K = 2 (`training/train/run.sh:66,128`).
 - **12-12 recipe (`training/train/run.sh:53,80-91`):** `--skip-fight-rows` (Fact School 20/step at 0.40, can't-work pairs 16/step at 0.50), 360 steps, eval and save every 40 (`--keep-evals`), warmup 20, cosine lr `1e-5` to `1e-6`, step 0 competes (`START_WON`), 15% ungraded is the only eligibility rule (`train.py:62-63,1214-1215`; other gates diagnostic), ties break on flip-family mean (`0.05` tie band).
+- **Stay on the looped recipe** (12-14, session ffb9f88e: "we don't want to revert or deviate from the looped transformer idea or from how we were training the model that we've got into that 12-12 model"): train on K in {1, 2, 3}, serve at K = 2 (checked 12-14: both runs' `log.jsonl` show `loop_k` 1, 2 and 3; both `config.json` have `decision.loop` = `{start: 9, end: 17, k: 2}`).
 - **Touch-up scope (12-11, session 440f311b; 12-13, session b5304089):** a touch-up fixes measured misses (e.g. small attack-row share, pair balance, executor/reflex adjustments — `README.md`).
 - **Downloads capped at two models (12-12, session 606becb0):** "as long only 2 models gets downloaded on my wifi thats fine", "more than that no".
 - **Paired games (12-05, session dacaaa54):** 40 pairs CRAZY, one student served at a time (`scripts/paired-games.sh`, `scripts/check-paired.mjs`: "i don't wnat a flag for it as i always want it done").

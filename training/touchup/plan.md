@@ -52,6 +52,24 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - For the owner to rule on: per executor job, keep it in the executor or give it to the model; the reflex rules; the
   pair family sizes and a small attack-row share; then the touch-up run.
 
+## In progress (12-14)
+- WeaverOS, worktree `wt-mp-pairs`: the `mp_unaffordable_special` cleanup (no ally-only move taught as good with no
+  ally, no flute taught against one enemy, an even spread across specials) and a few grounded `ally_needed` Fact School
+  rows. The owner: "Clean up the magic [pair] family. That is definitely something that needs to be taken care of."
+- WeaverOS, worktree `wt-exec-rolls`: the two accidental rolls (block picked while running; turning before a
+  Defend-combo special). The owner: "face the other way, then defend, not defend then face the other way."
+- Neon: steps 40 / 160 / 360 compared from the 12-12 log (no games, no download); the landing dash, the flute's
+  reach, the false win, and the idle wait for an answer.
+- Both WeaverOS jobs are reviewed with Neon before they are committed (the owner, 12-14).
+
+## Waiting on the owner (12-14)
+- Rudolf's transform: offered only after a catch (the hold menu has `turn_into_held`), or only while `stored_form` is set.
+- The landing-answer bug (F14): the fix is new code, so it waits for the owner.
+- Option B on every reflex, with a short gust delay (the owner wants the delay: "I don't want them to be avoided on the
+  first frame because it doesn't feel fair"); blocks that would break the guard are a wider discussion.
+- The cheapest-ranged skip, the jump attacks in the reach family, the edge get-up balance: explained, not decided.
+- Distance damage: current only (on `main`) or current plus the best band.
+
 ## Before the touch-up is designed (the owner, 12-13)
 - Every finding gets a second opinion from Neon ("we would run every finding by neon at so we can see how it would do
   as a 2nd opinion, not now"), including the distance-damage wording (one number now, or the current band plus the best
