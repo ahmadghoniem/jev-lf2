@@ -221,8 +221,6 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     })
     .map((i) => ({ ...i, hostile: i.inFlight && i.closing && !i.passed && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
     .sort((a, b) => a.range - b.range);
-  const unseen = energy.filter(unseenGust);
-  if (unseen.length) energy.splice(0, energy.length, ...energy.filter((i) => !unseenGust(i)));
   const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
     .map((e) => {
       const lvz = liveEnergyVz(e);
@@ -260,18 +258,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   const foes = fighters.filter((f) => f !== me && f.team !== me.team);
   const foesDown = foes.length > 0 && foes.every((f) => f.hp <= 0);
   return { me, threats, allies, held, items: ground, energy, ownEnergy, walls, flying, stageWidth, stageDepth,
-           nearest: threats[0]?.gap ?? Infinity, foesDown, ...(unseen.length ? { unseen } : {}) };
-}
-
-// Reaction delay for an enemy's gust (the owner, 12-13: reacting on the gust's first frame "feels like cheating and
-// it happens way too early"). A foe's henry_wind (Henry's dragon palm, Louis's phoenix palm and air push) is left out
-// of the arena, so neither the reflex nor the ask sees it, while it is on these frames (henry_wind-r.txt):
-// Henry's spawn frame 0 (wait 4: 5 ticks, about 170 ms) and Louis's start frames 50-52 (2 ticks each: 6 ticks, no hit
-// box yet). From the next frame on it is seen as before. Adding 1 (Henry's frame 1) and 53 (Louis's first hitting
-// frame) would make it 9 ticks, about 300 ms, for both.
-export const GUST_UNSEEN_FRAMES = new Set([0, 50, 51, 52]);
-function unseenGust(e) {
-  return e.name === 'henry_wind' && GUST_UNSEEN_FRAMES.has(e.frame);
+           nearest: threats[0]?.gap ?? Infinity, foesDown };
 }
 
 const LOCKED_STATES = {

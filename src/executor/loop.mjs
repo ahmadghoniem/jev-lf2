@@ -110,8 +110,6 @@ function observed(arena) {
       name: i.name, side: i.group === arena.me.team ? 'ours' : 'foe', state: 'flying',
       range: Math.round(i.range), dx: Math.round(i.dx), dz: Math.round(i.dz), dy: Math.round(i.dy), closing: !!i.closing,
       hostile: !!i.hostile, speed: Math.round(i.speed ?? 0), vz: +(i.vz ?? 0).toFixed(1), hp: i.hp })),
-    ...(arena.unseen ? { unseen: arena.unseen.map((i) => ({ slot: i.slot, name: i.name, frame: i.frame,
-      dx: Math.round(i.dx), dz: Math.round(i.dz) })) } : {}),
     walls: (arena.walls ?? []).map((w) => ({ slot: w.slot, name: w.name, field: !!w.field,
       range: Math.round(w.range), dx: Math.round(w.dx), dz: Math.round(w.dz), dy: Math.round(w.dy) })),
   };
