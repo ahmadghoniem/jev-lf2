@@ -1,5 +1,5 @@
 
-import { framesFor, profileFor } from '../lf2data/tables.mjs';
+import { framesFor, profileFor, index } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
@@ -277,6 +277,50 @@ function swingBlockWorks(me, threat) {
   return bdefend <= UNBLOCKABLE;
 }
 
+// Reaction delay for an enemy's gust (the owner, 12-13: reacting on the gust's first frame "feels like cheating and it
+// happens way too early"; 12-14: "I'm sure about the short 6 ticks window"). The reflex does not see a foe
+// henry_wind (Henry's dragon palm; Louis's phoenix palm and air push) until it is GUST_UNSEEN_TICKS old; the model's
+// asks see it from its first frame, as before, so an answer the model gives in those ticks is its own decision.
+// Age is counted along the gust's frames from where it spawns: Henry's frame 0 (wait 4, 5 ticks) then 1, Louis's
+// frames 50-52 (2 ticks each) then 53 (henry_wind-r.txt). Louis's gust loops on to frame 1 after 53, so the frame
+// a gust spawned on is remembered per slot and its age is counted along that chain only; a gust this reflex did not
+// see spawn is treated as old, and without the game's `waiting` count the age is the number of reflex calls since.
+export const GUST_UNSEEN_TICKS = 6;
+export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
+  if (item?.name !== 'henry_wind') return Infinity;
+  const frames = framesFor(index.find((r) => r.file === 'henry_wind')?.id) ?? {};
+  let age = 0;
+  for (let f = spawn, hops = 0; frames[f] && hops < 8; hops++) {
+    if (f === item.frame) return age + (Number.isFinite(item.waiting) ? item.waiting : 0);
+    age += (frames[f].wait ?? 0) + 1;
+    f = frames[f].next;
+  }
+  return Infinity;
+}
+function gustFilter() {
+  const spawnOf = new Map();
+  let calls = 0;
+  return (arena) => {
+    calls++;
+    const gusts = [...(arena.energy ?? []), ...(arena.flying ?? [])].filter((i) => i.name === 'henry_wind');
+    for (const slot of [...spawnOf.keys()]) if (!gusts.some((g) => g.slot === slot)) spawnOf.delete(slot);
+    for (const g of gusts) {
+      if (spawnOf.has(g.slot)) continue;
+      if (g.frame === 0) spawnOf.set(g.slot, { spawn: 0, at: calls });
+      else if (g.frame >= 50 && g.frame <= 52) spawnOf.set(g.slot, { spawn: 50, at: calls });
+    }
+    const young = (i) => {
+      const s = i.name === 'henry_wind' ? spawnOf.get(i.slot) : null;
+      if (!s) return false;
+      const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
+      return age < GUST_UNSEEN_TICKS;
+    };
+    if (!gusts.some(young)) return arena;
+    return { ...arena, energy: (arena.energy ?? []).filter((i) => !young(i)),
+             flying: (arena.flying ?? []).filter((i) => !young(i)) };
+  };
+}
+
 export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
                                restTicks = BOT.BLOCK_REST_FRAMES } = {}) {
   let blocked = 0;
@@ -284,7 +328,9 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   let evade = null;
   const walls = { up: null, down: null };
   const room = (dir, z) => (walls[dir] == null ? Infinity : Math.abs(z - walls[dir]));
-  return function reflex(arena, opts = {}) {
+  const withoutYoungGusts = gustFilter();
+  return function reflex(seen, opts = {}) {
+    const arena = withoutYoungGusts(seen);
     if (arena.stageDepth) {
       walls.up ??= arena.stageDepth.top;
       walls.down ??= arena.stageDepth.bottom;

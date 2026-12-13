@@ -202,3 +202,26 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   }
   console.log('C15 a gust passing off our line is not blocked; on our line it is: ok');
 }
+
+{
+  // C17 (the owner, 12-13/12-14: "I'm sure about the short 6 ticks window"): the reflex does not see a foe gust for
+  // its first 6 ticks (Henry's frame 0 and frame 1's first tick; Louis's 50-52), then does; a Louis gust looping on
+  // to frame 1 stays seen.
+  const { gustAge, GUST_UNSEEN_TICKS } = await import('../src/executor/reflex.mjs');
+  const age = (frame, waiting, spawn) => gustAge({ name: 'henry_wind', id: 204, frame, waiting }, spawn);
+  assert.equal(GUST_UNSEEN_TICKS, 6);
+  assert.deepEqual([age(0, 0, 0), age(0, 4, 0), age(1, 0, 0), age(1, 1, 0)], [0, 4, 5, 6], "Henry's gust ages 0-6");
+  assert.deepEqual([age(50, 0, 50), age(52, 1, 50), age(53, 0, 50)], [0, 5, 6], "Louis's gust ages 0-6");
+  assert.ok(age(1, 0, 50) >= 6, "Louis's gust back on frame 1 is old");
+  // The reflex itself: a gust on our line, watched from its spawn, is blocked from its 6th tick, not before.
+  const rows = readFileSync(`${REPO}/runs/2026-12-11T22-08-30/judgements.jsonl`, 'utf8').trim().split('\n').map(JSON.parse);
+  const a = rows.find((r) => r.tick === 432).arena;
+  const gustAt = (frame, waiting) => ({ ...a, energy: [{ ...a.energy[0], slot: 77, frame, waiting, dz: 0, z: a.me.z }],
+                                        flying: [] });
+  const reflex = createReflex();
+  const kinds = [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 0], [1, 1]].map(([f, w]) => reflex(gustAt(f, w))?.kind ?? null);
+  assert.deepEqual(kinds.slice(0, 6).filter(Boolean), [], `no reaction in the first 6 ticks: ${kinds}`);
+  assert.equal(kinds[6], 'block_thrown', `blocked on its 6th tick: ${kinds}`);
+  assert.equal(createReflex()(gustAt(1, 0))?.kind, 'block_thrown', 'a gust first seen mid-flight is treated as old');
+  console.log('C17 the reflex sees a foe gust from its 6th tick: ok');
+}
