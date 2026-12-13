@@ -105,7 +105,31 @@ enemy within 90 px on our line winding up or attacking, our guard meter 15 or mo
 we standing, walking, running or blocking. 55 such moments in 25 games: the model punched 22 times, stood idle 23
 times ("answer too old"), fired a special or shot 8, run-attacked once. Over the next 30 ticks we lost 42 HP and dealt
 14 per moment; 9 still ended in a break. Check: `node training/touchup/tools/worn-handoff.mjs training/touchup/runs/loop-head.txt`.
-WeaverOS is running the exact per-move count (`~/.mngr/pi/briefs/lf2-guardbreak-cost.md`).
+**This count depends on the definition.** WeaverOS (12-13) rebuilt the reflex's own view with the real `incoming()`:
+on the 12-05 games the old refusal itself fired on only about 2 moments in 25 games. With a swing due within 6 ticks
+and the guard meter 15 or more, it found 136 moments: the model held the keys on 127 (punch 53, stay_down 34), idle 8.
+So under the old rule the model was almost never handed a guard-breaking hit; the 55 above are swings while the guard
+was worn, not refusals.
+
+## F8. Per hit, a guard-breaking block costs less than taking the same move unblocked (12-13, WeaverOS)
+
+HP lost from the hit through the next 30 ticks, per event (`hp_30t`):
+
+| arm | breaks | mean after a break | unblocked hits | mean after an unblocked hit |
+|---|---|---|---|---|
+| 12-05 | 13 | 49.5 | 232 | 59.5 |
+| step 160 | 379 | 38.9 | 635 | 55.7 |
+| old-exec | 76 | 43.8 | 127 | 60.0 |
+
+A break's 30 ticks: chip 3 HP, about 20 while broken, 35-47 after it recovers; an unblocked hit: about 37 on the hit
+and 19-23 after. The chip is 9% of the same move's unblocked damage. Projection for step 160's 350 reflex-held breaks:
+taking each move's average unblocked hit instead would have cost 6,484 HP more (old-exec: 1,132 more). Exceptions
+where the break cost more: turning_kick (+14 mean), energy_disk, knife, chasing_ball, arrow (small n).
+Caveats: an unblocked hit is not exactly what the old rule produced (the model could also step away or attack), and
+breaks cluster under pressure. Check: `node training/touchup/tools/guardbreak/q3-summary.mjs`,
+`node training/touchup/tools/guardbreak/counterfactual.mjs` (WeaverOS's scripts, session 115a56a9).
+So F1's rise is not explained by the rule per hit; it is that step 160 stands in front of far more volleys (breaks
+0.5 → 9.5 a game) and then idles after them (F2).
 
 ## F7. The reflex reacted to an enemy gust within 0-3 ticks of its appearing (12-13)
 
