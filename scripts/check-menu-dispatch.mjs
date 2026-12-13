@@ -309,17 +309,17 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(c.observeArena(makeArena({ ...meStand, frame: 215 }, [foeBase(1)])), e, 'landing on frame 215 does not advance');
     assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'return to neutral does not advance');
 
-    // A hit advances: an HP drop, or entering a down state.
-    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390 }, [foeBase(1)])), ++e, 'HP drop advances');
+    // The owner, 12-13: an HP drop no longer advances; entering a down state does.
+    assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390 }, [foeBase(1)])), e, 'HP drop does not advance');
     assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390 }, [foeBase(1)])), e, 'same HP does not advance again');
     assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390, frame: 180 }, [foeBase(1)])), ++e, 'entering down advances');
     assert.equal(c.observeArena(makeArena({ ...meStand, hp: 390, frame: 181 }, [foeBase(1)])), e, 'staying down does not advance');
     assert.equal(c.observeArena(makeArena(meStand, [foeBase(1)])), e, 'getting back up advances nothing by itself');
 
-    // The reflex taking the keys advances, every tick it holds them.
+    // The owner, 12-13: only the reflex taking the keys advances, not each tick it holds them.
     assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 3 }, 'idle'), ++e, 'defence reflex takes keys');
-    assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 2 }, 'reflex'), ++e, 'same defence still holds the keys');
-    assert.equal(c.observeReflex({ kind: 'block_swing', action: 'defend', threat: { slot: 2 } }, 'reflex'), ++e, 'switched defence still holds the keys');
+    assert.equal(c.observeReflex({ kind: 'block_thrown', action: 'defend', slot: 52, thrown: true, eta: 2 }, 'reflex'), e, 'same defence still holds the keys');
+    assert.equal(c.observeReflex({ kind: 'block_swing', action: 'defend', threat: { slot: 2 } }, 'reflex'), e, 'switched defence still holds the keys');
     assert.equal(c.observeReflex(null, 'reflex'), e, 'reflex ending advances nothing');
 
     // Stamp & age check (> 250 ms discarded, matching stamp <= 250 ms valid)

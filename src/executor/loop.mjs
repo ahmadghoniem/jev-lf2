@@ -48,20 +48,25 @@ export function createInvalidationCounter() {
   let epoch = 0;
   let prevHp = null;
   let prevMeDown = false;
+  let prevReflex = false;
 
   return {
     get epoch() { return epoch; },
     observeArena(arena, myDoing = doing(arena.me)) {
       const hp = arena.me.hp;
       const meDownNow = DOWN.has(myDoing);
-      const hit = (prevHp != null && hp != null && hp < prevHp) || (!prevMeDown && meDownNow);
+      // The owner, 12-13 ("i'm against this change"): losing HP no longer drops the pending answer; being knocked down still does.
+      const hit = !prevMeDown && meDownNow;
       prevHp = hp;
       prevMeDown = meDownNow;
       if (hit) epoch++;
       return epoch;
     },
+    // The owner, 12-13: only a reflex's start drops answers asked before it; an answer asked while the reflex holds
+    // the keys survives and takes them when the reflex ends, if it is at most STALE_MS old.
     observeReflex(reflex) {
-      if (reflex) epoch++;
+      if (reflex && !prevReflex) epoch++;
+      prevReflex = !!reflex;
       return epoch;
     },
   };
