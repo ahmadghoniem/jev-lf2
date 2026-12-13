@@ -272,7 +272,7 @@ for (const x of [60, 250]) {
   const plan = planAction('jump_attack', { arena, profile: henryProfile });
   const first = plan.step(arena);
   console.log('henry air arrow 40 off the line: holds', first.hold.join('|'), 'taps', (first.tap ?? []).join('|'));
-  assert.deepStrictEqual(first.hold, [], 'no lane walk-in before jump_attack');
+  assert.deepStrictEqual(first.hold, ['Comma'], 'steps down onto his line before jump_attack (line hold, owner 12-13)');
   assert.ok(!(first.tap ?? []).includes('Space'), 'no jump while off the line (line hold back, owner 12-13)');
 }
 {

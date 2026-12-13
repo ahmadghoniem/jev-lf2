@@ -249,10 +249,11 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
       threats: [{ ...arena(150).threats[0], z, dz: z, zGap: z, zSpeed: speed, doing: 'neutral' }] };
     const cast = planAction('special_icicle', { arena: a, profile: freeze, keys });
     const result = cast.step(a, { down: [] });
+    // Off the line (over 13), the line hold steps down onto his line (owner 12-13, as on 12-05) instead of typing.
     if (z <= 13) assert.deepEqual(result.tap, [keys.defend, keys.right]);
-    else assert.deepEqual(result.hold, []);
+    else assert.deepEqual(result.hold, [keys.down]);
     for (let tick = 1; tick < 12; tick++) {
-      assert.deepEqual(cast.step(a, { down: [] }).hold, []);
+      assert.deepEqual(cast.step(a, { down: [] }).hold, z <= 13 ? [] : [keys.down]);
     }
     for (const [name, id, action, expected] of [
       ['John', 2, 'special_energy_shield', [keys.defend, keys.right]],

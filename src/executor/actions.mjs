@@ -52,14 +52,15 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
       if (started()) step = 0;
       return { hold: [] };
     }
-    // Line hold (the owner, 12-13: "this needs to be back asap"; removed 12-12 in ddb386e): a picked attack waits with
-    // the keys up while the enemy is farther off our line than its hit reaches, and is typed once he is on it. A homing
+    // Line hold (the owner, 12-13: "this needs to be back asap"; removed 12-12 in ddb386e): while the enemy is farther
+    // off our line than a picked attack's hit reaches, we step up or down onto his line (as on the 12-05 harness,
+    // d163912 `depthTo`), and the attack is typed once he is on it. A homing
     // ball, a held charge and a move cast in place go at any depth. Ranged picks made off the line: 8% on 12-05, 21-23%
     // after the hold went (training/touchup/findings.md F13).
     const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
     if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs((t.z ?? a.me.z) - a.me.z) > zLimit
         && !interceptable(a, zLimit) && !(meetBall && punchBack(a, profile, { action: 'punch', delay: 0 }).inTime)) {
-      return { hold: [], lineHold: true };
+      return { hold: depthTo(a, keys, t.z), lineHold: true };
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
@@ -136,7 +137,7 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     if (phase === 'ready') {
       if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
-      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: [], lineHold: true };
+      if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z), lineHold: true };
       phase = 'air'; ticks = 0;
       return { hold: [], tap: [keys.jump] };
     }
