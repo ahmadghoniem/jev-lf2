@@ -146,7 +146,11 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
     speed: 10, closing: true, hostile: true, energy: true }];
   const seen = [];
   for (const walls of [[], [{ name: 'weapon1', dx: 4, dz: 25, z: z + 25, half: 8, zHalf: 16 }]]) {
-    const r = createReflex()({ me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls });
+    // The balls are watched from their spawn: the reflex sees them from their 6th tick (C18, 12-14).
+    const reflex = createReflex();
+    const board = { me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls };
+    for (let t = 0; t < 6; t++) assert.equal(reflex(board), null, 'a young ball is unseen');
+    const r = reflex(board);
     seen.push(r?.action ?? 'none');
   }
   console.log(`4b) volley above us, no wall: ${seen[0]}; stone 25 below us: ${seen[1]}`);
@@ -186,8 +190,9 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.equal(laneDanger(chaseArena)?.homes, true, 'projected Dennis 215 chasing ball must carry homes: true');
   assert.equal(createReflex()(chaseArena), null, 'projected Dennis 215 chasing ball must not trigger a lane dodge');
   assert.equal(laneDanger(straightArena)?.homes, false, 'projected Dennis 205 straight ball must carry homes: false');
-  assert.equal(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball still triggers lane dodge');
-  console.log('C14 projected Dennis 215 no lane dodge, 205 lane_dodge: ok');
+  // Since 12-14 (C18) no special's shot is foreseen by the reflex from the windup; the lane reader still projects it.
+  assert.notEqual(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball: no reflex dodge before it exists');
+  console.log('C14 projected Dennis 215 and 205: no lane dodge from the windup: ok');
 }
 
 // C15 (12-12): after a sidestep, Louis's gust passing 21 off our line is not blocked (a hit needs |dz| < 16); a
@@ -235,4 +240,22 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
     assert.notEqual(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s gust windup draws no reflex dodge`);
   }
   console.log('C17 the reflex sees a foe gust from its 6th tick: ok');
+
+  // C18 (the owner, 12-14: "the same 6-tick delay for all special projectiles" - "agreed"): every shot only a special
+  // spawns is unseen by the reflex for its first 6 ticks and never foreseen from the windup; Rudolf's star, also a
+  // basic attack's shot, keeps its old timing.
+  const { SPECIAL_ONLY } = await import('../src/executor/reflex.mjs');
+  for (const id of [200, 203, 205, 206, 207, 208, 209, 210, 211, 212]) assert.ok(SPECIAL_ONLY.has(id), `special-only shot ${id}`);
+  assert.ok(!SPECIAL_ONLY.has(201) && !SPECIAL_ONLY.has(202), 'plain arrow and star are also basic shots');
+  const shotAt = (id, name) => ({ ...a, energy: [{ ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z }], flying: [] });
+  const ball = createReflex();
+  const ballKinds = Array.from({ length: 7 }, () => ball(shotAt(207, 'davis_ball'))?.kind ?? null);
+  assert.deepEqual(ballKinds.slice(0, 6).filter(Boolean), [], `Davis's ball: no reaction in its first 6 ticks: ${ballKinds}`);
+  assert.equal(ballKinds[6], 'block_thrown', `Davis's ball blocked on its 6th tick: ${ballKinds}`);
+  assert.equal(createReflex()(shotAt(202, 'rudolf_weapon'))?.kind, 'block_thrown', "Rudolf's star: blocked at once, as before");
+  const davisWindup = { me: { id: 1, frame: 0, x: 0, y: 0, z: 300, guard: 0, hp: 400, facing: 'right' },
+    threats: [{ slot: 1, id: 11, name: 'Davis', frame: 240, waiting: 0, x: 130, y: 0, z: 300, dx: 130, dy: 0, dz: 0, gap: 130,
+      zGap: 0, yGap: 0, facing: 'left' }], items: [], energy: [], walls: [], flying: [] };
+  assert.notEqual(createReflex()(davisWindup)?.kind, 'lane_dodge', "Davis's ball windup draws no reflex dodge");
+  console.log('C18 every special-only shot is unseen by the reflex for 6 ticks: ok');
 }

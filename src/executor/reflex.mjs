@@ -198,10 +198,11 @@ export function laneLines(arena, band = LANE_CLEAR) {
     if (!facingUs) continue;
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
-    // The reflex does not foresee a gust from the caster's windup either (gustFilter sets the flag): before this, the
-    // lane dodge still reacted on tick 0 of Louis's phoenix palm and Henry's dragon palm, 8-9 ticks before the gust
-    // spawned (Neon 12-14, conversation 05846e41: 22 such starts in the 90 saved games).
-    if (arena.gustSpawnsUnseen && spawn.oid === GUST_ID) continue;
+    // The reflex does not foresee a special's shot from the caster's windup either (youngShotFilter sets the flag): a
+    // shot that does not exist yet is younger than the unseen window. Before this, the lane dodge reacted up to 9 ticks
+    // before the shot spawned (Neon 12-14, conversation 05846e41: 151 such starts in the 90 saved games, 22 of them
+    // gusts). Plain stars and arrows (also spawned by a basic attack) are still foreseen: that is the owner's call.
+    if (arena.specialSpawnsUnseen && SPECIAL_ONLY.has(spawn.oid)) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
     lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
                  slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
@@ -290,7 +291,20 @@ function swingBlockWorks(me, threat) {
 // a gust spawned on is remembered per slot and its age is counted along that chain only; a gust this reflex did not
 // see spawn is treated as old, and without the game's `waiting` count the age is the number of reflex calls since.
 export const GUST_UNSEEN_TICKS = 6;
-const GUST_ID = index.find((r) => r.file === 'henry_wind')?.id;
+// The same window for every shot only a special move spawns (the owner, 12-14, on Neon's audit: "the same 6-tick
+// delay for all special projectiles" - "agreed"). From the move data: an object some fighter's special spawns and no
+// basic attack does (balls, gusts, the super arrow, ice columns, flames). Rudolf's star and Henry's plain arrow are
+// also a basic attack's shot, so they keep their old timing until the owner rules on them. Neon measured that the
+// window keeps most of the block: 40-86% of these shots still arrive 8 or more ticks after they appear (05846e41).
+export const SPECIAL_ONLY = (() => {
+  const special = new Set(), basic = new Set();
+  for (const r of index) {
+    for (const m of profileFor(r.character)?.moves ?? []) {
+      for (const id of m.spawns ?? []) (m.category === 'special' ? special : basic).add(id);
+    }
+  }
+  return new Set([...special].filter((id) => !basic.has(id)));
+})();
 export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   if (item?.name !== 'henry_wind') return Infinity;
   const frames = framesFor(index.find((r) => r.file === 'henry_wind')?.id) ?? {};
@@ -302,26 +316,42 @@ export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   }
   return Infinity;
 }
-function gustFilter() {
+// A gust's age comes from its frame chain (above); any other special-only shot's age is the number of reflex calls
+// (one a tick) since this slot first held it, so a shot already in the air when the reflex starts counts from then.
+function youngShotFilter() {
   const spawnOf = new Map();
+  const firstSeen = new Map();
   let calls = 0;
   return (arena) => {
     calls++;
-    const gusts = [...(arena.energy ?? []), ...(arena.flying ?? [])].filter((i) => i.name === 'henry_wind');
+    const all = [...(arena.energy ?? []), ...(arena.flying ?? [])];
+    const gusts = all.filter((i) => i.name === 'henry_wind');
     for (const slot of [...spawnOf.keys()]) if (!gusts.some((g) => g.slot === slot)) spawnOf.delete(slot);
     for (const g of gusts) {
       if (spawnOf.has(g.slot)) continue;
       if (g.frame === 0) spawnOf.set(g.slot, { spawn: 0, at: calls });
       else if (g.frame >= 50 && g.frame <= 52) spawnOf.set(g.slot, { spawn: 50, at: calls });
     }
+    // A burning patch on the ground is not a shot: the fire step keeps reacting to it at once (Neon 05846e41, "leave
+    // alone": it only ever fired on patches 53-69 ticks old).
+    const isShot = (i) => SPECIAL_ONLY.has(i.id) && i.hostile !== false && framesFor(i.id)?.[i.frame]?.name !== 'ground_fire';
+    const shots = all.filter((i) => i.name !== 'henry_wind' && isShot(i));
+    const key = (i) => `${i.slot}:${i.id}`;
+    const live = new Set(shots.map(key));
+    for (const k of [...firstSeen.keys()]) if (!live.has(k)) firstSeen.delete(k);
+    for (const s of shots) if (!firstSeen.has(key(s))) firstSeen.set(key(s), calls);
     const young = (i) => {
-      const s = i.name === 'henry_wind' ? spawnOf.get(i.slot) : null;
-      if (!s) return false;
-      const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
-      return age < GUST_UNSEEN_TICKS;
+      if (i.name === 'henry_wind') {
+        const s = spawnOf.get(i.slot);
+        if (!s) return false;
+        const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
+        return age < GUST_UNSEEN_TICKS;
+      }
+      const at = isShot(i) ? firstSeen.get(key(i)) : null;
+      return at != null && calls - at < GUST_UNSEEN_TICKS;
     };
-    if (!gusts.some(young)) return { ...arena, gustSpawnsUnseen: true };
-    return { ...arena, gustSpawnsUnseen: true, energy: (arena.energy ?? []).filter((i) => !young(i)),
+    if (!all.some(young)) return { ...arena, specialSpawnsUnseen: true };
+    return { ...arena, specialSpawnsUnseen: true, energy: (arena.energy ?? []).filter((i) => !young(i)),
              flying: (arena.flying ?? []).filter((i) => !young(i)) };
   };
 }
@@ -333,9 +363,9 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   let evade = null;
   const walls = { up: null, down: null };
   const room = (dir, z) => (walls[dir] == null ? Infinity : Math.abs(z - walls[dir]));
-  const withoutYoungGusts = gustFilter();
+  const withoutYoungShots = youngShotFilter();
   return function reflex(seen, opts = {}) {
-    const arena = withoutYoungGusts(seen);
+    const arena = withoutYoungShots(seen);
     if (arena.stageDepth) {
       walls.up ??= arena.stageDepth.top;
       walls.down ??= arena.stageDepth.bottom;
