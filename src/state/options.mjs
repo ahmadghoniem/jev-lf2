@@ -123,7 +123,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
                                hasTarget = false, threatened = false, targetOnScreen = true, closeInEligible = targetOnScreen,
                                helpless = false, weaponInbound = false,
-                               roomBehind = Infinity, roomAhead = Infinity, allies = 0, pain = null, enemyLaysFire = false,
+                               roomBehind = Infinity, roomAhead = Infinity, pain = null, enemyLaysFire = false,
                                depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
                                windowLeft = Infinity, enemyReach = null, enemySwingTicks = null,
                                atCloseStop = false, plainReach = null, reachStop = null, closeStop = null, xGap = null, myId = null, myFrame = null,
@@ -243,6 +243,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
 
   for (const move of profile.moves.filter((m) => m.kind === 'utility')) {
     const name = `special_${label(move)}`;
+    // One-on-one only (the owner, 12-14: "i want this model to be very good on 1v1 ... i'd drop the ally related
+    // matters"): a move that only acts on a teammate is never offered.
+    if (ALLY_ONLY.has(move.effect)) { skip(name, 'oneVsOne', 'acts only on a teammate; games are one-on-one'); continue; }
     if (move.effect === 'lift' || move.effect === 'grab') {
       const reach = (move.effect === 'lift' ? (move.reach ?? move.lift?.boxes?.[0]?.front ?? 0) : (move.reach ?? 0)) + BODY_HALF;
       const at = move.effect === 'lift' ? arrival({ ...move, reach: move.reach ?? move.lift?.boxes?.[0]?.front ?? 0 }) : arrival(move);
@@ -617,8 +620,11 @@ function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
 const TELEPORT_GAP = 120;
 
 
+// Moves that act only on a teammate (Woody's teleport to an ally). John's heal orb is not one: the first fighter of
+// either side to touch it takes the heal (px.js @894532), so it stays as a one-on-one move.
+export const ALLY_ONLY = new Set(['teleport_to_ally']);
 const UTILITY_TEXT = Object.fromEntries(
-  ['heal_self', 'heal_ally', 'teleport_to_enemy', 'teleport_to_ally', 'transform', 'invisible', 'lift', 'grab', 'clone', 'weapon', 'unknown']
+  ['heal_self', 'heal_ally', 'teleport_to_enemy', 'transform', 'invisible', 'lift', 'grab', 'clone', 'weapon', 'unknown']
     .map((k) => [k, (move, ctx = {}) => specialDesc(move, { ...ctx, formText, swing }).menu])
 );
 
@@ -975,6 +981,10 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     const hold = here?.state === 9;
     const target = frames[to];
     if (!target || skip.has(key)) continue;
+    if (ALLY_ONLY.has(profile?.moves?.find((m) => m.entry === to)?.effect)) {
+      withheld?.push({ option: `then_${linkName(frames, link, win.all ?? win.links, profile?.name ?? null)}`, rule: 'oneVsOne', because: 'acts only on a teammate; games are one-on-one' });
+      continue;
+    }
     const fighter = profile?.name ?? null;
     const targetName = fighter ? renameLink(fighter, target.name, to, key) : target.name;
     const hereName = fighter ? renameLink(fighter, here?.name, link.frame ?? win.frame) : here?.name;

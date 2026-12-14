@@ -266,9 +266,11 @@ export function specialDesc(m, { frames = null, look = null, sameFacing = null, 
     const menu = 'Heals up to 100 HP over 100 ticks; once started, a hit does not stop it.';
     return { whatItDoes: enemy, enemy, menu };
   }
+  // The orb heals the first fighter of either side to touch it, the caster included (px.js @894532: `8==S.kind`
+  // bypasses the team check); no teammate is assumed (the owner, 12-14: one-on-one only).
   if (m.effect === 'heal_ally') {
-    const enemy = 'heals an ally up to 100 HP over 100 ticks';
-    return { whatItDoes: enemy, enemy, menu: 'Heal an ally up to 100 HP over 100 ticks.' };
+    const enemy = 'leaves a heal orb in front of it; the first fighter to touch the orb, it or you, heals up to 100 HP over 100 ticks';
+    return { whatItDoes: enemy, enemy, menu: 'Leave a heal orb in front of you; the first fighter to touch it, you or the enemy, heals up to 100 HP over 100 ticks.' };
   }
   if (m.effect === 'grab') {
     const enemy = 'lunges and grabs you from up to 100 away: 65 if you are close, 50 from a spin and throw if farther';

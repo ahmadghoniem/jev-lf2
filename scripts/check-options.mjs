@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildOptions, moveFacts, fallFacts } from '../src/state/options.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
-import { profileFor } from '../src/lf2data/tables.mjs';
+import { profileFor, idFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
 import { enemyMoves } from '../src/state/enemykit.mjs';
 import { offer } from '../src/executor/policies.mjs';
@@ -381,7 +381,7 @@ for (const x of [60, 250]) {
   console.log(`#20: Deep at 275 ${deep.join(' ')}; Woody's jump ${woody.join(' ')}; round 2 keys ${taps.join(' ')}`);
   assert.ok(deep.includes('then_strike_2'), "Deep's Attack link on 276 is offered from 275");
   assert.deepStrictEqual(taps, ['1@275:KeyK'], 'Attack once, the tick before 276');
-  assert.ok(woody.includes('then_teleport_to_enemy') && woody.includes('then_teleport_to_friend'), "both of Woody's teleports");
+  assert.ok(woody.includes('then_teleport_to_enemy') && !woody.includes('then_teleport_to_friend'), "Woody's teleport to the enemy; never the one to an ally (12-14, one-on-one)");
 }
 {
   const { offer } = await import('../src/executor/policies.mjs');
@@ -611,10 +611,12 @@ for (const x of [60, 250]) {
   // C8 & C9: no special has empty description; D7 wording shared in menu and enemykit while state look stays short
   const d7Clause = 'casts a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
   const d7Menu = 'Cast a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
-  const johnOpts = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true, allies: 1 });
+  const johnOpts = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true });
   assert.ok(johnOpts.special_energy_shield.includes(d7Menu), 'John menu line uses D7 clause');
   assert.match(johnOpts.special_heal_self, /100 HP over 100 ticks.*does not stop it/);
-  assert.match(johnOpts.special_heal_other, /Heal an ally/);
+  assert.match(johnOpts.special_heal_other, /Leave a heal orb in front of you; the first fighter to touch it, you or the enemy/);
+  const woody1v1 = buildOptions({ profile: profileFor('Woody'), myId: idFor('Woody'), nearest: 200, mp: 500, hp: 400, hasTarget: true, aligned: true });
+  assert.ok('special_teleport_to_enemy' in woody1v1 && !('special_teleport_to_friend' in woody1v1), 'no ally-only move on the menu (12-14)');
   assert.ok(enemyMoves({ id: 2, name: 'John' }).some((l) => l.includes(d7Clause)), 'John enemyMoves shares D7 clause');
   const { enemyMoveNow } = await import('../src/state/enemykit.mjs');
   assert.strictEqual(enemyMoveNow({ id: 2, name: 'John', frame: 270 }), 'casts a force field');

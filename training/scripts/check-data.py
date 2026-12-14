@@ -161,6 +161,9 @@ def of(text):
 
 def check_state(state, where):
     me, threats = state.get("me") or {}, state.get("threats") or []
+    # 12-14 (the owner: one-on-one only, "make sure you are not leaving traces for it in the training data").
+    if {"allies", "ally_status"} & set(state.get("phase") or {}):
+        bad("ally field in the state", where)
     names = {me.get("name")} | {t.get("name") for t in threats} | {a.get("name") for a in state.get("allies") or []}
     for who in [me, *threats]:
         for k in ("hp", "mp"):
@@ -293,6 +296,13 @@ for part in sorted(D.glob("flips-train*.jsonl")):
         for number, line in enumerate(lines, 1):
             check_run_refs(line, f"{part.name}:{number}", forbidden_train, "train pair references held-out game")
 
+# No ally trace anywhere the trainer reads (the owner, 12-14): the teleport to an ally is never offered or named.
+for _name in ("train.jsonl", "val.jsonl", "flips-train-all.jsonl", "flips-dev-all.jsonl", "scenarios.jsonl",
+              "facts/train.jsonl", "facts/val.jsonl"):
+    for _n, _l in enumerate(raw_lines(_name), 1):
+        if "teleport_to_friend" in _l or "teleport to an ally" in _l or '"ally_status"' in _l:
+            bad("ally trace in the data", f"{_name}:{_n}")
+
 for name in ("train.jsonl", "val.jsonl"):
     for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         check_state(r["state"], f"{name} {r['id']}")
@@ -396,11 +406,11 @@ def check_margin(r, where):
         if not mt or float(mt.group(1)) != line:
             bad("mp line does not match the named move cost", where)
         # 12-14 (the owner, session ffb9f88e:3480): no move is taught as working on a board where it does nothing.
-        # Ally-only moves need a real ally; Henry's flute is for several enemies.
+        # The teleport to an ally is never offered (one-on-one only); whether the heal orb heals us depends on who
+        # touches it, which MP alone does not settle. Henry's flute is for several enemies.
         phase = (wside.get("state") or {}).get("phase") or {}
-        ally_only = {"special_teleport_to_friend", "special_heal_other"}
-        if phase.get("allies", 0) == 0 and ally_only & set(r.get("ruled_out") or []):
-            bad("ally-only move taught as working with no ally", where)
+        if {"special_teleport_to_friend", "special_heal_other"} & set(r.get("ruled_out") or []):
+            bad("ally or heal-orb move in an MP pair", where)
         if phase.get("enemies_left", 1) < 2 and "special_sonata_of_the_death" in (r.get("ruled_out") or []):
             bad("flute taught as working against one enemy", where)
 

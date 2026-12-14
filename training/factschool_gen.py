@@ -741,7 +741,7 @@ const SPACING_SIT = { hold: 30 };
 const PER_SIT = 900;
 const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
   reach_close: 60, reach_in: 50, reach_out: 50, reach_far: 50, reach_off: 50 };
-const SIT_CAP = { noally: 60, john_full: 60, louis: 200, rudolf_transformed: 150,
+const SIT_CAP = { john_full: 60, louis: 200, rudolf_transformed: 150,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
   dennis_ball: 300, ball_hold: 200, run_edge: 120, run_mid: 120,
@@ -817,7 +817,6 @@ for (const d of dirs) {
     const burning = th.some((t) => t.doing === 'burning');
     const hold = a.held != null || th.some((t) => t.doing === 'caught');
     const offscreen = th.some((t) => t.onScreen === false);
-    const noally = !(a.allies ?? []).length;
     const johnFull = mn === 'John' && (a.me.hp ?? 0) >= (a.me.hpMax ?? 500);
 
     const cands = [];
@@ -834,7 +833,6 @@ for (const d of dirs) {
     if (balls.length >= 1 && hurtItems.length >= 1) cands.push(['weaponBall', {}]);
     if (field && (balls.length >= 1 || hurtItems.length >= 1)) cands.push(['fieldBall', {}]);
     if (offscreen) cands.push(['offscreen', {}]);
-    if (noally) cands.push(['noally', {}]);
     if (johnFull) cands.push(['john_full', {}]);
     if (has('Louis')) cands.push(['louis', {}]);
     if (has('Firen') && balls.length >= 1) cands.push(['firen_ball', { nBalls: balls.length }]);
@@ -2146,17 +2144,9 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     ], "it restores nothing but still costs its 350 MP: at full HP there is no HP to restore", [
         "it restores 100 HP above the maximum",
         "it fails to start and the pick is refused",
-        "it drains MP but heals an ally instead",
+        "it drains MP but heals the enemy instead",
     ], ["src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
-    facts.append(engine_fact("ally_needed", "rules", "ally_moves", [
-        "When can a teleport to an ally or a heal of an ally do anything?",
-        "What does a teleport-to-ally or heal-ally move need before it has anything to act on?",
-        "How does the state show whether an ally move has a target?",
-    ], "only with an ally on your side: state phase.allies must be above 0, else there is nothing for the move to act on", [
-        "they work with no ally by targeting the enemy instead",
-        "they work with no ally by targeting yourself",
-        "state phase.allies must be 0 for them to work",
-    ], ["src/state/options.mjs:334-337", "state phase.allies"]))
+    # No ally facts (the owner, 12-14: one-on-one only, "make sure you are not leaving traces for it in the training data").
     facts.append(engine_fact("turn_back", "Rudolf", "turn_back", [
         "When does Rudolf's turn-back into his old self work?",
         "Rudolf picks turn-back. When does it have anything to turn back from?",
@@ -2598,11 +2588,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Who can John's hovering heal orb (heal_other) heal, and how long does the orb hover if untouched?",
         "John casts heal_other and leaves a heal orb in front of him. Who gets the heal on contact?",
         "What happens when a fighter touches John's heal orb (heal_other), and which team can trigger it?",
-    ], "the first fighter of either team (ally, John, or enemy, even while invisible) who touches it consumes the orb "
+    ], "the first fighter to touch it, John or the enemy (even while invisible), consumes the orb "
          "and receives the 100-tick heal (8 HP every 8 ticks, capped at darkHp); untouched, the orb hovers for 56 ticks", [
-        "only an ally on John's team can touch it; enemies pass through it with no effect",
-        "it heals every teammate on screen at once for 100 HP instantly",
-        "it damages enemies for 100 HP and heals allies for 100 HP",
+        "only John can touch it; the enemy passes through it with no effect",
+        "it heals John at once for 100 HP the moment it is cast",
+        "it damages the enemy for 100 HP and heals John for 100 HP",
     ], ["build/john_ball.json healball itr kind 8 transitions.a=9 (ceil(500/9)=56)",
         "px.js @894532 8==S.kind bypasses team and es!=0", "px.js @914705 S3=1000+d.Yo"]))
 
@@ -3379,7 +3369,7 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
     fighters, moves and objects present in the state, ask about that state,
     and compute the answer from the state plus the engine rules in
     clashes/engine-proofs.md. Kinds whose answer cannot change
-    with the state (ally, catch, flips, grab, heal, off-screen, thrown
+    with the state (catch, flips, grab, heal, off-screen, thrown
     weapons, whirlwind, throw landing, hold timing, hold best, juggle
     summaries, invisible body) stay stateless rows
     instead of pasted ones, as do the special-group move facts."""
@@ -3400,8 +3390,6 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         return (["firen_ball", "ball2"], None, "fire")
     if kind == "heal_full_hp":
         return None  # static at full HP; stays stateless
-    if kind == "ally_needed":
-        return None  # static rule; stays stateless
     if kind == "turn_back":
         # Grounding turn-back needs Rudolf transformed, when his side carries
         # the caught fighter's name: in a 1v1 that is a mirror-named state, and

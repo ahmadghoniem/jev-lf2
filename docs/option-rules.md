@@ -28,8 +28,9 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 |---|---|---|
 | targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
+| oneVsOne | a move that acts only on a teammate (Woody's teleport to an ally, as a special or a follow-up) | always: games are one-on-one only (the owner, 12-14: "i'd drop the ally related matters"); `ALLY_ONLY` in `src/state/options.mjs` |
 
-`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown` and `executor` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
+`jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown`, `executor` and `oneVsOne` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
 
 The plain run toward an enemy stays on the menu at close range and at the stage edge (12-12). The stage edge and walls
 stop travel. The executor types the chosen attack at any reach or depth, including when the enemy is off camera.

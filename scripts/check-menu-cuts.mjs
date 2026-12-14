@@ -96,10 +96,10 @@ assert.match(buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150,
 assert.match(buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 100, mp: 300, ...base }).special_whirlwind,
   /Raise a whirlwind that drifts 195 forward, pulling in and lifting anyone it touches, then hitting and freezing them\. It reaches 75 behind/);
 const d7 = 'casts a force field in front that reflects most balls back, stops the rest, and hurts anyone who walks into it (40, knocks down unblocked)';
-const john = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, ...base, allies: 1 });
+const john = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, ...base });
 assert.ok(john.special_energy_shield.includes(`Cast ${d7.slice('casts '.length)}`), 'John menu keeps the ruled shield wording');
 assert.match(john.special_heal_self, /Heals up to 100 HP over 100 ticks; once started, a hit does not stop it\./);
-assert.match(john.special_heal_other, /Heal an ally up to 100 HP over 100 ticks\./);
+assert.match(john.special_heal_other, /heals up to 100 HP over 100 ticks\.$/);
 assert.ok(!john.special_heal_self.includes('grow back'), 'no dark-HP clause past the retired fact');
 assert.ok(enemyMoves({ id: 2, name: 'John' }).some((l) => l.includes(d7)), 'John kit keeps the ruled shield wording');
 assert.match(buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 50, mp: 500, hp: 200, ...base }).special_shadow_clones,

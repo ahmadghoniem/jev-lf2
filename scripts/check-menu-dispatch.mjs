@@ -116,7 +116,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
 
   const meWoodyJump = { id: 10, name: 'Woody', frame: 212, waiting: 0, x: 0, y: -60, vy: 0, z: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500, team: 10 };
   const woodyLying = offer(wrap(meWoodyJump, foeBase({ frame: 230, doing: 'knocked_down' })), profileFor('Woody'));
-  assert.ok('then_teleport_to_enemy' in woodyLying && 'then_teleport_to_friend' in woodyLying, 'non-striking then_teleport_* stay while enemy lies down');
+  assert.ok('then_teleport_to_enemy' in woodyLying && !('then_teleport_to_friend' in woodyLying), 'the non-striking teleport to the enemy stays while he lies down; the one to an ally is never offered (12-14)');
 }
 
 // 3. Our own projectile in flight: raw facts (what, arrives_in_ticks), no verdict text, shared live/replay helper

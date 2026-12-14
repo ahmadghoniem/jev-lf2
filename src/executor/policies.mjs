@@ -95,7 +95,6 @@ export function offer(arena, profile, explain = null) {
     weaponInbound: !!inboundWeapon(arena),
     roomBehind: roomBehind(arena),
     roomAhead: roomAhead(arena),
-    allies: arena.allies?.length ?? 0,
     explain,
   });
   const out = executableOptions(options, { arena, profile });

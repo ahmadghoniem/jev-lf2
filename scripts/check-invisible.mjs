@@ -332,8 +332,8 @@ const wrap = (me, foe) => ({
     { distance: 60, side: 'front', line: 'on your line', hp: '10 of 10', doing: 'running', invisible_ticks: 120 },
     { distance: 60, side: 'behind', line: 'below you', hp: '10 of 10', doing: 'standing' },
   ]);
-  assert.equal(st.phase.allies, 1, 'clones kept apart from real allies in phase.allies');
-  assert.equal(st.phase.ally_status, '350 of 500', 'phase.ally_status reflects real ally only');
+  // 12-14 (the owner: one-on-one only, no ally traces): phase carries no ally fields even with a teammate on stage.
+  assert.deepEqual(st.phase, { enemies_left: 1 }, 'phase has no ally fields');
 }
 
 console.log('check-invisible: ok');

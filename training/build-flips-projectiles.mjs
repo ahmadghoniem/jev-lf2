@@ -678,13 +678,12 @@ const NON_HELD_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Freeze',
 // it is affordable must not be taught as working there (the owner, 12-14, session ffb9f88e:3480: "the training data told
 // Woody to teleport to an ally that is not there ... They shouldn't be getting that much emphasis"; data-t8 had
 // teleport-to-ally on 11 pairs and heal-ally on 15, every good board with `phase.allies: 0`, and Henry's flute on 11,
-// every one against a single enemy: "it's not really wise to use [the flute] against one enemy"). Real allies are the
-// same-team fighters that are not our own clones (src/state/arena.mjs `realAllies`).
-const ALLY_ONLY = new Set(['heal_ally', 'teleport_to_ally']);
+// every one against a single enemy: "it's not really wise to use [the flute] against one enemy"). Since 12-14 the games
+// are one-on-one only ("i'd drop the ally related matters"): the teleport to an ally is never offered, and the heal orb
+// heals whoever touches it first, which MP alone does not settle, so neither is ever an MP pair's move.
+const NEVER_MP_PAIR = new Set(['heal_ally', 'teleport_to_ally']);
 function worksOnBoard(move, arena) {
-  if (ALLY_ONLY.has(move.effect)) {
-    return (arena.allies ?? []).some((x) => !(x.parent != null && arena.me?.slot != null && x.parent === arena.me.slot));
-  }
+  if (NEVER_MP_PAIR.has(move.effect)) return false;
   if (move.effect === 'lift') return (arena.threats ?? []).length >= 2;
   return true;
 }

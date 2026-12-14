@@ -1015,7 +1015,6 @@ export function semanticState({ arena, profile = null }) {
   const isOwnWall = (w) => w.ours === true || (w.ours == null && w.slot != null && ownEnergySlots.has(w.slot));
   const isOwnClone = (a) => a.parent != null && me.slot != null && a.parent === me.slot;
   const ownClones = allies.filter(isOwnClone);
-  const realAllies = allies.filter((a) => !isOwnClone(a));
 
   const myY = Number.isFinite(me.y) ? me.y : 0;
   const myAirborne = myDoing === 'in_the_air' || myDoing === 'falling' || myY < 0;
@@ -1170,10 +1169,9 @@ export function semanticState({ arena, profile = null }) {
         };
       }),
     ],
+    // No ally fields (the owner, 12-14: one-on-one only, "make sure you are not leaving traces for it").
     phase: {
       enemies_left: threats.length,
-      allies: realAllies.length,
-      ally_status: realAllies.length ? health(realAllies[0]) : 'none',
     },
   };
 }
