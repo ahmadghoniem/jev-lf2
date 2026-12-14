@@ -2,7 +2,7 @@
 import { profileFor, profileById, framesFor, index, weapons } from '../lf2data/tables.mjs';
 import { steers } from '../lf2data/profile.mjs';
 import { plainName } from './options.mjs';
-import { holdTransform } from '../lf2data/frames.mjs';
+import { holdTransform, BODY_HALF } from '../lf2data/frames.mjs';
 
 function chainOf(frames, entry) {
   const out = [];
@@ -235,12 +235,16 @@ export function specialDesc(m, { frames = null, look = null, sameFacing = null, 
     return { whatItDoes, enemy, menu };
   }
   if (m.effect === 'lift' && m.lift?.boxes?.length) {
-    const front = Math.max(...m.lift.boxes.map((x) => x.front));
-    const enemy = `lifts into the air everyone within ${front} in front of it and ${m.lift.behind} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing`;
+    // Centre-to-centre, as every other printed reach (12-08 "one reach number"): the lift box's edge plus the body it
+    // has to touch (BODY_HALF). Henry's flute: box edge 156, so 176; a game saw Rudolf lifted the tick he came within
+    // 173 (the body's front edge is 15-23 from its centre by pose and facing; the owner, 12-14: "figure out the exact
+    // figures ... from the game codebase").
+    const front = Math.max(...m.lift.boxes.map((x) => x.front)) + BODY_HALF;
+    const enemy = `lifts into the air everyone within ${front} in front of it and ${m.lift.behind + BODY_HALF} behind; each one lifted loses 20 HP when it lands and cannot flip upright before landing`;
     const wide = m.lift.boxes.reduce((a, b) => (b.front > a.front ? b : a));
     const deep = m.lift.boxes.reduce((a, b) => (b.depth > a.depth ? b : a));
-    const menu = `Lift everyone within ${wide.front} in front, ${m.lift.behind} behind, ${wide.depth} off line`
-      + `${deep.depth > wide.depth ? ` (${deep.depth} within ${deep.front})` : ''}: each one lifted loses 20 HP when it lands; hits ${m.hitTicks} ticks after the keys, plays ${m.lift.busyTicks} ticks.`;
+    const menu = `Lift everyone within ${wide.front + BODY_HALF} in front, ${m.lift.behind + BODY_HALF} behind, ${wide.depth} off line`
+      + `${deep.depth > wide.depth ? ` (${deep.depth} within ${deep.front + BODY_HALF})` : ''}: each one lifted loses 20 HP when it lands; hits ${m.hitTicks} ticks after the keys, plays ${m.lift.busyTicks} ticks.`;
     return { whatItDoes: enemy, enemy, menu };
   }
   if (m.effect === 'invisible' && m.hiddenTicks) {
