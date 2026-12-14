@@ -556,11 +556,19 @@ for (const x of [60, 250]) {
     hasTarget: true, aligned: true });
   assert.match(summonOpts.special_summon_sword, /Swing damage 30\./);
 
-  // C7: multi-band phoenix_palm at 200 prints one damage (55), not "up close"
+  // C7 + 12-14 (the owner: "you give the model the knowledge that if he steps in he can deal more damage ... it needs to
+  // be generalized for all the other options"): phoenix_palm at 200 prints the damage here and the best band closer
+  // in; at 100, inside the best band, only the one number.
   const louis200 = buildOptions({ profile: profileFor('Louis'), myId: 6, nearest: 200, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });
-  assert.match(louis200.special_phoenix_palm, /Reaches 495\. .*Damage is 55\./);
-  assert.doesNotMatch(louis200.special_phoenix_palm, /up close|60 within 110/);
+  assert.match(louis200.special_phoenix_palm, /Reaches 495\. .*Damage is 55 here; 60 within 110\./);
+  assert.doesNotMatch(louis200.special_phoenix_palm, /up close/);
+  const louis100 = buildOptions({ profile: profileFor('Louis'), myId: 6, nearest: 100, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(louis100.special_phoenix_palm, /Damage is 60\./);
+  const rudolf120 = buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 120, mp: 500, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true });
+  assert.match(rudolf120.special_five_ninja_stars ?? '', /Damage is 22 per shot here; 25 within 51\./);
 
   // C7: single-band shots print "Reaches R." and "Damage is D." without duplicate
   const henry200 = buildOptions({ profile: profileFor('Henry'), myId: 4, nearest: 200, mp: 500, hp: 500, hpMax: 500,
@@ -575,7 +583,7 @@ for (const x of [60, 250]) {
   const rudolf200 = buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 200, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });
   assert.match(rudolf50.special_five_ninja_stars, /Damage is 25 per shot\./);
-  assert.match(rudolf200.special_five_ninja_stars, /Damage is 22 per shot\./);
+  assert.match(rudolf200.special_five_ninja_stars, /Damage is 22 per shot here; 25 within 51\./);
   assert.doesNotMatch(rudolf200.special_five_ninja_stars, /in its first 2 ticks out/);
   const dennis200 = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 200, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });

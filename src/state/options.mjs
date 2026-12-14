@@ -408,9 +408,26 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
       })()
     : null;
   const currentDamage = (move.falloff && !move.area && band) ? band.injury : arrivalPhase ? arrivalPhase.injury : move.damage;
+  // The damage here, plus the best damage this move does closer in, when that is higher (the owner, 12-14: "you give
+  // the model the knowledge that if he steps in he can deal more damage ... it needs to be generalized for all the
+  // other options we need consistency"). One rule for every move whose damage depends on the distance: a distance
+  // table (Henry's dragon palm "55 here; 80 within 220") or a flight-time table (Rudolf's star "22 here; 25 within 51",
+  // from where the shot appears plus its speed). A first phase that ends before the shot can hit (Dennis's chaser)
+  // adds nothing.
+  const closer = (() => {
+    if (!Number.isFinite(distance) || currentDamage == null) return '';
+    if (move.falloff && !move.area && band) {
+      const best = move.falloff.reduce((x, y) => (y.injury > x.injury ? y : x));
+      return best.injury > currentDamage ? ` here; ${best.injury} within ${best.to}` : '';
+    }
+    if (arrivalPhase && ph[0].injury > currentDamage && ph[0].until - 1 >= (move.boxlessTicks ?? 0)) {
+      return ` here; ${ph[0].injury} within ${Math.floor((move.spawnAhead ?? 0) + (ph[0].until - 1) * move.speed)}`;
+    }
+    return '';
+  })();
   const damageLine = ranged
     ? (move.falloff && !move.area && Number.isFinite(distance) && !band && move.falloff.length !== 1 ? ''
-      : `Damage is ${currentDamage}${volleyDamage(move)}.`)
+      : `Damage is ${currentDamage}${volleyDamage(move)}${closer}.`)
     : move.shield ? ''
     : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
     : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '';
