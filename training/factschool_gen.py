@@ -3046,10 +3046,15 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
 
 
 
+# Up to 6 options a question (the owner, 12-14, on F16 "Every question has at most 4 options": "6 is enough"). A
+# hand-written fact with only 3 wrong answers still gets 4 until it is given more.
+OPTIONS_PER_QUESTION = 6
+
+
 def make_option_set(ans: str, pool: list[str], seed: int) -> list[str]:
     rng = random.Random(seed)
     others = list(dict.fromkeys(x for x in pool if x != ans))
-    picked = rng.sample(others, min(3, len(others))) if others else []
+    picked = rng.sample(others, min(OPTIONS_PER_QUESTION - 1, len(others))) if others else []
     opts = [ans] + picked
     rng.shuffle(opts)
     return opts
