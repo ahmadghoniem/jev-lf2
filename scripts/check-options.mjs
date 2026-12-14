@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildOptions, moveFacts, fallFacts } from '../src/state/options.mjs';
 import { planAction } from '../src/executor/actions.mjs';
 import { createReflex } from '../src/executor/reflex.mjs';
-import { profileFor, idFor } from '../src/lf2data/tables.mjs';
+import { profileFor } from '../src/lf2data/tables.mjs';
 import { semanticState } from '../src/state/arena.mjs';
 import { enemyMoves } from '../src/state/enemykit.mjs';
 import { offer } from '../src/executor/policies.mjs';
@@ -697,14 +697,4 @@ for (const x of [60, 250]) {
     }
   }
   console.log('reach, room and walk-in checks: ok');
-}
-
-{
-  // 12-14 (the owner: "show it only while a form is stored ... Agreed"): Rudolf's transform is offered only once a
-  // catch has stored a form.
-  const rudolf = profileFor('Rudolf');
-  const base = { profile: rudolf, hasTarget: true, nearest: 200, mp: 300, hp: 400, aligned: true, myId: idFor('Rudolf'), myFrame: 0 };
-  assert.equal(buildOptions(base).special_transform, undefined, 'no transform before a catch');
-  assert.match(buildOptions({ ...base, lastForm: profileFor('Davis') }).special_transform ?? '', /^Into Davis\./, 'transform into the stored form');
-  console.log('12-14 Rudolf transform only with a stored form: ok');
 }

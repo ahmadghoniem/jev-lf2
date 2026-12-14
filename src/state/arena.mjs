@@ -1,6 +1,6 @@
 
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
-import { framesFor, BUSY_STATES, weapons, index } from '../lf2data/tables.mjs';
+import { framesFor, BUSY_STATES, weapons, index, profileById } from '../lf2data/tables.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
@@ -1027,7 +1027,11 @@ export function semanticState({ arena, profile = null }) {
   const myHeal = healingTicks(me, myDoing, arena.items, held);
   const myArmour = louisArmour(me, myDoing);
   const turnedFrom = fighterNameById(me.turnedFrom);
-  const storedForm = me.lastForm != null && me.lastForm !== me.id ? fighterNameById(me.lastForm) : null;
+  // A fighter with a turn-into-the-last-caught special always sees what it has stored, 'none' before a catch, so the
+  // model can tie the menu's "Needs a prior catch." to its own state (the owner, 12-14: "keep it so that the state
+  // would show it and we teach the model not to pick it ... for consistency"). Keyed on the move data, not the name.
+  const canStore = Object.values(profileById(me.id)?.moves ?? {}).some((m) => m.becomes === 'last_caught');
+  const storedForm = me.lastForm != null && me.lastForm !== me.id ? fighterNameById(me.lastForm) : canStore ? 'none' : null;
 
   return {
     me: {

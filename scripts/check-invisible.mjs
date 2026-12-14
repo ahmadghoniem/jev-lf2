@@ -178,6 +178,11 @@ const wrap = (me, foe) => ({
   assert.equal(stRud.me.hittable_in_ticks, undefined, 'negative blink does not emit hittable_in_ticks');
   assert.equal(stRud.me.stored_form, 'Davis');
   assert.equal(stRud.me.turned_from, undefined);
+  // 12-14 (the owner: "keep it so that the state would show it"): before any catch Rudolf reads stored_form 'none';
+  // a fighter without a turn-into-the-last-caught special has no such field.
+  const rudolfNoForm = { ...rudolfInvis, lastForm: null };
+  assert.equal(semanticState({ arena: wrap(rudolfNoForm, foe), profile: profileFor('Rudolf') }).me.stored_form, 'none');
+  assert.equal(semanticState({ arena: wrap({ ...meJohn, slot: 0, lastForm: null }, foe), profile: profileFor('John') }).me.stored_form, undefined);
 
   // Rudolf currently transformed into Davis: turned_from is Rudolf, stored_form omitted (same as current form)
   const rudolfAsDavis = { ...meJohn, slot: 0, id: 11, name: 'Davis', turnedFrom: 5, lastForm: 11 };

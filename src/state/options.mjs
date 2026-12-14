@@ -250,10 +250,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       if (bar) { skip(name, ...bar); continue; }
     }
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
-    // Rudolf's transform turns into the fighter he last caught; before a catch has stored a form it does nothing
-    // (step 160 picked it 24-40 times a game with no form stored). Turning into a fighter he is holding is on the
-    // hold menu (`turn_into_held`). The owner, 12-14: "show it only while a form is stored ... Agreed".
-    if (move.becomes === 'last_caught' && !lastForm) { skip(name, 'executor', 'no form stored: it needs a prior catch'); continue; }
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
       (move.effect === 'lift' || move.effect === 'grab') ? downNote(targetDown) : '',
