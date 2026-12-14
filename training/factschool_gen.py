@@ -1996,15 +1996,23 @@ def engine_fact(kind: str, fighter: str, move: str, qs: list[str], answer: str,
 def generate_collision_facts(rules: dict) -> list[dict]:
     facts = []
     class_names = {"normal": "normal ball", "piercing": "piercing ball", "breaker": "ball-breaker"}
-    collision_wrong = COLLISION_WRONG
     for left, right in (*combinations(class_names, 2), *((key, key) for key in class_names)):
         a, b = class_names[left], class_names[right]
         result = rules["classTable"][left][right]
+        ans = collision_answer(result, f"the first {a}", f"the second {b}")
+        clash_candidates = [
+            f"the first {a} vanishes and the second {b} vanishes",
+            f"the first {a} vanishes and the second {b} carries on",
+            f"the first {a} carries on and the second {b} vanishes",
+            f"the first {a} carries on and the second {b} carries on",
+            f"the first {a} flies back and the second {b} flies back",
+            f"the first {a} splits in two and the second {b} vanishes",
+        ]
         facts.append(engine_fact("ball_class_clash", "rules", f"{left}_vs_{right}", [
             f"What happens when a plain {a} meets a plain {b}?",
             f"How do a plain {a} and a plain {b} affect each other on contact?",
             f"A plain {a} collides with a plain {b}. What do they do?",
-        ], collision_answer(result, f"the first {a}", f"the second {b}"), collision_wrong, result["rules"],
+        ], ans, [opt for opt in clash_candidates if opt != ans], result["rules"],
             {"left": left, "right": right, "ours": result["ours"], "theirs": result["theirs"]}))
 
     field_targets = {
@@ -2012,19 +2020,27 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         "energy_disk": "John's piercing energy disk", "breaker": "a ball-breaker", "deep": "Deep's sword wave",
         "arrow": "Henry's super arrow", "weapon": "a thrown weapon", "column": "an ice column",
     }
+    field_answers = {
+        "stops": "it stops immediately and vanishes without passing",
+        "sent_back": "it reverses course and flies back toward its thrower",
+        "sent_back_homes": "it is sent back toward its thrower and homes in again",
+    }
     for key, name in field_targets.items():
         result = rules["field"][key]
         outcome = result["theirs"]
         answer = ("it is knocked out of the air and falls harmlessly" if key == "weapon" and outcome == "stops"
-                  else BALL_OUTCOMES[outcome])
+                  else field_answers[outcome])
         facts.append(engine_fact("field_vs_object", "John", key, [
             f"What happens to {name} when it reaches John's established force field?",
             f"What does John's force field do to {name} on contact?",
             f"When {name} meets John's force field, what happens to the incoming object?",
         ], answer, [
-            "it splits and the pieces continue through the field as live shots",
-            "it passes straight through the field without changing course",
-            "it knocks out the field and continues in the same direction",
+            "it splits into two pieces and both continue forward",
+            "it passes straight through without changing course",
+            "it knocks the barrier out and carries on forward",
+            "it hovers frozen in place until the barrier fades",
+            ("it reverses course and flies back toward its thrower" if outcome == "stops"
+             else "it stops immediately and vanishes without returning"),
         ], result["rules"], {"fieldKey": key}))
 
     chaser = "Dennis's chasing ball"
@@ -2033,8 +2049,12 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         f"What happens when an ordinary non-ice melee special hits {chaser}?",
         f"A non-ice melee special with a fist or kick hits {chaser}. What does the ball do?",
         f"How does {chaser} respond to a hit from a fighter's normal melee special?",
-    ], BALL_OUTCOMES[result["ours"]], [
-        "it vanishes", "it goes back in a straight line and loses homing", "it turns into a piercing ball",
+    ], f"it {BALL_OUTCOMES[result['ours']]}", [
+        "it vanishes on impact and never returns to its thrower",
+        "it goes back in a straight line and loses its homing",
+        "it turns into a piercing shot and carries on forward",
+        "it turns into an ice shot and reverses without homing",
+        "it slows down and drops harmlessly down to the ground",
     ], result["rules"]))
 
     result = rules["heldSwing"]
@@ -2042,8 +2062,12 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         "What happens when a regular held weapon swings into Firen's normal ball?",
         "How does a swing with a non-ice held weapon affect Firen's ball?",
         "A fighter hits Firen's normal ball with a held stick. What happens to the ball?",
-    ], BALL_OUTCOMES[result["theirs"]], [
-        "the ball vanishes", "the ball continues in the same direction", "the ball turns to ice",
+    ], f"the ball {BALL_OUTCOMES[result['theirs']]}", [
+        "the ball vanishes immediately on impact",
+        "the ball keeps moving in the same way",
+        "the ball turns to ice and reverses back",
+        "the ball splits into two smaller shots",
+        "the ball drops harmlessly to the floor",
     ], result["rules"]))
 
     ice_labels = {"ice_ball": "Freeze's ice blast", "freeze_punch": "Freeze's fist", "ice_sword": "a held ice sword"}
@@ -2058,16 +2082,25 @@ def generate_collision_facts(rules: dict) -> list[dict]:
             result = target[key]
             answer = (collision_answer(result, name, label) if key == "ice_ball"
                       else BALL_OUTCOMES[result["ours"]])
+            ice_wrong = [
+                f"{name} reverses in its original form with its original behavior and Freeze's ice blast vanishes",
+                f"{name} vanishes immediately on impact and Freeze's ice blast vanishes immediately on impact too",
+                f"{name} keeps flying forward in its original form and Freeze's ice blast vanishes on contact",
+                f"{name} turns into an ice ball and flies back without homing and Freeze's ice blast vanishes",
+                f"{name} passes straight through unchanged and Freeze's ice blast carries on straight ahead",
+            ] if key == "ice_ball" else [
+                "reverses as an ordinary ball and keeps its own behavior",
+                "vanishes on impact instead of flying back as a ball",
+                "carries on forward as an ordinary ball without freezing",
+                "turns into an ice ball and keeps flying forward at Freeze",
+                "drops straight down as an inert ball and shatters on impact",
+            ]
             facts.append(engine_fact("ball_clash" if key == "ice_ball" else "ball_reflect", "Freeze",
                                      f"{key}_{target['id']}", [
                 f"What happens when {label} strikes {name}?",
                 f"How does contact with {label} change {name}?",
                 f"What is the outcome for {name} when it meets {label}?",
-            ], answer, [
-                "the incoming ball reverses in its original form and keeps its original behavior",
-                "both vanish on contact",
-                "the incoming ball continues towards Freeze in its original form",
-            ], result["rules"], {"side": key, "target": target["id"], "targetCls": target_cls,
+            ], answer, ice_wrong, result["rules"], {"side": key, "target": target["id"], "targetCls": target_cls,
                                      "ours": result["ours"], "theirs": result["theirs"]}))
     # B7: Firen's fireball is not on the conversion list. Against the ice
     # blast the two are normal against normal: each destroys the other.
@@ -2076,9 +2109,11 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         "How does contact with Freeze's ice blast change Firen's fireball?",
         "What is the outcome for Firen's fireball when it meets Freeze's ice blast?",
     ], "Firen's fireball vanishes and Freeze's ice blast vanishes", [
-        "the incoming ball turns into an ice ball and flies back without homing",
-        "the incoming ball continues towards Freeze in its original form",
-        "both pass through each other and carry on unchanged",
+        "Firen's fireball turns to ice and Freeze's ice blast goes on",
+        "Firen's fireball goes on and Freeze's ice blast vanishes",
+        "Firen's fireball vanishes and Freeze's ice blast goes on",
+        "Firen's fireball and Freeze's ice blast pass through intact",
+        "Firen's fireball flies back and Freeze's ice blast reverses",
     ], ["training/clashes/engine-proofs.md B7", "training/clashes/engine-proofs.md B1",
          "training/clashes/engine-proofs.md B3"],
         {"side": "ice_ball", "target": 210, "targetCls": "normal",
@@ -2092,18 +2127,22 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "What happens when Freeze's whirlwind hits an already frozen enemy?",
         "Freeze's whirlwind against a frozen fighter: what happens?",
     ], "it deals damage and starts the freeze again", [
-        "it misses an enemy that is already frozen",
-        "it hits, but does not freeze again",
-        "it does no damage but frees the enemy",
+        "it passes right through a freeze untouched",
+        "it deals damage without starting a new freeze",
+        "it deals no damage and thaws the freeze early",
+        "it deals no damage and starts the freeze again",
+        "it knocks the enemy out of the freeze without damage",
     ], ["kind 16 damages the fighter and sets frame 200"], {"desc": "Freeze's whirlwind"}))
     facts.append(engine_fact("thrown_weapon_vs_ball", "rules", "arrow_vs_normal_ball", [
         "What happens when a plain arrow or ninja star meets a normal ball in flight?",
         "A thrown plain arrow or star touches a normal ball. What do they do?",
         "How does a normal ball affect a flying plain arrow or ninja star on contact?",
     ], "both stop: the normal ball is destroyed and the weapon is knocked out of the air and falls", [
-        "the ball carries on and the weapon falls harmless",
-        "the weapon carries on and the ball vanishes",
-        "both carry on unchanged",
+        "the normal ball carries on untouched while the weapon is knocked out of the air and falls",
+        "the weapon keeps flying untouched while the normal ball is destroyed and vanishes at once",
+        "both pass through unchanged: the normal ball and the weapon keep flying on the same path",
+        "the normal ball reverses toward its thrower while the weapon keeps flying along its path",
+        "the normal ball is destroyed while the weapon reverses course and flies back at its thrower",
     ], ["training/clashes/engine-proofs.md W4", "jev-harness/src/lf2data/interactions.mjs:26-27"]))
     # arrow_vs_breaker (the weapon-versus-strong-ball lesson) removed 12-12: the
     # owner drops the two weapon lessons ("we can drop that instead of chasing
@@ -2115,36 +2154,44 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Freeze's whirlwind touches a ball or a thrown weapon in flight. What changes?",
         "Does Freeze's whirlwind stop, send back or freeze a ball it meets?",
     ], "nothing: its kind 15 and 16 boxes act only on a fighter, so balls and thrown weapons pass through untouched", [
-        "it destroys a normal ball on contact",
-        "it sends the ball back toward its thrower",
-        "it freezes the ball in place",
+        "it destroys normal balls on contact and knocks thrown weapons out of the air so they fall harmlessly to the floor",
+        "it reverses normal balls back toward their throwers and sends thrown weapons flying straight back the same way",
+        "it traps balls and thrown weapons inside the ice, freezing them in place until the whirlwind expires",
+        "it turns every normal ball into an ice ball flying back while thrown weapons are destroyed on contact",
+        "it lifts balls and thrown weapons upward into the air and breaks piercing balls on contact right away",
     ], ["px.js: kinds 15/16 act only when the victim's type is 0", "training/clashes/engine-proofs.md S1"]))
     facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run", [
         "Firen's fire run meets a normal ball, arrow or star: which side wins?",
         "A normal ball flies at Firen during his fire run. What decides whether it lands?",
         "How does a normal ball or thrown weapon fare against Firen's running fire?",
-    ], "whichever box touches first wins, and the fire wins a tie: fire first destroys the ball or drops the weapon and its hit that tick is skipped, so only a box that reaches Firen's body a tick earlier lands and ends the run", [
-        "the fire always wins no matter when the boxes touch",
-        "the ball always lands on Firen and ends the run",
-        "both carry on and neither is affected",
+    ], "whichever box touches first wins, with fire winning a tie: fire destroys the ball or drops the weapon and skips its hit, so only hitting Firen a tick earlier ends the run", [
+        "the fire always wins regardless of timing: Firen's body is protected while running, so a normal ball or thrown weapon is always destroyed or dropped before it can land",
+        "the shot always wins and lands on Firen to end the run, because projectiles resolve before fighter attacks and Firen's fire cannot destroy or drop a normal ball or thrown weapon",
+        "neither side wins outright because both always trade: Firen's fire destroys the normal ball or drops the weapon while the shot still lands on Firen that same tick, ending his run",
+        "neither side wins or changes the other during the run: Firen's fire passes around the normal ball or thrown weapon, and Firen carries through untouched without ending his fire run",
+        "whichever box touches first wins, with the ball winning a tie: on a same-tick clash the ball or thrown weapon lands on Firen first and stops his fire run before burning",
     ], ["training/clashes/engine-proofs.md R2-R4", "B3", "W3", "T2-T3"], {"need": "normal"}))
     facts.append(engine_fact("fire_run_vs_ball", "Firen", "fire_run_strong", [
         "What happens when a piercing ball or ball-breaker reaches Firen during his fire run?",
         "A strong ball flies at Firen's running fire. Does the fire stop it?",
         "How does Firen's fire run fare against a piercing ball or ball-breaker?",
     ], "it always lands on Firen and ends the run: the fire cannot change a strong ball, so its hit still resolves that tick", [
-        "the fire destroys it before it lands",
-        "both carry on and the run continues",
-        "it turns into a normal ball and misses",
+        "the fire destroys the strong ball before it can reach Firen, so his fire run carries on completely uninterrupted",
+        "both pass straight through each other untouched: the strong ball continues past and Firen keeps his fire run going",
+        "whichever box touches first wins: if Firen's running fire touches first, the strong ball stops and Firen's run holds",
+        "Firen's running fire weakens the strong ball into a normal ball on contact, which then vanishes without ending the run",
+        "the strong ball lands on Firen for chip damage, but Firen's fire run has full armour so he keeps running right through it",
     ], ["training/clashes/engine-proofs.md R2-R3", "B2"], {"need": "strong"}))
     facts.append(engine_fact("heal_full_hp", "John", "heal_self", [
         "What happens if John heals himself while already at full HP?",
         "John picks his self-heal at full HP. How much HP does it restore, and what does it cost?",
         "Healing at full HP does what?",
     ], "it restores nothing but still costs its 350 MP: at full HP there is no HP to restore", [
-        "it restores 100 HP above the maximum",
-        "it fails to start and the pick is refused",
-        "it drains MP but heals the enemy instead",
+        "it costs its usual 350 MP on cast to restore 100 bonus HP straight above full HP",
+        "it refuses to start at full HP, taking 0 MP so there is nothing spent to restore HP",
+        "it drains the 350 MP at full HP and uses it to restore 100 HP to the enemy instead",
+        "it cannot restore HP at full HP, so it converts the 350 MP into a temporary force field",
+        "it spends 350 MP at full HP to restore 50 permanent max HP above John's normal ceiling",
     ], ["src/state/enemykit.mjs heal_self", "state.me.hp at hpMax"]))
     # No ally facts (the owner, 12-14: one-on-one only, "make sure you are not leaving traces for it in the training data").
     facts.append(engine_fact("turn_back", "Rudolf", "turn_back", [
@@ -2152,9 +2199,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Rudolf picks turn-back. When does it have anything to turn back from?",
         "How does the state show whether Rudolf can turn back?",
     ], "only while transformed, when the menu offers it: state me.name shows the caught fighter's name, not Rudolf", [
-        "at any time, turning him into a random fighter",
-        "only below half HP",
-        "only while holding an enemy",
+        "at any time during the match, changing state me.name from Rudolf into a different random enemy fighter instead",
+        "only while Rudolf is below half HP, when state me.name still shows Rudolf and the menu unlocks his turn-back",
+        "only while holding an enemy in a grip, when state me.name still shows Rudolf and the enemy is caught",
+        "only while Rudolf is invisible, when state me.name shows Rudolf and invisible_ticks is counting down",
+        "only after Rudolf spawns shadow clones, when state me.name shows Rudolf and the clones are still alive",
     ], ["src/state/options.mjs turn_back", "src/executor/actions.mjs turn_back", "state me.name"]))
     facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
         "What happens to an ordinary flying ball when it goes out of the camera's view?",
@@ -2162,9 +2211,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Where does the game remove a type-3 projectile that flies out of the stage?",
     ], "The camera does not affect the ball. It can hit an off-screen fighter if their boxes meet. "
        "The stage removes it once it goes more than 300 pixels past either end; its own lifetime can end it sooner.", [
-        "The ball stops at the edge of the visible screen.",
-        "The ball can fly off screen but cannot hit anyone there.",
-        "The ball is removed as soon as it crosses the end of the stage.",
+        "The camera stops the ball the instant it goes past the edge of the visible screen: it vanishes out of view, so it can never hit an off-screen fighter or travel across the rest of the stage.",
+        "The ball keeps flying when it goes out of the camera's view, but hit tests pause off screen, so it cannot hit an off-screen fighter and stays alive until it passes 300 pixels past either end of the stage.",
+        "The camera does not stop the ball and it can hit an off-screen fighter, but the stage removes it the instant it goes past either end of the stage with no 300-pixel margin beyond the boundary.",
+        "The camera does not affect the ball while it stays inside the stage, where it can hit an off-screen fighter, and once it goes to either end of the stage it bounces straight back into the arena.",
+        "The camera does not affect the ball, so it can hit an off-screen fighter and keeps flying forever after it goes past either end of the stage until its own lifetime expires with no stage distance removal at all.",
     ], ["px.js J6av @883878 (type 3, x < -300 or x > stage width + 300)", "px.js ZLbB @893696 (world hit boxes)"]))
     facts.append(engine_fact("run_out_at_edge", "rules", "running_room", [
         "Your back is at the stage edge. Does running away gain ground?",
@@ -2172,9 +2223,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "What limits a straight run away when you are already at the end of the stage?",
     ], "At the stage edge, running farther outward gains no ground. Mid-stage, the same run gains ground "
        "when the path is clear.", [
-        "A running fighter can keep moving beyond the end of the stage.",
-        "Running away gains the same ground at the edge and in the middle.",
-        "Running away at the edge makes the fighter bounce back.",
+        "At the stage edge, running farther outward keeps gaining ground past the end just as it does mid-stage on a clear path.",
+        "At the stage edge, running outward bounces the fighter back toward mid-stage, losing ground instead of stopping at the end.",
+        "Running away gains the exact same ground at the stage edge as mid-stage, because the stage scrolls outward with the run.",
+        "At the stage edge, running outward wraps the fighter across the ground to the opposite stage end, while mid-stage it moves normally.",
+        "At the stage edge, running outward gains ground at walking speed, whereas mid-stage running away stops after a single step.",
     ], ["px.js J6av @883505 (ordinary fighter x clamped to stage bounds)",
         "px.js @872386 (running step uses the fighter's running speed)",
         "_res_bg/lf/bg_x3.txt (Lion Forest width 3200)"]))
@@ -2183,51 +2236,66 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "During a neck hold, how does Rudolf's transformation affect the held fighter and Rudolf's MP?",
         "What does Rudolf's first transform from a neck hold do, and how much MP does it require?",
     ], "Rudolf throws the held enemy and turns into that fighter; the first transform costs 150 MP.", [
-        "Rudolf keeps holding the enemy and transforms for free.",
-        "The held enemy turns into Rudolf and Rudolf spends 150 MP.",
-        "Rudolf turns into a random fighter without throwing the enemy.",
+        "Rudolf keeps the held enemy in grip and turns into that fighter; the transform is free.",
+        "The held enemy is thrown and turns into Rudolf, while Rudolf stays his fighter for a 150-MP transform.",
+        "Rudolf releases the held enemy upright and turns into a random fighter; the first transform costs 150 MP.",
+        "Rudolf throws the held enemy and turns into that fighter, but the first transform costs 350 MP.",
+        "Rudolf drops the held enemy in place and turns into that fighter; the transform costs 50 MP.",
     ], ["jev-harness/src/state/options.mjs:944-950", "Rudolf frame 235 MP and catching transition"]))
     facts.append(engine_fact("flip_body_window", "rules", "projectile", [
         "How can a projectile interact with a fighter during a bodyless flip and after a hittable body box returns?",
         "Compare projectile contact during bodyless somersault frames and after the fighter has a body box again.",
         "What changes for a projectile when a flipping fighter's hittable body box returns?",
     ], "Bodyless somersault frames have no body for the projectile to hit; after a body box returns, a projectile whose hit box overlaps it can hit.", [
-        "The fighter has a body throughout the somersault but loses it after the somersault ends.",
-        "The flip makes the fighter invulnerable until the next attack, regardless of body boxes.",
-        "A projectile can hit the bodyless somersault but cannot hit the landing crouch.",
+        "The fighter is hittable throughout the bodyless somersault frames, then loses the body box once landing returns so a projectile passes through.",
+        "Starting bodyless somersault frames makes the fighter invulnerable to any projectile until the next attack, even after a hittable body box returns.",
+        "A projectile can still hit during bodyless somersault frames, but once the fighter's landing body box returns that projectile passes through harmlessly.",
+        "Bodyless somersault frames reflect any projectile that crosses them; after a body box returns, a projectile is blocked automatically without damage.",
+        "Neither bodyless somersault frames nor the body box that returns can be hit by a projectile; only melee strikes can connect after a flip.",
     ], ["jev-harness/src/state/options.mjs:956-998", "training/clashes/engine-proofs.md T1-T2"]))
     facts.append(engine_fact("flip_recovery", "rules", "ordinary_fall", [
         "After an ordinary knockdown, what are the landing HP charge and recovery difference for an upright flip versus staying down?",
         "Compare an upright flip with staying down after an ordinary knockdown, in landing damage and recovery.",
         "What landing HP does an ordinary knockdown charge, and which fall choice reaches an upright state sooner?",
     ], "An ordinary knockdown charges 0 HP on landing either way; an upright flip can return to an actionable state sooner.", [
-        "Both choices charge 30 HP on landing and recover at the same time.",
-        "Flipping charges 30 HP and staying down charges 0 HP.",
-        "Staying down always returns to an actionable state before a flip lands.",
+        "An ordinary knockdown charges 30 HP on landing either way; neither an upright flip nor staying down recovers sooner.",
+        "An ordinary knockdown charges 30 HP on landing for an upright flip and 0 HP staying down; neither recovers sooner.",
+        "An ordinary knockdown charges 0 HP on landing either way, but staying down always reaches an upright actionable state sooner than a flip.",
+        "An ordinary knockdown charges 30 HP on landing if you stay down and 0 HP if you flip upright, while staying down recovers sooner.",
+        "An ordinary knockdown charges 20 HP on landing if you stay down and 10 HP if you flip upright, with staying down recovering sooner.",
     ], ["rule_fall knockdown_landing_damage", "jev-harness/src/state/options.mjs:977-1001"]))
     facts.append(engine_fact("grab_dizzy", "rules", "walk_catch", [
         "What can happen when a fighter walks into a dizzy enemy within the ordinary catch box?",
         "What can the ordinary walking catch do when its catch box reaches a dizzy opponent?",
         "When the walking catch box reaches a dizzy opponent, what can the fighter start?",
     ], "The fighter can catch the dizzy opponent in a neck hold.", [
-        "The catch box deals an automatic projectile hit.",
-        "The opponent is automatically thrown without a hold.",
-        "The fighter can catch the opponent only after the dizzy state ends.",
+        "The fighter's catch box pushes the dizzy opponent out of reach.",
+        "The fighter throws the dizzy opponent with no catch hold.",
+        "The fighter can catch a dizzy opponent only after dizzy ends.",
+        "The fighter's catch box knocks the dizzy opponent down.",
+        "The fighter's catch box bounces off a dizzy opponent.",
     ], ["px.js ZLbB @893696 (kind-1 box contact)", "game walking frames 5 through 8; catching frames H1 through H3"]))
-    for arrival, remaining, answer in (
-        (8, 12, "The enemy is still dizzy, with about 4 ticks remaining."),
-        (14, 12, "The enemy has recovered from the dizzy state before the catch reaches it."),
+    for arrival, remaining, answer, timing_wrong in (
+        (8, 12, "The enemy is still dizzy, with about 4 ticks remaining.", [
+            "The enemy recovered from dizzy 4 ticks before contact.",
+            "The enemy is still dizzy, with about 8 ticks remaining.",
+            "The enemy stays dizzy for unlimited ticks until hit.",
+            "The catch reaches the dizzy enemy in 0 ticks anywhere.",
+            "The enemy is still dizzy, with about 12 ticks remaining.",
+        ]),
+        (14, 12, "The enemy has recovered from the dizzy state before the catch reaches it.", [
+            "The enemy is still dizzy with 6 ticks left when the catch reaches it.",
+            "The enemy is still dizzy with 2 ticks left when the catch reaches it.",
+            "The enemy stays in the dizzy state until another attack lands before the catch reaches it.",
+            "The walking catch reaches the dizzy enemy immediately regardless of travel time.",
+            "The enemy enters a second dizzy state right as the walking catch reaches it.",
+        ]),
     ):
         facts.append(engine_fact("grab_dizzy_timing", "rules", f"arrival_{arrival}", [
             f"The walking catch reaches an enemy in {arrival} ticks. Its uninterrupted dizzy lasts {remaining} more ticks. What is its state on arrival?",
             f"With {remaining} ticks of uninterrupted dizzy left and the catch arriving in {arrival}, is the enemy still dizzy on arrival?",
             f"An enemy stays dizzy for another {remaining} ticks, while the walking catch takes {arrival} ticks to arrive. What happens first?",
-        ], answer, [
-            "The enemy is still dizzy, with about 6 ticks remaining." if arrival > remaining
-            else "The enemy has recovered from the dizzy state before the catch reaches it.",
-            "The enemy stays dizzy until it takes another hit.",
-            "The catch reaches the enemy immediately, regardless of distance.",
-        ], ["px.js @902781 (dizzy pose chain)", "game walking frames 5 through 8"], {"arrival": arrival}))
+        ], answer, timing_wrong, ["px.js @902781 (dizzy pose chain)", "game walking frames 5 through 8"], {"arrival": arrival}))
     for fighter, data in fighters.items():
         hold = data["hold"]
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
@@ -2236,9 +2304,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
             f"What are the punch damage and the throw's base landing loss from {fighter}'s neck hold?",
             f"How much HP is charged by one punch in {fighter}'s grip and by the landing from its throw?",
         ], f"{hold['punchDamage']} per punch and {hold['throwDamage']} base landing loss from the throw", [
-            "30 per punch and 15 upon landing from the throw",
-            "15 for either the punch or the throw landing",
-            "the punch only drains the timer and the throw charges 30 on landing",
+            "30 per punch and 15 base landing loss from the throw",
+            "15 per punch and 15 base landing loss from the throw",
+            "0 per punch and 30 base landing loss from the throw",
+            "20 per punch and 40 base landing loss from the throw",
+            "15 per punch and 0 base landing loss from the throw",
         ], ["H2", "H3"], {"punch": hold['punchDamage'], "throw": hold['throwDamage']}))
 
         for extra in range(4):
@@ -2253,22 +2323,25 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
                 f"For {fighter}'s hold with {timing}, give the punch limit and the last chance to throw.",
                 f"With {timing}, how many punches fit in {fighter}'s hold, and after which punch is it too late to throw?",
             ], f"{count} punches fit. A throw can follow at most {count - 1} punches.", [
-                f"{count} punches fit and a throw can still follow all {count} punches",
-                f"{count - 1} punches fit and a throw is possible only before the first punch",
-                f"{count + 1} punches fit and a throw can follow at most {count} punches",
+                f"{count} punches fit. A throw can follow up to {count} punches.",
+                f"{count - 1} punches fit. A throw can follow at most {count - 2} punches.",
+                f"{count + 1} punches fit. A throw can follow at most {count} punches.",
+                f"{count} punches fit. A throw can follow at most {count - 2} punches.",
+                f"{count - 1} punches fit. A throw can follow at most {count - 1} punches.",
             ], ["H1", "H2", "H3"]))
 
         facts.append(engine_fact("hold_components", fighter, "timer", [
             f"How does {fighter}'s neck-hold timer start, count down, and release the target?",
             f"What starts and ends the hold timer for {fighter}, and what subtracts from it?",
             f"While {fighter} holds an enemy, what is the timer's starting value and when does it let go?",
-        ], (f"it starts at 300. Each tick drains the magnitude of the current catching frame's decrease "
-            f"({hold['catchCost']} over the opening catch, {hold['idleCost']} per idle-grip tick, "
-            f"{hold['punchCost']} over a punch). "
-            "The target is released when the timer is below 0 on the idle grip."), [
-            "it starts at 300 and releases automatically on the fifth punch",
-            "it starts at 100 and counts down only when a punch lands",
-            "it starts at 0 and rises until the held fighter's guard breaks",
+        ], (f"it starts at 300, draining each tick by the catching frame's decrease "
+            f"({hold['catchCost']} on catch, {hold['idleCost']} per idle-grip tick, "
+            f"{hold['punchCost']} per punch), and releases when below 0 on the idle grip."), [
+            f"it starts at 300, draining {hold['catchCost']} on catch and {hold['punchCost']} per punch with 0 drain per idle-grip tick, and releases the enemy automatically right on the fifth punch.",
+            f"it starts at 200, draining each tick by the catching frame's decrease ({hold['catchCost']} on catch, {hold['idleCost']} per idle-grip tick, {hold['punchCost']} per punch), and releases mid-punch at 0.",
+            f"it starts at 300, draining a flat {hold['idleCost']} per tick on every catching frame regardless of punches or catch cost, and releases the moment the timer reaches 0 on any frame.",
+            f"it starts at 100, draining {hold['punchCost']} only when a punch lands with no per-tick drain while holding the idle grip, and releases the target as soon as its guard breaks.",
+            f"it starts at 300, rising each tick by the catching frame's value ({hold['catchCost']} on catch, {hold['idleCost']} per idle-grip tick, {hold['punchCost']} per punch), and releases once past 500.",
         ], ["H1", "H3"]))
 
         for move in {m["name"]: m for m in [*data["basics"], *data["specials"]]}.values():
@@ -2290,6 +2363,8 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
                 impact_text([(tick + 3, damage, fall) for tick, damage, fall in impacts]),
                 impact_text([(tick, damage, fall + 20) for tick, damage, fall in impacts]),
                 impact_text([(tick, damage + 10, fall) for tick, damage, fall in impacts]),
+                impact_text([(tick + 2, damage + 5, fall) for tick, damage, fall in impacts]),
+                impact_text([(max(1, tick - 1), damage, fall + 10) for tick, damage, fall in impacts]),
             ], ["R2", "Hits that change with time or distance (px.js @903666)",
                 "build/_profiles.json hitAt/hitDamages/hitFalls"],
             {"damages": [damage for _, damage, _ in impacts],
@@ -2300,9 +2375,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Does the fall meter draining down to 40 end dizziness on the ground?",
         "From entering dizzy on the ground to recovering without another hit, what ends it?",
     ], "Dizziness ends when the dizzy pose frames finish playing: the fall meter is set to 60 on entry and draining it does not end the dizziness.", [
-        "20 ticks of meter decay: dizziness ends when the meter drains to 40",
-        "10 ticks: the meter starts at 60 and dizziness ends at 50",
-        "dizziness ends only after the next hit",
+        "Dizziness ends after 20 ticks of meter decay: the fall meter starts at 60 on entry and draining it down to 40 ends the dizzy pose early.",
+        "Dizziness ends after 10 ticks of meter decay: the fall meter starts at 60 on entry and draining it down to 50 ends the dizzy pose at once.",
+        "Dizziness never ends on its own once entered: the fall meter freezes at 60 without draining and the dizzy pose repeats until another hit lands.",
+        "Dizziness ends only when draining the fall meter takes it all the way from 60 down to 0, looping the dizzy pose frames until it empties.",
+        "Dizziness ends as soon as the fighter presses Defend or Jump, draining the fall meter from 60 straight to 0 without finishing the dizzy pose.",
     ], ["px.js @902781 sets the meter to 60 on entry to frame 226", "dizzy runs frames 226-229 then leaves the state", "src/state/arena.mjs painWindow", "saved recovery exits frame 229 waiting 6 at meter 33, recovers next tick at 32"]))
 
     transform = next(m for m in fighters["Louis"]["specials"] if m["hpBelow"] is not None)
@@ -2312,9 +2389,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "When is Louis's transform available, and what winds come out as he transforms?",
         "Give Louis's transform HP condition and the directions of its two winds.",
     ], f"Louis can transform below {hp} HP. He sends one live wind forward and one backward.", [
-        f"Louis can transform at {hp} HP or higher and both winds go forward",
-        f"Louis can transform at or below {hp} HP and sends only a forward wind",
-        "Louis can transform at any HP and sends one live wind forward and one backward",
+        f"Louis can transform at {hp} HP or higher. He sends a live wind forward twice in a row.",
+        f"Louis can transform below {hp} HP. He sends only a single live wind straight forward.",
+        "Louis can transform at any HP level. He sends one live wind forward and one backward.",
+        f"Louis can transform below {hp} HP. He sends one live wind upward and one sideways.",
+        "Louis can transform only below 50 HP. He sends one live wind forward and one backward.",
     ], ["S4", "R3", "R3–R6 per-fighter note", "build/_profiles.json Louis transform.hpBelow"], {"hpBelow": hp}))
 
     armour_evidence = ["#22 (lf2-s13, lf2-s14 D1)", "jev-harness src/state/arena.mjs louisArmoured",
@@ -2324,27 +2403,33 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "When Louis's armour is on and a hit lands, how much damage does it deal and does he stagger?",
         "Describe the effect of Louis's armour on an ordinary hit.",
     ], "The hit deals a tenth of its damage and does not stagger him.", [
-        "The hit deals half its damage and does not stagger him",
-        "The hit deals no damage but staggers him",
-        "The hit deals full damage but does not stagger him",
+        "The hit deals half of its damage and does not stagger him.",
+        "The hit deals zero damage to him and makes him stagger back.",
+        "The hit deals its full damage to him and does not stagger him.",
+        "The hit deals a tenth of its damage and makes him stagger.",
+        "The hit deals a quarter of its damage and makes him stagger down.",
     ], armour_evidence))
     facts.append(engine_fact("louis_armour", "Louis", "armour_bypass", [
         "Which hits get through Louis's armour at full effect?",
         "What kinds of hit ignore Louis's armour?",
         "Louis's armour is on. Which hits still land in full?",
     ], "Fire, ice and piercing hits.", [
-        "Only ball-breakers",
-        "Every hit while he is in the air",
-        "None: the armour stops every hit until he throws it off",
+        "Only ball-breaker wind hits.",
+        "Only jumping and dash hits.",
+        "No hits until he drops it.",
+        "All melee and weapon hits.",
+        "Only fire and normal ball hits.",
     ], armour_evidence))
     facts.append(engine_fact("louis_armour", "Louis", "armour_off", [
         "When is Louis's armour off before he throws it off?",
         "Louis still has his armour. When does it not protect him?",
         "In which moments does Louis's armour not work, short of throwing it off?",
     ], "While he attacks, and while his guard meter is above 1.", [
-        "While he walks or runs",
-        "While his HP is below half",
-        "Only while he is lying down",
+        "While he is walking or running across the stage floor.",
+        "While his remaining HP is below half of his maximum.",
+        "Only while he is lying flat on the ground after a fall.",
+        "While he is jumping or dashing through the air.",
+        "While he blocks, and while his MP is below half full.",
     ], armour_evidence))
 
     landing_costs = {data["hold"]["throwDamage"] for data in fighters.values()}
@@ -2355,9 +2440,11 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Compare the base landing charge for staying down after a neck throw with landing after a successful upright flip.",
         "After a neck throw, how does a successful flip change the HP charged by the landing itself?",
     ], f"Staying down charges {cost} base HP on landing. A successful flip saves that entire charge.", [
-        f"both landings charge {cost} base HP",
-        "staying down costs no HP and the flip adds the landing charge",
-        "the charge is taken when the throw starts, so the flip cannot save any of it",
+        f"Staying down charges {cost} base HP on landing. A successful flip still charges all {cost} HP.",
+        f"Staying down charges 0 base HP on landing. A successful flip adds the {cost} base HP charge.",
+        f"Staying down adds no landing charge: {cost} HP is charged at throw start before a successful flip.",
+        f"Staying down charges {cost} base HP on landing. A successful flip saves only half the charge.",
+        "Staying down charges 15 base HP on landing. A successful flip cuts that charge to 5 HP.",
     ], ["H2", f"src/state/fields.mjs F.landingLoss ({rules['landingLoss']})", "px.js @864166, @865829, @920698"]))
     # Consistency additions (owner 12-11: every pairs lesson in Fact School
     # too): engine rules with no can't-work pair, each naming its objects.
@@ -2365,11 +2452,13 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Firen pours his flame breath at John through John's standing force field. What happens to the flame, and what happens to Firen's fireball instead?",
         "How does John's standing force field treat Firen's flame breath, compared with his fireball?",
         "Firen's flame reaches John's force field. Does the field stop it, send it back, or let it through?",
-    ], "the flame pours through untouched: the field has no body box, so no hit box meets it. "
+    ], "the flame passes through untouched: the field has no body box, so no hit box meets it. "
          "A fireball is different: the field sends it back.", [
-        "the field sends the flame back at Firen",
-        "the field destroys the flame and stays up",
-        "the flame and the fireball both pass through the field",
+        "the field catches the flame and sends it back at Firen, just like the field sends Firen's fireball flying straight back at him.",
+        "the field destroys the flame on contact without sending it back, while Firen's fireball passes straight through the field untouched.",
+        "both the flame and Firen's fireball pass straight through the field without bouncing back because fire ignores John's force field.",
+        "the flame destroys the field immediately on contact without bouncing back, while Firen's fireball is destroyed and vanishes on contact too.",
+        "the flame is stopped by the field instead of bouncing back until the field runs out of HP, while Firen's fireball knocks the field down early.",
     ], ["training/clashes/engine-proofs.md F4", "training/clashes/engine-proofs.md F1",
          "12-05 clashrig: flame took John 500 to 415 through the field"]))
     # John's field cast too late: dropped from Fact School and the pairs (owner 12-12: "a very narrow edge case").
@@ -2382,12 +2471,13 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "You are falling with the wall 60 or less behind you and the enemy free and closing. What does flipping up risk, and what does staying down cost after an ordinary (non-thrown) fall?",
         "Falling near your wall with the enemy free: compare flipping up with staying down.",
         "Why is flipping up the bad pick when you fall at the wall with the enemy near, and what does staying down cost there?",
-    ], "flipping up lands you at the wall in the landing crouch for about 3 ticks with no action while the enemy "
-         "is free; staying down charges no landing HP after an ordinary fall and avoids the crouch exposure. "
-         "(A thrown fall is different: staying down takes the throw's 30 HP landing charge, flipping skips it.)", [
-        "flipping up is safe at the wall: the crouch blocks while you recover",
-        "staying down at the wall charges 30 HP like a thrown fall",
-        "flipping up skips the landing entirely and returns you to neutral at once",
+    ], "flipping up puts you at the wall in a ~3-tick helpless landing crouch while the enemy is free; "
+         "staying down costs 0 HP on an ordinary fall and avoids that crouch (only a thrown fall charges 30 HP unless flipped).", [
+        "flipping up is safe at the wall because the landing crouch automatically blocks incoming hits from the free enemy for those 3 ticks; staying down charges 30 HP on an ordinary fall just like a thrown fall.",
+        "flipping up skips the landing crouch altogether at the wall and returns you to neutral before the free enemy arrives; staying down costs 30 HP on both an ordinary fall and a thrown fall and leaves you hittable flat.",
+        "flipping up bounces you away from the wall out of the free enemy's reach with no landing crouch at all; staying down costs 20 HP on an ordinary fall and 30 HP on a thrown fall with no way to avoid the landing damage.",
+        "flipping up grants 15 ticks of get-up blink through the landing crouch at the wall so the free enemy cannot hit you; staying down skips that blink and charges 30 HP on an ordinary fall just like a thrown fall.",
+        "flipping up puts you in a ~3-tick landing crouch only in mid-stage, while at the wall it rolls away from the free enemy; staying down costs 30 HP after an ordinary fall just as it does after a thrown fall.",
     ], ["room_behind 60 or less with the enemy free and near", "the landing crouch lasts about 3 ticks with no action",
          "throw_landing covers the thrown fall"],))
     return facts
@@ -2419,20 +2509,18 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         with_throw = (count - 1) * punch + throw
         without = count * punch
         if fast > count:
-            timing = ("The count holds at the harness's normal punch timing: "
-                      "punching faster fits an extra punch before the throw.")
+            timing = "Faster punching fits an extra punch first."
+            opp_timing = "Even faster punching fits no extra punch first."
         else:
-            timing = ("The count holds at the harness's normal punch timing, and even "
-                      "punching faster fits no extra punch before the throw.")
+            timing = "Even faster punching fits no extra punch first."
+            opp_timing = "Faster punching fits an extra punch first."
         if with_throw >= without and count >= 1:
-            best = (f"{count - 1} punches into a throw is the highest damage you can get "
-                    f"out of a dizzy grab ({count - 1}x{punch} + {throw} = {with_throw} HP). "
-                    f"A {count}{_ordinal(count)} punch ends the hold before a throw can start "
-                    f"({without} HP with no throw). The throw's {throw} HP landing charge "
-                    f"only counts if the enemy stays down (a flip removes it). {timing}")
+            best = (f"{count - 1} punches into a throw deals the most ({count - 1}x{punch} + {throw} = {with_throw} HP); "
+                    f"a {count}{_ordinal(count)} punch ends the hold ({without} HP). "
+                    f"The {throw} HP throw landing counts only if unflipped. {timing}")
         else:
-            best = (f"{count} punches with no throw is the highest damage you can get "
-                    f"out of a dizzy grab ({without} HP): a throw after punching deals less.")
+            best = (f"{count} punches with no throw deals the most ({without} HP): "
+                    f"throwing after punching deals less. {timing}")
         facts.append(engine_fact("hold_best", fighter, "hold_best", [
             f"In {fighter}'s neck hold at the harness's normal timing (one extra idle-grip tick per punch), "
             "what is the highest damage you can get out of a dizzy grab?",
@@ -2441,9 +2529,11 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
             f"{fighter} holds a dizzy enemy with normal punch timing. "
             "What is the best damage out of the hold?",
         ], best, [
-            "5 punches into a throw: 5x15 + 30 = 105 HP",
-            "5 punches with no throw: 5x15 = 75 HP is the most",
-            "3 punches into a throw is always the most for every fighter",
+            f"{count} punches into a throw deals the most ({count}x{punch} + {throw} = {count * punch + throw} HP); a {count + 1}{_ordinal(count + 1)} punch ends the hold ({(count + 1) * punch} HP). The {throw} HP throw landing applies even if flipped. {timing}",
+            f"{count} punches with no throw deals the most ({count}x{punch} = {without} HP); a throw after the {count - 1}{_ordinal(count - 1)} punch ends the hold with 0 HP on landing. {timing}",
+            f"{count - 2} punches into a throw deals the most ({count - 2}x{punch} + {throw} = {(count - 2) * punch + throw} HP); a {count - 1}{_ordinal(count - 1)} punch always ends the hold early for {(count - 1) * punch} HP. {timing}",
+            f"{count - 1} punches into a throw deals the most ({count - 1}x{punch} + {throw} = {with_throw} HP); a {count}{_ordinal(count)} punch keeps the hold open, and the {throw} HP landing applies even if flipped. {opp_timing}",
+            f"{count - 1} punches with no throw deals the most ({count - 1}x{punch} = {(count - 1) * punch} HP); the last punch ends the hold because a throw deals 0 HP, and faster punching adds no extra punch.",
         ], ["training/clashes/engine-proofs.md H1-H3", "H2", "H3",
              "python -I training/engine-tools/hold_timer.py"]))
 
@@ -2453,12 +2543,13 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         "Rudolf holds a dizzy enemy and turns into it from the hold. How many punches into a transform deals the most damage, and what does it need?",
         "For Rudolf's dizzy grab into his transform, what is the best damage and what must still be available?",
         "Rudolf punches a held enemy and then transforms from the hold. How many punches first, and what does the transform cost and need?",
-    ], "At the harness's normal punch timing, 4 punches into a transform: 4x15 + 30 = 90 HP, "
-         "and the first transform costs 150 MP, "
-         "so the grip must still be alive and 150 MP must be left when it starts.", [
-        "no punches into a transform: transforming ends the hold for free",
-        "4 punches into a transform for 90 HP with no MP cost",
-        "5 punches into a transform: 5x15 + 30 = 105 HP",
+    ], "At normal punch timing, 4 punches into a transform deals 4x15 + 30 = 90 HP; "
+         "the first transform costs 150 MP, so the grip must stay alive with 150 MP left.", [
+        "At normal punch timing, 0 punches into a transform deals 30 HP; transforming ends the hold for 0 MP, so any punch beforehand cancels the transform.",
+        "At normal punch timing, 4 punches into a transform deals 4x15 + 30 = 90 HP; the first transform costs 0 MP, so only the grip needs to stay alive.",
+        "At normal punch timing, 5 punches into a transform deals 5x15 + 30 = 105 HP; the first transform costs 150 MP while the grip stays alive after all 5 punches.",
+        "At normal punch timing, 4 punches into a transform deals 4x15 = 60 HP with no throw landing charge; the first transform costs 150 MP while the grip stays alive.",
+        "At normal punch timing, 3 punches into a transform deals the most (3x15 + 30 = 75 HP); the first transform costs 250 MP while the grip is still alive.",
     ], ["training/clashes/engine-proofs.md H1-H3", "H2",
          "jev-harness/src/state/options.mjs turn_back"]))
 
@@ -2491,23 +2582,33 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
                     can.append(f"{name} (only its fall {' or '.join(map(str, strong))} hits)")
             else:
                 weak.append(name)
+        bare = lambda s: s.split(" (")[0]
         if weak:
             answer = (f"can still hit him: {', '.join(can)}. "
                       f"Pass through him: {', '.join(weak)}.")
+            juggle_wrong = [
+                f"can still hit him: {', '.join([*can, *weak])}. Pass through him: none.",
+                f"can still hit him: {', '.join([weak[0], *can[1:]])}. Pass through him: {', '.join([bare(can[0]), *weak[1:]])}.",
+                f"can still hit him: {', '.join([*can[:-1], weak[0]])}. Pass through him: {', '.join([bare(can[-1]), *weak[1:]])}.",
+                f"can still hit him: {', '.join(can[1:])}. Pass through him: {', '.join([bare(can[0]), *weak])}.",
+                f"can still hit him: {', '.join(can[:-1])}. Pass through him: {', '.join([bare(can[-1]), *weak])}.",
+            ]
         else:
-            answer = (f"can still hit him: {', '.join(can)}: "
-                      f"every one of {fighter}'s damaging moves can hit him, none passes through.")
+            answer = f"can still hit him: {', '.join(can)}. Pass through him: none."
+            juggle_wrong = [
+                f"can still hit him: {', '.join(can[1:])}. Pass through him: {bare(can[0])}.",
+                f"can still hit him: {', '.join(can[:-1])}. Pass through him: {bare(can[-1])}.",
+                f"can still hit him: {', '.join(can[:-2])}. Pass through him: {', '.join(bare(x) for x in can[-2:])}.",
+                f"can still hit him: {', '.join([*can[:2], *can[3:]])}. Pass through him: {bare(can[2])}.",
+                f"can still hit him: {', '.join([*can[:4], *can[6:]])}. Pass through him: {', '.join(bare(x) for x in can[4:6])}.",
+            ]
         facts.append(engine_fact("juggle_moves", fighter, "juggle", [
             f"Which of {fighter}'s moves can still hit an enemy falling after a hit, "
             "while the enemy still has a body box?",
             f"{fighter} faces a falling enemy whose body box is still up. "
             "Which of his moves pass the fall gate, and which pass through?",
             f"Which of {fighter}'s hits can touch a falling body, and which pass through it?",
-        ], answer, [
-            "none of his moves can touch a falling body",
-            "all of his moves pass through a falling body",
-            "only his punch can touch a falling body",
-        ], ["training/clashes/engine-proofs.md falling-body gate (fall over 40, kinds 10/11 skip)",
+        ], answer, juggle_wrong, ["training/clashes/engine-proofs.md falling-body gate (fall over 40, kinds 10/11 skip)",
              f"build/{fighter.lower()}.json fall values"]))
 
     # Thrown weapons are not any fighter's move, so the per-fighter summary
@@ -2520,9 +2621,11 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         "A falling enemy with its body box up meets a flying arrow, star and ice sword. What touches him?",
     ], "the thrown ice sword (fall 70) and the plain arrow (fall 60) can touch him; "
          "the ninja star (fall 20) passes through him.", [
-        "all three pass through a falling body",
-        "all three can touch a falling body",
-        "only the ninja star can touch him",
+        "none of the three thrown weapons can touch him: the ice sword (fall 30), plain arrow (fall 20) and ninja star (fall 20) miss.",
+        "all three thrown weapons can touch him: the ice sword (fall 70), plain arrow (fall 60) and ninja star (fall 50) all hit.",
+        "only the thrown ice sword (fall 70) can touch him; both the plain arrow (fall 30) and the ninja star (fall 20) miss him.",
+        "only the ninja star (fall 60) can touch him; both the thrown ice sword (fall 40) and the plain arrow (fall 20) miss him.",
+        "the plain arrow (fall 60) and the ninja star (fall 50) can touch him; the thrown ice sword (fall 30) passes through him.",
     ], ["build/henry_arrow1.json state 1002 kind-0 fall 60",
          "build/rudolf_weapon.json state 1002 kind-0 fall 20",
          "build/weapon7.json state 1002 kind-0 fall 70",
@@ -2532,12 +2635,13 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         "While Rudolf's invisible_ticks is set, which of your hits can touch him?",
         "Rudolf is invisible with invisible_ticks counting down. What can hit him before it reaches 0?",
         "Your strike reaches the invisible Rudolf. Does it land?",
-    ], "none of them: while his blink counter is nonzero the engine skips every hit on him except itr "
-         "kinds 8 and 14, and those kinds never land on a fighter, so he takes nothing. "
-         "He can still hit you, and the menu stays.", [
-        "any hit touches him: invisibility only hides him from view",
-        "only fire and ice hits touch him",
-        "no hit touches him and he cannot hit back either",
+    ], "none of them: while his blink counter is nonzero the engine skips every hit except itr "
+         "kinds 8 and 14, so your attacks deal nothing. He can still hit you, and the menu stays.", [
+        "all of your hits still land on him in full: invisibility only hides Rudolf from view while his blink counter ticks down, so attacks still damage him and he can still hit back.",
+        "only fire and ice hits touch him while his blink counter is nonzero: plain strikes and normal balls pass through, but fire or ice breaks his invisibility early and damages him.",
+        "none of your hits touch him while his blink counter is nonzero, and Rudolf cannot hit you back either because all attack boxes are disabled until his invisibility wears off.",
+        "only melee strikes and neck grabs touch him while his blink counter is nonzero: ranged balls and thrown weapons pass through, and landing a punch ends his invisibility early.",
+        "only piercing balls and ball-breakers touch him while his blink counter is nonzero: ordinary hits skip him, but strong projectiles deal full damage and clear his blink counter.",
     ], ["px.js @894517 0!=e.Je[s].es&&8!=S.kind&&14!=S.kind",
          "px.js @931568 a.Je[J].es=1100-a.Je[J].Ts",
          "src/state/arena.mjs enemyHitWindow",
@@ -2557,9 +2661,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Describe the heal rate, duration, and HP ceiling of John's heal_self.",
     ], "it heals over 100 ticks (8 HP every 8 ticks, up to 104 HP), stopping at the HP ceiling (darkHp), "
          "which every hit lowers by a third of its damage", [
-        "it restores 100 HP instantly and always reaches 500 HP regardless of hits taken",
-        "it heals 8 HP every 8 ticks up to 500 max HP, ignoring the darkHp ceiling",
-        "it heals 1 HP every 12 ticks over 100 ticks and ends as soon as John is hit",
+        "it restores 100 HP instantly over 0 ticks on cast and always heals all the way back to 500 max HP, ignoring the HP ceiling (darkHp) even after hits",
+        "it heals over 100 ticks (8 HP every 8 ticks, up to 104 HP), always climbing to 500 max HP because heal_self also raises the HP ceiling (darkHp) too",
+        "it heals over 100 ticks (1 HP every 12 ticks, up to 8 HP), stopping at the HP ceiling (darkHp) and cancelling early as soon as John is hit",
+        "it heals over 150 ticks (10 HP every 10 ticks, up to 150 HP), stopping at the HP ceiling (darkHp), which every hit lowers by half its damage",
+        "it heals over 60 ticks (12 HP every 6 ticks, up to 120 HP), stopping at the HP ceiling (darkHp), which drops by the full damage of each hit",
     ], ["px.js @940349 S3=1100", "px.js @939856 S3%8==0 +8 capped at $e",
         "px.js @903912 $e-=Math.floor(dmg/3)", "build/john.json heal_self state 1700"]))
 
@@ -2568,9 +2674,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "What does John's heal_self do when his current HP has already reached his darkHp ceiling?",
         "If John casts heal_self at his HP ceiling (darkHp), how much HP does it restore and what does it cost?",
     ], "it restores nothing and still costs 350 MP: healing stops immediately once HP is at the darkHp ceiling", [
-        "it raises the darkHp ceiling by 104 HP and costs 350 MP",
-        "the cast is refused and no MP is taken",
-        "it restores 8 HP every 8 ticks until John reaches 500 HP",
+        "it raises the darkHp ceiling by 104 HP and heals up to the new ceiling while costing the usual 350 MP on cast",
+        "the cast is refused when John's HP is at the darkHp ceiling, so it restores nothing and refunds all 350 MP",
+        "it restores 8 HP every 8 ticks past the darkHp ceiling until John reaches 500 HP for 350 MP",
+        "it restores nothing at the darkHp ceiling, but refunds half the cost so John pays only 175 MP",
+        "it resets John's darkHp ceiling all the way back to 500 HP for 350 MP before starting a heal",
     ], ["px.js @939856 a.Je[J].qe<a.Je[J].$e?...:a.Je[J].S3=0", "build/john.json heal_self mp 350"]))
 
     facts.append(engine_fact("john_heal", "rules", "passive_regen_ceiling", [
@@ -2579,9 +2687,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "What stops passive HP regeneration, and how does taking a hit move that ceiling?",
     ], "passive regen restores 1 HP every 12 ticks and stops at the HP ceiling (darkHp), "
          "which each hit lowers by a third of its damage", [
-        "passive regen restores 1 HP every 12 ticks all the way back to 500 HP",
-        "passive regen restores 8 HP every 8 ticks and never stops until full HP",
-        "passive regen only works while blocking and ignores darkHp",
+        "passive regen restores 1 HP every 12 ticks and stops only at 500 full HP, passing right through the HP ceiling (darkHp) lowered by hits",
+        "passive regen restores 8 HP every 8 ticks and stops at the HP ceiling (darkHp), which each hit lowers by a third of its damage",
+        "passive regen restores 1 HP every 12 ticks only while blocking and stops only at 500 max HP, ignoring the HP ceiling (darkHp) lowered by hits",
+        "passive regen restores 1 HP every 6 ticks and stops at the HP ceiling (darkHp), which each hit lowers by half of its damage",
+        "passive regen restores 2 HP every 12 ticks and stops at the HP ceiling (darkHp), which drops by each hit's full damage",
     ], ["px.js @930787 0<qe&&qe<$e&&0==Fl&&qe++", "px.js @903912 $e-=Math.floor(dmg/3)"]))
 
     facts.append(engine_fact("john_heal", "John", "heal_orb", [
@@ -2590,9 +2700,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "What happens when a fighter touches John's heal orb (heal_other), and which team can trigger it?",
     ], "the first fighter to touch it, John or the enemy (even while invisible), consumes the orb "
          "and receives the 100-tick heal (8 HP every 8 ticks, capped at darkHp); untouched, the orb hovers for 56 ticks", [
-        "only John can touch it; the enemy passes through it with no effect",
-        "it heals John at once for 100 HP the moment it is cast",
-        "it damages the enemy for 100 HP and heals John for 100 HP",
+        "only John can trigger the orb while the enemy fighter passes through untouched; John gets the 100-tick heal (8 HP every 8 ticks, capped at darkHp), and untouched the orb hovers for 56 ticks",
+        "John receives an instant 100 HP heal on cast without any fighter touching it, while untouched the hovering orb stays up for 167 ticks and blocks enemy projectiles just like John's force field",
+        "either fighter can touch the orb, dealing 100 damage to the enemy or giving John a 100 HP heal above darkHp; invisible fighters pass through it, and untouched the orb hovers on screen for 100 ticks",
+        "the first fighter to touch it, John or the enemy, receives the 100-tick heal (8 HP every 8 ticks, capped at darkHp) without consuming the orb at all, and untouched the orb hovers on screen for 120 ticks",
+        "only a visible fighter (John or the enemy, since invisible fighters skip it) can touch the orb for an instant 104 HP heal capped at 500 max HP; untouched, the hovering orb stays on screen for 30 ticks",
     ], ["build/john_ball.json healball itr kind 8 transitions.a=9 (ceil(500/9)=56)",
         "px.js @894532 8==S.kind bypasses team and es!=0", "px.js @914705 S3=1000+d.Yo"]))
 
@@ -2603,9 +2715,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Your own Rudolf is invisible (invisible_ticks set). How many ticks does it last, and what can hit you?",
     ], "it lasts 180 ticks, and every hit except itr kinds 8 (heal orb) and 14 (solid wall or ice column) "
          "passes through you, so enemy strikes, balls and throws deal nothing", [
-        "it only hides you from view and enemy hits still land normally",
-        "only projectiles pass through you while melee strikes still hit",
-        "it lasts 90 ticks and ends as soon as an enemy hit touches you",
+        "it lasts 180 ticks, but it only hides you visually from the enemy, so enemy strikes, balls and throws still connect on your body and deal full damage as normal",
+        "it lasts 180 ticks, and only enemy balls and throws pass through you while close-range enemy melee strikes and neck grabs still hit and damage you in full",
+        "it lasts 90 ticks, and every hit passes through you until the first enemy strike, ball or throw overlaps your body, so enemy strikes, balls and throws cancel it early",
+        "it lasts 180 ticks, and normal enemy strikes, balls and throws pass through you, while fire, ice, piercing balls and ball-breakers still hit you and deal full damage",
+        "it lasts 120 ticks, and all enemy strikes, balls and throws pass through you, including heal orbs and ice columns, while also preventing all of your own attacks from landing",
     ], ["px.js @931568 a.Je[J].es=1100-a.Je[J].Ts (-180)", "px.js @859621 es<0&&es++",
         "px.js @894532 0!=e.Je[s].es&&8!=S.kind&&14!=S.kind"]))
 
@@ -2615,9 +2729,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "State how Rudolf's own invisibility affects attacking, MP regeneration, and his shadow clones.",
     ], "attacking does not end invisibility, your MP does not refill while invisible, "
          "and your live clones turn invisible with you for the same 180 ticks", [
-        "attacking ends invisibility right away while MP refills normally and clones stay visible",
-        "MP refills at double speed while invisible and clones vanish",
-        "attacking does not end invisibility, MP still refills normally, and clones stay visible",
+        "attacking ends invisibility right away, your MP keeps its normal refill while invisible, and your live clones stay visible the entire duration",
+        "attacking does not end invisibility, your MP gets double-speed refill while invisible, and your live clones vanish immediately when you cast it",
+        "attacking does not end invisibility, your MP still gets its normal refill while invisible, and your live clones stay visible while you fade out",
+        "attacking ends invisibility right away, your MP does not refill while invisible, and your live clones turn invisible with you for the same 180 ticks",
+        "attacking does not end invisibility, your MP loses its refill and drains 3 per tick while invisible, and your live clones turn invisible for 90 ticks",
     ], ["px.js @931381 0<=a.Je[J].es (MP regen paused)", "px.js @931528 parent==J clones get es=-180",
         "px.js no es reset on attacks"]))
 
@@ -2628,9 +2744,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Your own Louis shows armour 'on' and takes an ordinary hit. What does it do to your HP, stance, and guard meter?",
     ], "it deals a tenth of its damage (rounded down) without staggering you, and adds the hit's guard cost to "
          "your guard meter, turning your armour off until the guard meter drains back to 1 or less", [
-        "it deals half its damage without staggering you and leaves your guard meter at 0",
-        "it deals 0 damage and keeps your armour on for every follow-up hit",
-        "it deals a tenth of its damage and staggers you normally",
+        "it deals half of its damage (rounded down) without staggering you, and leaves your guard meter unchanged at 0 so your armour stays active through every follow-up hit that lands on you",
+        "it deals 0 damage without staggering you, and adds nothing to your guard meter so your armour stays active against ordinary hits until you throw it off or transform",
+        "it deals a tenth of its damage (rounded down) while still staggering you into a hurt pose, and clears your guard meter to 0 so your armour turns right back on",
+        "it deals a tenth of its damage (rounded down) without staggering you, and adds the hit's guard cost to your guard meter, keeping your armour active until your guard meter breaks past 30 on a heavy hit",
+        "it deals a quarter of its damage (rounded down) without staggering you, and sets your guard meter straight to 45 right away, turning your armour off until the guard meter drains all the way down to 0",
     ], ["px.js @902897 id==6 && h3<=1 && (Ts<20||state in 4,5,7)",
         "px.js @910580 c=Math.floor(g/10)", "px.js @911037 h3+=d.Uo"]))
 
@@ -2640,9 +2758,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Your own Louis armour fails to protect you against which hits and in which situations?",
     ], "fire, ice and piercing hits (John's energy disk and Henry's super arrow) bypass your armour in full; "
          "your armour is off while you attack, while your guard meter is above 1, and permanently after transforming into LouisEX", [
-        "only ball-breakers bypass your armour, and it stays on while you attack",
-        "melee punches bypass your armour while all projectiles are reduced to a tenth",
-        "your armour stays on at any guard meter until your HP drops below 150",
+        "only ball-breaker wind hits bypass your armour in full while fire, ice and piercing hits are reduced; your armour stays on while you attack and turns off only after transforming into LouisEX",
+        "all melee punches and kick hits bypass your armour in full while every projectile is reduced to a tenth; your armour is off while you walk or jump and stays active after transforming into LouisEX",
+        "fire, ice and ball-breaker hits bypass your armour in full while piercing hits (John's energy disk and Henry's super arrow) are reduced to a tenth; your armour stays active while you attack and at any guard meter level",
+        "only fire and ice hits bypass your armour in full while piercing hits are reduced to a tenth; your armour is off while you walk, run or jump, and stays on after transforming into LouisEX",
+        "no enemy hits bypass your armour while it is on; your armour turns off whenever your HP drops below 150 or your guard meter exceeds 15, and then returns permanently at full strength right after transforming into LouisEX",
     ], ["px.js @902897 effect 2/3/20..39, id 214/208 bypass", "px.js @902897 h3>1 or attacking turns armour off",
         "px.js @929560 transform swaps id 6 -> 50"]))
 
@@ -2655,11 +2775,13 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "How long does your own force field from John's energy_shield stay active, and what spends it early?",
         "As John, once your force field forms, about how many ticks does it last if untouched and can it hurt John?",
         "What is the active duration of John's own force field, and what happens when John or an enemy walks into it?",
-    ], f"it lasts about {field_ticks} ticks (500 HP draining 3 per tick), cannot hurt John or allies, "
+    ], f"it lasts about {field_ticks} ticks (500 HP draining 3 per tick), cannot hurt John, "
          "and is spent immediately if an enemy fighter walks into it", [
-        "it lasts 60 ticks and knocks down any fighter who touches it, including John",
-        "it lasts indefinitely until three energy balls hit it",
-        f"it lasts about {field_ticks} ticks and stays up even after knocking an enemy fighter down",
+        "it lasts about 60 ticks (300 HP draining 5 per tick), can hurt any fighter who walks into it including John or the enemy, and stays up",
+        "it lasts unlimited ticks with no per-tick drain, cannot hurt John, and breaks only after three enemy balls hit it even if an enemy walks in",
+        f"it lasts about {field_ticks} ticks (500 HP draining 3 per tick), cannot hurt John, and stays active even if an enemy fighter walks into it",
+        f"it lasts about {field_ticks} ticks (500 HP draining 3 per tick), can hurt John if he walks into it, and ignores an enemy who walks through",
+        "it lasts about 100 ticks (500 HP draining 5 per tick), cannot hurt John, and lets an enemy fighter who walks into it pass right through",
     ], ["build/john_ball.json forcefield transitions.a=3", "px.js @859438 ceil(500/3)=167",
         "px.js @894580 kind 9 skips same-team type 0", "px.js @902361 enemy type 0 sets field qe=0"]))
 
@@ -2669,9 +2791,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Does John's own force field let John's own energy balls fly through forward, or does it send them back?",
     ], "the field catches your own energy balls too: John's energy_blast is sent flying back behind you "
          "(same team, so harmless to you, wasted), and John's energy_disk is knocked backwards before resuming homing", [
-        "your own energy balls pass straight through your own force field untouched",
-        "your own force field destroys your own energy balls and disappears",
-        "your own energy balls turn into ball-breakers when passing through your own field",
+        "the field skips your own energy balls completely instead of sending them back: both John's energy_blast and John's energy_disk pass straight forward through your own standing force field without slowing down",
+        "the field destroys your own energy balls on contact instead of sending them back: both John's energy_blast and John's energy_disk vanish immediately and spend the standing force field early at the same time",
+        "the field upgrades your own energy balls instead of sending them back: John's energy_blast becomes a piercing shot and John's energy_disk becomes a ball-breaker while flying forward toward the enemy",
+        "the field reflects only John's energy_blast back behind you (where it damages John on contact), while other energy balls like John's piercing energy_disk pass straight forward through your own field",
+        "the field catches your own energy balls too: John's energy_blast is sent back behind you and hits John for full damage, while John's energy_disk vanishes on contact with the field",
     ], ["px.js @894580 ZLbB only skips same-team kind 9 for type 0 fighters, not type 3 balls",
         "px.js @914797 kind 9 sets Ts=30 on type 3 non-3005 balls",
         "build/john_ball.json rebounding spawns facing 1", "build/john_biscuit.json rebounding dvx=-14"]))
@@ -2685,9 +2809,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "If Freeze casts summon_sword with an ice sword already in hand, does it refuse to cast, delete the old sword, or drop it?",
     ], f"it still costs 150 MP, drops the old ice sword to the floor (taking {w_drop} durability wear on impact and "
          f"leaving it on the ground for either fighter to pick up unless it shatters), and spawns a fresh {w_hp}-HP ice sword in hand", [
-        "the move refuses to start and refunds the 150 MP whenever Freeze is holding a weapon",
-        "it deletes the old ice sword cleanly and restores full durability for 0 MP",
-        "it stacks a second ice sword in hand for double swing damage",
+        "the move refuses to start whenever Freeze is already holding an ice sword in hand, so Freeze keeps the old sword with its remaining durability, spawns no fresh sword, and keeps all 150 MP without dropping anything onto the floor",
+        f"it deletes the old ice sword cleanly from the stage and restores Freeze's held sword in hand back to a fresh {w_hp} HP for 0 MP, leaving no dropped sword on the ground for either fighter to pick up or break",
+        f"it still costs 150 MP, stacks a second {w_hp}-HP ice sword onto the old sword in hand for double swing damage and combined durability, and drops nothing onto the ground for either fighter",
+        f"it still costs 150 MP, throws the old ice sword straight forward as a live weapon with no {w_drop}-HP ground impact wear when it lands, and spawns a fresh {w_hp}-HP ice sword in Freeze's hand immediately during the cast animation",
+        f"it still costs 150 MP, shatters the old ice sword in hand on the spot regardless of its remaining durability so nothing hits the floor, and spawns a fresh {w_hp}-HP ice sword in hand",
     ], ["px.js @880900 special combos only block dh==2 heavy weapons, not dh==1",
         "build/freeze.json Sword mp=150 wpoint kind=3 drop, opoint kind=2 oid=213",
         "px.js @900739 3==i.kind drops held weapon", "px.js @865018 ground hit v3-=35",
@@ -2697,12 +2823,13 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "How much durability (weapon HP) does Freeze's summoned ice sword start with, what lowers it, and when does it shatter?",
         "What lowers the durability of Freeze's ice sword (weapon7), and does swinging it in hand wear it down?",
         "Give the starting durability of Freeze's ice sword and what reduces it until it breaks.",
-    ], f"it starts at {w_hp} HP; swinging it while held does not lower durability, while hitting the ground lowers it by {w_drop} "
-         "and taking a hit while dropped or thrown lowers it by that hit's damage (an unblockable 100-guard-cost hit shatters it at once); "
-         "it shatters when durability drops below 0", [
-        f"it starts at {w_hp} HP and loses {w_drop} on every melee swing until it reaches 0",
-        "it starts at 100 HP and shatters after a single drop or throw",
-        "it starts at 500 HP and drains 3 per tick while held",
+    ], f"it starts at {w_hp} HP; held swings deal no wear, hitting the ground lowers durability by {w_drop}, "
+         "and an unheld hit lowers it by the hit's damage (a 100-guard-cost hit shatters it at once); it breaks below 0", [
+        f"it starts at {w_hp} HP; every melee swing while held lowers durability by {w_drop} wear, hitting the ground deals no wear at all, and it breaks as soon as its durability reaches 0 after enough held swings",
+        "it starts at 100 HP; each held swing lowers durability by 20 wear, hitting the ground once breaks it immediately on the first impact, and enemy hits while it lies dropped or thrown on the ground pass through untouched",
+        "it starts at 500 HP and drains 3 wear per tick while held like a force field; hitting the ground lowers durability by 50, unheld hits do nothing to it while on the floor, and it breaks once durability reaches 0 HP",
+        f"it starts at {w_hp} HP; held swings and hitting the ground both deal no wear, only an enemy melee hit while it is held in hand lowers durability by that hit's damage, and it breaks the instant durability hits 0",
+        f"it starts at {w_hp} HP; hitting the ground lowers durability by {w_drop} wear, held swings lower durability by 15 each, unheld hits cannot damage it on the floor, and it breaks whenever durability drops below 50 HP",
     ], ["build/weapon7.json weapon_hp=200 weapon_drop_hurt=35", "px.js @858035 v3=hr",
         "px.js @865018 type 1 ground impact v3-=ar", "px.js @904199, @911037 unheld hit v3-=injury",
         "px.js @934372 v3<0 shatters"]))
@@ -2714,9 +2841,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "When Rudolf turns invisible or transforms while his shadow clones are alive, what happens to the clones, and what are their HP and MP limits?",
     ], "each of the 2 clones has 10 max HP, starts at 5 MP (regenerating up to a 150 MP cap), inherits Rudolf's "
          "invisibility on spawn, and turns invisible or transforms alongside Rudolf whenever he does", [
-        "each clone has 500 HP and 500 MP like Rudolf, and stays visible when he turns invisible",
-        "each clone has 10 HP, 0 MP, and disappears as soon as Rudolf transforms",
-        "Rudolf spawns 1 clone with 100 HP that copies his current HP and MP",
+        "each of the 2 clones has 500 max HP and 500 max MP matching Rudolf, spawns visible even if Rudolf is invisible, and stays visible in Rudolf's form when he turns invisible or transforms",
+        "each of the 2 clones has 10 max HP and 0 MP with no MP regeneration at all, turns invisible alongside Rudolf, and disappears immediately on the spot as soon as Rudolf transforms",
+        "Rudolf spawns 1 clone with 100 max HP that copies his current HP and MP on spawn, keeps fighting independently of other clones, and never turns invisible or transforms when Rudolf turns invisible",
+        "each of the 2 clones has 50 max HP, starts at 150 MP (regenerating up to a 500 MP cap), inherits Rudolf's invisibility on spawn, and turns invisible or transforms only if it catches an enemy itself",
+        "each of the 2 clones has 10 max HP, starts at 50 MP (regenerating up to a 300 MP cap), spawns visible regardless of Rudolf's state, and turns invisible only when Rudolf transforms",
     ], ["build/rudolf.json +man oid=5 facing=20 (2 clones)", "px.js @933815 qe=Ke=$e=10, je=5",
         "px.js @931381 parent!=-1 MP regen cap 150", "px.js @933200 es=parent.es",
         "px.js @931528 invisibility copied", "px.js @922469, @926049, @927866 transform copied"]))
@@ -2727,9 +2856,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "What does Henry's flute lift status do to a lifted enemy until it hits the floor?",
     ], "it cannot flip upright until landing, drops any held weapon, takes 9 HP damage every 12 ticks while airborne, "
          "and takes 20 HP landing damage when it hits the floor", [
-        "it takes 0 airborne damage and can flip upright once Henry stops playing the flute",
-        "it keeps its held weapon and takes 30 HP landing damage like a neck throw",
-        "it takes 20 HP every 12 ticks in the air and 0 HP on landing",
+        "it takes 0 HP damage while airborne, keeps any held weapon in hand, can flip upright once Henry stops playing the flute, and takes 20 HP landing damage when it hits the floor",
+        "it cannot flip upright until landing, keeps any held weapon in hand, takes 0 HP damage while airborne, and takes 30 HP landing damage like a neck throw when it hits the floor",
+        "it cannot flip upright until landing, drops any held weapon, takes 20 HP damage every 12 ticks while airborne, and takes 0 HP landing damage when it hits the floor",
+        "it can flip upright at the top of the lift, drops any held weapon, takes 9 HP damage every 12 ticks while airborne, and takes 30 HP landing damage when it hits the floor",
+        "it cannot flip upright until landing, shatters any held weapon on lift, takes 15 HP damage every 8 ticks while airborne, and takes 10 HP landing damage when it hits the floor",
     ], ["px.js @915219 A3=-20 and disarm dh=0", "px.js @874206 flip requires 0<=A3",
         "px.js @930921 A3<0 && Fl==0 deals 9 dmg", "px.js @864394 landing takes |A3|=20 dmg"]))
 
@@ -2739,9 +2870,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "After 91 ticks in ice without taking a hit, what state and invulnerability does the thawing fighter enter?",
     ], "thawing sets 20 ticks of thaw invulnerability (blink) as the fighter falls, so hits pass through during "
          "those 20 ticks; hitting it before it thaws lands in full and knocks it down", [
-        "thawing leaves the fighter fully hittable with no invulnerability as it falls",
-        "thawing sets 180 ticks of invisibility like Rudolf's invisibility",
-        "thawing returns the fighter straight to standing neutral with full guard",
+        "thawing leaves the fighter fully hittable with 0 ticks of thaw invulnerability as the fighter falls, so follow-up hits connect at once just like hitting it before it thaws",
+        "thawing sets 180 ticks of thaw invulnerability (blink) like Rudolf's invisibility as the fighter falls, while hitting it before it thaws only deals half damage without knockdown",
+        "thawing returns the fighter straight to standing neutral with full guard and 0 ticks of thaw invulnerability, while hitting it before it thaws resets the 91-tick ice pose instead",
+        "thawing sets 15 ticks of thaw invulnerability (blink) only after the fighter stands up from lying down, while hitting it before it thaws deals 0 damage and merely breaks the ice pose",
+        "thawing sets 40 ticks of thaw invulnerability (blink) as the fighter falls, during which it cannot take damage, and hitting it before it thaws staggers the fighter upright instead",
     ], ["build/davis.json ice state 13 wait 90 (91 ticks) -> thaw -> falling",
         "px.js @861772 202==this.Ts&&(this.es=20)", "px.js @894532 es!=0 skips hits except kind 8/14"]))
 
@@ -2751,9 +2884,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Can a stationary melee strike hit an enemy whose body stays outside its reach or depth?",
         "What happens when the enemy's body never overlaps a stationary strike's attack box?",
     ], "The strike plays from the fighter's position and misses that enemy.", [
-        "The fighter walks in automatically until the strike connects.",
-        "The strike stretches its hit box to reach the enemy.",
-        "The game substitutes a ranged attack.",
+        "The fighter walks forward automatically until the strike hits that enemy.",
+        "The fighter's strike stretches its box forward to hit that enemy.",
+        "The fighter's strike turns into a ranged shot toward that enemy.",
+        "The fighter's strike pulls that enemy closer so the attack box connects.",
+        "The fighter's strike deals half damage to that enemy without overlap.",
     ], ["px.js ZLbB @893696 (world hit boxes)", "src/lf2data/frames.mjs contactReach"]))
 
     facts.append(engine_fact("melee_reach", "rules", "contact_reach_check", [
@@ -2762,9 +2897,11 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "What part of the melee hit test uses the depth difference between fighters?",
     ], "The strike's attack box and the target's body box must overlap in horizontal position and height, "
        "and their depth difference must be less than the attack box's depth limit. The default limit is 16 pixels.", [
-        "Only the enemy's horizontal distance matters.",
-        "The enemy only needs to be on screen and facing you.",
-        "All strikes use a depth limit of 12 pixels.",
+        "Only horizontal overlap between the strike's attack box and the target's body box matters; height and depth difference are ignored completely whenever both fighters are visible on screen together.",
+        "The strike's attack box and the target's body box must overlap horizontally, while the enemy only needs to face you on screen; no height overlap or depth difference limit is checked by the hit test.",
+        "The strike's attack box and the target's body box must overlap in horizontal position and height, and every melee strike checks depth difference against a fixed limit of 12 pixels with no per-box default or override.",
+        "The strike's attack box and the target's body box must overlap in horizontal position only, and their depth difference must be under 32 pixels; height differences between fighters never cause a melee strike to miss.",
+        "The strike's attack box and the target's body box must have a depth difference of 0 pixels while overlapping horizontally and vertically, with no default 16-pixel overlap tolerance for depth.",
     ], ["px.js ZLbB @893696 (strict box overlap and depth; zero zwidth defaults to 16)"]))
 
     return facts
@@ -2990,15 +3127,24 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
 
             result = m["strikeBall"]
             if result:
+                strike_outcomes = {
+                    "sent_back": "it reverses and flies back toward its thrower",
+                    "stops": "it is destroyed on contact and vanishes",
+                }
+                strike_ans = strike_outcomes[result["theirs"]]
                 facts.append(engine_fact("ball_reflect", fighter, name, [
                     f"What happens to Firen's normal ball when the fighter's own strike in {move} hits it?",
                     f"Firen's ball meets a strike from {move}. What does the ball do?",
                     f"How does a hit from the fighter's strike in {move} affect Firen's ball?",
-                ], BALL_OUTCOMES[result["theirs"]], [
+                ], strike_ans, [
                     option for option in [
-                        BALL_OUTCOMES["sent_back"], BALL_OUTCOMES["stops"],
-                        "it passes through untouched", "it splits into two normal balls",
-                    ] if option != BALL_OUTCOMES[result["theirs"]]
+                        strike_outcomes["sent_back"],
+                        strike_outcomes["stops"],
+                        "it passes straight through the strike untouched",
+                        "it splits into two smaller balls on contact",
+                        "it drops out of the air and rolls on the floor",
+                        "it turns into a piercing ball and carries on",
+                    ] if option != strike_ans
                 ], result["rules"]))
             elif name == "punch" and m["kind"] == "ranged":
                 add("ball_reflect", fighter, name, [
@@ -3809,7 +3955,7 @@ def b_louishp(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     if H < T:
         ans = f"yes: {H} is below {T}"
         wrongs = [f"no: {H} is not below {T}",
-                   "yes, but only with an ally on his side",
+                   "yes, but only while he is blocking",
                    "no: he must be above half HP first"]
     else:
         ans = f"no: {H} is not below {T}"
