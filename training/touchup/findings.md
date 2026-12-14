@@ -36,7 +36,7 @@ run. The old-exec arm kept `142c3d6`, which is why last night's A/B showed no di
 Not yet separated: how much of the rise is the reflex rule and how much is the step-160 model standing in front of
 volleys more (reflex block starts per game: swings 3.4 → 15.6, thrown 3.4 → 9.2).
 
-## F2. The model's answer is thrown away after a reflex; over half of HP lost lands while the fighter stands idle (12-13)
+## F2. On 12-12 `main`, the model's answer was thrown away after a reflex; over half of HP lost landed while idle (12-13; reverted `97e805f`)
 
 | Share of all game ticks | baseline | step 160 | old-exec |
 |---|---|---|---|
@@ -62,7 +62,9 @@ block or lane dodge was parked and used when the reflex ended if it was at most 
 began took the keys from `block_thrown`/`block_swing` (`answerOwns`). `f9e748e` (12-06) bumped the epoch only when a
 new defence reflex started (and on danger, swing or dizzy changes), so an answer asked during a reflex survived it.
 `7dd30eb` (12-11) made every reflex tick and every HP loss bump it (`git show f9e748e:src/executor/loop.mjs` against
-`src/executor/loop.mjs` `createInvalidationCounter`): no answer can survive a reflex, and the parking branch is dead.
+`git show harness-1212:src/executor/loop.mjs` `createInvalidationCounter`): on 12-12 `main` no answer could survive a
+reflex, and the parking branch was dead. Reverted on `touchup` in `97e805f` (12-13): only a reflex's start or a
+knockdown bumps the epoch now; losing HP does not (`src/executor/loop.mjs` `createInvalidationCounter`).
 
 ## F3. Picks: defend went from 0% to 45%, two thirds of it with nothing being swung (12-13)
 
@@ -92,24 +94,23 @@ Check: `node scripts/pick-outcomes.mjs $(cat training/touchup/runs/<arm>.txt) --
 
 ## F5. A quarter of attack attempts are cancelled before they start (12-13)
 
-Step 160, 39 manifests (`manifest.json` `loop.attackReceipts`): 3,044 attempts, 1,251 started, 807 (26.5%) ended by
-a newer answer (`new_answer`), 482 short of MP, 185 replaced, 157 by the swing-block reflex. The 12-05 harness kept no
+Step 160, all 40 manifests (`manifest.json` `loop.attackReceipts`, `training/touchup/runs/challenger.txt`): 3,129
+attempts, 1,290 started, 829 (26.5%) ended by a newer answer (`new_answer`), 495 short of MP, 186 replaced, 164 by the
+swing-block reflex. The 12-05 harness kept no
 receipts, so there is no baseline number. Until `7dd30eb` (12-11) a different answer replaced an attack being lined up
 only if it scored at least twice as high (`CLOSE_CALL`), and specials held 15 ticks (`SETUP_HOLD_TICKS`); `53da709`
 put back a 10-tick hold for specials only.
 
-## F6. What the model did when the old rule handed it a guard-breaking hit (12-13, approximate)
+## F6. The old guard-break refusal almost never fired on the 12-05 games (12-13)
 
-On the 12-05 harness the swing block refused a hit that would break the guard. Approximation of those moments: an
-enemy within 90 px on our line winding up or attacking, our guard meter 15 or more, the reflex not holding the keys,
-we standing, walking, running or blocking. 55 such moments in 25 games: the model punched 22 times, stood idle 23
-times ("answer too old"), fired a special or shot 8, run-attacked once. Over the next 30 ticks we lost 42 HP and dealt
-14 per moment; 9 still ended in a break. Check: `node training/touchup/tools/worn-handoff.mjs training/touchup/runs/loop-head.txt`.
-**This count depends on the definition.** WeaverOS (12-13) rebuilt the reflex's own view with the real `incoming()`:
-on the 12-05 games the old refusal itself fired on only about 2 moments in 25 games. With a swing due within 6 ticks
-and the guard meter 15 or more, it found 136 moments: the model held the keys on 127 (punch 53, stay_down 34), idle 8.
-So under the old rule the model was almost never handed a guard-breaking hit; the 55 above are swings while the guard
-was worn, not refusals.
+On the 12-05 harness the swing block refused a hit that would break the guard. Rebuilding the reflex's own view with the
+real `incoming()` (WeaverOS, 12-13): on the 25 12-05 games the old refusal itself fired on only about 2 moments. With a
+swing due within 6 ticks and the guard meter 15 or more, it found 136 worn-guard moments: the model held the keys on
+127 (punch 53, stay_down 34), idle 8. An earlier rough proxy (enemy within 90 px on our line winding up or attacking,
+guard meter >= 15, reflex idle, standing/walking/running/blocking: `node training/touchup/tools/worn-handoff.mjs training/touchup/runs/loop-head.txt`)
+counted 55 worn-guard swings (punch 22, idle "answer too old" 23, special/shot 8, run-attack 1; 42 HP lost / 14 dealt
+over 30 ticks; 9 breaks) — those are swings while the guard was worn, not refusals. Under the old rule the model was
+almost never handed a guard-breaking hit.
 
 ## F8. Per hit, a guard-breaking block costs less than taking the same move unblocked (12-13, WeaverOS)
 
@@ -137,8 +138,9 @@ So F1's rise is not explained by the rule per hit; it is that step 160 stands in
 ticks after the gust appeared (blocked 41, stepped off 16); we still lost HP within 20 ticks after 59. Check:
 `node training/touchup/tools/gust-react.mjs training/touchup/runs/<arm>.txt`. The gust's frame 0 has `bdefend 60` and
 frame 1 `bdefend 36` (`henry_wind-r.txt`), so blocking it on those frames breaks the guard by itself. A first-frame
-unseen delay was tried on `main` (`9cb3bac`) and reverted (`be24b8d`): the owner wants options to pick from first
-("i want to know a few options to pick from first"); options pending.
+unseen delay was tried (`9cb3bac`) and reverted (`be24b8d`) while the owner weighed options ("i want to know a few
+options to pick from first"). On 12-14 the owner picked a 6-tick unseen window on `touchup`, first for gusts
+(`dd38192`, `c3fa77a`) and then for every special-only shot with no windup foresight (`19a51c9`, `rulings.md`).
 
 ## Baselines and earlier run results (consolidated 12-13)
 
@@ -198,17 +200,26 @@ games are few; the direction is clear on guard breaks, idle time and the handove
   `jump_attack` 0.39. The menu offers every attack at any range since the out-of-reach hide went (`bfe69b7`, 12-08).
 - **"fired at an empty line"** (Henry v Rudolf tick 1051): `shoot` was picked at 1029 and fired at 1031 with Rudolf 38-43
   px off our line (an arrow needs about 16). The aim hold that waited for the line went with the 12-12 executor
-  removals, which the fair-test branch keeps.
-- **"rolls"**: no roll was pressed in that game; the backward moves are the `run_out` picks and 4 reflex sidesteps.
+  removals, which the fair-test branch kept (line hold restored on `touchup` in `34f7d1f`, `a21380b`).
+- **"rolls"**: no `roll_away` option was picked in that game, but the fighter did roll twice (frame 102 in the first
+  run of `training/touchup/runs/fairtest.txt`, Henry v Rudolf): at tick 22 from turning before `special_super_arrow`
+  (Left tap then Defend+Left read as a double-tap run + Defend) and at tick 1089 from picking `defend` while running
+  (after `run_out`). Across runs: 132 running-block rolls in 40 games on `main` and 51 in 25 fair-test games, plus ~3 a
+  game from turn-then-Defend combos (`e34a8b7`); both causes fixed on `touchup` (`e34a8b7`, `5afd8e5`, `9c7b213`). The
+  other backward moves in that game were the `run_out` picks and 4 reflex sidesteps.
 
-## F11. Woody casts "teleport to an ally" in a one-on-one (12-13)
+## F11. Woody casts "teleport to an ally" in a one-on-one (12-13; fixed `f41b21a`)
 
 The 12-05 harness hid moves that need an ally when there is none (the `needs` hide; Woody's teleport to an ally was
-offered on 0 of 270 asks in his two 12-05 games). `3d28564` (12-08) removed that hide, so the menu now offers "MP cost
-50. Gone 18 ticks; reappears next to an ally." with no ally on the stage. Step 160 picked it 42, 99, 44 and 78 times in
-its four Woody games on `main`, and 98 times in 222 asks in the fair-test Woody v Dennis (second fair-test batch). In
-those games Woody stays where he is and casts (tick 210: x 1263 before and after, MP 141 to 109). `wait` is on the
-menu (201 of those 222 asks). Fact School in data-t8 does teach it ("only with an ally on your side", 28 train rows mention the ally moves), and step 160 picks it anyway.
+offered on 0 of 270 asks in his two 12-05 games). `3d28564` (12-08) removed that hide, so on 12-12 `main` and the
+fair-test branch the menu offered "MP cost 50. Gone 18 ticks; reappears next to an ally." with no ally on the stage.
+Step 160 picked it 42, 99, 44 and 78 times in its four Woody games on `main`, and 98 times in 222 asks in the fair-test
+Woody v Dennis (second fair-test batch). In those games Woody stayed where he was and cast (tick 210: x 1263 before and
+after, MP 141 to 109). `wait` was on the menu (201 of those 222 asks). Fact School in `data-t8` did teach it ("only with
+an ally on your side", 28 train rows mentioned the ally moves), and step 160 picked it anyway. Fixed on `touchup`
+(`f41b21a`, 12-14, `rulings.md`): one-on-one only — ally-only moves are withheld (`oneVsOne`), `phase.allies` /
+`ally_status` are removed, and ally Fact School rows and MP pairs are dropped (takes effect in training at the next data
+build).
 
 ## F12. Henry picks the flute the moment he can afford it (12-13)
 
@@ -216,32 +227,39 @@ The owner saw Henry use the flute (`special_sonata_of_the_death`, MP 350) as a w
 pick in the 12-12 games was made with MP at or just above its cost: 350, 350, 350, 350, 352, 355, 357 and 376 MP
 (`runs/2026-12-12T00-52-15` t229, `01-09-15` t370 and t751, `20-29-04` t950, `19-43-29` t2003,
 the old-executor Henry v Rudolf game t1623). At `19-43-29` t2003 Rudolf was 473 px away and running; the flute lifts
-only within 156 in front, and the model gave it 0.60. Weapons and items are not in the state at all, and
-`phase.enemies_left` was 1 at every pick, so a fallen weapon was not counted as an enemy; the star landing at t1999 was a
-coincidence of timing.
+only within 176 in front centre-to-centre (box edge 156; `1309417`), and the model gave it 0.60. Weapons and items are
+not in the state at all, and `phase.enemies_left` was 1 at every pick, so a fallen weapon was not counted as an enemy;
+the star landing at t1999 was a coincidence of timing.
 
-## F13. Shots picked with the enemy off our line (12-13)
+## F13. Shots picked with the enemy off our line (12-13; line hold restored `34f7d1f`)
 
 Ranged picks (plain shots and ball specials) made with the enemy more than 20 px off our line: the 12-05 model 20 of 247
 (8%), step 160 on `main` 220 of 962 (23%), step 160 in the 25 fair-test games 102 of 482 (21%). Until 12-12 the
-executor's aim hold kept such a shot until the line matched; since then it fires where it stands. Example, the owner's
-note "fired into the lane while no one was there" (second fair-test batch, Woody v Deep): Woody's energy ball picked at
-ticks 38, 157, 659, 837 and 992 with Deep 35 to 56 px off the line.
+executor's aim hold kept such a shot until the line matched; on 12-12 `main` and the fair-test branch it fired where it
+stood (line hold restored on `touchup` in `34f7d1f`, `a21380b`). Example, the owner's note "fired into the lane while no
+one was there" (second fair-test batch, Woody v Deep): Woody's energy ball picked at ticks 38, 157, 659, 837 and 992
+with Deep 35 to 56 px off the line.
 
 ## F14. Neon's swarm review: what was rechecked (12-13)
 
 Neon's second opinion (agy conversation 63cb5f72) found these; each was rechecked here before it went in.
-- The MP pairs push ally and flute moves up with no ally or out of reach: in `training/data-t8/flips-train-all.jsonl`,
-  family `mp_unaffordable_special` rules out `special_teleport_to_friend` on 11 pairs and `special_heal_other` on 15,
-  every one with `phase.allies: 0` on the board where the move "works"; `flip_good_loss`
-  (`training/train/train.py:611-616`) raises the move there. The flute's 11 pairs have the good board at 375-379 MP
-  (two at 493 and 500) with the enemy 4 to 401 px away, four of them past the flute's 156.
+- In `data-t8` (`training/data-t8/flips-train-all.jsonl`), the MP pairs pushed ally and flute moves up with no ally or
+  out of reach: family `mp_unaffordable_special` ruled out `special_teleport_to_friend` on 11 pairs and
+  `special_heal_other` on 15, every one with `phase.allies: 0` on the board where the move "works"; `flip_good_loss`
+  (`training/train/train.py:611-616`) raised the move there. The flute's 11 pairs had the good board at 375-379 MP
+  (two at 493 and 500) with the enemy 4 to 401 px away, four of them (190, 266, 283, 401) past the flute's 176
+  centre-to-centre reach (`1309417`). Fixed on `touchup` (`3ad77ba`, `bddbbc1`, `f41b21a`: no ally teleport, heal orb or
+  1v1 flute in MP pairs; takes effect at the next data build).
 - The same family skips each fighter's cheapest ranged special (`if (spec.mp === cheapestRanged) continue;`,
-  `training/build-flips-projectiles.mjs:1202`), so those specials get no "can't afford it" pairs.
-- Picking block while running rolls: the block stance holds Defend while running (`src/executor/actions.mjs:358-359`),
-  and Defend during a run is the game's roll.
-- A landing answer clears the action to idle (`src/executor/loop.mjs:484-486`, `idleWhy = 'landed'`).
-- F5 counted 39 of the 40 games: `training/touchup/runs/challenger.txt` has no newline after its last line.
+  `training/build-flips-projectiles.mjs:1224`), so those specials get no "can't afford it" pairs.
+- On 12-12 `main` and the fair-test branch, picking block while running rolled because the block stance held Defend
+  while running, and Defend during a run is the game's roll. Fixed on `touchup` in `e34a8b7`
+  (`src/executor/actions.mjs:386-394`: brakes first unless a hit is due within 12 ticks or a weapon is inbound).
+- A landing answer clears the action to idle once no longer airborne (`src/executor/loop.mjs:501-503`,
+  `idleWhy = 'landed'`); `5e0fdad` fixed late landing answers arriving after touchdown so they are dropped as
+  `windowClosed` instead of replacing a jump attack and setting idle.
+- F5 originally counted 39 of the 40 games (`training/touchup/runs/challenger.txt` has no trailing newline); recounted
+  across all 40 manifests in F5 above.
 - Two counts given on 12-13 were wrong (rechecked): step 160 on `main` won 4 of its 40 games (manifests in
   `training/touchup/runs/challenger.txt`), not 0; and the fair-test John v Davis game counted as won was not: at tick
   6010 Davis (338 HP) moved from `threats` to `allies` in the game reader and the loop ended the game as won, so the
@@ -264,11 +282,13 @@ The untrained model (step 0 of the 12-12 run) scores 42.7% on the Fact School te
 (`log.jsonl` `facts_test`; 1,151 of 1,240 test rows have 4 options). The cues, measured with no model on
 `training/data-t8/facts/test.jsonl`: picking the option sharing the most words with the question gets 41.8%, the
 longest option 34.9%, and 80% of test rows sit in kinds where some such shortcut beats chance by 12 points or more.
-Examples: `price` prints every special's cost in the question, so the dearest one is always the unaffordable answer
-(85 of 85 rows) without reading the state's MP; `melee_reach_check` prints the reach and the distance (160 of 160);
-`follow_up_link` names the move whose `then_` key is the answer; 28 of 36 hand-written rule kinds have a right answer
-1.5-4.6 times longer than its distractors (the `rules` group: 57% at step 0, longest option 61%). Every kind is capped
-at 4 options (`training/factschool_gen.py` `make_option_set`, `min(3, len(others))`).
+Examples in `data-t8`: `price` printed every special's cost in the question, so the dearest one was always the
+unaffordable answer (85 of 85 rows) without reading the state's MP; `melee_reach_check` printed the reach and the
+distance (160 of 160); `follow_up_link` names the move whose `then_` key is the answer; 28 of 36 hand-written rule kinds
+have a right answer 1.5-4.6 times longer than its distractors (the `rules` group: 57% at step 0, longest option 61%).
+Every kind in `data-t8` was capped at 4 options. On `touchup` (12-14, takes effect at the next data build): `3261ca9`
+removed the answer-giving numbers from `price` and `melee_reach_check`, and `f5460f2` raised `OPTIONS_PER_QUESTION` from
+4 to 6 (`training/factschool_gen.py:3051-3057` `make_option_set`).
 
 The other test sets: on the scenario groups, always picking `wait` scores 60%, because every option a group's facts do
 not touch is graded `works` (`training/build-scenarios.mjs`, `unaffected_by_facts`); 8 lying-enemy groups grade no

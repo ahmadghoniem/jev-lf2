@@ -36,7 +36,7 @@ gets the model back on its feet. Read this folder first; other docs only where a
 
 ## Files
 - `plan.md`: investigation hypotheses (H1–H8), open research items, worker tracks, and decision list.
-- `findings.md`: verified findings (F1–F8) plus earlier run baselines, each with its check.
+- `findings.md`: verified findings (F1–F19) plus earlier run baselines, each with its check.
 - `rulings.md`: standing owner rulings (executor, reflex, asks, data/pairs, training/downloads) with quotes and receipts.
 - `infra.md`: model architecture, Qualia launch recipe, Capy/Weave limits, Instabox/locks, and laptop disk state.
 - On-demand reference outside this folder: `training/clashes/engine-proofs.md` (`px.js` game rules), `training/reference/comment-facts.md` (runtime/CDP/CUDA quirks & constants), `AGENTS.md` (harness commands & rules).
@@ -50,7 +50,7 @@ gets the model back on its feet. Read this folder first; other docs only where a
 | Harness in its games | `d163912` (tag `harness-1205`) | `main` of 12-12 (`1cfaed5`, tag `harness-1212`; games also ran on `6c5ab61` and `3edd0f5`, tooling commits only); A/B: `oldexec` branch |
 | Games | 25 (`runs/paired-t5-loop.jsonl`) | step 160: 40, step 40: 6 (`runs/paired-t8-160v40.jsonl`); old-executor A/B: 9 (`../wt-oldexec/runs/`) |
 
-Run lists: `runs/{loop-head,challenger,control,oldexec}.txt`; the scripts behind `findings.md` are in `tools/`.
+Run lists: `runs/{loop-head,challenger,control,oldexec,fairtest}.txt`; the scripts behind `findings.md` are in `tools/`.
 
 Branches (the owner, 12-14: "main should be frozen ... any touchup fixes it should be on the branch"): `main` stays on
 the 12-12 harness; every touch-up commit goes on `touchup` (rules and hooks: `../../AGENTS.md`, "Branches"). The two

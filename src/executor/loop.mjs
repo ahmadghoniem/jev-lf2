@@ -26,7 +26,7 @@ export const STALE_MS = 250;
 export const SETUP_HOLD_TICKS = 10;
 const LAST_ASKS_MS = 350;
 export const DECIDE_EVERY_MS = 33;
-// One question at a time, end to end (CLAUDE.md, the owner 12-05): never raise it or make it a flag without the
+// One question at a time, end to end (AGENTS.md, the owner 12-05): never raise it or make it a flag without the
 // owner's go; scripts/check-one-question.mjs fails if it changes.
 export const MAX_IN_FLIGHT = 1;
 export function supersedeRequest(inFlight) {

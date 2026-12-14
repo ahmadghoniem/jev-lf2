@@ -2,7 +2,8 @@
 // the run's manifest next to the loop summary —
 // - the average MP the student had when a special it picked actually started. Read off the tick
 //   rows, not the ask: a pick only counts once its entry frame plays after the keys went out
-//   (attackEvents 'started'), and the MP is the tick row's me.mp at that tick.
+//   (attackEvents 'started'), and the MP is the previous tick row's me.mp (before the entry
+//   frame takes its cost).
 // - the average answer time per ask as the client measures it (the judgement row's latencyMs,
 //   over answered asks) and the total model time for the game (their sum).
 // - how many asks went out and how many specials started.

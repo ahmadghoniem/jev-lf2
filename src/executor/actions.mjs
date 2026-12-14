@@ -507,7 +507,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     }
     const hasArea = move.form === 'burst' || move.form === 'whirlwind';
     const heldCharge = move.form === 'charge' || (!!move.held && (move.travel ?? 0) > 60);
-    // A lift reaches deeper close in (the flute: 34 off the line, 76 within 72): the depth of the box that covers the
+    // A lift reaches deeper close in (the flute: 34 off the line, 76 within 72 of the box edge, 92 centre-to-centre): the depth of the box that covers the
     // enemy's distance now, or the farthest box's depth while he is beyond them all (no reach hold).
     const liftZ = (a) => {
       const boxes = move.lift?.boxes ?? [];

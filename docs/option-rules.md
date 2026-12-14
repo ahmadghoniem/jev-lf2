@@ -26,13 +26,13 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 
 | rule | options | withheld when |
 |---|---|---|
-| targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down (since 12-05 not for a foe in a jump; teleport stays offered) |
+| targetDown | melee, shots, lift, grab | speed filter (about 10 options hidden in 19% of asks): the foe lies knocked down, or the attack arrives before `hittable_in_ticks` during get-up/thaw blink (`src/state/options.mjs:112-119`; since 12-05 not for a foe in a jump; teleport stays offered) |
 | executor | any | the executor has no plan to carry it out from here (`executableOptions`, `planAction`) |
 | oneVsOne | a move that acts only on a teammate (Woody's teleport to an ally, as a special or a follow-up) | always: games are one-on-one only (the owner, 12-14: "i'd drop the ally related matters"); `ALLY_ONLY` in `src/state/options.mjs` |
 
 `jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown`, `executor` and `oneVsOne` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
 
 The plain run toward an enemy stays on the menu at close range and at the stage edge (12-12). The stage edge and walls
-stop travel. The executor types the chosen attack at any reach or depth, including when the enemy is off camera.
+stop travel. The executor types the chosen attack at any reach (including when the enemy is off camera), and steps onto the enemy's line first when a punch, shot, ranged jump attack or non-homing/non-charge/non-shield special is picked off-line (`src/executor/actions.mjs`, `34f7d1f`, `a21380b`).
 
-MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground and can be hit again in N ticks.`, etc.). `close_in` is offered whenever the enemy is past punching range (including when MP is available for a shot). `dodge_up` and `dodge_down` are not menu options: only the lane dodge and fire step reflexes press them (the user, 2026-11-22: keep them off until those reflexes are handed to the model).
+MENU_FILTERS_OFF switches rules off by id (comma-separated); `judgement` currently stands for `targetDown` (kept on by default for speed). With `targetDown` off, attacks stay on the menu with plain state facts (`The enemy is lying on the ground.`, etc.; the countdown stays in state `hittable_in_ticks`). `close_in` is offered whenever the enemy is past punching range (including when MP is available for a shot). `dodge_up` and `dodge_down` are not menu options: only the lane dodge and fire step reflexes press them (the user, 2026-11-22: keep them off until those reflexes are handed to the model).

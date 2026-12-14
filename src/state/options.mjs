@@ -399,8 +399,8 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   const guardMove = band?.bdefend != null ? { ...move, bdefend: band.bdefend, breaksGuard: band.bdefend > 60 } : move;
   const ph = ranged ? (move.phases ?? []).filter((p) => p.injury > 0) : [];
   // A move whose damage changes with its flight time (Dennis's chasing ball 65 then 40, Rudolf's star 25 then 22) is
-  // told only the damage for the enemy's distance now (the owner, 12-13: show one number, from the current state). For
-  // a homing ball the straight-line flight is the shortest it can take.
+  // told the damage for the enemy's distance now (the owner, 12-13), plus its best damage closer in (`closer` below,
+  // 12-14). For a homing ball the straight-line flight is the shortest it can take.
   const arrivalPhase = ranged && !move.falloff && ph.length > 1 && Number.isFinite(distance) && move.speed
     ? (() => {
         const flight = Math.max(move.boxlessTicks ?? 0, Math.ceil(Math.max(0, distance - (move.spawnAhead ?? 0)) / move.speed));
@@ -506,7 +506,7 @@ function runText(move, profile, mp, hp, roomAhead = Infinity) {
 }
 
 const areaLine = (myId, move) => (myId != null ? `, ${areaZWidth(myId, move)} off line` : '');
-// The owner's wording for the four form moves (12-06, LEDGER): the description
+// The owner's wording for the four form moves (12-06): the description
 // carries the per-moment reach, so no separate reach line is printed for them.
 // burst is only the two explosions, whirlwind only Freeze's, charge only fire_run;
 // stream is also Firzen's ball, which keeps the generic reach line.

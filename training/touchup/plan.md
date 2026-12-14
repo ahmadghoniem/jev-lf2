@@ -1,14 +1,15 @@
-# Investigation plan (draft by Claude, 12-13; Neon reviews before any worker starts)
+# Touch-up plan
 
 Goal: find what made the 12-12 model lose about 259 HP a game where the 12-05 one won about 132, with each cause
-measured in the saved games, then lay out the touch-up for the owner to rule on. Observe only: no code, data or
-training changes. The owner's words are in `README.md`; what is already verified is in `findings.md`.
+measured in the saved games, then land the owner-approved touch-up on branch `touchup` (nothing is built, reverted,
+rebuilt or retrained without the owner's go; `README.md`). The owner's words are in `README.md`; what is already
+verified is in `findings.md`.
 
 ## What we can and cannot separate with the games we have
 | Arm | Model | Harness |
 |---|---|---|
-| baseline (25) | 12-05 | `d163912` |
-| step 160 (40), step 40 (6) | 12-12 | 12-12 `main` (`1cfaed5`; current `main` is `be24b8d`, after `9cb3bac` gust delay was reverted pending options) |
+| baseline (25) | 12-05 | `d163912` (tag `harness-1205`) |
+| step 160 (40), step 40 (6) | 12-12 | tag `harness-1212` (`1cfaed5`; `main` is frozen at `a05af05` with identical code; touch-up fixes live on `touchup`) |
 | old-exec (9) | 12-12 step 160 | 12-12 `main` minus the seven 12-12 executor commits |
 
 Model and harness changed together, so a difference between baseline and step 160 is either. Separating them takes
@@ -21,19 +22,19 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 | # | Hypothesis | Changes behind it | Check | Status |
 |---|---|---|---|---|
 | H1 | The block reflex blocks into a nearly broken guard, and the chain after the break costs the HP | `142c3d6` (12-10) | F1, F6, F8 numbers: per-move HP lost in 30 ticks after a guard-breaking block vs unblocked | F1, F6, F8 verified (per-hit break costs less than unblocked; rise is volley exposure + F2 idle) |
-| H2 | The model's answer is dropped after every reflex or hit, so the fighter stands idle | `08afc6d`, `f9e748e` (12-06), `7dd30eb` (12-11) | F2 numbers; per reflex end: what the pending answer was, its age, whether the old rule would have used it | F2 verified (74% of idle HP while helpless; ~94 HP/game actionable bound); per-event replay open |
-| H3 | Training pushed block up and attacks down: no attack rows, 28% of pairs about block | data-t8 recipe (`9b40db8`, `--skip-fight-rows`) | per pair family: how often block is the raised option; replay step 160 vs baseline on the same saved asks | F3 & F4 verified (45% defend, two-board contrast + no attack rows); per-family counts & replay open |
-| H4 | Attacks now miss because the executor no longer walks in, lines up or holds an attack until in reach | `f9e748e` C2 (12-06), `3d28564` (12-08), `7dd30eb` (12-11), the 12-12 removals | per attack pick: distance and line gap at the press, did it touch; baseline vs step 160 vs old-exec | F3 hit rate & F5 (26.5% `new_answer` cancels) verified; distance/line cause open |
-| H5 | The menu and state text drifted, so the model reads asks unlike its training | renames `4e01707`, text cuts `3c5e8da`, `66813de`, raw fall `df4ad87`, hides | diff one fixture's ask on `d163912` vs `main`; data-t8 rows rendered by today's code (they should match) | open |
-| H6 | The checkpoint pick was wrong: step 160 against step 40 and step 0 | eval rules, regrade | eval log per step (`train/models/t8-eval160-bf16/log.jsonl` has every eval) | open |
-| H7 | The lessons we taught did not get in, or got in too strongly | pair families, Fact School | per family at step 0/40/160 (eval log); in games, per lesson, the moments it covers and what was picked (e.g. a ball meeting our ball: piercing vs normal; a special short of MP) | open |
+| H2 | On 12-12 `main`, the model's answer was dropped after every reflex or hit, so the fighter stood idle | `08afc6d`, `f9e748e` (12-06), `7dd30eb` (12-11) | F2 numbers; per reflex end: what the pending answer was, its age, whether the old rule would have used it | F2 verified (74% of idle HP while helpless; ~94 HP/game actionable bound); reverted on `touchup` (`97e805f`); Neon 70b53d36 audited reflex ends (waiting on the owner below) |
+| H3 | Training pushed block up and attacks down: no attack rows, 28% of pairs about block | data-t8 recipe (`9b40db8`, `--skip-fight-rows`) | per pair family: how often block is the raised option; replay step 160 vs baseline on the same saved asks | F3, F4, F10, F14, F17 verified (45% defend, two-board contrast + no attack rows; contrast options waiting on the owner) |
+| H4 | Attacks missed on 12-12 `main` because the executor no longer walked in, lined up or held an attack until in reach | `f9e748e` C2 (12-06), `3d28564` (12-08), `7dd30eb` (12-11), the 12-12 removals | per attack pick: distance and line gap at the press, did it touch; baseline vs step 160 vs old-exec | F3 hit rate, F5 (26.5% `new_answer` cancels) & F13 (off-line shots) verified; line hold (`34f7d1f`, `a21380b`) and steering (`6d8da63`, `87f9f68`) restored on `touchup`; distance cause open |
+| H5 | The menu and state text drifted, so the model reads asks unlike its training | renames `4e01707`, text cuts `3c5e8da`, `66813de`, raw fall `df4ad87`, hides | diff one fixture's ask on `d163912` vs `main`; data-t8 rows rendered by today's code (they should match) | F19 measured ask length; fixture diff open |
+| H6 | The checkpoint pick was wrong: step 160 against step 40 and step 0 | eval rules, regrade | eval log per step (`train/models/t8-eval160-bf16/log.jsonl` has every eval) | F15 & F17 verified (steps 0/40/160/320/360 audited from `log.jsonl`; no 12-12 checkpoint downloads, `rulings.md`) |
+| H7 | The lessons we taught did not get in, or got in too strongly | pair families, Fact School | per family at step 0/40/160 (eval log); in games, per lesson, the moments it covers and what was picked (e.g. a ball meeting our ball: piercing vs normal; a special short of MP) | F11, F12, F14, F16, F17 verified; per-lesson in-game audit open |
 | H8 | The baseline's extra training (1,513 attack rows, 88,570 head rows, 600 steps at lr 8e-6) kept it steadier | recipe | compare eval curves of both runs on the shared probes | open |
 
 ## Open research and engine items for the touch-up (consolidated 12-13)
 - **R3. Teaching `wait` and `defend` (facts vs rows):** the owner (12-03): "wait when the enemy is down ... and defend when the ball could be blocked ... follow best practices so we don't cloud the model judgment"; "i'm not sure if we should train the model the facts and let it work it out itself or we train it with labels and rows"; against teaching `close_in` when the enemy is down ("closing in to melee range which we don't excel at is not a good idea tbh"). Directly ties to H3 / F4.
-- **R4. Looped student recipe:** random K in `{1, 2, 3}` per step (`training/train/train.py:319`) was chosen on cost over RELOAD's joint 1–4 loss (owner 12-03: "why not 1 to 4 like before?"). Open: whether random-K trains served K = 2 well, or whether plain matches loop (`findings.md` loop K test).
+- **R4. Looped student recipe (settled 12-14):** random K in `{1, 2, 3}` per step (`training/train/train.py:319`) was chosen on cost over RELOAD's joint 1–4 loss (owner 12-03: "why not 1 to 4 like before?"). Settled on 12-14 (`rulings.md`): stay on the looped recipe (train K in `{1, 2, 3}`, serve K = 2; `findings.md` loop K test).
 - **R7. Shared RNG stream across flip families:** `training/build-flips.mjs:54-58` shares one `rnd` stream, so changing one family's pool reshuffles the others (a 12-03 guard-broken edit swapped 801 of 2,187 other train pairs). A seed per family keeps samples stable across touch-up edits.
-- **R10. Menu text length (252 -> 332 chars/option):** owner (12-03): "when did we agree on that? ... maybe i wasn't fully aware of the magnitute of the decision" (bulk-approved 12-02 `c20dcd73:21057` without length shown). Check alongside H5.
+- **R10. Menu text length (12-03: 252 -> 332 chars/option):** owner (12-03): "when did we agree on that? ... maybe i wasn't fully aware of the magnitute of the decision" (bulk-approved 12-02 `c20dcd73:21057` without length shown). F19 measured ~135 chars/option on 12-12 after text cuts, with total ask length still ~1,120 tokens (vs 500–600 in 11-07) from removed hides and added state fields; check alongside H5.
 - **Ice sword barely swung (old open-issues #8):** Freeze v Louis `2026-11-25T23-31-40` swung the sword in 2 of 72 asks; data gap, covered by the 12-10 synthesis ruling (`rulings.md`).
 - **Fire run counters still untested in scripted games (old open-issues #10):** Woody's jump-knee from above Firen's fire box and Freeze's ice column vs the fire run need scripted tests (`training/clashes/engine-proofs.md:138`).
 
@@ -52,8 +53,9 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - For the owner to rule on: per executor job, keep it in the executor or give it to the model; the reflex rules; the
   pair family sizes and a small attack-row share; then the touch-up run.
 
-## Done on 12-14 (all on branch `touchup`; each commit carries its receipts)
-- Night of 12-14 (session ffb9f88e:3874): `dd38192`, `c3fa77a` gust window; `e34a8b7`, `5afd8e5`, `9c7b213` no
+## Done on 12-13 and 12-14 (all on branch `touchup`; 12-14 commits carry session receipts)
+- 12-13: `79c7cc0` `hp_ceiling` removed and flight-time damage cleaned up; `97e805f` answers survive a reflex and HP loss; `5f9f1eb` menu rows (even explosion, summoned weapon standing swing); `34f7d1f`, `a21380b` line hold restored; `6d8da63`, `87f9f68` run/dash/special steering restored.
+- Night of 12-14 (session ffb9f88e:3874): `dd38192`, `c3fa77a` gust window (extended to all special-only shots in `19a51c9`); `e34a8b7`, `5afd8e5`, `9c7b213` no
   accidental rolls; `3ad77ba`, `bddbbc1` MP pair cleanup; `5e0fdad` late window-only picks dropped.
 - Owner's Hypermark notes (session 9e9174b1:16):
   - `ec5a2f6` Rudolf's transform offered again (reverts the `dcd914e` hide); `stored_form: 'none'` before a catch.

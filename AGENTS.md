@@ -108,8 +108,7 @@ answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into ke
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
 call had no answer; `withheld` lists the options left off with the rule and reason, and `gates`
 the tests behind the menu, explained in `docs/option-rules.md`), `notes.jsonl` (the user's
-in-game notes), `manifest.json`. Each module's
-header comment is its documentation. Before writing a script over `runs/`, read `scratch/INDEX.md`.
+in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scratch/INDEX.md`.
 
 ## Rules
 
@@ -133,8 +132,7 @@ header comment is its documentation. Before writing a script over `runs/`, read 
   from when it was introduced.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
   The asks are written one way, prompt v7, for every model (the user, 2026-11-19: "Keep v7");
-  `--prompt` remains and is recorded in the manifest, and v1-v6 are in git history (a9fca37), with
-  what each did in `src/state/prompt.mjs`.
+  `--prompt` remains and is recorded in the manifest, and v1-v6 are in git history (`a9fca37`).
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
