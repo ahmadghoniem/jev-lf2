@@ -52,39 +52,52 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - For the owner to rule on: per executor job, keep it in the executor or give it to the model; the reflex rules; the
   pair family sizes and a small attack-row share; then the touch-up run.
 
-## Waiting on the owner from Neon's 12-14 audits
-- Questions that give the answer away (`findings.md` F16, Neon 3babcea1): cut the five hint sentences from the live
-  menu; 6 or 8 options per Fact School question; self-describing move names; keep or drop the price and reach
-  questions without their printed numbers; score scenario groups only on the move each tests.
-- Early reflex reactions (Neon 05846e41): the 6-tick delay for every special projectile; the lane dodge's look-ahead
-  before any projectile exists; Rudolf's stars and Henry's plain arrows; not for swing blocks (99% of close swings
-  land within 6 ticks, so a delay there removes the block).
-- Grounded Fact School rows for ally moves were not added: a state row must have an answer that changes with the state
-  (12-11 council D4), and in 1v1 states the ally count is always 0. The 2 stateless rows stay.
-- WeaverOS refused every request on 12-14 ("Weave credits are turned off for your organization").
-
-## Done on 12-14 (owner's go, session ffb9f88e:3874)
-- `dd38192` the reflex sees a foe gust from its 6th tick (option B not included); `c3fa77a` nor does the lane dodge
-  foresee it from the caster's windup.
-- `e34a8b7`, `5afd8e5`, `9c7b213` no accidental rolls (a block picked mid-run brakes first; a Defend+forward special
-  with the enemy behind turns, then types one key per beat). Reviewed twice by Neon (8bd8b551).
-- `3ad77ba`, `bddbbc1` the MP pair family: no ally-only move taught with no ally, no flute against one enemy, at most
-  12 train / 4 dev pairs per special at selection; check-data.py fails such pairs. Approved by Neon (8bd8b551). Takes
-  effect at the next data build (needs the owner's go).
-- `dcd914e` Rudolf's transform only while a form is stored.
-- `5e0fdad` a landing pick or `then_` link arriving after its window closed is dropped instead of idling the fighter.
+## Done on 12-14 (all on branch `touchup`; each commit carries its receipts)
+- Night of 12-14 (session ffb9f88e:3874): `dd38192`, `c3fa77a` gust window; `e34a8b7`, `5afd8e5`, `9c7b213` no
+  accidental rolls; `3ad77ba`, `bddbbc1` MP pair cleanup; `5e0fdad` late window-only picks dropped.
+- Owner's Hypermark notes (session 9e9174b1:16):
+  - `ec5a2f6` Rudolf's transform offered again (reverts the `dcd914e` hide); `stored_form: 'none'` before a catch.
+  - `f41b21a` one-on-one only: no ally-only move, ally field or ally fact; John's heal orb described as the engine
+    does it (whoever touches it first).
+  - `19a51c9` every special-only shot is unseen by the reflex for 6 ticks and never foreseen from the windup.
+  - `4dfe256` distance damage: "Damage is 55 here; 80 within 220" for every move whose damage depends on distance.
+  - `1309417` the flute's reach printed centre-to-centre (176 in front, 182 behind).
+  - `f5460f2` Fact School up to 6 options; `3261ca9` price and reach questions without the numbers that answer them.
 
 ## Waiting on the owner (12-14)
-- Option B on every reflex (an answer asked after a threat appears takes the keys back): the owner is not sure.
-- Neon's bridge for "answer too old" (keep the answer asked during the reflex, or the last non-special pick, until the
-  next answer lands; conversation 70b53d36): not built.
-- A block answer held back behind a lining-up special (the 10-tick setup hold): the owner wants alternatives.
-- Landing picks expiring after 250 ms during a 21-tick jump; offering `land_*` during a jump attack (it cannot run).
-- The false win: the game reader reads fighters after the match has left to the menu (Neon 70b53d36 question 3).
-- The cheapest-ranged skip, the jump attacks in the reach family, the edge get-up balance: explained, not decided.
-- Distance damage: current only (on `main`) or current plus the best band.
+- **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
+  as "too old" in 95% of those cases), ask at once when a reflex ends with no answer, raise the stall cap from 250 to
+  500 ms with landing picks exempt; option B not needed (it mostly let `punch` drop a block mid-swing). Neon also
+  proposes an executor-chosen bridge (block or step back) for the 2-4 ticks until the answer: Claude leaves it out
+  (an executor rule picking block for the model).
+- **Releasing a block answer held behind a lining-up special (Neon 70b53d36, part 2):** release on any of four signals
+  from the state, not only a new `danger` row: a shot on our line or the line we step onto within 18 ticks, ground
+  fire on that path, an enemy swing that reaches us within 12 ticks, an enemy throwing at us. Caught 91% of the HP
+  lost inside setup holds (step 160 and fair test) against 0-15% for the danger-only check.
+- **Landing (Neon 3705da7c):** the 12-05 "jumps twice" was a jump back plus a dash *away* in 37 of 38 cases, because
+  the direction key is released before the landing frame and the game dashes along the drift (`src/executor/loop.mjs`
+  landing step; checked on `2026-12-05T00-57-11` t863-872). Calls: fix the direction so each landing dash goes where it
+  says; stop offering landing moves during a jump attack (or let them run); keep landing picks for the whole air
+  time. Teaching: two pair families (dash away blocked by the stage edge; dash toward into a hit) plus four Fact
+  School facts; new families, so they need the owner's go under "patching only".
+- **Step 360's new habits (Neon 686b5dbc, F17):** walking into hazards because no active pair ever rules out
+  walking in (`field_punishes_walk_in` was retired); jump attack unpenalised for reach and invisibility
+  (`melee_out_of_reach` skips it, the invisibility family was retired and its boards never showed the invisibility).
+- **Typing a Defend+forward special with the enemy behind:** replace the one-key-per-beat case with the usual two
+  beats in the enemy's direction (the game turns the fighter itself: px.js D-left-A sets facing left), so no separate
+  turn tap and no third typing mode.
+- **Rudolf's transform teaching:** needs an edited board (no saved game has a stored form).
+- **Quizzes (F16):** cut the five hint sentences from the live menu; self-describing move names (more same-type
+  options, or keep them out of the test score); score scenario groups on the moves each tests; 2 more wrong answers
+  for each of the 53 hand-written facts.
+- **Early reflex reactions not yet ruled:** Rudolf's star and Henry's plain arrow (also basic shots); swing blocks
+  (Neon: a 6-tick window would remove 99% of them).
+- **Contrast setting for the pair families** (`9b40db8`): the explainer page `lf2-contrast.html` lays out the three
+  options.
+- The false win (the game reader reads fighters after the match left to the menu); the cheapest-ranged skip; the
+  edge get-up balance (31 to 1).
+- A data build, once the above are settled (the owner: "when everything is done i'd start the rebuild").
 
 ## Before the touch-up is designed (the owner, 12-13)
 - Every finding gets a second opinion from Neon ("we would run every finding by neon at so we can see how it would do
-  as a 2nd opinion, not now"), including the distance-damage wording (one number now, or the current band plus the best
-  one) and the ally-only moves (shown, taught).
+  as a 2nd opinion, not now").

@@ -41,7 +41,7 @@ without the owner's go; `node check-docs.mjs` must report 0 missing cites before
 8. Nothing disappears silently: a kept family with no pairs fails the build with per-stage counts; any validation,
    test or sealed game id anywhere in a training line fails it too (12-11).
 9. A council brief quotes the owner's words, gives the recall command and the sessions that hold the rulings
-   (`../../CLAUDE.md`, "Councils"), and asks the seats to search them.
+   (`../AGENTS.md`, "Councils"), and asks the seats to search them.
 10. Heavy jobs (a builder pass, a full replay, the data build) run up to three at once (owner 12-12: "do both"; builders
     measured at 0.3-0.4 GB each): take the first free of `~/.mngr/heavy.lock`, `heavy.lock-2`, `heavy.lock-3` with
     `mkdir`, write `<your session name> <date +%s>` into its `owner`, hold it only while the heavy command runs, and

@@ -276,3 +276,37 @@ option `fails`. On the multifact probes, `wait` works on all 19 `field_between_b
 families, five menu sentences change only the ruled-out option's text between the two boards (`flip_up`'s edge
 sentence, `stay_down`'s throw charge, `run_out`'s edge distance, `punch`'s ball timing, the lying-enemy note), so the
 board can be told apart from the text alone.
+
+## F17. Why step 360 walks into hazards and jump-attacks an invisible Rudolf (Neon, conversation 686b5dbc; 12-14)
+
+From `training/train/models/t8-eval160-bf16/log.jsonl` and `training/data-t8`: no active pair ever rules out walking in
+(`close_in` 0 of 1,285 pairs, `close_distance` and `run_in` 0 of 2,650); the one family that did,
+`field_punishes_walk_in`, is in `PENDING_REDESIGN` (`training/train/select_flips.py`). As the block push faded after
+step 160, walk-ins took the freed share: `john_standing_field` top pick `close_in` 0 -> 15 boards, failing 17 of 26
+offered boards; the same pattern in 13 groups (balls, ice, reflections, fire run). Jump attack: `melee_out_of_reach`
+skips `j+a` (`training/build-flips-reach.mjs`), `combatMove` returns null for it (`training/engine-targets.mjs`), the
+invisibility family is retired and its B boards never set the invisibility (no `invisible_ticks`), while
+`ball_overlap_miss` pushes Henry's air arrow up on 52 pairs. Fixes proposed inside existing families (not built):
+re-enable the field walk-in family with path proofs, add walk-ins to `ruled_out` on proven hazard pairs, fix and
+re-enable the invisibility family, stop skipping jump attacks in the reach family.
+
+## F18. The 12-05 landing "jump twice" was a dash away; three landing bugs still live (Neon, conversation 3705da7c; 12-14)
+
+In the 25 12-05 games the landing dash fired 41 times; 37 of the 38 `land_dash_toward` dashes went away from the
+enemy. The landing step taps Jump with the direction up to 3 ticks before touchdown and releases the direction the
+next tick, so on the landing frame (215) the game dashes along the leftover drift (px.js @873789). Check:
+`runs/2026-12-05T00-57-11` ticks 863-872: Right+Jump at 863 (enemy to the right), only Jump held 864-866, the dash at
+867 moves x 1164 -> 1061 and the enemy gap 289 -> 384. Still live on `touchup` (`src/executor/loop.mjs` landing
+step), with two more: landing moves are offered during a jump attack, which never runs them (19% of missed landing
+picks in the 12-12 and fair-test games), and a landing pick expires after 250 ms though a jump lasts 12-21 ticks.
+No pair family or Fact School row has ever taught a landing choice; data-t5's fight rows offered `land_*` on 94 rows
+and rewarded something else on all 94.
+
+## F19. Why the asks doubled in length (12-14)
+
+`node scratch/ask-size.mjs <run dirs>` (median per ask): 11-07 games 8 options of about 110 characters, about 7 options
+withheld, state about 370 characters, 500-600 tokens; 12-05 games 15-18 options of 175-230 characters, 1,300-1,850
+tokens; 12-12 games 17 options of about 135 characters, 2 withheld, state about 630 characters, about 1,120 tokens.
+The doubling since November is the menu hides removed on 12-08 (about 7 more options per ask) plus the state's
+own-move fields of 12-12 (`01b30dd`, `d0301b9`). Answers took about 50 ms then and about 97 ms now; the looped model
+(K = 2) adds about a third (`training/touchup/infra.md`).

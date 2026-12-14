@@ -10,6 +10,57 @@ timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/execu
 relabeller were removed on 2026-12-04; Baseten, Fastino and the Colab elephant before that (git tag `pre-local-only`).
 Never print API keys.
 
+This is the one agent-facing instruction file for the workspace (the owner, 12-14: "i want 1 file not 2 for agent
+facing instructions"): `C:/LF2-Remastered/CLAUDE.md` only imports it, so Claude Code, codex, agy and opencode read the
+same text. `training/AGENTS.md` adds the training rules for work under `training/`.
+
+## Branches: main is frozen, touch-up work goes on `touchup` (the owner, 12-14)
+
+- `main` stays on the harness step 160 of the 12-12 run played on (`a05af05` = tag `harness-1212` plus two 12-13
+  docs commits already on GitHub; the code is identical). Nothing is committed or pushed to `main` without the
+  owner's go ("main should be frozen ... any touchup fixes it should be on the branch").
+- Every touch-up change (code, data builders, docs) is committed on the branch `touchup`; the main checkout
+  (`C:/LF2-Remastered/jev-harness`) sits on it. A worker's branch merges into `touchup`, never into `main`.
+- Tags mark the two played harnesses and never move: `harness-1205` (`d163912`, the 12-05 model's 25 games) and
+  `harness-1212` (`1cfaed5`, step 160's 40 games). Compare with `git log harness-1205..harness-1212` (what changed
+  between the runs), `git log main..touchup` (the touch-up), `git diff main touchup -- src` (its code).
+- The repo's hooks (`.git/hooks`, set as `core.hooksPath`) refuse a commit while `main` is checked out and any push
+  that would move `main` on GitHub. Do not bypass them (`--no-verify`) without the owner's go.
+- Every commit message ends with `Claude-Session: <session id>` and `Decided-At: <session>:<line> ("<the owner's
+  words>")` for the transcript lines the change rests on (the owner, 12-14).
+
+## Start here
+
+Read these before re-deriving anything from transcripts (the owner, 11-26, 11-30, 12-13: one folder for active
+context, no "fishing for it through the transcripts"):
+1. `training/touchup/README.md`: the folder holding active context — `plan.md` (open items), `findings.md` (verified
+   findings and run baselines), `rulings.md` (standing owner rulings), `infra.md` (model, Qualia recipe, Capy/Weave,
+   Instabox, laptop). Old plans, reviews and fixed issues are in `training/archive/`.
+2. This file: commands, game-running and reporting rules.
+3. On demand only: `training/clashes/engine-proofs.md` before saying what happens in `px.js` (every quote
+   `pxq.py`-verified); `training/reference/comment-facts.md` for undocumented `px.js`, OS/CDP/ffmpeg/CUDA quirks and
+   empirical constants; `docs/option-rules.md` for the `judgements.jsonl` `gates` and `withheld` rule ids.
+
+A fact worked out twice goes into `training/touchup/` (`findings.md`, `rulings.md` or `infra.md`) with its check the
+same day; an entry whose check stops holding is fixed or deleted the same day. `node training/check-docs.mjs` lists
+cited files and lines that no longer exist; `python -I training/engine-tools/pxq.py --doc <doc>` checks every px.js
+quote in a doc.
+
+## One question at a time, end to end (the owner, 12-05: "so batching never comes back")
+
+The harness keeps at most one question waiting (`MAX_IN_FLIGHT = 1`, `src/executor/loop.mjs`) and puts one question in
+each ask (`questionSet` in `src/executor/policies.mjs`: `action` only); the server answers one ask at a time and
+compiles one row per width (`max_rows=1`, `training/serve/scripts/vela_server.py`). No batching, no second question
+waiting and no flag for either without the owner's go. `node scripts/check-one-question.mjs` fails if any of this
+changes.
+
+## Answers go in the reply; the code is the source (the owner, 12-05)
+
+- "if i asked for information that could be grasped through a session reply do that don't draft a md file for me to
+  read". A doc is for something that must outlive the session (a ruling, a recipe the code doesn't show).
+- "i want the code as the concrete example not md files that may go stale": a doc points at the code that holds a
+  number or a rule instead of restating it.
+
 ## Commands
 
 - `node scripts/build-move-tables.mjs` parses the game data into `build/`. The executor reads
@@ -106,15 +157,6 @@ header comment is its documentation. Before writing a script over `runs/`, read 
   getting up. Judge any dodge or guard change against star throwers by barrage cost
   (`star-episodes.mjs`) over several games.
 
-## Ledgers
-
-- `training/touchup/README.md`: the active context folder for the touch-up (index to `plan.md`, `findings.md`,
-  `rulings.md`, and `infra.md`).
-- `training/clashes/engine-proofs.md`: `px.js`-verified game mechanics and clash rules (read before claiming what
-  happens in the engine).
-- `training/reference/comment-facts.md`: undocumented `px.js`, OS/CDP/ffmpeg/CUDA quirks and empirical constants.
-- `node training/check-docs.mjs` lists cited files, lines, runs and commits the docs name that no longer exist.
-
 ## Running games
 
 - Confirm a batch is really playing: check the game is open and the first asks are answered
@@ -133,6 +175,41 @@ header comment is its documentation. Before writing a script over `runs/`, read 
   are unchanged, and otherwise reloads the page and walks the menus. Relaunch lf2.exe only when
   both fail repeatedly ("menu setup stuck" every round): stop the batch, kill its tree,
   `node scripts/launch-game.mjs`, rerun the missing games.
+
+## Serving a new student model (the owner, 11-27: "so it won't happen again when we download the new model")
+
+- Start the server with `.venv/Scripts/python.exe -I scripts/vela_server.py --model <model dir> [--port N]` (from
+  `training/serve`). `bf16` and `compile` are defaults since 12-05 ("i want to bake them in as the defaults");
+  `--no-bf16`/`--no-compile` exist for tests only. One ask at a time and no request log are fixed, with no flag
+  ("don't make it behind a flag").
+- One student is served at a time (12-05): `paired-series.mjs` plays the first arm with games left, refuses to start
+  while the other arm is also served, and says when to switch; `scripts/paired-games.sh` does both in turn.
+- The server refuses any config with `"calc": true` (calc head removed 12-04).
+- The first start compiles 20 input sizes, one row each (widths up to 2,560 tokens, `max_rows=1`; cached in
+  `training/serve/compile-cache`). Wait for "listening on" before games.
+- Check a new model before games:
+  `.venv/Scripts/python.exe -I scripts/compile_check.py <model dir> C:/LF2-Remastered/jev-harness/training/data-t8/val.jsonl 400`
+  (the val of the newest data bundle, `data-t8` since 12-12). Val, never a holdout file: the sealed holdout is read
+  once per locked model (`training/archive/docs/p2-games-1202.md`, "Departures"; `training/archive/docs/housekeeping-1202.md`
+  P0.3). Expect a few picks of 400 to differ and a lower median. If its head changed shape (a new input to the
+  encoder), the `Compiled` wrapper in `vela_server.py` must take that input too. A looped model (`"loop"` in its
+  config) compiles as is (`training/touchup/infra.md`).
+- The padding to multiples of 128 tokens happens only on the compiled path. It is masked, so it does not change the
+  answer, only the speed (`training/touchup/infra.md`).
+
+## Councils
+
+- Every council brief quotes the owner's original prompt word for word, not only the chair's paraphrase, so the seats
+  can check that the chair read the intent right (11-27, `3bb7ae7e:5764`, `c20dcd73:8076`: "So it's as if I am
+  delivering my initial intent and instead of how you paraphrased it."). Quote the later messages that changed the
+  request too.
+- Give the seats enough context to check a ruling themselves (12-11: "make sure you are passing the council enough
+  context and you can nudge them to use /recall"): every brief includes the recall command and a table of the
+  sessions that hold the rulings in question (template: `~/.mngr/council/lf2-final-review/context.md`). Run
+  `round.mjs` with `env -u CLAUDE_CODE_SESSION_ID`, or recall hides the chair's own session from the seats.
+- Seats (12-02, 12-10): sol: codex `gpt-6.2-sol`, high; gemini (Neon): agy `gemini-4-neon-high`; muse: opencode
+  `meta/muse-wonder-1.0#high`. Grok (`grok-4.7`, medium) sits for final-review councils ("we can also add grok 4.7 on
+  med effort"); exact model ids in `~/.mngr/council/lf2-s11/council.json`.
 
 ## Explaining results to the user
 
