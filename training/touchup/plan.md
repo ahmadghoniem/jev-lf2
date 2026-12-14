@@ -52,22 +52,25 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - For the owner to rule on: per executor job, keep it in the executor or give it to the model; the reflex rules; the
   pair family sizes and a small attack-row share; then the touch-up run.
 
-## In progress (12-14)
-- WeaverOS, worktree `wt-mp-pairs`: the `mp_unaffordable_special` cleanup (no ally-only move taught as good with no
-  ally, no flute taught against one enemy, an even spread across specials) and a few grounded `ally_needed` Fact School
-  rows. The owner: "Clean up the magic [pair] family. That is definitely something that needs to be taken care of."
-- WeaverOS, worktree `wt-exec-rolls`: the two accidental rolls (block picked while running; turning before a
-  Defend-combo special). The owner: "face the other way, then defend, not defend then face the other way."
-- Neon: steps 40 / 160 / 360 compared from the 12-12 log (no games, no download); the landing dash, the flute's
-  reach, the false win, and the idle wait for an answer.
-- Both WeaverOS jobs are reviewed with Neon before they are committed (the owner, 12-14).
-- Neon: questions that give the answer away (Fact School, probes, scenarios, pairs; the owner: "we can't be giving away
-  the answers ... add more options ... or don't give away the answers or both. this should apply everywhere"), and
-  which other reflex triggers react within the first ticks of a move (the owner: "not just the gust wind there might be
-  other specials that need this kind of fix").
+## Waiting on the owner from Neon's 12-14 audits
+- Questions that give the answer away (`findings.md` F16, Neon 3babcea1): cut the five hint sentences from the live
+  menu; 6 or 8 options per Fact School question; self-describing move names; keep or drop the price and reach
+  questions without their printed numbers; score scenario groups only on the move each tests.
+- Early reflex reactions (Neon 05846e41): the 6-tick delay for every special projectile; the lane dodge's look-ahead
+  before any projectile exists; Rudolf's stars and Henry's plain arrows; not for swing blocks (99% of close swings
+  land within 6 ticks, so a delay there removes the block).
+- Grounded Fact School rows for ally moves were not added: a state row must have an answer that changes with the state
+  (12-11 council D4), and in 1v1 states the ally count is always 0. The 2 stateless rows stay.
+- WeaverOS refused every request on 12-14 ("Weave credits are turned off for your organization").
 
 ## Done on 12-14 (owner's go, session ffb9f88e:3874)
-- `dd38192` the reflex sees a foe gust from its 6th tick (option B not included).
+- `dd38192` the reflex sees a foe gust from its 6th tick (option B not included); `c3fa77a` nor does the lane dodge
+  foresee it from the caster's windup.
+- `e34a8b7`, `5afd8e5`, `9c7b213` no accidental rolls (a block picked mid-run brakes first; a Defend+forward special
+  with the enemy behind turns, then types one key per beat). Reviewed twice by Neon (8bd8b551).
+- `3ad77ba`, `bddbbc1` the MP pair family: no ally-only move taught with no ally, no flute against one enemy, at most
+  12 train / 4 dev pairs per special at selection; check-data.py fails such pairs. Approved by Neon (8bd8b551). Takes
+  effect at the next data build (needs the owner's go).
 - `dcd914e` Rudolf's transform only while a form is stored.
 - `5e0fdad` a landing pick or `then_` link arriving after its window closed is dropped instead of idling the fighter.
 
