@@ -688,10 +688,13 @@ function worksOnBoard(move, arena) {
   if (move.effect === 'lift') return (arena.threats ?? []).length >= 2;
   return true;
 }
-// An even spread across specials (the owner, 12-14: Henry had 43/43/42 pairs on three specials while others had 2):
-// each special gets at most this many pairs per split, and the least-used candidate is taken first.
+// An even spread across specials (the owner, 12-14: Henry had 43/43/42 pairs on three specials while others had 2).
+// While pooling, the candidate whose special has been ruled out least so far is taken first; at selection
+// (`selectDiverse`), no special, counting every move a pair rules out, appears in more than this many pairs per split.
+// The cap is applied at selection, not while pooling, so the per-run limits there still have runs to choose from
+// (Neon's review 8bd8b551: capping the pool left 2-4 runs per special and starved a dev special to 0).
 const MP_PAIRS_PER_SPECIAL = { train: 12, dev: 4 };
-const mpPairsBySpecial = new Map();
+const mpPooledByMove = new Map();
 
 function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
@@ -1217,11 +1220,10 @@ for (const info of orderedCatalog) {
         return best;
       };
       const candidates = [];
-      const used = (spec) => mpPairsBySpecial.get(`${split}:${a.me.name}:${spec.name}`) ?? 0;
+      const used = (spec) => mpPooledByMove.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
         if (spec.mp === cheapestRanged) continue;
         if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
-        if (used(spec) >= (MP_PAIRS_PER_SPECIAL[split] ?? Infinity)) { recordDrop('mp_unaffordable_special', 'special_cap'); continue; }
         const lo = atMost(spec.mp - MP_MARGIN), hi = atLeast(spec.mp + MP_MARGIN);
         if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
           candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
@@ -1244,7 +1246,10 @@ for (const info of orderedCatalog) {
         if (ruledOut.length) {
           const check = auditPair('mp_unaffordable_special', A, B, ruledOut, profile);
           if (check.ok) {
-            mpPairsBySpecial.set(`${split}:${a.me.name}:${spec.name}`, used(spec) + 1);
+            for (const k of ruledOut) {
+              const key = `${split}:${a.me.name}:${k}`;
+              mpPooledByMove.set(key, (mpPooledByMove.get(key) ?? 0) + 1);
+            }
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'A',
@@ -1340,15 +1345,27 @@ for (const info of orderedCatalog) {
   }
 }
 
-function selectDiverse(candidates, limit) {
+function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
   if (limit <= 0) return [];
+  const perMoveCount = new Map();
+  const moveKeys = (c) => (c.ruled_out ?? []).map((k) => `${c.names.me}:${k}`);
+  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= perMove);
   const byPrio = new Map();
   for (const c of candidates) {
     const p = c._priority ?? 0;
     if (!byPrio.has(p)) byPrio.set(p, []);
     byPrio.get(p).push(c);
   }
-  const ordered = [...byPrio.keys()].sort((a, b) => a - b).flatMap((p) => shuffle(byPrio.get(p)));
+  let ordered = [...byPrio.keys()].sort((a, b) => a - b).flatMap((p) => shuffle(byPrio.get(p)));
+  if (Number.isFinite(perMove)) {
+    // Pairs holding a rare move go first within their priority, so a rare special that only shows up beside a common
+    // one is picked before the common one reaches its cap (else Deep's sword wave, leap attack and strike got 0).
+    const seen = new Map();
+    for (const c of candidates) for (const k of moveKeys(c)) seen.set(k, (seen.get(k) ?? 0) + 1);
+    const rarity = (c) => Math.min(...moveKeys(c).map((k) => seen.get(k) ?? 0));
+    ordered = ordered.map((c, i) => [c, i]).sort(([x, i], [y, j]) => ((x._priority ?? 0) - (y._priority ?? 0))
+      || (rarity(x) - rarity(y)) || (i - j)).map(([c]) => c);
+  }
 
   const picked = [];
   const usedIds = new Set();
@@ -1376,8 +1393,10 @@ function selectDiverse(candidates, limit) {
       if ((perMatchup.get(mu) ?? 0) >= maxMatchup) continue;
       const ts = ticksByRun.get(c.run) ?? [];
       if (ts.some((t) => Math.abs(t - c._tick) < minTickGap)) continue;
+      if (overMove(c)) continue;
       usedIds.add(c.id);
       picked.push(c);
+      for (const k of moveKeys(c)) perMoveCount.set(k, (perMoveCount.get(k) ?? 0) + 1);
       perRun.set(c.run, (perRun.get(c.run) ?? 0) + 1);
       perMatchup.set(mu, (perMatchup.get(mu) ?? 0) + 1);
       ts.push(c._tick);
@@ -1391,7 +1410,8 @@ function selectDiverse(candidates, limit) {
 const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
   for (const fam of FAMILIES) {
-    selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split]);
+    selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split],
+      fam === 'mp_unaffordable_special' ? { perMove: MP_PAIRS_PER_SPECIAL[split] } : {});
   }
 }
 
