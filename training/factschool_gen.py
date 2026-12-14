@@ -3290,7 +3290,10 @@ def materialize_state_reading_rows(samples: dict, fighters: dict,
                 continue
             opts = [ans] + distractors
             rng.shuffle(opts)
-            instr += " " + ", ".join(f"{key} costs {s['costs'][key]} MP" for key in opts) + "."
+            # No costs in the question (the owner, 12-14, F16: the printed costs made the dearest one the answer 85 of
+            # 85 times without reading the state). The live menu keeps "MP cost N" in each option: that raw fact is
+            # what the model compares with its own MP in play. Here it reads its MP from the state and must know
+            # the prices.
             rows.append(
                 {
                     "id": f"state_reading/price/{f}/{s['run']}_t{s['tick']}/i{i}",
@@ -4222,11 +4225,13 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
         return None
     enemy = t["name"]
     move = fact["move"]
-    opt_yes = f"yes: distance {dist} is within contact reach {reach} and {enemy} is on your line"
-    opt_far = f"no: distance {dist} is past contact reach {reach}"
-    opt_off = f"no: the attack boxes cannot cover a depth gap of {zgap} pixels"
-    opt_both = (f"no: distance {dist} is past contact reach {reach} and the attack boxes "
-                f"cannot cover a depth gap of {zgap} pixels")
+    # No numbers in the question or the options (the owner, 12-14, F16: printing the reach and the distance solved
+    # 160 of 160 rows without the state): the model reads the distance and line gap from the state and must know
+    # the move's reach and depth.
+    opt_yes = f"yes: {enemy} is within its reach and close enough to your line"
+    opt_far = f"no: {enemy} is past its reach"
+    opt_off = f"no: {enemy} is too far off your line for its attack boxes"
+    opt_both = f"no: {enemy} is both past its reach and too far off your line"
     if in_x and in_z:
         ans = opt_yes
     elif out_x and in_z:
@@ -4237,11 +4242,10 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
         ans = opt_both
     wrongs = [o for o in (opt_yes, opt_far, opt_off, opt_both) if o != ans]
     train = [
-        f"{enemy} is {dist} away, {line} (line_gap {zgap}). Your {move} has contact reach {reach}. Is {enemy} inside your {move}'s reach?",
-        f"With {enemy} at distance {dist} ({line}, line_gap {zgap}), is {enemy} inside the {reach} contact reach of your {move}?",
+        f"From the state, is {enemy} inside your {move}'s reach right now?",
+        f"Could your {move} touch {enemy} from where you both stand now?",
     ]
-    test = (f"Your {move} has contact reach {reach}, and {enemy} is {dist} away ({line}, line_gap {zgap}). "
-            f"Is {enemy} inside this move's reach?")
+    test = f"Going by the state, can your {move} reach {enemy} as you stand now?"
     return (train, test, ans, wrongs)
 
 
