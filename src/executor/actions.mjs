@@ -29,10 +29,12 @@ function interceptable(a, maxZ) {
 // tapped, so the game reads a double tap, starts a run, and Defend in a run is a roll (fair-test Henry v Rudolf
 // 2026-12-13T19-13-39 t16-22: Left tapped at 16, released at 20, Defend+Left at 21, rolling at 22). Defend first puts
 // the fighter in the block pose (frame 110, which takes these combos), where the direction cannot start a run.
-const sequentialPlan = (seq) => ({
-  groups: seq.map((p) => [p]), heads: 1, span: seq.length * PRESS_EVERY,
+// `heads` is the entry combo's group count (Defend, direction, key: 3), so a turn mid-combo restarts it.
+const sequentialPlan = (seq, entry) => ({
+  groups: seq.map((p) => [p]), heads: entry, span: seq.length * PRESS_EVERY,
   tickAt: (i) => i * PRESS_EVERY, at: (s) => (s % PRESS_EVERY === 0 ? s / PRESS_EVERY : -1),
 });
+const turnsIntoRoll = (plan, seq) => plan.heads > 1 && seq[0] === 'defend' && seq.includes('forward');
 
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false,
                              maxZ = null, anyDepth = false, profile = null, meetBall = false }) {
@@ -67,6 +69,10 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     // d163912 `depthTo`), and the attack is typed once he is on it. A homing
     // ball, a held charge and a move cast in place go at any depth. Ranged picks made off the line: 8% on 12-05, 21-23%
     // after the hold went (training/touchup/findings.md F13).
+    // The owner, 12-14: "face the other way, then defend, not defend then face the other way". Decided as soon as the
+    // enemy is seen behind, before the line hold below: the turn can come from the facing wrapper during the hold
+    // (Neon's review 8bd8b551: behind and 14-30 off the line, the two-beat start still rolled).
+    if (!t.infront && !turned && turnsIntoRoll(plan, seq)) { plan = sequentialPlan(seq, entry); turned = true; }
     const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
     // Measured to the nearest depth we can stand on, so an enemy past the stage's edge does not hold the pick forever.
     if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs(onStage(a, t.z ?? a.me.z) - a.me.z) > zLimit
@@ -76,8 +82,6 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
     if (!t.infront && !turnFirst) {
       if (step > 0 && step < plan.heads * PRESS_EVERY) step = 0;
-      // The owner, 12-14: "face the other way, then defend, not defend then face the other way".
-      if (plan.heads > 1 && seq[0] === 'defend' && seq.includes('forward')) { plan = sequentialPlan(seq); turned = true; }
       return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
     if (step < plan.span) {
@@ -381,8 +385,8 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     };
     // Defend while running is the game's roll. As on 12-05 (d163912), a block picked mid-run brakes first and then
     // blocks; it rolls only when a hit is due within 12 ticks or a weapon is inbound, when braking would take the hit.
-    // 7dd30eb (12-11) dropped that condition with the threat gate, so every running block rolled (Neon 12-13: 133 such
-    // rolls in 40 games on main, 52 in the 25 fair-test games; the owner, 12-14: a fix that restores what was there).
+    // 7dd30eb (12-11) dropped that condition with the threat gate, so every running block rolled (132 such
+    // rolls in 40 games on main, 51 in the 25 fair-test games; the owner, 12-14: a fix that restores what was there).
     const stopped = stopRunFirst(block, keys);
     return stance((a, o) => {
       if (doing(a.me) !== 'running' || !(incoming(a, { within: 12 }) || inboundWeapon(a))) return stopped(a, o);

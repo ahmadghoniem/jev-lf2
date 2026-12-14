@@ -701,6 +701,14 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const taps = [];
   for (let i = 0; i < 8; i++) { const s = arrow.step(turnedMe, { down: [] }); if (s.tap?.length) taps.push(s.tap); }
   assert.deepEqual(taps, [[keys.defend], [keys.left], [keys.jump]], `then Defend, the direction, the key: ${JSON.stringify(taps)}`);
+  // Behind and off our line (Neon's review 8bd8b551): the line hold steps first and the facing wrapper turns during it;
+  // the typing that follows is still one key per beat.
+  const offBehind = { ...behind, threats: [{ ...behind.threats[0], z: 20, dz: 20, zGap: 20 }] };
+  const arrow2 = planAction('special_super_arrow', { arena: offBehind, profile: henry, keys });
+  arrow2.step(offBehind, { down: [] });
+  const offTaps = [];
+  for (let i = 0; i < 8; i++) { const s = arrow2.step(turnedMe, { down: [] }); if (s.tap?.length) offTaps.push(s.tap); }
+  assert.deepEqual(offTaps, [[keys.defend], [keys.left], [keys.jump]], `off the line and behind: ${JSON.stringify(offTaps)}`);
   // In front: the two-beat typing is unchanged.
   const ahead = { ...behind, threats: [{ ...behind.threats[0], x: 300, dx: 300, infront: true }] };
   const plain = planAction('special_super_arrow', { arena: ahead, profile: henry, keys });
