@@ -86,7 +86,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     }
     if (step < plan.span) {
       const tickIdx = plan.at(step);
-      const resume = step === 0 && !turned ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
+      const resume = step === 0 ? resumeAt(a.me, seq, entry, dirTo(a.me, t)) : null;
       const index = resume ? plan.heads - 1 : tickIdx;
       if (index < 0 || index >= plan.groups.length) { step++; return { hold: [] }; }
       if (step === 0 && a.me.mp < mp) return { hold: [], short: true };
