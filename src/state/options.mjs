@@ -4,7 +4,6 @@ import { swingSpan } from '../lf2data/swing.mjs';
 import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
-import { mpRegenPerSecond } from './fields.mjs';
 import { standoffOf, PRESS_EVERY, BOT, RUN_OUT_MAX_X } from './bot.mjs';
 import { twoBeat, SPECIAL_SEQUENCE } from '../executor/press-plan.mjs';
 import { framesFor, headerFor, idFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
@@ -425,7 +424,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
   return [
     ranged ? reachText(move, distance, myDoing, myFrame, myId) : `${describeMelee(move, asHit)}.`,
     fireText(move, myId ?? fighterIdOf(profile), distance),
-    runText(move, profile, mp, hp, roomAhead),
+    runText(move, profile),
     ranged ? fanText(move, distance) : '',
     ranged ? volleyText(move) : '',
     damageLine,
@@ -471,29 +470,31 @@ function reachText(move, distance, myDoing, myFrame, myId = null) {
   return `${from}Reaches ${maxReach}.`;
 }
 
-function runText(move, profile, mp, hp, roomAhead = Infinity) {
-  if (!move.held || mp == null || mp < (move.mp ?? 0)) return '';
+// A held move's upkeep, the same words whatever MP you have (the owner, 12-16: "i want consistency"): the loop its
+// frames repeat while held, what that loop takes in MP and how far it carries you. Text that changed with the
+// current MP kept Firen and Dennis out of the MP pairs.
+function runText(move, profile) {
+  if (!move.held) return '';
   const id = index.find((r) => r.type === 0 && r.character?.toLowerCase() === profile?.name?.toLowerCase())?.id;
   const frames = id == null ? null : framesFor(id);
   if (!frames?.[move.entry]) return '';
-  const refill = mpRegenPerSecond(hp ?? 500) / 30;
-  let left = mp - (move.mp ?? 0), ticks = 0, across = 0;
-  for (let n = move.entry; frames[n] && ticks < 900;) {
-    const f = frames[n];
-    if (n !== move.entry && f.mp < 0) {
-      if (left < -f.mp) break;
-      left += f.mp;
-    }
-    ticks += f.wait + 1;
-    across += Math.abs(f.dvx ?? 0) * (f.wait + 1);
-    left = Math.min(500, left + refill * (f.wait + 1));
-    const next = Math.abs(f.next ?? 0);
-    if (!next || next >= 999) break;
+  const at = new Map();
+  const path = [];
+  let n = move.entry;
+  while (frames[n] && !at.has(n) && path.length < 60) {
+    at.set(n, path.length);
+    path.push(n);
+    const next = Math.abs(frames[n].next ?? 0);
+    if (!next || next >= 999) return '';
     n = next;
   }
-  const capped = Math.min(across, Math.max(0, roomAhead));
-  const far = Math.round(capped / 10) * 10;
-  return `With your MP now it runs ${ticks} ticks${far >= 30 ? ` and takes you ${far} across` : ''}.`;
+  if (!at.has(n)) return '';
+  const loop = path.slice(at.get(n)).map((k) => frames[k]);
+  const drain = loop.reduce((s, f) => s + Math.max(0, -(f.mp ?? 0)), 0);
+  if (!drain) return '';
+  const ticks = loop.reduce((s, f) => s + f.wait + 1, 0);
+  const across = Math.round(loop.reduce((s, f) => s + Math.abs(f.dvx ?? 0) * (f.wait + 1), 0) / 10) * 10;
+  return `Held on, it takes ${drain} MP every ${ticks} ticks${across >= 30 ? ` and carries you ${across} across in that time` : ''}; it stops when your MP can't pay.`;
 }
 
 const areaLine = (myId, move) => (myId != null ? `, ${areaZWidth(myId, move)} off line` : '');

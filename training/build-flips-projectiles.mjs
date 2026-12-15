@@ -672,7 +672,8 @@ function loadArenas(info) {
 const OVERLAP_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Dennis', 'Deep', 'John']);
 const NORMAL_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John']);
 const PUNCH_BALL_FIGHTERS = new Set(['Woody', 'Davis', 'Firen', 'Freeze', 'Dennis', 'John']);
-const NON_HELD_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Freeze', 'Deep', 'John', 'Rudolf']);
+// Firen and Dennis joined on 12-16, once their held moves stopped printing a run length that changed with MP.
+const NON_HELD_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Freeze', 'Deep', 'John', 'Rudolf', 'Firen', 'Dennis']);
 
 // mp_unaffordable_special teaches "fails below its price, works above it". A move that does nothing on the board where
 // it is affordable must not be taught as working there (the owner, 12-14, session ffb9f88e:3480: "the training data told

@@ -596,13 +596,16 @@ for (const x of [60, 250]) {
   const firenHeld = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true, roomAhead: 200 });
   assert.doesNotMatch(firenHeld.special_fire_run, /keeps going until your MP runs out/);
-  assert.match(firenHeld.special_fire_run, /With your MP now it runs \d+ ticks and takes you 200 across\./);
+  assert.match(firenHeld.special_fire_run, /Held on, it takes 40 MP every 12 ticks/);
+  const firenLow = buildOptions({ profile: profileFor('Firen'), myId: 7, nearest: 150, mp: 90, hp: 500, hpMax: 500,
+    hasTarget: true, aligned: true, roomAhead: 200 });
+  assert.equal(firenLow.special_fire_run, firenHeld.special_fire_run, 'a held move reads the same at any MP (12-16)');
   assert.doesNotMatch(firenHeld.special_inferno, /keeps going until your MP runs out/);
-  assert.match(firenHeld.special_inferno, /With your MP now it runs \d+ ticks\./);
+  assert.match(firenHeld.special_inferno, /Held on, it takes 32 MP every 12 ticks/);
   const dennisHeld = buildOptions({ profile: profileFor('Dennis'), myId: 9, nearest: 150, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true, roomAhead: 200 });
   assert.doesNotMatch(dennisHeld.special_whirlwind_kick, /keeps going until your MP runs out/);
-  assert.match(dennisHeld.special_whirlwind_kick, /With your MP now it runs \d+ ticks and takes you 200 across\./);
+  assert.match(dennisHeld.special_whirlwind_kick, /Held on, it takes 34 MP every 8 ticks/);
 
   // C7: flip_up prints both bodyless and crouch tick counts
   const flipArena = {
