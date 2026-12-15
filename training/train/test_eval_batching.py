@@ -188,7 +188,8 @@ def serial_scenarios():
         rec = its[0][0]
         lg = logits_of_stub([rec])[0]
         pred = rec["names"][int(lg.float().argmax().item())]
-        out[r["id"]] = (pred, (r.get("grades") or {}).get(pred, {}).get("value"))
+        grade = (r.get("grades") or {}).get(pred, {})
+        out[r["id"]] = (pred, "untested" if grade.get("reason") == "unaffected_by_facts" else grade.get("value"))
     return out
 
 
@@ -217,15 +218,17 @@ def summarize(preds):
             skipped += 1
             continue
         pred, grade = got
-        g = by_group.setdefault(r["group"], {"boards": 0, "works": 0, "fails": 0, "ungraded": 0, "top": collections.Counter()})
+        g = by_group.setdefault(r["group"], {"boards": 0, "works": 0, "fails": 0, "untested": 0, "ungraded": 0,
+                                             "top": collections.Counter()})
         g["boards"] += 1; g["top"][pred] += 1
-        g["works" if grade == "works" else "fails" if grade == "fails" else "ungraded"] += 1
+        g[grade if grade in ("works", "fails", "untested") else "ungraded"] += 1
     summary = {}
     for group, g in sorted(by_group.items()):
         n = g["boards"]
         summary[group] = {"boards": n,
                           "works_rate": round(g["works"] / n, 4) if n else None,
                           "fails_rate": round(g["fails"] / n, 4) if n else None,
+                          "untested_rate": round(g["untested"] / n, 4) if n else None,
                           "ungraded_rate": round(g["ungraded"] / n, 4) if n else None,
                           "top_picks": [[p, c] for p, c in g["top"].most_common(3)]}
     return summary, skipped

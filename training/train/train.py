@@ -1259,7 +1259,11 @@ def report_scenarios(step_num):
                     board_rows.append(r); board_recs.append(its[0][0])
                 for r, rec, lgs in zip(board_rows, board_recs, batched_logits([[rec] for rec in board_recs])):
                     pred = rec["names"][int(lgs[0].float().argmax().item())]
-                    out[r["id"]] = (pred, (r.get("grades") or {}).get(pred, {}).get("value"))
+                    grade = (r.get("grades") or {}).get(pred, {})
+                    # A pick the group's facts never touch is "untested", not "works" (the owner, 12-15: "yes i'd want
+                    # that", on scoring each group only on the moves it tests; F16: always picking wait scored 60%).
+                    value = "untested" if grade.get("reason") == "unaffected_by_facts" else grade.get("value")
+                    out[r["id"]] = (pred, value)
         finally:
             m.train()
         return out
@@ -1272,17 +1276,18 @@ def report_scenarios(step_num):
                 skipped += 1
                 continue
             pred, grade = got
-            g = by_group.setdefault(r["group"], {"boards": 0, "works": 0, "fails": 0, "ungraded": 0,
+            g = by_group.setdefault(r["group"], {"boards": 0, "works": 0, "fails": 0, "untested": 0, "ungraded": 0,
                                                    "top": collections.Counter()})
             g["boards"] += 1
             g["top"][pred] += 1
-            g["works" if grade == "works" else "fails" if grade == "fails" else "ungraded"] += 1
+            g[grade if grade in ("works", "fails", "untested") else "ungraded"] += 1
         summary = {}
         for group, g in sorted(by_group.items()):
             n = g["boards"]
             summary[group] = {"boards": n,
                               "works_rate": round(g["works"] / n, 4) if n else None,
                               "fails_rate": round(g["fails"] / n, 4) if n else None,
+                              "untested_rate": round(g["untested"] / n, 4) if n else None,
                               "ungraded_rate": round(g["ungraded"] / n, 4) if n else None,
                               "top_picks": [[p, c] for p, c in g["top"].most_common(3)]}
         return summary, skipped
@@ -1314,7 +1319,7 @@ def report_scenarios(step_num):
     for group, g in sorted(groups.items()):
         s0 = (step0 or {}).get(group, {})
         print(f"[scenarios] step {step_num} {group} n={g['boards']} "
-              f"works={g['works_rate']} fails={g['fails_rate']} ungraded={g['ungraded_rate']} "
+              f"works={g['works_rate']} fails={g['fails_rate']} untested={g['untested_rate']} ungraded={g['ungraded_rate']} "
               f"top={g['top_picks']} | step0 n={s0.get('boards')} works={s0.get('works_rate')} "
               f"top={s0.get('top_picks')}", flush=True)
     return {"groups": groups, "step0": step0}
