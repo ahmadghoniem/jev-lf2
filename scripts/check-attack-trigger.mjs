@@ -62,7 +62,18 @@ receipts.drain();
 receipts.begin({ action: 'shoot', judgementTick: 14, tick: 15, entry: 60 });
 receipts.close('reflex', 16);
 assert.equal(receipts.drain().at(-1).reason, 'reflex');
-assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, terminal: { started: 2, reflex: 1 } });
+assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, terminal: { started: 2, reflex: 1 },
+  followUps: { picked: 0, landed: 0, late: 0, ended: {} } });
+{
+  // 12-15 follow-up tally: a picked follow-up that starts counts as landed, any other end by its reason.
+  const r = createAttackReceipts();
+  r.begin({ action: 'then_ball1', judgementTick: 1, tick: 2, entry: 70 });
+  r.trigger({ tick: 3, key: keys.attack });
+  r.observe({ tick: 4, previousFrame: 0, frame: 70 });
+  r.begin({ action: 'then_ball1', judgementTick: 5, tick: 6, entry: 70 });
+  r.close('short_mp', 6);
+  assert.deepEqual(r.counts.followUps, { picked: 2, landed: 1, late: 0, ended: { short_mp: 1 } });
+}
 {
   let tick = 0, fired = false, asks = 0;
   const logs = [];
@@ -93,6 +104,37 @@ assert.deepEqual(receipts.counts, { attempts: 3, triggers: 2, starts: 2, termina
   assert.ok(events.some((event) => event.event === 'trigger' && event.key === keys.attack));
   assert.ok(events.some((event) => event.event === 'started' && event.frame === 60));
   assert.equal(counts.attackReceipts.starts, 1);
+}
+{
+  // 12-15 (the owner: "Ask early: as soon as a move with a follow-up window starts ... send the follow-up question right
+  // away"): on the first frame of Davis's ball (240), his next-round window is 10 ticks away, yet the question goes
+  // out on that tick as a change (before 12-15 it waited until the window was a reply's time away).
+  let tick = 0;
+  const clock = Date.now, base = clock();
+  Date.now = () => base + tick * 33;
+  const asked = [];
+  const policy = { name: 'student', questions: () => ({}), readyInMs: () => 0,
+    decide: () => { asked.push(tick); return new Promise(() => {}); } };
+  const pool = { next: async () => {
+    tick++;
+    return [
+      { slot: 0, type: 0, id: 11, name: 'Davis', x: 100, y: 0, z: 300, Ts: 240, waiting: 0,
+        qe: 500, je: 500, Ke: 400, As: 0, group: 0, bo: true, _h: -1 },
+      { slot: 1, type: 0, id: 4, name: 'Henry', x: 500, y: 0, z: 300, Ts: 0, waiting: 0,
+        qe: 500, je: 500, Ke: 500, As: 1, group: 1, _h: -1 },
+    ];
+  } };
+  const fakeKeys = { unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
+    hold: async () => {}, tap: async () => true, quickDouble: async () => {}, releaseAll: async () => {} };
+  let counts;
+  try {
+    counts = await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb: fakeKeys,
+      policy, run: { useSchema: () => ({}), judgement: () => {}, tick: () => {} }, name: 'Davis', seconds: 0.2,
+      decideEveryMs: 0, verifyInput: false });
+  } finally { Date.now = clock; }
+  assert.equal(asked[0], 1, `asked on the move's first frame: ${asked}`);
+  assert.equal(counts.changeAsks, 1, 'the follow-up window made it a change ask');
+  console.log('12-15 follow-up window asked on the move\'s first frame: ok');
 }
 {
   const jumpFoe = { slot: 11, id: 9, name: 'Dennis', frame: 212, x: 100, y: -50, vy: 0, z: 0,

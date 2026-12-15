@@ -39,11 +39,18 @@ export function createReceipts() {
 // Attempts are separate from execution ownership: an accepted answer can wait, be interrupted, or never start.
 export function createAttackReceipts() {
   let sequence = 0, active = null, events = [];
-  const counts = { attempts: 0, triggers: 0, starts: 0, terminal: {} };
+  // Follow-ups get their own tally per game (the owner, 12-15: "Log a per-game count of follow-ups landed, late and
+  // MP-short"; target: landed in at least 95% of picks). `late` is counted by the loop when a pick arrives after its
+  // window closed; every other way a picked follow-up ends is in `ended` by reason (`short_mp`, `new_answer`, ...).
+  const counts = { attempts: 0, triggers: 0, starts: 0, terminal: {}, followUps: { picked: 0, landed: 0, late: 0, ended: {} } };
   const emit = (event) => events.push(event);
   const close = (reason, tick) => {
     if (!active) return;
     counts.terminal[reason] = (counts.terminal[reason] ?? 0) + 1;
+    if (String(active.action).startsWith('then_')) {
+      if (reason === 'started') counts.followUps.landed++;
+      else counts.followUps.ended[reason] = (counts.followUps.ended[reason] ?? 0) + 1;
+    }
     emit({ id: active.id, event: 'end', tick, reason });
     active = null;
   };
@@ -53,6 +60,7 @@ export function createAttackReceipts() {
       close('replaced', tick);
       active = { id: ++sequence, action, judgementTick, entry, frames, triggered: false };
       counts.attempts++;
+      if (String(action).startsWith('then_')) counts.followUps.picked++;
       emit({ id: active.id, event: 'attempt', tick, action, judgementTick });
     },
     observe({ tick, frame, previousFrame }) {

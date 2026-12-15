@@ -428,6 +428,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.answers.invalidated++;
       } else if (windowClosed(result.action)) {
         counts.answers.windowClosed = (counts.answers.windowClosed ?? 0) + 1;
+        if (String(result.action).startsWith('then_')) attackReceipts.counts.followUps.late++;
         lastAsk = 0;
       } else {
         answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
@@ -550,8 +551,13 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const flyingNow = new Set(arena.flying.map((i) => i.slot));
     const win = over ? null : nextWindow(myFrames, arena.me.frame, arena.me.waiting ?? 0);
     for (const [k, until] of windowAsked) if (tick > until) windowAsked.delete(k);
-    const linkLead = (l) => lead + 2 + (l.key.length > 1 ? 2 * PRESS_EVERY : 0);
-    const dueLinks = (win?.links ?? []).filter((l) => l.startsIn <= linkLead(l) && !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
+    // A follow-up window is asked about as soon as the move under way shows it (its first frame, after the move's MP
+    // is taken), not a reply's time before it opens: the answer is held and its keys go in on the window's tick
+    // (`followUp` in actions.mjs), and the ask counts as a change, so it supersedes a question already out (the owner,
+    // 12-15: "Ask early ... Give this question priority for the one-question slot"; in the 25 fair-test games about 40%
+    // of follow-up picks fired, the windows being 2-6 ticks long against a 3.4-tick answer). A window is asked once;
+    // a pick that still arrives after it closed is dropped (`windowClosed`), the fallback.
+    const dueLinks = (win?.links ?? []).filter((l) => !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
     const windowAsk = dueLinks.length > 0;
     const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
     const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
@@ -567,7 +573,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastFlying = flyingNow;
     wasFalling = falling;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
-    const ownOk = ownFor <= lead || (win?.links ?? []).some((l) => l.startsIn <= linkLead(l));
+    const ownOk = ownFor <= lead || windowAsk;
     const dropped = changeNow && inFlight.length >= inFlightMax
       && downFor <= lead && ownOk && budgetOk
       ? supersedeRequest(inFlight) : null;
