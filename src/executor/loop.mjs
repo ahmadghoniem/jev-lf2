@@ -144,6 +144,16 @@ const isTrackedAttack = (a) => isAttack(a) || ['shoot', 'punch_held', 'throw_for
 const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
+// Whether a move, from its entry frame, opens a follow-up window (the same frame-table read as the live follow-up
+// asks, `nextWindow`).
+const followUpCache = new WeakMap();
+function opensFollowUp(frames, entry) {
+  if (!frames || entry == null) return false;
+  let byEntry = followUpCache.get(frames);
+  if (!byEntry) followUpCache.set(frames, byEntry = new Map());
+  if (!byEntry.has(entry)) byEntry.set(entry, (nextWindow(frames, entry, 0)?.links?.length ?? 0) > 0);
+  return byEntry.get(entry);
+}
 function offPanel(withheld = [], options) {
   const seen = new Map();
   for (const w of withheld) {
@@ -584,8 +594,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.superseded = (counts.superseded ?? 0) + 1;
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
+    // Quiet before a follow-up (the owner, 12-16: "agreed"): from a special's first key until its first frame, no
+    // routine question goes out when the move opens a follow-up window, so the one question slot is free when the
+    // window's question is asked on that first frame. Asks on a change still go out.
+    const quiet = source === policy.name && String(action).startsWith('special_') && !!planned?.committed?.()
+      && !OWN_MOVE.has(myDoing) && opensFollowUp(myFrames, findSpecial(profile, action)?.entry);
+    if (quiet && !changeNow && Date.now() - lastAsk >= gapMs) counts.followUpQuiet = (counts.followUpQuiet ?? 0) + 1;
     const due = inFlight.length < inFlightMax && !over
-      && (changeNow || Date.now() - lastAsk >= gapMs);
+      && (changeNow || (!quiet && Date.now() - lastAsk >= gapMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && !ownOk) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     if (due && downFor <= lead && ownOk && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
