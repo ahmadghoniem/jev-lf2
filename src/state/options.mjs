@@ -637,9 +637,11 @@ function leapText(move, enemyDoing, airTicks, landTicks = null, wait = 0) {
 const TELEPORT_GAP = 120;
 
 
-// Moves that act only on a teammate (Woody's teleport to an ally). John's heal orb is not one: the first fighter of
-// either side to touch it takes the heal (px.js @894532), so it stays as a one-on-one move.
-export const ALLY_ONLY = new Set(['teleport_to_ally']);
+// Moves made for a teammate: Woody's teleport to an ally, and John's heal orb, which he leaves 83 in front of him for
+// a teammate to walk into (the owner, 12-15: "there is heal an ally and heal myself. There is no more to think
+// about"). In one-on-one the orb heals nobody or the enemy: both casts in John's 82 games of 12-12/12-13 healed no one,
+// the orb fading where it was left (fair test 2026-12-13T20-13-37 t3675, 12-12 2026-12-12T19-09-50 t4665).
+export const ALLY_ONLY = new Set(['teleport_to_ally', 'heal_ally']);
 const UTILITY_TEXT = Object.fromEntries(
   ['heal_self', 'heal_ally', 'teleport_to_enemy', 'transform', 'invisible', 'lift', 'grab', 'clone', 'weapon', 'unknown']
     .map((k) => [k, (move, ctx = {}) => specialDesc(move, { ...ctx, formText, swing }).menu])

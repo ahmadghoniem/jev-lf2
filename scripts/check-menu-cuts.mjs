@@ -99,7 +99,7 @@ const d7 = 'casts a force field in front that reflects most balls back, stops th
 const john = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, ...base });
 assert.ok(john.special_energy_shield.includes(`Cast ${d7.slice('casts '.length)}`), 'John menu keeps the ruled shield wording');
 assert.match(john.special_heal_self, /Heals up to 100 HP over 100 ticks; once started, a hit does not stop it\./);
-assert.match(john.special_heal_other, /heals up to 100 HP over 100 ticks\.$/);
+assert.ok(!('special_heal_other' in john), 'the heal orb is a teammate move: not on the one-on-one menu (12-15)');
 assert.ok(!john.special_heal_self.includes('grow back'), 'no dark-HP clause past the retired fact');
 assert.ok(enemyMoves({ id: 2, name: 'John' }).some((l) => l.includes(d7)), 'John kit keeps the ruled shield wording');
 assert.match(buildOptions({ profile: profileFor('Rudolf'), myId: 5, nearest: 50, mp: 500, hp: 200, ...base }).special_shadow_clones,

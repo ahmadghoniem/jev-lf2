@@ -622,7 +622,7 @@ for (const x of [60, 250]) {
   const johnOpts = buildOptions({ profile: profileFor('John'), myId: 2, nearest: 50, mp: 500, hp: 200, hpMax: 500, hasTarget: true, aligned: true });
   assert.ok(johnOpts.special_energy_shield.includes(d7Menu), 'John menu line uses D7 clause');
   assert.match(johnOpts.special_heal_self, /100 HP over 100 ticks.*does not stop it/);
-  assert.match(johnOpts.special_heal_other, /Leave a heal orb in front of you; the first fighter to touch it, you or the enemy/);
+  assert.ok(!('special_heal_other' in johnOpts), 'the heal orb is a teammate move: not on the one-on-one menu (12-15)');
   const woody1v1 = buildOptions({ profile: profileFor('Woody'), myId: idFor('Woody'), nearest: 200, mp: 500, hp: 400, hasTarget: true, aligned: true });
   assert.ok('special_teleport_to_enemy' in woody1v1 && !('special_teleport_to_friend' in woody1v1), 'no ally-only move on the menu (12-14)');
   assert.ok(enemyMoves({ id: 2, name: 'John' }).some((l) => l.includes(d7Clause)), 'John enemyMoves shares D7 clause');
