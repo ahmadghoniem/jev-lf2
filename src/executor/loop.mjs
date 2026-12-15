@@ -10,7 +10,7 @@ import { createReceipts, createAttackReceipts } from './receipts.mjs';
 import { enrichHitReceipts } from './hitlog.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, landingStep } from './actions.mjs';
-import { createReflex, laneDanger } from './reflex.mjs';
+import { createReflex, laneDanger, incoming, hostileArrivals } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
 import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, landsIn, FLIP_LANDING } from '../state/options.mjs';
@@ -24,6 +24,14 @@ export const STALE_MS = 250;
 // (scripts/setup-ticks.py): of the specials that started, 90% sent the first key within 6 ticks, 95% within 10, 99%
 // within 15. The 15-tick hold removed in 7dd30eb also held off asking; this one only parks the answer.
 export const SETUP_HOLD_TICKS = 10;
+// A block answer parked behind a lining-up special is let through early when a hit is about to land (a shot within
+// 6 ticks, a swing, a held item's included, within 3) and the new answer rates the special under half the block
+// (Astra's review 12-15: ends 5% of holds, covers the 205 HP lost while a block waited, interrupts 1 special in 85;
+// the owner, 12-16: "agreed").
+const RELEASE_SHOT_TICKS = 6;
+const RELEASE_SWING_TICKS = 3;
+export const hitClose = (arena) => !!incoming(arena, { within: RELEASE_SWING_TICKS })
+  || (hostileArrivals(arena)[0] ?? Infinity) <= RELEASE_SHOT_TICKS;
 const LAST_ASKS_MS = 350;
 export const DECIDE_EVERY_MS = 33;
 // One question at a time, end to end (AGENTS.md, the owner 12-05): never raise it or make it a flag without the
@@ -436,7 +444,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (result.action !== action && source === policy.name
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
           if (deferred) counts.answers.invalidated++;
-          deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
+          const probs = result.answers?.action?.probabilities ?? {};
+          const outweighs = result.action === 'defend' && (probs[action] ?? 0) < 0.5 * (probs.defend ?? 0);
+          deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch, outweighs };
           counts.deferred = (counts.deferred ?? 0) + 1;
         } else if (!(reflex?.thrown || reflex?.kind === 'block_swing')) {
           const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
@@ -470,7 +480,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       forceDraw = true;
     }
 
-    if (deferred && source === policy.name && !planned?.committed?.() && !settingUp(tick, epoch)) {
+    const releaseBlock = !!deferred?.outweighs && settingUp(tick, epoch) && hitClose(arena);
+    if (deferred && source === policy.name && !planned?.committed?.() && (!settingUp(tick, epoch) || releaseBlock)) {
+      if (releaseBlock) counts.blockReleases = (counts.blockReleases ?? 0) + 1;
       if (isStampValid(deferred, epoch, nowMs, staleMs)) {
         action = deferred.action; stance = null;
         actionAskedAt = deferred.askedAt;

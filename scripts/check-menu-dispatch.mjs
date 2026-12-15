@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { offer } from '../src/executor/policies.mjs';
 import { readArena, semanticState, enemyHitWindow, ownProjectiles } from '../src/state/arena.mjs';
-import { createInvalidationCounter, isStampValid, runLoop, STALE_MS } from '../src/executor/loop.mjs';
+import { createInvalidationCounter, isStampValid, runLoop, STALE_MS, hitClose } from '../src/executor/loop.mjs';
 import { P4_KEYS } from '../src/executor/keyboard.mjs';
 import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
 
@@ -326,6 +326,16 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(isStampValid({ epoch: e, askedAtMs: 1000 }, e, 1000 + STALE_MS), true);
     assert.equal(isStampValid({ epoch: e, askedAtMs: 1000 }, e, 1000 + STALE_MS + 1), false);
     assert.equal(isStampValid({ epoch: e - 1, askedAtMs: 1000 }, e, 1100), false);
+  }
+
+  // 4a2. A parked block is let through only when a hit is about to land: a shot within 6 ticks (12-16, Astra's rule).
+  {
+    const woody = { id: 10, name: 'Woody', frame: 0, waiting: 0, x: 400, y: 0, z: 400, facing: 'right', mp: 450, hp: 400, hpMax: 500, team: 10 };
+    const deep = foeBase(11, { id: 1, name: 'Deep', gap: 400, range: 400, dx: 400 });
+    const ball = (range) => ({ slot: 52, id: 203, name: 'deep_ball', energy: true, frame: 1, x: 400 + range, z: 400,
+      dx: range, dz: 0, range, inFlight: true, closing: true, hostile: true, speed: 15, pace: 15, vz: 0, hp: 500 });
+    assert.equal(hitClose(makeArena(woody, [deep], { energy: [ball(250)] })), false, 'a ball 6+ ticks out does not release');
+    assert.equal(hitClose(makeArena(woody, [deep], { energy: [ball(100)] })), true, 'a ball about to land releases');
   }
 
   // 4b. Shape A (08-50-35 t586->t591) & Shape B (00-46-57 t64->t69) & no roll_away exception
