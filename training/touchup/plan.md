@@ -66,12 +66,20 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - `1309417` the flute's reach printed centre-to-centre (176 in front, 182 behind).
   - `f5460f2` Fact School up to 6 options; `3261ca9` price and reach questions without the numbers that answer them.
 
+- Owner's Hypermark notes of 12-15 (`~/.hypermark/feedback/lf2-remastered/index.jsonl` line 67):
+  - `d173378` a Defend+forward special with the enemy behind is typed in the usual two beats, no turn tap.
+  - `2c625b2` follow-ups asked on the move's first frame, no window timing in their text, a per-game tally
+    (`loop.attackReceipts.followUps` in the manifest); `dbdb110` follow-up rounds join the MP pairs.
+  - `21fbf18` the scenario report counts a pick its group never tests as "untested".
+  - `90ef3ce` Rudolf's transform with nobody caught grades as a fail in scenarios and probes, as Louis's above 150 HP.
+  - `e6b2c1a` John's heal orb leaves the menu (a teammate move).
+  - Speed and order measured offline (`findings.md` F20); unaffordable picks traced (F21).
+
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
   as "too old" in 95% of those cases), ask at once when a reflex ends with no answer, raise the stall cap from 250 to
-  500 ms with landing picks exempt; option B not needed (it mostly let `punch` drop a block mid-swing). Neon also
-  proposes an executor-chosen bridge (block or step back) for the 2-4 ticks until the answer: Claude leaves it out
-  (an executor rule picking block for the model).
+  500 ms with landing picks exempt; option B not needed (it mostly let `punch` drop a block mid-swing). No executor
+  bridge (the owner, 12-15: "agreed"). The owner asked for the full history before deciding (12-15).
 - **Releasing a block answer held behind a lining-up special (Neon 70b53d36, part 2):** release on any of four signals
   from the state, not only a new `danger` row: a shot on our line or the line we step onto within 18 ticks, ground
   fire on that path, an enemy swing that reaches us within 12 ticks, an enemy throwing at us. Caught 91% of the HP
@@ -85,17 +93,15 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - **Step 360's new habits (Neon 686b5dbc, F17):** walking into hazards because no active pair ever rules out
   walking in (`field_punishes_walk_in` was retired); jump attack unpenalised for reach and invisibility
   (`melee_out_of_reach` skips it, the invisibility family was retired and its boards never showed the invisibility).
-- **Typing a Defend+forward special with the enemy behind:** replace the one-key-per-beat case with the usual two
-  beats in the enemy's direction (the game turns the fighter itself: px.js D-left-A sets facing left), so no separate
-  turn tap and no third typing mode.
-- **Rudolf's transform teaching:** needs an edited board (no saved game has a stored form).
-- **Quizzes (F16):** cut the five hint sentences from the live menu; self-describing move names (more same-type
-  options, or keep them out of the test score); score scenario groups on the moves each tests; 2 more wrong answers
-  for each of the 53 hand-written facts.
+- **Quizzes (F16):** cut the five hint sentences from the live menu; move names that give the answer away: the owner
+  wants them de-emphasised, not removed (12-15), options pending; the wrong-answer and printed-number pass is with
+  Neon (062e8e44).
+- **Answer time (F20):** serving at K = 1 overrides the 12-14 ruling and needs the owner's explicit go; shorter asks.
+- **MP pairs for the cheapest ranged special and for Firen and Dennis (F21).**
+- **The 6-tick delay A/B** (`19a51c9`): when the next model is served, an arm on `touchup` with `19a51c9` reverted, in
+  its own worktree (as `ab-oldexec`), no flag.
 - **Early reflex reactions not yet ruled:** Rudolf's star and Henry's plain arrow (also basic shots); swing blocks
   (Neon: a 6-tick window would remove 99% of them).
-- **Contrast setting for the pair families** (`9b40db8`): the explainer page `lf2-contrast.html` lays out the three
-  options.
 - The false win (the game reader reads fighters after the match left to the menu); the cheapest-ranged skip; the
   edge get-up balance (31 to 1).
 - A data build, once the above are settled (the owner: "when everything is done i'd start the rebuild").

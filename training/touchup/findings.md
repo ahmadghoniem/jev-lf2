@@ -330,3 +330,36 @@ tokens; 12-12 games 17 options of about 135 characters, 2 withheld, state about 
 The doubling since November is the menu hides removed on 12-08 (about 7 more options per ask) plus the state's
 own-move fields of 12-12 (`01b30dd`, `d0301b9`). Answers took about 50 ms then and about 97 ms now; the looped model
 (K = 2) adds about a third (`training/touchup/infra.md`).
+
+## F20. Answer time by loop count and ask length, offline (12-15)
+
+Step 160 (`training/train/models/t8-eval160-bf16`) on `training/data-t8/val.jsonl`, this laptop's RTX 4050, one ask at a
+time. Served (compiled) path, `scratch/speed-compiled.py <model> <val> <k> 200`, the model's own time per ask (median):
+
+| Ask | Tokens (median) | K = 2 | K = 1 |
+|---|---|---|---|
+| as recorded | 1,144 | 83 ms | 63 ms |
+| first 12 options | 890 | 62 ms | 50 ms |
+| first 8 options | 739 | 59 ms | 39 ms |
+| first 5 options | 535 | 47 ms | 29 ms |
+
+In games the whole answer (median `latencyMs`) was 57 ms at 586 tokens on 11-07, 97 ms at 1,117 tokens for step 160 on
+12-12 and 109 ms in the fair test, so about 15-25 ms is outside the model. Same model at K = 1 against K = 2
+(`scratch/speed-k.py`, plain bf16, 400 asks): the same top pick on 365 (91.2%); probe score 0.527 against 0.579 (clash
+0.540 / 0.566, several facts 0.514 / 0.591; `training/engine-tools/score_picks.py` on
+`training/engine-tools/local-results/rescore-t8s160-k{1,2}.json`); scenario picks that work where tested 64 against
+58 of 1,044. Order dependence (arXiv 2612.17970): with the options reversed the top pick changed on 85 of 400 (21.2%),
+shifted by one place on 69 (17.2%), though training shuffles the order.
+
+## F21. Unaffordable picks in play come from the moves the MP pairs skip (12-15)
+
+Specials and follow-ups whose attempt ended `short_mp` (attack receipts in `ticks.jsonl`; MP and cost from the
+judgement row the pick came from): step 160's 40 games (12-12 `main`) 471 of 1,938 special picks (24.3%) and 24 of 195
+follow-ups (12.3%); the fair test (25) 60 of 903 (6.6%) and 13 of 83 (15.7%). In 483 of 495 (step 160) and 65 of 73
+(fair test) the MP was already short when the question was asked. Step 160: Freeze's ice blast 299, Firen's fire ball
+62, Rudolf's shadow clones 29. Ice blast and fire ball are their fighters' cheapest ranged special, which the MP pair
+family skips (`training/build-flips-projectiles.mjs` `cheapestRanged`), and Firen and Dennis are not in the family's
+fighter list at all; data-t8's train pairs have ice blast on 14 boards (only as a second move ruled out) and fire ball on
+none. On its own dev pairs step 160 passed 81-100% with the unaffordable move almost never on top
+(`training/train/models/t8-eval160-bf16/log.jsonl`, `eval_flips` `mp_unaffordable_special`). Why step 160's games on
+`main` show four times the fair test's share is not traced.

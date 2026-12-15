@@ -86,5 +86,12 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Commits carry their receipts (12-14, session ffb9f88e:3874):** "make sure you commit accordingly so that diffing is easier instead of trying to find context from the session ... stating in the commit message the session transcript alongside the lines where we have made the decision that this commit relies on." One change per commit; the message ends with `Claude-Session: <session uuid>` and one `Decided-At: <session>:<line> ("<owner's words>")` per decision (line = the line of `~/.claude/projects/C--LF2-Remastered/<session>.jsonl` holding the owner's message; `rg -n -o "<words>" <file>` finds it).
 - **main is frozen; touch-up work goes on the branch `touchup`** (12-14, session 9e9174b1:16: "main should be frozen and the two branches each have what we've talked about so that it's easier to compare the diff ... we should just freeze main on what it was on 1212 when we were training the model and any touchup fixes it should be on the branch"). Rules and hooks: `../../AGENTS.md`, "Branches".
 - **The reflex does not see a special's shot for its first 6 ticks, nor foresee it from the windup** (12-13/12-14, sessions ffb9f88e:12, ffb9f88e:3874, 9e9174b1:16: "i'm sure about the short 6 ticks window"; on Neon's "the same 6-tick delay for all special projectiles": "agreed"). `src/executor/reflex.mjs` `SPECIAL_ONLY`, `scripts/check-dodge.mjs` C17-C18. Rudolf's star and Henry's plain arrow (also basic shots) and swing blocks: not ruled.
+- **Keep the two-board contrast and fix the pairs** (12-15, Hypermark `~/.hypermark/feedback/lf2-remastered/index.jsonl` line 67, on
+  "I'm changing my pick to option 1: keep the contrast and fix the pairs": "agreed"); `training/train/train.py`
+  `flip_loss`/`flip_good_loss` stay.
+- **No executor bridge while an answer is pending** (12-15, same line, on leaving out Neon's block-or-step-back for the
+  2-4 ticks until the answer: "agreed").
+- **One-on-one, John's heal orb included** (12-15, same line: "there is heal an ally and heal myself. There is no more to
+  think about"): the orb is a teammate move and is withheld (`src/state/options.mjs` `ALLY_ONLY`).
 - **Downloads capped at two models (12-12, session 606becb0):** "as long only 2 models gets downloaded on my wifi thats fine", "more than that no".
 - **Paired games (12-05, session dacaaa54):** 40 pairs CRAZY, one student served at a time (`scripts/paired-games.sh`, `scripts/check-paired.mjs`: "i don't wnat a flag for it as i always want it done").
