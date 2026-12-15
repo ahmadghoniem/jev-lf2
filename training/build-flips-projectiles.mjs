@@ -1262,6 +1262,59 @@ for (const info of orderedCatalog) {
       }
     }
 
+    // Follow-up rounds that cost MP (the owner, 12-15: "Unaffordable picks: fix through training. Add follow-up rounds
+    // to the MP pairs"; in the fair test Deep picked his second sword wave, 75 MP, without the MP 10 of 29 times and
+    // Rudolf his extra star round, 100 MP, 5 of 42). A real moment inside a move whose follow-up window is on the menu,
+    // the same moment with an observed MP below the round's price (A) and above it (B), as for the specials. The price
+    // is read from the option's own "MP cost N." (the game takes it as the round starts, so short of it the key does
+    // nothing). A round drained as it plays ("taken as it plays") is skipped.
+    if (NON_HELD_FIGHTERS.has(a.me.name) && !myStand && !a.held
+        && t0.onScreen !== false && !unhittable(t0)
+        && canCollect(split, 'mp_unaffordable_special', info.run, tick, 25)) {
+      const probe = buildStudentAsk(a, a.me.name);
+      const roundCost = (k) => {
+        const m = /(?:^|\s)MP cost (\d+)\.(?:\s|$)/.exec(probe.options[k] ?? '');
+        return k.startsWith('then_') && m ? Number(m[1]) : 0;
+      };
+      const rounds = Object.keys(probe.options).filter((k) => roundCost(k) >= 50);
+      const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp)
+        .concat(rounds.map(roundCost));
+      const vals = runVals.get(a.me.name) ?? [];
+      const clearOf = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
+      const nearest = (keep, better) => {
+        if (Number.isFinite(a.me.mp) && keep(a.me.mp) && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
+        let best = null;
+        for (const v of vals) if (keep(v.mp) && clearOf(v.mp) && (!best || better(v.mp, best.mp))) best = v;
+        return best;
+      };
+      const used = (k) => mpPooledByMove.get(`${split}:${a.me.name}:${k}`) ?? 0;
+      const k = rounds.sort((x, y) => used(x) - used(y))[0];
+      if (k) {
+        const cost = roundCost(k);
+        const lo = nearest((v) => v <= cost - MP_MARGIN, (x, y) => x > y);
+        const hi = nearest((v) => v >= cost + MP_MARGIN, (x, y) => x < y);
+        if (lo && hi && marginOk('mp', hi.mp, cost, lo.mp)) {
+          const A = buildStudentAsk({ ...a, me: { ...a.me, mp: lo.mp } }, a.me.name);
+          const B = buildStudentAsk({ ...a, me: { ...a.me, mp: hi.mp } }, a.me.name);
+          const ruledOut = Object.keys(A.options).filter((o) => o in B.options && roundCost(o) === cost);
+          const check = ruledOut.length ? auditPair('mp_unaffordable_special', A, B, ruledOut, profile) : { ok: false };
+          if (check.ok) {
+            for (const o of ruledOut) mpPooledByMove.set(`${split}:${a.me.name}:${o}`, used(o) + 1);
+            recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
+              family: 'mp_unaffordable_special', id, run: info.run, names,
+              ruled_out: ruledOut, bad_side: 'A',
+              margin: marginReceipt('mp', cost, hi.mp, lo.mp),
+              value_receipts: { fails: `${info.run}/${lo.tick}`, works: `${info.run}/${hi.tick}` },
+              why: `In A we have ${lo.mp} MP (observed at ${info.run}/${lo.tick}, < ${cost} MP cost of ${ruledOut.join(', ')}); the follow-up round's key does nothing short of its price and the move ends. In B we have ${hi.mp} MP (observed at ${info.run}/${hi.tick}) and the round starts. The round's price sits above A and at/below B.`,
+              A, B, diff: check.diff,
+            }, prioBase, { source });
+          }
+        } else {
+          recordDrop('mp_unaffordable_special', !lo ? 'round_no_observed_mp_below' : !hi ? 'round_no_observed_mp_above' : 'round_mp_inside_margin');
+        }
+      }
+    }
+
     if (split === 'dev' && !a.held && !unhittable(t0)
         && (myStand || myDoing === 'blocking')
         && t0.name !== 'Henry' && t0.name !== 'Rudolf'
