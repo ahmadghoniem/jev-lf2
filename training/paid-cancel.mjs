@@ -235,9 +235,6 @@ export function freeDefencesFor(arena, profile, P, verdicts = null) {
     if (verdicts.defend?.value === 'pass' && verdicts.defend?.reason === 'block_holds' && guardHoldsAgainstAll(arena, P, 0)) {
       found.push('block_holds');
     }
-    if (verdicts.roll_away?.value === 'pass' && verdicts.roll_away?.reason === 'invulnerable_roll') {
-      found.push('invulnerable_roll');
-    }
     if (verdicts.run_out?.value === 'pass' && verdicts.run_out?.reason === 'running_track_clear') {
       found.push('running_track_clear');
     }

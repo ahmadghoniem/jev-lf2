@@ -75,7 +75,7 @@ const {
 } = await import('./engine-targets.mjs');
 const { readSavedRow } = await import('../src/lf2data/saved-runs.mjs');
 const { offer, buildAsk } = await import('../src/executor/policies.mjs');
-const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
+const { isAttackOption, planAction } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
 const { doing, painWindow, resetFrameMemory } = await import('../src/state/arena.mjs');
@@ -103,7 +103,7 @@ const ownFacing = (dir) => dir > 0 ? 'right' : 'left';
 const STOPPED = new Set(['stops', 'sent_back', 'turned_sent_back', 'sent_back_homes']);
 const BLOCKED = new Set(['block_holds', 'block_breaks']);
 const FREE = new Set(['neutral', 'walking']);
-const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'roll_away']);
+const STATIC_SAFE_AWAY = new Set(['wait', 'defend']);
 const IN_PLACE_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'invisible', 'clone', 'transform']);
 const FOE_OBJECTS = new Set(['ball', 'weapon']);
 
@@ -242,15 +242,6 @@ function threatsFor(arena) {
   return { active, staticTracks };
 }
 
-function rollInvulnerability(me) {
-  const frames = fields(me), seen = new Set();
-  let ticks = 0;
-  for (let frame = frames?.[102]; frame?.state === 6 && !frame.bdy?.length && !seen.has(frame.id); frame = frames[frame.next]) {
-    seen.add(frame.id);
-    ticks += frame.wait + 1;
-  }
-  return ticks;
-}
 
 function gradeStance(option, ask, track, keys, body) {
   const { arena } = ask, { me, answerTicks: delay } = arena;
@@ -390,13 +381,6 @@ function gradeActive(option, ask, track, engine, keys, body) {
   if (hasProbePath(option)) return pathVerdict(option, ask, track);
   if (option === 'grab') {
     return unknown('walk_in_vs_incoming_unproven');
-  }
-  if (option === 'roll_away') {
-    const begin = delay + ROLL_START_TICKS;
-    const duration = rollInvulnerability(me);
-    if (tick < begin) return fail('caught_before_roll', [], null, tick);
-    return duration && tick < begin + duration && FREE.has(doing(me))
-      ? pass('invulnerable_roll', [], null, tick) : unknown('roll_window_unproven');
   }
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');

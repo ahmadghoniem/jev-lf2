@@ -5,11 +5,10 @@ import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../l
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
 import { label, canFlip, areaZWidth } from '../state/options.mjs';
-import { STANDING, punchBack, incoming, inboundWeapon } from './reflex.mjs';
+import { STANDING, punchBack, incoming, inboundWeapon, hostileArrivals } from './reflex.mjs';
 import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
-const hasRoll = (profile) => profile?.canRoll !== false;
 
 const standoffFor = (profile, mp = Infinity) =>
   (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
@@ -386,13 +385,18 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
       if (down.includes(keys.defend) && CAN_START.has(doing(a.me)) && before && !CAN_START.has(before)) return { hold: turn };
       return { hold: [...turn, keys.defend] };
     };
-    // Defend while running is the game's roll. As on 12-05 (d163912), a block picked mid-run brakes first and then
-    // blocks; it rolls only when a hit is due within 12 ticks or a weapon is inbound, when braking would take the hit.
-    // 7dd30eb (12-11) dropped that condition with the threat gate, so every running block rolled (132 such
-    // rolls in 40 games on main, 51 in the 25 fair-test games; the owner, 12-14: a fix that restores what was there).
+    // Defend while running is the game's roll, and a roll has no body until it ends (rollCover). A block picked
+    // mid-run rolls when the first danger lands inside the roll and nothing else follows it within FOLLOW_GAP ticks;
+    // otherwise (nothing due, a danger landing after the roll, a volley) it brakes and then blocks (the owner, 12-16:
+    // "It seems like a small help if it if it's been done right. So I agree with it"). On 12-12 main every running
+    // block rolled: 126 of 132 with nothing due (scratch/roll-timing.mjs).
     const stopped = stopRunFirst(block, keys);
+    const cover = rollCover(fighterId);
     return stance((a, o) => {
-      if (doing(a.me) !== 'running' || !(incoming(a, { within: 12 }) || inboundWeapon(a))) return stopped(a, o);
+      if (doing(a.me) !== 'running') return stopped(a, o);
+      const melee = incoming(a, { within: cover + FOLLOW_GAP });
+      const etas = [...hostileArrivals(a), ...(melee ? [melee.ticks] : [])].sort((x, y) => x - y);
+      if (!etas.length || etas[0] > cover || etas.some((e) => e > cover && e <= cover + FOLLOW_GAP)) return stopped(a, o);
       return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend] };
     }, { stop: false });
   }
@@ -412,11 +416,6 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     });
   }
 
-  if (name === 'roll_away') {
-    // No refusal at the wall (the owner, 12-11): the roll is pressed and the game decides how far it goes.
-    if (!target || !hasRoll(profile)) return null;
-    return stance(faced(keys, rollAway(keys)), { runs: true });
-  }
   if (name === 'jump_back') return target ? stance(jumpBack(keys), { runs: true, stop: true }) : null;
   if (name === 'jump_up' || name === 'jump_over') return target ? stance(jumpWith(keys, name === 'jump_over'), { runs: true, stop: true }) : null;
 
@@ -528,51 +527,24 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
   return null;
 }
 
-const ROLL_DZ = 30;
-const ROLL_TICKS = 14;
-function rollSide(a) {
-  const t = enemy(a);
-  const { top = -Infinity, bottom = Infinity } = a.stageDepth ?? {};
-  const room = { up: a.me.z - top, down: bottom - a.me.z };
-  const away = !t ? null : t.z > a.me.z + 1 ? 'up' : t.z < a.me.z - 1 ? 'down' : null;
-  if (away && room[away] >= ROLL_DZ) return away;
-  return room.up >= room.down ? 'up' : 'down';
-}
-function tapStep(ticks, key) {
-  return ticks === 0 ? { hold: [key], run: key } : null;
-}
-function rollAway(keys) {
-  let phase = 'ready';
-  let dir = null;
-  let side = null;
+// Ticks a roll (frame 102 on) has no body, read from the frame table: 12 for most fighters, 13 for Rudolf, 21 for
+// Henry. FOLLOW_GAP: a second danger due this soon after the roll ends lands while the fighter gets up.
+const FOLLOW_GAP = 15;
+const rollCovers = new Map();
+export function rollCover(id) {
+  if (rollCovers.has(id)) return rollCovers.get(id);
+  const frames = framesFor(id);
   let ticks = 0;
-  const step = (a) => {
-    const t = enemy(a);
-    const now = doing(a.me);
-    ticks++;
-    if (phase === 'ready') {
-      if (!t || !ACTIONABLE.has(now)) return { hold: [] };
-      dir = dirTo(a.me, t) === 'right' ? 'left' : 'right';
-      side = rollSide(a);
-      phase = 'tap'; ticks = 0;
-    }
-    if (phase === 'tap') {
-      const tap = tapStep(ticks, keys[dir]);
-      if (tap) return tap;
-      phase = 'run'; ticks = 0;
-      return { hold: [keys[dir]] };
-    }
-    if (phase === 'run') {
-      if (now === 'running') { phase = 'roll'; ticks = 0; return { hold: [keys[side]], tap: [keys.defend], special: true }; }
-      if (ticks > RUN_START_TICKS) { phase = 'done'; return { hold: [] }; }
-      return { hold: [keys[dir]] };
-    }
-    if (phase === 'roll' && ticks <= ROLL_TICKS) return { hold: [keys[side]] };
-    return { hold: [] };
-  };
-  step.noTurn = () => phase === 'tap' || phase === 'run' || (phase === 'roll' && ticks <= ROLL_TICKS);
-  return step;
+  for (let k = 102, n = 0; frames?.[k] && n < 12 && !(frames[k].bdy ?? []).length; n++) {
+    ticks += frames[k].wait + 1;
+    k = frames[k].next;
+    if (!k || k === 999) break;
+  }
+  const cover = ticks || 12;
+  rollCovers.set(id, cover);
+  return cover;
 }
+
 function jumpWith(keys, toward) {
   let phase = 'ready';
   let dir = null;
@@ -722,7 +694,6 @@ export const reachStopAt = (profile, me, t) =>
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
 const ACTIONABLE = new Set(['neutral', 'walking', 'running']);
-const RUN_START_TICKS = 6;
 
 export const findSpecial = (profile, name) =>
   profile?.moves?.find((m) => `special_${label(m)}` === name) ?? null;

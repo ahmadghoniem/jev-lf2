@@ -36,8 +36,6 @@ export function landsIn(t) {
   return null;
 }
 
-export const ROLL_ROOM = 180;
-
 
 const fighterIdOf = (profile) => idFor(profile?.name);
 
@@ -329,13 +327,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     ? `Jump back out of the enemy's reach${enemyReach != null ? ` (${enemyReach})` : ''}: you land ${carry} further away. `
       + `You leave the ground ${takeoff} ticks after the keys${swingNote}. Needs ${carry} of ground behind you.`
     : `Jump back: you land ${carry} further away. Needs ${carry} of ground behind you.`);
-  if (hasTarget) {
-    options.roll_away = [
-      'Roll away from the enemy: a run, then a tumble along the ground, ending 200 further away.',
-      `The tumble starts 9 ticks after the keys${swingNote}.`,
-      `Needs ${ROLL_ROOM} of ground behind you.`,
-    ].join(' ');
-  }
   if (downJump) {
     options.jump_back = [
       `Jump back: you land ${carry} further away.`,

@@ -122,7 +122,6 @@ function observed(arena) {
 const INPUT_PROOF_TICKS = 90;
 const KEY_STATES = new Set([1, 2, 3, 4, 5, 7]);
 const DECIDED_TICKS = 90;
-const ROLL_OWNS_MS = 1000;
 
 function frameAllowsAction(frames, me, action, win) {
   const frame = frames?.[me.frame];
@@ -234,7 +233,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const stageDepth = await readStageDepth(cdp);
   counts.stageWidth = stageWidth;
 
-  let rollUntil = 0;
   let standing = null;
   let deferred = null;
   let answered = null;
@@ -387,7 +385,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       action = reflex.action; source = 'reflex'; stance = null;
     }
 
-    const rollPlanned = () => !!planAction('roll_away', { arena, profile, keys });
     const landed = inFlight.filter((r) => r.settled);
     if (landed.length) inFlight = inFlight.filter((r) => !r.settled);
     const usable = landed.filter((r) => !r.superseded);
@@ -412,7 +409,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       return !findLink(frames, nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0), pick.slice(5), arena.me.name);
     };
     if (newest) {
-      const { result, askedAtMs, askedAt, rolling, epoch: askedEpoch } = newest;
+      const { result, askedAtMs, askedAt, epoch: askedEpoch } = newest;
       const tookMs = nowMs - askedAtMs;
       latencyMs = latencyMs == null ? tookMs : 0.8 * latencyMs + 0.2 * tookMs;
       if (result?.action) appliedMs = askedAtMs;
@@ -436,10 +433,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (LANDINGS.has(result.action)) landing = { choice: result.action, askedAtMs, epoch: askedEpoch };
         else if (landing && askedAtMs > landing.askedAtMs) landing = null;
 
-        if (result.action === 'roll_away' && rolling && action === 'roll_away') {
-          counts.rollRepeats = (counts.rollRepeats ?? 0) + 1;
-          counts.answers.used++;
-        } else if (result.action !== action && source === policy.name
+        if (result.action !== action && source === policy.name
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
           if (deferred) counts.answers.invalidated++;
           deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
@@ -455,7 +449,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           action = result.action; source = policy.name; stance = null;
           if (!finishing) actionAskedAt = askedAt;
           if (!finishing) { plannedFor = null; freshExec = true; }
-          if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
 
           standing = { action, askedAtMs, askedAt: actionAskedAt, epoch: askedEpoch }; deferred = null;
           counts.answers.used++;
@@ -483,7 +476,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         actionAskedAt = deferred.askedAt;
         plannedFor = null;
         counts.answers.used++;
-        if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
       } else if (nowMs - deferred.askedAtMs > staleMs) {
         counts.stale++;
         counts.answers.stale++;
@@ -509,7 +501,6 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         actionAskedAt = standing.askedAt;
         plannedFor = null; freshExec = true;
         counts.answers.used++;
-        if (action === 'roll_away' && rollPlanned()) rollUntil = nowMs + ROLL_OWNS_MS;
       } else {
         if (standing) {
           if (nowMs - standing.askedAtMs > staleMs) { counts.stale++; counts.answers.stale++; }
@@ -609,8 +600,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       const prep = { copyMs: ms(p0, p1), menuMs: ms(p1, p2), questionsMs: ms(p2, p3) };
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow,
-                       rolling: action === 'roll_away' && source === policy.name && nowMs < rollUntil };
+      const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow };
       inFlight.push(record);
       counts.decisions++;
       const logged = policy.decide({ arena, options, questions }).then((result) => {

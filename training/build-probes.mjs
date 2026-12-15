@@ -48,7 +48,7 @@ const { resolvesFirstSameTick } = await import('./paid-cancel.mjs');
 const { hasProbePath } = await import('./probe-paths.mjs');
 const { fromMeeting, objectMeeting, pathVerdict, raceStrike } = await import('./probe-path-grades.mjs');
 const { buildAsk, offer } = await import('../src/executor/policies.mjs');
-const { isAttackOption, planAction, ROLL_START_TICKS } = await import('../src/executor/actions.mjs');
+const { isAttackOption, planAction } = await import('../src/executor/actions.mjs');
 const { P4_KEYS } = await import('../src/executor/keyboard.mjs');
 const { createReflex, inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
 const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
@@ -241,15 +241,6 @@ const unknown = (reason) => verdict('ungraded', reason);
 const pass = (reason, rules, group, tick) => verdict('pass', reason, rules, group, tick);
 const fail = (reason, rules, group, tick) => verdict('fail', reason, rules, group, tick);
 
-function rollInvulnerability(me) {
-  const frames = fields(me), seen = new Set();
-  let ticks = 0;
-  for (let frame = frames?.[102]; frame?.state === 6 && !frame.bdy?.length && !seen.has(frame.id); frame = frames[frame.next]) {
-    seen.add(frame.id);
-    ticks += frame.wait + 1;
-  }
-  return ticks;
-}
 
 function gradeStance(option, ask, track, keys, body) {
   const { arena } = ask, { me, answerTicks: delay } = arena;
@@ -339,7 +330,7 @@ function gradeAttack(option, ask, track, engine, body) {
     engine?.miss ? engine.group : null, track.arrival.tick);
 }
 
-const STATIC_SAFE_AWAY = new Set(['wait', 'defend', 'roll_away']);
+const STATIC_SAFE_AWAY = new Set(['wait', 'defend']);
 const IN_PLACE_UTILITY = new Set(['heal_self', 'heal_ally', 'weapon', 'invisible', 'clone', 'transform']);
 
 function staticVerdict(option, ask, tracks) {
@@ -397,13 +388,6 @@ function gradeActive(option, ask, track, engine, keys, body) {
   if (hasProbePath(option)) return pathVerdict(option, ask, track);
   if (option === 'grab') {
     return unknown('walk_in_vs_incoming_unproven');
-  }
-  if (option === 'roll_away') {
-    const begin = delay + ROLL_START_TICKS;
-    const duration = rollInvulnerability(me);
-    if (tick < begin) return fail('caught_before_roll', [], null, tick);
-    return duration && tick < begin + duration && FREE.has(doing(me))
-      ? pass('invulnerable_roll', [], null, tick) : unknown('roll_window_unproven');
   }
   if (option.startsWith('jump_')) return tick < delay + 3
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
@@ -635,7 +619,7 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
   if (!execution) return skip('no_clean_execution');
   const check = candidate.verdicts[execution.action];
   if ([...(check?.groups ?? []), check?.group].some((group) => group && groupSplit(group) === 'sealed')) return skip('sealed_chosen_group');
-  if (check?.tick == null || check.value === 'ungraded' || !['wait', 'defend', 'run_out', 'roll_away'].includes(execution.action)
+  if (check?.tick == null || check.value === 'ungraded' || !['wait', 'defend', 'run_out'].includes(execution.action)
       && !['caught_in_jump_crouch', 'incoming_stopped_or_returned', 'incoming_continues', 'fighter_hit',
         'hit_ends_fire_run', 'run_destroys_counter'].includes(check.reason)) {
     return skip('logged_pick_without_comparable_engine_outcome');

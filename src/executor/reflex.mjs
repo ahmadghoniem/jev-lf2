@@ -28,6 +28,19 @@ export function incoming(arena, { within = 6 } = {}) {
   return worst;
 }
 
+// When each hostile thing in the air reaches us, in ticks, nearest first: the tests of inboundWeapon without its
+// distance cut, so a volley's later stars count too.
+export function hostileArrivals(arena) {
+  const out = [];
+  for (const item of airborne(arena)) {
+    if (!item.hostile || item.speed < 0 || diesShort(item)) continue;
+    const eta = arrivalTicks(item);
+    if (!Number.isFinite(eta) || Math.abs(arrivalDz(item, eta)) > BOT.DODGE_Z) continue;
+    out.push(eta);
+  }
+  return out.sort((x, y) => x - y);
+}
+
 export function inboundWeapon(arena) {
   for (const item of airborne(arena)) {
     if (!item.hostile) continue;

@@ -660,14 +660,14 @@ for (const x of [60, 250]) {
     hp: 400, hpMax: 500, hasTarget: true, aligned: true, roomAhead, roomBehind });
   assert.match(menuAt(20, 0).run_in, /run straight ahead/, 'run in remains offered nearby and at the edge');
   assert.match(menuAt(100, 100, 0).run_out, /stage edge is 0 away/, 'run out describes the available stage room');
-  assert.match(menuAt(100, 100).roll_away, /Needs 180 of ground behind you\./, 'roll_away text states its room need');
+  assert.ok(!('roll_away' in menuAt(100, 100)), 'no roll-away option (the owner, 12-16: "agreed we remove it")');
   assert.match(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
 
-  // No wall hide (the owner, 12-11): all three retreats stay on the menu with 50 behind, their room need in the text.
+  // No wall hide (the owner, 12-11): both retreats stay on the menu with 50 behind, their room need in the text.
   const short = (extra = {}) => buildOptions({ profile: firen, nearest: 100, mp: 400, hp: 400, hpMax: 500,
     hasTarget: true, aligned: true, roomAhead: 500, roomBehind: 50, ...extra });
   const atWall = short();
-  assert.ok('run_out' in atWall && 'roll_away' in atWall && 'jump_back' in atWall, 'retreats offered with 50 behind');
+  assert.ok('run_out' in atWall && 'jump_back' in atWall, 'retreats offered with 50 behind');
 
   // room_behind is a number on state.me only.
   const { semanticState } = await import('../src/state/arena.mjs');

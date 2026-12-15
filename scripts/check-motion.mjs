@@ -1,10 +1,10 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { closeStopAt, planAction } from '../src/executor/actions.mjs';
+import { closeStopAt, planAction, rollCover } from '../src/executor/actions.mjs';
 import { twoBeat, pressPlan, SPECIAL_SEQUENCE } from '../src/executor/press-plan.mjs';
 import { createReceipts } from '../src/executor/receipts.mjs';
-import { framesFor, profileFor, profileById, index } from '../src/lf2data/tables.mjs';
+import { framesFor, profileFor, profileById, index, idFor } from '../src/lf2data/tables.mjs';
 
 const profile = profileFor('firen');
 const me = { slot: 0, x: 0, z: 0, y: 0, facing: 'right', hp: 400, hpMax: 500, mp: 500, frame: 0, waiting: 0, alive: true, name: 'Firen', human: true };
@@ -485,15 +485,6 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepStrictEqual(planAction('special_whirlwind', { arena: freezeBall, profile: profileFor('Freeze'), keys }).step(freezeBall, { down: [] }).tap,
     [keys.defend, keys.up], 'whirlwind is typed even outside fighter contact');
 
-  // 5. roll_away has no wall refusal (the owner, 12-11): planned and pressed with 50 behind.
-  const cornered = {
-    me: { ...me, id: 11, name: 'Davis', x: 50, z: 300, frame: 0 },
-    threats: [{ slot: 11, x: 200, z: 300, y: 0, dx: 150, dz: 0, gap: 150, zGap: 0, range: 150, infront: true, aligned: true }],
-    items: [], held: null, flying: [], stageWidth: 1800,
-  };
-  const rollPlan = planAction('roll_away', { arena: cornered, profile: davis, keys });
-  assert.ok(rollPlan, 'roll_away planned with roomBehind < 180');
-  assert.ok((rollPlan.step(cornered, { down: [] }).hold ?? []).length > 0, 'rollAway presses its keys at the edge');
 }
 {
   const firen = profileFor('Firen');
@@ -686,7 +677,19 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.ok(!braking.hold.includes(keys.defend), `a calm running block brakes first: ${JSON.stringify(braking)}`);
   const hot = { ...calm, threats: [{ ...calm.threats[0], frame: 70, x: 30, dx: 30, gap: 30 }] };
   assert.deepEqual(planAction('defend', { arena: hot, profile: henry, keys }).step(hot, { down: [] }).hold, [keys.defend],
-    'a running block with a hit due within 12 ticks rolls, as on 12-05');
+    'a running block with a hit due inside the roll rolls');
+  // 12-16: the roll covers 12 ticks for most fighters (Henry 21); a shot due after it, or a second one right behind
+  // the first, brakes and blocks instead.
+  assert.equal(rollCover(idFor('Davis')), 12, 'Davis rolls 12 ticks with no body');
+  const star = (range) => ({ slot: 60 + range, id: 209, name: 'star', hostile: true, speed: 10, range, dz: 0, vz: 0, frame: 0 });
+  const shot = (ranges) => ({ ...calm, energy: [], items: ranges.map(star) });
+  const davis2 = profileFor('Davis');
+  const runD = { ...runner, id: idFor('Davis'), name: 'Davis' };
+  const at = (ranges) => planAction('defend', { arena: { ...shot(ranges), me: runD }, profile: davis2, keys })
+    .step({ ...shot(ranges), me: runD }, { down: [] }).hold;
+  assert.deepEqual(at([80]), [keys.defend], 'one star landing inside the roll: roll');
+  assert.ok(!at([300]).includes(keys.defend), 'a star landing after the roll ends: brake first');
+  assert.ok(!at([80, 200]).includes(keys.defend), 'a second star right behind the first: brake first');
 
   // (2) 12-15 (the owner, on typing a Defend+forward special in the usual two beats toward the enemy: "agreed"). With
   // the enemy behind there is no separate turn tap: Defend+Left, then the key; the game's left combo reader turns the

@@ -1388,9 +1388,8 @@ for (const info of orderedCatalog) {
             const header = headerFor(a.me.name) ?? {};
             const runSpeed = header.running_speed ?? 8;
             const T = est.ticks ?? 0;
-            // roll_away is not ruled out (owner 12-11: live rolls never end
-            // where we would need them to). jump_back is not ruled out (see
-            // above: airborne retreats need trajectory proofs).
+            // jump_back is not ruled out (see above: airborne retreats need
+            // trajectory proofs).
             const ruledOut = ['run_out'].filter((k) => {
               if (!(k in A.options && k in B.options)) return false;
               const rawPos = T <= 2 ? 0 : runSpeed * (T - 2);

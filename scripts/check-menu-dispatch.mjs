@@ -678,44 +678,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(landPreKept.taps.some((x) => x.key === P4_KEYS.defend), 'stored landing taps defend for the roll');
   }
 
-  // 4g. Both a planned and an unavailable roll yield to a swing block.
   {
-    let resolveRoll;
-    let calls = 0;
-    const noPlanRoll = await runScripted({
-      seconds: 0.2,
-      frames: (t) => {
-        if (t === 2) resolveRoll?.({ action: 'roll_away' });
-        const ents = [woodyEnt()];
-        if (t >= 3) ents.push(davisEnt({ x: 140, Ts: 60 }));
-        return ents;
-      },
-      decide: () => {
-        calls++;
-        if (calls === 1) return new Promise((r) => { resolveRoll = r; });
-        return new Promise(() => {});
-      },
-    });
-    assert.equal(noPlanRoll.rows.find((r) => r.tick === 2)?.action, 'roll_away');
-    assert.equal(noPlanRoll.rows.find((r) => r.tick === 3)?.source, 'reflex', 'unavailable roll yields to block');
-
-    let resolvePlannedRoll;
-    let callsPlanned = 0;
-    const plannedRoll = await runScripted({
-      seconds: 0.2,
-      frames: (t) => {
-        if (t === 2) resolvePlannedRoll?.({ action: 'roll_away' });
-        return [woodyEnt({ x: 400 }), davisEnt({ x: 440, Ts: t >= 3 ? 60 : 0 })];
-      },
-      decide: () => {
-        callsPlanned++;
-        if (callsPlanned === 1) return new Promise((r) => { resolvePlannedRoll = r; });
-        return new Promise(() => {});
-      },
-    });
-    const blocked = plannedRoll.rows.find((r) => r.tick === 3);
-    assert.deepEqual([blocked?.source, blocked?.action], ['reflex', 'defend'], 'a started roll yields to block');
-
     // Dennis starting chasing-ball shooting wind-up (frame 298) on the settle
     // tick drops nothing by itself: no reflex took the keys and nobody was hit.
     let resolveShoot;
