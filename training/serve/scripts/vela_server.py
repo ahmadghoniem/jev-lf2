@@ -51,15 +51,19 @@ class Compiled(torch.nn.Module):
 
 
 class Job:
-    __slots__ = ("state", "questions", "done", "result", "error")
+    __slots__ = ("state", "questions", "done", "result", "error", "queued")
 
     def __init__(self, state, questions):
         self.state, self.questions = state, questions
         self.done = threading.Event()
         self.result = self.error = None
+        self.queued = time.perf_counter()
 
 
 def answer_batch(m, jobs):
+    # Each answer reports where the server's time went (the owner, 12-15: "if we can shorten the time by improving smth
+    # out of the model's work that would be a huge win"): text to tokens, then the model.
+    t0 = time.perf_counter()
     recs, owner = [], []
     for ji, j in enumerate(jobs):
         st = None
@@ -67,8 +71,11 @@ def answer_batch(m, jobs):
             if st is None:
                 st = m._ids(VE.to_row("q", j.state, q)["parts"][0]["text"])
             recs.append(m.encode(j.state, q, st)); owner.append((ji, k))
+    t1 = time.perf_counter()
     probs = m.forward_recs(recs)
-    out = [{"answers": {}, "usage": {"input_tokens": 0}} for _ in jobs]
+    t2 = time.perf_counter()
+    timing = {"tokenize_ms": round((t1 - t0) * 1000, 1), "model_ms": round((t2 - t1) * 1000, 1)}
+    out = [{"answers": {}, "usage": {"input_tokens": 0}, "timing": dict(timing)} for _ in jobs]
     for (ji, k), r, p in zip(owner, recs, probs):
         q = jobs[ji].questions[k]
         if q["type"] == "noul":
@@ -95,6 +102,7 @@ def gpu_worker(m, q, ready):
         try:
             with torch.inference_mode():
                 for j, o in zip(jobs, answer_batch(m, jobs)):
+                    o["timing"]["queue_ms"] = round((t0 - j.queued) * 1000, 1)
                     j.result = o
         except Exception as e:
             for j in jobs:
@@ -130,6 +138,7 @@ def make_handler(q):
         def do_POST(self):
             if self.path not in ("/v1/systemone", "/v1/decisions"):
                 return self._send(404, {"error": "not found"})
+            started = time.perf_counter()
             try:
                 req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
                 questions = req["questions"]
@@ -142,6 +151,9 @@ def make_handler(q):
             job.done.wait()
             if job.error:
                 return self._send(500, {"error": job.error})
+            # The whole stay in the server, reading the request included; the rest of the harness's round trip is
+            # the network and the two JSON encodings.
+            job.result["timing"]["server_ms"] = round((time.perf_counter() - started) * 1000, 1)
             self._send(200, {"model": "vela3-fast", **job.result})
 
     return H

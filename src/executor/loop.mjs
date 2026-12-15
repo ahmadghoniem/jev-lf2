@@ -594,12 +594,20 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       arena.answerTicks = lead;
       const explain = {};
+      // Time spent before the question leaves (the owner, 12-15): copying the arena for the log, building the menu,
+      // and the question text; the round trip and the server's own split are logged beside them.
+      const p0 = performance.now();
       const arenaAt = JSON.parse(JSON.stringify(arena));
+      const p1 = performance.now();
       const options = offer(arena, profile, explain);
+      const p2 = performance.now();
       shown = { ...shown, options: Object.keys(options), withheld: offPanel(explain.withheld, options) };
       forceDraw = true;
       const questions = policy.questions(options, arena);
       const { schema, questions: asked } = run?.useSchema(questions) ?? {};
+      const p3 = performance.now();
+      const ms = (a, b) => Math.round((b - a) * 10) / 10;
+      const prep = { copyMs: ms(p0, p1), menuMs: ms(p1, p2), questionsMs: ms(p2, p3) };
       const askedAt = tick;
       const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow,
                        rolling: action === 'roll_away' && source === policy.name && nowMs < rollUntil };
@@ -610,7 +618,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         telemetry.observeJudgement(result);
         run?.judgement({
           tick: askedAt, schema, questions: asked, criteria: { action: options }, withheld: explain.withheld, gates: explain.gates,
-          state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs, evalMs: result?.evalMs,
+          state: result?.state, answers: result?.answers, latencyMs: result?.latencyMs,
+          timing: { ...prep, buildMs: result?.buildMs, ...result?.serverTiming },
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
           action: result?.action, miss: result?.miss ?? undefined, superseded: record.superseded, arena: arenaAt,
         });

@@ -149,14 +149,16 @@ export function studentPolicy(client, startProfile) {
     readyInMs: () => client.readyInMs?.() ?? 0,
     questions: asked,
     async decide({ arena, options, questions = null }) {
+      const b0 = performance.now();
       const built = buildAsk({ arena, options, profile: now(arena), audience, questions });
+      const buildMs = Math.round((performance.now() - b0) * 10) / 10;
       const { state } = built;
       questions = built.questions;
       const t0 = Date.now();
       let miss = null;
       const answer = await client.ask({ state, questions, onMiss: (m) => { miss = m; } });
       const latencyMs = Date.now() - t0;
-      if (!answer) return { action: null, latencyMs, state, questions, miss };
+      if (!answer) return { action: null, latencyMs, buildMs, state, questions, miss };
       const answers = answer.answers;
       return {
         action: answer.answers?.action?.choice ?? null,
@@ -164,8 +166,8 @@ export function studentPolicy(client, startProfile) {
         usage: answer.usage,
         requestId: answer.requestId,
         model: answer.model,
-        evalMs: answer.evaluation_time_ms,
-        latencyMs, state, questions,
+        serverTiming: answer.timing,
+        latencyMs, buildMs, state, questions,
       };
     },
   };

@@ -41,12 +41,12 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
       write('ticks', { t: Date.now() - started, ...row });
     },
 
-    judgement({ tick, schema, questions, criteria, withheld, gates, state, answers, latencyMs, evalMs, usage, requestId, model, source, action, miss, superseded, arena, error }) {
+    judgement({ tick, schema, questions, criteria, withheld, gates, state, answers, latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena, error }) {
       counts.judgements++;
       if (answers) counts.answers++; else counts.misses++;
       write('judgements', {
         t: Date.now() - started, tick, schema, questions, criteria, withheld, gates, state, answers,
-        latencyMs, evalMs, usage, requestId, model, source, action, miss, superseded, arena,
+        latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena,
         error: error ? String(error.message ?? error) : undefined,
       });
     },

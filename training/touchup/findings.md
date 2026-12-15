@@ -351,6 +351,13 @@ In games the whole answer (median `latencyMs`) was 57 ms at 586 tokens on 11-07,
 58 of 1,044. Order dependence (arXiv 2612.17970): with the options reversed the top pick changed on 85 of 400 (21.2%),
 shifted by one place on 69 (17.2%), though training shuffles the order.
 
+Where the in-game 97 ms goes (12-15, game not running, compiled server, 50 rebuilt asks each from
+`runs/2026-12-12T18-58-25` and `runs/2026-12-12T19-00-23`, about 1,100 tokens; `scratch/server-split.mjs`,
+`scratch/prep-time.mjs`): model 75.6-75.8 ms, text to tokens 3.2-3.3 ms, queue 0.1 ms, network and JSON about 1.5 ms
+(round trip 81 ms); the harness's own arena copy, menu and question text under 1 ms together (medians 0.11, 0.50,
+0.10 ms). Neither game recorded video, so the remaining ~16 ms in play is the running game sharing the laptop's GPU and
+CPU. Judgement rows log the split (`timing`) since 12-15.
+
 ## F21. Unaffordable picks in play come from the moves the MP pairs skip (12-15)
 
 Specials and follow-ups whose attempt ended `short_mp` (attack receipts in `ticks.jsonl`; MP and cost from the
@@ -361,5 +368,10 @@ follow-ups (12.3%); the fair test (25) 60 of 903 (6.6%) and 13 of 83 (15.7%). In
 family skips (`training/build-flips-projectiles.mjs` `cheapestRanged`), and Firen and Dennis are not in the family's
 fighter list at all; data-t8's train pairs have ice blast on 14 boards (only as a second move ruled out) and fire ball on
 none. On its own dev pairs step 160 passed 81-100% with the unaffordable move almost never on top
-(`training/train/models/t8-eval160-bf16/log.jsonl`, `eval_flips` `mp_unaffordable_special`). Why step 160's games on
-`main` show four times the fair test's share is not traced.
+(`training/train/models/t8-eval160-bf16/log.jsonl`, `eval_flips` `mp_unaffordable_special`). The four-times gap against the
+fair test is the line-up (`scratch/short-mp-by-fighter.mjs`, 12-15): the fair test played only Deep, Henry, John,
+Rudolf and Woody, while Freeze (324 of 449, 72.2%) and Firen (81 of 243, 33.3%) give 405 of step 160's 471; on the
+same five fighters step 160 had 61 of 716 (8.5%) against the fair test's 60 of 903 (6.6%). The cheapest-ranged skip
+dates from before git (11-30, `80fb7b4`); likely reason, from the code: at that MP the "close the distance" stop point
+changes (`closeStopAt` in `src/executor/actions.mjs`), so a pair across it would differ in more than MP. Firen and
+Dennis are missing from `NON_HELD_FIGHTERS` with no reason recorded.
