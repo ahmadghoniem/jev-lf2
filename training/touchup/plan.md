@@ -75,6 +75,17 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - `e6b2c1a` John's heal orb leaves the menu (a teammate move).
   - Speed and order measured offline (`findings.md` F20); unaffordable picks traced (F21).
 
+- Owner's notes of 12-16 (session a08a1195:14, pasted Hypermark feedback on d8ad5881:1937):
+  - `153e03f` a running block rolls only when the first danger lands inside the roll (no body for 12 ticks, Rudolf
+    13, Henry 21) and nothing follows within 15 ticks; else it brakes and blocks. The roll-away option is gone.
+    On 12-12 main 126 of 132 running-block rolls had nothing due (`scratch/roll-timing.mjs`).
+  - `097bb00` a parked block goes through the setup hold when a hit is close (shot within 6 ticks, swing within 3)
+    and the special is under half the block's probability (Astra's rule).
+  - `69a4354` no routine ask between a special's first key and its first frame when it opens a follow-up.
+  - `51de1bd` held moves state their upkeep the same at any MP; Firen and Dennis join the MP pairs.
+  - Settled by the owner: heal orb stays off; small-encoder survey and the low/mid/high pass idea dropped; "arrows"
+    in the move name accepted; order-free option reading approved for the retrain (not built yet).
+
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
   as "too old" in 95% of those cases), ask at once when a reflex ends with no answer, raise the stall cap from 250 to
