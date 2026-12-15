@@ -1072,6 +1072,40 @@ def _length_band(ans: str, pool: list[str], extra: list[str] = ()) -> list[str]:
     return matched
 
 
+# Made-up moves of each kind that no taught fighter has, to fill a same-kind pool at the answer's length.
+EXTRA_SAME_KIND = {
+    "ranged": ["fires a laser", "spits poison", "throws a bomb", "fires 5 rockets", "shoots 3 darts", "fires a beam of light",
+               "spits poison forward", "throws a boomerang that comes back", "rains needles from above"],
+    "melee": ["headbutts where it stands", "stomps the ground where it stands", "rolls forward 150, tackling",
+              "hops back 80, kicking"],
+    "utility": ["swaps places with you", "drains 80 MP", "turns to stone", "heals 250 HP",
+                "swaps places with you and refills 100 MP at once",
+                "hides underground for 60 ticks, then pops up behind you",
+                "drains 80 MP from you and adds it to its own bar", "swaps its HP with yours, once per fight"],
+}
+
+
+def _same_kind(m: dict, specials: list[dict], ans: str) -> list[str]:
+    """Wrong answers for "what does <move> do" drawn from moves of the same kind (ranged, melee, utility), so the
+    options read alike and the move's name has less to match (the owner, 12-15: "agreed and let me see the before and
+    after afterwards"). A description that is part of the answer, or contains it, is true of the move and left out, and
+    so is a ball of the same named class ("throws a normal ball" is true of Freeze's ice blast). Kept to the length
+    band of `_length_band` so the right answer is not the odd one out by length; made-up moves of the same kind fill
+    it when the real ones run short."""
+    own_cls = (m.get("ball") or {}).get("cls")
+    out: list[str] = []
+    for o in specials:
+        if o is m or o["kind"] != m["kind"]:
+            continue
+        if own_cls in ("normal", "piercing") and (o.get("ball") or {}).get("cls") == own_cls:
+            continue
+        d = desc_of(o)
+        if d == ans or d in ans or ans in d:
+            continue
+        out.append(d)
+    return _length_band(ans, list(dict.fromkeys(out)), EXTRA_SAME_KIND.get(m["kind"], []))
+
+
 def ground_block_of(guard: int) -> str:
     return f"a block takes it, {guard} guard a touch"
 
@@ -1192,7 +1226,9 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                 )
 
             d_ans = desc_of(m)
-            d_pool = _length_band(d_ans, f_descs + all_descs, EXTRA_FALSE_DESCS)
+            d_pool = _same_kind(m, all_specials, d_ans)
+            if len(d_pool) < OPTIONS_PER_QUESTION - 1:
+                d_pool = _length_band(d_ans, f_descs + all_descs, EXTRA_FALSE_DESCS)
             add(
                 "does",
                 "what_it_does",

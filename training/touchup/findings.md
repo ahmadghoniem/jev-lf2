@@ -372,6 +372,15 @@ none. On its own dev pairs step 160 passed 81-100% with the unaffordable move al
 fair test is the line-up (`scratch/short-mp-by-fighter.mjs`, 12-15): the fair test played only Deep, Henry, John,
 Rudolf and Woody, while Freeze (324 of 449, 72.2%) and Firen (81 of 243, 33.3%) give 405 of step 160's 471; on the
 same five fighters step 160 had 61 of 716 (8.5%) against the fair test's 60 of 903 (6.6%). The cheapest-ranged skip
-dates from before git (11-30, `80fb7b4`); likely reason, from the code: at that MP the "close the distance" stop point
-changes (`closeStopAt` in `src/executor/actions.mjs`), so a pair across it would differ in more than MP. Firen and
-Dennis are missing from `NON_HELD_FIGHTERS` with no reason recorded.
+dates from the family's design on 11-23 (Neon-plan session `7dd96416:2545`: "same side of `cheapestRangedMp`, non-`held`
+fighters so `runText` never diffs"): a pair must differ in MP only, and crossing the cheapest ranged cost moves the
+"close the distance" stop point (`standoffFor`), while Firen and Dennis have held moves whose option text says how long
+they run with the MP now (`runText` in `src/state/options.mjs`), so their pairs would change that text too.
+
+Against the teaching (12-15, `scratch/mp-pick-rates.mjs`, `scratch/mp-emphasis.mjs`; step 160, 40 games on `main` plus
+the 25 of the fair test, per ask that offered the special): the model picked a special it could not pay for about 5% as
+often as when it could (asks 11-100 MP short: 0.04-0.07 of the rate with the MP; 1-10 short: 0.18; over 100 short: 0.01).
+The leaks are the cheapest ranged specials: Freeze's ice blast picked on 16.0% of short asks against 37.3% with the MP,
+Firen's fire ball 9.2% against 20.4%, Davis's energy ball 5.5% against 27.1%; with 0-14 MP pairs each in data-t8. Moves
+with 40+ pairs (Henry's three, Deep's dash sword) 0-0.2%. Pairs are not the whole story: Dennis's moves (no pairs) 0-1.0%.
+No natural training row picked a special short of its MP.
