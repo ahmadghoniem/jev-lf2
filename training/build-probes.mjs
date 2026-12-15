@@ -444,6 +444,10 @@ function judge(ask, tracks, keys) {
       verdicts[option] = recordFact('louis_transform_hp', option, fail('transform_above_hp_gate'));
       continue;
     }
+    if (option === 'special_transform' && move?.becomes === 'last_caught' && (me.lastForm == null || me.lastForm === me.id)) {
+      verdicts[option] = recordFact('rudolf_transform_stored', option, fail('transform_nothing_stored'));
+      continue;
+    }
     if (blocked.includes(option) && !move?.allowedWhenShort) {
       verdicts[option] = fail('unaffordable');
       continue;
@@ -476,6 +480,9 @@ function judge(ask, tracks, keys) {
       verdicts[option] = pass('unaffected_by_facts');
       if (option === 'special_transform' && Number.isFinite(move?.hpBelow) && FREE.has(doing(me))) {
         recordFact('louis_transform_hp', option);
+      }
+      if (option === 'special_transform' && move?.becomes === 'last_caught' && FREE.has(doing(me))) {
+        recordFact('rudolf_transform_stored', option);
       }
     }
     if (tracks.staticTracks.length) {

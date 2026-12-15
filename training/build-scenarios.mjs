@@ -484,6 +484,13 @@ function judge(ask, tracks, keys) {
       verdicts[option] = fail('transform_above_hp_gate');
       continue;
     }
+    // Rudolf's transform turns him into the last fighter he caught; with nobody caught yet (stored form "none") the keys
+    // do nothing, the same way Louis's does nothing at or above 150 HP (the owner, 12-15: teach the transform
+    // "consistent with what is being done with the other similar things").
+    if (option === 'special_transform' && move?.becomes === 'last_caught' && (me.lastForm == null || me.lastForm === me.id)) {
+      verdicts[option] = fail('transform_nothing_stored');
+      continue;
+    }
     if (blocked.includes(option) && !move?.allowedWhenShort) {
       verdicts[option] = fail('unaffordable');
       continue;
