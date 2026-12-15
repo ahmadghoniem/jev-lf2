@@ -24,22 +24,19 @@ function interceptable(a, maxZ) {
   return (a.flying ?? []).some((i) => i.hostile && front(i) && Math.abs(i.dz ?? 0) <= maxZ);
 }
 
-// One key per beat (Defend, then the direction, then the key), as the 12-05 executor typed every combo. Used after a
-// turn: the two-beat start presses Defend and the direction together, and that direction is the key the turn just
-// tapped, so the game reads a double tap, starts a run, and Defend in a run is a roll (fair-test Henry v Rudolf
-// 2026-12-13T19-13-39 t16-22: Left tapped at 16, released at 20, Defend+Left at 21, rolling at 22). Defend first puts
-// the fighter in the block pose (frame 110, which takes these combos), where the direction cannot start a run.
-// `heads` is the entry combo's group count (Defend, direction, key: 3), so a turn mid-combo restarts it.
-const sequentialPlan = (seq, entry) => ({
-  groups: seq.map((p) => [p]), heads: entry, span: seq.length * PRESS_EVERY,
-  tickAt: (i) => i * PRESS_EVERY, at: (s) => (s % PRESS_EVERY === 0 ? s / PRESS_EVERY : -1),
-});
-const turnsIntoRoll = (plan, seq) => plan.heads > 1 && seq[0] === 'defend' && seq.includes('forward');
+// A Defend+forward combo (D>A, D>J) turns the fighter by itself: the game has one combo reader per side, and the left
+// one fires the move facing left whichever way we faced (px.js `3==this.Vh&&(...,this.As=1,...)`, the right one sets
+// As=0). So with the enemy behind it is typed like every other special, Defend+direction then the key, with the
+// direction toward the enemy and no separate turn tap (the owner, 12-15, on dropping the one-key-per-beat case:
+// "agreed"). The old turn tap followed by Defend+that same direction was a double tap: a run, and Defend in a run is a
+// roll (fair-test Henry v Rudolf 2026-12-13T19-13-39 t16-22).
+const turnsItself = (seq) => seq[0] === 'defend' && seq[1] === 'forward';
 
 function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = null, mp = 0, inPlace = false,
                              maxZ = null, anyDepth = false, profile = null, meetBall = false }) {
-  let plan = pressPlan(seq, entry, fighterId);
-  let turned = false;
+  const plan = pressPlan(seq, entry, fighterId);
+  const selfTurn = plan.heads > 1 && turnsItself(seq);
+  let typedDir = null;
   let step = 0;
   let jumped = false;
   const started = () => step > 0 && step < plan.span;
@@ -69,10 +66,14 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
     // d163912 `depthTo`), and the attack is typed once he is on it. A homing
     // ball, a held charge and a move cast in place go at any depth. Ranged picks made off the line: 8% on 12-05, 21-23%
     // after the hold went (training/touchup/findings.md F13).
-    // The owner, 12-14: "face the other way, then defend, not defend then face the other way". Decided as soon as the
-    // enemy is seen behind, before the line hold below: the turn can come from the facing wrapper during the hold
-    // (Neon's review 8bd8b551: behind and 14-30 off the line, the two-beat start still rolled).
-    if (!t.infront && !turned && turnsIntoRoll(plan, seq)) { plan = sequentialPlan(seq, entry); turned = true; }
+    // The enemy crossed sides after Defend+direction went in: tap the new direction only. Defend already started the
+    // game's reader for both sides, so the tap brings the new side's reader to its second stage and the next tick
+    // presses only the key (`resumeAt`); a fresh Defend would reset it and the special never fired (Neon 8bd8b551,
+    // px.js simulation, enemy crossing at ticks 2-5).
+    if (selfTurn && started() && typedDir && typedDir !== dirTo(a.me, t)) {
+      step = 0; typedDir = dirTo(a.me, t);
+      return { hold: [], tap: [keys[typedDir]] };
+    }
     const zLimit = typeof maxZ === 'function' ? maxZ(a) : maxZ;
     // Measured to the nearest depth we can stand on, so an enemy past the stage's edge does not hold the pick forever.
     if (zLimit != null && !anyDepth && !inPlace && !started() && Math.abs(onStage(a, t.z ?? a.me.z) - a.me.z) > zLimit
@@ -80,7 +81,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
       return { hold: depthTo(a, keys, t.z), lineHold: true };
     }
     const turnFirst = !t.infront && seq.length === 1 && step === 0;
-    if (!t.infront && !turnFirst) {
+    if (!t.infront && !turnFirst && !selfTurn) {
       if (step > 0 && step < plan.heads * PRESS_EVERY) step = 0;
       return { hold: [], tap: [keys[dirTo(a.me, t)]] };
     }
@@ -93,6 +94,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
       const presses = resume ?? plan.groups[index];
       if (!presses || !comboOpen(a.me, seq, entry, presses)) return { hold: [] };
       const codes = presses.map((p) => (p === 'forward' ? keys[dirTo(a.me, t)] : keys[p]));
+      if (presses.includes('forward')) typedDir = dirTo(a.me, t);
       if (turnFirst) { step++; return { hold: [], tap: [keys[dirTo(a.me, t)], ...codes], turn: true }; }
       if (seq.length > 1 && codes.some((c) => down.includes(c))) return { hold: [] };
       if (presses.includes('jump')) jumped = true;
@@ -105,6 +107,7 @@ function aimedAttack(keys, { seq = ['attack'], entry = seq.length, fighterId = n
   run.busy = started;
   run.committed = () => seq.length > 1 && started();
   run.pending = () => step === 0;
+  run.noTurn = () => selfTurn;
   return faced(keys, run);
 }
 

@@ -688,27 +688,30 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepEqual(planAction('defend', { arena: hot, profile: henry, keys }).step(hot, { down: [] }).hold, [keys.defend],
     'a running block with a hit due within 12 ticks rolls, as on 12-05');
 
-  // (2) The owner: "face the other way, then defend, not defend then face the other way". A Defend+forward special (Henry's super arrow is D>J)
-  // picked with the enemy behind turns first and then types one key per beat, so Defend never shares a tick with the
-  // direction the turn just tapped (that double tap ran and rolled: 2026-12-13T19-13-39 t16-22).
+  // (2) 12-15 (the owner, on typing a Defend+forward special in the usual two beats toward the enemy: "agreed"). With
+  // the enemy behind there is no separate turn tap: Defend+Left, then the key; the game's left combo reader turns the
+  // fighter (px.js `this.As=1`). The old turn tap and Defend+that same direction was a double tap that ran and rolled
+  // (2026-12-13T19-13-39 t16-22).
   const stand = { ...me, id: 4, name: 'Henry', frame: 0, mp: 500 };
   const behind = { me: stand, threats: [{ ...calm.threats[0], x: -300, dx: -300, infront: false }],
     items: [], energy: [], walls: [], flying: [] };
   const arrow = planAction('special_super_arrow', { arena: behind, profile: henry, keys });
-  const first = arrow.step(behind, { down: [] });
-  assert.deepEqual(first.tap, [keys.left], `the turn comes first: ${JSON.stringify(first)}`);
-  const turnedMe = { ...behind, me: { ...stand, facing: 'left' }, threats: [{ ...behind.threats[0], infront: true }] };
   const taps = [];
-  for (let i = 0; i < 8; i++) { const s = arrow.step(turnedMe, { down: [] }); if (s.tap?.length) taps.push(s.tap); }
-  assert.deepEqual(taps, [[keys.defend], [keys.left], [keys.jump]], `then Defend, the direction, the key: ${JSON.stringify(taps)}`);
-  // Behind and off our line (Neon's review 8bd8b551): the line hold steps first and the facing wrapper turns during it;
-  // the typing that follows is still one key per beat.
+  for (let i = 0; i < 8; i++) { const s = arrow.step(behind, { down: [] }); if (s.tap?.length) taps.push(s.tap); }
+  assert.deepEqual(taps, [[keys.defend, keys.left], [keys.jump]], `behind: Defend+Left, then the key, no turn tap: ${JSON.stringify(taps)}`);
+  // Behind and off our line: the line hold steps onto his line with no turn tap, then the same two beats.
   const offBehind = { ...behind, threats: [{ ...behind.threats[0], z: 20, dz: 20, zGap: 20 }] };
   const arrow2 = planAction('special_super_arrow', { arena: offBehind, profile: henry, keys });
-  arrow2.step(offBehind, { down: [] });
+  const holdStep = arrow2.step(offBehind, { down: [] });
+  assert.ok(!holdStep.tap?.length && holdStep.hold?.includes(keys.down), `off the line: steps down, taps nothing: ${JSON.stringify(holdStep)}`);
   const offTaps = [];
-  for (let i = 0; i < 8; i++) { const s = arrow2.step(turnedMe, { down: [] }); if (s.tap?.length) offTaps.push(s.tap); }
-  assert.deepEqual(offTaps, [[keys.defend], [keys.left], [keys.jump]], `off the line and behind: ${JSON.stringify(offTaps)}`);
+  for (let i = 0; i < 8; i++) { const s = arrow2.step(behind, { down: [] }); if (s.tap?.length) offTaps.push(s.tap); }
+  assert.deepEqual(offTaps, [[keys.defend, keys.left], [keys.jump]], `off the line and behind: ${JSON.stringify(offTaps)}`);
+  // The enemy crosses behind after Defend+Right went in: only the new direction is tapped, never a fresh Defend.
+  const ahead0 = { ...behind, threats: [{ ...behind.threats[0], x: 300, dx: 300, infront: true }] };
+  const arrow3 = planAction('special_super_arrow', { arena: ahead0, profile: henry, keys });
+  assert.deepEqual(arrow3.step(ahead0, { down: [] }).tap, [keys.defend, keys.right], 'in front: Defend+Right');
+  assert.deepEqual(arrow3.step(behind, { down: [] }).tap, [keys.left], 'he crossed: tap Left only');
   // In front: the two-beat typing is unchanged.
   const ahead = { ...behind, threats: [{ ...behind.threats[0], x: 300, dx: 300, infront: true }] };
   const plain = planAction('special_super_arrow', { arena: ahead, profile: henry, keys });
