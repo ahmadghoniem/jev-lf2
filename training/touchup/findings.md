@@ -435,7 +435,7 @@ names.
 `training/paid-cancel.mjs` (`probeReflexFor`) and `training/build-probes.mjs` (`reflexKind`) call a fresh reflex per
 board. From 19a51c9 (12-14) the reflex hid a special's shot for its first ticks counted from its own first call, so to
 these graders every ball was brand new and never blocked: `training/scripts/check-paid-cancel.mjs` 4c failed from then
-on, and probe rows would carry reflexKind "none" for every ball. Fixed in `b9e43f4` (a shot there on the first call is
+on, and probe rows would carry reflexKind "none" for every ball. Fixed in `768200f` (a shot there on the first call is
 old); the check passes again.
 
 ## F26. The landing dash went along the drift, not the pick (12-17, rechecking Neon 3705da7c)

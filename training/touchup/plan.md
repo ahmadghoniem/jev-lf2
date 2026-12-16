@@ -100,7 +100,7 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - `9880766` two hint sentences cut (lying note, run-out edge distance), three kept ("agreed").
   - `addefe7` Rudolf's live-state transform question ("they go in"); grounded rows are all "none" (no model game has a
     stored form).
-  - `b9e43f4` the one-board graders block balls again (F25; check-paid-cancel passes).
+  - `768200f` the one-board graders block balls again (F25; check-paid-cancel passes).
   - Landing teaching: in (two pair families and four Fact School facts, Neon 3705da7c design; not built yet).
   - Not building: keeping a block through a reflex block ("agreed then dont"); Louis's grab text keeps both outcomes.
   - Council lf2-lastbuild (Sol, Neon): MP pairs for the cheapest ranged special (A/B/C), the edge get-up balance, and
