@@ -741,7 +741,7 @@ const SPACING_SIT = { hold: 30 };
 const PER_SIT = 900;
 const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
   reach_close: 60, reach_in: 50, reach_out: 50, reach_far: 50, reach_off: 50 };
-const SIT_CAP = { john_full: 60, louis: 200, rudolf_transformed: 150,
+const SIT_CAP = { john_full: 60, louis: 200, rudolf_transformed: 150, rudolf_stored: 150, rudolf_none: 150,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
   dennis_ball: 300, ball_hold: 200, run_edge: 120, run_mid: 120,
@@ -835,6 +835,11 @@ for (const d of dirs) {
     if (offscreen) cands.push(['offscreen', {}]);
     if (johnFull) cands.push(['john_full', {}]);
     if (has('Louis')) cands.push(['louis', {}]);
+    // Our Rudolf with a caught form stored, or none yet (state me.stored_form), so the grounded transform question
+    // has both answers (the owner, 12-17: the Rudolf live-state quiz question goes in).
+    if (mn === 'Rudolf') {
+      cands.push([a.me?.lastForm != null && a.me.lastForm !== a.me.id ? 'rudolf_stored' : 'rudolf_none', {}]);
+    }
     if (has('Firen') && balls.length >= 1) cands.push(['firen_ball', { nBalls: balls.length }]);
     if (has('Freeze') && balls.length >= 1) cands.push(['freeze_ball',
       { nBalls: balls.length, ice: balls.some((b) => b.id === ICE_BALL) }]);
@@ -2520,6 +2525,21 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "Rudolf throws the held enemy and turns into that fighter, but the first transform costs 350 MP.",
         "Rudolf drops the held enemy in place and turns into that fighter; the transform costs 50 MP.",
     ], ["jev-harness/src/state/options.mjs:944-950", "Rudolf frame 235 MP and catching transition"]))
+    # The later transform, into the stored form (the owner, 12-14: the state shows stored_form, 'none' before a catch,
+    # "and we teach the model not to pick it"; 12-17: the live-state question goes in). Grounded on Rudolf's own state
+    # by b_rudolfform; this stateless row states the rule.
+    facts.append(engine_fact("rudolf_stored_form", "Rudolf", "transform", [
+        "What does Rudolf's transform do before he has caught anyone, and what does it do once he has?",
+        "Before and after his first neck-hold catch, what happens when Rudolf uses his transform?",
+        "How does a stored caught form change what Rudolf's transform does?",
+    ], "Before any catch it does nothing, since it needs a prior catch; after one it turns him into the last fighter he caught, at no MP.", [
+        "Before any catch it turns him into the enemy he faces for 150 MP; after one it turns him into the last fighter he caught, at no MP.",
+        "Before any catch it turns him into a random fighter; after one it turns him into the last fighter he caught for 150 MP.",
+        "Before any catch it does nothing; after one it turns him into the last fighter he caught, but only while he holds an enemy by the neck.",
+        "Before any catch it makes him invisible; after one it turns him into the last fighter he caught, at no MP.",
+        "Before any catch it does nothing; after one it turns him into the first fighter he ever caught, for 150 MP each time.",
+    ], ["jev-harness/src/state/enemykit.mjs specialDesc (becomes last_caught: 'Needs a prior catch.', turns at no MP)",
+        "jev-harness/src/state/arena.mjs stored_form"]))
     facts.append(engine_fact("flip_body_window", "rules", "projectile", [
         "How can a projectile interact with a fighter during a bodyless flip and after a hittable body box returns?",
         "Compare projectile contact during bodyless somersault frames and after the fighter has a body box again.",
@@ -3898,6 +3918,8 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         return None  # one static rule; stays stateless
     if kind == "catch_transform":
         return None  # one static rule; stays stateless
+    if kind == "rudolf_stored_form":
+        return (["rudolf_stored", "rudolf_none"], "F", "rudolfform")
     if kind == "flip_body_window":
         return None  # one static rule; stays stateless
     if kind == "flip_recovery":
@@ -4383,6 +4405,41 @@ def b_louishp(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
+def b_rudolfform(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    """Rudolf's transform against his own stored form read from the state
+    (me.stored_form, 'none' before a catch): the question names no form."""
+    me = state.get("me") or {}
+    if me.get("name") != "Rudolf":
+        return None
+    X = me.get("stored_form")
+    if not X:
+        return None
+    train = [
+        "From the state, can you use Rudolf's transform right now, and what would it do?",
+        "Going by your stored form in the state, what does Rudolf's transform do now?",
+    ]
+    test = "Based on the state, would Rudolf's transform work if you used it now, and into whom?"
+    if X == "none":
+        ans = "no: no caught form is stored yet, so the transform needs a prior catch"
+        wrongs = [
+            "yes: you turn into the enemy you are facing, at no MP",
+            "yes: you turn into a random fighter for 150 MP",
+            "yes: you turn invisible for a few seconds instead",
+            "yes: you turn into the last fighter you hit, at no MP",
+            "no: the transform only works below half your max HP",
+        ]
+    else:
+        ans = f"yes: you turn into {X}, at no MP"
+        wrongs = [
+            "no: no caught form is stored yet, so the transform needs a prior catch",
+            f"yes: you turn into {X}, but it costs 150 MP",
+            "yes: you turn into a random fighter, at no MP",
+            f"no: you can turn into {X} only while holding an enemy by the neck",
+            "yes: you turn invisible for a few seconds instead",
+        ]
+    return (train, test, ans, wrongs)
+
+
 def b_louisarm(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """The armour readout in this state decides: the model reads Louis's
     armour status from the state rather than from the question text."""
@@ -4827,7 +4884,7 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
 BUILDERS = {
     "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
     "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
-    "louisarm": b_louisarm, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
+    "louisarm": b_louisarm, "rudolfform": b_rudolfform, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
     "reach": b_reach,
 }
@@ -4872,7 +4929,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 bucket_cands.append(s)
             per_sit_cands.append(bucket_cands)
-        if builder_name in ("reach", "runedge") and len(per_sit_cands) > 1:
+        if builder_name in ("reach", "runedge", "rudolfform") and len(per_sit_cands) > 1:
             # Interleave situations so both splits get examples of each outcome.
             max_len = max((len(b) for b in per_sit_cands), default=0)
             for idx_s in range(max_len):
@@ -4911,14 +4968,14 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
                     continue
-                if builder_name in ("reach", "runedge"):
+                if builder_name in ("reach", "runedge", "rudolfform"):
                     is_yes = ans.lower().startswith("yes")
                     lim = (train_target // 2 if is_yes else train_target - train_target // 2) if peeked == "train" else (GROUND_TEST_PER_FACT // 2 if is_yes else GROUND_TEST_PER_FACT - GROUND_TEST_PER_FACT // 2)
                     if per_outcome[(peeked, is_yes)] >= lim:
                         continue
                 split = take_split(s["run"], bucket, train_target)
                 assert split == peeked, (fact["kind"], s["run"])
-                if builder_name in ("reach", "runedge"):
+                if builder_name in ("reach", "runedge", "rudolfform"):
                     per_outcome[(split, ans.lower().startswith("yes"))] += 1
                 if split == "train":
                     instr = train_qs[n_train % len(train_qs)]
