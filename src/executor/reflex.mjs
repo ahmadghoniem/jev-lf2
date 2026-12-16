@@ -214,8 +214,8 @@ export function laneLines(arena, band = LANE_CLEAR) {
     // The reflex does not foresee a special's shot from the caster's windup either (youngShotFilter sets the flag): a
     // shot that does not exist yet is younger than the unseen window. Before this, the lane dodge reacted up to 9 ticks
     // before the shot spawned (Neon 12-14, conversation 05846e41: 151 such starts in the 90 saved games, 22 of them
-    // gusts). Plain stars and arrows (also spawned by a basic attack) are still foreseen: that is the owner's call.
-    if (arena.specialSpawnsUnseen && SPECIAL_ONLY.has(spawn.oid)) continue;
+    // gusts). Since 12-17 the same holds for the plain star and arrow a basic attack throws.
+    if (arena.specialSpawnsUnseen && MOVE_SHOTS.has(spawn.oid)) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
     lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
                  slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
@@ -295,28 +295,28 @@ function swingBlockWorks(me, threat) {
   return bdefend <= UNBLOCKABLE;
 }
 
-// Reaction delay for an enemy's gust (the owner, 12-13: reacting on the gust's first frame "feels like cheating and it
-// happens way too early"; 12-14: "I'm sure about the short 6 ticks window"). The reflex does not see a foe
-// henry_wind (Henry's dragon palm; Louis's phoenix palm and air push) until it is GUST_UNSEEN_TICKS old; the model's
+// Reaction delay for an enemy's shot (the owner, 12-13: reacting on the gust's first frame "feels like cheating and it
+// happens way too early"; 12-14: "I'm sure about the short 6 ticks window"; 12-17, on giving Rudolf's plain star and
+// Henry's plain arrow the same delay: "agreed yet try and make the about 6 ticks even lower like 3 ticks or 0.1 sec so
+// match it for all"). The reflex does not see a foe shot until it is SHOT_UNSEEN_TICKS old (about 0.1 s); the model's
 // asks see it from its first frame, as before, so an answer the model gives in those ticks is its own decision.
+// In step 160's 40 games and 5 of the fair test's, 32 of the 328 plain stars and arrows that reached us (10%) did so
+// within 3 ticks of first being seen, against 174 (53%) within 6; for special-only shots 40 of 130 (31%) against 55 (42%).
 // Age is counted along the gust's frames from where it spawns: Henry's frame 0 (wait 4, 5 ticks) then 1, Louis's
 // frames 50-52 (2 ticks each) then 53 (henry_wind-r.txt). Louis's gust loops on to frame 1 after 53, so the frame
 // a gust spawned on is remembered per slot and its age is counted along that chain only; a gust this reflex did not
 // see spawn is treated as old, and without the game's `waiting` count the age is the number of reflex calls since.
-export const GUST_UNSEEN_TICKS = 6;
-// The same window for every shot only a special move spawns (the owner, 12-14, on Neon's audit: "the same 6-tick
-// delay for all special projectiles" - "agreed"). From the move data: an object some fighter's special spawns and no
-// basic attack does (balls, gusts, the super arrow, ice columns, flames). Rudolf's star and Henry's plain arrow are
-// also a basic attack's shot, so they keep their old timing until the owner rules on them. Neon measured that the
-// window keeps most of the block: 40-86% of these shots still arrive 8 or more ticks after they appear (05846e41).
-export const SPECIAL_ONLY = (() => {
-  const special = new Set(), basic = new Set();
+export const SHOT_UNSEEN_TICKS = 3;
+// The window covers every object a fighter's move spawns, from the move data: balls, gusts, arrows, stars, ice columns,
+// flames (the owner, 12-14, on Neon's audit: "the same 6-tick delay for all special projectiles" - "agreed"; 12-17:
+// Rudolf's plain star and Henry's plain arrow too, "match it for all"). Thrown weapons are not a move's spawn and are
+// seen at once.
+export const MOVE_SHOTS = (() => {
+  const shots = new Set();
   for (const r of index) {
-    for (const m of profileFor(r.character)?.moves ?? []) {
-      for (const id of m.spawns ?? []) (m.category === 'special' ? special : basic).add(id);
-    }
+    for (const m of profileFor(r.character)?.moves ?? []) for (const id of m.spawns ?? []) shots.add(id);
   }
-  return new Set([...special].filter((id) => !basic.has(id)));
+  return shots;
 })();
 export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   if (item?.name !== 'henry_wind') return Infinity;
@@ -329,7 +329,7 @@ export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   }
   return Infinity;
 }
-// A gust's age comes from its frame chain (above); any other special-only shot's age is the number of reflex calls
+// A gust's age comes from its frame chain (above); any other shot's age is the number of reflex calls
 // (one a tick) since this slot first held it, so a shot already in the air when the reflex starts counts from then.
 function youngShotFilter() {
   const spawnOf = new Map();
@@ -347,7 +347,7 @@ function youngShotFilter() {
     }
     // A burning patch on the ground is not a shot: the fire step keeps reacting to it at once (Neon 05846e41, "leave
     // alone": it only ever fired on patches 53-69 ticks old).
-    const isShot = (i) => SPECIAL_ONLY.has(i.id) && i.hostile !== false && framesFor(i.id)?.[i.frame]?.name !== 'ground_fire';
+    const isShot = (i) => MOVE_SHOTS.has(i.id) && i.hostile !== false && framesFor(i.id)?.[i.frame]?.name !== 'ground_fire';
     const shots = all.filter((i) => i.name !== 'henry_wind' && isShot(i));
     const key = (i) => `${i.slot}:${i.id}`;
     const live = new Set(shots.map(key));
@@ -358,10 +358,10 @@ function youngShotFilter() {
         const s = spawnOf.get(i.slot);
         if (!s) return false;
         const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
-        return age < GUST_UNSEEN_TICKS;
+        return age < SHOT_UNSEEN_TICKS;
       }
       const at = isShot(i) ? firstSeen.get(key(i)) : null;
-      return at != null && calls - at < GUST_UNSEEN_TICKS;
+      return at != null && calls - at < SHOT_UNSEEN_TICKS;
     };
     if (!all.some(young)) return { ...arena, specialSpawnsUnseen: true };
     return { ...arena, specialSpawnsUnseen: true, energy: (arena.energy ?? []).filter((i) => !young(i)),
