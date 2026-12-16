@@ -433,19 +433,19 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       'a living clone keeps the fight and front projectile block active');
   }
 
-  // The two burning-run exits come from the frame's Defend and Jump links.
+  // The burning run's Defend and Jump exits go to the same frame: one option, pressed as Defend (the owner, 12-16).
   {
     const burning = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 260 }), davisEnt({ x: 450, z: 350 })];
-    for (const [action, key] of [['then_stop_running_d', P4_KEYS.defend], ['then_stop_running_j', P4_KEYS.jump]]) {
-      const fight = await runScripted({
-        seconds: 0.15, frames: burning,
-        decide: (_tick, { options }) => {
-          assert.ok(action in options, `${action} appears on the burning-run frame`);
-          return Promise.resolve({ action });
-        },
-      });
-      assert.ok(fight.taps.some((tap) => tap.key === key), `frame 260 dispatches ${key}`);
-    }
+    const fight = await runScripted({
+      seconds: 0.15, frames: burning,
+      decide: (_tick, { options }) => {
+        assert.ok('then_stop_running' in options, 'then_stop_running appears on the burning-run frame');
+        assert.ok(!Object.keys(options).some((o) => /^then_stop_running_/.test(o)), 'no per-key copy of the stop');
+        return Promise.resolve({ action: 'then_stop_running' });
+      },
+    });
+    assert.ok(fight.taps.some((tap) => tap.key === P4_KEYS.defend), 'frame 260 dispatches Defend');
+    assert.ok(!fight.taps.some((tap) => tap.key === P4_KEYS.jump), 'frame 260 never dispatches Jump for the stop');
     const waiting = await runScripted({ seconds: 0.15, frames: burning, decide: async () => ({ action: 'wait' }) });
     assert.equal(waiting.taps.length, 0);
 
@@ -453,7 +453,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     // submenus"): a landing pick or a `then_` link arriving with its window closed is dropped, and the fighter keeps
     // what it was doing instead of going idle.
     const standing = (t) => [woodyEnt({ id: 7, name: 'Firen', Ts: 0 }), davisEnt({ x: 450 })];
-    for (const late of ['land_roll', 'then_stop_running_d']) {
+    for (const late of ['land_roll', 'then_stop_running']) {
       let n = 0;
       const fight = await runScripted({
         seconds: 0.2, frames: standing,

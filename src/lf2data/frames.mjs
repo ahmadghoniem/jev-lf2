@@ -223,6 +223,10 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
     for (const [key, raw] of Object.entries(f.transitions ?? {})) {
       const to = Math.abs(raw);
       if (raw === 999 || raw === 0 || !frames[to]) continue;
+      // Defend and Jump into the same frame are one follow-up, listed and pressed as Defend (the owner, 12-16: "we
+      // should make it defend ... since it is what we use for other similar situations"; Firen's stop running and
+      // flame, Dennis's whirlwind kick were offered twice, once per key).
+      if (key === 'j' && f.transitions.d != null && Math.abs(f.transitions.d) === to) continue;
       const k = `${key}>${to}`;
       here.add(k);
       const had = prev.has(k) ? open.get(k) : null;
@@ -249,9 +253,7 @@ function baseLinkName(frames, link, links, fighter = null) {
   const raw = frames[link.to]?.name;
   const name = fighter ? renameLink(fighter, raw, link.to, link.key) : raw;
   const otherName = (l) => (fighter ? renameLink(fighter, frames[l.to]?.name, l.to, l.key) : frames[l.to]?.name);
-  const loopExit = mpLoopFrames(frames).has(link.frame) && (link.key === 'd' || link.key === 'j');
-  const clash = links.some((l) => l !== link && otherName(l) === name
-    && (l.to !== link.to || (loopExit && l.key !== link.key)));
+  const clash = links.some((l) => l !== link && otherName(l) === name && l.to !== link.to);
   return clash ? `${name}_${link.key}` : name;
 }
 
