@@ -94,6 +94,17 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
     (keeping a block through a reflex block: about 0.3 HP a game, not built).
   - Asked to see first: the five hint sentences. Asked for detail: the deferred and dropped lists, the Rudolf
     live-state quiz question, the garbled ffb9f88e:3480 line (it was Neon's "should stay out" executor list read aloud).
+- Owner's notes of 12-17 (session cc06fbb5:805 Hypermark, cc06fbb5:1467):
+  - `e11fdb3` the three landing bugs ("fix all 3"). `456d16c` one 3-tick reflex window for every move's shot, the
+    plain star and arrow included ("make the about 6 ticks even lower like 3 ticks ... match it for all"; F24).
+  - `9880766` two hint sentences cut (lying note, run-out edge distance), three kept ("agreed").
+  - `addefe7` Rudolf's live-state transform question ("they go in"); grounded rows are all "none" (no model game has a
+    stored form).
+  - `b9e43f4` the one-board graders block balls again (F25; check-paid-cancel passes).
+  - Landing teaching: in (two pair families and four Fact School facts, Neon 3705da7c design; not built yet).
+  - Not building: keeping a block through a reflex block ("agreed then dont"); Louis's grab text keeps both outcomes.
+  - Council lf2-lastbuild (Sol, Neon): MP pairs for the cheapest ranged special (A/B/C), the edge get-up balance, and
+    "answer too old" (both seats: build drop-at-reflex-start and ask-at-reflex-end, keep 250 ms).
 
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
@@ -106,10 +117,10 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   lost inside setup holds (step 160 and fair test) against 0-15% for the danger-only check.
 - **Landing (Neon 3705da7c):** the 12-05 "jumps twice" was a jump back plus a dash *away* in 37 of 38 cases, because
   the direction key is released before the landing frame and the game dashes along the drift (`src/executor/loop.mjs`
-  landing step; checked on `2026-12-05T00-57-11` t863-872). Calls: fix the direction so each landing dash goes where it
-  says; stop offering landing moves during a jump attack (or let them run); keep landing picks for the whole air
-  time. Teaching: two pair families (dash away blocked by the stage edge; dash toward into a hit) plus four Fact
-  School facts; new families, so they need the owner's go under "patching only".
+  landing step; checked on `2026-12-05T00-57-11` t863-872). The three bugs are fixed (`e11fdb3`, 12-17: the direction
+  held until the dash, landing picks run after a jump attack, a landing pick lasts the whole air time). Teaching: two
+  pair families (dash away blocked by the stage edge; dash toward into a hit) plus four Fact School facts; the owner
+  12-17: "in". Not built yet.
 - **Step 360's new habits (Neon 686b5dbc, F17):** walking into hazards because no active pair ever rules out
   walking in (`field_punishes_walk_in` was retired); jump attack unpenalised for reach and invisibility
   (`melee_out_of_reach` skips it, the invisibility family was retired and its boards never showed the invisibility).
@@ -120,8 +131,8 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 - **MP pairs for the cheapest ranged special and for Firen and Dennis (F21).**
 - **The 6-tick delay A/B** (`19a51c9`): when the next model is served, an arm on `touchup` with `19a51c9` reverted, in
   its own worktree (as `ab-oldexec`), no flag.
-- **Early reflex reactions not yet ruled:** Rudolf's star and Henry's plain arrow (also basic shots); swing blocks
-  (Neon: a 6-tick window would remove 99% of them).
+- **Early reflex reactions not yet ruled:** swing blocks (Neon: a 6-tick window would remove 99% of them). Rudolf's
+  star and Henry's plain arrow: ruled 12-17 (`456d16c`).
 - The false win (the game reader reads fighters after the match left to the menu); the cheapest-ranged skip; the
   edge get-up balance (31 to 1).
 - A data build, once the above are settled (the owner: "when everything is done i'd start the rebuild").

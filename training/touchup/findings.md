@@ -414,3 +414,34 @@ in the gap while open (neutral, walking, landing) and facing the hitter: 406 in 
 meter at 45, the value a hit that lands sets (engine-proofs G2): the hit had already landed. With the meter under 25,
 3 cases and 8 HP in 25 games. The narrower rule (drop on a knockdown, keep a block answer through a reflex block) is
 not worth building.
+
+## F24. How soon a thrown shot reaches us after it first shows (12-17)
+
+`node scratch/shot-age.mjs training/touchup/runs/challenger.txt training/touchup/runs/fairtest.txt` (step 160's 40 games
+on 12-12 `main` and the 5 fair-test games the list holds; a shot "reaches us" on the first tick it is within 40 across
+and 15 deep; age counted from the tick its slot first held it):
+
+| Shot | Reached us | Within 0-2 ticks | 3-5 | 6-8 | 9+ |
+|---|---|---|---|---|---|
+| Rudolf's plain star, Henry's plain arrow (foe's) | 328 | 32 (10%) | 142 (43%) | 84 (26%) | 70 (21%) |
+| Shots only a special spawns (foe's) | 130 | 40 (31%) | 15 (12%) | 12 (9%) | 63 (48%) |
+
+A 3-tick reflex window misses the 0-2 column; a 6-tick one misses 0-5 (174 of 328 stars and arrows, 53%). The owner
+set 3 ticks for every shot on 12-17 (`456d16c`). `scratch/shot-age-special.mjs` is the same scan over the special-only
+names.
+
+## F25. The one-board graders saw every ball as new after 19a51c9 (12-17)
+
+`training/paid-cancel.mjs` (`probeReflexFor`) and `training/build-probes.mjs` (`reflexKind`) call a fresh reflex per
+board. From 19a51c9 (12-14) the reflex hid a special's shot for its first ticks counted from its own first call, so to
+these graders every ball was brand new and never blocked: `training/scripts/check-paid-cancel.mjs` 4c failed from then
+on, and probe rows would carry reflexKind "none" for every ball. Fixed in `b9e43f4` (a shot there on the first call is
+old); the check passes again.
+
+## F26. The landing dash went along the drift, not the pick (12-17, rechecking Neon 3705da7c)
+
+`node scratch/landing-dash-dir.mjs training/touchup/runs/loop-head.txt` (the 25 12-05 games): of 36 landing dashes
+picked as "toward", 35 moved away from the enemy and 1 toward; the 2 "away" picks moved away. The direction key went up
+the tick after Jump was tapped (`runs/2026-12-05T00-57-11` ticks 863-867), and the crouch dashes along the leftover drift
+when no direction is down (px.js @873789). Step 160's 40 games and the fair test have no landing dash at all (12 and 39
+ticks with a landing pick in force). Fixed in `e11fdb3` with the other two landing bugs.
