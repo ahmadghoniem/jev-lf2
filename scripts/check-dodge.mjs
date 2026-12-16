@@ -149,6 +149,7 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
     // The balls are watched from their spawn: the reflex sees them from their 3rd tick (C18, 12-14 and 12-17).
     const reflex = createReflex();
     const board = { me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls };
+    reflex({ ...board, energy: [] }); // the reflex was running before the balls spawned
     for (let t = 0; t < 3; t++) assert.equal(reflex(board), null, 'a young ball is unseen');
     const r = reflex(board);
     seen.push(r?.action ?? 'none');
@@ -248,6 +249,7 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   const shotAt = (id, name) => ({ ...a, energy: [{ ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z }], flying: [] });
   for (const [id, name] of [[207, 'davis_ball'], [202, 'rudolf_weapon'], [201, 'henry_arrow1']]) {
     const watch = createReflex();
+    watch({ ...a, energy: [], flying: [] }); // running before the shot spawned
     const seen = Array.from({ length: 4 }, () => watch(shotAt(id, name))?.kind ?? null);
     assert.deepEqual(seen.slice(0, 3).filter(Boolean), [], `${name}: no reaction in its first 3 ticks: ${seen}`);
     assert.equal(seen[3], 'block_thrown', `${name} blocked on its 3rd tick: ${seen}`);
@@ -258,5 +260,7 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   for (const [id, name, frame] of [[11, 'Davis', 240], [5, 'Rudolf', 60], [4, 'Henry', 60]]) {
     assert.notEqual(createReflex()(windup(id, name, frame))?.kind, 'lane_dodge', `${name}'s windup (frame ${frame}) draws no reflex dodge`);
   }
+  // A one-board grader (a fresh reflex, the shot already on the board) sees the shot as old and blocks it.
+  assert.equal(createReflex()(shotAt(207, 'davis_ball'))?.kind, 'block_thrown', 'a shot there on the first call is old');
   console.log('C18 every shot a move spawns is unseen by the reflex for 3 ticks: ok');
 }

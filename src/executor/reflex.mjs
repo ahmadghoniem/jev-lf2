@@ -330,7 +330,10 @@ export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
   return Infinity;
 }
 // A gust's age comes from its frame chain (above); any other shot's age is the number of reflex calls
-// (one a tick) since this slot first held it, so a shot already in the air when the reflex starts counts from then.
+// (one a tick) since this slot first held it. A shot already there on the reflex's first call is old: its age is
+// unknown, and in a game the reflex starts before any shot exists, so only the one-board graders call it that way
+// (training/paid-cancel.mjs, training/build-probes.mjs). Before 12-17 they saw every special's shot as new and found
+// no block against any ball (training/scripts/check-paid-cancel.mjs 4c had failed since 19a51c9).
 function youngShotFilter() {
   const spawnOf = new Map();
   const firstSeen = new Map();
@@ -352,7 +355,7 @@ function youngShotFilter() {
     const key = (i) => `${i.slot}:${i.id}`;
     const live = new Set(shots.map(key));
     for (const k of [...firstSeen.keys()]) if (!live.has(k)) firstSeen.delete(k);
-    for (const s of shots) if (!firstSeen.has(key(s))) firstSeen.set(key(s), calls);
+    for (const s of shots) if (!firstSeen.has(key(s))) firstSeen.set(key(s), calls === 1 ? -Infinity : calls);
     const young = (i) => {
       if (i.name === 'henry_wind') {
         const s = spawnOf.get(i.slot);
