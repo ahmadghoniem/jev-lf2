@@ -384,3 +384,33 @@ The leaks are the cheapest ranged specials: Freeze's ice blast picked on 16.0% o
 Firen's fire ball 9.2% against 20.4%, Davis's energy ball 5.5% against 27.1%; with 0-14 MP pairs each in data-t8. Moves
 with 40+ pairs (Henry's three, Deep's dash sword) 0-0.2%. Pairs are not the whole story: Dennis's moves (no pairs) 0-1.0%.
 No natural training row picked a special short of its MP.
+
+## F22. Specials picked just short of their MP: the three unpaired moves, plus MP that regrows before the press (12-16)
+
+`node scratch/mp-near-cost.mjs` (step 160's 40 games on 12-12 `main` plus the fair test's 25; picks of a special short
+of its MP against the move's own pick rate with the MP, 1 = MP ignored):
+
+| Short by | Ratio, all specials | Ratio without ice blast, fire ball, energy ball | Picks | Attempt started anyway |
+|---|---|---|---|---|
+| 1-5 MP | 0.23 | 0.11 | 130 | 48 |
+| 6-10 | 0.12 | 0.03 | 73 | 4 |
+| 11-15 | 0.05 | 0.01 | 27 | 0 |
+| 16-25 | 0.04 | 0.01 | 50 | 1 |
+| 26-50 | 0.04 | 0.01 | 116 | 0 |
+
+The 0.18 of F21's 1-10 band is mostly the moves with no MP pairs (Freeze's ice blast 99 of its 203 picks, Firen's
+fire ball 25); without the three cheapest-ranged specials it is 0.11 at 1-5 short and 0.03 at 6-10, the level of every
+band past 10. What is left at 1-5 short is partly harmless: 48 of the 130 attempts started, because the MP regrew
+while the answer travelled and the move lined up. The data: no MP pair in data-t8 has a board within 25 MP of the cost
+on either side (`MP_MARGIN = 25`, `training/pair-margins.mjs`, the owner's 12-11 "no flipping at 41 to teach 40"), so
+the boundary itself was never shown. The fix that covers the bulk is the cheapest-ranged MP pairs (F21).
+
+## F23. Keeping a block answer through a reflex block would save about 0.3 HP a game (12-16)
+
+`node scratch/keep-block-reflex.mjs <fair-test run dirs>` (25 games, 12-13 harness: only a reflex's start or a knockdown
+drops answers): 283 reflex blocks ended; 229 handed over to idle, 141 of them with the model's latest answer `defend`.
+Those idle gaps last a median 3 ticks (about 0.1 s), and 106 of the 141 handovers were still in the block pose. HP lost
+in the gap while open (neutral, walking, landing) and facing the hitter: 406 in 13 cases, but 10 of those had the guard
+meter at 45, the value a hit that lands sets (engine-proofs G2): the hit had already landed. With the meter under 25,
+3 cases and 8 HP in 25 games. The narrower rule (drop on a knockdown, keep a block answer through a reflex block) is
+not worth building.

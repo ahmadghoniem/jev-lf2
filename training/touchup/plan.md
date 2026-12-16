@@ -85,6 +85,15 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - `51de1bd` held moves state their upkeep the same at any MP; Firen and Dennis join the MP pairs.
   - Settled by the owner: heal orb stays off; small-encoder survey and the low/mid/high pass idea dropped; "arrows"
     in the move name accepted; order-free option reading approved for the retrain (not built yet).
+- Owner's notes of 12-16, second pass (session cc06fbb5:12, on a08a1195:917): "i'm not looking to do another round of
+  training", so anything that teaches the model is in this build or never; harness-only items can still land before
+  the next games.
+  - `3aa9bdf` Defend and Jump into the same frame are one follow-up, pressed as Defend (Firen's stop, Dennis's kick).
+  - Agreed: Neon's F17 fixes inside the existing families (not built yet); no attack rows in this build.
+  - Measured: F22 (near-cost MP picks are the unpaired cheapest-ranged moves plus MP regrowth; no new rule) and F23
+    (keeping a block through a reflex block: about 0.3 HP a game, not built).
+  - Asked to see first: the five hint sentences. Asked for detail: the deferred and dropped lists, the Rudolf
+    live-state quiz question, the garbled ffb9f88e:3480 line (it was Neon's "should stay out" executor list read aloud).
 
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
