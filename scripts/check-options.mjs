@@ -662,7 +662,7 @@ for (const x of [60, 250]) {
   const menuAt = (gap, roomAhead, roomBehind = 500) => buildOptions({ profile: firen, nearest: gap, mp: 400,
     hp: 400, hpMax: 500, hasTarget: true, aligned: true, roomAhead, roomBehind });
   assert.match(menuAt(20, 0).run_in, /run straight ahead/, 'run in remains offered nearby and at the edge');
-  assert.match(menuAt(100, 100, 0).run_out, /stage edge is 0 away/, 'run out describes the available stage room');
+  assert.doesNotMatch(menuAt(100, 100, 0).run_out, /stage edge is/, 'the room behind is in the state, not on run out (12-17, F16)');
   assert.ok(!('roll_away' in menuAt(100, 100)), 'no roll-away option (the owner, 12-16: "agreed we remove it")');
   assert.match(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
 

@@ -136,7 +136,8 @@ setMenuFiltersOff(['targetDown']);
 const lyingOpts = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 60, mp: 300, ...base, targetDown: true, enemyDoing: 'knocked_down' });
 setMenuFiltersOff([]);
 assert.ok('punch' in lyingOpts, 'filter off keeps attacks on the menu against a downed enemy');
-assert.match(lyingOpts.punch, /The enemy is lying on the ground\./);
+// The owner, 12-17 (F16): no note on the option; the state says the enemy is down and when it can be hit.
+assert.doesNotMatch(lyingOpts.punch, /lying on the ground|in the air\.|cannot be hit right now/);
 assert.doesNotMatch(lyingOpts.punch, /can be hit again/);
 
 // Instructions are one fixed sentence; off-screen lives on the threat row.

@@ -13,11 +13,6 @@ const filtersNamed = (names) => new Set(names.map((s) => s.trim()).filter(Boolea
 let FILTERS_OFF = filtersNamed((process.env.MENU_FILTERS_OFF ?? '').split(','));
 export function setMenuFiltersOff(names) { FILTERS_OFF = filtersNamed(names); }
 export const filterOn = (rule) => !FILTERS_OFF.has(rule);
-function downFact(enemyDoing) {
-  if (enemyDoing === 'knocked_down') return 'The enemy is lying on the ground.';
-  if (enemyDoing === 'in_the_air') return 'The enemy is in the air.';
-  return 'The enemy cannot be hit right now.';
-}
 const FREE_TO_BLOCK = new Set(['neutral', 'walking', 'running', 'blocking', 'rolling']);
 const FREE_TO_SWING = new Set([...FREE_TO_BLOCK, 'attacking', 'winding_up_attack']);
 
@@ -148,15 +143,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const runWindow = hasTarget && RUN_IN_WINDOW.has(enemyDoing) && knownEnd;
   const isLying = enemyWindow ? enemyWindow.lying : targetDown;
   const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
-  const landTicks = enemyWindow ? enemyWindow.landsIn : enemyLandTicks;
   const attackBar = ({ arrivalTicks }) => (
     hasTarget ? hitBarFor({ targetDown: isLying, hittableIn, arrivalTicks }) : null
   );
-  const downNote = (miss) => (miss && !filterOn('targetDown') ? downFact(enemyDoing, windowLeft, landTicks) : '');
   const meleeName = (m) => (m.category === 'special' ? `special_${label(m)}` : label(m));
   const gapThen = nearest - Math.max(0, myDoing === 'running' ? xClosing : xComing) * answerTicks;
   const levelThen = aligned || (zClosing > 0 && depth - zClosing * answerTicks <= BOT.AIM_MAX_Z);
-  const down = () => isLying;
   const swungOf = (m) => {
     const mode = held && WEAPON_MODE[m.name];
     return mode ? swing(held.id, myId, mode) : null;
@@ -209,7 +201,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   for (const move of rangedList) {
     options[rangedName(move)] = [
       ...moveFacts(move, { distance: hasTarget ? nearest : null, depth, profile, peers: rangedList, mp, hp, myId, myDoing, myFrame, roomAhead }),
-      downNote(targetDown),
       cost(move),
     ].filter(Boolean).join(' ');
   }
@@ -233,7 +224,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       leapText(move, enemyDoing, enemyAirTicks, enemyLandTicks, answerTicks),
       move.name === 'run_attack' ? 'Attack as soon as the run starts.'
         : move.name === 'dash_attack' ? 'Jump from the run to dash straight ahead, then attack as soon as the dash starts.' : '',
-      downNote(down(move)),
       cost(move),
     ].filter(Boolean).join(' ');
   }
@@ -252,7 +242,6 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     if (!canDo(name)) { skip(name, 'executor', 'no way to carry it out from here'); continue; }
     options[name] = [
       UTILITY_TEXT[move.effect]?.(move, { profile, sameFacing, lastForm }) ?? UTILITY_TEXT.unknown(move),
-      (move.effect === 'lift' || move.effect === 'grab') ? downNote(targetDown) : '',
       cost(move),
     ].filter(Boolean).join(' ');
   }
@@ -291,8 +280,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const downJump = hasTarget && enemyDoing === 'knocked_down'
     && nearest <= JUMP_BACK_X && roomBehind >= carry;
   if (hasTarget) {
-    options.run_out = 'Double-tap away from the enemy and run straight. The stage edge and walls stop the run.'
-      + (Number.isFinite(roomBehind) ? ` The stage edge is ${Math.round(roomBehind)} away in that direction.` : '');
+    // The room behind is in the state (`room_behind`), not repeated here (the owner, 12-17, F16: the sentence alone
+    // told the run-out-at-the-edge training pairs apart).
+    options.run_out = 'Double-tap away from the enemy and run straight. The stage edge and walls stop the run.';
   }
 
   const closeIdle = hasTarget && closeInEligible && atCloseStop;
