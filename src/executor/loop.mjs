@@ -215,6 +215,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let flipped = false;
   let landing = null;
   let landingTappedFor = -1;
+  let landingHold = [];
+  let airSince = 0;
+  let wasAirborne = false;
   let flipAsked = false;
   const windowAsked = new Map();
   let lastGuard = 0;
@@ -387,7 +390,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
     const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
       && !String(action).startsWith('then_');
-    if (plainJump && !flipped) fallSince = nowMs;
+    // A jump's air time starts when the fighter leaves the ground, whatever move it jumped with: a landing pick that
+    // arrives during a jump attack keeps counting from then (the owner, 12-17: "fix all 3").
+    const airborne = (arena.me.y ?? 0) < 0;
+    if (airborne && !wasAirborne) airSince = nowMs;
+    wasAirborne = airborne;
+    if (plainJump && !flipped) fallSince = airborne ? airSince : nowMs;
     if (flipping(myFrames, arena.me) || plainJump) flipped = true;
     else if (arena.me.frame !== FLIP_LANDING) flipped = false;
     if (flipped) reflex = null;
@@ -420,8 +428,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // answer "would no longer replace the current action ... this would apply to all submenus that have items that
     // would no longer be doable in the new window"). Before this, a late land_* replaced a jump attack in flight and
     // the landing cleanup then set the fighter idle (1,294 idle ticks in the 25 fair-test games, Neon 70b53d36).
+    // A landing pick is open for the whole time in the air, a jump attack's included: after its swing the fighter
+    // falls back onto the jump frame and lands on the same crouch (Neon 3705da7c: 19% of the missed landing picks in
+    // step 160's games were asked during a jump attack, offered and never run).
     const windowClosed = (pick) => {
-      if (LANDINGS.has(pick)) return !flipped;
+      if (LANDINGS.has(pick)) return !flipped && !airborne;
       if (!String(pick).startsWith('then_')) return false;
       const frames = framesFor(arena.me.id);
       return !findLink(frames, nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0), pick.slice(5), arena.me.name);
@@ -451,7 +462,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         if (LANDINGS.has(result.action)) landing = { choice: result.action, askedAtMs, epoch: askedEpoch };
         else if (landing && askedAtMs > landing.askedAtMs) landing = null;
 
-        if (result.action !== action && source === policy.name
+        if (result.action !== action && source === policy.name && !LANDINGS.has(result.action)
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
           if (deferred) counts.answers.invalidated++;
           const probs = result.answers?.action?.probabilities ?? {};
@@ -513,7 +524,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       idleWhy = 'the hold ended';
     }
 
-    if (!flipped && LANDINGS.has(action) && source === policy.name) {
+    if (!flipped && !airborne && LANDINGS.has(action) && source === policy.name) {
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'landed'; lastAsk = 0;
     }
 
@@ -657,9 +668,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const toward = dz > BOT.HIT_Z ? down : dz < -BOT.HIT_Z ? up : null;
       return hold.filter((k) => (k !== up && k !== down) || k === toward);
     };
-    if (landing && !isStampValid(landing, epoch, nowMs, staleMs)) {
-      if (nowMs - landing.askedAtMs > staleMs) counts.stale++;
-      else counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+    // A landing pick that arrived in time lasts until the landing: a jump stays 12-21 ticks (about 0.4-0.7 s) in the
+    // air, longer than the 250 ms an answer may take to arrive (Neon 3705da7c: 17-67% of the missed landing picks had
+    // expired in the air). Only a reflex or a knockdown since the ask drops it, and the next jump never reuses it
+    // (`fallSince` below).
+    if (landing && landing.epoch !== epoch) {
+      counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
       landing = null;
     }
     if (planned?.steerKeys && plannedFor === action && source === policy.name) steering = planned;
@@ -673,11 +687,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
       if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
+      // Jump is tapped once, up to 3 ticks before touchdown; a dash's direction stays held until the dash starts. The
+      // crouch reads Left/Right on its own tick and dashes along the leftover drift when neither is down, so releasing
+      // the direction after the tap sent 37 of 38 "dash toward" picks away from the enemy on 12-05 (px.js @873789;
+      // Neon 3705da7c; runs/2026-12-05T00-57-11 ticks 863-867).
       const done = landingTappedFor === fallSince;
-      const step = landingNow === 'none' || done ? { hold: [] } : landingStep(landingNow, arena, keys ?? P4_KEYS);
+      const step = landingNow === 'none' ? { hold: [] }
+        : done ? { hold: landingHold } : landingStep(landingNow, arena, keys ?? P4_KEYS);
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
-      if (step.tap?.length) landingTappedFor = fallSince;
+      if (step.tap?.length) { landingTappedFor = fallSince; landingHold = step.hold ?? []; }
     } else if (!frameAllowsAction(myFrames, arena.me, action, win)) {
       if (myFrames[arena.me.frame].name === 'teleport') counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
       else counts.loopHolds = (counts.loopHolds ?? 0) + 1;

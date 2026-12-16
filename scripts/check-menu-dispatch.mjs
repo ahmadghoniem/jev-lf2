@@ -688,6 +688,68 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(landPreKept.taps.some((x) => x.key === P4_KEYS.defend), 'stored landing taps defend for the roll');
   }
 
+  // 4g. The three landing fixes (the owner, 12-17: "fix all 3"; Neon 3705da7c).
+  {
+    // A plain jump toward the ground: frame 212 in the air, then the 215 crouch, then the dash (213).
+    const air = (y, vy) => ({ Ts: 212, y, Xs: vy });
+    // 1. The dash's direction stays held from the Jump tap until the dash starts (it was released the tick after).
+    const dash = await runScripted({
+      seconds: 0.25,
+      frames: (t) => [woodyEnt(t <= 1 ? air(-60, 2) : t === 2 ? air(-10, 5) : t === 3 ? air(-2, 6) : t <= 5 ? { Ts: 215 }
+        : { Ts: 213 }), davisEnt({ x: 450 })],
+      decide: async () => ({ action: 'land_dash_toward' }),
+    });
+    const jumpTap = dash.taps.find((x) => x.key === P4_KEYS.jump);
+    assert.ok(jumpTap, 'land_dash_toward taps Jump before touchdown');
+    assert.equal(dash.taps.filter((x) => x.key === P4_KEYS.jump).length, 1, 'Jump is tapped once');
+    for (const tick of [3, 4, 5]) {
+      if (tick <= jumpTap.tick) continue;
+      assert.ok(dash.holds.find((h) => h.tick === tick)?.keys.includes(P4_KEYS.right),
+        `the toward key (right) is still held on tick ${tick}, through the crouch`);
+    }
+    assert.ok(!dash.holds.find((h) => h.tick === 6)?.keys.includes(P4_KEYS.right), 'released once the dash has started');
+
+    // 2. A landing pick that arrives during a jump attack runs on the crouch instead of being dropped.
+    let resolveLand, resolved = false, calls = 0;
+    const jumpAttack = await runScripted({
+      seconds: 0.4,
+      frames: (t) => {
+        if (t >= 4 && resolveLand && !resolved) { resolved = true; resolveLand({ action: 'land_roll' }); }
+        const me = t <= 1 ? { Ts: 0 } : t <= 3 ? air(-40, -2) : t <= 6 ? { Ts: 80 + t - 4, y: -45, Xs: 0 }
+          : t === 7 ? air(-30, 3) : t === 8 ? air(-10, 5) : t === 9 ? air(-2, 6) : t <= 11 ? { Ts: 215 } : { Ts: 0 };
+        return [woodyEnt(me), davisEnt({ x: 250 })];
+      },
+      decide: () => {
+        calls++;
+        if (calls === 1) return Promise.resolve({ action: 'jump_attack' });
+        if (calls === 2) return new Promise((r) => { resolveLand = r; });
+        return new Promise(() => {});
+      },
+    });
+    assert.ok(resolved, 'a second question went out during the jump attack');
+    assert.equal(jumpAttack.counts.answers.windowClosed ?? 0, 0, 'the landing pick is not dropped as too late');
+    assert.equal(jumpAttack.counts.landings?.land_roll, 1, 'the landing pick made during a jump attack rolls on landing');
+    assert.ok(jumpAttack.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 8), 'Defend is tapped for the roll');
+
+    // 3. A landing pick made early in a long jump still runs at the landing, past 250 ms (about 7.5 ticks).
+    let resolveEarly, callsEarly = 0;
+    const early = await runScripted({
+      seconds: 0.6,
+      frames: (t) => {
+        if (t === 2) resolveEarly?.({ action: 'land_roll' });
+        return [woodyEnt(t <= 14 ? air(-50, 0) : t === 15 ? air(-10, 5) : t === 16 ? air(-2, 6) : { Ts: 215 }),
+          davisEnt({ x: 450 })];
+      },
+      decide: () => {
+        callsEarly++;
+        if (callsEarly === 1) return new Promise((r) => { resolveEarly = r; });
+        return new Promise(() => {});
+      },
+    });
+    assert.equal(early.counts.landings?.land_roll, 1, 'a landing pick answered 13+ ticks before touchdown still rolls');
+    assert.ok(early.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 15), 'Defend is tapped at the landing');
+  }
+
   {
     // Dennis starting chasing-ball shooting wind-up (frame 298) on the settle
     // tick drops nothing by itself: no reflex took the keys and nobody was hit.
