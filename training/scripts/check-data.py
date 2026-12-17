@@ -542,7 +542,9 @@ for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
         st = r.get("state")
         if st:
             check_state(st, f"{name} {r.get('id')}")
-            check_mirror(st, f"{name} {r.get('id')}", r.get("run"))
+            # Grounded rows carry run "facts"; their game is in the id, so a transformed Rudolf's game-real mirror
+            # passes like it does in pairs and fight rows.
+            check_mirror(st, f"{name} {r.get('id')}", game_of_factschool(r) or r.get("run"))
         if name == "facts/train.jsonl" or (name == "factschool.jsonl" and r.get("split") == "train"):
             check_run_refs(_l, f"{name} {r.get('id')}", forbidden_train, "fact train row references held-out game")
         note_game("facts", r.get("split"), game_of_factschool(r), f"{name} {r.get('id')}")

@@ -840,6 +840,9 @@ for (const d of dirs) {
     if (mn === 'Rudolf') {
       cands.push([a.me?.lastForm != null && a.me.lastForm !== a.me.id ? 'rudolf_stored' : 'rudolf_none', {}]);
     }
+    // Our Rudolf inside the fighter he caught (state me.turned_from), for the grounded turn-back question (the owner,
+    // 12-17: "yes"; three model games have these moments: v Henry 11-19, v Deep 12-02, v John 12-12).
+    if (rudolfTransformed && a.me.turnedFrom != null) cands.push(['rudolf_transformed', {}]);
     if (has('Firen') && balls.length >= 1) cands.push(['firen_ball', { nBalls: balls.length }]);
     if (has('Freeze') && balls.length >= 1) cands.push(['freeze_ball',
       { nBalls: balls.length, ice: balls.some((b) => b.id === ICE_BALL) }]);
@@ -3907,11 +3910,12 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
     if kind == "heal_full_hp":
         return None  # static at full HP; stays stateless
     if kind == "turn_back":
-        # Grounding turn-back needs Rudolf transformed, when his side carries
-        # the caught fighter's name: in a 1v1 that is a mirror-named state, and
-        # the data checks forbid mirror matches anywhere (their Rudolf
-        # exception keys off the game id, which facts rows do not carry).
-        return None
+        # Our Rudolf inside the fighter he caught (me.turned_from: "yes") against
+        # plain Rudolf ("no"). Inside the caught fighter both sides carry the
+        # same name; the grounded picker lets that game-real mirror through for
+        # this builder only, and the data checks read the game from the row id
+        # (the owner, 12-17: "yes" to the three games' turn-back question).
+        return (["rudolf_transformed", "rudolf_none", "rudolf_stored"], None, "turnback")
     if kind == "run_out_at_edge":
         return (["run_edge", "run_mid"], None, "runedge")
     if kind == "off_screen_shot":
@@ -4440,6 +4444,39 @@ def b_rudolfform(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
+def b_turnback(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+    """Rudolf's turn-back against our own state: me.turned_from names the
+    fighter we turn back into; plain Rudolf has nothing to turn back from."""
+    me = state.get("me") or {}
+    X = me.get("turned_from")
+    if X is None and me.get("name") != "Rudolf":
+        return None
+    train = [
+        "From the state, can you turn back right now, and into whom?",
+        "Going by the state, what does turning back do for you now?",
+    ]
+    test = "Based on the state, would turning back work if you used it now, and what would you become?"
+    if X:
+        ans = f"yes: you turn back into {X} and fight with {X}'s own moves again"
+        wrongs = [
+            f"no: you are {X} already, so there is nothing to turn back from",
+            f"yes: you turn back into {X}, but it costs 150 MP",
+            "yes: you turn into a random fighter instead",
+            "no: turning back only works while you hold an enemy by the neck",
+            f"yes: you turn into the enemy you face, not {X}",
+        ]
+    else:
+        ans = "no: you are Rudolf already and not inside a caught fighter, so there is nothing to turn back from"
+        wrongs = [
+            "yes: you turn back into the last fighter you caught",
+            "yes: you turn into the enemy you face, at no MP",
+            "yes: you turn back into Rudolf and refill your MP",
+            "no: turning back only works below half your max HP",
+            "yes: you turn invisible for a few seconds instead",
+        ]
+    return (train, test, ans, wrongs)
+
+
 def b_louisarm(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     """The armour readout in this state decides: the model reads Louis's
     armour status from the state rather than from the question text."""
@@ -4884,7 +4921,7 @@ def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
 BUILDERS = {
     "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
     "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
-    "louisarm": b_louisarm, "rudolfform": b_rudolfform, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
+    "louisarm": b_louisarm, "rudolfform": b_rudolfform, "turnback": b_turnback, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
     "reach": b_reach,
 }
@@ -4922,14 +4959,16 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
             for s in pools.get(sit, []):
                 if need_me is not None and s["me"] != need_me:
                     continue
-                # No mirror matches anywhere, even in transformed states.
+                # No mirror matches anywhere, except our Rudolf inside the
+                # fighter he caught for the turn-back question (game-real).
                 if any(t.get("name", "").lower() == s["me"].lower()
-                       for t in s["state"].get("threats", [])):
+                       for t in s["state"].get("threats", [])) and not (
+                           builder_name == "turnback" and (s["state"].get("me") or {}).get("turned_from")):
                     n_mirror += 1
                     continue
                 bucket_cands.append(s)
             per_sit_cands.append(bucket_cands)
-        if builder_name in ("reach", "runedge", "rudolfform") and len(per_sit_cands) > 1:
+        if builder_name in ("reach", "runedge", "rudolfform", "turnback") and len(per_sit_cands) > 1:
             # Interleave situations so both splits get examples of each outcome.
             max_len = max((len(b) for b in per_sit_cands), default=0)
             for idx_s in range(max_len):
@@ -4968,14 +5007,14 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     continue
                 if peeked == "test" and n_test >= GROUND_TEST_PER_FACT:
                     continue
-                if builder_name in ("reach", "runedge", "rudolfform"):
+                if builder_name in ("reach", "runedge", "rudolfform", "turnback"):
                     is_yes = ans.lower().startswith("yes")
                     lim = (train_target // 2 if is_yes else train_target - train_target // 2) if peeked == "train" else (GROUND_TEST_PER_FACT // 2 if is_yes else GROUND_TEST_PER_FACT - GROUND_TEST_PER_FACT // 2)
                     if per_outcome[(peeked, is_yes)] >= lim:
                         continue
                 split = take_split(s["run"], bucket, train_target)
                 assert split == peeked, (fact["kind"], s["run"])
-                if builder_name in ("reach", "runedge", "rudolfform"):
+                if builder_name in ("reach", "runedge", "rudolfform", "turnback"):
                     per_outcome[(split, ans.lower().startswith("yes"))] += 1
                 if split == "train":
                     instr = train_qs[n_train % len(train_qs)]
@@ -5551,8 +5590,6 @@ def main() -> int:
     print(f"Wrote {len(rows)} rows to {args.out}\n")
     print_coverage_and_audit(fighters, special_facts, rule_facts, rows, sample_stats)
     targeted = {f["kind"] for f in fight_facts}
-    # turn_back is in scope (a generate_meeting_facts fact) but ungroundable.
-    targeted.add("turn_back")
     print_grounded_report(rows, ground_stats, targeted)
     return 0
 
