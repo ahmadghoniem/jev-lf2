@@ -105,6 +105,16 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - Not building: keeping a block through a reflex block ("agreed then dont"); Louis's grab text keeps both outcomes.
   - Council lf2-lastbuild (Sol, Neon): MP pairs for the cheapest ranged special (A/B/C), the edge get-up balance, and
     "answer too old" (both seats: build drop-at-reflex-start and ask-at-reflex-end, keep 250 ms).
+  - `a4518a4` "answer too old" changes 1 and 2 built; `fb9599b` John's run/dash attack page.
+- Owner's notes of 12-17, third pass (session 67c28c78:12, Hypermark on cc06fbb5:2822):
+  - `0166777` "close the distance" one stop at any MP (option B, "go"); the cheapest ranged special and the 40 MP
+    balls join the MP pairs. Asked: teach picking it over "close in" by MP (proposal in the reply, not built).
+  - `8ad265c` Rudolf's turn-back question grounded on the three caught-foe games ("yes"; note in `findings.md`).
+  - Measured: F27 (falls with a shot on our line; the landing menu after a flip), F28 (loops that cannot hit), F29
+    (the 12-08 run steering). Loop stop: no executor stop ("i don't want to"); teaching it is agreed in principle,
+    design waiting on the owner.
+  - `training/research/state-texts.html`: the 33 state texts over three words with suggested short versions, for the
+    owner's picks (generator `scratch/state-texts-page.mjs`).
 
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades

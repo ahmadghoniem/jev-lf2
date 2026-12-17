@@ -445,3 +445,53 @@ picked as "toward", 35 moved away from the enemy and 1 toward; the 2 "away" pick
 the tick after Jump was tapped (`runs/2026-12-05T00-57-11` ticks 863-867), and the crouch dashes along the leftover drift
 when no direction is down (px.js @873789). Step 160's 40 games and the fair test have no landing dash at all (12 and 39
 ticks with a landing pick in force). Fixed in `e11fdb3` with the other two landing bugs.
+
+## F27. Falls with a shot on our line, and the landing menu after a flip (12-17)
+
+`node scratch/fall-shot.mjs` (12-05 baseline 25 games, step 160's 40 on 12-12 `main`, fair test 25; every fall that
+reaches the air-recovery window; a shot or thrown weapon "on our line" is hostile, in flight, within 12 deep and due
+within 40 ticks; HP lost over the 60 ticks, 2 s, from the window):
+
+| | baseline | step 160 | fair test |
+|---|---|---|---|
+| Falls reaching the window | 106 | 267 | 163 |
+| ... with a shot on our line | 21 (all stayed down) | 6 (all stayed down) | 5 (all stayed down) |
+| Ordinary falls flipped (nothing due) | 0 of 80 | 8 of 246 (3%) | 7 of 158 (4%) |
+| ... HP lost in 2 s: flip / stay down | - / 2.5 | 4.3 / 0.8 | 45.4 / 3.4 |
+| ... flips hit in the landing crouch or 10 ticks after | - | 3 of 8 | 3 of 7 |
+| Thrown falls flipped | 0 of 5 (stay down lost 25.0) | 15 of 15 (lost 13.2) | none |
+| Flips with a landing pick in force on touchdown | - | 1 of 22 | 0 of 6 |
+
+The flip-into-a-shot case never came up: with a shot due, every fall stayed down. Every flip had its landing question out
+and answered before touchdown (22 of 22, 6 of 6); the model picked a landing move on 1 of them, and Defend or an attack
+special otherwise (during flips in step 160: Defend 19, summon sword 15, ice blast 7, punch 5).
+
+## F28. Our MP loops kept running while they could not hit (12-17)
+
+`node scratch/loop-stop-moments.mjs --all`: ticks inside Firen's burning run and flame and Dennis's whirlwind kick where
+the 11-16 executor stop (removed 12-11, `7dd30eb`) would have ended the loop: the enemy knocked down, falling 100+ away,
+or past the move's reach + 25 and moving away.
+
+| | Loops | Loops with such a moment | Their ticks | MP spent in them | Asks there: the stop picked |
+|---|---|---|---|---|---|
+| Step 160 (8 Firen/Dennis games) | 67 | 14 (21%) | 102 of 724 (14%) | 298 | 5 of 23 (run away 12, Defend 4) |
+| Every crazy model game since 10-22 (159) | 275 | 68 (25%) | 1,267 of 7,216 (18%) | 3,570 | 5 of 35 |
+
+Of the 1,267 ticks: enemy down 870, falling clear 163, past reach and moving away 234. No training row or quiz covers the
+stop today. The owner, 12-17: leave the stop to the model ("i don't want to" bring the executor stop back) and teach it.
+
+## F29. What the 12-08 run steering did that nothing does now (12-17)
+
+`3d28564` (12-08) added two steerings that `422d557` removed on 12-12 and the 12-13 restore (`6d8da63`) did not bring
+back: a plain run toward the enemy stepped onto his line, and running away drifted off a non-homing ball's line.
+`node scratch/runout-ball.mjs`: of 536 run-aways in step 160's games and 337 in the fair test, 2 and 1 had a shot on our
+line due within 30 ticks, and none was hit by it. The plain run toward the enemy was picked 0 times in step 160's games
+and once in the fair test. Neither ran in any model game we measured.
+
+## Note: Rudolf caught a foe in three model games (12-17; missed twice before)
+
+`runs/2026-11-19T03-07-18` (v Henry), `runs/2026-12-02T03-10-22` (v Deep) and `runs/2026-12-12T19-47-28` (v John, caught
+at tick 2017): our Rudolf caught the foe and fought as him to the end, never turning back. Find them with
+`rg -l '"lastForm":[0-9]' -g judgements.jsonl runs/`, leaving out the 11-05 scripted `rudolf-transform-live` runs. Inside
+the caught fighter the state shows `turned_from: Rudolf` and both sides carry the same name; Fact School's turn-back
+question is grounded on these moments since `8ad265c`.
