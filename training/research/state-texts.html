@@ -1,0 +1,329 @@
+<!doctype html><meta charset="utf-8"><title>State texts: today's wording and a shorter one</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;background:#14161a;color:#e6e6e6;max-width:1250px;margin:24px auto;padding:0 16px}
+h1{font-size:24px} h2{font-size:19px;margin-top:34px;border-bottom:1px solid #333;padding-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:14px} td,th{border-bottom:1px solid #2a2e36;padding:6px 8px;vertical-align:top;text-align:left}
+th{color:#aab;font-weight:600} .n{text-align:right;white-space:nowrap} .f{color:#9ab;font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap}
+.w{color:#889;font-size:12px;max-width:260px} .also{color:#776} .why{color:#99a;font-size:12px;margin-top:4px}
+.ed{background:#1f2a22;border:1px solid #3a5a44;border-radius:4px;padding:3px 6px;min-width:150px;outline:none}
+.ed:focus{border-color:#7d7} .ed.changed{background:#2a2a1a;border-color:#aa8}
+.card{background:#1d2026;border-radius:8px;padding:10px 14px;margin:12px 0} pre{white-space:pre-wrap;font-size:12px;margin:0}
+mark{background:#6b4a1a;color:#fff} .meta{color:#99a;font-size:13px} button{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid #567;background:#24303c;color:#e6e6e6;cursor:pointer}
+#out{width:100%;height:140px;background:#101216;color:#ddd;border:1px solid #333;border-radius:6px;font:12px ui-monospace,monospace;margin-top:8px}
+ol li{margin:6px 0}
+</style>
+<h1>State texts: today's wording and a shorter one</h1>
+<p>Every text value in the state, rebuilt with today's touch-up code from the 19,038 questions of step 160's 40 games
+(12-12). 200 different texts appear; 33 are longer than three words. Numbers ("207 of 500") are left out.
+Nothing in the harness changes until you pick: edit the green boxes (type <b>keep</b> to leave a text as it is), then press
+<b>Copy my picks</b> and paste the result back to me.</p>
+
+<h2>Texts over three words (33)</h2>
+<table><tr><th>Field</th><th>Today</th><th>Words</th><th>Share of questions</th><th>Suggested (edit me)</th><th>Made in (* quoted elsewhere too, see below)</th></tr>
+<tr data-field="danger[].in_your_block" data-text="each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend"><td class="f">danger[].in_your_block</td><td>each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend</td><td class="n">31</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">locks your block</div><div class="why">The full rule (only a special from Defend leaves the pose) is a fact for Fact School, not a state value; the state only needs to say the block is locked. 0.1% of asks.</div></td><td class="w">arena.mjs (the block-lock line)</td></tr>
+<tr data-field="threats[].move" data-text="blows a wind gust forward and behind"><td class="f">threats[].move</td><td>blows a wind gust forward and behind</td><td class="n">7</td><td class="n">1.0%</td><td><div class="ed" contenteditable="true" spellcheck="false">gust both ways</div><div class="why">&quot;Both ways&quot; keeps the part behind it.</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="throws a piercing ball that homes in"><td class="f">threats[].move</td><td>throws a piercing ball that homes in</td><td class="n">7</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing piercing ball</div><div class="why">One word for &quot;homes in&quot; (enemy move) and &quot;chases&quot; (flying ball), which say the same thing today.</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="throws a normal ball that homes in"><td class="f">threats[].move</td><td>throws a normal ball that homes in</td><td class="n">7</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing normal ball</div><div class="why">The enemy move and the flying ball say the same thing two ways today (&quot;homes in&quot; and &quot;chases&quot;); one word for both.</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="swings a sword where it stands"><td class="f">threats[].move</td><td>swings a sword where it stands</td><td class="n">6</td><td class="n">0.3%</td><td><div class="ed" contenteditable="true" spellcheck="false">standing sword swing</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="leaps forward 220, swinging a sword"><td class="f">threats[].move</td><td>leaps forward 220, swinging a sword</td><td class="n">6</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">sword leap 220</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="leaps forward 150, swinging a sword"><td class="f">threats[].move</td><td>leaps forward 150, swinging a sword</td><td class="n">6</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">sword leap 150</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="sets off a blast around it"><td class="f">threats[].move</td><td>sets off a blast around it</td><td class="n">6</td><td class="n">0.0%</td><td><div class="ed" contenteditable="true" spellcheck="false">blast around it</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="own_projectiles[].what" data-text="a normal ball that chases"><td class="f">own_projectiles[].what</td><td>a normal ball that chases</td><td class="n">5</td><td class="n">2.9%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing normal ball</div><div class="why">The enemy move and the flying ball say the same thing two ways today (&quot;homes in&quot; and &quot;chases&quot;); one word for both.</div></td><td class="w">enemykit.mjs (ball names) and arena.mjs *</td></tr>
+<tr data-field="threats[].move" data-text="blows a wind gust forward"><td class="f">threats[].move</td><td>blows a wind gust forward</td><td class="n">5</td><td class="n">0.4%</td><td><div class="ed" contenteditable="true" spellcheck="false">gust forward</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="danger[].what" data-text="a piercing ball that chases"><td class="f">danger[].what</td><td>a piercing ball that chases</td><td class="n">5</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing piercing ball</div><div class="why">One word for &quot;homes in&quot; (enemy move) and &quot;chases&quot; (flying ball), which say the same thing today.</div></td><td class="w">enemykit.mjs (ball names) and arena.mjs *</td></tr>
+<tr data-field="threats[].move" data-text="pours fire out in front"><td class="f">threats[].move</td><td>pours fire out in front</td><td class="n">5</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">fire stream</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="own_projectiles[].what" data-text="a piercing ball that chases"><td class="f">own_projectiles[].what</td><td>a piercing ball that chases</td><td class="n">5</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing piercing ball</div><div class="why">One word for &quot;homes in&quot; (enemy move) and &quot;chases&quot; (flying ball), which say the same thing today.</div></td><td class="w">enemykit.mjs (ball names) and arena.mjs *</td></tr>
+<tr data-field="threats[].move" data-text="grabs you from a distance"><td class="f">threats[].move</td><td>grabs you from a distance</td><td class="n">5</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">grab from afar</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="danger[].what" data-text="a normal ball that chases"><td class="f">danger[].what</td><td>a normal ball that chases</td><td class="n">5</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">homing normal ball</div><div class="why">The enemy move and the flying ball say the same thing two ways today (&quot;homes in&quot; and &quot;chases&quot;); one word for both.</div></td><td class="w">enemykit.mjs (ball names) and arena.mjs *</td></tr>
+<tr data-field="threats[].move" data-text="throws a normal ball"><td class="f">threats[].move</td><td>throws a normal ball</td><td class="n">4</td><td class="n">3.9%</td><td><div class="ed" contenteditable="true" spellcheck="false">normal ball</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="rushes forward 350, kicking"><td class="f">threats[].move</td><td>rushes forward 350, kicking</td><td class="n">4</td><td class="n">0.8%</td><td><div class="ed" contenteditable="true" spellcheck="false">kick rush 350</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="rushes forward 190, kicking"><td class="f">threats[].move</td><td>rushes forward 190, kicking</td><td class="n">4</td><td class="n">0.6%</td><td><div class="ed" contenteditable="true" spellcheck="false">kick rush 190</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="punches where it stands"><td class="f">threats[].move</td><td>punches where it stands</td><td class="n">4</td><td class="n">0.6%</td><td><div class="ed" contenteditable="true" spellcheck="false">standing punch</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="rushes forward 100, punching"><td class="f">threats[].move</td><td>rushes forward 100, punching</td><td class="n">4</td><td class="n">0.6%</td><td><div class="ed" contenteditable="true" spellcheck="false">punch rush 100</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="throws an ice ball"><td class="f">threats[].move</td><td>throws an ice ball</td><td class="n">4</td><td class="n">0.4%</td><td><div class="ed" contenteditable="true" spellcheck="false">ice ball</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="kicks where it stands"><td class="f">threats[].move</td><td>kicks where it stands</td><td class="n">4</td><td class="n">0.4%</td><td><div class="ed" contenteditable="true" spellcheck="false">standing kick</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="leaps forward 260, striking"><td class="f">threats[].move</td><td>leaps forward 260, striking</td><td class="n">4</td><td class="n">0.3%</td><td><div class="ed" contenteditable="true" spellcheck="false">strike leap 260</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="charges forward on fire"><td class="f">threats[].move</td><td>charges forward on fire</td><td class="n">4</td><td class="n">0.3%</td><td><div class="ed" contenteditable="true" spellcheck="false">fire charge</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="leaps forward 120, striking"><td class="f">threats[].move</td><td>leaps forward 120, striking</td><td class="n">4</td><td class="n">0.3%</td><td><div class="ed" contenteditable="true" spellcheck="false">strike leap 120</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="leaps forward 110, striking"><td class="f">threats[].move</td><td>leaps forward 110, striking</td><td class="n">4</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">strike leap 110</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="me.armour" data-text="off (guard above 1)"><td class="f">me.armour</td><td>off (guard above 1)</td><td class="n">4</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">keep</div><div class="why">Already short; the number is the condition the model needs.</div></td><td class="w">arena.mjs (Louis armour) *</td></tr>
+<tr data-field="threats[].armour" data-text="off (guard above 1)"><td class="f">threats[].armour</td><td>off (guard above 1)</td><td class="n">4</td><td class="n">0.2%</td><td><div class="ed" contenteditable="true" spellcheck="false">keep</div><div class="why">Already short; the number is the condition the model needs.</div></td><td class="w">arena.mjs (Louis armour) *</td></tr>
+<tr data-field="threats[].move" data-text="casts a force field"><td class="f">threats[].move</td><td>casts a force field</td><td class="n">4</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">force field</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="rushes forward 230, kicking"><td class="f">threats[].move</td><td>rushes forward 230, kicking</td><td class="n">4</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">kick rush 230</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="fires 5 throwing stars"><td class="f">threats[].move</td><td>fires 5 throwing stars</td><td class="n">4</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">5 throwing stars</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="sends ice columns forward"><td class="f">threats[].move</td><td>sends ice columns forward</td><td class="n">4</td><td class="n">0.1%</td><td><div class="ed" contenteditable="true" spellcheck="false">ice columns</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+<tr data-field="threats[].move" data-text="teleports next to you"><td class="f">threats[].move</td><td>teleports next to you</td><td class="n">4</td><td class="n">0.0%</td><td><div class="ed" contenteditable="true" spellcheck="false">teleports beside you</div></td><td class="w">enemykit.mjs (enemy move looks) *</td></tr>
+</table>
+<p><button id="copy">Copy my picks</button> <span id="msg" class="meta"></span></p>
+<textarea id="out" readonly placeholder="Your picks appear here after you press the button."></textarea>
+
+<h2>How a change reaches play and training</h2>
+<ol>
+<li><b>One place per text.</b> Each wording is made in one spot (the right-hand column). The live questions, the replays of saved
+questions, the training pairs, the Fact School questions and the test boards all build the state through that same spot, so
+there is nothing to copy by hand.</li>
+<li><b>The few places that quote a text</b> (marked *) are updated in the same change:
+<ul><li>enemykit.mjs (enemy move looks): Fact School wrong answers copy the look style (factschool_gen.py, the &quot;melee&quot; look list); check-motion asserts &quot;where it stands&quot;; build-flips.mjs matches &quot;casts a force field&quot;</li><li>enemykit.mjs (ball names) and arena.mjs: factschool_gen.py reads the &quot; that chases&quot; ending to tell homing balls apart</li><li>arena.mjs (Louis armour): check-options and check-invisible assert it</li></ul></li>
+<li><b>Before the data rebuild:</b> the offline checks, then the saved-question replay over a sample of step 160's questions to
+confirm only the edited texts changed.</li>
+<li><b>At the data rebuild:</b> every training row's state is rebuilt from the saved game, so the new wording is in all of them.
+The model then trains on the same words it will read in play.</li>
+</ol>
+<p class="meta">A wording the model was not trained on is words it never saw, so a change here lands with the touch-up data build
+(the last training run) or not at all.</p>
+
+<h2>Real states as the model reads them (long texts marked)</h2>
+<div class="card"><div class="meta">runs/2026-12-12T18-58-25, tick 72</div><pre>{
+ &quot;me&quot;: {
+  &quot;name&quot;: &quot;Henry&quot;,
+  &quot;hp&quot;: &quot;497 of 500&quot;,
+  &quot;mp&quot;: &quot;56 of 500&quot;,
+  &quot;guard_meter&quot;: &quot;24 of 30&quot;,
+  &quot;guard_state&quot;: &quot;blocking&quot;,
+  &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+  &quot;holding&quot;: &quot;none&quot;,
+  &quot;stance&quot;: &quot;blocking&quot;,
+  &quot;pose_ticks_left&quot;: 14,
+  &quot;facing&quot;: &quot;left&quot;,
+  &quot;keys_in_ticks&quot;: 4,
+  &quot;room_behind&quot;: 502
+ },
+ &quot;threats&quot;: [
+  {
+   &quot;name&quot;: &quot;Rudolf&quot;,
+   &quot;distance&quot;: 153,
+   &quot;side&quot;: &quot;front&quot;,
+   &quot;facing&quot;: &quot;right&quot;,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 1,
+   &quot;doing&quot;: &quot;shooting&quot;,
+   &quot;move&quot;: <mark>&quot;fires 5 throwing stars&quot;</mark>,
+   &quot;takes_effect_in&quot;: 6,
+   &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+   &quot;guard_state&quot;: &quot;none&quot;,
+   &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+   &quot;vulnerable&quot;: false,
+   &quot;hp&quot;: &quot;500 of 500&quot;,
+   &quot;mp&quot;: &quot;111 of 500&quot;
+  }
+ ],
+ &quot;danger&quot;: [],
+ &quot;phase&quot;: {
+  &quot;enemies_left&quot;: 1
+ }
+}</pre></div>
+<div class="card"><div class="meta">runs/2026-12-12T19-02-48, tick 98</div><pre>{
+ &quot;me&quot;: {
+  &quot;name&quot;: &quot;Rudolf&quot;,
+  &quot;hp&quot;: &quot;495 of 500&quot;,
+  &quot;mp&quot;: &quot;267 of 500&quot;,
+  &quot;guard_meter&quot;: &quot;49 of 30&quot;,
+  &quot;guard_state&quot;: &quot;none&quot;,
+  &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+  &quot;holding&quot;: &quot;none&quot;,
+  &quot;stance&quot;: &quot;rolling&quot;,
+  &quot;pose_ticks_left&quot;: 7,
+  &quot;hittable_in_ticks&quot;: 4,
+  &quot;stored_form&quot;: &quot;none&quot;,
+  &quot;facing&quot;: &quot;right&quot;,
+  &quot;keys_in_ticks&quot;: 4,
+  &quot;room_behind&quot;: 2030
+ },
+ &quot;threats&quot;: [
+  {
+   &quot;name&quot;: &quot;John&quot;,
+   &quot;distance&quot;: 228,
+   &quot;side&quot;: &quot;behind&quot;,
+   &quot;facing&quot;: &quot;right&quot;,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 1,
+   &quot;doing&quot;: &quot;casting&quot;,
+   &quot;move&quot;: <mark>&quot;throws a piercing ball that homes in&quot;</mark>,
+   &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+   &quot;guard_state&quot;: &quot;none&quot;,
+   &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+   &quot;vulnerable&quot;: true,
+   &quot;open_ticks&quot;: 5,
+   &quot;hp&quot;: &quot;500 of 500&quot;,
+   &quot;mp&quot;: &quot;17 of 500&quot;
+  }
+ ],
+ &quot;danger&quot;: [
+  {
+   &quot;what&quot;: <mark>&quot;a piercing ball that chases&quot;</mark>,
+   &quot;distance&quot;: 218,
+   &quot;side&quot;: &quot;behind&quot;,
+   &quot;arrives_in_ticks&quot;: 14,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 2
+  }
+ ],
+ &quot;phase&quot;: {
+  &quot;enemies_left&quot;: 1
+ }
+}</pre></div>
+<div class="card"><div class="meta">runs/2026-12-12T19-07-54, tick 2353</div><pre>{
+ &quot;me&quot;: {
+  &quot;name&quot;: &quot;John&quot;,
+  &quot;hp&quot;: &quot;52 of 500&quot;,
+  &quot;mp&quot;: &quot;50 of 500&quot;,
+  &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+  &quot;guard_state&quot;: &quot;none&quot;,
+  &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+  &quot;holding&quot;: &quot;none&quot;,
+  &quot;stance&quot;: &quot;casting&quot;,
+  &quot;pose_ticks_left&quot;: 14,
+  &quot;hittable_in_ticks&quot;: 1,
+  &quot;facing&quot;: &quot;left&quot;,
+  &quot;keys_in_ticks&quot;: 4,
+  &quot;room_behind&quot;: 214
+ },
+ &quot;threats&quot;: [
+  {
+   &quot;name&quot;: &quot;Woody&quot;,
+   &quot;distance&quot;: 242,
+   &quot;side&quot;: &quot;front&quot;,
+   &quot;facing&quot;: &quot;right&quot;,
+   &quot;line&quot;: &quot;below you&quot;,
+   &quot;line_gap&quot;: 77,
+   &quot;doing&quot;: &quot;walking&quot;,
+   &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+   &quot;guard_state&quot;: &quot;none&quot;,
+   &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+   &quot;vulnerable&quot;: false,
+   &quot;hp&quot;: &quot;272 of 500&quot;,
+   &quot;mp&quot;: &quot;126 of 500&quot;
+  }
+ ],
+ &quot;own_projectiles&quot;: [
+  {
+   &quot;what&quot;: <mark>&quot;a piercing ball that chases&quot;</mark>,
+   &quot;distance&quot;: 24,
+   &quot;side&quot;: &quot;behind&quot;,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 1,
+   &quot;arrives_in_ticks&quot;: 28
+  }
+ ],
+ &quot;danger&quot;: [],
+ &quot;phase&quot;: {
+  &quot;enemies_left&quot;: 1
+ }
+}</pre></div>
+<div class="card"><div class="meta">runs/2026-12-12T19-21-12, tick 227</div><pre>{
+ &quot;me&quot;: {
+  &quot;name&quot;: &quot;Davis&quot;,
+  &quot;hp&quot;: &quot;403 of 500&quot;,
+  &quot;mp&quot;: &quot;109 of 500&quot;,
+  &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+  &quot;guard_state&quot;: &quot;none&quot;,
+  &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+  &quot;holding&quot;: &quot;none&quot;,
+  &quot;stance&quot;: &quot;attacking&quot;,
+  &quot;facing&quot;: &quot;right&quot;,
+  &quot;keys_in_ticks&quot;: 4,
+  &quot;room_behind&quot;: 1553
+ },
+ &quot;threats&quot;: [
+  {
+   &quot;name&quot;: &quot;Louis&quot;,
+   &quot;distance&quot;: 30,
+   &quot;side&quot;: &quot;front&quot;,
+   &quot;facing&quot;: &quot;left&quot;,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 11,
+   &quot;doing&quot;: &quot;in_the_air&quot;,
+   &quot;lands_in_ticks&quot;: 1,
+   &quot;guard_meter&quot;: &quot;16 of 30&quot;,
+   &quot;guard_state&quot;: &quot;none&quot;,
+   &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+   &quot;vulnerable&quot;: false,
+   &quot;armour&quot;: <mark>&quot;off (guard above 1)&quot;</mark>,
+   &quot;hp&quot;: &quot;498 of 500&quot;,
+   &quot;mp&quot;: &quot;259 of 500&quot;
+  }
+ ],
+ &quot;danger&quot;: [],
+ &quot;phase&quot;: {
+  &quot;enemies_left&quot;: 1
+ }
+}</pre></div>
+<div class="card"><div class="meta">runs/2026-12-12T18-58-25, tick 2405</div><pre>{
+ &quot;me&quot;: {
+  &quot;name&quot;: &quot;Henry&quot;,
+  &quot;hp&quot;: &quot;65 of 500&quot;,
+  &quot;mp&quot;: &quot;40 of 500&quot;,
+  &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+  &quot;guard_state&quot;: &quot;none&quot;,
+  &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+  &quot;holding&quot;: &quot;none&quot;,
+  &quot;stance&quot;: &quot;recovering&quot;,
+  &quot;pose_ticks_left&quot;: 2,
+  &quot;facing&quot;: &quot;right&quot;,
+  &quot;keys_in_ticks&quot;: 4,
+  &quot;room_behind&quot;: 30
+ },
+ &quot;threats&quot;: [
+  {
+   &quot;name&quot;: &quot;Rudolf&quot;,
+   &quot;distance&quot;: 235,
+   &quot;side&quot;: &quot;front&quot;,
+   &quot;facing&quot;: &quot;left&quot;,
+   &quot;line&quot;: &quot;on your line&quot;,
+   &quot;line_gap&quot;: 0,
+   &quot;doing&quot;: &quot;shooting&quot;,
+   &quot;takes_effect_in&quot;: 0,
+   &quot;guard_meter&quot;: &quot;0 of 30&quot;,
+   &quot;guard_state&quot;: &quot;none&quot;,
+   &quot;fall_meter&quot;: &quot;0 of 70&quot;,
+   &quot;vulnerable&quot;: false,
+   &quot;hp&quot;: &quot;299 of 500&quot;,
+   &quot;mp&quot;: &quot;321 of 500&quot;
+  }
+ ],
+ &quot;danger&quot;: [],
+ &quot;phase&quot;: {
+  &quot;enemies_left&quot;: 1
+ }
+}</pre></div>
+
+<h2>Texts of three words or fewer, by field</h2>
+<table><tr><td class="f">threats[].line</td><td>on your line · below you · above you</td></tr>
+<tr><td class="f">own_projectiles[].line</td><td>on your line · below you · above you</td></tr>
+<tr><td class="f">own_projectiles[].what</td><td>a normal ball · Rudolf's throwing star · arrow · a ball-breaker · a flame · a piercing ball · stone · an ice column · wooden box · stick · baseball bat</td></tr>
+<tr><td class="f">own_objects[].line</td><td>on your line · below you · above you</td></tr>
+<tr><td class="f">danger[].line</td><td>on your line · above you · below you</td></tr>
+<tr><td class="f">danger[].what</td><td>a normal ball · Rudolf's throwing star · force field · enemy's ground fire · arrow · ice column · a ball-breaker · a flame · stone · wooden box · blade · hoe · stick · baseball bat · a piercing ball · ice sword · knife · Firen's ground fire · a whirlwind</td></tr>
+<tr><td class="f">threats[].move</td><td>punch · plain shot · super punch · jump attack · run attack · dash attack · raises a whirlwind · fires 5 arrows</td></tr>
+<tr><td class="f">own_objects[].what</td><td>force field · ground fire · ice column · heal orb</td></tr>
+<tr><td class="f">me.holding</td><td>none · ice sword · stick · hoe · stone · wooden box · milk</td></tr>
+<tr><td class="f">threats[].armour</td><td>on · off (attacking)</td></tr>
+<tr><td class="f">threats[].holding</td><td>hoe · ice sword · stick · beer · baseball bat · knife · stone · milk · blade · wooden box</td></tr>
+<tr><td class="f">me.armour</td><td>on · off (attacking)</td></tr>
+<tr><td class="f">threats[].guard_state</td><td>none · blocking · broken</td></tr>
+<tr><td class="f">threats[].side</td><td>front · behind</td></tr>
+<tr><td class="f">me.guard_state</td><td>none · blocking · broken</td></tr>
+<tr><td class="f">me.facing</td><td>left · right</td></tr>
+<tr><td class="f">threats[].facing</td><td>right · left</td></tr>
+<tr><td class="f">me.stance</td><td>blocking · standing · shooting · running · falling · rolling · casting · walking · attacking · landing · recovering · broken_guard · in_the_air · staggered · winding_up_attack · skidding · caught · holding_enemy · burning · flipping · picking_up · knocked_down · frozen · throwing · dizzy</td></tr>
+<tr><td class="f">threats[].doing</td><td>walking · blocking · shooting · knocked_down · attacking · standing · winding_up_attack · in_the_air · running · recovering · falling · frozen · throwing · drinking · landing · staggered · dizzy · casting · picking_up · skidding · rolling · burning · dashing · caught · broken_guard · holding_enemy · flipping</td></tr>
+<tr><td class="f">own_projectiles[].side</td><td>front · behind</td></tr>
+<tr><td class="f">me.name</td><td>Freeze · John · Rudolf · Firen · Henry · Davis · Dennis · Deep · Louis · Woody</td></tr>
+<tr><td class="f">threats[].name</td><td>Louis · John · Davis · Henry · Woody · Deep · Rudolf · Firen · Freeze · Dennis</td></tr>
+<tr><td class="f">me.stored_form</td><td>none</td></tr>
+<tr><td class="f">danger[].side</td><td>front · behind</td></tr>
+<tr><td class="f">own_objects[].side</td><td>front · behind</td></tr>
+<tr><td class="f">me.turned_from</td><td>Rudolf</td></tr></table>
+
+<script>
+const eds=[...document.querySelectorAll('.ed')];
+eds.forEach(e=>{const s=e.textContent;e.addEventListener('input',()=>e.classList.toggle('changed',e.textContent!==s));});
+document.getElementById('copy').onclick=async()=>{
+  const lines=eds.map(e=>{const tr=e.closest('tr');const now=tr.dataset.text,to=e.textContent.trim();
+    return to===''||to.toLowerCase()==='keep'||to===now?'KEEP  '+tr.dataset.field+' | '+now:tr.dataset.field+' | '+now+'  ->  '+to;});
+  const text='State text picks ('+lines.length+'):\n'+lines.join('\n');
+  document.getElementById('out').value=text;
+  try{await navigator.clipboard.writeText(text);document.getElementById('msg').textContent='Copied.';}
+  catch{document.getElementById('msg').textContent='Select the box below and copy it.';}
+};
+</script>
