@@ -629,6 +629,22 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.deepStrictEqual(keptStanding.holds.find((x) => x.tick === 5)?.keys, [], 'invalidated parked answer holds zero keys');
   }
 
+  // 4e2. "Answer too old" (the owner, 12-17, council lf2-lastbuild Q3): the answer in force when a reflex starts is
+  // dropped then, counted as replaced by the reflex, so the hand-back reads "no answer since the reflex", not "answer
+  // too old". (The ask at the hand-back only lifts the gap between asks; a question still out keeps the slot.)
+  {
+    let calls = 0;
+    const handBack = await runScripted({
+      seconds: 0.3,
+      frames: (t) => [woodyEnt(), davisEnt({ x: t === 4 ? 140 : 400, Ts: t === 4 ? 60 : 0 })],
+      decide: () => (++calls === 1 ? Promise.resolve({ action: 'dash_attack' }) : new Promise(() => {})),
+    });
+    assert.equal(handBack.rows.find((r) => r.tick === 4)?.source, 'reflex', 'the reflex takes the keys on tick 4');
+    assert.equal(handBack.rows.find((r) => r.tick === 5)?.source, 'idle', 'it hands back to idle with nothing usable');
+    assert.equal(handBack.counts.answers.replacedByReflex, 1, 'the pre-reflex answer is counted as replaced by the reflex');
+    assert.equal(handBack.counts.answers.stale ?? 0, 0, 'nothing is filed as too old');
+  }
+
   // 4f. Landing route: a valid land_* answer rolls on frame 215, and a threat
   // change in between no longer cancels it. Only age, reflex or a hit do.
   {

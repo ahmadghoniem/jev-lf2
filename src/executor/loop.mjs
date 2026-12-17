@@ -404,6 +404,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     lastGuard = arena.me.guard ?? 0;
 
     epoch = contextCounter.observeReflex(reflex, source);
+    // An answer from before a reflex or a knockdown is dropped the moment the context changes, not when the reflex
+    // hands back (the owner, 12-17, on council lf2-lastbuild Q3: "agreed"). It could never be used again, and dropping
+    // it late filed it as "answer too old" in 182 of the 191 fair-test handovers that said so. An answer already in
+    // force is counted as replaced by the reflex; one still waiting behind a special, as invalidated.
+    if (standing && standing.epoch !== epoch) {
+      if (deferred === standing) { counts.answers.invalidated++; deferred = null; }
+      else counts.answers.replacedByReflex = (counts.answers.replacedByReflex ?? 0) + 1;
+      standing = null;
+    }
+    if (deferred && deferred.epoch !== epoch) { counts.answers.invalidated++; deferred = null; }
     if (reflex) {
       counts.reflexes++;
       deferred = null;
@@ -444,14 +454,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (result?.action) appliedMs = askedAtMs;
       if (!result?.action) {
         counts.misses++;
+      } else if (askedEpoch !== epoch) {
+        // Invalidated since the ask: the reflex took the keys or we were knocked down. Checked before the age, so a
+        // reply the context already ruled out is not filed as too old (council lf2-lastbuild Q3).
+        counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+        counts.answers.invalidated++;
       } else if (nowMs - askedAtMs > staleMs) {
         // Over 250 ms old: late no matter what changed since the ask.
         counts.stale++;
         counts.answers.stale++;
-      } else if (askedEpoch !== epoch) {
-        // Invalidated since the ask: the reflex took the keys or we were hit.
-        counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
-        counts.answers.invalidated++;
       } else if (windowClosed(result.action)) {
         counts.answers.windowClosed = (counts.answers.windowClosed ?? 0) + 1;
         if (String(result.action).startsWith('then_')) attackReceipts.counts.followUps.late++;
@@ -544,6 +555,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         idleWhy = standing
           ? (nowMs - standing.askedAtMs > staleMs ? 'answer too old' : 'answer invalidated after reflex')
           : 'no answer since the reflex';
+        // Nothing usable at the hand-back: ask at once instead of waiting out the usual gap (the owner, 12-17, on
+        // council lf2-lastbuild Q3: "agreed"). A question already out keeps the one slot; this only lifts the gap.
+        lastAsk = 0;
       }
       standing = null;
     }
