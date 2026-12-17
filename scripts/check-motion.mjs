@@ -599,6 +599,11 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const ahead = { ...live, threats: live.threats.map((t) => ({ ...t, helpless: true })) };
   assert.equal(closeStopAt(profile, live.me, live.threats[0]), closeStopAt(profile, live.me, ahead.threats[0]),
     'the same close stop applies when the target is helpless');
+  for (const name of ['Freeze', 'Davis', 'Louis', 'Deep']) {
+    const p = profileFor(name);
+    assert.equal(closeStopAt(p, { ...live.me, mp: 0 }, live.threats[0]), closeStopAt(p, { ...live.me, mp: 500 }, live.threats[0]),
+      `${name}: "close the distance" stops at the same spot at any MP (12-17)`);
+  }
   assert.deepEqual(planAction('close_in', { arena: live, profile, keys }).step(live).hold, [keys.down],
     'close in inside punch reach holds depth without an overlap backstep');
   const level = { ...live, threats: live.threats.map((t) => ({ ...t, z: 3 })) };

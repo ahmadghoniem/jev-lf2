@@ -330,7 +330,7 @@ const AUDIT_SPEC = {
   mp_unaffordable_special: {
     required: ['state.me.mp'],
     allowed: (p) => p === 'state.me.mp',
-    rationale: 'state.me.mp only (strictly below vs at/above a single offered special MP cost on the same side of cheapestRangedMp, non-held fighters). Zero instruction or option text diffs.',
+    rationale: 'state.me.mp only (strictly below vs at/above a single offered special MP cost, non-held fighters). Zero instruction or option text diffs.',
   },
   block_from_behind: {
     required: ['state.me.facing', 'state.threats[0].side'],
@@ -1191,9 +1191,10 @@ for (const info of orderedCatalog) {
     if (NON_HELD_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0)
         && canCollect(split, 'mp_unaffordable_special', info.run, tick, 25)) {
-      const cheapestRanged = profile.cheapestRangedMp ?? 0;
+      // Every paid special, the cheapest ranged one and Davis's and Dennis's 40 MP balls included (the owner, 12-17:
+      // "go" on one stop for "close the distance", so no menu line changes with MP any more; council lf2-lastbuild).
       const paidSpecials = (profile.moves ?? [])
-        .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp >= 50 && !m.allowedWhenShort && !m.hpBelow)
+        .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp > 0 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
       const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
       // Chair 12-12 D7: both MP values are observed in this run for this
@@ -1222,7 +1223,6 @@ for (const info of orderedCatalog) {
       const candidates = [];
       const used = (spec) => mpPooledByMove.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
-        if (spec.mp === cheapestRanged) continue;
         if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
         const lo = atMost(spec.mp - MP_MARGIN), hi = atLeast(spec.mp + MP_MARGIN);
         if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {

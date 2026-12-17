@@ -10,9 +10,6 @@ import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/
 
 export const ROLL_START_TICKS = 9;
 
-const standoffFor = (profile, mp = Infinity) =>
-  (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
-
 const MIN_GAP = BODY_HALF;
 
 // Something on our line in front that the attack would meet anyway: a breakable wall, or a hostile ball or weapon
@@ -687,10 +684,13 @@ function chargeStance(keys, dash) {
 }
 
 const CLOSE_SLACK = 40;
+// "Close the distance" stops at one spot whatever the MP: shooting range for a fighter with any ranged move, else just
+// outside the enemy's punch reach (the owner, 12-17: "go" on dropping the 22 Sep MP rule, which made the stop and its
+// text change at the cheapest ranged special's price and kept that special out of the MP pairs).
 export const closeStopAt = (profile, me, t) =>
-  Math.max(standoffFor(profile, me.mp), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
+  Math.max(standoffOf(profile), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
 export const reachStopAt = (profile, me, t) =>
-  standoffFor(profile, me.mp) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
+  standoffOf(profile) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
 const ACTIONABLE = new Set(['neutral', 'walking', 'running']);
