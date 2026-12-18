@@ -150,7 +150,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const meHenryJump = { ...meWoodyJump, id: 4, name: 'Henry' };
   const henryAir = offer(wrap(meHenryJump, foeUp), profileFor('Henry'));
   noGround(henryAir, 'Henry in a jump');
-  assert.match(henryAir.jump_attack ?? '', /^MP cost 20\. .*Fire from the air\./, 'Henry fires his arrow from the air, at its MP cost');
+  assert.match(henryAir.jump_attack ?? '', /^MP cost 20\. .*Fire from the air, angled down: 9 down for every 12 forward\./, 'Henry fires his arrow from the air, angled down, at its MP cost');
   assert.ok(!/Reaches/.test(henryAir.jump_attack), 'no reach number from the air (it depends on the height)');
   const meRudolfFlip = { ...meWoodyJump, id: 5, name: 'Rudolf', frame: 108, y: -40, vy: 2 };
   const rudolfFlip = offer(wrap(meRudolfFlip, foeUp), profileFor('Rudolf'));

@@ -46,6 +46,13 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   - **Out-of-reach hide stays removed** (12-08: "Remove the outOfReach hide and keep the downed-enemy hide. No attack walks in by itself; close_in (diagonal) and line_up are the walk-ins."; 12-10: "it's crutches for the models"; `scripts/check-options.mjs`).
   - **`room` hide and executor roll refusals removed** (12-11, session 440f311b; `docs/option-rules.md:33`).
   - **Lying + get-up + thaw-blink hide stays** (`src/state/options.mjs:112-119`, `src/executor/policies.mjs:12,64`; 12-10: "I want to hide what the model cannot make use of ... to help the model ask faster ... the token would be lower"; 12-12: asked "should the enemy-down hide go entirely", "no"; getting up and thaw blink are one case: "exactly so they should be treated as one, we should use the game codebase as reference"; thaw: "hide it").
+  - **No question while we're held: the one exception to the 12-11 hiding rule** (12-18, side session eb74fc6e,
+    Hypermark 22:50: "we can make it so we don't ask while we are being held"; "if we fire the question right after we
+    are no longer being held, is much better than asking a question a few ticks before we are let go and we basically
+    don't know when we are going to be let go"). The held frames (130-144) start no move in any of the 24 fighter
+    files (px.js code reading), so it falls under "code decides only when the current frame can't start a move". Ask
+    the moment we're released; drop an answer that lands while held (the 12-06 "fresher snapshot" rule,
+    836eb6b2:3759). Being frozen is not ruled yet. Ledger L21.
   - **Invisible Rudolf keeps the menu** (`src/state/arena.mjs:530` `Math.max(0, t.blink)`; 12-10 D3: "invisible = the menu stays"; 12-11: "state it as a fact" that hits pass through him, "The only reason we are hiding options is for when the model is laying down or getting up ... nothing else"). Rolling and recovery rolls are not hidden ("We won't be hiding those").
 
 ### House rules for asks (every field or sentence must pass all four)

@@ -451,10 +451,25 @@ function fireText(move, myId = null, distance = null) {
     : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.`;
 }
 
+// A shot fired from the air leaves angled down when its spawn falls as it flies forward (Henry's jump arrow: 9 down for
+// every 12 forward, frame 84; the owner, 12-19: "he shots angled down"). Read from the move's own frames.
+function downAngle(move, myId) {
+  const frames = myId != null ? framesFor(myId) : null;
+  for (let n = move.entry, hop = 0; frames?.[n] && hop < 20; hop++) {
+    const o = (frames[n].opoint ?? []).find((p) => (p.dvx ?? 0) > 0);
+    if (o) return (o.dvy ?? 0) > 0 ? `, angled down: ${o.dvy} down for every ${o.dvx} forward` : '';
+    const next = Math.abs(frames[n].next ?? 0);
+    if (!next || next >= 999 || next === n) break;
+    n = next;
+  }
+  return '';
+}
+
 function reachText(move, distance, myDoing, myFrame, myId = null, inAir = false) {
+  const angle = inAir || move.input === 'j+a' ? downAngle(move, myId) : '';
   // From the air the shot's reach depends on the height it leaves from, so no number is given there.
-  if (inAir && move.falloff && !move.homes) return 'Fire from the air.';
-  const from = inAir ? 'Fire from the air. ' : move.input === 'j+a' ? 'Jump and fire from the air. ' : '';
+  if (inAir && move.falloff && !move.homes) return `Fire from the air${angle}.`;
+  const from = inAir ? `Fire from the air${angle}. ` : move.input === 'j+a' ? `Jump and fire from the air${angle}. ` : '';
   const formText = FORM_TEXT[move.form]?.(move, myId);
   if (move.form && formText !== undefined) return formText;
   const sameDamage = (move.phases ?? []).filter((p) => p.injury > 0).length <= 1;
