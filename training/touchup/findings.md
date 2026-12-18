@@ -446,16 +446,30 @@ the tick after Jump was tapped (`runs/2026-12-05T00-57-11` ticks 863-867), and t
 when no direction is down (px.js @873789). Step 160's 40 games and the fair test have no landing dash at all (12 and 39
 ticks with a landing pick in force). Fixed in `e11fdb3` with the other two landing bugs.
 
-## F27. Falls with a shot on our line, and the landing menu after a flip (12-17)
+## F27. Falls with a shot on our line, and the landing menu after a flip (12-17, corrected 12-18)
 
-`node scratch/fall-shot.mjs` (12-05 baseline 25 games, step 160's 40 on 12-12 `main`, fair test 25; every fall that
-reaches the air-recovery window; a shot or thrown weapon "on our line" is hostile, in flight, within 12 deep and due
-within 40 ticks; HP lost over the 60 ticks, 2 s, from the window):
+**Corrected 12-18 (the owner: "fix it!").** The 12-17 table below read 90 games and required an `inFlight` field that
+energy rows stopped carrying, so it skipped every energy ball in newer games; its "with a shot on our line" row also
+counted the shot that had just knocked us down. `scratch/fall-shot.mjs` now keys on `hostile` alone. The wide sweep
+`node scratch/fall-shot-all.mjs` (2,044 readable of about 2,048 run folders; about 390 September games log no shots)
+leaves the knocking shot out: 10,701 falls reached the window, 21% flipped; 84 had a separate shot on our line; 5 of
+those arrived late enough to flip and land first (23 to 31 ticks after the window, about 0.8-1.0 s; a flip touches down
+at 16 and can act at 17-18), 4 stayed down, the 1 flip took no damage. The case stays open, not "none".
+
+Why far flips lost HP (`node scratch/flip-hit-source.mjs`: the 239 model games with the hit log, since 12-06; hits in
+the 2 s after the window, the knocking hit left out): with the nearest enemy 101-350 away, 45 flips lost 55.3 HP each
+(47.3 from shots, 38.7 of it more than 10 ticks after touchdown) against 1.0 for 200 stays. Most is Henry's arrows fired
+after we stood (3 games give 58% of it). Staying down was safe from shots; standing up put us back on a shooter's line.
+
+The 12-17 table (superseded counts, kept for the landing-pick rows) — `node scratch/fall-shot.mjs` (12-05 baseline 25
+games, step 160's 40 on 12-12 `main`, fair test 25; every fall that reaches the air-recovery window; a shot or thrown
+weapon "on our line" is hostile, within 12 deep and due within 40 ticks; HP lost over the 60 ticks, 2 s, from the
+window):
 
 | | baseline | step 160 | fair test |
 |---|---|---|---|
 | Falls reaching the window | 106 | 267 | 163 |
-| ... with a shot on our line | 21 (all stayed down) | 6 (all stayed down) | 5 (all stayed down) |
+| ... with a shot on our line (12-18 rerun, knocking shot included) | 43 (all stayed down) | 27 (1 flip) | 13 (all stayed down) |
 | Ordinary falls flipped (nothing due) | 0 of 80 | 8 of 246 (3%) | 7 of 158 (4%) |
 | ... HP lost in 2 s: flip / stay down | - / 2.5 | 4.3 / 0.8 | 45.4 / 3.4 |
 | ... flips hit in the landing crouch or 10 ticks after | - | 3 of 8 | 3 of 7 |
