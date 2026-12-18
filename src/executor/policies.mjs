@@ -1,16 +1,16 @@
 
 import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping, followUpOptions } from '../state/options.mjs';
-import { semanticState, doing, unhittable, inSight, painWindow, enemyHitWindow } from '../state/arena.mjs';
+import { semanticState, doing, unhittable, painWindow, enemyHitWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
-import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
-import { incoming, inboundWeapon, canShoot, upperHand, punchBack } from './reflex.mjs';
+import { executableOptions, planAction, closeStopFor, reachStopFor } from './actions.mjs';
+import { incoming, inboundWeapon, canShoot, upperHand } from './reflex.mjs';
 import { studentCopy } from '../state/student.mjs';
-import { meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
+import { meleeReach, attackReach } from '../state/bot.mjs';
 import { framesFor } from '../lf2data/tables.mjs';
 // The menu hides attacks only while the enemy lies knocked down (the owner, 12-05: "if it ain't saving much we could
 // remove it"): the jumping-enemy part hid moves on 1.6% of the 25 games' asks, about 84 ms each.
 const lyingDown = (t) => enemyHitWindow(t).lying;
-import { ticksToEnd, nextWindow, windowWithin } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow } from '../lf2data/frames.mjs';
 
 function windowLeft(t) {
   const frames = t && framesFor(t.id);
@@ -23,7 +23,11 @@ function windowLeft(t) {
 export function offer(arena, profile, explain = null) {
   const frames = framesFor(arena.me.id);
   const win = nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0);
-  const soon = windowWithin(win, (arena.answerTicks ?? 3) + 8 + 2 * PRESS_EVERY);
+  // Every follow-up the current move opens is offered, however far off its window is; the executor holds the keys
+  // until the window opens (the owner, 12-15 ruling: ask as soon as the move starts). The old cutoff (reply + 8 +
+  // 2 x PRESS_EVERY ticks, 11-30) hid 10 of the 37 follow-ups of the ten base fighters on that first question
+  // (scratch/l19-followup-open.mjs: windows opening 16-24 ticks into Woody's, Davis's, Henry's moves).
+  const soon = win;
   if (doing(arena.me) === 'holding_enemy') {
     const grip = gripOptions(frames, headerFor(arena.me.name), arena.threats.length, {
       mp: arena.me.mp, me: profile, frame: arena.me.frame, turned: arena.me.turnedFrom != null, punches: arena.me.holdPunches ?? 0,
@@ -43,7 +47,6 @@ export function offer(arena, profile, explain = null) {
   const near = arena.threats[0];
   const enemyWindow = enemyHitWindow(near);
   const shoots = canShoot(profile, arena.me.mp);
-  const ballBack = punchBack(arena, profile, { delay: arena.answerTicks });
   const upper = upperHand(near);
   const options = buildOptions({
     profile,
@@ -58,15 +61,12 @@ export function offer(arena, profile, explain = null) {
     sameFacing: near?.facing ? near.facing === arena.me.facing : null,
     vulnerable: near?.vulnerable ?? false,
     enemyDoing: near?.doing ?? null,
-    enemyAirTicks: near?.airTicks ?? null,
-    enemyLandTicks: enemyWindow.landsIn ?? (near ? landsIn(near) : null),
     aligned: near?.aligned ?? true,
     targetDown: enemyWindow.lying,
     enemyWindow,
     enemyLaysFire: !!near && framesFor(near.id)?.[near.frame]?.state === 19,
     hasTarget: !!near,
     targetOnScreen: near?.onScreen !== false,
-    closeInEligible: near ? inSight(near, profile) : true,
     threatened: !!incoming(arena, { within: 12 }),
     helpless: !!near?.helpless,
     pain: painWindow(near),
@@ -79,10 +79,9 @@ export function offer(arena, profile, explain = null) {
     xComing: near?.xComing ?? 0,
     windowLeft: windowLeft(near),
     enemyReach: near ? meleeReach(profileFor(near.name)) : null,
-    enemySwingTicks: near ? quickestSwing(profileFor(near.name)) : null,
-    atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopAt(profile, arena.me, near),
-    reachStop: near ? reachStopAt(profile, arena.me, near) : null,
-    closeStop: near ? closeStopAt(profile, arena.me, near) : null,
+    atCloseStop: !!near && Math.abs(near.x - arena.me.x) <= closeStopFor(arena, profile, near),
+    reachStop: near ? reachStopFor(arena, profile, near) : null,
+    closeStop: near ? closeStopFor(arena, profile, near) : null,
     xGap: near ? Math.abs(near.x - arena.me.x) : null,
     plainReach: near ? attackReach(profile, near) : null,
     myDoing: doing(arena.me, arena.held),
@@ -91,9 +90,7 @@ export function offer(arena, profile, explain = null) {
     turnedFrom: arena.me.turnedFrom != null ? profileById(arena.me.turnedFrom) : null,
     lastForm: arena.me.lastForm != null ? profileById(arena.me.lastForm) : null,
     answerTicks: arena.answerTicks,
-    ballBack: ballBack.tell ? { eta: ballBack.eta, reason: ballBack.reason, inTime: ballBack.inTime, hit: ballBack.hit } : null,
     weaponInbound: !!inboundWeapon(arena),
-    roomBehind: roomBehind(arena),
     roomAhead: roomAhead(arena),
     explain,
   });
@@ -112,11 +109,6 @@ export function offer(arena, profile, explain = null) {
   return { ...(landing ?? {}), ...more, ...out };
 }
 
-function quickestSwing(profile) {
-  const ticks = (profile?.moves ?? []).filter((m) => m.kind === 'melee' && !m.needsWeapon && m.mp === 0)
-    .map((m) => m.hitTicks ?? m.startupTicks).filter(Number.isFinite);
-  return ticks.length ? Math.min(...ticks) : null;
-}
 export function forcePolicy(move) {
   return {
     name: 'force',
@@ -179,12 +171,6 @@ function followUpEnemy(arena) {
     enemy: near ? { doing: near.doing, height: near.dy != null ? Math.max(0, -near.dy) : null, landsIn: landsIn(near) } : null,
     centery: headerFor(arena.me.name)?.default_centery ?? 79,
   };
-}
-
-function roomBehind(arena) {
-  const near = arena.threats[0];
-  if (!near) return Infinity;
-  return near.x >= arena.me.x ? arena.me.x : (arena.stageWidth ?? Infinity) - arena.me.x;
 }
 
 function roomAhead(arena) {

@@ -301,8 +301,3 @@ export function laneSpeed(f, header) {
   if (f.state === 19 || f.state === 301) return header?.running_speedz ?? null;
   return f.state === 3 && f.dvz && f.dvz !== 550 ? Math.abs(f.dvz) : null;
 }
-
-export function windowWithin(win, ticks) {
-  const links = win?.links.filter((l) => l.startsIn <= ticks) ?? [];
-  return links.length ? { ...win, links, all: win.links } : null;
-}

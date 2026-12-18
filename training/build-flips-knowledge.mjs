@@ -12,6 +12,7 @@
 // live menu hides only lying/getting-up/invisible — none of these families
 // needs a filter-off except where noted (invisible needs none since the
 // blink fix keeps its menu).
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -170,7 +171,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   try {
     const profile = profileFor(character);
     resetFrameMemory();
-    const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+    const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = studentPolicy({ model: 'flips-knowledge', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);

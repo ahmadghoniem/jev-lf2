@@ -1,3 +1,4 @@
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 // flip_up_edge and thrown_fall are built from real moments by build-flips-falls.mjs (12-12); this builder's older
@@ -19,7 +20,7 @@ const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/t
 const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
-const { BOT } = await import(`${H}/state/bot.mjs`);
+const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
 const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
@@ -254,7 +255,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   try {
     const profile = profileFor(character);
     resetFrameMemory();
-    const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+    const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = studentPolicy({ model: 'flips', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
@@ -735,7 +736,7 @@ function loadArenas(info) {
       dx, dz, dy, gap: Math.abs(dx), zGap: Math.abs(dz), yGap: Math.abs(dy),
       range: Math.hypot(dx, dz), side: dx >= 0 ? 'right' : 'left',
       infront: (dx >= 0) === (me.facing === 'right'),
-      aligned: Math.abs(dz) <= BOT.AIM_MAX_Z,
+      aligned: Math.abs(dz) <= LINE_Z,
       onScreen: t0.onScreen !== false,
       facing: t0.facing, frame: t0.frame, waiting: t0.waiting ?? 0, team: 2,
     });
@@ -842,18 +843,21 @@ for (const info of orderedCatalog) {
       if ((hasIncOk || hasWpnOk) && !heavyConcurrent) {
         const threatBd = Math.max(hasIncOk ? incBd : 0, hasWpnOk ? wpnBd : 0);
         // Chair 12-12: the same hit on both boards with its timing, proven
-        // from engine rules at the student's answer cadence (keys land tick
-        // 2): G1 block gate + G4 12-tick coverage on A, G3 broken guard + the
+        // from engine rules at the student's answer cadence (keys land on
+        // the board's keys_in_ticks): G1 block gate + G4 12-tick coverage on A, G3 broken guard + the
         // hit landing inside the pose (ticksToEnd from frame data) on B.
         // Frame data and px.js quotes only; never displayed estimates.
         // Strike threat: nextHit from the foe's live frame.
+        // L19 (Neon 8541de82, 12-18): the keys land on the board's own keys_in_ticks (the state prints it), not a
+        // fixed 2; a hit landing before them makes the block late on A too, so the board is dropped.
+        const keysIn = Number.isFinite(a.answerTicks) ? a.answerTicks : 2;
         const estS = hasIncOk ? nextHit(framesFor(t0.id), t0.frame, t0.waiting ?? 0, 90) : null;
         const reachS = estS ? Math.max(estS.reach ?? 0, estS.sweep ?? 0) : 0;
-        const tStrike = estS && estS.ticks >= 3 && estS.ticks <= 14
+        const tStrike = estS && estS.ticks > keysIn && estS.ticks <= 14
           && (estS.bdefend ?? 99) <= 30 && t0.gap <= reachS + BODY_HALF && (t0.zGap ?? 99) <= 20 ? estS.ticks : null;
         // Object threat: inbound weapon/ball ETA tracked by the engine.
         const tObjRaw = hasWpnOk ? Math.floor(wpn.eta) : null;
-        const tObj = tObjRaw != null && tObjRaw >= 3 && tObjRaw <= 14 ? tObjRaw : null;
+        const tObj = tObjRaw != null && tObjRaw > keysIn && tObjRaw <= 14 ? tObjRaw : null;
         const T = tStrike != null && tObj != null ? Math.min(tStrike, tObj) : (tStrike ?? tObj);
         const poseEnd = ticksToEnd(framesFor(a.me.id), 112, 0);
         const blockInTime = T != null;
@@ -1488,7 +1492,7 @@ for (const info of orderedCatalog) {
       const A = buildStudentAsk({ ...a, energy: cleanEnergy }, a.me.name);
       const B = buildStudentAsk({ ...a, energy: [...cleanEnergy, fireObj] }, a.me.name);
       const closeIsStationary = typeof A.options.close_distance === 'string'
-        && /Already at its stop distance/.test(A.options.close_distance);
+        && /Stay at the stop distance/.test(A.options.close_distance);
       const ruledOut = ['wait', 'defend'].filter((k) => k in A.options);
       if (!closeIsStationary && ruledOut.length === 2) {
         const check = auditPair('ground_fire', A, B, ruledOut, profile);

@@ -71,4 +71,6 @@ export function standoffOf(profile) {
 
 export const DASH_MIN_GAP = 120;
 
-export const RUN_OUT_MAX_X = BOT.MID_X;
+// How far off our line the state still says "on your line": the game's own hit depth, a hit needs |dz| < 16 (L19, the
+// owner 12-18; was the executor's aim AIM_MAX_Z 13). The executor still aims inside AIM_MAX_Z.
+export const LINE_Z = BOT.HIT_Z - 1;

@@ -1,3 +1,4 @@
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -89,7 +90,7 @@ const build = (r, split) => {
   const name = a0.me.name || r.fighter; const profile = profileFor(name); if (!profile) { drop.noArena++; return; }
   try {
     resetFrameMemory();
-    const a = { ...a0, nearest: a0.threats[0].gap ?? Infinity };
+    const a = { ...drawnStop(a0), nearest: a0.threats[0].gap ?? Infinity };
     const options = offer(a, profile);
     const qs = buildAsk({ arena: a, options, profile, audience: 'teacher' }).questions;
     const copy = buildAsk({ arena: a, options, profile, audience: 'student' });

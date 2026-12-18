@@ -23,6 +23,7 @@
 //        --split training/split-final.json
 // Outputs flips-train-reach.jsonl / flips-dev-reach.jsonl and flips-reach-report.json in BUILD_DIR.
 
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -36,7 +37,7 @@ const { studentCopy, withoutSaid, TAUGHT } = await import(`${H}/state/student.mj
 const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { contactReach, damagingItr } = await import(`${H}/lf2data/frames.mjs`);
 const { sampleOf, contacts } = await import('./engine-targets.mjs');
-const { BOT } = await import(`${H}/state/bot.mjs`);
+const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
 
 const arg = (k, d = null) => {
@@ -180,7 +181,7 @@ function reachableContact(foe, bound, sample, hits) {
 function buildStudentAsk(arena, character) {
   const profile = profileFor(character);
   resetFrameMemory();
-  const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+  const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
   const rawOptions = offer(a, profile);
   const policy = studentPolicy({ model: 'flips-reach', audience: 'cloud', readyInMs: () => 0 }, profile);
   const questions = policy.questions(rawOptions, a);
@@ -291,7 +292,7 @@ function loadMoments(run) {
     if (!Number.isFinite(t0.gap) || t0.gap < BODY_HALF) continue;
     out.push({
       run, tick: j.tick, arena: a, me, t0,
-      gap: t0.gap, dz: Math.abs(t0.zGap ?? 0), onLine: Math.abs(t0.zGap ?? 0) <= BOT.AIM_MAX_Z,
+      gap: t0.gap, dz: Math.abs(t0.zGap ?? 0), onLine: Math.abs(t0.zGap ?? 0) <= LINE_Z,
       doing: doing(t0), offScreen: t0.onScreen === false,
       action: typeof j.action === 'string' ? j.action : null,
     });
