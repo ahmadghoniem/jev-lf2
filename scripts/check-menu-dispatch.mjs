@@ -61,13 +61,27 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   // Rising-enemy ask from John's games (08-49-09 t542 & t692): attacks arriving during get-up blink hidden; shield & heal stay.
   const r542 = savedAt('2026-12-05T08-49-09', 542);
   const ex542 = {};
+  // John is mid-jump here (frame 212, 55 up), so the ask gets the air menu (12-19): no ground moves, and the jump
+  // attack is held back by the same rule while the enemy gets up.
   const o542 = offer(r542.arena, profileFor('John'), ex542);
-  for (const k of ['dash_attack', 'run_attack', 'punch']) {
-    assert.ok(!(k in o542), `08-49-09 t542 must hide ${k} arriving before rising enemy can be hit`);
-    assert.ok(ex542.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /before the enemy can be hit/.test(w.because)),
-      `08-49-09 t542 rising withheld reason for ${k}`);
+  for (const k of ['dash_attack', 'run_attack', 'punch', 'special_energy_shield', 'special_heal_self', 'close_distance', 'defend']) {
+    assert.ok(!(k in o542), `08-49-09 t542 (in the air) offers no ground move ${k}`);
   }
-  assert.ok('special_energy_shield' in o542 && 'special_heal_self' in o542, 'shield and heal stay on rising enemy');
+  assert.ok(!('jump_attack' in o542), '08-49-09 t542 hides the jump attack arriving before the rising enemy can be hit');
+  assert.ok(ex542.withheld.some((w) => w.option === 'jump_attack' && w.rule === 'targetDown' && /before the enemy can be hit/.test(w.because)),
+    '08-49-09 t542 rising withheld reason for the jump attack');
+  for (const k of ['land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) assert.ok(k in o542, `08-49-09 t542 air menu has ${k}`);
+  // The same moment with John standing: the ground menu hides the attacks that would arrive too early.
+  const ground542 = { ...r542.arena, me: { ...r542.arena.me, frame: 0, y: 0, vy: 0 } };
+  const exG = {};
+  const oG = offer(ground542, profileFor('John'), exG);
+  for (const k of ['dash_attack', 'run_attack', 'punch']) {
+    assert.ok(!(k in oG), `08-49-09 t542 standing must hide ${k} arriving before rising enemy can be hit`);
+    assert.ok(exG.withheld.some((w) => w.option === k && w.rule === 'targetDown' && /before the enemy can be hit/.test(w.because)),
+      `08-49-09 t542 standing: rising withheld reason for ${k}`);
+  }
+  assert.ok('special_energy_shield' in oG && 'special_heal_self' in oG, 'shield and heal stay on rising enemy');
+  assert.ok(!('land_roll' in oG), 'no landing moves on the ground');
 
   // John vs falling Woody (09-16-29 t728): weak punch and dash attack stay offered, shield & heal stay.
   const r728 = savedAt('2026-12-05T09-16-29', 728);
@@ -117,6 +131,37 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const meWoodyJump = { id: 10, name: 'Woody', frame: 212, waiting: 0, x: 0, y: -60, vy: 0, z: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500, team: 10 };
   const woodyLying = offer(wrap(meWoodyJump, foeBase({ frame: 230, doing: 'knocked_down' })), profileFor('Woody'));
   assert.ok('then_teleport_to_enemy' in woodyLying && !('then_teleport_to_friend' in woodyLying), 'the non-striking teleport to the enemy stays while he lies down; the one to an ally is never offered (12-14)');
+
+  // The air menus (the owner, 12-18/19): in a jump or a flip only what can still start there; no ground moves.
+  const GROUND = ['punch', 'defend', 'close_distance', 'run_in', 'run_out', 'dash_attack', 'run_attack', 'jump_up', 'jump_over',
+    'jump_back', 'roll_away', 'shoot'];
+  const noGround = (opts, what) => {
+    for (const k of GROUND) assert.ok(!(k in opts), `${what}: no ground move ${k}`);
+    assert.ok(!Object.keys(opts).some((k) => k.startsWith('special_')), `${what}: no special started from the ground`);
+  };
+  const foeUp = foeBase({ x: 200, dx: 200, gap: 200, range: 200 });
+  const woodyAir = offer(wrap(meWoodyJump, foeUp), profileFor('Woody'));
+  noGround(woodyAir, 'Woody in a jump');
+  for (const k of ['jump_attack', 'then_teleport_to_enemy', 'land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) {
+    assert.ok(k in woodyAir, `Woody in a jump is offered ${k}`);
+  }
+  assert.match(woodyAir.jump_attack, /^Attack in the air, reaching \d+\. It hits \d+ ticks after the keys\./, 'the jump attack reads as pressed in the air');
+  assert.ok(!/Jump straight up|straight up from where you stand/.test(woodyAir.jump_attack), 'no take-off in the air text');
+  const meHenryJump = { ...meWoodyJump, id: 4, name: 'Henry' };
+  const henryAir = offer(wrap(meHenryJump, foeUp), profileFor('Henry'));
+  noGround(henryAir, 'Henry in a jump');
+  assert.match(henryAir.jump_attack ?? '', /^MP cost 20\. .*Fire from the air\./, 'Henry fires his arrow from the air, at its MP cost');
+  assert.ok(!/Reaches/.test(henryAir.jump_attack), 'no reach number from the air (it depends on the height)');
+  const meRudolfFlip = { ...meWoodyJump, id: 5, name: 'Rudolf', frame: 108, y: -40, vy: 2 };
+  const rudolfFlip = offer(wrap(meRudolfFlip, foeUp), profileFor('Rudolf'));
+  noGround(rudolfFlip, 'Rudolf mid-flip');
+  assert.ok(!('jump_attack' in rudolfFlip), 'no jump attack from a flip');
+  for (const k of ['then_leap_attack', 'land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) assert.ok(k in rudolfFlip, `Rudolf mid-flip is offered ${k}`);
+  const davisFlip = offer(wrap({ ...meRudolfFlip, id: 11, name: 'Davis', frame: 100 }, foeUp), profileFor('Davis'));
+  assert.deepEqual(Object.keys(davisFlip).sort(), ['land_dash_away', 'land_dash_toward', 'land_roll', 'wait'], 'a plain flip offers the landing moves and wait only');
+  const blade = { id: 124, name: 'weapon9', slot: 50 };
+  const davisJumpKnife = offer({ ...wrap({ ...meWoodyJump, id: 11, name: 'Davis' }, foeUp), held: blade }, profileFor('Davis'));
+  assert.match(davisJumpKnife.jump_attack ?? '', /^Swing your blade in the air/, 'a held light weapon swings in the air');
 }
 
 // 3. Our own projectile in flight: raw facts (what, arrives_in_ticks), no verdict text, shared live/replay helper
@@ -764,6 +809,50 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     });
     assert.equal(early.counts.landings?.land_roll, 1, 'a landing pick answered 13+ ticks before touchdown still rolls');
     assert.ok(early.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 15), 'Defend is tapped at the landing');
+
+    // 4. The air menu (12-19): a landing pick, then a jump attack picked in the air. The attack goes in at once and the
+    // landing pick still rolls after it.
+    let resolveFirst, resolveSecond, second = false, c4 = 0;
+    const airThen = await runScripted({
+      seconds: 0.6,
+      frames: (t) => {
+        if (t === 2) resolveFirst?.({ action: 'land_roll' });
+        if (t >= 4 && resolveSecond && !second) { second = true; resolveSecond({ action: 'jump_attack' }); }
+        const me = t <= 5 ? air(-60, 0) : t <= 8 ? { Ts: 80 + t - 6, y: -55, Xs: 0 }
+          : t === 9 ? air(-30, 3) : t === 10 ? air(-10, 5) : t === 11 ? air(-2, 6) : t <= 13 ? { Ts: 215 } : { Ts: 0 };
+        return [woodyEnt(me), davisEnt({ x: 250 })];
+      },
+      decide: () => {
+        c4++;
+        if (c4 === 1) return new Promise((r) => { resolveFirst = r; });
+        if (c4 === 2) return new Promise((r) => { resolveSecond = r; });
+        return new Promise(() => {});
+      },
+    });
+    assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.attack && x.tick >= 4 && x.tick <= 6), 'the jump attack picked in the air presses Attack at once');
+    assert.equal(airThen.counts.landings?.land_roll, 1, 'the landing pick survives a jump attack picked after it');
+    assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 9), 'Defend is tapped for the roll at the landing');
+
+    // 5. A landing pick, then wait (landing normally): no roll.
+    let resolveA, resolveB, waited = false, c5 = 0;
+    const thenWait = await runScripted({
+      seconds: 0.5,
+      frames: (t) => {
+        if (t === 2) resolveA?.({ action: 'land_roll' });
+        if (t >= 4 && resolveB && !waited) { waited = true; resolveB({ action: 'wait' }); }
+        return [woodyEnt(t <= 8 ? air(-50, 0) : t === 9 ? air(-10, 5) : t === 10 ? air(-2, 6) : t <= 12 ? { Ts: 215 } : { Ts: 0 }),
+          davisEnt({ x: 450 })];
+      },
+      decide: () => {
+        c5++;
+        if (c5 === 1) return new Promise((r) => { resolveA = r; });
+        if (c5 === 2) return new Promise((r) => { resolveB = r; });
+        return new Promise(() => {});
+      },
+    });
+    assert.equal(thenWait.counts.landingPicks?.land_roll, 1, 'the landing pick was made');
+    assert.equal(thenWait.counts.landings?.land_roll ?? 0, 0, 'a later wait cancels the held landing pick');
+    assert.ok(!thenWait.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 10), 'no Defend at the landing after wait');
   }
 
   {

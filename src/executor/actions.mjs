@@ -197,6 +197,7 @@ function faced(keys, run) {
   step.busy = run.busy;
   step.committed = run.committed;
   step.pending = run.pending;
+  step.done = run.done;
   return step;
 }
 
@@ -207,6 +208,11 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     const t = enemy(a);
     ticks++;
     if (phase === 'ready') {
+      // Picked from the air menu (12-19): the jump is already under way, so Attack goes in at once.
+      if (framesFor(a.me.id)?.[a.me.frame]?.state === JUMP_STATE && (a.me.y ?? 0) < 0) {
+        phase = 'done';
+        return { hold: [], tap: [keys.attack] };
+      }
       if (!t || unhittable(t) || !CAN_START.has(doing(a.me))) return { hold: [] };
       if (!t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
       if (ranged && t.zGap > BOT.AIM_MAX_Z) return { hold: depthTo(a, keys, t.z), lineHold: true };
@@ -224,6 +230,7 @@ function jumpAttackStance(keys, { ranged = false } = {}) {
     return { hold: [] };
   };
   run.busy = () => phase === 'air';
+  run.done = () => phase === 'done';
   return faced(keys, run);
 }
 function throwHeld(keys, forward) {
@@ -785,6 +792,7 @@ export function landingStep(choice, arena, keys) {
 }
 
 const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
+                            done: step.done ?? (() => false),
                             steerKeys: step.steerKeys ?? null,
                             committed: step.committed ?? (() => false), pending: step.pending ?? (() => false), runs, stop });
 

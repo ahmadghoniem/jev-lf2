@@ -339,7 +339,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
         + `${leave}${fire}`;
     }
   }
-  options.wait = 'Hold position and do nothing this instant.';
+  options.wait = WAIT_TEXT;
 
   if (closeIdle && options.close_distance) {
     const text = options.close_distance;
@@ -370,8 +370,10 @@ export function mpLine(move, mp = null) {
   return parts.join(' ');
 }
 
-export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, asHit = move, roomAhead = Infinity }) {
+export function moveFacts(move, { distance = null, depth = 0, profile, peers = [], mp = null, hp = null, myId = null, myDoing = null, myFrame = null, asHit = move, roomAhead = Infinity, inAir = false }) {
   if (move.kind === 'utility') return [UTILITY_TEXT[move.effect]?.(move, { profile }) ?? UTILITY_TEXT.unknown(move)];
+  // Pressed in the air (the air menu, `airAttackOptions`): Attack alone, no take-off before it.
+  if (inAir) move = { ...move, input: 'air' };
   const ranged = move.kind === 'ranged';
   const total = move.totalDamage ?? move.damage;
   const band = ranged && move.falloff && Number.isFinite(distance) ? move.falloff.find((b) => distance <= b.to) : null;
@@ -412,7 +414,7 @@ export function moveFacts(move, { distance = null, depth = 0, profile, peers = [
     : move.category === 'special' ? (move.hits > 1 ? `Damage is ${total} in all.` : `Damage is ${total}.`)
     : move.damage ? (move.hits > 1 && total ? `Damage is ${total} in all.` : `Damage is ${move.damage}.`) : '';
   return [
-    ranged ? reachText(move, distance, myDoing, myFrame, myId) : `${describeMelee(move, asHit)}.`,
+    ranged ? reachText(move, distance, myDoing, myFrame, myId, inAir) : `${describeMelee(move, asHit, inAir)}.`,
     fireText(move, myId ?? fighterIdOf(profile), distance),
     runText(move, profile),
     ranged ? fanText(move, distance) : '',
@@ -449,8 +451,10 @@ function fireText(move, myId = null, distance = null) {
     : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.`;
 }
 
-function reachText(move, distance, myDoing, myFrame, myId = null) {
-  const from = move.input === 'j+a' ? 'Jump and fire from the air. ' : '';
+function reachText(move, distance, myDoing, myFrame, myId = null, inAir = false) {
+  // From the air the shot's reach depends on the height it leaves from, so no number is given there.
+  if (inAir && move.falloff && !move.homes) return 'Fire from the air.';
+  const from = inAir ? 'Fire from the air. ' : move.input === 'j+a' ? 'Jump and fire from the air. ' : '';
   const formText = FORM_TEXT[move.form]?.(move, myId);
   if (move.form && formText !== undefined) return formText;
   const sameDamage = (move.phases ?? []).filter((p) => p.injury > 0).length <= 1;
@@ -665,12 +669,12 @@ function dedupe(moves, basicEntry) {
 
 export const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
-function describeMelee(move, asHit = move) {
+function describeMelee(move, asHit = move, inAir = false) {
   const reach = `, reaching ${contactReach(asHit)}`;
   const plain = `${reach}${move.hits > 1 ? impactsText(move) ?? '' : ''}`;
   if (move.name === 'dash_attack') return `Dash in and attack${plain}`;
   if (move.name === 'run_attack') return `Run in and attack, closing distance with the hit${plain}`;
-  if (move.name === 'jump_attack') return `Jump straight up and attack on the way down${plain}`;
+  if (move.name === 'jump_attack') return inAir ? `Attack in the air${plain}` : `Jump straight up and attack on the way down${plain}`;
   if (move.name === 'super_punch') return `Throw the heavy punch${plain}`;
   if (move.name === 'punch') return `Punch from where you stand${plain}`;
   if (move.category !== 'special') return `Use ${move.name ?? 'the move'}${plain}`;
@@ -907,6 +911,39 @@ export function landingOptions(frames, arena) {
     options.land_dash_toward = `Dash toward the enemy as you land. The dash carries you ${dash}.`;
   }
   return options;
+}
+
+// The menu in the air (the owner, 12-18: "during a flip we only care about what can happen during the flip window ...
+// same goes for jump's way down (like henry's attack that can be angled down)"; 12-19 "go ahead"). During a flip and
+// a plain jump's time in the air, the menu holds only what can still be started there: the landing moves above, wait
+// (landing normally; no option of its own, 12-18 note 19), the moves the current frame opens (follow-ups: Rudolf's leap
+// attack mid-flip, Woody's teleports in a jump, Woody's tiger dash from the landing crouch), and in a jump the jump
+// attack, pressed at once (`airAttackOptions`). Built in `offer` (policies.mjs).
+export const JUMP_AIR_FRAME = 212;
+const JUMP_STATE = 4;
+export const WAIT_TEXT = 'Hold position and do nothing this instant.';
+export const inTheAir = (frames, me) => flipping(frames, me) || me?.frame === JUMP_AIR_FRAME;
+export function airAttackOptions(profile, frames, me, { held = null, mp = 0, hp = null, enemyWindow = null, nearest = Infinity,
+                                                         answerTicks = 0, explain = null } = {}) {
+  const move = profile?.moves?.find((m) => m.name === 'jump_attack');
+  if (!move || frames?.[me?.frame]?.state !== JUMP_STATE || !((me.y ?? 0) < 0)) return {};
+  const swung = held ? swing(held.id, me.id, WEAPON_MODE.jump_attack) : null;
+  // The same bar as every attack: not while the enemy lies down, nor arriving before it can be hit.
+  const now = { ...move, input: 'air' };
+  const flight = move.kind === 'ranged' && move.speed > 0 && Number.isFinite(nearest)
+    ? Math.ceil(Math.max(0, nearest - (move.spawnAhead ?? 0)) / move.speed) : 0;
+  const arrival = answerTicks + (swung?.hitTicks ?? fireTicks(now, me.id)) + flight;
+  const bar = enemyWindow ? hitBarFor({ targetDown: enemyWindow.lying, hittableIn: enemyWindow.hittableIn, arrivalTicks: arrival }) : null;
+  if (bar) {
+    if (explain) (explain.withheld ??= []).push({ option: 'jump_attack', rule: bar[0], because: bar[1] });
+    return {};
+  }
+  if (swung) {
+    return { jump_attack: [`Swing your ${plainName(held.name)} in the air${swung.reach ? `, reaching ${swung.reach + BODY_HALF}` : ''}: ${swung.damage}.`,
+      guardText({ bdefend: swung.bdefend }), swung.hitTicks != null ? `It hits ${swung.hitTicks} ticks after the keys.` : '']
+      .filter(Boolean).join(' ') };
+  }
+  return { jump_attack: [mpLine(move, mp), ...moveFacts(move, { profile, mp, hp, myId: me.id, inAir: true })].filter(Boolean).join(' ') };
 }
 
 const FRIENDLY = {

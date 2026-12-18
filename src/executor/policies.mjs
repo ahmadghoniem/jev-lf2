@@ -1,5 +1,5 @@
 
-import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, flipping, followUpOptions } from '../state/options.mjs';
+import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, inTheAir, airAttackOptions, followUpOptions, WAIT_TEXT, JUMP_AIR_FRAME } from '../state/options.mjs';
 import { semanticState, doing, unhittable, inSight, painWindow, enemyHitWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopAt, reachStopAt } from './actions.mjs';
@@ -33,12 +33,27 @@ export function offer(arena, profile, explain = null) {
       ...followUpEnemy(arena) });
     if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }
-  const landing = flipping(framesFor(arena.me.id), arena.me) || arena.me.frame === 212
-    ? landingOptions(framesFor(arena.me.id), arena) : null;
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
     fallFacts(fall, { frames: framesFor(arena.me.id), arena });
     return executableOptions(fall, { arena, profile });
+  }
+  // In the air, a menu of its own (the owner, 12-18/19, `airAttackOptions` in options.mjs): the landing moves, wait, the
+  // jump attack while jumping, and the moves the current frame opens. No ground moves: none can start before touchdown,
+  // and the model is asked again once landed.
+  if (inTheAir(frames, arena.me)) {
+    const near = arena.threats[0];
+    const air = executableOptions({
+      ...airAttackOptions(profile, frames, arena.me, { held: arena.held, mp: arena.me.mp, hp: arena.me.hp,
+        enemyWindow: near ? enemyHitWindow(near) : null, nearest: arena.nearest, answerTicks: arena.answerTicks ?? 0, explain }),
+      wait: WAIT_TEXT,
+    }, { arena, profile });
+    const more = executableOptions(followUpOptions(frames, soon, {
+      profile, ...followUpEnemy(arena), enemyWindow: enemyHitWindow(near),
+      nearest: arena.nearest, answerTicks: arena.answerTicks ?? 0, explain,
+    }), { arena, profile });
+    if (explain) explain.gates = { air: arena.me.frame === JUMP_AIR_FRAME ? 'jump' : 'flip', mp: arena.me.mp, ...explain.gates };
+    return { ...landingOptions(frames, arena), ...more, ...air };
   }
   const near = arena.threats[0];
   const enemyWindow = enemyHitWindow(near);
@@ -109,7 +124,7 @@ export function offer(arena, profile, explain = null) {
     profile, ...followUpEnemy(arena), enemyWindow,
     nearest: arena.nearest, answerTicks: arena.answerTicks ?? 0, explain,
   }), { arena, profile });
-  return { ...(landing ?? {}), ...more, ...out };
+  return { ...more, ...out };
 }
 
 function quickestSwing(profile) {

@@ -401,8 +401,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex && !frameAllowsAction(myFrames, arena.me, reflex.action, null)) reflex = null;
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
-    const plainJump = PLAIN_JUMP.has(arena.me.frame) && action !== 'jump_attack' && !String(action).startsWith('special_')
-      && !String(action).startsWith('then_');
+    // A jump attack whose plan has pressed its keys leaves the jump to land like any other (12-19, the air menu: a
+    // landing pick stays through a jump attack pressed in the air). Until then its plan has the keys.
+    const plainJump = PLAIN_JUMP.has(arena.me.frame) && (action !== 'jump_attack' || (plannedFor === action && !!planned?.done?.()))
+      && !String(action).startsWith('special_') && !String(action).startsWith('then_');
     // A jump's air time starts when the fighter leaves the ground, whatever move it jumped with: a landing pick that
     // arrives during a jump attack keeps counting from then (the owner, 12-17: "fix all 3").
     const airborne = (arena.me.y ?? 0) < 0;
@@ -493,7 +495,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           counts.landingPicks = counts.landingPicks ?? {};
           counts.landingPicks[result.action] = (counts.landingPicks[result.action] ?? 0) + 1;
         }
-        else if (landing && askedAtMs > landing.askedAtMs) landing = null;
+        // In the air only air moves are offered (12-19), so a later answer never cancels a landing pick; only a later
+        // landing pick (above) or wait, which is landing normally, replaces it (the owner, 12-18 note 17: "i disagree"
+        // with a later ground pick cancelling it; 12-19 "go ahead" on wait cancelling it).
+        else if (landing && askedAtMs > landing.askedAtMs && result.action === 'wait') landing = null;
 
         if (result.action !== action && source === policy.name && !LANDINGS.has(result.action)
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
