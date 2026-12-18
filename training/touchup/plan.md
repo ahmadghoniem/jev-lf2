@@ -128,17 +128,22 @@ Every owner "go" lands here the same day and leaves only with the commit that bu
 | L5 | Walk-into-a-force-field pairs back, each with proof the walk hits the field | 12-17 note 19 | no |
 | L6 | Invisibility pairs fixed (Rudolf visible vs invisible on the same moment, attacks wrong on the invisible board) | 12-17 note 21; 12-18 "agreed" | no |
 | L7 | Landing teaching: two pair families (dash away into the stage edge; dash toward into a hit) and four Fact School facts | 12-17 "in" | no |
-| L8 | Landing-only menu while flipping (landing moves and what the flip frame can start, no ground moves) | 12-18 "that's fine by me"; the other menus: brainstorm first (12-18) | no |
-| L9 | Scripted runs, no model: Rudolf's stored form (turn back, re-take at 0 MP, a new catch replaces it); Freeze's fist / held sword / thrown sword on balls; John's disk sent back by a force field | 12-18 "we can do it through a scripted game i agree"; M3 before teaching | no |
+| L8 | Landing-only menu while flipping and during a plain jump (landing moves, jump attack, what the frame can start; no ground moves); grip menu unchanged | 12-18 "that's fine by me", jump: "it should afaik", grip: "no" | no |
+| L9 | Scripted runs, no model: Rudolf's stored form (turn back, re-take at 0 MP, a new catch replaces it); Freeze's fist / held sword / thrown sword on balls; John's disk sent back by a force field; the reflect timing test (press offsets per ball speed, punch and held sword) | 12-18 "we can do it through a scripted game i agree"; "this could be researched with neon" | no |
 | L10 | Logging for the waiting-block release (released and held cases, per-game totals) and the gaps list | 12-17 note 2; 12-18 M1.11 (which items: open) | no |
 | L11 | Sealed-test check: no kind of moment only (or almost only) in the sealed test; train on look-alikes from the other games | 12-18 "correct" | no |
 | L12 | The haystack rule in AGENTS.md | 12-18 (wording: redraft pending) | no |
 | L13 | Offline re-ask of saved questions, then 5 CRAZY games on fixtures step 160 played | 12-17 note 1; 12-18 "agreed" | no (after L1-L8) |
 | L14 | F27 corrected (energy balls skipped; all-games sweep; why far flips lost HP) | 12-18 "fix it!" | `ccfcdd7` |
+| L15 | Loop-stop teaching: (a) a quiz on real loop moments "can your burning run hit him now?", (b) a pair, lying enemy vs standing in the path; engine check first that a loop can't hit a lying enemy | 12-17 note 17 "agreed" | no |
+| L16 | Option wording: "Fall meter +N.", "Guard meter +N.", run attack "Run in and attack at once …", dash attack "Run, jump into a dash and attack …", the two tails removed; the "reaching" number on run and dash attacks open (it shows the hit box only) | 12-18 "agreed" | no |
+| L17 | F17 part 4: the out-of-reach rule stops skipping the jump attack | cc06fbb5 (12-16/17), with L5 and L6 | no |
+| L18 | Order-free option reading for the retrain | 12-16 "approved for the retrain" (line 87 above) | no |
+| L19 | Decoupling printed harness settings from training data (vary them or stop printing them); low priority | 12-18 "could be done later ... lower priority" | no |
 Decided not to build: marking walk-in wrong on danger pairs (D3 (a)); an extra Defend before plain moves (note 18); the
-executor choosing run vs dash attack (note 6). Still open: D6 (reflect facts), the quiz fact "close the distance stops at
-shooting range", option wording (Fall / Guard cost / the run and dash tails), the run in / run out steerings, and the
-12-14 list below, not yet audited against the code.
+executor choosing run vs dash attack (note 6); the run in / run out steerings (12-18 "agreed"). Still open: D6 (reflect
+facts, after the L9 timing test), the quiz fact "close the distance stops at shooting range", and the 12-14 list below,
+not yet audited against the code.
 
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
