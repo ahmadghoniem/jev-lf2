@@ -56,6 +56,9 @@ for (const fighter of SCOPE) {
     const win = nextWindow(frames, fid, 0);
     if (!win) continue;
     const byName = new Map();
+    // One option per move: no two keys from one frame into the same frame (the owner, 12-18 "agreed", L2).
+    const opened = win.links.map((l) => `${l.frame}>${l.to}`);
+    assert.equal(new Set(opened).size, opened.length, `${fighter} frame ${fid} offers one move under two keys: ${win.links.map((l) => `${l.key}@${l.frame}>${l.to}`)}`);
     for (const l of win.links) {
       const k = `then_${linkName(frames, l, win.links, fighter)}`;
       // Two keys targeting the exact same destination frame (e.g. Deep j/Uj -> 266) are the same move and deduplicated;

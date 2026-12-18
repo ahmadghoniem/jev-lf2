@@ -220,13 +220,11 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
     seen.add(id);
     const left = id === frameId ? Math.max(1, f.wait + 1 - waiting) : f.wait + 1;
     const here = new Set();
+    const pick = sameTargetKeys(f.transitions, frames);
     for (const [key, raw] of Object.entries(f.transitions ?? {})) {
       const to = Math.abs(raw);
       if (raw === 999 || raw === 0 || !frames[to]) continue;
-      // Defend and Jump into the same frame are one follow-up, listed and pressed as Defend (the owner, 12-16: "we
-      // should make it defend ... since it is what we use for other similar situations"; Firen's stop running and
-      // flame, Dennis's whirlwind kick were offered twice, once per key).
-      if (key === 'j' && f.transitions.d != null && Math.abs(f.transitions.d) === to) continue;
+      if (pick.get(to) !== key) continue;
       const k = `${key}>${to}`;
       here.add(k);
       const had = prev.has(k) ? open.get(k) : null;
@@ -241,6 +239,23 @@ export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   if (!found.length) return null;
   const links = [...found].sort((a, b) => a.startsIn - b.startsIn);
   return { frame: links[0].frame, startsIn: links[0].startsIn, lasts: links[0].lasts, links };
+}
+
+// Two keys from one frame into the same move are one follow-up, listed and pressed with one key: a single key over a
+// combination, then Defend over Jump over Attack (the owner, 12-16: "we should make it defend ... since it is what we
+// use for other similar situations"; 12-17/18: one option per move, "agreed"). Firen's stop running and flame and
+// Dennis's whirlwind kick (Defend or Jump), Deep's jump sword (Jump or Up+Jump) were offered twice, once per key.
+const KEY_RANK = { d: 0, j: 1, a: 2 };
+export function sameTargetKeys(transitions, frames) {
+  const best = new Map();
+  const rank = (k) => [k.length, KEY_RANK[k] ?? 3, k];
+  const better = (a, b) => { const ra = rank(a); const rb = rank(b); for (let i = 0; i < 3; i++) if (ra[i] !== rb[i]) return ra[i] < rb[i]; return false; };
+  for (const [key, raw] of Object.entries(transitions ?? {})) {
+    const to = Math.abs(raw);
+    if (raw === 999 || raw === 0 || !frames[to]) continue;
+    if (!best.has(to) || better(key, best.get(to))) best.set(to, key);
+  }
+  return best;
 }
 
 export function linkName(frames, link, links, fighter = null) {
