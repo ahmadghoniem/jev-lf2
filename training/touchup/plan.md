@@ -132,7 +132,7 @@ Every owner "go" lands here the same day and leaves only with the commit that bu
 | L9 | Scripted runs, no model: Rudolf's stored form (turn back, re-take at 0 MP, a new catch replaces it); Freeze's fist / held sword / thrown sword on balls; John's disk sent back by a force field; the reflect timing test (press offsets per ball speed, punch and held sword) | 12-18 "we can do it through a scripted game i agree"; "this could be researched with neon" | no |
 | L10 | Logging for the waiting-block release (released and held cases, per-game totals) and the gaps list | 12-17 note 2; 12-18 M1.11 (which items: open) | no |
 | L11 | Sealed-test check: no kind of moment only (or almost only) in the sealed test; train on look-alikes from the other games | 12-18 "correct" | no |
-| L12 | The haystack rule in AGENTS.md | 12-18 (wording: redraft pending) | no |
+| L12 | The haystack rule in AGENTS.md | 12-18 "go ahead" (4b3da385:2208) | AGENTS.md "Rules" |
 | L13 | Offline re-ask of saved questions, then 5 CRAZY games on fixtures step 160 played | 12-17 note 1; 12-18 "agreed" | no (after L1-L8) |
 | L14 | F27 corrected (energy balls skipped; all-games sweep; why far flips lost HP) | 12-18 "fix it!" | `ccfcdd7` |
 | L15 | Loop-stop teaching: (a) a quiz on real loop moments "can your burning run hit him now?", (b) a pair, lying enemy vs standing in the path; engine check first that a loop can't hit a lying enemy | 12-17 note 17 "agreed" | no |

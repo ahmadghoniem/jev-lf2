@@ -126,6 +126,9 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
   before stating it or acting on it, and say what is still unchecked.
 - Reproduce a bug with a scripted run that uses no model. "Not reproduced" or "not traced" does
   not close an investigation.
+- A search that finds nothing is a first look, not an answer: before saying "none" or "never", search every saved
+  game and transcript, say how many you checked, and make sure the search finds one case you already know.
+  Seen: cc06fbb5:2822, 67c28c78:12 (Rudolf's caught-foe games missed twice); 4b3da385:608 ("none in 90"; 5 in 2,044).
 - Prefer fixing the cause of a regression, the change that introduced it, over a guard on top
   of the symptom.
 - Before answering "why" or "is this a limitation", look back at the transcripts and real runs
