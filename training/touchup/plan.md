@@ -116,6 +116,30 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
   - `training/research/state-texts.html`: the 33 state texts over three words with suggested short versions, for the
     owner's picks (generator `scratch/state-texts-page.mjs`).
 
+## Decided and not built yet (ledger, from 12-17; the owner, 12-18: "I get the illusion that they have been handled but they have not")
+Every owner "go" lands here the same day and leaves only with the commit that builds it. Receipts: Hypermark notes in
+`~/.hypermark/feedback/lf2-remastered/index.jsonl` (sessions 67c28c78, 4b3da385); council `~/.mngr/council/lf2-1218-feedback/`.
+| # | Decided | Owner's go | Built |
+|---|---|---|---|
+| L1 | "Close the distance": the MP text back (with MP: stop at shooting range; without: just outside the enemy's punch reach), and MP pairs only from moments where that text reads the same on both boards | 12-18 "that's much better go for it", D5 "this one" | no |
+| L2 | Two keys into the same move are one option: the single key over a combination, Defend over Jump; check over the 10 fighters (Deep's jump sword) | 12-17 note 7; 12-18 "agreed" | no |
+| L3 | "Chases" wording: enemy move "that chases you", our move "chases the enemy", Fact School's homing questions; built with the note 5 texts | 12-18 side-chat note | no |
+| L4 | State texts (note 5): "blows" both ways, "spawns ice columns", keep "casts a force field" and "teleports next to you"; the block-lock text shortened; leap/rush texts open | 12-17 note 5 | no |
+| L5 | Walk-into-a-force-field pairs back, each with proof the walk hits the field | 12-17 note 19 | no |
+| L6 | Invisibility pairs fixed (Rudolf visible vs invisible on the same moment, attacks wrong on the invisible board) | 12-17 note 21; 12-18 "agreed" | no |
+| L7 | Landing teaching: two pair families (dash away into the stage edge; dash toward into a hit) and four Fact School facts | 12-17 "in" | no |
+| L8 | Landing-only menu while flipping (landing moves and what the flip frame can start, no ground moves) | 12-18 "that's fine by me"; the other menus: brainstorm first (12-18) | no |
+| L9 | Scripted runs, no model: Rudolf's stored form (turn back, re-take at 0 MP, a new catch replaces it); Freeze's fist / held sword / thrown sword on balls; John's disk sent back by a force field | 12-18 "we can do it through a scripted game i agree"; M3 before teaching | no |
+| L10 | Logging for the waiting-block release (released and held cases, per-game totals) and the gaps list | 12-17 note 2; 12-18 M1.11 (which items: open) | no |
+| L11 | Sealed-test check: no kind of moment only (or almost only) in the sealed test; train on look-alikes from the other games | 12-18 "correct" | no |
+| L12 | The haystack rule in AGENTS.md | 12-18 (wording: redraft pending) | no |
+| L13 | Offline re-ask of saved questions, then 5 CRAZY games on fixtures step 160 played | 12-17 note 1; 12-18 "agreed" | no (after L1-L8) |
+| L14 | F27 corrected (energy balls skipped; all-games sweep; why far flips lost HP) | 12-18 "fix it!" | `ccfcdd7` |
+Decided not to build: marking walk-in wrong on danger pairs (D3 (a)); an extra Defend before plain moves (note 18); the
+executor choosing run vs dash attack (note 6). Still open: D6 (reflect facts), the quiz fact "close the distance stops at
+shooting range", option wording (Fall / Guard cost / the run and dash tails), the run in / run out steerings, and the
+12-14 list below, not yet audited against the code.
+
 ## Waiting on the owner (12-14)
 - **"Answer too old" (Neon 70b53d36, part 1):** clear the pre-reflex answer at a reflex's start (today it masquerades
   as "too old" in 95% of those cases), ask at once when a reflex ends with no answer, raise the stall cap from 250 to
