@@ -688,6 +688,9 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(handBack.rows.find((r) => r.tick === 5)?.source, 'idle', 'it hands back to idle with nothing usable');
     assert.equal(handBack.counts.answers.replacedByReflex, 1, 'the pre-reflex answer is counted as replaced by the reflex');
     assert.equal(handBack.counts.answers.stale ?? 0, 0, 'nothing is filed as too old');
+    // 12-19 logging: the idle spell after the hand-back, per tick and per game.
+    assert.equal(handBack.counts.idleAfterReflex?.spells, 1, 'one idle spell after a reflex');
+    assert.equal(handBack.counts.idleAfterReflex?.byWhy?.['no answer since the reflex'], 1, 'filed under its reason');
   }
 
   // 4f. Landing route: a valid land_* answer rolls on frame 215, and a threat

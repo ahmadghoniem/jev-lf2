@@ -400,8 +400,13 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
       if (doing(a.me) !== 'running') return stopped(a, o);
       const melee = incoming(a, { within: cover + FOLLOW_GAP });
       const etas = [...hostileArrivals(a), ...(melee ? [melee.ticks] : [])].sort((x, y) => x - y);
-      if (!etas.length || etas[0] > cover || etas.some((e) => e > cover && e <= cover + FOLLOW_GAP)) return stopped(a, o);
-      return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend] };
+      if (!etas.length || etas[0] > cover || etas.some((e) => e > cover && e <= cover + FOLLOW_GAP)) {
+        // Why it brakes instead of rolling, for the log (12-19): nothing due, the first danger lands after the roll, or
+        // a second one follows it.
+        const out = stopped(a, o);
+        return out.brake ? { ...out, why: !etas.length ? 'nothing_due' : etas[0] > cover ? 'lands_after_roll' : 'follow_up' } : out;
+      }
+      return blockSide && blockSide !== a.me.facing ? { hold: [keys[blockSide]] } : { hold: [keys.defend], roll: true, dueIn: etas[0] };
     }, { stop: false });
   }
 
@@ -805,7 +810,7 @@ function stopRunFirst(step, keys) {
   return (a, o) => {
     if (!done && ticks < STOP_GIVE_UP_TICKS && (doing(a.me) === 'running' || (dir && ticks % STOP_REPRESS_TICKS))) {
       dir ??= opposite(a.me.facing);
-      return ticks++ % STOP_REPRESS_TICKS === 0 ? { hold: [keys[dir]] } : { hold: [] };
+      return ticks++ % STOP_REPRESS_TICKS === 0 ? { hold: [keys[dir]], brake: true } : { hold: [], brake: true };
     }
     done = true;
     return step(a, o);

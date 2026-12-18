@@ -212,6 +212,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // Every answer dropped this tick, with why (the owner, 12-17 note 2: more logging, no change to play). Written on the
   // tick row as `drops`; `askedAt` names the question (its judgement row's tick).
   let drops = [];
+  // Logging only (the owner, 12-19 "do it", the rest of L10): what the executor's plan did this tick (lining up onto
+  // the enemy's line, braking a run, rolling from a run), and the idle spell after a reflex handed back with nothing
+  // usable. No effect on play.
+  let did = null;
+  let reflexIdle = null;
   const dropAnswer = (e, why) => {
     const pick = e?.result?.action ?? e?.action ?? e?.choice ?? null;
     drops.push({ askedAt: e?.askedAt ?? null, ...(pick && { action: pick }), why,
@@ -334,6 +339,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                                     stageWidth, stageDepth });
     tick++; counts.ticks++;
     drops = [];
+    did = null;
     depthTrend(arena);
     coverage.observe(live, arena, tick);
 
@@ -603,6 +609,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         idleWhy = standing
           ? (nowMs - standing.askedAtMs > staleMs ? 'answer too old' : 'answer invalidated after reflex')
           : 'no answer since the reflex';
+        reflexIdle = { since: tick, why: idleWhy };
         // Nothing usable at the hand-back: ask at once instead of waiting out the usual gap (the owner, 12-17, on
         // council lf2-lastbuild Q3: "agreed"). A question already out keeps the one slot; this only lifts the gap.
         lastAsk = 0;
@@ -797,6 +804,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'short of MP for it';
           lastAsk = 0;
         }
+        did = step.lineHold ? { did: 'line_up' } : step.brake ? { did: 'brake', ...(step.why && { why: step.why }) }
+          : step.roll ? { did: 'roll', dueIn: step.dueIn } : null;
+        if (did) { const d = counts.did ??= {}; const k = did.why ? `${did.did}:${did.why}` : did.did; d[k] = (d[k] ?? 0) + 1; }
         if (step.run) await kb.quickDouble(step.run);
         const { up: upKey, down: downKey } = keys ?? P4_KEYS;
         const held = steerNow?.length && steering !== planned
@@ -838,6 +848,22 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const receipt = receipts.step({ action, by: control, fresh: freshExec, target: moveTarget, keys: keysNow,
       ownSlots: ownProj.map((e) => e.slot), liveSlots: allProj.map((e) => e.slot), projectiles: allProj });
     const hits = rawHits.length ? enrichHitReceipts(rawHits, { live, arena, castOf: receipts.castOf }) : [];
+    // Guard breaks by cause, per game: who broke our guard with which move (the per-hit rows already carry it).
+    for (const h of hits) {
+      if (!h.guardBroken || h.victim !== arena.me.slot) continue;
+      const gb = counts.guardBreaks ??= {};
+      const k = `${h.source ?? 'unknown'}:${h.move ?? 'unknown'}`;
+      gb[k] = (gb[k] ?? 0) + 1;
+    }
+    // The idle spell after a reflex handed back with no usable answer: its length on each tick and per-game totals.
+    let idleFor = null;
+    if (reflexIdle && logged === 'idle') {
+      idleFor = tick - reflexIdle.since;
+      const ia = counts.idleAfterReflex ??= { spells: 0, ticks: 0, longest: 0, byWhy: {} };
+      ia.ticks++;
+      if (idleFor === 0) { ia.spells++; ia.byWhy[reflexIdle.why] = (ia.byWhy[reflexIdle.why] ?? 0) + 1; }
+      ia.longest = Math.max(ia.longest, idleFor + 1);
+    } else reflexIdle = null;
     freshExec = false;
     const attackEvents = attackReceipts.drain();
     telemetry.observeTick({ me: { mp: arena.me.mp }, attackEvents });
@@ -852,6 +878,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(drops.length && { drops }),
       ...(blockWait && { blockWait }),
       ...(steerNow?.length && { steer: steerNow }),
+      ...did,
+      ...(idleFor != null && { idleFor }),
       ...(landingNow && { landing: landingNow }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),

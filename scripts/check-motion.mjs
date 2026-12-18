@@ -695,6 +695,14 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepEqual(at([80]), [keys.defend], 'one star landing inside the roll: roll');
   assert.ok(!at([300]).includes(keys.defend), 'a star landing after the roll ends: brake first');
   assert.ok(!at([80, 200]).includes(keys.defend), 'a second star right behind the first: brake first');
+  // 12-19 logging: each tick says what the running block did and why it braked.
+  const step = (ranges) => planAction('defend', { arena: { ...shot(ranges), me: runD }, profile: davis2, keys })
+    .step({ ...shot(ranges), me: runD }, { down: [] });
+  assert.equal(step([80]).roll, true, 'the roll is tagged');
+  assert.equal(braking.brake, true, 'the brake is tagged');
+  assert.equal(braking.why, 'nothing_due', 'a calm brake says nothing was due');
+  assert.equal(step([300]).why, 'lands_after_roll', 'a brake for a star after the roll says so');
+  assert.equal(step([80, 200]).why, 'follow_up', 'a brake for a second star says so');
 
   // (2) 12-15 (the owner, on typing a Defend+forward special in the usual two beats toward the enemy: "agreed"). With
   // the enemy behind there is no separate turn tap: Defend+Left, then the key; the game's left combo reader turns the
