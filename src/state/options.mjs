@@ -4,7 +4,7 @@ import { swingSpan } from '../lf2data/swing.mjs';
 import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
-import { standoffOf, PRESS_EVERY, BOT, LINE_Z } from './bot.mjs';
+import { standoffOf, PRESS_EVERY, BOT, LINE_Z, JUMP_TO_ATTACK } from './bot.mjs';
 import { twoBeat, SPECIAL_SEQUENCE } from '../executor/press-plan.mjs';
 import { framesFor, headerFor, idFor, profileById, weapons, REELING, index } from '../lf2data/tables.mjs';
 
@@ -154,7 +154,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const swung = swungOf(m);
     if (swung?.hitTicks != null) {
       const reach = swung.reach ?? m.reach;
-      const hitTicks = m.name === 'jump_attack' ? JUMP_RISE_TICKS + swung.hitTicks : swung.hitTicks;
+      const hitTicks = m.name === 'jump_attack' ? JUMP_TO_ATTACK + swung.hitTicks : swung.hitTicks;
       if (m.name === 'jump_attack') return answerTicks + hitTicks;
       return arrival({ ...m, reach, hitTicks: swung.hitTicks });
     }
@@ -208,7 +208,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     const swingIntro = swung
       ? `${mode.intro} ${plainName(held.name)}${mode.tail}: ${swung.damage}.`
         + (move.name === 'punch' && swung.hitTicks != null ? ` It hits ${swung.hitTicks} ticks after the keys.`
-          : move.name === 'jump_attack' && swung.hitTicks != null ? ` It hits ${JUMP_RISE_TICKS + swung.hitTicks} ticks after the keys.`
+          : move.name === 'jump_attack' && swung.hitTicks != null ? ` It hits ${JUMP_TO_ATTACK + swung.hitTicks} ticks after the keys.`
           : '')
       : '';
     options[meleeName(move)] = [
@@ -480,14 +480,13 @@ export function fireTicks(move, fighterId = null) {
   const seq = SPECIAL_SEQUENCE[move.input];
   const split = move.category === 'special' && !!seq && twoBeat(seq, seq.length, fighterId);
   const presses = (split ? 2 : 1) + (move.followUp?.length ?? 0);
-  const rise = move.input === 'j+a' ? JUMP_RISE_TICKS : 0;
+  const rise = move.input === 'j+a' ? JUMP_TO_ATTACK : 0;
   // A 3-key special types as Defend+direction, then the last key one tick later
   // (the owner, 12-08), unless frame 110 does not take that combo; every press
   // after the entry key keeps PRESS_EVERY spacing.
   const span = presses <= 1 ? 0 : split ? 1 + (presses - 2) * PRESS_EVERY : (presses - 1) * PRESS_EVERY;
   return rise + span + (move.hitTicks ?? move.startupTicks ?? 0);
 }
-const JUMP_RISE_TICKS = 7;
 
 const ANSWER_TICKS = 10;
 const RUN_START_TICKS = 1;
