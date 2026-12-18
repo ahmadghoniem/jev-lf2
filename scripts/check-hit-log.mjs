@@ -360,6 +360,9 @@ const makeState = () => ({
 
   assert.equal(counts.hitReceipts, true);
   assert.equal(rows[0].hits, undefined, 'empty hits omitted from ticks.jsonl row');
+  // The 12-18 logging pass (L10): our height on every row, and the question behind each tick the model drives.
+  assert.equal(typeof rows[0].me.y, 'number', 'our height logged');
+  for (const r of rows.filter((x) => x.source === policy.name)) assert.equal(typeof r.askedAt, 'number', `tick ${r.tick} names its question`);
 
   const row2 = rows.find((r) => r.tick === 2);
   assert.equal(row2.hits?.length, 1, 'vanished Henry arrow kept receipt on hit tick');

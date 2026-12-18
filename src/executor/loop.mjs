@@ -95,7 +95,9 @@ const stateOf = (i) => (i.holder != null || i.carried ? 'held' : i.inFlight ? 'f
 function observed(arena) {
   return {
     me: { slot: arena.me.slot, frame: arena.me.frame, doing: doing(arena.me), hp: arena.me.hp,
-          darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z,
+          darkHp: arena.me.darkHp, mp: arena.me.mp, x: arena.me.x, z: arena.me.z, y: Math.round(arena.me.y ?? 0),
+          ...(arena.me.turnedFrom != null ? { turnedFrom: arena.me.turnedFrom } : {}),
+          ...(arena.me.waiting != null ? { waiting: arena.me.waiting } : {}),
           facing: arena.me.facing, holding: arena.held?.name ?? null, guard: arena.me.guard,
           fall: arena.me.fall, vy: arena.me.vy, lifted: !!arena.me.lifted, thrown: !!arena.me.thrown,
           ...(arena.me.blink ? { blink: arena.me.blink } : {}),
@@ -112,6 +114,8 @@ function observed(arena) {
       fall: t.fall, vy: t.vy, ...(t.airTicks != null ? { airTicks: t.airTicks } : {}),
       dx: Math.round(t.dx), dz: Math.round(t.dz), dy: Math.round(t.dy),
       onScreen: !!t.onScreen, facing: t.facing, waiting: t.waiting,
+      ...(() => { const w = (arena.items ?? []).find((i) => i.holder != null && i.holder === t.slot); return w ? { holding: w.name } : {}; })(),
+      ...(t.turnedFrom != null ? { turnedFrom: t.turnedFrom } : {}),
       ...(t.blink ? { blink: t.blink } : {}) })),
     lane: (() => { const l = laneDanger(arena); return l ? { dz: Math.round(l.laneDz), eta: +l.eta.toFixed(1), what: l.what } : null; })(),
     items: arena.items.map((i) => ({ slot: i.slot, name: i.name, side: sideOf(arena, i.group), state: stateOf(i),
@@ -205,6 +209,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   // A started special that moves along the lanes keeps steering onto his line through its MP loop frames and after a
   // new answer replaces it, while its frames play (the owner, 12-13: steering "brought back"; actions.mjs `steered`).
   let steering = null;
+  // Every answer dropped this tick, with why (the owner, 12-17 note 2: more logging, no change to play). Written on the
+  // tick row as `drops`; `askedAt` names the question (its judgement row's tick).
+  let drops = [];
+  const dropAnswer = (e, why) => {
+    const pick = e?.result?.action ?? e?.action ?? e?.choice ?? null;
+    drops.push({ askedAt: e?.askedAt ?? null, ...(pick && { action: pick }), why,
+      ...(e?.result?.miss && { miss: e.result.miss }) });
+  };
   let lastAsk = 0;
   let lastDoing = null;
   let lastFoe = null;
@@ -321,6 +333,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const arena = readArena(live, { name, isLive, heldTracker, motionTracker, energyTracker, ownEnergyTracker,
                                     stageWidth, stageDepth });
     tick++; counts.ticks++;
+    drops = [];
     depthTrend(arena);
     coverage.observe(live, arena, tick);
 
@@ -409,11 +422,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // it late filed it as "answer too old" in 182 of the 191 fair-test handovers that said so. An answer already in
     // force is counted as replaced by the reflex; one still waiting behind a special, as invalidated.
     if (standing && standing.epoch !== epoch) {
-      if (deferred === standing) { counts.answers.invalidated++; deferred = null; }
-      else counts.answers.replacedByReflex = (counts.answers.replacedByReflex ?? 0) + 1;
+      if (deferred === standing) { counts.answers.invalidated++; dropAnswer(deferred, 'reflex_or_knockdown'); deferred = null; }
+      else { counts.answers.replacedByReflex = (counts.answers.replacedByReflex ?? 0) + 1; dropAnswer(standing, 'replaced_by_reflex'); }
       standing = null;
     }
-    if (deferred && deferred.epoch !== epoch) { counts.answers.invalidated++; deferred = null; }
+    if (deferred && deferred.epoch !== epoch) { counts.answers.invalidated++; dropAnswer(deferred, 'reflex_or_knockdown'); deferred = null; }
     if (reflex) {
       counts.reflexes++;
       deferred = null;
@@ -430,6 +443,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (r === newest && r.askedAtMs > appliedMs) continue;
       if (r.result?.action) counts.overtaken = (counts.overtaken ?? 0) + 1;
       else counts.misses++;
+      dropAnswer(r, r.result?.action ? 'overtaken' : 'no_answer');
       if (r === newest) newest = null;
     }
 
@@ -454,31 +468,40 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (result?.action) appliedMs = askedAtMs;
       if (!result?.action) {
         counts.misses++;
+        dropAnswer(newest, 'no_answer');
       } else if (askedEpoch !== epoch) {
         // Invalidated since the ask: the reflex took the keys or we were knocked down. Checked before the age, so a
         // reply the context already ruled out is not filed as too old (council lf2-lastbuild Q3).
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
         counts.answers.invalidated++;
+        dropAnswer(newest, 'reflex_or_knockdown');
       } else if (nowMs - askedAtMs > staleMs) {
         // Over 250 ms old: late no matter what changed since the ask.
         counts.stale++;
         counts.answers.stale++;
+        dropAnswer(newest, 'too_old');
       } else if (windowClosed(result.action)) {
         counts.answers.windowClosed = (counts.answers.windowClosed ?? 0) + 1;
+        dropAnswer(newest, 'window_closed');
         if (String(result.action).startsWith('then_')) attackReceipts.counts.followUps.late++;
         lastAsk = 0;
       } else {
         answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
         idleTicks = 0;
-        if (LANDINGS.has(result.action)) landing = { choice: result.action, askedAtMs, epoch: askedEpoch };
+        if (LANDINGS.has(result.action)) {
+          landing = { choice: result.action, askedAtMs, askedAt, epoch: askedEpoch };
+          counts.landingPicks = counts.landingPicks ?? {};
+          counts.landingPicks[result.action] = (counts.landingPicks[result.action] ?? 0) + 1;
+        }
         else if (landing && askedAtMs > landing.askedAtMs) landing = null;
 
         if (result.action !== action && source === policy.name && !LANDINGS.has(result.action)
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
-          if (deferred) counts.answers.invalidated++;
+          if (deferred) { counts.answers.invalidated++; dropAnswer(deferred, 'replaced_while_waiting'); }
           const probs = result.answers?.action?.probabilities ?? {};
           const outweighs = result.action === 'defend' && (probs[action] ?? 0) < 0.5 * (probs.defend ?? 0);
-          deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch, outweighs };
+          deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch, outweighs,
+            p: { defend: probs.defend ?? null, waitingMove: probs[action] ?? null } };
           counts.deferred = (counts.deferred ?? 0) + 1;
         } else if (!(reflex?.thrown || reflex?.kind === 'block_swing')) {
           const ownFrames = framesFor(arena.me.id)?.[arena.me.frame]?.name;
@@ -512,7 +535,25 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       forceDraw = true;
     }
 
-    const releaseBlock = !!deferred?.outweighs && settingUp(tick, epoch) && hitClose(arena);
+    const parkedBlock = !!deferred?.outweighs && settingUp(tick, epoch);
+    const releaseBlock = parkedBlock && hitClose(arena);
+    // The waiting block, logged on every tick it waits behind a special's first keys: whether it went through, what
+    // was close (a swing within 3 ticks, a shot within 6), the model's two likelihoods, guard meter and HP (the owner,
+    // 12-18 M1.11). Read only; the release test above is unchanged.
+    let blockWait = null;
+    if (parkedBlock) {
+      const swing = incoming(arena, { within: RELEASE_SWING_TICKS });
+      const shotIn = hostileArrivals(arena)[0] ?? null;
+      const shot = shotIn != null && shotIn <= RELEASE_SHOT_TICKS;
+      blockWait = { special: action, waited: tick - attackTick, released: releaseBlock,
+        trigger: swing && shot ? 'both' : swing ? 'swing' : shot ? 'shot' : null,
+        swingIn: swing?.ticks ?? null, shotIn: shotIn != null && Number.isFinite(shotIn) ? +shotIn.toFixed(1) : null,
+        pDefend: deferred.p?.defend ?? null, pSpecial: deferred.p?.waitingMove ?? null,
+        guard: arena.me.guard ?? null, hp: arena.me.hp };
+      const bw = counts.blockWaits ??= { released: { shot: 0, swing: 0, both: 0 }, heldTicks: 0 };
+      if (releaseBlock) bw.released[blockWait.trigger] = (bw.released[blockWait.trigger] ?? 0) + 1;
+      else bw.heldTicks++;
+    }
     if (deferred && source === policy.name && !planned?.committed?.() && (!settingUp(tick, epoch) || releaseBlock)) {
       if (releaseBlock) counts.blockReleases = (counts.blockReleases ?? 0) + 1;
       if (isStampValid(deferred, epoch, nowMs, staleMs)) {
@@ -523,9 +564,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       } else if (nowMs - deferred.askedAtMs > staleMs) {
         counts.stale++;
         counts.answers.stale++;
+        dropAnswer(deferred, 'too_old');
       } else {
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
         counts.answers.invalidated++;
+        dropAnswer(deferred, 'reflex_or_knockdown');
       }
       deferred = null;
     }
@@ -547,8 +590,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.answers.used++;
       } else {
         if (standing) {
-          if (nowMs - standing.askedAtMs > staleMs) { counts.stale++; counts.answers.stale++; }
-          else { counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1; counts.answers.invalidated++; }
+          if (nowMs - standing.askedAtMs > staleMs) { counts.stale++; counts.answers.stale++; dropAnswer(standing, 'too_old'); }
+          else { counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1; counts.answers.invalidated++; dropAnswer(standing, 'reflex_or_knockdown'); }
         }
         action = 'wait'; source = 'idle'; stance = null;
         plannedFor = null;
@@ -617,6 +660,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ? supersedeRequest(inFlight) : null;
     if (dropped) {
       counts.superseded = (counts.superseded ?? 0) + 1;
+      drops.push({ askedAt: dropped.askedAt, why: 'superseded' });
     }
     const gapMs = Math.max(decideEveryMs, replyMs / inFlightMax);
     // Quiet before a follow-up (the owner, 12-16: "agreed"): from a special's first key until its first frame, no
@@ -688,6 +732,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // (`fallSince` below).
     if (landing && landing.epoch !== epoch) {
       counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
+      dropAnswer(landing, 'reflex_or_knockdown');
       landing = null;
     }
     if (planned?.steerKeys && plannedFor === action && source === policy.name) steering = planned;
@@ -798,6 +843,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       ...(deferred && { deferred: deferred.action }),
       ...(source === 'reflex' && standing && { waiting: standing.action }),
       ...(logged === 'idle' && { idle: idleWhy, asksOut: inFlight.length }),
+      ...(logged === policy.name && actionAskedAt != null && { askedAt: actionAskedAt }),
+      ...(drops.length && { drops }),
+      ...(blockWait && { blockWait }),
+      ...(steerNow?.length && { steer: steerNow }),
       ...(landingNow && { landing: landingNow }),
       ...(planned?.as && plannedFor === action && { as: planned.as }),
       ...(downFor > 0 && { downFor: Number.isFinite(downFor) ? downFor : -1 }),
