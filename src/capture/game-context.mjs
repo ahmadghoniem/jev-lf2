@@ -21,7 +21,7 @@ function reachOf(m) {
   const bands = m.falloff?.length > 1
     ? `; ${m.falloff.map((b) => `${b.injury} to ${b.to}`).join(', ')}` : '';
   return `shot (projectile)${m.range ? `, flies about ${m.range}` : ', flies until it hits'}${bands}`
-    + `${m.homes ? ', homes in' : ''}${volleyOf(m)}`;
+    + `${m.homes ? ', chases its target' : ''}${volleyOf(m)}`;
 }
 
 function volleyOf(m) {

@@ -163,7 +163,7 @@ function lookOf(m, chain, b) {
   }
   if (b?.cls === 'thrown') return `throws ${b.name}`;
   if (b?.cls === 'strongest' && b.life && b.life <= 25) return `blows a wind gust forward${b.behind ? ' and behind' : ''}`;
-  if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball' : BALL_WORD[b.cls]}${m.homes ? ' that homes in' : ''}`;
+  if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball' : BALL_WORD[b.cls]}${m.homes ? ' that chases you' : ''}`;
   const [moving, still] = limbOf(chain);
   if (m.leaps) return `leaps forward ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;
   if ((m.travel ?? 0) > 60) return `rushes forward ${Math.round(m.travel / 10) * 10}, ${moving}`;

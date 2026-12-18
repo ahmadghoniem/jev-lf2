@@ -454,7 +454,7 @@ function reachText(move, distance, myDoing, myFrame, myId = null) {
   const formText = FORM_TEXT[move.form]?.(move, myId);
   if (move.form && formText !== undefined) return formText;
   const sameDamage = (move.phases ?? []).filter((p) => p.injury > 0).length <= 1;
-  if (move.homes) return `${from}Flies until it hits${sameDamage ? ', steers itself to the enemy, and does the same damage at any distance' : ' and steers itself to the enemy'}.`;
+  if (move.homes) return `${from}Flies until it hits${sameDamage ? ', chases the enemy, and does the same damage at any distance' : ' and chases the enemy'}.`;
   if (!move.falloff) return `${from}Flies until it hits${sameDamage ? ' and does the same damage at any distance' : ''}.`;
   const maxReach = move.falloff.length === 1 ? move.falloff[0].to : move.range ?? Math.max(...move.falloff.map((b) => b.to));
   return `${from}Reaches ${maxReach}.`;

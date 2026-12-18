@@ -330,7 +330,7 @@ for (const name of TAUGHT) {
     }) : {};
     if (clashes.punch?.ours === 'sent_back_homes') {
       line = line.replace(/a punch or kick of yours (?:sends it back|makes it vanish)/,
-        'a plain non-ice punch or kick sends it back and it homes in again');
+        'a plain non-ice punch or kick sends it back and it chases again');
     } else if (clashes.punch?.ours === 'stops' && ball.cls === 'normal') {
       line = line.replace('a punch or kick of yours makes it vanish', 'a plain non-ice punch or kick of yours makes it vanish');
     }
@@ -1007,8 +1007,8 @@ BALL_OUTCOMES = {
     "stops": "vanishes",
     "goes_on": "carries on",
     "sent_back": "flies back toward its thrower",
-    "sent_back_homes": "is sent back toward its thrower and homes in again",
-    "turned_sent_back": "turns into an ice ball and flies back without homing",
+    "sent_back_homes": "is sent back toward its thrower and chases again",
+    "turned_sent_back": "turns into an ice ball and flies back without chasing",
     "hits_fighter": "carries on and hits the fighter",
 }
 
@@ -1504,14 +1504,14 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                 punch_ball_outcomes = {
                     "stops": "it stops on contact and cannot fly on to hit",
                     "sent_back": "it reverses and flies straight back at its thrower",
-                    "sent_back_homes": "it is sent back toward its thrower and homes again",
+                    "sent_back_homes": "it is sent back toward its thrower and chases again",
                     "hits_fighter": "it carries right through the strike and hits you",
                     "goes_on": "it passes straight through untouched and stays up",
                 }
                 pb_ans = punch_ball_outcomes[result["ours"]]
                 pb_cands = [
                     punch_ball_outcomes["stops"],
-                    ("it flies straight back without homing again" if result["ours"] == "sent_back_homes"
+                    ("it flies straight back without chasing again" if result["ours"] == "sent_back_homes"
                      else punch_ball_outcomes["sent_back"]),
                     punch_ball_outcomes["sent_back_homes"],
                     punch_ball_outcomes["hits_fighter"],
@@ -1650,12 +1650,12 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                     "other",
                     "steers",
                     [
-                        f"Does {nm} steer itself toward its target?",
-                        f"{nm}: does the shot home in on you?",
+                        f"Does {nm} chase its target?",
+                        f"{nm}: does the shot chase you?",
                         f"Once fired, does {nm} turn to follow its target?",
                     ],
-                    "yes: it steers toward you" if m["homes"] else "no: it never homes on you",
-                    ["yes: it steers toward you", "no: it never homes on you"],
+                    "yes: it chases you" if m["homes"] else "no: it never chases you",
+                    ["yes: it chases you", "no: it never chases you"],
                 )
 
             if m.get("onFrozen") in ("plain", "misses"):
@@ -2309,7 +2309,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
     field_answers = {
         "stops": "it stops immediately and vanishes without passing",
         "sent_back": "it reverses course and flies back toward its thrower",
-        "sent_back_homes": "it is sent back toward its thrower and homes in again",
+        "sent_back_homes": "it is sent back toward its thrower and chases again",
     }
     for key, name in field_targets.items():
         result = rules["field"][key]
@@ -2337,9 +2337,9 @@ def generate_collision_facts(rules: dict) -> list[dict]:
         f"How does {chaser} respond to a hit from a fighter's normal melee special?",
     ], f"it {BALL_OUTCOMES[result['ours']]}", [
         "it vanishes on impact and never returns to its thrower",
-        "it goes back in a straight line and loses its homing",
+        "it goes back in a straight line and stops chasing",
         "it turns into a piercing shot and carries on forward",
-        "it turns into an ice shot and reverses without homing",
+        "it turns into an ice shot and reverses without chasing",
         "it slows down and drops harmlessly down to the ground",
     ], result["rules"]))
 
@@ -2372,7 +2372,7 @@ def generate_collision_facts(rules: dict) -> list[dict]:
                 f"{name} reverses in its original form with its original behavior and Freeze's ice blast vanishes",
                 f"{name} vanishes immediately on impact and Freeze's ice blast vanishes immediately on impact too",
                 f"{name} keeps flying forward in its original form and Freeze's ice blast vanishes on contact",
-                f"{name} turns into an ice ball and flies back without homing and Freeze's ice blast vanishes",
+                f"{name} turns into an ice ball and flies back without chasing and Freeze's ice blast vanishes",
                 f"{name} passes straight through unchanged and Freeze's ice blast carries on straight ahead",
             ] if key == "ice_ball" else [
                 "reverses as an ordinary ball and keeps its own behavior",
@@ -3077,7 +3077,7 @@ def generate_own_state_and_reach_facts(fighters: dict) -> list[dict]:
         "Your own force field stands in front of you as John and you fire John's energy_blast or energy_disk through it. What happens?",
         "Does John's own force field let John's own energy balls fly through forward, or does it send them back?",
     ], "the field catches your own energy balls too: John's energy_blast is sent flying back behind you "
-         "(same team, so harmless to you, wasted), and John's energy_disk is knocked backwards before resuming homing", [
+         "(same team, so harmless to you, wasted), and John's energy_disk is knocked backwards before chasing again", [
         "the field skips your own energy balls completely instead of sending them back: both John's energy_blast and John's energy_disk pass straight forward through your own standing force field without slowing down",
         "the field destroys your own energy balls on contact instead of sending them back: both John's energy_blast and John's energy_disk vanish immediately and spend the standing force field early at the same time",
         "the field upgrades your own energy balls instead of sending them back: John's energy_blast becomes a piercing shot and John's energy_disk becomes a ball-breaker while flying forward toward the enemy",
