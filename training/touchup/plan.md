@@ -55,13 +55,14 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
 
 ## Done on 12-13 and 12-14 (all on branch `touchup`; 12-14 commits carry session receipts)
 - 12-13: `79c7cc0` `hp_ceiling` removed and flight-time damage cleaned up; `97e805f` answers survive a reflex and HP loss; `5f9f1eb` menu rows (even explosion, summoned weapon standing swing); `34f7d1f`, `a21380b` line hold restored; `6d8da63`, `87f9f68` run/dash/special steering restored.
-- Night of 12-14 (session ffb9f88e:3874): `dd38192`, `c3fa77a` gust window (extended to all special-only shots in `19a51c9`); `e34a8b7`, `5afd8e5`, `9c7b213` no
+- Night of 12-14 (session ffb9f88e:3874): `dd38192`, `c3fa77a` gust window (extended to all special-only shots in `19a51c9`; all undone 12-19, L26); `e34a8b7`, `5afd8e5`, `9c7b213` no
   accidental rolls; `3ad77ba`, `bddbbc1` MP pair cleanup; `5e0fdad` late window-only picks dropped.
 - Owner's Hypermark notes (session 9e9174b1:16):
   - `ec5a2f6` Rudolf's transform offered again (reverts the `dcd914e` hide); `stored_form: 'none'` before a catch.
   - `f41b21a` one-on-one only: no ally-only move, ally field or ally fact; John's heal orb described as the engine
     does it (whoever touches it first).
-  - `19a51c9` every special-only shot is unseen by the reflex for 6 ticks and never foreseen from the windup.
+  - `19a51c9` every special-only shot is unseen by the reflex for 6 ticks and never foreseen from the windup (undone
+    12-19, L26).
   - `4dfe256` distance damage: "Damage is 55 here; 80 within 220" for every move whose damage depends on distance.
   - `1309417` the flute's reach printed centre-to-centre (176 in front, 182 behind).
   - `f5460f2` Fact School up to 6 options; `3261ca9` price and reach questions without the numbers that answer them.
@@ -96,7 +97,8 @@ game: `scripts/replay-asks.mjs` rebuilds an ask from the logged arena and asks a
     live-state quiz question, the garbled ffb9f88e:3480 line (it was Neon's "should stay out" executor list read aloud).
 - Owner's notes of 12-17 (session cc06fbb5:805 Hypermark, cc06fbb5:1467):
   - `e11fdb3` the three landing bugs ("fix all 3"). `456d16c` one 3-tick reflex window for every move's shot, the
-    plain star and arrow included ("make the about 6 ticks even lower like 3 ticks ... match it for all"; F24).
+    plain star and arrow included ("make the about 6 ticks even lower like 3 ticks ... match it for all"; F24) (undone
+    12-19, L26).
   - `9880766` two hint sentences cut (lying note, run-out edge distance), three kept ("agreed").
   - `addefe7` Rudolf's live-state transform question ("they go in"); grounded rows are all "none" (no model game has a
     stored form).
@@ -146,7 +148,7 @@ Every owner "go" lands here the same day and leaves only with the commit that bu
 | L23 | One question per moment the game reads a key (Neon a7a3dc46): jump, one at take-off (air moves, wait) and one before touchdown (landing moves, wait), no re-ask between them (12-19 "agreed", air-picks-data.mjs: a new danger mid-jump in 27% of jumps, nothing in the air menu protects 9 of 10 fighters); flip, the landing one; fall window, one, timed just before the flip is accepted; grip, two: at the start and after the 4th punch (12-19 "agreed" on (a)); held/frozen none (L21); one re-ask near touchdown on a new danger (open with the rule); Neon's two landing bugs (keys too early on long flips; a landing answer that cannot be replaced). The "later wait cancels" rule removed 12-19 ("i don't want that so remvoe it") | 4b3da385 (12-19 note 3, proposal; "agreed") | yes (12-19) except the late re-ask near touchdown, still open (with "a later wait never cancels" it could only swap roll and dash): no routine asks in jump, flip, fall, grip; jump two (take-off air menu, landing menu at touchdown minus reply+2), flip one, fall one timed to 182/188, grip start + 4th punch; one retry of an unusable answer; landing keys the tick before touchdown or on 215, a replacing landing pick re-taps; check-menu-dispatch 4h |
 | L24 | Remove "reaching N" and the similar travel distances (rush/leap forward N, the dash carries you N, land N further on, you rise N, carries you N across) from the option texts: merged with L19 on 12-19 ("don't hold back the removal i don't care about the moves that goes through achange go for it"), so step 160 plays the 15 games without them. Keep the stop distance, distance-dependent damage, shot ranges and areas (Neon e58454f6); already built on branch `l19-decouple` (cce390c), unmerged. Plus the cleaned-up offline test (one option at a time, realistic numbers; 12-19 "agreed"; model server) | 12-19 "go ahead" | merged 12-19 (from `l19-decouple`); the jump attack's air swing drops it too; the cleaned-up offline test still open |
 | L25 | Release the 129 retired-test games to training at the rebuild: move them to train by hand in `training/split-final.json` (val and sealed unchanged) and drop their exclusion in `make-split.mjs`, `train/filter.py`, the `build-flips*.mjs` builders and `scripts/check-data.py` | 12-19 "agreed" (4b3da385 Hypermark) | no (before the rebuild) |
-| L26 | Remove every artificial reaction delay from the reflex, back to before 12-13: every shot (gust, ball, ice column, plain star and arrow) seen from its first frame, and foreseen from the thrower's windup again. Undoes 9cb3bac/dd38192/c3fa77a/19a51c9/456d16c (the 12-13, 12-14, 12-17 rulings); the 6-tick delay A/B on the 12-14 list goes with it | f0e1a8f0 (12-19: "remove any kind of artificial delay, even the one that we've I have asked about for the gust wind"; "Remove all of that. That is how it was meant") | no |
+| L26 | Remove every artificial reaction delay from the reflex, back to before 12-13: every shot (gust, ball, ice column, plain star and arrow) seen from its first frame, and foreseen from the thrower's windup again. Undoes 9cb3bac/dd38192/c3fa77a/19a51c9/456d16c (the 12-13, 12-14, 12-17 rulings); the 6-tick delay A/B on the 12-14 list goes with it | f0e1a8f0 (12-19: "remove any kind of artificial delay, even the one that we've I have asked about for the gust wind"; "Remove all of that. That is how it was meant") | yes (12-19): the window, the shot filter and the windup blindness are gone from `src/executor/reflex.mjs` (`SHOT_UNSEEN_TICKS`, `MOVE_SHOTS`, `gustAge`, `youngShotFilter`, `specialSpawnsUnseen`); the reflex reads a shot from its first frame and the windup as the coming shot, as before 12-13; `scripts/check-dodge.mjs` C14, C17, C18 assert it on the saved moments (the 12-11 gust ticks 432/1430, Louis's and Henry's windup frames, Davis's, Henry's and Rudolf's shots); `rulings.md` and `findings.md` F7, F24, F25 updated; no flag |
 | L27 | The false win: the reader stops reading fighters once the match has left the fight (counted as a fix under the 12-14 "patching only" ruling) | f0e1a8f0 (12-19: "For the Phantom win, I recommend counting it") | no |
 | L28 | Stage-edge get-up balance: each answer as often as its situation comes up in real games, tied to what decides it (wall distance, room to land); counts first | f0e1a8f0 (12-19: "the balance is needed"; "you do the balancing, agreed") | no |
 | L29 | Early reflex blocks against swings removed: the reflex blocks a swing only when its hit box can reach us (distance and depth, frame data) before it ends; no time window. First count today's swing blocks that fail that test (re-checks Neon's 99%) | f0e1a8f0 (12-19: "definitely I recommend removing early reflex blocks against swings"; "you check, yes") | no |
@@ -184,10 +186,10 @@ not yet audited against the code.
   Neon (062e8e44).
 - **Answer time (F20):** serving at K = 1 overrides the 12-14 ruling and needs the owner's explicit go; shorter asks.
 - **MP pairs for the cheapest ranged special and for Firen and Dennis (F21).**
-- **The 6-tick delay A/B** (`19a51c9`): when the next model is served, an arm on `touchup` with `19a51c9` reverted, in
-  its own worktree (as `ab-oldexec`), no flag.
+- **The 6-tick delay A/B** (`19a51c9`): settled 12-19 (L26) - every artificial delay is removed, so there is no delay
+  arm to A/B; the reflex reads a shot from its first frame and foresees it from the windup.
 - **Early reflex reactions not yet ruled:** swing blocks (Neon: a 6-tick window would remove 99% of them). Rudolf's
-  star and Henry's plain arrow: ruled 12-17 (`456d16c`).
+  star and Henry's plain arrow: ruled 12-17 (`456d16c`), that ruling undone 12-19 (L26) - no window for any shot.
 - The false win (the game reader reads fighters after the match left to the menu); the cheapest-ranged skip; the
   edge get-up balance (31 to 1).
 - A data build, once the above are settled (the owner: "when everything is done i'd start the rebuild").

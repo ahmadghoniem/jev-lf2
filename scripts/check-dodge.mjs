@@ -146,11 +146,9 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
     speed: 10, closing: true, hostile: true, energy: true }];
   const seen = [];
   for (const walls of [[], [{ name: 'weapon1', dx: 4, dz: 25, z: z + 25, half: 8, zHalf: 16 }]]) {
-    // The balls are watched from their spawn: the reflex sees them from their 3rd tick (C18, 12-14 and 12-17).
+    // The balls are watched from their spawn: the reflex sees them at once (C18, 12-19).
     const reflex = createReflex();
     const board = { me: { id: 4, frame: 0, z, x: 0, y: 0, guard: 0, hp: 400 }, threats: [], items: [], energy, walls };
-    reflex({ ...board, energy: [] }); // the reflex was running before the balls spawned
-    for (let t = 0; t < 3; t++) assert.equal(reflex(board), null, 'a young ball is unseen');
     const r = reflex(board);
     seen.push(r?.action ?? 'none');
   }
@@ -191,9 +189,9 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.equal(laneDanger(chaseArena)?.homes, true, 'projected Dennis 215 chasing ball must carry homes: true');
   assert.equal(createReflex()(chaseArena), null, 'projected Dennis 215 chasing ball must not trigger a lane dodge');
   assert.equal(laneDanger(straightArena)?.homes, false, 'projected Dennis 205 straight ball must carry homes: false');
-  // Since 12-14 (C18) no special's shot is foreseen by the reflex from the windup; the lane reader still projects it.
-  assert.notEqual(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball: no reflex dodge before it exists');
-  console.log('C14 projected Dennis 215 and 205: no lane dodge from the windup: ok');
+  // Since 12-19 (C18) a shot is foreseen from the caster's windup again: the lane reader and the reflex both project it.
+  assert.equal(createReflex()(straightArena)?.kind, 'lane_dodge', 'projected Dennis 205 straight ball triggers lane dodge');
+  console.log('C14 projected Dennis 215 no lane dodge, 205 lane_dodge: ok');
 }
 
 // C15 (12-12): after a sidestep, Louis's gust passing 21 off our line is not blocked (a hit needs |dz| < 16); a
@@ -210,27 +208,20 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
 }
 
 {
-  // C17 (the owner, 12-13/12-14 a 6-tick window; 12-17: "make the about 6 ticks even lower like 3 ticks or 0.1 sec so
-  // match it for all"): the reflex does not see a foe gust for its first 3 ticks (inside Henry's frame 0; Louis's
-  // 50-51), then does; a Louis gust looping on to frame 1 stays seen.
-  const { gustAge, SHOT_UNSEEN_TICKS } = await import('../src/executor/reflex.mjs');
-  const age = (frame, waiting, spawn) => gustAge({ name: 'henry_wind', id: 204, frame, waiting }, spawn);
-  assert.equal(SHOT_UNSEEN_TICKS, 3);
-  assert.deepEqual([age(0, 0, 0), age(0, 4, 0), age(1, 0, 0), age(1, 1, 0)], [0, 4, 5, 6], "Henry's gust ages 0-6");
-  assert.deepEqual([age(50, 0, 50), age(52, 1, 50), age(53, 0, 50)], [0, 5, 6], "Louis's gust ages 0-6");
-  assert.ok(age(1, 0, 50) >= 6, "Louis's gust back on frame 1 is old");
-  // The reflex itself: a gust on our line, watched from its spawn, is blocked from its 3rd tick, not before.
+  // C17 (the owner, 12-19: "remove any kind of artificial delay, even the one that we've I have asked about for the gust
+  // wind ... Remove everything that has to do with, artificial. Stuff remove it"; "Remove all of that. That is how it
+  // was meant"): the reflex sees a foe gust from its first frame, with no window, and foresees it from the caster's
+  // windup again (the 12-13, 12-14 and 12-17 windows are gone).
   const rows = readFileSync(`${REPO}/runs/2026-12-11T22-08-30/judgements.jsonl`, 'utf8').trim().split('\n').map(JSON.parse);
   const a = rows.find((r) => r.tick === 432).arena;
   const gustAt = (frame, waiting) => ({ ...a, energy: [{ ...a.energy[0], slot: 77, frame, waiting, dz: 0, z: a.me.z }],
                                         flying: [] });
   const reflex = createReflex();
   const kinds = [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 0], [1, 1]].map(([f, w]) => reflex(gustAt(f, w))?.kind ?? null);
-  assert.deepEqual(kinds.slice(0, 3).filter(Boolean), [], `no reaction in the first 3 ticks: ${kinds}`);
-  assert.equal(kinds[3], 'block_thrown', `blocked on its 3rd tick: ${kinds}`);
-  assert.equal(createReflex()(gustAt(1, 0))?.kind, 'block_thrown', 'a gust first seen mid-flight is treated as old');
-  // Nor is the gust foreseen from the caster's windup (Neon 05846e41): Louis's phoenix palm and Henry's dragon palm on
-  // their first windup frame drew a lane dodge 8-9 ticks before the gust existed.
+  assert.deepEqual(kinds.filter((k) => k !== 'block_thrown'), [], `blocked on every tick of the gust: ${kinds}`);
+  assert.equal(createReflex()(gustAt(1, 0))?.kind, 'block_thrown', 'a gust first seen mid-flight is blocked too');
+  // The gust is foreseen from the caster's windup again (as before 12-14): Louis's phoenix palm and Henry's dragon palm
+  // on their first windup frame draw a lane dodge 8-9 ticks before the gust exists.
   const { laneLines } = await import('../src/executor/reflex.mjs');
   for (const [name, id] of [['Louis', 6], ['Henry', 4]]) {
     const caster = { me: { id: 1, frame: 0, x: 0, y: 0, z: 300, guard: 0, hp: 400, facing: 'right' },
@@ -238,29 +229,29 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
         zGap: 0, yGap: 0, facing: 'left' }], items: [], energy: [], walls: [], flying: [] };
     const foreseen = laneLines(caster).some((l) => l.what === 'throw');
     assert.ok(foreseen, `${name}'s windup is read as a coming throw by the telemetry lane reader`);
-    assert.notEqual(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s gust windup draws no reflex dodge`);
+    assert.equal(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s gust windup draws a reflex dodge`);
   }
-  console.log('C17 the reflex sees a foe gust from its 3rd tick: ok');
+  console.log('C17 the reflex sees a foe gust from its first frame and foresees it from the windup: ok');
 
-  // C18 (the owner, 12-14 for special shots; 12-17 for all, at 3 ticks): every shot a move spawns, Rudolf's plain star
-  // and Henry's plain arrow included, is unseen by the reflex for its first 3 ticks and never foreseen from the windup.
-  const { MOVE_SHOTS } = await import('../src/executor/reflex.mjs');
-  for (const id of [200, 201, 202, 203, 205, 206, 207, 208, 209, 210, 211, 212]) assert.ok(MOVE_SHOTS.has(id), `move shot ${id}`);
-  const shotAt = (id, name) => ({ ...a, energy: [{ ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z }], flying: [] });
-  for (const [id, name] of [[207, 'davis_ball'], [202, 'rudolf_weapon'], [201, 'henry_arrow1']]) {
+  // C18 (the owner, 12-19, undoing the 12-14 and 12-17 windows): every shot a move spawns - Rudolf's plain star,
+  // Henry's plain arrow, the gusts, the balls, the ice columns, the flames, the disk, the chasing ball - is seen by the
+  // reflex from its first frame, with no window, and is foreseen from the caster's windup.
+  for (const [id, name] of [[207, 'davis_ball'], [202, 'rudolf_weapon'], [201, 'henry_arrow1'], [209, 'freeze_iceblast'],
+                           [211, 'firen_flame'], [214, 'john_disk'], [215, 'dennis_chaser'], [204, 'henry_wind']]) {
+    const shotAt = (id, name) => ({ ...a, energy: [{ ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z }], flying: [] });
     const watch = createReflex();
     watch({ ...a, energy: [], flying: [] }); // running before the shot spawned
     const seen = Array.from({ length: 4 }, () => watch(shotAt(id, name))?.kind ?? null);
-    assert.deepEqual(seen.slice(0, 3).filter(Boolean), [], `${name}: no reaction in its first 3 ticks: ${seen}`);
-    assert.equal(seen[3], 'block_thrown', `${name} blocked on its 3rd tick: ${seen}`);
+    assert.deepEqual(seen.filter((k) => k !== 'block_thrown'), [], `${name}: blocked on its first tick: ${seen}`);
+    assert.equal(createReflex()(shotAt(id, name))?.kind, 'block_thrown', `${name}: blocked at once, as before`);
   }
   const windup = (id, name, frame) => ({ me: { id: 1, frame: 0, x: 0, y: 0, z: 300, guard: 0, hp: 400, facing: 'right' },
     threats: [{ slot: 1, id, name, frame, waiting: 0, x: 130, y: 0, z: 300, dx: 130, dy: 0, dz: 0, gap: 130,
       zGap: 0, yGap: 0, facing: 'left' }], items: [], energy: [], walls: [], flying: [] });
-  for (const [id, name, frame] of [[11, 'Davis', 240], [5, 'Rudolf', 60], [4, 'Henry', 60]]) {
-    assert.notEqual(createReflex()(windup(id, name, frame))?.kind, 'lane_dodge', `${name}'s windup (frame ${frame}) draws no reflex dodge`);
+  for (const [id, name, frame] of [[11, 'Davis', 240], [4, 'Henry', 60], [6, 'Louis', 235], [5, 'Rudolf', 285]]) {
+    const caster = windup(id, name, frame);
+    assert.ok(laneLines(caster).some((l) => l.what === 'throw'), `${name}'s windup (frame ${frame}) is read as a coming throw`);
+    assert.equal(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s windup (frame ${frame}) draws a reflex dodge`);
   }
-  // A one-board grader (a fresh reflex, the shot already on the board) sees the shot as old and blocks it.
-  assert.equal(createReflex()(shotAt(207, 'davis_ball'))?.kind, 'block_thrown', 'a shot there on the first call is old');
-  console.log('C18 every shot a move spawns is unseen by the reflex for 3 ticks: ok');
+  console.log('C18 every shot a move spawns is seen from its first frame and foreseen from the windup: ok');
 }

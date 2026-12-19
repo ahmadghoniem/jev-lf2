@@ -141,6 +141,11 @@ frame 1 `bdefend 36` (`henry_wind-r.txt`), so blocking it on those frames breaks
 unseen delay was tried (`9cb3bac`) and reverted (`be24b8d`) while the owner weighed options ("i want to know a few
 options to pick from first"). On 12-14 the owner picked a 6-tick unseen window on `touchup`, first for gusts
 (`dd38192`, `c3fa77a`) and then for every special-only shot with no windup foresight (`19a51c9`, `rulings.md`).
+**12-19 (L26): the window and the windup blindness are gone** - the owner ruled that every artificial delay comes out
+("Remove everything that has to do with, artificial. Stuff remove it"; "Remove all of that. That is how it was
+meant"), so the reflex sees a gust from its first frame and foresees it from the caster's windup again, as in F7's
+first measurement. The 12-13/12-14/12-17 windows are undone (`src/executor/reflex.mjs`, `scripts/check-dodge.mjs`
+C14, C17, C18); this finding's numbers (the reflex on the gust within 0-3 ticks) are what the harness does again.
 
 ## Baselines and earlier run results (consolidated 12-13)
 
@@ -428,7 +433,9 @@ and 15 deep; age counted from the tick its slot first held it):
 
 A 3-tick reflex window misses the 0-2 column; a 6-tick one misses 0-5 (174 of 328 stars and arrows, 53%). The owner
 set 3 ticks for every shot on 12-17 (`456d16c`). `scratch/shot-age-special.mjs` is the same scan over the special-only
-names.
+names. **12-19 (L26): the window is out** - every artificial delay is removed ("Remove all of that. That is how it was
+meant"), so the reflex reacts to a shot from its first frame and the 0-2 column is seen again. The table above still
+measures the games that were played with a window; it is now the count of what the harness reacts to again.
 
 ## F25. The one-board graders saw every ball as new after 19a51c9 (12-17)
 
@@ -436,7 +443,8 @@ names.
 board. From 19a51c9 (12-14) the reflex hid a special's shot for its first ticks counted from its own first call, so to
 these graders every ball was brand new and never blocked: `training/scripts/check-paid-cancel.mjs` 4c failed from then
 on, and probe rows would carry reflexKind "none" for every ball. Fixed in `768200f` (a shot there on the first call is
-old); the check passes again.
+old); the check passes again. **12-19 (L26): the whole window is out**, so the graders see a shot on their first call
+exactly as a game does, and `768200f`'s special case is no longer needed.
 
 ## F26. The landing dash went along the drift, not the pick (12-17, rechecking Neon 3705da7c)
 
