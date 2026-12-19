@@ -2,7 +2,7 @@
 import { F, readFighter, holderOf, MP_CAP } from './fields.mjs';
 import { framesFor, BUSY_STATES, weapons, index, profileById } from '../lf2data/tables.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
-import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
+import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks, swingReach } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT, LINE_Z } from './bot.mjs';
@@ -732,7 +732,7 @@ function isLiveSpawn(oid, action = 0) {
 const EFFECT_ITR = new Set([0, 10, 11, 15, 16]);
 const EFFECT_STATES = new Set([400, 1700, 9995, 9996]);
 
-function takesEffectIn(t) {
+function takesEffectIn(t, me = null) {
   const frames = t && framesFor(t.id);
   if (!frames?.[t.frame]) return null;
   let id = t.frame;
@@ -763,7 +763,9 @@ function takesEffectIn(t) {
     if (typeof next !== 'number' || next <= 0 || next >= 999) break;
     id = next;
   }
-  const carried = firstHit?.ticks === 0 ? carriedTicks(frames, t) : null;
+  const carried = firstHit?.ticks === 0
+    ? (me ? (() => { const r = swingReach(me, t, { horizon: 80 }); return r.reachable ? r.hitTick : null; })() : carriedTicks(frames, t))
+    : null;
   if (carried != null) return carried;
   if (firstSpawn && (!firstHit
       || (firstHit.reach != null && (t.gap ?? Infinity) > firstHit.reach + 20)
@@ -1061,7 +1063,7 @@ export function semanticState({ arena, profile = null }) {
     },
     threats: threats.slice(0, 3).map((t, i, near) => {
       const move = enemyMoveNow(t);
-      const effectIn = takesEffectIn(t);
+      const effectIn = takesEffectIn(t, me);
       const hitIn = hittableInTicks(t);
       const y = Number.isFinite(t.y) ? t.y : Number.isFinite(t.dy) ? (me.y ?? 0) + t.dy : 0;
       const airborneNow = t.doing === 'in_the_air' || t.doing === 'falling' || y < 0;

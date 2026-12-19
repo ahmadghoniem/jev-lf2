@@ -1,6 +1,6 @@
 
 import { framesFor, profileFor } from '../lf2data/tables.mjs';
-import { nextHit, nextSpawn, reachOfFrame, lifeTicks, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
+import { nextHit, nextSpawn, reachOfFrame, lifeTicks, BODY_HALF, carriedTicks, swingReach } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
 import { steers } from '../lf2data/profile.mjs';
@@ -10,8 +10,23 @@ import { swingSpan } from '../lf2data/swing.mjs';
 export function incoming(arena, { within = 6 } = {}) {
   let worst = null;
   for (const t of arena.threats) {
-    if (t.zGap > Z_TOLERANCE || t.dy > Y_TOLERANCE) continue;
     const weapon = (arena.items ?? []).find((item) => item.holder != null && item.holder === t.slot);
+    if (arena.me) {
+      const res = swingReach(arena.me, t, { weaponId: weapon?.id ?? null, horizon: within });
+      if (!res.reachable) continue;
+      if (!worst || res.hitTick < worst.ticks) {
+        worst = {
+          slot: t.slot,
+          ticks: res.hitTick,
+          reach: res.reach,
+          gap: t.gap ?? Math.abs(t.dx ?? 0),
+          bdefend: res.bdefend,
+          ...(res.carried ? { carried: true } : {}),
+        };
+      }
+      continue;
+    }
+    if (t.zGap > Z_TOLERANCE || t.dy > Y_TOLERANCE) continue;
     const hit = nextHit(framesFor(t.id), t.frame, t.waiting, within, weapon?.id);
     if (!hit) continue;
     const facesUs = (t.facing === 'right') === (t.dx < 0);

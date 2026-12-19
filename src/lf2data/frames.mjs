@@ -1,8 +1,176 @@
 
-import { framesFor, headerFor, weapons } from './tables.mjs';
+import { framesFor, headerFor, weapons, index, idFor } from './tables.mjs';
 import { renameLink } from './move-names.mjs';
 
 const HURTS = new Set([0, 6]);
+const HIT_Z_DEFAULT = 16;
+const STOP_STATES = new Set([0, 1, 2, 7]);
+const charById = new Map(index.filter((r) => r.type === 0 && r.character).map((r) => [r.id, r.character]));
+
+function defaultCenter(id) {
+  const ch = charById.get(id);
+  const h = ch ? headerFor(ch) : null;
+  return { cx: h?.default_centerx ?? 0, cy: h?.default_centery ?? 0 };
+}
+
+function boxToWorld(x, y, box, facing, cx, cy) {
+  const bx1 = facing === 'right' ? x + (box.x - cx) : x - (box.x + box.w - cx);
+  const bx2 = facing === 'right' ? x + (box.x + box.w - cx) : x - (box.x - cx);
+  const by1 = y + (box.y - cy);
+  const by2 = y + (box.y + box.h - cy);
+  return [Math.min(bx1, bx2), Math.max(bx1, bx2), Math.min(by1, by2), Math.max(by1, by2)];
+}
+
+function weaponBoxesForFrame(frame, weaponId) {
+  if (weaponId == null) return [];
+  const wFrames = framesFor(weaponId);
+  const wMeta = weapons[weaponId];
+  if (!wFrames || !wMeta) return [];
+  const out = [];
+  for (const wp of frame?.wpoint ?? []) {
+    if (!(wp.attacking > 0)) continue;
+    const wf = wFrames[wp.weaponact];
+    if (!wf) continue;
+    const gripX = wf.wpoint?.[0]?.x ?? wf.centerx ?? 0;
+    const gripY = wf.wpoint?.[0]?.y ?? wf.centery ?? 0;
+    const strength = Object.values(wMeta.attacks ?? {}).find((a) => a.entry === wp.attacking);
+    for (const it of wf.itr ?? []) {
+      if (it.kind !== 5) continue;
+      out.push({
+        kind: 5,
+        x: wp.x + (it.x - gripX),
+        y: wp.y + (it.y - gripY),
+        w: it.w,
+        h: it.h,
+        zwidth: it.zwidth,
+        bdefend: strength?.bdefend ?? it.bdefend ?? 0,
+        injury: it.injury ?? 1,
+      });
+    }
+  }
+  return out;
+}
+
+// Single frame-data reachability test for an attacker's swing against our body box.
+// Walks the swing's remaining frames up to `horizon` ticks (or until the swing ends
+// when `horizon` is large/null), applying facing, per-frame travel (dvx/dvy/dvz),
+// held weapon hit boxes (kind 5), zwidth (default 16), and y/h overlap with our bdy.
+export function swingReach(me, t, { weaponId = null, horizon = 6 } = {}) {
+  const meId = me?.id ?? idFor(me?.name);
+  const tId = t?.id ?? idFor(t?.name);
+  const meFrames = framesFor(meId);
+  const tFrames = framesFor(tId);
+  if (!meFrames || !tFrames) {
+    return { reachable: false, hitTick: null, why: 'no_data', bdefend: 0, reach: 0, carried: false, facesUs: false, minXGap: null };
+  }
+  const meDef = defaultCenter(meId);
+  const tDef = defaultCenter(tId);
+  const meFrame = meFrames[me.frame ?? 0];
+  const meCx = meFrame?.centerx ?? meDef.cx;
+  const meCy = meFrame?.centery ?? meDef.cy;
+  const meY = me.y ?? 0;
+  const myBdys = (meFrame?.bdy ?? []).map((b) => boxToWorld(0, meY, b, me.facing ?? 'right', meCx, meCy));
+  const hasBdy = myBdys.length > 0;
+
+  let tx = Number.isFinite(t.dx) ? t.dx : ((t.x ?? 0) - (me.x ?? 0));
+  let tz = Number.isFinite(t.dz) ? t.dz : ((t.z ?? 0) - (me.z ?? 0));
+  let ty = meY + (Number.isFinite(t.dy) ? t.dy : ((t.y ?? 0) - meY));
+  const tFacing = t.facing ?? 'left';
+  const sign = tFacing === 'right' ? 1 : -1;
+  const facesUs = (tFacing === 'right') === (tx < 0);
+
+  let frameId = t.frame;
+  const waiting = t.waiting ?? 0;
+  const startActive = damagingItr(tFrames[frameId]).length > 0 || weaponBoxesForFrame(tFrames[frameId], weaponId).length > 0;
+  const maxTicks = Number.isFinite(horizon) ? horizon : 80;
+
+  let anyItr = false;
+  let anyXY = false;
+  let anyXZ = false;
+  let anyX = false;
+  let anyZOk = false;
+  let hitTick = null;
+  let hitBdefend = 0;
+  let hitReach = 0;
+  let minXGap = Infinity;
+  let chainLen = 0;
+
+  for (let hop = 0; hop < 40 && chainLen <= maxTicks; hop++) {
+    const f = tFrames[frameId];
+    if (!f) break;
+    const cx = f.centerx ?? tDef.cx;
+    const cy = f.centery ?? tDef.cy;
+    const itrs = [...damagingItr(f), ...weaponBoxesForFrame(f, weaponId)];
+    const dur = Math.max(1, (f.wait ?? 0) + 1 - (hop === 0 ? waiting : 0));
+    const dvx = Math.abs(f.dvx ?? 0) < 500 ? (f.dvx ?? 0) : 0;
+    const dvy = Math.abs(f.dvy ?? 0) < 500 ? (f.dvy ?? 0) : 0;
+    const dvz = Math.abs(f.dvz ?? 0) < 500 ? (f.dvz ?? 0) : 0;
+
+    for (let s = 0; s < dur && chainLen <= maxTicks; s++) {
+      for (const it of itrs) {
+        anyItr = true;
+        const zwidth = it.zwidth || HIT_Z_DEFAULT;
+        const zOk = Math.abs(tz) < zwidth;
+        if (zOk) anyZOk = true;
+        const wBox = boxToWorld(tx, ty, it, tFacing, cx, cy);
+        for (const bBox of myBdys) {
+          const xGap = Math.max(0, wBox[0] - bBox[1], bBox[0] - wBox[1]);
+          if (xGap < minXGap) minXGap = xGap;
+          const xOk = wBox[0] < bBox[1] && bBox[0] < wBox[1];
+          const yOk = wBox[2] < bBox[3] && bBox[2] < wBox[3];
+          if (xOk) anyX = true;
+          if (xOk && yOk) anyXY = true;
+          if (xOk && zOk) anyXZ = true;
+          if (xOk && yOk && zOk && hitTick == null) {
+            hitTick = chainLen;
+            hitBdefend = Math.max(hitBdefend, it.bdefend ?? 0);
+            hitReach = Math.max(hitReach, Math.round(it.x + it.w - cx));
+          }
+        }
+      }
+      if (hitTick != null) break;
+      tx += sign * dvx;
+      ty = Math.min(0, ty + dvy);
+      tz += dvz;
+      chainLen++;
+    }
+    if (hitTick != null) break;
+
+    const next = f.next;
+    if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+    const nf = tFrames[next];
+    if (!nf) break;
+    if (STOP_STATES.has(nf.state) && hop > 0) break;
+    frameId = next;
+  }
+
+  let why = 'reachable';
+  if (hitTick != null) why = 'reachable';
+  else if (!hasBdy) why = 'no_bdy';
+  else if (!anyItr) why = 'no_itr';
+  else if (!facesUs && !anyXY) why = 'facing_away';
+  else if (anyXY && !anyZOk) why = 'depth';
+  else if (anyXZ && !anyXY) why = 'height';
+  else if (!anyX) why = 'too_far';
+  else why = 'other_miss';
+
+  return {
+    reachable: hitTick != null,
+    hitTick,
+    why,
+    bdefend: hitBdefend,
+    reach: hitReach,
+    carried: hitTick != null && hitTick > 0 && startActive,
+    facesUs,
+    minXGap: Number.isFinite(minXGap) ? Math.round(minXGap * 10) / 10 : null,
+    chainLen,
+    anyItr,
+    anyXY,
+    anyZOk,
+    anyXZ,
+    anyX,
+  };
+}
 
 // One physical number for every melee swing and lunge: the centre-to-centre gap at
 // which it connects on a standing enemy (the owner's 12-08 D3 ruling). Measured
@@ -100,7 +268,7 @@ export function carriedTicks(frames, t, slack = BODY_HALF) {
   const facesUs = (t.facing === 'right') === (t.dx < 0);
   const gap = t.gap ?? 0;
   if (!facesUs || gap <= hit.reach + slack || (hit.sweep ?? 0) + slack < gap) return null;
-  return Math.ceil((gap - hit.reach) / hit.speed);
+  return Math.max(0, Math.ceil((gap - hit.reach - slack) / hit.speed));
 }
 
 const push = (frame) => (Math.abs(frame.dvx) < 500 ? frame.dvx : 0);
