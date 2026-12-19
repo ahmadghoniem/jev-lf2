@@ -70,8 +70,8 @@ for (const frame of [50, 52]) for (const dz of [-16, -15, -13, -12.5, -12, 12, 1
   // One contact basis: just past raw reach plus half a body width is out of
   // reach for the reflex block check.
   const between = heavy.reach + BODY_HALF + 1;
-  assert.equal(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 101, holder: 1 }] }), null);
-  assert.ok(incoming({ ...a, threats: [{ ...fighter, gap: between }], items: [{ id: 100, holder: 1 }] }));
+  assert.equal(incoming({ ...a, threats: [{ ...fighter, dx: between, gap: between }], items: [{ id: 101, holder: 1 }] }), null);
+  assert.ok(incoming({ ...a, threats: [{ ...fighter, dx: between, gap: between }], items: [{ id: 100, holder: 1 }] }));
 }
 
 const motion = createItemMotion();
@@ -161,9 +161,11 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   const { incoming } = await import('../src/executor/reflex.mjs');
   const woody = (facing) => ({ me: { id: 11, x: 0, z: 0, y: 0, facing: 'left' }, threats: [{ slot: 1, id: 10, name: 'woody',
     frame: 260, waiting: 0, x: 150, dx: 150, z: 0, dz: 0, gap: 150, zGap: 0, yGap: 0, facing }] });
-  const seen = ['left', 'right'].map((f) => incoming(woody(f), { within: 6 }));
-  console.log(`5) rushing kick from 150: facing us ${seen[0] ? `reach ${seen[0].reach}` : 'none'}; facing away ${seen[1] ? 'seen' : 'none'}`);
-  assert.ok(seen[0] && seen[0].reach > 150, 'rushing kick facing us must reach past 150');
+  const soon = ['left', 'right'].map((f) => incoming(woody(f), { within: 6 }));
+  const seen = ['left', 'right'].map((f) => incoming(woody(f), { within: 15 }));
+  console.log(`5) rushing kick from 150: within 6 facing us ${soon[0] ? 'seen' : 'none'}; within 15 facing us ${seen[0] ? `tick ${seen[0].ticks}` : 'none'}, facing away ${seen[1] ? 'seen' : 'none'}`);
+  assert.strictEqual(soon[0], null, 'rushing kick from 150 cannot reach within 6 ticks');
+  assert.ok(seen[0] && seen[0].ticks === 12, 'rushing kick facing us reaches at tick 12');
   assert.strictEqual(seen[1], null, 'rushing kick facing away must not count as incoming');
 }
 
@@ -254,4 +256,45 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
     assert.equal(createReflex()(caster)?.kind, 'lane_dodge', `${name}'s windup (frame ${frame}) draws a reflex dodge`);
   }
   console.log('C18 every shot a move spawns is seen from its first frame and foreseen from the windup: ok');
+}
+
+// L29 (12-19): swing blocks only when the swing's hit box can actually reach our body box
+// in x, y, and z (facing and travel applied, held weapon box included).
+{
+  const snap = (me, t, items = []) => ({
+    me: { id: me.id, name: me.name, frame: me.frame, x: me.x, y: 0, z: me.z, facing: me.facing, guard: 0, hp: 500 },
+    threats: [{
+      slot: 11, id: t.id, name: t.name, frame: t.frame, waiting: t.waiting,
+      x: me.x + t.dx, y: t.dy, z: me.z + t.dz, dx: t.dx, dy: t.dy, dz: t.dz,
+      gap: Math.abs(t.dx), zGap: Math.abs(t.dz), yGap: Math.abs(t.dy), facing: t.facing,
+    }],
+    items, energy: [], walls: [], flying: [],
+  });
+  const far = snap(
+    { id: 6, name: 'Louis', frame: 110, x: 1051, z: 394, facing: 'left' },
+    { id: 1, name: 'Deep', frame: 60, waiting: 2, dx: 73, dz: 0, dy: 0, facing: 'left' },
+  );
+  const high = snap(
+    { id: 4, name: 'Henry', frame: 2, x: 773, z: 363, facing: 'right' },
+    { id: 2, name: 'John', frame: 80, waiting: 1, dx: 53, dz: 1, dy: -85, facing: 'left' },
+  );
+  const away = snap(
+    { id: 4, name: 'Henry', frame: 7, x: 695, z: 358, facing: 'right' },
+    { id: 2, name: 'John', frame: 292, waiting: 1, dx: 10, dz: 1, dy: -74, facing: 'right' },
+  );
+  const reach = snap(
+    { id: 4, name: 'Henry', frame: 0, x: 775, z: 363, facing: 'right' },
+    { id: 2, name: 'John', frame: 60, waiting: 1, dx: 56, dz: 1, dy: 0, facing: 'left' },
+  );
+  const knifeWhiff = snap(
+    { id: 4, name: 'Henry', frame: 3, x: 0, z: 404, facing: 'right' },
+    { id: 10, name: 'Woody', frame: 20, waiting: 1, dx: 0, dz: 1, dy: 0, facing: 'left' },
+    [{ slot: 52, id: 120, name: 'weapon4', holder: 11 }],
+  );
+  assert.equal(createReflex()(far), null, 'L29 far: 2026-12-11T00-51-41 t713 Deep punch at dx=73 must not block');
+  assert.equal(createReflex()(high), null, 'L29 height: 2026-12-10T23-20-19 t86 John jump_attack at dy=-85 must not block');
+  assert.equal(createReflex()(away), null, 'L29 facing away: 2026-12-10T23-20-19 t883 John jumphit facing right must not block');
+  assert.equal(createReflex()(knifeWhiff), null, 'L29 knife whiff: 2026-12-12T20-29-04 t282 Woody weapon4 at dx=0 must not block');
+  assert.equal(createReflex()(reach)?.kind, 'block_swing', 'L29 reach: 2026-12-10T23-20-19 t43 John punch at dx=56 must block');
+  console.log('L29 swing reachability (far, height, facing_away, knife whiff = no block; reachable = block): ok');
 }
