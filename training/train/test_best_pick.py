@@ -7,8 +7,6 @@ import torch
 from safetensors.torch import load_file, save_file
 
 TRAIN_DIR = Path(__file__).resolve().parent
-# banded_pick now delegates the pick math to pick_reason.banded_pick_decision (shared with run.sh's
-# START_WON reason); exec that module into the namespaces so the extracted banded_pick still runs.
 pick_reason_src = (TRAIN_DIR / "pick_reason.py").read_text(encoding="utf8")
 tree = ast.parse((TRAIN_DIR / "train.py").read_text(encoding="utf8"))
 names = {"save", "best_meta", "banded_pick", "promote", "pick_key", "hard_blunders", "probe_pick", "eval_all",
@@ -42,7 +40,7 @@ def run(case):
         opt = torch.optim.AdamW(m.parameters())
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda _: 1)
         args = types.SimpleNamespace(model=str(model), data=str(root), variant="", numbers="", select="val", pick="probes",
-                                     keep_evals=False, eval_every=1, sealed="off", tie_band=0.0)
+                                     keep_evals=False, eval_every=1, sealed="off", tie_band=0.05)
 
         def log(**kw):
             events.append(kw)
@@ -58,7 +56,7 @@ def run(case):
                   base_total=2, total=2, extended=False, step=1, DEV="cpu", set_eval_loop=lambda: None,
                   sync_to_save_dir=lambda _: None, sha256_of=lambda p: hashlib.sha256(p.read_bytes()).hexdigest(),
                   log=log, run_sealed_eval_and_report=lambda **kw: None,
-                  report_scenarios=lambda *a, **kw: None)  # the scenario report is logged only; it never picks
+                  report_scenarios=lambda *a, **kw: None)
 
         def evaluate(rows, name, list_on=True, return_preds=False, **kw):
             good = float(m.backbone.weight.item()) < 5
@@ -74,29 +72,23 @@ def run(case):
             if not rows:
                 return None
             w = float(m.backbone.weight.item())
-            # The only eligibility rule is the 15% ungraded-picks check (recipe after council
-            # lf2-recipe); the flip, blunder and head gates are diagnostics only.
             return {"score": 0.9 if w < 0.5 else 0.6 if w < 5 else 0.2,
-                    "graded_n": 10, "ungraded_rate": 0.2 if case == "ineligible_fallback" else 0.0}
+                    "graded_n": 10, "ungraded_rate": 0.2 if case == "high_ungraded" else 0.0}
 
         ns.update(evaluate=evaluate, eval_flips=eval_flips, probe_score=probe_score)
         exec(compile(pick_reason_src, str(TRAIN_DIR / "pick_reason.py"), "exec"), ns)
         exec(compile_nodes(functions), ns)
         log(event="start", args={"pick": "probes", "steps": 2})
         with torch.no_grad():
+            m.backbone.weight.fill_(0)
+        ns["eval_history"].append(ns["eval_all"](0)["pick"])
+        events.clear()
+        with torch.no_grad():
             m.backbone.weight.fill_(1)
         exec(scheduled_code, ns)
         chosen = next(e for e in events if e["event"] == "select_score")
-        assert ns["best_ckpt"]["step"] == 1 and chosen["eligible"] == (case != "ineligible_fallback")
+        assert ns["best_ckpt"]["step"] == 1 and chosen["eligible"]
         assert "gate_head" not in chosen and "head" not in chosen
-        if case == "ineligible_fallback":
-            with torch.no_grad():
-                m.backbone.weight.fill_(0)
-            ns["step"] = 2
-            exec(scheduled_code, ns)
-            assert ns["best_ckpt"]["step"] == 2 and not ns["best_ckpt"]["eligible"]
-            assert json.loads((out / "best" / "best_meta.json").read_text())["eligible"] is False
-            return
         assert load_file(str(out / "best" / "model.safetensors"))
         assert not json.loads((out / "best" / "config.json").read_text()).get("decision", {}).get("head")
         with torch.no_grad():
@@ -155,12 +147,15 @@ def run(case):
         exec(final_code, ns)
         assert [e for e in events if e["event"] == "eval_flips"][-1]["synthetic"]["joint"] == 0.99
         assert next(e for e in events if e["event"] == "select_score") == chosen
+        picked = next(e for e in events if e["event"] == "checkpoint_pick")
+        assert picked["step"] == 1 and picked["reason"] == "below_step_0"
+        assert (out / "BELOW_STEP_0").read_text().strip() == picked["note"]
         assert ns["final_res"]["pick"]["step"] == 1 and ns["final_res"]["action"] == {"top1": 1.0, "kl": 0.0}
 
 
 failures = []
 for case in ("straight", "resumed", "missing", "mismatch", "no_meta", "bad_weights", "final_missing", "pick_changed",
-             "guard_changed", "ineligible_fallback", "old_settings", "head_run"):
+             "guard_changed", "high_ungraded", "old_settings", "head_run"):
     try:
         run(case)
         print(f"ok {case}")
@@ -168,43 +163,5 @@ for case in ("straight", "resumed", "missing", "mismatch", "no_meta", "bad_weigh
         failures.append(case)
         print(f"FAIL {case}: {type(e).__name__}: {e}")
 
-# Step 0 (the untrained start) competes in the pick: banded_pick no longer drops it, and only
-# the 15% ungraded-picks rule decides eligibility.
-ns_step0 = {}
-exec(compile(pick_reason_src, str(TRAIN_DIR / "pick_reason.py"), "exec"), ns_step0)
-exec(compile_nodes([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "banded_pick"]), ns_step0)
-banded = ns_step0["banded_pick"]
-# Step 0 (the untrained start) always competes and is the floor: a trained
-# checkpoint wins only when eligible and at or above step 0's probe_mean, so a
-# checkpoint below step 0 can never win through the tie band, and an
-# all-ineligible history keeps step 0 (nothing exported, run.sh writes START_WON).
-step0_cases = [
-    ("step0_wins", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.7},
-                      {"step": 40, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6}], 0),
-    ("trained_wins_above", [{"step": 0, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6},
-                               {"step": 40, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.6}], 40),
-    ("below_band_still_loses", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.8, "val_pos_top1": 0.7},
-                                   {"step": 40, "eligible": True, "score": 0.79, "probe_mean": 0.76, "val_pos_top1": 0.6}], 0),
-    ("all_ineligible_step0", [{"step": 0, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.8},
-                                 {"step": 40, "eligible": False, "score": 0.95, "probe_mean": 0.95, "val_pos_top1": 0.6}], 0),
-    ("ineligible_step0_blocks_eligible_lower", [{"step": 0, "eligible": False, "probe_mean": 0.9},
-                                                  {"step": 40, "eligible": True, "probe_mean": 0.85}], 0),
-    ("ineligible_step0_allows_eligible_higher", [{"step": 0, "eligible": False, "probe_mean": 0.8},
-                                                  {"step": 40, "eligible": True, "probe_mean": 0.9}], 40),
-    ("ineligible_step0_wins_tie_break", [{"step": 0, "eligible": False, "probe_mean": 0.8, "family_mean": 0.9},
-                                          {"step": 40, "eligible": True, "probe_mean": 0.81, "family_mean": 0.8}], 0),
-    ("ineligible_trained_loses", [{"step": 0, "eligible": True, "score": 0.7, "probe_mean": 0.7, "val_pos_top1": 0.6},
-                                     {"step": 40, "eligible": False, "score": 0.9, "probe_mean": 0.9, "val_pos_top1": 0.6}], 0),
-    ("step0_tied_prefers_earlier", [{"step": 0, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7},
-                                       {"step": 40, "eligible": True, "score": 0.8, "probe_mean": 0.75, "val_pos_top1": 0.7}], 0),
-]
-for name, history, want in step0_cases:
-    try:
-        win, tied = banded(history, 0.05)
-        assert win["step"] == want, f"won step {win['step']}, tied {tied}"
-        print(f"ok banded_pick {name}")
-    except Exception as e:
-        failures.append(f"banded_pick {name}")
-        print(f"FAIL banded_pick {name}: {type(e).__name__}: {e}")
 if failures:
     raise SystemExit(1)

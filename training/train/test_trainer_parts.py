@@ -6,6 +6,8 @@ import torch
 import torch.nn.functional as F
 
 TRAIN_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(TRAIN_DIR))
+from pick_reason import passes_blunders, block_top_groups
 fails = []
 
 
@@ -20,7 +22,7 @@ tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
         "flip_margin_of", "flip_good_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
 logged = []
-ns = {"torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
+ns = {"passes_blunders": passes_blunders, "block_top_groups": block_top_groups, "torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0, token_budget=1 << 20),
       "log": lambda **kw: logged.append(kw)}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train", "exec"), ns)
@@ -102,7 +104,7 @@ check("C13 all-ungraded suite gives no score",
       s_all_ungraded["score"] is None and s_all_ungraded["graded_n"] == 0 and s_all_ungraded["ungraded_rate"] == 1.0,
       f"{s_all_ungraded}")
 
-# C13: checkpoint selection rejects suite with ungraded_rate > 0.15 or zero graded picks
+# C13: checkpoint selection requires a score, regardless of the ungraded share
 def run_probe_pick(pred_by_suite):
     ns.update(BLUNDER_FILES=[], blunder_rows={}, HELD=set(), PLANNED_FAMILIES=set(),
               clash_probes=mixed_rows, multifact_probes=mixed_rows[:1])
@@ -119,11 +121,19 @@ def run_probe_pick(pred_by_suite):
 pk_ok = run_probe_pick({"clash": ["defend", "defend", "defend", "defend"], "multi": ["defend"]})
 pk_high_ungraded = run_probe_pick({"clash": ["defend", "defend", "defend", "special_shadow_clones"], "multi": ["defend"]})
 pk_zero_graded = run_probe_pick({"clash": ["special_shadow_clones"] * 4, "multi": ["defend"]})
-check("C13 probe_pick accepts <=0.15 ungraded and rejects >0.15 or 0 graded",
+check("C13 probe_pick accepts high ungraded share but needs a graded score",
       pk_ok["eligible"] is True and pk_ok["gate_probes"] is True
-      and pk_high_ungraded["eligible"] is False and pk_high_ungraded["gate_probes"] is False
+      and pk_high_ungraded["eligible"] and pk_high_ungraded["clash"]["ungraded_rate"] == 0.25
       and pk_zero_graded["eligible"] is False and pk_zero_graded["gate_probes"] is False,
       f"ok={pk_ok['eligible']} high={pk_high_ungraded['eligible']} zero={pk_zero_graded['eligible']}")
+
+
+for pred, blocked, me in [("special_ball", ["special_ball"], {}), ("defend", [], {"guard_state": "broken"}),
+                          ("special_transform", [], {"hp": "150 of 500"})]:
+    bad = {"row": {"rk": "pos", "state": {"me": me}}, "hit": 0, "blocked": blocked, "names": [pred], "pred": pred}
+    pk = ns["probe_pick"](10, {}, {"action": {"top1": 0, "kl": 1}},
+                          [bad, bad], {"groups": {"test": {"top_picks": [["defend", 1]]}}})
+    check(f"hard blunder blocks {pred}", not pk["gate_blunder"] and not pk["eligible"] and pk["block_top_groups"] == 1)
 
 
 # Every pair is trained on or the build fails: flip_recs (what check-data.py

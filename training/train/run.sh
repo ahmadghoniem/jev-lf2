@@ -69,7 +69,7 @@ for ARM in ${ARMS:-loop}; do
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
   [ -f "$ARM_DRIVE/DONE" ] && { echo "skip $ARM (DONE)"; continue; }
   LOG="$WORK/t-$TAG-$ARM.log"
-  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/START_WON"
+  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/BELOW_STEP_0"
   fail_arm() {
     echo "=== arm $ARM FAILED $(date -u +%FT%TZ) ===" | tee -a "$LOG" >&2
     tail -n 80 "$LOG" > "$ARM_DRIVE/FAILED" 2>/dev/null || true
@@ -86,7 +86,7 @@ for ARM in ${ARMS:-loop}; do
       --brier 0.5 --numbers shown --pick probes --tie-band 0.05 --keep-evals --blunder-files val_prior \
       --clash-probes clash-probes --multifact-probes multifact-probes \
       $STEPS --lr-schedule cosine --min-lr-ratio 0.1 \
-      --lr 1e-5 --head-lr 2e-4 --batch 32 --token-budget 16384 \
+      --lr 8e-6 --head-lr 2e-4 --batch 32 --token-budget 16384 \
       --sealed off --extend never --seed 0 \
       $EXTRA ${EXTRA_ALL:-} "$@" >> "$LOG" 2>&1
   }
@@ -102,14 +102,11 @@ for ARM in ${ARMS:-loop}; do
     train || fail_arm
   fi
   BEST_STEP=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf8')).get('step'))" "$WORK/t-$TAG-$ARM/best/best_meta.json")
-  if [ "$BEST_STEP" = "0" ]; then
-    # Step 0 won the pick: export nothing new, leave a START_WON marker with the scores. The reason comes from
-    # pick_reason.py, the same module train.py's checkpoint_pick log uses, so both agree (the owner, 12-12).
-    python3 -I "$HERE/pick_reason.py" "$WORK/t-$TAG-$ARM/log.jsonl" "$ARM_DRIVE/START_WON" 0.05 >> "$LOG" 2>&1 || fail_arm
-    echo "=== arm $ARM: step 0 won the checkpoint pick; nothing new exported (START_WON) ===" | tee -a "$LOG" >&2
-    cp "$LOG" "$ARM_DRIVE/train.log"; rm -f "$ARM_DRIVE/resume.pt"; touch "$ARM_DRIVE/DONE"
-    echo "=== arm $ARM saved to $DRIVE $(date -u +%FT%TZ) ==="
-  else
+  [[ "$BEST_STEP" =~ ^[1-9][0-9]*$ ]] || fail_arm
+  if [ -s "$WORK/t-$TAG-$ARM/BELOW_STEP_0" ]; then
+    cp "$WORK/t-$TAG-$ARM/BELOW_STEP_0" "$ARM_DRIVE/"
+    cat "$ARM_DRIVE/BELOW_STEP_0" >&2
+  fi
   rm -rf "$WORK/t-$ARM-bf16"
   python3 -I "$HERE/to_bf16.py" "$WORK/t-$TAG-$ARM/best" "$WORK/t-$ARM-bf16" >> "$LOG" 2>&1 || fail_arm
   python3 -I - "$WORK/t-$ARM-bf16" "$ARM" "$HERE" >> "$LOG" 2>&1 <<'PY' || fail_arm
@@ -132,10 +129,9 @@ DecisionEncoder.load(d, device="cpu")
 print(f"verified {arm}: served without the head, loop={lp}")
 PY
   cp "$LOG" "$WORK/t-$ARM-bf16/train.log"; cp "$WORK/t-$TAG-$ARM/log.jsonl" "$WORK/t-$ARM-bf16/log.jsonl"
-  for f in slice-report.json slice-report.md; do [ -f "$WORK/t-$TAG-$ARM/$f" ] && cp "$WORK/t-$TAG-$ARM/$f" "$WORK/t-$ARM-bf16/"; done
+  for f in slice-report.json slice-report.md BELOW_STEP_0; do [ -f "$WORK/t-$TAG-$ARM/$f" ] && cp "$WORK/t-$TAG-$ARM/$f" "$WORK/t-$ARM-bf16/"; done
   rm -rf "$DRIVE/t-$ARM-bf16"; cp -r "$WORK/t-$ARM-bf16" "$DRIVE/t-$ARM-bf16"
   cp "$LOG" "$ARM_DRIVE/train.log"; rm -f "$ARM_DRIVE/resume.pt"; touch "$ARM_DRIVE/DONE"
   echo "=== arm $ARM saved to $DRIVE $(date -u +%FT%TZ) ==="
-  fi
 done
 echo "done $TAG $(date -u +%FT%TZ)"

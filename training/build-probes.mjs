@@ -8,7 +8,8 @@
 //   'sealed'` on any decisive option drops the ask), never a holdout file.
 // - Rows are val rows (`state`, `questions.action` with `target` uniform over the passing options) plus `id`, `run`,
 //   `fails` (options verified to lose), `ungraded` (offered with no verdict; excluded from probe score and denominator), `kind`,
-//   `reflex_kind` and `clash_split`. Kept only with at least one verified fail and one verified pass.
+//   `reflex_kind` and `clash_split`. Sampling requires a pass and a fail. Final engine verdicts are in
+//   `verdicts`. When regrading removes the last pass, `no_verified_pass` marks the retained sampling target.
 // - At least 30 ticks between kept asks of one run; no id in both files; at most 3 rows of one game per lesson.
 // - Option text that states the verdict outright does not make a probe.
 // Clash probes: verdicts from the engine table only (`engineTargets`, interactions.mjs `meet`/`onFighter`); the
@@ -509,7 +510,7 @@ function judge(ask, tracks, keys) {
       verdicts[option] = recordFact('ball_overlap', option, { ...verdicts[option], value: 'fail', reason: 'shot_starts_beyond_target' });
     }
   }
-  return { verdicts, facts, body };
+  return { verdicts, facts, body, keys };
 }
 
 function unpaidCounters(ask, track, body, { removeGuard = false } = {}) {
@@ -568,6 +569,7 @@ function finishCandidate(context, ask, tracks, grade, extra = {}) {
   if (!instructions || Object.keys(options).length <= fails.length) return { reason: 'invalid_rendered_ask' };
   const target = Object.fromEntries(passes.map((option) => [option, 1 / passes.length]));
   const candidate = {
+    arena: ask.arena, keys: grade.keys, tracks,
     run, tick, tier, tag, verdicts, groups, facts: [...facts.keys()], counters: extra.counters ?? [],
     active: tracks.active[0], delay: ask.arena.answerTicks, static: tracks.staticTracks.length > 0,
     staticTracks: tracks.staticTracks.map((t) => ({ type: t.type, gap: Math.abs(t.entity.x - ask.arena.me.x),
@@ -580,6 +582,186 @@ function finishCandidate(context, ask, tracks, grade, extra = {}) {
     },
   };
   return { candidate };
+}
+
+// Sampling above depends on the original verdicts (including the count of unknowns).
+// Refine only the selected boards so a change in coverage cannot change the test.
+function defendVerdict(arena, profile, track, keys) {
+  const { me, answerTicks: delay } = arena;
+  const stance = doing(me), frames = fields(me);
+  if (stance === 'broken_guard') return fail('broken_guard_at_start', ['G3'], null, 0);
+  if (!track) return unknown('no_incoming_hit_to_block');
+  const plan = planAction('defend', { arena, profile });
+  const action = plan.step(arena, { down: keys ?? [] });
+  if (action.roll || action.brake) return unknown(action.roll ? 'running_roll_not_block' : 'running_brake_timing');
+  if (me.hitFreeze > 0) return unknown('block_during_hit_freeze');
+  const existing = stance === 'blocking';
+  const recovery = FREE.has(stance) || existing ? 0 : ticksToEnd(frames, me.frame, me.waiting ?? 0);
+  if (recovery && (me.y !== 0 || !Number.isFinite(recovery)
+      || !firstFrame(frames, me.frame, (f) => f.next === 999, me.waiting)?.ground
+      || firstFrame(frames, me.frame, (f) => f.dvx || f.dvy || f.dvz, me.waiting))) {
+    return unknown('block_start_pose_unresolved');
+  }
+  if (!existing && !action.hold.includes(P4_KEYS.defend)) return unknown('no_proven_defend_press');
+  // Replay the held keys until the answer. A key already down in a free
+  // stance has no new edge. After recovery the executor releases and re-presses.
+  const held = !existing && !recovery && keys?.includes(P4_KEYS.defend);
+  const start = recovery > delay ? recovery + 1 : delay;
+  // G4: holding the key does not refresh the block. A fresh press covers the
+  // entry frame and its wait. An existing guard keeps its facing and remaining time.
+  const dir = existing ? direction(me) : action.hold.includes(P4_KEYS.left) ? -1
+    : action.hold.includes(P4_KEYS.right) ? 1 : direction(me);
+  const end = existing ? ticksToEnd(frames, me.frame, me.waiting ?? 0) : start + ticksToEnd(frames, 110);
+  if (!Number.isFinite(end)) return unknown('block_duration_unresolved');
+  for (const s of track.samples) {
+    const tick = s.tick;
+    if (tick < delay || tick < Math.abs(me.blink ?? 0)) continue;
+    if (tick < start) return unknown('contact_during_recovery');
+    const up = !held && tick < end;
+    const frame = up ? existing && tick === 0 ? pose(me) : frames[110] : frames[0];
+    const body = sampleOf(me, frame, dir);
+    if (!body) return unknown('block_body_unavailable');
+    const hit = fighterHit(s, body);
+    if (!hit) {
+      if (contacts(s, body).length) return unknown('block_contact_unresolved');
+      continue;
+    }
+    const result = fighterResult(hit, s, body, { ...me, frame: frame.id, doing: up ? 'blocking' : 'neutral',
+      guard: Math.max(0, me.guard - tick) }, up);
+    if (!result || result.value === 'missed') return unknown('block_contact_unresolved');
+    if (!up) return fail(held ? 'held_defend_no_fresh_press' : 'hit_after_guard_expired', ['G4'], null, tick);
+    if (result.value === 'block_holds' && track.type === 'fire_run') return unknown('multi_hit_fire_run_after_block');
+    const rules = [...result.rules.filter((r) => r !== 'G6' || result.value === 'block_breaks'), 'G4'];
+    const group = groupKey({ kind: 'defend', id: me.id, phase: 'blocking' }, track.thing(s, hit), result.rules);
+    return verdict(result.value === 'block_holds' ? 'pass' : 'fail', result.value, rules, group, tick);
+  }
+  return unknown('no_proven_block_contact');
+}
+
+// combatMove supplies only the first grounded strike. Follow the body as well
+// as every strike for a travelling special. As in probe-paths.mjs, test live
+// boxes before advancing the fighter. Stop at any unsupported movement/link.
+function movingMelee(option, move, arena, profile, tracks, keys) {
+  const { me, threats: [foe], answerTicks: delay } = arena;
+  const stance = doing(me), frames = fields(me);
+  const active = tracks.active[0], hazards = tracks.staticTracks;
+  if (!FREE.has(stance) && stance !== 'blocking' || me.y !== 0 || me.hitFreeze > 0
+      || arena.held || move.held || move.shield || move.spawns?.length || move.drifts
+      || arena.walls?.some((w) => !w.field) || !arena.stageWidth) return unknown('special_motion_unresolved');
+  const plan = planAction(option, { arena, profile });
+  const input = plan.step(arena, { down: keys ?? [] });
+  if (!input.special || !input.tap?.length) return unknown('special_setup_unresolved');
+  const dir = input.tap.includes(P4_KEYS.left) ? -1 : input.tap.includes(P4_KEYS.right) ? 1 : direction(me);
+  const start = delay + (input.trigger ? 0 : 1);
+  if (start > delay) {
+    const trigger = plan.step({ ...arena, me: { ...me, frame: 110, facing: ownFacing(dir) } }, { down: input.tap });
+    if (!trigger.trigger) return unknown('special_trigger_unresolved');
+  }
+  let x = me.x, y = me.y, vx = 0, vy = 0;
+  let frame = frames[move.entry], waiting = 0;
+  let follow = move.followUp?.length > 0;
+  const attackAt = start + followUpSpan(move.followUp);
+  const strikes = [], parts = [{ samples: strikes, thing: (s) => moveThing(s, move, s.frame.itr.find((h) => h.injury > 0)) }];
+  const target = FREE.has(foe.doing) && !foe.zSpeed && !foe.xComing && sampleOf(foe, pose(foe));
+  const incoming = [...(active ? [active] : []), ...hazards];
+  for (let tick = delay; tick <= delay + 45; tick++) {
+    if (!frame || frame.dvz || frame.opoint?.length || tick < Math.abs(me.blink ?? 0)) return unknown('special_frame_unresolved');
+    // Attack is buffered for five ticks (engine-proofs, Attack is buffered).
+    if (follow && tick >= attackAt && (frame.transitions?.a || tick >= attackAt + 4)) {
+      if (move.followUp.length !== 1 || move.followUp[0] !== 'attack' || !frame.transitions?.a) {
+        return unknown('special_follow_up_unresolved');
+      }
+      frame = frames[frame.transitions.a];
+      if (!frame) return unknown('special_follow_up_unresolved');
+      waiting = 0;
+      follow = false;
+    }
+    const body = { ...sampleOf(me, tick < start ? frames[110] : frame, dir), x: Math.trunc(x), y: Math.trunc(y), tick };
+    if (tick >= start && frame.itr.some((h) => [0, 9, 15, 16].includes(h.kind) && h.injury > 0)) strikes.push(body);
+    for (const track of incoming) {
+      for (const s of track.samples) {
+        if (s.tick !== tick) continue;
+        const hit = fighterHit(s, body);
+        if (!hit && contacts(s, body).length) return unknown('ambiguous_moving_body_contact');
+        if (strikes.at(-1) === body && contacts(body, s).length) {
+          if (track !== active) return unknown('static_melee_interaction_unresolved');
+          const meeting = FOE_OBJECTS.has(track.type) ? objectMeeting(parts, track, tick)
+            : raceStrike(parts, { ...track, arrival: hit ? s : { tick: tick + 1 } }, body);
+          if (!meeting || meeting.value === 'unsettled') return unknown('special_meeting_unresolved');
+          if (meeting.value === 'pass' && hazards.length) return unknown('later_static_contact_unresolved');
+          if (meeting.value !== 'fail') return meeting;
+          if (!hit) return unknown('special_intercept_did_not_stop_threat');
+        }
+        if (!hit) continue;
+        const result = fighterResult(hit, s, body, { ...me, doing: undefined, frame: body.frame.id,
+          guard: Math.max(0, me.guard - tick) }, tick < start);
+        if (!result || result.value === 'missed' || BLOCKED.has(result.value)) return unknown('special_contact_unresolved');
+        return fail(track === active ? 'hit_interrupts_moving_special' : 'static_hits_moving_special',
+          [...result.rules, ...(track.type === 'field' ? ['F3'] : [])], null, tick);
+      }
+    }
+    if (tick < start) continue;
+    if (target && fighterHit(body, target)) {
+      if (active || tick < Math.abs(foe.blink ?? 0)) return unknown('special_later_contact_unresolved');
+      return pass('moving_special_reaches_body', [], null, tick);
+    }
+    const ground = y === 0;
+    if (frame.dvx > 500) vx = frame.dvx - 550;
+    else if (frame.dvx) vx = Math.max(frame.dvx, vx);
+    vy = frame.dvy > 500 ? frame.dvy - 550 : vy + frame.dvy;
+    x = Math.max(0, Math.min(arena.stageWidth, x + dir * vx));
+    y += vy;
+    if (ground) vx = Math.sign(vx) * Math.max(0, Math.abs(vx) - 1);
+    if (y < 0) vy += 1.7;
+    if (y > 0 || ++waiting > frame.wait) {
+      if (y > 0 || frame.next === 999 || !frame.next) {
+        if (follow || !strikes.length || !target) return unknown('special_end_unresolved');
+        return fail('moving_special_out_of_reach', [], null, tick);
+      }
+      if (frame.next < 0) return unknown('special_turn_unresolved');
+      frame = frames[frame.next];
+      waiting = 0;
+    }
+  }
+  return unknown('special_motion_incomplete');
+}
+
+function refineGrades(c) {
+  const { arena, keys, tracks, verdicts, row, counters } = c;
+  const profile = profileFor(arena.me.name);
+  const action = row.questions.action;
+  for (const [option, old] of Object.entries(verdicts)) {
+    const move = moveFor(profile, option);
+    let grade;
+    if (option === 'defend') {
+      grade = defendVerdict(arena, profile, tracks.active[0], keys);
+    } else if (old.value === 'ungraded' && move?.category === 'special' && move.kind === 'melee'
+        && (move.travel > 0 || move.leaps)) {
+      grade = movingMelee(option, move, arena, profile, tracks, keys);
+    } else continue;
+    if (grade.group && groupSplit(grade.group) === 'sealed') grade = unknown('sealed_contact_group');
+    verdicts[option] = grade;
+  }
+  const names = Object.keys(action.options);
+  const passes = names.filter((k) => verdicts[k].value === 'pass');
+  row.ungraded = names.filter((k) => verdicts[k].value === 'ungraded');
+  row.fails = names.filter((k) => verdicts[k].value === 'fail');
+  // A single hit can be stopped but break the guard (G6). On some boards
+  // this was the only target. Keep a normalized target for the encoder;
+  // the checkpoint score uses the explicit verdict, including on those boards.
+  if (!passes.length) {
+    row.no_verified_pass = true;
+    const original = Object.keys(action.target);
+    row.fails = row.fails.filter((k) => !original.includes(k));
+    row.ungraded = row.ungraded.filter((k) => !original.includes(k));
+  } else {
+    action.target = Object.fromEntries(passes.map((k) => [k, 1 / passes.length]));
+  }
+  const grades = [...Object.values(verdicts), ...counters];
+  c.groups = [...new Set(grades.flatMap((v) => v.groups ?? (v.group ? [v.group] : [])))];
+  c.rules = [...new Set(grades.flatMap((v) => v.rules))];
+  row.clash_split = c.groups.some((key) => groupSplit(key) === 'val') ? 'val' : 'in';
+  row.verdicts = packVerdicts(verdicts);
 }
 
 function executionFor(judgement, ticks) {
@@ -617,7 +799,8 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
   const execution = scored && ['cap', 'move'].includes(scored.cleanEnd) && scoredAction === jAction
     ? { ...scored, action: scoredAction } : executionFor(judgement, ticks);
   if (!execution) return skip('no_clean_execution');
-  const check = candidate.verdicts[execution.action];
+  const check = execution.action === 'defend' ? defendVerdict(candidate.arena, candidate.profile, candidate.active, candidate.keys)
+    : candidate.verdicts[execution.action];
   if ([...(check?.groups ?? []), check?.group].some((group) => group && groupSplit(group) === 'sealed')) return skip('sealed_chosen_group');
   if (check?.tick == null || check.value === 'ungraded' || !['wait', 'defend', 'run_out'].includes(execution.action)
       && !['caught_in_jump_crouch', 'incoming_stopped_or_returned', 'incoming_continues', 'fighter_hit',
@@ -652,7 +835,7 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
     cleanEnd: 'cap' }, candidate.tick, cleanTicks, receipts);
   if (!log.us || log.us === 'no_contact' && FOE_OBJECTS.has(candidate.active.type) && check.value === 'fail'
       && sameObject(ticks.get(to))) return skip('contact_not_yet_resolved_in_log');
-  const logPass = ['no_contact', ...BLOCKED].includes(log.us);
+  const logPass = execution.action === 'defend' ? log.us === 'block_holds' : ['no_contact', ...BLOCKED].includes(log.us);
   const disagreed = logPass !== (check.value === 'pass');
   const option = verification.by_option[execution.action] ??= { compared: 0, disagreements: 0 };
   verification.compared++;
@@ -765,7 +948,7 @@ for (const run of [...valRuns].sort()) {
     }
     const counters = unpaidCounters(ask, tracks.active[0], grade.body);
     const reflexKind = naturalReflex(ticks, tick, tracks.active[0]?.arrival.tick ?? delay + 11);
-    if (tracks.active.length) auditNatural({ active: tracks.active[0], verdicts: grade.verdicts, tick, delay,
+    if (tracks.active.length) auditNatural({ arena, profile: ask.profile, keys, active: tracks.active[0], verdicts: grade.verdicts, tick, delay,
       row: { id, reflex_kind: reflexKind } }, j, scoredByRun.get(run)?.get(tick), ticks, receipts);
     const isMulti = grade.facts.size >= 2 || counters.length > 0;
     const canClash = tracks.active.length || tracks.staticTracks.length;
@@ -1112,8 +1295,12 @@ if (waitShare(output.clash) > 0.25) {
 if (waitShare(output.clash) > 0.25 || output.clash.length < 50) {
   throw new Error(`Clash wait-only share ${waitShare(output.clash).toFixed(4)} over 0.25 with ${output.clash.length} rows (min 50)`);
 }
+const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
+  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
+
 const counts = {};
 const allRows = [...output.clash, ...output.multifact];
+for (const candidate of allRows) refineGrades(candidate);
 for (const [suite, list] of Object.entries(output)) {
   const { expected } = SUITES[suite];
   list.sort((a, b) => a.run.localeCompare(b.run) || a.tick - b.tick);
@@ -1132,6 +1319,7 @@ for (const [suite, list] of Object.entries(output)) {
     by_rule: countBy(list, (c) => c.rules), by_reflex_kind: countBy(list, (c) => [c.row.reflex_kind]),
     by_clash_split: countBy(list, (c) => [c.row.clash_split]), by_scenario: countBy(list, (c) => c.tag ? [c.tag] : []),
     by_fact_family: countBy(list, (c) => c.facts),
+    no_verified_pass: list.filter((c) => c.row.no_verified_pass).length,
     ungraded_options: countBy(list, (c) => c.row.ungraded),
     ungraded_reasons: countBy(list, (c) => c.row.ungraded.map((option) => c.verdicts[option].reason)),
     without_reflex: summarize(list.filter((c) => c.row.reflex_kind === 'none')),
@@ -1190,9 +1378,6 @@ function auditSamples(rows) {
 
 // `--reasons <file>`: write every kept row's per-option verdict (value, reason, rules, tick) there and stop, leaving the
 // probe files and the report untouched (the owner's quiz page shows why each option fails or passes, 12-05).
-const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
-  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
-
 const inspectAt = process.argv.indexOf('--inspect');
 if (inspectAt > 2) {
   const outPath = resolve(process.argv[inspectAt + 1]);
@@ -1243,12 +1428,12 @@ const report = {
       && Math.abs(kept.tick - Number(c.id.split('/')[1])) < 30).map((kept) => kept.row.id) })),
   findings: [
     'An attack must intercept the inbound threat before fighter contact. Cancelling it later, or trading hits, does not pass.',
-    'A block that breaks on a single blocked hit counts as a pass. Fire-run blocks are ungraded where later hits are unresolved.',
+    'A block must stop a hit and leave the guard intact. Fire-run blocks are ungraded where later hits are unresolved.',
     'The engine classifies Freeze’s ice ball as normal and still applies B6 against convertible balls. The ice ball keeps flying while our converted ball is sent back.',
     'The observed log check compares the played option’s pass or fail against its engine verdict. Its coverage excludes reflex intervention, pre-existing commitments and picks without a comparable outcome.',
     'Synthetic spacing also reserves val_prior, all flips-dev variants, split.test and available counterfactual IDs.',
   ],
-  before_lock: { baseline_eval_only_run: false, wait_only_max: { clash: 0.25, multifact: 0.5 }, ungraded_pick_share_max: 0.15 },
+  before_lock: { baseline_eval_only_run: false, wait_only_max: { clash: 0.25, multifact: 0.5 } },
   open_questions: ['Can arenas be recovered for the val runs whose judgement files contain no logged arena?'],
 };
 writeFileSync(join(buildDir, 'build-probes-report.json'), JSON.stringify(report, null, 2) + '\n', 'utf8');

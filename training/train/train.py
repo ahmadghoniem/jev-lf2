@@ -3,7 +3,7 @@ import argparse, collections, contextlib, json, math, os, random, re, shutil, su
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure, enforce_cycle
-from pick_reason import banded_pick_decision, start_won_reason
+from pick_reason import banded_pick_decision, block_top_groups, passes_blunders
 
 import torch
 import torch.nn.functional as F
@@ -59,12 +59,10 @@ p.add_argument("--fact-denominator", choices=["own", "pooled"], default="own",
 p.add_argument("--keep-evals", action="store_true",
                help="keep each eval's model as eval-<step> (and in --save-dir), so the pick can be redone later")
 p.add_argument("--pick", choices=["part2", "probes"], default="part2",
-               help="probes (E1, E4; training/touchup/rulings.md): the only eligibility rule is the 15% ungraded-picks check "
-                    "(flip and blunder gates are diagnostics logged per eval); score = mean of the clash and "
-                    "multi-fact scores, val_pos ties")
+               help="probes: rank trained steps passing the hard-blunder check by mean graded probe score")
 p.add_argument("--tie-band", type=float, default=0.0,
-               help="probe pick: checkpoints whose probe mean is within this of the best count as tied and val_pos picks "
-                    "among them (build-probes.mjs header: 0.05); needs --keep-evals, since an earlier checkpoint can become the pick")
+               help="inside this probe score band prefer fewer block-top groups, then higher flip-family mean. "
+                    "A positive band requires --keep-evals")
 p.add_argument("--blunder-files", default="", help="more --data files whose picks count for the hard-blunder gate (val_prior)")
 p.add_argument("--clash-probes", default="", help="clash asks with every option verified (checkpoint-pick probes): rows carry `fails`")
 p.add_argument("--multifact-probes", default="", help="multi-fact probe asks (checkpoint-pick probes): rows carry `fails`")
@@ -499,6 +497,16 @@ def evaluate(rows, name, list_on=True, by=None, return_preds=False):
            for q, s in stats.items()}
     if by:
         res["by"] = {k: round(v[1] / v[0], 4) for k, v in sorted(groups.items())}
+    if name == args.select and return_preds:
+        counts = collections.Counter(p["pred"] for p in preds)
+        n = len(preds)
+        # Match the executor's attack category and combine the two approach options.
+        totals = {k: counts[k] for k in ("defend", "run_out", "wait")}
+        totals["close_in"] = counts["close_in"] + counts["close_distance"]
+        totals["attack"] = sum(c for k, c in counts.items()
+                               if k in ("punch", "shoot", "jump_attack", "run_attack", "dash_attack")
+                               or k.startswith("special_"))
+        res["top_pick_share"] = {k: round(v / n, 4) if n else None for k, v in totals.items()}
     log(event="eval", split=name, list=list_on, lean=False, **res); m.train()
     if return_preds:
         preds.sort(key=lambda x: x["row_idx"])
@@ -755,8 +763,6 @@ def pick_key(rec):
 
 
 def banded_pick(history, band):
-    # The pick math lives in pick_reason.banded_pick_decision, shared with run.sh's START_WON explanation so both
-    # report the same reason (the owner, 12-12). This wrapper keeps the (winner, tied_steps) contract train.py used.
     win, tied_steps, _code, _text = banded_pick_decision(history, band)
     return win, tied_steps
 
@@ -1144,6 +1150,11 @@ def hard_blunders(preds):
 # A paid cancel that works is full credit (the owner, 12-11: paid-cancel dropped; its "wasteful" label rested on our
 # own reflex, not the game, training/AGENTS.md "Rules from past misses" 4). A "wasteful" key in old probe files is ignored.
 def probe_credit(pred, row):
+    # A sampling target can lose its last pass on regrading. Never infer
+    # credit from that target or award credit for a missing verdict.
+    if "verdicts" in row:
+        grade = row["verdicts"].get(pred, {}).get("value")
+        return {"pass": 1.0, "fail": 0.0}.get(grade)
     if pred in (row.get("fails") or ()):
         return 0.0
     if pred in (row.get("ungraded") or ()):
@@ -1156,13 +1167,12 @@ def probe_score(rows_, name):
         return None
     _, preds = evaluate(rows_, name, list_on=True, return_preds=True)
     n = len(preds)
-    bad = sum(int(p["pred"] in (p["row"].get("fails") or ())) for p in preds)
-    ungraded = sum(int(p["pred"] not in (p["row"].get("fails") or ())
-                       and p["pred"] in (p["row"].get("ungraded") or ())) for p in preds)
     credits = [c for p in preds if (c := probe_credit(p["pred"], p["row"])) is not None]
+    bad = credits.count(0.0)
+    ungraded = n - len(credits)
     graded_n = len(credits)
     wait_credits = [c for p in preds if (c := probe_credit("wait", p["row"])) is not None]
-    res = {"n": n, "graded_n": graded_n,
+    res = {"n": n, "graded_n": graded_n, "passed": graded_n - bad, "failed": bad, "ungraded": ungraded,
            "score": round(sum(credits) / graded_n, 4) if graded_n else None,
            "wait_only": round(sum(wait_credits) / len(wait_credits), 4) if wait_credits else None,
            "wait_graded_n": len(wait_credits),
@@ -1178,13 +1188,12 @@ def probe_score(rows_, name):
     return res
 
 
-def probe_pick(step_num, fl, res, val_preds):
+def probe_pick(step_num, fl, res, val_preds, scenarios=None):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
     hb = hard_blunders(preds)
-    gate_blunder = ((hb["unpaid_special"][0] == 0 or hb["unpaid_special"][1] / hb["unpaid_special"][0] < 0.01)
-                    and hb["transform_150"][1] <= 1)
+    gate_blunder = passes_blunders(hb)
     blunder_support = {t: k for t, (k, _) in hb.items()}
     fams = {k: v for k, v in fl.items() if k not in HELD}
     missing = sorted(PLANNED_FAMILIES - set(fams))
@@ -1206,14 +1215,13 @@ def probe_pick(step_num, fl, res, val_preds):
     probe_suites = [(nm, s) for nm, s in (("clash", clash), ("multifact", multi)) if s is not None]
     failing_probes = {nm: {"graded_n": s.get("graded_n"), "ungraded_rate": s.get("ungraded_rate")}
                       for nm, s in probe_suites
-                      if s.get("score") is None or s.get("graded_n") == 0 or (s.get("ungraded_rate") or 0.0) > 0.15}
+                      if s.get("score") is None or s.get("graded_n") == 0}
     gate_probes = len(failing_probes) == 0
     scores = [s["score"] for _, s in probe_suites if s.get("score") is not None]
     score = round(sum(scores) / len(probe_suites), 4) if probe_suites else val_pos_top1
-    eligible = bool(gate_probes)
-    # Recipe after council lf2-recipe: the flip, blunder and head gates are diagnostics logged per eval
-    # (gate_blunder, gate_flips above); the only eligibility rule is the 15% ungraded-picks check.
-    rec = {"step": step_num, "eligible": eligible, "score": score + 1e-6 * val_pos_top1, "probe_mean": score,
+    eligible = step_num > 0 and gate_probes and gate_blunder
+    rec = {"step": step_num, "eligible": eligible, "score": score, "probe_mean": score if gate_probes else None,
+           "block_top_groups": block_top_groups((scenarios or {}).get("groups")),
            "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi,
            "score_from": "probes" if probe_suites else "val_pos (no probe files: vacuous)",
@@ -1232,7 +1240,7 @@ def probe_pick(step_num, fl, res, val_preds):
 def report_scenarios(step_num):
     """Scenario eval suite report (owner 12-11): at every eval and at the end, per group, the boards,
     the pick rate of options that work, fail and are ungraded, the top picks, and the same for step 0.
-    Report only: it never changes the checkpoint pick."""
+    The number of groups led by defend breaks ties in the probe pick."""
     from safetensors.torch import load_file as _load_file
     scen_path = Path(args.data) / "scenarios.jsonl"
     if not scen_path.exists():
@@ -1326,7 +1334,7 @@ def report_scenarios(step_num):
 
 
 def eval_all(step_num=0, final=False, recorded_pick=None):
-    report_scenarios(step_num)
+    scenarios = report_scenarios(step_num)
     set_eval_loop()
     if recorded_pick is not None:
         if flips_dev:
@@ -1343,7 +1351,7 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
     if USE_GUARDED and args.pick == "probes":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
         res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-        rec = probe_pick(step_num, fl, res, val_preds)
+        rec = probe_pick(step_num, fl, res, val_preds, scenarios)
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
         if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
@@ -1723,7 +1731,7 @@ if step == 0:
     if init_res.get("pick") is not None:
         eval_history.append(init_res["pick"])
     if args.keep_evals:
-        # Step 0 competes in the pick, so its weights are kept like every other eval's.
+        # Keep the reference for scenario comparisons after resume.
         save(OUT / "eval-0", meta={"step": 0})
 
 while step < total:
@@ -1836,9 +1844,9 @@ while step < total:
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
-            if args.pick == "probes" and args.tie_band > 0:
+            if args.pick == "probes":
                 win, tied_steps = banded_pick(eval_history, args.tie_band)
-                if best_ckpt is None or win["step"] != best_ckpt["step"]:
+                if win is not None and (best_ckpt is None or win["step"] != best_ckpt["step"]):
                     best_ckpt = win
                     promote(win, step)
                     log(event="saved", step=win["step"], at_step=step, eligible=win["eligible"], score=win["score"],
@@ -1881,22 +1889,22 @@ save(OUT / "last")
 del opt, sched
 if DEV == "cuda":
     torch.cuda.empty_cache()
-if USE_GUARDED and best_ckpt is not None:
-    # The note is the same text run.sh writes into START_WON (pick_reason.start_won_reason), so the run's own
-    # log, the arm's START_WON marker and the owner's read all carry the same, accurate reason.
-    if best_ckpt["step"] == 0:
-        _code, _note = start_won_reason(eval_history, args.tie_band)
-        log(event="checkpoint_pick", step=best_ckpt["step"], eligible=best_ckpt["eligible"], score=best_ckpt["score"],
-            reason=_code, note=_note + " (START_WON)")
-    elif not best_ckpt["eligible"]:
-        log(event="checkpoint_pick", step=best_ckpt["step"], eligible=False, score=best_ckpt["score"],
-            reason="no_checkpoint_eligible",
-            note="no checkpoint passed the ungraded-picks check; picked best score")
-    else:
-        log(event="checkpoint_pick", step=best_ckpt["step"], eligible=True, score=best_ckpt["score"],
-            reason="trained_won", note="picked best eligible checkpoint")
-
 from safetensors.torch import load_file
+if USE_GUARDED and args.pick == "probes":
+    winner, tied, code, note = banded_pick_decision(eval_history, args.tie_band)
+    if winner is None or best_ckpt is None or winner["step"] != best_ckpt["step"]:
+        raise RuntimeError(f"Cannot export a trained best checkpoint. {note}")
+    marker = OUT / "BELOW_STEP_0"
+    marker.unlink(missing_ok=True)
+    log(event="checkpoint_pick", step=winner["step"], eligible=True, score=winner["score"],
+        reason=code, note=note, tied_steps=tied)
+    if code != "trained_won":
+        print(note, flush=True)
+        marker.write_text(note + "\n", encoding="utf8")
+elif USE_GUARDED and best_ckpt is not None:
+    log(event="checkpoint_pick", step=best_ckpt["step"], eligible=best_ckpt["eligible"], score=best_ckpt["score"],
+        reason="trained_won" if best_ckpt["eligible"] else "no_checkpoint_eligible")
+
 best_weights = OUT / "best" / "model.safetensors"
 if not best_weights.exists() and best_ckpt is not None:
     raise RuntimeError(f"Cannot evaluate: selected best checkpoint weights are missing: {best_weights}")
