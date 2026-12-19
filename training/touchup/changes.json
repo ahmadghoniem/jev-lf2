@@ -204,22 +204,22 @@
         {
           "text": "The reflex runs every tick in fixed priority order: (1) fire_step out of enemy ground fire, (2) lane_dodge up or down off an incoming non-homing ball/star/throw, (3) block_thrown for a ball or weapon arriving within 6 ticks (0.2 s), and (4) block_swing for a melee hit due within 6 ticks (0.2 s).",
           "example": "If Firen's ground fire is under Dennis while standing (2026-12-12T19-25-24 tick 2224), fire_step presses down immediately unless a fresh model answer already picked a moving or special action.",
-          "cite": "src/executor/reflex.mjs:287-354"
+          "cite": "src/executor/reflex.mjs:195-222,303-378"
         },
         {
           "text": "lane_dodge checks all non-homing hostile balls, stars, and throw windups within a 60 px depth band and steps up or down once only 4 ticks (about 0.1 s) of dodge margin remain. Chasing balls are excluded from lane_dodge so they fall through to block_thrown.",
           "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 509, Woody's energy ball 194 px away on our line (arriving in ~8 ticks, about 0.3 s) triggered lane_dodge (dodge_up).",
-          "cite": "src/executor/reflex.mjs:301-327"
+          "cite": "src/executor/reflex.mjs:195-222"
         },
         {
           "text": "block_thrown blocks any blockable ball or thrown weapon (bdefend <= 60) arriving within 6 ticks (0.2 s) whose projected arrival depth is inside its hit box z-width (engine default 16 px). If the shot comes from behind, the reflex turns to face it and blocks; it yields if our fighter is already mid-special or rolling into melee reach.",
           "example": "In Henry vs Rudolf (2026-12-12T18-58-25) tick 12, Rudolf's star 93 px behind Henry (~3 ticks out) made block_thrown turn Henry left and press Defend.",
-          "cite": "src/executor/reflex.mjs:331-341"
+          "cite": "src/executor/reflex.mjs:353-366"
         },
         {
           "text": "block_swing blocks any enemy melee swing on our line due within 6 ticks (0.2 s) whenever bdefend <= 60 (not unblockable) and our fighter can defend or roll — with no guard-meter check, so it blocks even when the hit will break our guard. It commits up to maxBlockTicks before resting.",
           "example": "In Henry vs Woody (2026-12-12T19-00-23) tick 714, Henry's guard meter was already 38 (above 30) and block_swing blocked Woody's run_attack anyway, breaking Henry's guard at tick 716.",
-          "cite": "src/executor/reflex.mjs:272-278"
+          "cite": "src/executor/reflex.mjs:288-296"
         },
         {
           "text": "All reflexes stop when our fighter is flipping or plain-jumping, when our guard is already broken (for blocks), when the current frame disallows the action (teleport/MP-loop frames), or once all enemies are at 0 HP. Automatic dizzy-grab is gone; punchBack no longer acts as a reflex and only supplies timing text to the punch menu line.",
@@ -1160,17 +1160,21 @@
     {
       "id": "gust_options_pending",
       "area": "reflex",
-      "title": "Gust reaction options awaiting owner choice",
-      "what": "After reverting 9cb3bac in be24b8d, choosing how to handle Henry's and Louis's gusts (e.g. unseen reaction delay vs letting the model handle gusts vs dodge/block rules) is waiting on the owner to pick from options.",
-      "example": "Across 80 games (F7), 105 enemy gusts appeared: the reflex took the keys on 57 within 0-3 ticks (blocked 41, sidestepped 16), and our fighter still lost HP within 20 ticks after 59 of them.",
+      "title": "Gust reaction options settled: no artificial delay",
+      "what": "After reverting 9cb3bac in be24b8d the owner was asked to choose how to handle Henry's and Louis's gusts. On 12-14 the choice was an unseen window (dd38192, c3fa77a, extended to every special-only shot in 19a51c9 and to every shot a move spawns in 456d16c). On 12-19 (L26) the owner reversed it: every artificial delay comes out, so the reflex sees a shot from its first frame and foresees it from the caster's windup again.",
+      "example": "Across 80 games (F7), 105 enemy gusts appeared: the reflex took the keys on 57 within 0-3 ticks (blocked 41, sidestepped 16), and our fighter still lost HP within 20 ticks after 59 of them; from 12-19 the reflex does that again.",
       "commits": [
-        "be24b8d"
+        "be24b8d",
+        "dd38192",
+        "c3fa77a",
+        "19a51c9",
+        "456d16c"
       ],
-      "date": "2026-12-13",
-      "status": "pending",
-      "decided_by": "pending owner",
-      "owner_words": "i want to know a few options to pick from first",
-      "receipt": null,
+      "date": "2026-12-19",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "Remove everything that has to do with, artificial. Stuff remove it.",
+      "receipt": "f0e1a8f0",
       "finding": "F7"
     },
     {
@@ -1715,12 +1719,33 @@
       "owner_words": "yeah this needs to be brough back as well",
       "receipt": null,
       "finding": null
+    },
+    {
+      "id": "no_artificial_reflex_delay",
+      "area": "reflex",
+      "title": "No artificial reaction delay on enemy shots: seen from the first frame, foreseen from the windup",
+      "what": "The 12-13/12-14/12-17 windows are out end to end. The reflex (src/executor/reflex.mjs) had a young-shot filter that hid every object a fighter's move spawns (gusts, balls, ice columns, flames, Rudolf's plain star, Henry's plain arrow) for its first ticks (6, then 3) and stopped the lane dodge from foreseeing the shot in the caster's windup frames. That filter (SHOT_UNSEEN_TICKS, MOVE_SHOTS, gustAge, youngShotFilter, the specialSpawnsUnseen flag) is deleted; a shot is read as it appears and the windup frames are read as the coming shot, as before 12-13. No flag brings the window back.",
+      "example": "On the saved gust of 2026-12-11T22-08-30 tick 432, the reflex blocks Louis's gust on its very first frame (frame 0, waiting 0) and on every frame after; on Louis's and Henry's first windup frame (235) it draws the lane dodge 8-9 ticks before the gust exists (check-dodge C17).",
+      "commits": [
+        "9cb3bac",
+        "dd38192",
+        "c3fa77a",
+        "19a51c9",
+        "456d16c",
+        "768200f"
+      ],
+      "date": "2026-12-19",
+      "status": "removed",
+      "decided_by": "owner",
+      "owner_words": "Remove all of that. That is how it was meant.",
+      "receipt": "f0e1a8f0",
+      "finding": "F7"
     }
   ],
   "preempted": [
     {
       "behaviour": "Swing block reflex (block_swing): automatically presses Defend on any melee swing due within 6 ticks (0.2 s) with bdefend <= 60, regardless of guard meter",
-      "where": "src/executor/reflex.mjs:343-350",
+      "where": "src/executor/reflex.mjs:366-373",
       "fires_per_game": "15.75 episodes/game (69.6 ticks/game; 630 starts and 164 attack attempts interrupted across 40 step-160 games)",
       "lessons_preempted": [
         {
@@ -1760,7 +1785,7 @@
     },
     {
       "behaviour": "Projectile/thrown-weapon block reflex (block_thrown): automatically turns and presses Defend on any blockable ball, gust, or thrown weapon arriving within 6 ticks (0.2 s) inside its hit-box z-width",
-      "where": "src/executor/reflex.mjs:331-341",
+      "where": "src/executor/reflex.mjs:353-366",
       "fires_per_game": "9.63 episodes/game (44.5 ticks/game; 385 starts across 40 games: 220 thrown weapons, 165 energy balls; 20 from behind; 42 with enemy henry_wind gust; 25 attack attempts interrupted)",
       "lessons_preempted": [
         {
@@ -1852,7 +1877,7 @@
     },
     {
       "behaviour": "Lane sidestep reflex (lane_dodge) + dodge_up/dodge_down omitted from menu: automatically steps up or down off any non-homing ball, star, gust, or throw windup on our line once 4 ticks (about 0.1 s) of dodge margin remain",
-      "where": "src/executor/reflex.mjs:301-327",
+      "where": "src/executor/reflex.mjs:195-222",
       "fires_per_game": "3.17 episodes/game (18.9 ticks/game; 127 starts across 40 games: 65 throw windups, 50 balls, 12 stars; 6 with enemy henry_wind gust; 26 attack attempts interrupted)",
       "lessons_preempted": [
         {
@@ -1932,7 +1957,7 @@
     },
     {
       "behaviour": "Ground-fire sidestep reflex (fire_step): steps up or down when standing in enemy ground fire if the model's fresh answer is wait, defend, or punch",
-      "where": "src/executor/reflex.mjs:292-300",
+      "where": "src/executor/reflex.mjs:315-323",
       "fires_per_game": "0.07 episodes/game (0.4 ticks/game; 3 starts across 40 games — only 4 games faced Firen; 1 attack attempt interrupted)",
       "lessons_preempted": [
         {

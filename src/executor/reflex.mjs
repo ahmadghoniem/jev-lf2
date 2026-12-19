@@ -1,5 +1,5 @@
 
-import { framesFor, profileFor, index } from '../lf2data/tables.mjs';
+import { framesFor, profileFor } from '../lf2data/tables.mjs';
 import { nextHit, nextSpawn, reachOfFrame, lifeTicks, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { Z_TOLERANCE, Y_TOLERANCE, doing, unhittable, airborne, groundFireUnder } from '../state/arena.mjs';
 import { BOT, meleeReach, PRESS_EVERY } from '../state/bot.mjs';
@@ -211,11 +211,9 @@ export function laneLines(arena, band = LANE_CLEAR) {
     if (!facingUs) continue;
     const spawn = nextSpawn(framesFor(t.id), t.frame, t.waiting);
     if (!spawn) continue;
-    // The reflex does not foresee a special's shot from the caster's windup either (youngShotFilter sets the flag): a
-    // shot that does not exist yet is younger than the unseen window. Before this, the lane dodge reacted up to 9 ticks
-    // before the shot spawned (Neon 12-14, conversation 05846e41: 151 such starts in the 90 saved games, 22 of them
-    // gusts). Since 12-17 the same holds for the plain star and arrow a basic attack throws.
-    if (arena.specialSpawnsUnseen && MOVE_SHOTS.has(spawn.oid)) continue;
+    // The reflex foresees the shot from the caster's windup (the owner, 12-19: "remove any kind of artificial delay ...
+    // That is how it was meant"), so a gust, ball, ice column, plain star or arrow is read off the windup frames and
+    // not only once it exists.
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
     lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
                  slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
@@ -295,83 +293,13 @@ function swingBlockWorks(me, threat) {
   return bdefend <= UNBLOCKABLE;
 }
 
-// Reaction delay for an enemy's shot (the owner, 12-13: reacting on the gust's first frame "feels like cheating and it
-// happens way too early"; 12-14: "I'm sure about the short 6 ticks window"; 12-17, on giving Rudolf's plain star and
-// Henry's plain arrow the same delay: "agreed yet try and make the about 6 ticks even lower like 3 ticks or 0.1 sec so
-// match it for all"). The reflex does not see a foe shot until it is SHOT_UNSEEN_TICKS old (about 0.1 s); the model's
-// asks see it from its first frame, as before, so an answer the model gives in those ticks is its own decision.
-// In step 160's 40 games and 5 of the fair test's, 32 of the 328 plain stars and arrows that reached us (10%) did so
-// within 3 ticks of first being seen, against 174 (53%) within 6; for special-only shots 40 of 130 (31%) against 55 (42%).
-// Age is counted along the gust's frames from where it spawns: Henry's frame 0 (wait 4, 5 ticks) then 1, Louis's
-// frames 50-52 (2 ticks each) then 53 (henry_wind-r.txt). Louis's gust loops on to frame 1 after 53, so the frame
-// a gust spawned on is remembered per slot and its age is counted along that chain only; a gust this reflex did not
-// see spawn is treated as old, and without the game's `waiting` count the age is the number of reflex calls since.
-export const SHOT_UNSEEN_TICKS = 3;
-// The window covers every object a fighter's move spawns, from the move data: balls, gusts, arrows, stars, ice columns,
-// flames (the owner, 12-14, on Neon's audit: "the same 6-tick delay for all special projectiles" - "agreed"; 12-17:
-// Rudolf's plain star and Henry's plain arrow too, "match it for all"). Thrown weapons are not a move's spawn and are
-// seen at once.
-export const MOVE_SHOTS = (() => {
-  const shots = new Set();
-  for (const r of index) {
-    for (const m of profileFor(r.character)?.moves ?? []) for (const id of m.spawns ?? []) shots.add(id);
-  }
-  return shots;
-})();
-export function gustAge(item, spawn = item?.frame >= 50 ? 50 : 0) {
-  if (item?.name !== 'henry_wind') return Infinity;
-  const frames = framesFor(index.find((r) => r.file === 'henry_wind')?.id) ?? {};
-  let age = 0;
-  for (let f = spawn, hops = 0; frames[f] && hops < 8; hops++) {
-    if (f === item.frame) return age + (Number.isFinite(item.waiting) ? item.waiting : 0);
-    age += (frames[f].wait ?? 0) + 1;
-    f = frames[f].next;
-  }
-  return Infinity;
-}
-// A gust's age comes from its frame chain (above); any other shot's age is the number of reflex calls
-// (one a tick) since this slot first held it. A shot already there on the reflex's first call is old: its age is
-// unknown, and in a game the reflex starts before any shot exists, so only the one-board graders call it that way
-// (training/paid-cancel.mjs, training/build-probes.mjs). Before 12-17 they saw every special's shot as new and found
-// no block against any ball (training/scripts/check-paid-cancel.mjs 4c had failed since 19a51c9).
-function youngShotFilter() {
-  const spawnOf = new Map();
-  const firstSeen = new Map();
-  let calls = 0;
-  return (arena) => {
-    calls++;
-    const all = [...(arena.energy ?? []), ...(arena.flying ?? [])];
-    const gusts = all.filter((i) => i.name === 'henry_wind');
-    for (const slot of [...spawnOf.keys()]) if (!gusts.some((g) => g.slot === slot)) spawnOf.delete(slot);
-    for (const g of gusts) {
-      if (spawnOf.has(g.slot)) continue;
-      if (g.frame === 0) spawnOf.set(g.slot, { spawn: 0, at: calls });
-      else if (g.frame >= 50 && g.frame <= 52) spawnOf.set(g.slot, { spawn: 50, at: calls });
-    }
-    // A burning patch on the ground is not a shot: the fire step keeps reacting to it at once (Neon 05846e41, "leave
-    // alone": it only ever fired on patches 53-69 ticks old).
-    const isShot = (i) => MOVE_SHOTS.has(i.id) && i.hostile !== false && framesFor(i.id)?.[i.frame]?.name !== 'ground_fire';
-    const shots = all.filter((i) => i.name !== 'henry_wind' && isShot(i));
-    const key = (i) => `${i.slot}:${i.id}`;
-    const live = new Set(shots.map(key));
-    for (const k of [...firstSeen.keys()]) if (!live.has(k)) firstSeen.delete(k);
-    for (const s of shots) if (!firstSeen.has(key(s))) firstSeen.set(key(s), calls === 1 ? -Infinity : calls);
-    const young = (i) => {
-      if (i.name === 'henry_wind') {
-        const s = spawnOf.get(i.slot);
-        if (!s) return false;
-        const age = Number.isFinite(i.waiting) ? gustAge(i, s.spawn) : calls - s.at;
-        return age < SHOT_UNSEEN_TICKS;
-      }
-      const at = isShot(i) ? firstSeen.get(key(i)) : null;
-      return at != null && calls - at < SHOT_UNSEEN_TICKS;
-    };
-    if (!all.some(young)) return { ...arena, specialSpawnsUnseen: true };
-    return { ...arena, specialSpawnsUnseen: true, energy: (arena.energy ?? []).filter((i) => !young(i)),
-             flying: (arena.flying ?? []).filter((i) => !young(i)) };
-  };
-}
-
+// The reflex sees an enemy's shot from its first frame and foresees it from the caster's windup (the owner, 12-19:
+// "remove any kind of artificial delay, even the one that we've I have asked about for the gust wind ... Remove
+// everything that has to do with, artificial. Stuff remove it"; "Remove all of that. That is how it was meant").
+// The 12-13, 12-14 and 12-17 rulings (a 6-tick window for the gust, then for every shot only a special spawns, then
+// a 3-tick window for every shot a move spawns, and no foresight from the windup) are undone; the shots a move
+// spawns (gusts, balls, ice columns, the plain star and arrow) are read as they appear, and the windup frames are
+// read as the coming shot. There is no window and no flag.
 export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
                                restTicks = BOT.BLOCK_REST_FRAMES } = {}) {
   let blocked = 0;
@@ -379,9 +307,7 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
   let evade = null;
   const walls = { up: null, down: null };
   const room = (dir, z) => (walls[dir] == null ? Infinity : Math.abs(z - walls[dir]));
-  const withoutYoungShots = youngShotFilter();
-  return function reflex(seen, opts = {}) {
-    const arena = withoutYoungShots(seen);
+  return function reflex(arena, opts = {}) {
     if (arena.stageDepth) {
       walls.up ??= arena.stageDepth.top;
       walls.down ??= arena.stageDepth.bottom;
