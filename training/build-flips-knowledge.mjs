@@ -24,8 +24,8 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
-const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
+const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
+const { contactReach, lifeTicks } = await import(`${H}/lf2data/frames.mjs`);
 const { engineTargets, combatMove, sampleOf, contacts, fighterHit } = await import('./engine-targets.mjs');
 const { meet } = await import('../src/lf2data/interactions.mjs');
 const { BOT } = await import(`${H}/state/bot.mjs`);
@@ -143,6 +143,156 @@ function ballClassOf(move) {
 }
 const isNormalBallMove = (move) => ballClassOf(move) === 'normal';
 
+// L5 (owner 12-17 note 19): the walk-in proof for `field_punishes_walk_in`, from the game's own boxes.
+// Our own body box is stepped toward John the way the walk options press it (toward the enemy, at the
+// fighter's own walking speed from the header, depth closed at our own walking_speedz) and the field's
+// kind-9 box is tested for a meeting. Two tiers, both from the frames table for id 200 (john_ball):
+//   swept_frame - the field's own logged frame (60-65, its live kind-9 ticks) gives the exact box;
+//   swept_union - no frame was logged for this field (the older rows drop it), so the box is the union
+//                 of every live frame's box, the most the field can reach at that position.
+// Both rest on F3 (a fighter that steps onto the standing field is hit for 40, fall 70; a block stops it
+// because bdefend is 0). The one caveat a box alone cannot settle - a field that expires before the walk
+// arrives - is settled from the log, where the field is written on every tick it exists: `fieldAliveAt`
+// locates the field's cast at our pair's tick and keeps the pair only when the log still shows the field on
+// the tick our walk would reach it. A field the log cannot locate (already standing when logging started,
+// or, in older rows, written without a slot) is dropped by reason. The frame chain still gives the frame
+// the field is on at both ticks, so a `swept_frame` pair uses the exact box; the model's own life estimate
+// is kept on the receipt for a reviewer but is only an upper bound (John can fall and take it down early).
+function fieldKind9Box(id) {
+  const frames = framesFor(id ?? 200);
+  let box = null;
+  for (let f = 60; f <= 65; f++) {
+    const fr = frames?.[f];
+    const hit = (fr?.itr ?? []).find((b) => b.kind === 9 && b.injury > 0);
+    if (!hit) continue;
+    const cx = fr.centerx ?? 0, cy = fr.centery ?? 0;
+    const x0 = hit.x - cx, x1 = x0 + hit.w;
+    const y0 = hit.y - cy, y1 = y0 + hit.h;
+    box = box ? { x0: Math.min(box.x0, x0), x1: Math.max(box.x1, x1),
+                  y0: Math.min(box.y0, y0), y1: Math.max(box.y1, y1), zw: hit.zwidth ?? BOT.HIT_Z }
+              : { x0, x1, y0, y1, zw: hit.zwidth ?? BOT.HIT_Z };
+  }
+  return box;
+}
+// The field's live frame chain from frame 60: frames 60-65 then the 62/64 loop, each frame live for
+// wait+1 ticks (spawned frames show wait+1; T5). The field is a fighter-sized object with the standard
+// 500 HP and hit_a (`pn`) 3 every tick, so `lifeTicks` (frames.mjs) gives how long it stands: 167 ticks,
+// which is exactly the span seen in the logs (2026-12-12T20-30-42 slot 50 first 987 last 1135 -> the log
+// ends first). Built once and reused.
+const FIELD_LIFE = (() => {
+  const frames = framesFor(200);
+  if (!frames?.[60]) return null;
+  const chain = [];
+  let id = 60;
+  for (let hop = 0; hop < 400 && frames[id]; hop++) {
+    const fr = frames[id];
+    const live = (fr.itr ?? []).some((b) => b.kind === 9 && b.injury > 0);
+    for (let w = 0; w <= (fr.wait ?? 0); w++) chain.push({ id, live });
+    const nxt = fr.next;
+    if (typeof nxt !== 'number' || nxt <= 0 || nxt >= 999 || nxt === id) break;
+    id = nxt;
+  }
+  const life = lifeTicks(frames, 60) ?? chain.length;
+  return { chain, life };
+})();
+function fieldLife() { return FIELD_LIFE; }
+// The field is a logged object on every tick it stands, so ticks.jsonl says exactly when it exists. Read
+// its contiguous casts per slot (a slot is reused by later casts, so a gap starts a new cast) plus the
+// first tick the log holds and whether any field row was written without a slot. Memoised per run.
+const _fieldLogCache = new Map();
+function fieldLoggedTicks(run) {
+  if (!_fieldLogCache.has(run)) {
+    const casts = new Map();   // slot -> [[first,last], ...] contiguous
+    let firstTick = null, slotless = false;
+    try {
+      for (const line of readFileSync(`${RUNS_DIR}/${run}/ticks.jsonl`, 'utf8').split('\n')) {
+        if (!line || !line.includes('john_ball')) continue;
+        let j; try { j = JSON.parse(line); } catch { continue; }
+        if (firstTick == null) firstTick = j.tick;
+        for (const w of j.walls ?? []) {
+          if (!(w.field || w.name === 'john_ball')) continue;
+          // Older rows wrote the field without a slot; bucketing those together would merge several
+          // casts into one age, so they are left out and read as unprovable (a drop by reason).
+          if (w.slot == null) { slotless = true; continue; }
+          const list = casts.get(w.slot) ?? [];
+          const last = list[list.length - 1];
+          if (last && last[1] === j.tick - 1) last[1] = j.tick;
+          else list.push([j.tick, j.tick]);
+          casts.set(w.slot, list);
+        }
+      }
+    } catch { /* no ticks.jsonl: callers get undefined below */ }
+    _fieldLogCache.set(run, { casts, firstTick, slotless });
+  }
+  return _fieldLogCache.get(run);
+}
+// Is the field standing on tick `arrive` (when the walk would reach it)? Returns:
+//   undefined                    - no ticks.jsonl for the run (nothing can be proven)
+//   { unprovable: <reason> }     - the field's cast cannot be located in the log
+//   { alive, first, last, ... }  - the cast that holds our pair's tick: alive iff the log still shows the
+//     field on the arrival tick, which is exactly when the log has a field row there (the object is
+//     written every tick it exists). The frame chain gives the frame it is on so the box is the right one.
+function fieldAliveAt(run, slot, tick, arrive) {
+  if (!existsSync(`${RUNS_DIR}/${run}/ticks.jsonl`)) return undefined;
+  const log = fieldLoggedTicks(run);
+  if (!log || log.firstTick == null) return undefined;
+  if (slot == null) return { unprovable: 'field_written_without_slot' };
+  const list = log.casts.get(slot);
+  if (!list) return { unprovable: log.slotless ? 'field_tick_log_has_no_slot' : 'field_not_logged_on_this_slot' };
+  const cast = list.find(([a, b]) => a <= tick && tick <= b);
+  if (!cast) return { unprovable: 'field_not_logged_at_this_tick' };
+  const [first, last] = cast;
+  if (first <= log.firstTick) return { unprovable: 'field_already_standing_at_log_start' };
+  const info = fieldLife();
+  const age = tick - first;
+  return { alive: arrive <= last, first, last, lifespan: last - first + 1,
+    model_life: info?.life ?? null,
+    frameAtTick: info ? info.chain[Math.min(info.chain.length - 1, Math.max(0, age))]?.id ?? null : null,
+    frameAtArrival: info ? info.chain[Math.min(info.chain.length - 1, Math.max(0, arrive - first))]?.id ?? null : null,
+    leftAtTick: last - tick + 1, leftAtArrival: last - arrive + 1 };
+}
+function walkInProof(me, foe, wall, myName) {
+  const myFrames = framesFor(me.id);
+  const frame = myFrames?.[me.frame];
+  const bdy = (frame?.bdy ?? [])[0];
+  const header = headerFor(myName);
+  const dirTo = Math.sign(foe.x - me.x);
+  if (!bdy || !header || !(header.walking_speed > 0) || !dirTo) return null;
+  const myBox = (x, y, z, dir) => {
+    const t = y + bdy.y - (frame.centery ?? 0);
+    const a1 = x + dir * (bdy.x - (frame.centerx ?? 0)), a2 = a1 + dir * bdy.w;
+    return { x0: Math.min(a1, a2), x1: Math.max(a1, a2), y0: t, y1: t + bdy.h, z };
+  };
+  // The field's box in world space: the logged object x is its centre; its own frame box is relative
+  // to that frame's centrex/centery. `dirTo` is the walk-in side, which is where John spawned it.
+  const local = fieldKind9Box(wall.id);
+  const fresh = Number.isFinite(wall.frame) && wall.frame >= 60 && wall.frame <= 65;
+  let box = null, tier = null;
+  if (local) {
+    const a1 = wall.x + dirTo * local.x0, a2 = wall.x + dirTo * local.x1;
+    box = { x0: Math.min(a1, a2), x1: Math.max(a1, a2), y0: (wall.y ?? 0) + local.y0,
+            y1: (wall.y ?? 0) + local.y1, z: wall.z, zw: local.zw };
+    tier = fresh ? 'swept_frame' : 'swept_union';
+  }
+  if (!box) return null;
+  const meets = (my) => my.x0 < box.x1 && box.x0 < my.x1 && my.y0 < box.y1 && box.y0 < my.y1
+    && Math.abs(my.z - box.z) < box.zw;
+  const gap = Math.abs(foe.x - me.x);
+  const zStep = Math.sign(foe.z - me.z) * Math.min(header.walking_speedz ?? 0, Math.abs(foe.z - me.z));
+  let x = me.x, z = me.z;
+  for (let s = 1; s <= Math.ceil(gap / header.walking_speed) + 2; s++) {
+    x += dirTo * header.walking_speed;
+    if ((foe.x - me.x) * (foe.x - x) <= 0) x = foe.x;
+    z = Math.abs(z - foe.z) <= Math.abs(zStep) ? foe.z : z + zStep;
+    if (meets(myBox(x, me.y, z, dirTo))) {
+      return { tier, frame: wall.frame ?? null, ticks: s,
+        why: `Proof ${tier}: our body box meets the field's own kind-9 box after ${s} walking ticks of ${header.walking_speed}.` };
+    }
+    if (x === foe.x) break;
+  }
+  return null;
+}
+
 // Frame-simulator interception proof (owner 12-11 2f): our ball's simulated
 // flight must touch the interceptor (Firen's fire run) no later than it
 // touches the target body (contacts enforces the z overlap, i.e. same lane).
@@ -245,8 +395,12 @@ const AUDIT_SPEC = {
   },
   field_punishes_walk_in: {
     required: ['state.danger'],
-    allowed: (p) => p === 'state.danger' || p.startsWith('options.'),
-    rationale: 'state.danger (standing field present vs absent). Walk-ins proven hit by the simulator.',
+    // 12-14 (the owner, session 9e9174b1:16): "a move whose damage depends on the distance states its
+    // damage here" — with the field gone (A), close_in's printed distance-damage figure moves, so its
+    // text may differ too; both boards still offer every option (the executor carries out the walk either
+    // way, so this is not the `executor` hide).
+    allowed: (p) => p === 'state.danger' || p === 'options.close_in' || p.startsWith('options.'),
+    rationale: 'state.danger (standing field present vs absent) plus the walk options text. Walk-ins proven by our own body box against the field box.',
   },
   block_from_behind: {
     required: ['state.threats[0].side'],
@@ -828,16 +982,77 @@ for (const info of orderedCatalog) {
       }
     }
 
-    // 5. invisible_filter_off: Rudolf visible (A) vs invisible frame 257 (B
-    // shift). Nothing hits him while invisible (LEDGER 12-10 forced game +
-    // px.js @894532 `0!=e.Je[s].es&&8!=S.kind&&14!=S.kind`). Attacks shown on
-    // both menus (blink fix keeps them); B proven by simulator (no contact).
-    if (t0.name === 'Rudolf' && myStand && !a.held && t0.onScreen !== false && t0.aligned && t0.gap <= 120
+    // 5. invisible_filter_off: enemy Rudolf visible (A) vs invisible (B, the board carries the invisibility
+    // the game logs as `blink`/`es`). Nothing hits him while invisible (LEDGER 12-10 forced game +
+    // px.js @894532 `0!=e.Je[s].es&&8!=S.kind&&14!=S.kind`, re-checked 12-19). Attacks shown on both menus
+    // (blink fix keeps them); B proven by the engine gate (no contact), A by real contact.
+    //
+    // L6 (owner 12-17 note 21, 12-18 "agreed"): the family uses a REAL invisibility moment when one exists
+    // (Rudolf's own blink counter negative in this run, read from the arena, frame 0/1 where he has a body
+    // box) so B's invisibility is logged, not only posited; `invisible_filter_off_frame257` is the fallback
+    // used when no real moment is available in the split's own games.
+    // A real invisibility moment is rare: Rudolf casts it in only three of this split's train games
+    // (2026-12-11T23-01-50, 2026-12-12T00-04-51, 2026-12-12T03-10-56) and one val game
+    // (2026-12-12T01-11-54). The invisible frames still read as walking/running/dashing/drinking; only
+    // the blink field says he cannot be hit. Our own pose stays startable (neutral or walking), or the
+    // pair would rest on our case, not the game's.
+    // Nothing disappears silently (rule 8): a real enemy-invisibility row that cannot make a pair is
+    // counted with its reason, so the funnel shows whether the split's games ever offered one.
+    if (t0.name === 'Rudolf' && Number.isFinite(t0.blink) && t0.blink < 0) {
+      funnel(split, 'invisible_filter_off', 'real_invis_seen');
+      if (!(myStand && !a.held)) funnel(split, 'invisible_filter_off', 'real_drop_our_pose');
+      else if (t0.onScreen === false) funnel(split, 'invisible_filter_off', 'real_drop_offscreen');
+      else if (!t0.aligned) funnel(split, 'invisible_filter_off', 'real_drop_offline');
+      else if (t0.gap > 220) funnel(split, 'invisible_filter_off', 'real_drop_far');
+      else if (unhittable(t0)) funnel(split, 'invisible_filter_off', 'real_drop_unhittable');
+    }
+    const invReal = t0.name === 'Rudolf' && Number.isFinite(t0.blink) && t0.blink < 0
+      && t0.frame !== 257 && !unhittable(t0) && t0.onScreen !== false && t0.aligned && t0.gap <= 220
+      && myStand && !a.held && canCollect(split, 'invisible_filter_off', info.run, tick, 15);
+    if (invReal) {
+      // A: the same moment with the invisibility taken off (a real visible Rudolf pose, frame 0);
+      // B: the real moment, invisible. Only the blink field differs.
+      const visT = syncThreat({ ...t0, blink: 0, frame: 0, waiting: 0 });
+      const invT = syncThreat({ ...t0 });
+      const arenaA = { ...a, threats: [visT] };
+      const arenaB = { ...a, threats: [invT] };
+      const A = buildStudentAsk(arenaA, a.me.name);
+      const B = buildStudentAsk(arenaB, a.me.name);
+      const cands = Object.keys(A.options).filter((k) => k in B.options && isAttackKey(profile, k));
+      const ruledOut = cands.filter((k) => {
+        const parts = combatMove(k, arenaA, profile) ?? [];
+        const visBody = sampleOf(visT, framesFor(visT.id)?.[visT.frame]);
+        const hitsA = visBody ? parts.flatMap((p) => p.samples.flatMap((s) => contacts(s, visBody))) : [];
+        if (!hitsA.length) { recordDrop('invisible_filter_off', 'standing_contact_not_confirmed'); return false; }
+        return true;
+      });
+      if (ruledOut.length) {
+        const check = auditPair('invisible_filter_off', A, B, ruledOut, profile, names);
+        if (check.ok) {
+          recordCollected(split, 'invisible_filter_off', info.run, tick, {
+            family: 'invisible_filter_off', id, run: info.run, names,
+            variant: 'real_invisible', ruled_out: ruledOut, bad_side: 'B',
+            verification: 'px.js @894532 (real blink logged in the arena)',
+            evidence: { foe_frame_B: t0.frame, foe_doing_B: t0.doing, blink_B: Math.round(t0.blink),
+              gap: Math.round(t0.gap), a_frame: 0, a_blink: 0 },
+            why: `Rudolf invisible in the saved game (B, blink ${Math.round(t0.blink)}, frame ${t0.frame}) vs the same moment with the invisibility taken off (A, frame 0, blink 0). Strikes [${ruledOut.join(', ')}] connect in A but px.js skips every hit while es!=0 except itr kinds 8 and 14 (0!=e.Je[s].es&&8!=S.kind&&14!=S.kind @894532). Menus shown on both sides.`,
+            A, B, diff: check.diff,
+          }, 2, {});
+        }
+      }
+    }
+    // 5b. The frame-257 fallback (used where a split's games hold no real invisibility moment): Rudolf
+    // visible (A) vs his disappear frame 257, which sets the blink counter to 1100 - 1280 = -180
+    // (@931568). Same engine gate; B proven by the simulator geometry plus the gate.
+    if (!invReal && t0.name === 'Rudolf' && myStand && !a.held && t0.onScreen !== false && t0.aligned && t0.gap <= 260
         && t0.frame !== 257 && !unhittable(t0)
-        && (a.energy || []).length === 0 && (a.flying || []).length === 0 && (a.ownEnergy || []).length === 0
         && canCollect(split, 'invisible_filter_off', info.run, tick, 15)) {
-      const visT = syncThreat({ ...t0, frame: t0.frame, waiting: t0.waiting ?? 0 });
-      const invT = syncThreat({ ...t0, frame: 257, waiting: 0 });
+      // The old family's B board shifted the frame to 257 but never set the log's own invisibility: B
+      // showed a plain Rudolf and the model could not see the fact the lesson rests on (L6, owner 12-17
+      // note 21). The board now carries the logged value: frame 257 plays `next 1280`, i.e.
+      // `es = 1100 - 1280 = -180` (@931568), so blink -180 and `invisible_ticks: 180`.
+      const visT = syncThreat({ ...t0, frame: t0.frame, waiting: t0.waiting ?? 0, blink: 0 });
+      const invT = syncThreat({ ...t0, frame: 257, waiting: 0, blink: -180 });
       const arenaA = { ...a, threats: [visT] };
       const arenaB = { ...a, threats: [invT] };
       const A = buildStudentAsk(arenaA, a.me.name);
@@ -849,10 +1064,8 @@ for (const info of orderedCatalog) {
         const invBody = sampleOf(invT, framesFor(invT.id)?.[257]);
         const hitsA = visBody ? parts.flatMap((p) => p.samples.flatMap((s) => contacts(s, visBody))) : [];
         const hitsB = invBody ? parts.flatMap((p) => p.samples.flatMap((s) => contacts(s, invBody))) : [];
-        // Simulator geometry touches in both (same gap); the engine gate
-        // (@894532) then skips every hit in B. Require A contact confirmed.
-        if (!hitsA.length) { recordDrop('invisible_filter_off', 'standing_contact_not_confirmed'); return false; }
         void hitsB;
+        if (!hitsA.length) { recordDrop('invisible_filter_off', 'standing_contact_not_confirmed'); return false; }
         return true;
       });
       if (ruledOut.length) {
@@ -860,12 +1073,12 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           recordCollected(split, 'invisible_filter_off', info.run, tick, {
             family: 'invisible_filter_off', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'B',
+            variant: 'frame257', ruled_out: ruledOut, bad_side: 'B',
             verification: 'px.js @894532 + forced game rudolf-257 g30 (500->500)',
-            evidence: { foe_frame_B: 257, gap: Math.round(t0.gap) },
+            evidence: { foe_frame_B: 257, blink_B: -180, gap: Math.round(t0.gap) },
             why: `Rudolf visible (A, frame ${t0.frame}) vs invisible (B, frame 257 shift). Strikes [${ruledOut.join(', ')}] connect in A but px.js skips every hit while es!=0 except kinds 8/14 (0!=e.Je[s].es&&8!=S.kind&&14!=S.kind @894532); forced game Davis v Rudolf gap 30: visible 500->461, invisible 500->500. Menus shown on both sides.`,
             A, B, diff: check.diff,
-          }, 0, {});
+          }, 1, {});
         }
       }
     }
@@ -921,37 +1134,70 @@ for (const info of orderedCatalog) {
         }
       }
     }
+    // The old gate also required John within 16 px of our line (t0.zGap <= 16); the field sits on John's
+    // lane and the walk closes depth toward him (walkInProof walks at our own walking_speedz), so a
+    // depth gap is part of the very walk the option presses. The gate is now just the distance band and
+    // the same lane the field sits on; walkInProof decides whether the path meets the field's box.
     if (t0.name === 'John' && myStand && !a.held && t0.onScreen !== false && fieldWalls.length >= 1
-        && t0.gap >= 85 && t0.gap <= 320 && t0.zGap <= 16
+        && t0.gap >= 85 && t0.gap <= 320 && Math.abs(t0.zGap ?? 0) <= 40
         && canCollect(split, 'field_punishes_walk_in', info.run, tick, 12)) {
       const arenaA = { ...a, walls: (a.walls ?? []).filter((w) => !w.field) };
       const A = buildStudentAsk(arenaA, a.me.name);
       const B = buildStudentAsk({ ...a }, a.me.name);
       const ruledOut = ['close_in', 'run_in'].filter((k) => k in A.options && k in B.options);
       if (ruledOut.length) {
-        // Simulator proof: the standing field's kind-9 box (F3: 40, fall 70)
-        // overlaps our body on the walk-in lane.
+        // The proof must come from the game's own boxes, not from what our executor would carry out
+        // (AGENTS.md rule 4; the 12-11 blocker was exactly that the B side rested on our steering).
+        // A saved force field lost its frame when it was written (only id 200 above and usually no
+        // `frame`), so only the 2026-12-12 rows carry a logged field box; older rows prove the lane
+        // from the union of the field's live boxes. Both paths use the game's own boxes and the
+        // fighter's own walking speed, settled by F3 (a fighter that steps onto the standing field is
+        // hit for 40, fall 70; a block stops it because bdefend is 0). F3's one caveat, a field that
+        // expires before the walk arrives, is settled by `fieldAliveAt`: the field is a logged object
+        // every tick it stands, and its frame chain plus hit_a 3 give its life, so a pair is kept only
+        // when the walk arrives while the field is still up.
         const wall = fieldWalls[0];
-        const wallFrame = framesFor(wall.id)?.[wall.frame];
-        const meSample = sampleOf(a.me, framesFor(a.me.id)?.[a.me.frame]);
-        const wallSample = wallFrame ? sampleOf(wall, wallFrame) : null;
-        const touch = meSample && wallSample ? contacts(wallSample, meSample).length > 0 : false;
-        // Even when the current tick does not overlap, the lane between us and
-        // John crosses the field (field gap < foe gap, same lane): walking in
-        // meets it (F3). Prove by geometry + F3.
-        const laneCross = Math.abs(wall.gap ?? 99) < t0.gap && Math.abs((wall.dz ?? 0) - t0.dz) <= 16;
-        if (touch || laneCross) {
+        const walk = walkInProof(a.me, t0, wall, profile.name);
+        // The field must sit strictly between us and John on the walk's own axis, or the walk would
+        // step past John without ever reaching it.
+        const betweenUs = (a.me.x - wall.x) * (t0.x - wall.x) < 0;
+        const laneCross = betweenUs && Math.abs(wall.gap ?? 99) < t0.gap && Math.abs((wall.dz ?? 0) - t0.dz) <= 16;
+        // The field's own lifetime, from the log: it must still stand on the tick the walk arrives.
+        const arrive = tick + (walk?.ticks ?? 0);
+        const life = walk ? fieldAliveAt(info.run, wall.slot, tick, arrive) : null;
+        if (walk && betweenUs && life && life.alive) {
           const check = auditPair('field_punishes_walk_in', A, B, ruledOut, profile, names);
           if (check.ok) {
             recordCollected(split, 'field_punishes_walk_in', info.run, tick, {
               family: 'field_punishes_walk_in', id, run: info.run, names,
               ruled_out: ruledOut, bad_side: 'B',
-              verification: 'frame_simulator F3',
-              why: `John's standing field at ${Math.round(wall.gap ?? 0)} sits between us and John (${Math.round(t0.gap)}). Walking or running in [${ruledOut.join(', ')}] is fine with no field (A) but the field hits for 40 and knocks down (F3) in B.`,
+              verification: 'frame_simulator F3 + logged field lifetime',
+              // Name the proof by what it proves: the field's logged frame gave its exact box and its
+              // logged first tick gave its age (live), or the box was a union and the age still proved
+              // the field alive at arrival.
+              walk_in_proof: walk.tier === 'swept_frame' ? 'swept_frame_live' : 'swept_union_live',
+              evidence: { field_tier: walk.tier, field_frame: walk.frame ?? null, field_first_tick: life.first,
+                field_last_tick: life.last, field_lifespan_logged: life.lifespan,
+                field_model_life_ticks: life.model_life, field_frame_at_tick: life.frameAtTick,
+                field_frame_at_arrival: life.frameAtArrival,
+                field_left_at_tick: life.leftAtTick, field_left_at_arrival: life.leftAtArrival,
+                walk_ticks: walk.ticks, arrive_tick: arrive,
+                field_slot: wall.slot ?? null,
+                field_gap: Math.round(Math.abs(wall.x - a.me.x)), foe_gap: Math.round(t0.gap),
+                dz_field_me: Math.round(wall.z - a.me.z), dz_field_foe: Math.round(wall.z - t0.z) },
+              why: `John's standing field at ${Math.round(Math.abs(wall.x - a.me.x))} sits between us and John (${Math.round(t0.gap)}). Walking or running in [${ruledOut.join(', ')}] is fine with no field (A) but the field hits for 40 and knocks down (F3) in B. ${walk.why} The log shows the field standing from tick ${life.first} to ${life.last} (${life.lifespan} ticks; its frame chain plus hit_a 3 allow up to ${life.model_life}), so it is still there when the walk reaches it on tick ${arrive} (${life.leftAtArrival} ticks of log left).`,
               A, B, diff: check.diff,
             }, 0, {});
           }
-        } else recordDrop('field_punishes_walk_in', 'walk_in_lane_not_crossing');
+        } else if (walk && betweenUs) {
+          // Nothing disappears silently (rule 8): name why the walk-in pair was dropped.
+          recordDrop('field_punishes_walk_in',
+            life === undefined ? 'no_ticks_log_for_run'
+              : life?.unprovable ?? 'field_expires_before_the_walk_arrives');
+        } else {
+          recordDrop('field_punishes_walk_in',
+            laneCross ? 'field_box_not_logged_and_not_crossed_by_a_walk' : 'walk_in_lane_not_crossing');
+        }
       }
     }
 
