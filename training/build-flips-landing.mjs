@@ -52,7 +52,6 @@ const SPLIT_PATH = arg('split', `${REPO}/training/split-final.json`).replace(/\\
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
 const SEALED_RUNS = new Set(split.sealed ?? []);
-const TEST_RUNS = new Set(Object.keys(split.test ?? {}));
 const RUNS_DIR = arg('runs', `${REPO}/runs`);
 const SMOKE = process.argv.includes('--smoke');
 
@@ -81,7 +80,7 @@ const label = (move) => String(move).replace(/[^a-z0-9_]+/gi, '_');
 // ---- run catalog ----
 const catalog = [];
 for (const d of readdirSync(RUNS_DIR).filter((n) => /^2026-/.test(n)).sort().reverse()) {
-  if (SEALED_RUNS.has(d) || TEST_RUNS.has(d)) continue;
+  if (SEALED_RUNS.has(d)) continue;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   if (!existsSync(mf) || !existsSync(jf)) continue;

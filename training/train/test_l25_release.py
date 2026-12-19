@@ -10,7 +10,7 @@ fires -- that is the part that must never weaken, so it is what this test pins.
 
 The split edit is never the seeded `make-split.mjs` run (which could shift `sealed`), so
 this test also checks the file was edited in place: val and sealed are byte-for-byte the
-same as git HEAD's.
+same as before the release (commit 873fae2, the last with the 129 test games set aside).
 """
 import json
 import subprocess
@@ -30,16 +30,16 @@ def check(name, ok, detail=""):
 
 
 def head_json(path):
-    return json.loads(subprocess.check_output(["git", "-C", str(REPO), "show", f"HEAD:{path}"],
+    return json.loads(subprocess.check_output(["git", "-C", str(REPO), "show", f"873fae2:{path}"],
                                               stderr=subprocess.DEVNULL).decode("utf8"))
 
 
 # --- the split: test emptied, the 129 games moved to train, val and sealed untouched ----------
 old = head_json("training/split-final.json")
 new = json.loads((TRAIN / "split-final.json").read_text(encoding="utf8"))
-check("the split's val list is byte-identical to HEAD", json.dumps(old["val"]) == json.dumps(new["val"]),
+check("the split's val list is byte-identical to 873fae2", json.dumps(old["val"]) == json.dumps(new["val"]),
       f"{len(old['val'])} -> {len(new['val'])}")
-check("the split's sealed list is byte-identical to HEAD", json.dumps(old["sealed"]) == json.dumps(new["sealed"]),
+check("the split's sealed list is byte-identical to 873fae2", json.dumps(old["sealed"]) == json.dumps(new["sealed"]),
       f"{len(old['sealed'])} -> {len(new['sealed'])}")
 check("the split's test list is now empty", not new.get("test"), f"{len(old['test'])} -> {len(new.get('test') or {})}")
 moved = set(new.get("moved_to_train", {}).get("runs", []))
