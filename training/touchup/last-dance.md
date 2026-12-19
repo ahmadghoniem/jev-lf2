@@ -88,6 +88,14 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
   15% one-option check). Committed as three commits. Clock check (Muse Ember, `clock-check.md`): 21 of 32,384 reads
   skipped one update (0.065%), none hiding a hit or state change: no fix before the build. data-t9 build started;
   Grok reviews the three commits meanwhile (Sol is out until 23:53).
+- 12-19 ~23:00: data-t9 built and sealed (`d1a240a`; three build fixes on the way: edge pairs on room behind, val
+  render parity via the drawn stop, 15% one-option cap; Grok fixed the leap grading and four Fact School giveaways).
+  Pairs 2,502 train / 357 dev; block 7.99% / 7.84%; punch 14.51% / 14.85%. `touchup` pushed to GitHub (owner "Go
+  ahead"). Qualia: the agent's included AI usage is at 0% (resets in 3 days), so the run was launched by hand from the
+  workspace terminal through Ego Lite: clone checked out at `d1a240a` (branch `touchup-run`), `data-t9.tgz` sha256
+  `69c7ed69...`, preflight "build checks ok", one A100 (4 CPU, 32 GB, on-demand, 2.84 credits/h; 8.56 credits left),
+  `DATA=work/data/data-t9 WORK=work SAVE_ROOT=work/save bash training/train/run.sh > work/run-t9.log` started
+  21:01 UTC. Remove the A100 from the compute panel as soon as it ends.
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
