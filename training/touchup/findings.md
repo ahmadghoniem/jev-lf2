@@ -531,3 +531,15 @@ frames are the same kind of box, so a loop cannot land on a lying enemy either. 
 endless loop worthless there (F28). Check: `python -I training/engine-tools/pxq.py "<the XNl6 quote>"` finds it exactly
 once. Harness side: `src/state/arena.mjs` `unhittable`/`enemyHitWindow` read the same absence. This is the proof the
 L15 part (b) pair (`build-flips-loop-stop.mjs`, family `loop_stop_lying`) rests on.
+
+## F31. Step 160 reads "reaching N" backwards (12-19, the L31 reach test)
+
+4,276 asks from step 160's 40 games where a melee option's printed reach decides whether it can touch the enemy; each
+option's number set once below the enemy's gap and once above it (another real move's reach), all else identical,
+plus a reworded control and an arm with every reach number taken out. Asked of `t8-eval160-bf16`, one ask at a time,
+no game; stopped at 31,964 of 61,580 answers. Of 15,608 matched pairs, the number above the gap raised the option in
+1,742 (11%) and lowered it in 9,858 (63%); punch 88% lowered, 4% raised. Removing every number changed whether the pick
+could reach in 5 of 4,276 asks (4 worse with the numbers, 1 better; McNemar p = 0.375). So the printed reach neither
+steered picks the right way nor kept the model off moves that cannot reach: it supports dropping "reaching N" (done
+on `touchup`) and teaching reach through the out-of-reach pairs (L30). Report: `scratch/reach-test-report-1219.md`;
+script `scratch/reach-test.mjs` (branch `ts-reach` `4edb398`, the last commit that prints the numbers).
