@@ -163,12 +163,12 @@ console.log('attack trigger: final Jump and actual keyboard dispatch verified');
   const fires = (action, arena, profile) => (planAction(action, { arena, profile, keys }).step(arena, { down: [] }).tap ?? []).length > 0;
   const firen = profileFor('Firen');
   assert.match(buildOptions({ profile: firen, myId: 7, nearest: 59, mp: 500, hp: 500, hpMax: 500,
-    hasTarget: true, aligned: true }).punch, /reaching 59\./, 'Firen punch prints contact 59');
+    hasTarget: true, aligned: true }).punch, /^Punch from where you stand\./, 'Firen punch prints no reach');
   assert.ok(fires('punch', mk(7, 'Firen', 59), firen), 'Firen punch fires at 59');
   assert.ok(fires('punch', mk(7, 'Firen', 60), firen), 'Firen punch still fires at 60');
   const davis = profileFor('Davis');
   assert.match(buildOptions({ profile: davis, myId: 11, nearest: 150, mp: 500, hp: 500, hpMax: 500,
-    hasTarget: true, aligned: true }).special_dragon_punch, /reaching 136\./, 'dragon_punch prints contact 136');
+    hasTarget: true, aligned: true }).special_dragon_punch, /^(?!.*reaching)/, 'dragon_punch prints no reach');
   assert.ok(fires('special_dragon_punch', mk(11, 'Davis', 136), davis), 'dragon_punch fires at 136');
   assert.ok(fires('special_dragon_punch', mk(11, 'Davis', 137), davis), 'dragon_punch still fires at 137');
   assert.match(buildOptions({ profile: firen, myId: 7, nearest: 93, mp: 500, hp: 500, hpMax: 500,

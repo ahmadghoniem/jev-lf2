@@ -11,6 +11,7 @@
 // Every pair is re-checked by probeReflexFor/rollAvoidsProjectile and meet() + frame-simulator enemy-first check.
 // Negative controls (group b returns/piercers/breakers, emergencies, homing, unblockable, damage-dealing specials)
 // are strictly excluded from ruled_out and verified by a built-in negative-control audit.
+import { drawnStop } from './stop-draw.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -78,7 +79,7 @@ function askDiff(A, B) {
 
 function renderStudent(arena, profile) {
   resetFrameMemory();
-  const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+  const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
   const offered = offer(a, profile);
   const ask = buildAsk({ arena: a, options: offered, profile, audience: 'student' });
   const qa = ask.questions.action;

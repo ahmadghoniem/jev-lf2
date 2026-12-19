@@ -6,7 +6,7 @@ import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
 import { label, canFlip, areaZWidth } from '../state/options.mjs';
 import { STANDING, punchBack, incoming, inboundWeapon, hostileArrivals } from './reflex.mjs';
-import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY } from '../state/bot.mjs';
+import { BOT, standoffOf, meleeReach, attackReach, PRESS_EVERY, JUMP_TO_ATTACK } from '../state/bot.mjs';
 
 export const ROLL_START_TICKS = 9;
 
@@ -247,7 +247,6 @@ function throwHeld(keys, forward) {
   run.busy = () => thrown;
   return run;
 }
-const JUMP_TO_ATTACK = 7;
 const JUMP_STATE = 4;
 const DIZZY_STATE = 16;
 function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
@@ -415,7 +414,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     return stance((a) => {
       const t = enemy(a);
       if (!t) return { hold: [] };
-      const stopAt = name === 'close_in' ? attackReach(profile, t) : closeStopAt(profile, a.me, t);
+      const stopAt = name === 'close_in' ? attackReach(profile, t) : closeStopFor(a, profile, t);
       const hold = toward(a, keys, t, { stopAt });
       if (!hold.length && !t.infront) return { hold: [], tap: [keys[dirTo(a.me, t)]] };
       if (!t.infront && !hold.includes(keys.left) && !hold.includes(keys.right)) {
@@ -703,6 +702,14 @@ export const closeStopAt = (profile, me, t) =>
   Math.max(standoffOf(profile), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
 export const reachStopAt = (profile, me, t) =>
   standoffOf(profile) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
+// The stop is the harness's choice, not the game's. A board can carry its own (`arena.closeStop`): the data builders
+// draw one per board so the student reads the printed number instead of memorising 150 (L19, the owner 12-18:
+// "agreed"); live play leaves it unset and walks to the stop above.
+export const closeStopFor = (a, profile, t) => a.closeStop ?? closeStopAt(profile, a.me, t);
+export const reachStopFor = (a, profile, t) => {
+  const stop = reachStopAt(profile, a.me, t);
+  return stop == null ? null : a.closeStop ?? stop;
+};
 const roomTo = (a, dir) => (dir === 'left' ? a.me.x : (a.stageWidth ?? Infinity) - a.me.x);
 const opposite = (dir) => (dir === 'right' ? 'left' : 'right');
 const ACTIONABLE = new Set(['neutral', 'walking', 'running']);

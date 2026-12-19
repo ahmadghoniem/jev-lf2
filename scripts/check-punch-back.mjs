@@ -79,28 +79,12 @@ const rich = back(arena({ guard: 0, mp: 500 }, roomy));
 assert.equal(rich.yield, false);
 assert.equal(rich.reason, 'guard_and_mp');
 
-function asTold(row) {
-  return { eta: row.eta, reason: row.reason, inTime: row.inTime, hit: row.hit };
-}
-const saidRow = findBall(8, { guard: 45 }, 8, (row) => row.inTime);
-const said = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true,
-  myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(saidRow) });
-assert.match(said.punch, /It hits in \d+ ticks; the ball arrives in \d+\./);
-assert.doesNotMatch(said.punch, /sends it back|before your punch|over before/);
-const soonRow = back(arena({ guard: 45 }, ball({ range: 50, speed: 40 })), 8);
-const soon = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true,
-  myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(soonRow) });
-assert.equal(soonRow.reason, 'too_early');
-assert.match(soon.punch, /It hits in \d+ ticks; the ball arrives in \d+\./);
-assert.doesNotMatch(soon.punch, /before your punch lands|over before|sends it back/);
-const lateRow = back(arena({ guard: 45 }, ball({ range: 140, speed: 5 })), 8);
-const lateText = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true,
-  myId: davis.id, myFrame: 0, answerTicks: 8, ballBack: asTold(lateRow) });
-assert.equal(lateRow.reason, 'too_late');
-assert.match(lateText.punch, /It hits in \d+ ticks; the ball arrives in \d+\./);
-assert.doesNotMatch(lateText.punch, /before|over before|sends it back/);
-const plain = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true, myId: davis.id, myFrame: 0 });
-assert.doesNotMatch(plain.punch, /sends it back|arrives before your punch|punch is over/);
+// The punch option carries no ball timing (L19, 12-19): the state has the keys delay and the ball's arrival, the
+// punch its own hit time; the sentence used a second arrival count that disagreed with the danger list.
+assert.equal(back(arena({ guard: 45 }, ball({ range: 50, speed: 40 })), 8).reason, 'too_early');
+assert.equal(back(arena({ guard: 45 }, ball({ range: 140, speed: 5 })), 8).reason, 'too_late');
+const plain = buildOptions({ profile, hasTarget: true, nearest: 200, mp: 500, hp: 400, aligned: true, myId: davis.id, myFrame: 0, answerTicks: 8 });
+assert.doesNotMatch(plain.punch, /ball arrives|sends it back|arrives before your punch|punch is over/);
 
 const live = arena({ guard: 45 }, ball({ range: worn.ball.range, speed: worn.ball.speed }));
 const step = planAction('punch', { arena: live, profile }).step(live);

@@ -145,7 +145,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   for (const k of ['jump_attack', 'then_teleport_to_enemy', 'land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) {
     assert.ok(k in woodyAir, `Woody in a jump is offered ${k}`);
   }
-  assert.match(woodyAir.jump_attack, /^Attack in the air, reaching \d+\. It hits \d+ ticks after the keys\./, 'the jump attack reads as pressed in the air');
+  assert.match(woodyAir.jump_attack, /^Attack in the air\. It hits \d+ ticks after the keys\./, 'the jump attack reads as pressed in the air');
   assert.ok(!/Jump straight up|straight up from where you stand/.test(woodyAir.jump_attack), 'no take-off in the air text');
   const meHenryJump = { ...meWoodyJump, id: 4, name: 'Henry' };
   const henryAir = offer(wrap(meHenryJump, foeUp), profileFor('Henry'));

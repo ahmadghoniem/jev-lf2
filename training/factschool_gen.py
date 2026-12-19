@@ -2617,7 +2617,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
             while timer >= hold["idleCost"] * (1 + extra):
                 timer -= hold["idleCost"] * (1 + extra) + hold["punchCost"]
                 count += 1
-            timing = ("the harness's timing (one extra idle-grip tick per punch)" if extra == 1
+            timing = ("one extra idle-grip tick before each punch" if extra == 1
                       else f"{extra} extra idle-grip ticks before each punch")
             facts.append(engine_fact("hold_components", fighter, f"timing_{extra}", [
                 f"At {timing}, how many punches fit in {fighter}'s hold, and what is the most punches a throw can follow?",
@@ -2794,47 +2794,32 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
     for fighter, data in fighters.items():
         hold = data["hold"]
         assert all(type(value) is int and value > 0 for value in hold.values()), (fighter, hold)
-        # Punches at the harness's normal timing: one extra idle-grip tick
-        # per punch (H3). Count how many fit, then price the throw after.
-        # Also count at the fastest timing (no extra idle tick) for the
-        # timing condition: some fighters fit an extra punch before the
-        # throw when punched faster, some do not.
-        def _fit(extra: int) -> int:
-            timer, count = 300 - hold["catchCost"], 0
-            while timer >= hold["idleCost"] * (1 + extra):
-                timer -= hold["idleCost"] * (1 + extra) + hold["punchCost"]
-                count += 1
-            return count
-        count, fast = _fit(1), _fit(0)
+        # The game's own hold-timer rule (H1-H3), with no harness timing in it (L19, Neon 8541de82: the old row
+        # taught "4 punches into a throw at the harness's normal timing", wrong once the punches are pressed a tick
+        # faster). The count given is at the game's fastest pressing (on the grip's first tick); live, the state's
+        # hold_timer_at_grip and punches_this_hold say where the timer is.
+        timer, fast = 300 - hold["catchCost"], 0
+        while timer >= hold["idleCost"]:
+            timer -= hold["idleCost"] + hold["punchCost"]
+            fast += 1
+        idle, cost, catch = hold["idleCost"], hold["punchCost"], hold["catchCost"]
         punch, throw = hold["punchDamage"], hold["throwDamage"]
-        with_throw = (count - 1) * punch + throw
-        without = count * punch
-        if fast > count:
-            timing = "Faster punching fits an extra punch first."
-            opp_timing = "Even faster punching fits no extra punch first."
-        else:
-            timing = "Even faster punching fits no extra punch first."
-            opp_timing = "Faster punching fits an extra punch first."
-        if with_throw >= without and count >= 1:
-            best = (f"{count - 1} punches into a throw deals the most ({count - 1}x{punch} + {throw} = {with_throw} HP); "
-                    f"a {count}{_ordinal(count)} punch ends the hold ({without} HP). "
-                    f"The {throw} HP throw landing counts only if unflipped. {timing}")
-        else:
-            best = (f"{count} punches with no throw deals the most ({without} HP): "
-                    f"throwing after punching deals less. {timing}")
+        rule = (f"The hold timer starts at 300 and the catch takes {catch}; each tick on the idle grip takes {idle} "
+                f"and each punch {cost}. The hold ends on the idle grip once the timer is below 0, and a throw starts "
+                f"only from the idle grip. Pressed on the grip's first tick, {fast} punches fit and a throw is still "
+                f"possible after the {fast - 1}{_ordinal(fast - 1)}; every extra tick on the grip costs {idle} more. "
+                f"A punch deals {punch} HP and the throw {throw} HP on landing.")
         facts.append(engine_fact("hold_best", fighter, "hold_best", [
-            f"In {fighter}'s neck hold at the harness's normal timing (one extra idle-grip tick per punch), "
-            "what is the highest damage you can get out of a dizzy grab?",
-            f"For {fighter}'s dizzy grab with the harness's normal punch timing, "
-            "how many punches into a throw deals the most damage?",
-            f"{fighter} holds a dizzy enemy with normal punch timing. "
-            "What is the best damage out of the hold?",
-        ], best, [
-            f"{count} punches into a throw deals the most ({count}x{punch} + {throw} = {count * punch + throw} HP); a {count + 1}{_ordinal(count + 1)} punch ends the hold ({(count + 1) * punch} HP). The {throw} HP throw landing always applies in full even when flipped. {timing}",
-            f"{count} punches with no throw deals the most ({count}x{punch} = {without} HP); a throw after the {count - 1}{_ordinal(count - 1)} punch ends the hold with 0 HP on landing. {timing}",
-            f"{count - 2} punches into a throw deals the most ({count - 2}x{punch} + {throw} = {(count - 2) * punch + throw} HP); a {count - 1}{_ordinal(count - 1)} punch always ends the hold early for {(count - 1) * punch} HP. {timing}",
-            f"{count - 1} punches into a throw deals the most ({count - 1}x{punch} + {throw} = {with_throw} HP); a {count}{_ordinal(count)} punch keeps the hold open, and the {throw} HP landing always applies in full even when flipped. {opp_timing}",
-            f"{count - 1} punches with no throw deals the most ({count - 1}x{punch} = {(count - 1) * punch} HP); the last punch ends the hold because a throw deals 0 HP, and faster punching adds no extra punch.",
+            f"In {fighter}'s neck hold, how does the hold timer limit the punches and the throw?",
+            f"{fighter} has a dizzy enemy in a neck hold. What decides how many punches fit before a throw?",
+            f"How does {fighter}'s neck-hold timer work, and how many punches fit at the fastest pressing?",
+        ], rule, [
+            rule.replace("starts at 300", "starts at 500"),
+            rule.replace("The hold ends on the idle grip once the timer is below 0", "Each punch ends the hold once the timer is below 0"),
+            rule.replace(f"{fast} punches fit and a throw is still possible after the {fast - 1}{_ordinal(fast - 1)}",
+                         f"{fast} punches fit and a throw is still possible after the {fast}{_ordinal(fast)}"),
+            rule.replace("every extra tick on the grip costs", "extra ticks on the grip cost nothing; only a punch costs").replace(f" {idle} more.", "."),
+            rule.replace(f"{fast} punches fit", f"{fast + 2} punches fit").replace(f"after the {fast - 1}{_ordinal(fast - 1)}", f"after the {fast + 1}{_ordinal(fast + 1)}"),
         ], ["training/clashes/engine-proofs.md H1-H3", "H2", "H3",
              "python -I training/engine-tools/hold_timer.py"]))
 
@@ -2844,13 +2829,14 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
         "Rudolf holds a dizzy enemy and turns into it from the hold. How many punches into a transform deals the most damage, and what does it need?",
         "For Rudolf's dizzy grab into his transform, what is the best damage and what must still be available?",
         "Rudolf punches a held enemy and then transforms from the hold. How many punches first, and what does the transform cost and need?",
-    ], "At normal punch timing, 4 punches into a transform deals 4x15 + 30 = 90 HP; "
-         "the first transform costs 150 MP, so the grip must stay alive with 150 MP left.", [
-        "At normal punch timing, 0 punches into a transform deals 30 HP; transforming ends the hold for 0 MP, so any punch beforehand cancels the transform.",
-        "At normal punch timing, 4 punches into a transform deals 4x15 + 30 = 90 HP; the first transform costs 0 MP, so only the grip needs to stay alive.",
-        "At normal punch timing, 5 punches into a transform deals 5x15 + 30 = 105 HP; the first transform costs 150 MP while the grip stays alive after all 5 punches.",
-        "At normal punch timing, 4 punches into a transform deals 4x15 = 60 HP with no throw landing charge; the first transform costs 150 MP while the grip stays alive.",
-        "At normal punch timing, 3 punches into a transform deals the most (3x15 + 30 = 75 HP); the first transform costs 250 MP while the grip is still alive.",
+    ], "Each punch deals 15 HP and the transform from the idle grip adds 30; it needs the hold still alive (the hold "
+         "timer not yet below 0 on the idle grip) and the first transform costs 150 MP, so as many punches as the "
+         "timer leaves, then the transform with 150 MP left.", [
+        "Each punch deals 15 HP and the transform adds 30, but transforming ends the hold for 0 MP, so any punch beforehand cancels the transform.",
+        "Each punch deals 15 HP and the transform adds 30; the first transform costs 0 MP, so only the hold needs to stay alive.",
+        "Each punch deals 15 HP and the transform adds 30; it works even after the hold has ended, as long as 150 MP is left.",
+        "Each punch deals 15 HP and the transform adds nothing; the first transform costs 150 MP while the hold stays alive.",
+        "Each punch deals 15 HP and the transform adds 30; the first transform costs 250 MP while the hold is still alive.",
     ], ["training/clashes/engine-proofs.md H1-H3", "H2",
          "jev-harness/src/state/options.mjs turn_back"]))
 

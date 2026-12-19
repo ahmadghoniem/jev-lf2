@@ -341,7 +341,7 @@ for (const x of [60, 250]) {
     + ` hold ${hold.filter((k) => k.startsWith('then_')).join(' ')}; Rudolf's hold ${rudolfHold.filter((k) => k.startsWith('then_')).join(' ') || '-'};`
     + ` energy_blast_2 keys ${taps.join(' ')}; short of MP ${!!short.short}`);
   assert.ok(ball.includes('then_energy_ball_2'));
-  assert.ok(!early.some((k) => k.startsWith('then_')), 'not offered while the window is far');
+  assert.ok(early.includes('then_dragon_punch') && early.includes('then_leap_attack'), 'offered from the move start, however far off the window is (L19)');
   assert.ok(hold.includes('then_dragon_punch') && hold.includes('then_many_punch'));
   assert.ok(!rudolfHold.some((k) => k.startsWith('then_')), "Rudolf's turn covers his hold's D J A");
   assert.deepStrictEqual(taps, ['9:KeyK'], 'Attack once, the tick before the window');
@@ -493,7 +493,7 @@ for (const x of [60, 250]) {
       items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: gap, answerTicks: 3,
     }, profileFor(name));
     assert.ok('punch' in dizzyOpts, `${name} punch offered on dizzy enemy at gap ${gap}`);
-    assert.match(dizzyOpts.punch, new RegExp(`reaching ${contact}\\.`), `${name} dizzy punch prints super_punch contact ${contact}`);
+    assert.doesNotMatch(dizzyOpts.punch, /reaching/, `${name} dizzy punch prints no reach (L19)`);
     assert.doesNotMatch(dizzyOpts.punch, /already inside its reach|out of its reach|beyond its reach/, 'no binary reach verdict');
   }
 
@@ -548,9 +548,9 @@ for (const x of [60, 250]) {
   const iceHeld = { id: 213, name: 'weapon7' };
   const freezeSwordOpts = buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 50, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true, held: iceHeld });
-  assert.match(freezeSwordOpts.punch, /Swing your ice sword from where you stand, reaching \d+: 30\./);
+  assert.match(freezeSwordOpts.punch, /Swing your ice sword from where you stand: 30\./);
   assert.doesNotMatch(freezeSwordOpts.punch, /on the run|\b40\b/);
-  assert.match(freezeSwordOpts.run_attack, /Run in and swing your ice sword, reaching \d+: 40\./);
+  assert.match(freezeSwordOpts.run_attack, /Run in and swing your ice sword: 40\./);
   assert.doesNotMatch(freezeSwordOpts.run_attack, /\b30\b/);
   const summonOpts = buildOptions({ profile: profileFor('Freeze'), myId: 8, nearest: 50, mp: 500, hp: 500, hpMax: 500,
     hasTarget: true, aligned: true });
@@ -665,6 +665,15 @@ for (const x of [60, 250]) {
   assert.doesNotMatch(menuAt(100, 100, 0).run_out, /stage edge is/, 'the room behind is in the state, not on run out (12-17, F16)');
   assert.ok(!('roll_away' in menuAt(100, 100)), 'no roll-away option (the owner, 12-16: "agreed we remove it")');
   assert.match(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
+  // L19 (12-19): jump back at every distance with one description; no distance-covered numbers.
+  assert.equal(menuAt(400, 100).jump_back, menuAt(60, 100).jump_back, 'jump_back offered at 400 with the same text as at 60');
+  assert.doesNotMatch(menuAt(60, 100).jump_back, /further away|out of the enemy's reach/);
+  const board = (extra = {}, foeAt = {}) => ({ me: { ...me, id: 7, name: 'Firen', x: 300, z: 300 },
+    threats: [{ ...foe(700, 300), id: 11, name: 'Davis', dx: 400, gap: 400, range: 400, zGap: 0, dz: 0, infront: true, aligned: true, onScreen: true, doing: 'neutral', waiting: 0, ...foeAt }],
+    allies: [], held: null, items: [], flying: [], energy: [], ownEnergy: [], walls: [], nearest: 400, stageWidth: 1600, answerTicks: 3, ...extra });
+  assert.match(offer(board(), profileFor('Firen')).close_distance, /stopping 150 away/, 'live stop: shooting range');
+  assert.match(offer(board({ closeStop: 230 }), profileFor('Firen')).close_distance, /stopping 230 away/, "a board's own stop is printed (data builders)");
+  assert.ok('close_in' in offer(board({}, { onScreen: false }), profileFor('Firen')), 'close in offered with the enemy off screen');
 
   // No wall hide (the owner, 12-11): both retreats stay on the menu with 50 behind, their room need in the text.
   const short = (extra = {}) => buildOptions({ profile: firen, nearest: 100, mp: 400, hp: 400, hpMax: 500,
@@ -677,6 +686,9 @@ for (const x of [60, 250]) {
   const st = semanticState({ arena: { me: { ...me, id: 11, name: 'Davis', x: 300 }, threats: [{ ...foe(450, 0), id: 2, x: 450, dx: 450 }],
     allies: [], held: null, flying: [], energy: [], ownEnergy: [], walls: [], nearest: 150, stageWidth: 1800 }, profile });
   assert.strictEqual(st.me.room_behind, 300);
+  const lineAt = (dz) => semanticState({ arena: board({}, { z: 300 + dz, dz, zGap: Math.abs(dz) }), profile: profileFor('Firen') }).threats[0].line;
+  assert.equal(lineAt(15), 'on your line', '15 off is on the line: the game hits under 16');
+  assert.equal(lineAt(16), 'below you');
   assert.ok(!('room_behind' in st.threats[0]), 'no room_behind on threats');
   const noWidth = semanticState({ arena: { me: { ...me, id: 11, name: 'Davis', x: 300 }, threats: [{ ...foe(150, 0), id: 2 }],
     allies: [], held: null, flying: [], energy: [], ownEnergy: [], walls: [], nearest: 150 }, profile });

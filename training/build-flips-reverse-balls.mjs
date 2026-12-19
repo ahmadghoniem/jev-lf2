@@ -54,6 +54,7 @@
 // full 25-MP margin (training/pair-margins.mjs) so no pair is decided by an MP
 // line. Zero kept pairs in a family is a reported failure, never a silent drop.
 
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -65,6 +66,7 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, unhittable, enemyHitWindow, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
+const { LINE_Z } = await import(`${H}/state/bot.mjs`);
 const { isNormalBallMove, ballClassOf } = await import('./paid-cancel.mjs');
 const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
@@ -182,7 +184,7 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   try {
     const profile = profileFor(character);
     resetFrameMemory();
-    const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+    const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = studentPolicy({ model: 'flips-reverse-balls', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
@@ -837,13 +839,13 @@ for (const info of orderedCatalog) {
         && !unhittable(t0) && (a.ownEnergy ?? []).length === 0
         && canCollect(split, 'ball_into_ice_column', info.run, tick, 25)) {
       funnel(split, 'ball_into_ice_column', 'entered');
-      // On our line the way the student sees it (|dz| within AIM_MAX_Z, the
+      // On our line the way the student sees it (|dz| within LINE_Z, the
       // same lane test behind the danger row's 'on your line'), and nearer than
       // the foe. Only solid columns count: a still-forming or 'mother' frame
       // has no solid body and cannot stop a ball.
       const views = columnViews(a)
         .filter((v) => columnSolidFrame(columnFrameOf(v.object)) && v.wall.infront
-          && (v.wall.gap ?? 0) < (t0.gap ?? 0) && Math.abs(v.wall.dz ?? 99) <= 13)
+          && (v.wall.gap ?? 0) < (t0.gap ?? 0) && Math.abs(v.wall.dz ?? 99) <= LINE_Z)
         .sort((p, q) => (p.wall.gap ?? 0) - (q.wall.gap ?? 0));
       const target = views[0];
       if (!target) {

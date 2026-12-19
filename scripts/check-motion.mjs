@@ -582,8 +582,8 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const jump = pick('jump_attack');
   assert.deepEqual(jump.step(onLine).tap, [keys.jump], 'ranged jump starts on the line');
   const airborne = { ...onLine, me: { ...onLine.me, frame: 212 } };
-  for (let i = 0; i < 6; i++) assert.deepEqual(jump.step(airborne), { hold: [] });
-  assert.deepEqual(jump.step(airborne).tap, [keys.attack], 'the chosen jump attack fires airborne');
+  for (let i = 0; i < 4; i++) assert.deepEqual(jump.step(airborne), { hold: [] });
+  assert.deepEqual(jump.step(airborne).tap, [keys.attack], 'the chosen jump attack fires airborne, 5 ticks after Jump (L19)');
 
   const down = { ...onLine, threats: onLine.threats.map((t) => ({ ...t, doing: 'knocked_down' })) };
   for (const name of ['shoot', 'punch', 'jump_attack', 'special_sonata_of_the_death']) {

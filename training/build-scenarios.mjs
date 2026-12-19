@@ -81,7 +81,7 @@ const { inboundWeapon, incoming } = await import('../src/executor/reflex.mjs');
 const { doing, painWindow, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS } = await import('../src/state/student.mjs');
-const { BOT } = await import('../src/state/bot.mjs');
+const { BOT, LINE_Z } = await import('../src/state/bot.mjs');
 const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { contactReach, BODY_HALF, damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
@@ -979,7 +979,7 @@ function scenarioPosition(entity, base, x, z) {
   const dx = x - base.x, dy = entity.y - base.y, dz = z - base.z;
   return { ...entity, x, z, dx, dy, dz, gap: Math.abs(dx), yGap: Math.abs(dy), zGap: Math.abs(dz), range: Math.hypot(dx, dz),
     side: dx >= 0 ? 'right' : 'left', infront: (dx >= 0) === (base.facing === 'right'),
-    aligned: Math.abs(dz) <= BOT.AIM_MAX_Z, onScreen: true };
+    aligned: Math.abs(dz) <= LINE_Z, onScreen: true };
 }
 
 function renderEdited(group, donor, ticks, fireballDonor = null) {

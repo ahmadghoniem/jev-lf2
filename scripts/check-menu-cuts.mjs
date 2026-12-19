@@ -77,13 +77,6 @@ for (const [name, id] of Object.entries(IDS)) {
     const gap = extra.nearest ?? 150;
     for (const [k, v] of Object.entries(buildOptions({ profile, myId: id, ...base, nearest: gap, ...extra }))) snap(`${name}@${gap} ${k}`, v);
   }
-  // Punch-back numbers without conclusions.
-  const told = buildOptions({ profile, myId: id, ...base, nearest: 200,
-    ballBack: { eta: 14, reason: 'yield', inTime: true, hit: 2 } });
-  if ('punch' in told) {
-    assert.match(told.punch, /It hits in \d+ ticks; the ball arrives in \d+\./, `${name} punch prints both ETAs`);
-    snap(`${name} punch-back punch`, told.punch);
-  }
 }
 
 // The owner's descriptions are wired in, with this moment's numbers.

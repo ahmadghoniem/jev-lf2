@@ -71,4 +71,11 @@ export function standoffOf(profile) {
 
 export const DASH_MIN_GAP = 120;
 
-export const RUN_OUT_MAX_X = BOT.MID_X;
+// How far off our line the state still says "on your line": the game's own hit depth, a hit needs |dz| < 16 (L19, the
+// owner 12-18; was the executor's aim AIM_MAX_Z 13). The executor still aims inside AIM_MAX_Z.
+export const LINE_Z = BOT.HIT_Z - 1;
+
+// Ticks from Jump to Attack on a jump attack: the game takes Attack once the fighter is off the ground, 5 ticks after
+// Jump for all ten base fighters (frames 210 and 211 wait 1 each, px.js `state == 4 && y < 0 && attack`). Was 7, the
+// old burst's 220 ms (09-27); L19, the owner 12-19: "agreed". The executor and the option text share it.
+export const JUMP_TO_ATTACK = 5;

@@ -5,7 +5,7 @@ import { renameMove } from '../lf2data/move-names.mjs';
 import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks } from '../lf2data/frames.mjs';
 import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
-import { BOT } from './bot.mjs';
+import { BOT, LINE_Z } from './bot.mjs';
 
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
 const PICK_STATES = new Set([1004, 2004]);
@@ -160,7 +160,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
              range: Math.hypot(dx, dz),
              side: dx >= 0 ? 'right' : 'left',
              infront: (dx >= 0) === (me.facing === 'right'),
-             aligned: Math.abs(dz) <= BOT.AIM_MAX_Z,
+             aligned: Math.abs(dz) <= LINE_Z,
              onScreen: e.x >= viewLeft && e.x <= viewRight };
   };
 
@@ -316,9 +316,6 @@ export function createDepthTrend(reads = 3) {
 
 export const unhittable = (t) => !!t && t.doing === 'knocked_down';
 
-export const inSight = (t, profile) => !!t && (t.onScreen !== false
-  || (profile?.basicAttack?.kind === 'ranged'
-    && (profile.basicAttack.range == null || t.gap <= profile.basicAttack.range)));
 
 const BUSY_WORD = { 11: 'staggered', 12: 'falling', 14: 'knocked_down', 16: 'dizzy' };
 const CAST_STATES = new Set([500, 501, 1700, 9995, 9996]);
@@ -370,7 +367,7 @@ function chainsOn(frames, frameId) {
   return null;
 }
 
-const lineOf = (e, within = BOT.AIM_MAX_Z) => (Math.abs(e.dz ?? 0) <= within ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
+const lineOf = (e, within = LINE_Z) => (Math.abs(e.dz ?? 0) <= within ? 'on your line' : e.dz > 0 ? 'below you' : 'above you');
 const lineGap = (e) => Math.round(Math.abs(e.dz ?? 0));
 
 const health = (f) => `${Math.max(0, f.hp)} of ${f.hpMax || 500}`;

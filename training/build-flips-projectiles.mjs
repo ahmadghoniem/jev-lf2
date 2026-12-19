@@ -1,3 +1,4 @@
+import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,7 @@ const { ballSpent, ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 const { incoming, inboundWeapon } = await import(`${H}/executor/reflex.mjs`);
 const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { contactReach, nextHit, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
-const { BOT } = await import(`${H}/state/bot.mjs`);
+const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
 const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
@@ -250,7 +251,7 @@ function buildStudentAskInner(arena, character, { filtersOff = [] } = {}) {
   try {
     const profile = profileFor(character);
     resetFrameMemory();
-    const a = { ...arena, nearest: arena.threats?.[0]?.gap ?? Infinity };
+    const a = { ...drawnStop(arena), nearest: arena.threats?.[0]?.gap ?? Infinity };
     const rawOptions = offer(a, profile);
     const policy = studentPolicy({ model: 'flips-projectiles', audience: 'cloud', readyInMs: () => 0 }, profile);
     const questions = policy.questions(rawOptions, a);
@@ -653,7 +654,7 @@ function loadArenas(info) {
       dx, dz, dy, gap: Math.abs(dx), zGap: Math.abs(dz), yGap: Math.abs(dy),
       range: Math.hypot(dx, dz), side: dx >= 0 ? 'right' : 'left',
       infront: (dx >= 0) === (me.facing === 'right'),
-      aligned: Math.abs(dz) <= BOT.AIM_MAX_Z,
+      aligned: Math.abs(dz) <= LINE_Z,
       onScreen: t0.onScreen !== false,
       facing: t0.facing, frame: t0.frame, waiting: t0.waiting ?? 0, team: 2,
     });
@@ -754,7 +755,7 @@ function makeFieldWall(a, gap) {
     range: Math.hypot(dx, dz),
     side: dx >= 0 ? 'right' : 'left',
     infront: (dx >= 0) === (a.me.facing === 'right'),
-    aligned: Math.abs(dz) <= BOT.AIM_MAX_Z,
+    aligned: Math.abs(dz) <= LINE_Z,
     onScreen: true,
     half: 12,
     zHalf: 16,
