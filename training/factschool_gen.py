@@ -76,6 +76,7 @@ const { FLIP_LANDING, plainName } = await import(`${H}/state/options.mjs`);
 const { F } = await import(`${H}/state/fields.mjs`);
 const { meet, onFighter, ICE_TURNS, ICE_BALL, ICE_SWORD, FREEZE, CHASER, DEEP_BALL,
   SUPER_ARROW, FIREN_BALL, BISCUIT } = await import(`${H}/lf2data/interactions.mjs`);
+const { mpLoopFrames } = await import(`${H}/lf2data/frames.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const EFFECT_ITR = new Set([0, 1, 3, 6, 10, 11, 15, 16]);
@@ -216,6 +217,45 @@ function noBodyOf(chain) {
   return { startTick: first, endTick: last, totalTicks: tick, allTicks: first === 0 && last === tick - 1 };
 }
 
+// The landing crouch (frame 215) facts (L7): Defend rolls (frame 102), Jump dashes
+// (213/214). Counted here off the frame tables, never pasted from prose.
+// - a roll's bodyless ticks: frames whose bdy is empty, which nothing can hit;
+// - a roll's own recovery crouch (219 crouch2) and its ticks;
+// - a dash's air ticks and the distance it carries (dash_distance per tick, px.js
+//   this.Cs=this.e0.tr on the landing frames @873946, whose fields are
+//   frames 213/214/216/217 of the crouch chain); the dash's frames carry body
+//   boxes, so it can be hit mid-dash.
+function landingOf(frames, header) {
+  const walk = (start) => {
+    const out = [];
+    const seen = new Set();
+    for (let id = start; frames[id] && !seen.has(id);) {
+      seen.add(id);
+      out.push(frames[id]);
+      const next = frames[id].next;
+      if (typeof next !== 'number' || next <= 0 || next >= 999) break;
+      id = next;
+    }
+    return out;
+  };
+  const ticks = (list) => list.reduce((n, f) => n + (f.wait ?? 0) + 1, 0);
+  const roll = walk(102);
+  const bodyless = roll.filter((f) => !(f.bdy ?? []).length);
+  const dash = walk(213);
+  const dashAir = ticks(dash);
+  const perTick = header?.dash_distance ?? 0;
+  return {
+    crouchFrame: FLIP_LANDING,
+    crouchTicks: (frames[FLIP_LANDING]?.wait ?? 0) + 1,
+    rollBodyless: ticks(bodyless),
+    rollBodylessFrames: [bodyless[0]?.id, bodyless.at(-1)?.id],
+    dashAir,
+    dashPerTick: perTick,
+    dashDistance: Math.round(dashAir * perTick),
+    dashHasBody: dash.some((f) => (f.bdy ?? []).length > 0),
+  };
+}
+
 function isNonCosmeticSpawn(oid, action) {
   const row = index.find((r) => r.id === oid);
   if (!row) return false;
@@ -319,8 +359,10 @@ for (const name of TAUGHT) {
     throw new Error(`Mismatch for ${name}: ${specials.length} specials vs ${specialLines.length} lines`);
   }
 
+  const loopFrames = mpLoopFrames(fr);
   const mapped = specials.map((m, i) => {
     const chain = chainOf(fr, m.entry);
+    const looping = chain.filter(({ id: fid }) => loopFrames.has(fid)).map(({ id: fid }) => fid);
     const spawned = m.kind === 'ranged' ? moveBall(fr, m) : null;
     const ball = !m.form || ['flame', 'whirl'].includes(spawned?.cls) ? spawned : null;
     let line = specialLines[i];
@@ -405,6 +447,7 @@ for (const name of TAUGHT) {
       startupTicks: m.startupTicks ?? null,
       hitTicks: m.hitTicks ?? null,
       effectTick: m.kind === 'utility' ? utilityEffectTick(chain, m) : (m.hitTicks ?? m.startupTicks ?? null),
+      loopFrames: looping,
       animTicks,
       fieldSpawnTick,
       shieldActiveTicks,
@@ -485,6 +528,7 @@ for (const name of TAUGHT) {
     followUps: followUps(fr, name),
     walkingSpeedz: header.walking_speedz,
     landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
+    landing: landingOf(fr, header),
     hold: holdData(fr),
   };
 }
@@ -519,6 +563,20 @@ const rules = {
     weapon: { kind: 'weapon' }, column: { kind: 'column' } }),
   chaserMelee: meet(chaser, strike(4)),
   heldSwing: meet(strike(0, null, 1), ordinaryBall),
+  // The reflect boundaries (D6, the owner 12-19 "agreed"): the objects a punch
+  // or a held sword does NOT turn, and the two normal balls it sends back
+  // unchanged. Targets: a piercing ball (Henry's super arrow, John's disk), a
+  // ball-breaker (Henry's/Louis's wind), Firen's fire ball (210, sent back as
+  // fire), Freeze's own ice ball (209, sent back). Computed with meet, so the
+  // answer is the engine's (B2 cancels piercing/breaker, B3 sends the rest).
+  reflect: {
+    plain: Object.fromEntries(Object.entries({ piercing: piercingBall, breaker,
+      fireball: projectile(FIREN_BALL), iceball: projectile(ICE_BALL) }).map(([k, v]) => [k, meet(strike(0), v)])),
+    fist: Object.fromEntries(Object.entries({ piercing: piercingBall, breaker,
+      fireball: projectile(FIREN_BALL), iceball: projectile(ICE_BALL) }).map(([k, v]) => [k, meet(strike(0, FREEZE), v)])),
+    sword: Object.fromEntries(Object.entries({ piercing: piercingBall, breaker,
+      fireball: projectile(FIREN_BALL), iceball: projectile(ICE_BALL) }).map(([k, v]) => [k, meet(strike(3, null, ICE_SWORD), v)])),
+  },
   iceTargets,
   targetClasses: Object.fromEntries(iceTargets.map((t) => [t.id, t.cls])),
   landingLoss: F.landingLoss,
@@ -717,12 +775,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const H = new URL('./src', process.env.HARNESS_URL).href;
-const { profileFor, framesFor } = await import(`${H}/lf2data/tables.mjs`);
+const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { runEdgeProof } = await import(new URL('./training/run-edge.mjs', process.env.HARNESS_URL));
 const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 const { ICE_BALL } = await import(`${H}/lf2data/interactions.mjs`);
-const { contactReach } = await import(`${H}/lf2data/frames.mjs`);
+const { contactReach, mpLoopFrames } = await import(`${H}/lf2data/frames.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const TAUGHT_SET = new Set(TAUGHT);
@@ -742,10 +800,32 @@ const PER_SIT = 900;
 const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
   reach_close: 60, reach_in: 50, reach_out: 50, reach_far: 50, reach_off: 50 };
 const SIT_CAP = { john_full: 60, louis: 200, rudolf_transformed: 150, rudolf_stored: 150, rudolf_none: 150,
+  rudolf_invisible: 200, loop_running: 200,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
   dennis_ball: 300, ball_hold: 200, run_edge: 120, run_mid: 120,
   reach_close: 600, reach_in: 500, reach_out: 500, reach_far: 500, reach_off: 500 };
+
+// Looping specials (Firen's burning run, Dennis's whirlwind kick and the
+// like): the frames that repeat while their move holds, mapped to the move's
+// name, so a real moment inside one can be tagged (L15a).
+const loopMoves = Object.fromEntries(TAUGHT.map((name) => {
+  const p = profileFor(name);
+  const fr = framesFor(index.find((r) => r.type === 0 && r.character === name).id);
+  const loop = mpLoopFrames(fr);
+  const byFrame = {};
+  for (const m of p.moves.filter((x) => x.category === 'special')) {
+    const seen = new Set();
+    for (let id = m.entry, n = 0; fr?.[id] && !seen.has(id) && n < 40; n++) {
+      seen.add(id);
+      if (loop.has(id)) byFrame[id] = m.name;
+      const nx = fr[id].next;
+      if (typeof nx !== 'number' || nx <= 0 || nx >= 999) break;
+      id = nx;
+    }
+  }
+  return [name, byFrame];
+}));
 
 const meleeBounds = Object.fromEntries(TAUGHT.map((name) => {
   const reaches = profileFor(name).moves
@@ -827,6 +907,23 @@ for (const d of dirs) {
     if (frozen && has('Freeze')) cands.push(['frozen', {}]);
     if (hold) cands.push(['hold', {}]);
     if (flipping) cands.push(['flipping', {}]);
+    // Inside a looping special's own frames while an enemy lies knocked down,
+    // with the move's name looked up off the frame tables (L15a): Firen's
+    // burning run, Dennis's whirlwind kick. The lying frame has no body box, so
+    // nothing can hit it (see the loop builder's cite).
+    const loopMove = loopMoves[mn]?.[a.me.frame];
+    if (loopMove && lying) cands.push(['loop_running', { loopMove }]);
+    // Enemy Rudolf invisible right now (L22): only where the game's own read
+    // carries it, the blink counter logged negative, which the state renders as
+    // threats[].invisible_ticks. The invisibility is never rebuilt from his cast
+    // animation (the owner, scratch/handoff/l11-sealed-reply.md item 3: no rebuilt
+    // timer), so a game that does not record the counter never enters this pool.
+    // No training game records it yet (the reader added `blink` on 12-08; the one
+    // foe-Rudolf game that logs it is val), so this pool is empty until the L20 or
+    // later games bring a training game that logs it.
+    if (th.some((t) => t.name === 'Rudolf' && typeof t.blink === 'number' && t.blink < 0)) {
+      cands.push(['rudolf_invisible', {}]);
+    }
     if (lying) cands.push(['lying', {}]);
     if (burning) cands.push(['burning', {}]);
     if (balls.length >= 2) cands.push(['ball2', { nBalls: balls.length }]);
@@ -2784,6 +2881,66 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     return facts
 
 
+# D6 (the owner 12-19 "agreed"): what a punch or a held sword does and does not
+# turn, per Neon's code reading (code-proofs 1219 question 4). Each row names the
+# exact ball the answer is looked up for (Dennis 205 vs his chaser 215 share a
+# class word, and 210/209 are the two normal balls sent back unchanged).
+def generate_reflect_boundary_facts(rules: dict) -> list[dict]:
+    facts = []
+    strikers = {
+        "plain": ("a plain non-ice punch", "a plain non-ice punch"),
+        "fist": ("Freeze's fist", "Freeze's fist"),
+        "sword": ("a held ice sword", "a held ice sword"),
+    }
+    untouchable = {
+        "piercing": ("Henry's super arrow", "piercing"),
+        "breaker": ("Henry's or Louis's wind (a ball-breaker)", "breaker"),
+    }
+    # A piercing ball or ball-breaker: the strike cannot touch it, it hits the fighter.
+    for key, (label, cls) in untouchable.items():
+        for skey, (subj, _) in strikers.items():
+            res = rules["reflect"][skey][key]
+            assert res["ours"] == "no_meeting" and res["theirs"] == "hits_fighter", (skey, key, res)
+            facts.append(engine_fact("ball_reflect", "rules", f"reflect_{skey}_{key}", [
+                f"What happens when {subj} meets {label}?",
+                f"{label} reaches {subj}. Does the strike turn it?",
+                f"How does {subj} affect {label}?",
+            ], f"the strike cannot touch it: {label} ignores the punch or sword and lands on the fighter in full.", [
+                f"the strike sends {label} back toward its thrower.",
+                f"the strike turns {label} into an ice ball flying back.",
+                f"the strike destroys {label} on contact without taking its hit.",
+                f"the strike and {label} pass through each other untouched.",
+                f"the strike stops {label} in mid-air where it hangs until it fades.",
+            ], ["training/clashes/engine-proofs.md B2", "training/clashes/engine-proofs.md M1",
+                 "C:/Users/Ahmed Ibrahim/.mngr/pi/briefs/neon-code-proofs-1219.md Q4"],
+                {"side": skey, "targetCls": cls}))
+    # The two normal balls sent back unchanged: Firen's fire ball and Freeze's
+    # own ice ball (both off the seven-ball turn list, so B3 sends them back as
+    # they are).
+    unchanged = {"fireball": "Firen's fire ball", "iceball": "Freeze's ice ball"}
+    for key, label in unchanged.items():
+        for skey, (subj, _) in strikers.items():
+            res = rules["reflect"][skey][key]
+            assert res["ours"] == "goes_on" and res["theirs"] in ("sent_back",), (skey, key, res)
+            facts.append(engine_fact("ball_reflect", "rules", f"reflect_{skey}_{key}", [
+                f"What happens when {subj} meets {label}?",
+                f"{label} reaches {subj}. What does the strike do to it?",
+                f"How does {subj} affect {label}?",
+            ], f"{label} reverses and flies back at its thrower unchanged (sent back, not frozen).", [
+                f"{label} turns into an ice ball and flies back without chasing.",
+                f"{label} vanishes on contact and the strike carries on.",
+                f"{label} ignores the strike and lands on the fighter in full.",
+                f"{label} and the strike pass through each other untouched.",
+                f"{label} stops in mid-air on the strike without reversing.",
+            ], ["training/clashes/engine-proofs.md B3", "training/clashes/engine-proofs.md M3",
+                 "C:/Users/Ahmed Ibrahim/.mngr/pi/briefs/neon-code-proofs-1219.md Q4"],
+                {"side": skey, "targetCls": "normal"}))
+    # The seven-ball turn, per striker, with each target named exactly, is built
+    # in generate_meeting_facts (Freeze's fist and sword against each of the
+    # seven ids); it is left there.
+    return facts
+
+
 def generate_final_review_facts(fighters: dict) -> list[dict]:
     """Facts added for the final run (council lf2-final-review round 4).
     All three are facts only, no pairs: the owner's 4-punch hold sentence,
@@ -2933,6 +3090,27 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
          "px.js @931568 a.Je[J].es=1100-a.Je[J].Ts",
          "src/state/arena.mjs enemyHitWindow",
          "training/clashes/engine-proofs.md Rudolf's invisibility"]))
+
+    # A loop's hits against a lying enemy (L15a, the owner 12-17 "agreed"). One
+    # stateless rule for every looping special, grounded on the real moments by
+    # b_loop: the hit test needs the victim's body box, and the lying frame has
+    # none, so no hit lands however far the loop runs (px.js XNl6 @893296
+    # requires the victim frame's Xn; davis-r.txt frame 230 has no bdy).
+    facts.append(engine_fact("loop_hit_lying", "rules", "lying_body", [
+        "Your looping special keeps running while the enemy lies knocked down. Can any of its hits land on him now?",
+        "An enemy is lying flat after a knockdown. Does a looping special's hit reach him?",
+        "While the enemy lies on the ground, can a running loop's next hit touch him?",
+    ], "no: a lying fighter's frame (229/230, state 14) has no body box, and every hit test needs the victim's body "
+       "box to overlap the attacker's attack box, so a loop cannot touch a lying enemy until he is hittable again.", [
+        "yes: a loop's hit still lands on a lying enemy in full, because the loop's own attack box reaches the ground.",
+        "yes, but only the loop's first hit lands before the enemy is on the ground.",
+        "no: a loop can never touch any enemy that has been knocked down at all, not even as he gets up.",
+        "yes, but only while the enemy is still falling and not yet flat on the ground.",
+        "no: the loop is stopped by the game the moment the enemy is knocked down.",
+    ], ["px.js XNl6 @893296 (a victim frame with Xn==0 has no body box to meet)",
+         "px.js ZLbB @893696 (same gate, inside the hit test)",
+         "framechain.py davis 230 (lying, state 14, body no; all 10 fighters the same)",
+         "training/touchup/findings.md F28"]))
     return facts
 
 
@@ -3223,6 +3401,46 @@ def generate_reach_ground_specs(fighters: dict) -> list[dict]:
     return specs
 
 
+def generate_loop_ground_specs(fighters: dict) -> list[dict]:
+    """Specs for state-grounded loop rows ('can your burning run hit him now?').
+    One per looping special (a special whose frames include the move's own MP
+    loop), so the drills name the exact loop the state is inside, not a pasted
+    name (the owner 12-11: a grounded question names the object it means)."""
+    specs: list[dict] = []
+    for fighter in TAUGHT:
+        for m in fighters[fighter].get("specials", []):
+            if not m.get("loopFrames"):
+                continue
+            specs.append({
+                "group": "game_rule",
+                "dim": "game_rule",
+                "F": fighter,
+                "move": m["name"],
+                "kind": "loop_hit_lying",
+                "qs": ["", ""],
+                "ans": "no: a lying enemy has no body box for the loop's hits to meet, so none lands",
+                "pool": list(fact_pool_loop()),
+                "evidence": [
+                    "px.js XNl6 @893296 (a victim frame with Xn==0 has no body box to meet)",
+                    "framechain.py <fighter> 230 (lying, state 14, body no)",
+                    "training/touchup/findings.md F28",
+                ],
+                "eng": {"loop": m["name"]},
+            })
+    return specs
+
+
+def fact_pool_loop() -> tuple[str, ...]:
+    return (
+        "yes: a loop's hit still lands on a lying enemy in full, because the loop's own attack box reaches the ground.",
+        "yes, but only the loop's first hit lands before the enemy is on the ground.",
+        "no: a loop can never touch any enemy that has been knocked down at all, not even as he gets up.",
+        "yes, but only while the enemy is still falling and not yet flat on the ground.",
+        "no: the loop is stopped by the game the moment the enemy is knocked down.",
+        "yes: the loop's later hits touch a lying enemy even though its first hit misses.",
+    )
+
+
 def _ordinal(n: int) -> str:
     return "st" if n == 1 else "nd" if n == 2 else "rd" if n == 3 else "th"
 
@@ -3248,6 +3466,76 @@ FOLLOW_UP_MOVE_NAMES = {
     "catching": "neck hold", "crouch": "landing crouch",
     "crouch2": "crouch after a flip", "rowing": "flip",
 }
+
+
+def generate_landing_facts(fighters: dict) -> list[dict]:
+    """The four landing facts (L7, the owner 12-17 "in"; numbers per fighter off
+    the frame tables via landingOf). Engine rules: px.js @873946 (frame 215:
+    Defend rolls 102, Jump dashes 213+As / 214-As), G4 (the block needs Defend
+    fresh, so the crouch cannot block), the bodyless roll frames and the dash's
+    own body boxes (framechain/bdy)."""
+    facts: list[dict] = []
+    # A: Defend on the landing crouch rolls and cannot block there.
+    facts.append(engine_fact("landing_roll", "rules", "crouch", [
+        "From the landing crouch after a jump or flip, what does Defend do, and can it block there?",
+        "The fighter is in the landing crouch. Pressing Defend: does it raise a block or a roll?",
+        "What does Defend start in the landing crouch, and can a block be raised in that crouch?",
+    ], "Defend starts a roll; it does not raise a block, because the block needs Defend held and freshly "
+       "pressed and starts only from a ground frame, not from the crouch.", [
+        "Defend raises a normal front block in the landing crouch, taking only a tenth of the hit.",
+        "Defend does nothing in the landing crouch; the fighter stands up after the crouch ends.",
+        "Defend starts a fresh jump out of the landing crouch without any block.",
+        "Defend raises a block only when Defend is already held from before the landing.",
+        "Defend starts a dash along the lanes instead of a block.",
+    ], ["px.js @873946 (215==this.Ts&&(0<this.Ks&&0<this.c3?this.Ts=102",
+        "training/clashes/engine-proofs.md G4 (the block starts from a ground frame on a fresh Defend press)"]))
+    for fighter, data in fighters.items():
+        land = data.get("landing")
+        if not land:
+            continue
+        roll, dash = land["rollBodyless"], land["dashAir"]
+        dist, per_tick = land["dashDistance"], land["dashPerTick"]
+        f0, f1 = land["rollBodylessFrames"]
+        # B: a landing roll has no body for N ticks (nothing can hit it there).
+        facts.append(engine_fact("landing_roll", fighter, "roll_body", [
+            f"In {fighter}'s roll from the landing crouch, how many ticks are its frames bodyless?",
+            f"{fighter} rolls out of the landing crouch. For how many ticks do its roll frames have no body box to hit?",
+            f"How many bodyless ticks does {fighter}'s landing roll have before its recovery crouch?",
+        ], f"{roll} bodyless ticks in the roll; nothing can hit a bodyless frame.", [
+            f"{roll + 3} bodyless ticks in the roll.",
+            f"{max(1, roll - 3)} bodyless ticks in the roll.",
+            "0 ticks: every roll frame carries a body box and can be hit.",
+            f"{roll * 2} bodyless ticks in the roll.",
+            f"{roll} bodyless ticks in the roll, and its recovery crouch is bodyless too.",
+        ], [f"build/{fighter.lower()}-r.txt roll frames {f0}-{f1} have no bdy, via framechain.py {fighter.lower()} 102",
+            "a frame with no body box (Xn==0) cannot be hit, px.js XNl6 @893296"]))
+        # C: the dash goes the way the direction is held and its frames have a body.
+        facts.append(engine_fact("landing_dash", fighter, "dash_body", [
+            f"In {fighter}'s dash from the landing crouch, which way does it go, and can it be hit mid-dash?",
+            f"{fighter} dashes out of the landing crouch. Does the dash follow the direction key, and is there a body to hit during it?",
+            f"What decides {fighter}'s landing dash direction, and can a hit land during the dash?",
+        ], (f"the dash goes the way the direction is held (Left/Right picks the way on the crouch, and Left/Right "
+            f"turns the dash), and its {dash} air ticks carry body boxes, so it can be hit mid-dash."), [
+            "the dash always goes forward, the way the fighter faces, regardless of the direction key.",
+            "the dash goes the way the direction is held, and its frames have no body box, so nothing can hit it mid-dash.",
+            "the dash goes backward, opposite the direction key, and can be hit mid-dash.",
+            "the dash stays in place, and only the first frame can be hit.",
+            "Left/Right only steers the dash along the lanes; it cannot turn the dash to the other way.",
+        ], ["px.js @873946 (0<this.ge&&(0<this.right||.001<this.Cs)&&0<this.l3&&(...this.Ts=213+this.As",
+            "build/<fighter>-r.txt frames 213/216 bdy, via framechain.py <fighter> 213"]))
+        # D: how far the dash carries per fighter.
+        facts.append(engine_fact("landing_dash", fighter, "dash_distance", [
+            f"How far does {fighter}'s dash from the landing crouch carry it?",
+            f"{fighter} dashes out of the landing crouch: how far across the ground does the dash carry it?",
+            f"What is the travel distance of {fighter}'s dash started from the landing crouch?",
+        ], f"about {dist} across the ground over the dash's {dash} ticks ({per_tick}/tick).", [
+            f"about {dist + 50} across the ground over the dash's {dash} ticks.",
+            f"about {max(20, dist - 50)} across the ground over the dash's {dash} ticks.",
+            "the dash carries the fighter no distance at all; it only changes the pose.",
+            f"about {dist * 2} across the ground over the dash's {dash} ticks.",
+            f"about {dist} along the lanes, with no movement across the ground.",
+        ], [f"build/{fighter.lower()}.json header dash_distance", "build/<fighter>-r.txt frames 213/216, via framechain.py <fighter> 213"]))
+    return facts
 
 
 def falling_body_answer(move: dict) -> tuple[str, list[str]]:
@@ -3895,6 +4183,20 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         return (["firen_ball", "ball2"], None, "fire")
     if kind == "heal_full_hp":
         return None  # static at full HP; stays stateless
+    if kind == "loop_hit_lying":
+        # Inside one of our looping specials while the enemy lies knocked down:
+        # real-moment drills (L15a, the owner 12-17 "agreed"). Only the per-move
+        # specs carry eng.loop and ground rows; the stateless rule row stays
+        # stateless.
+        if not (fact.get("eng") or {}).get("loop"):
+            return None
+        return (["loop_running"], "F", "loop")
+    if kind == "invisible_body":
+        # Enemy Rudolf invisible right now (L22): only where the game read
+        # carries threats[].invisible_ticks (the counter logged negative, never a
+        # rebuilt timer). No training game logs it yet, so this adds no rows and
+        # the stateless rule rows stand alone.
+        return (["rudolf_invisible"], None, "invisible")
     if kind == "turn_back":
         # Our Rudolf inside the fighter he caught (me.turned_from: "yes") against
         # plain Rudolf ("no"). Inside the caught fighter both sides carry the
@@ -3958,6 +4260,14 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
             # blast in danger), or our fist/sword vs the foe's ball (B6 list;
             # 210 is B7, both stop).
             return (["freeze_ball", "ball2"], None, "ice")
+        # The reflect boundaries (D6): our own punch/fist/sword against one of
+        # the two normal balls it sends back unchanged, on a real moment where
+        # the move's own fire ball or ice blast is in the air (the firen_ball /
+        # freeze_ball situations carry the firer).
+        if re.fullmatch(r"reflect_(freeze_punch|ice_sword)_(fireball|iceball)", move or ""):
+            return (["firen_ball", "freeze_ball"], None, "reflect")
+        if re.fullmatch(r"reflect_plain_(fireball|iceball)", move or ""):
+            return (["ball2"], None, "reflect")
         # A fighter's own strike meeting a normal ball (generate_part2_facts):
         # our strike, so our fighter, with that ball on screen.
         if F in TAUGHT:
@@ -4088,7 +4398,7 @@ def _fighter_clause(state: dict, name: str) -> str:
     return f"{name} is {doing} {_at(E)}"
 
 
-def b_fall(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_fall(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Which hits of our move can touch the falling threat in this state.
     The state picks the rule branch (falling with a body box -> the fall
     gate); the move's engine falls pick the answer, so rows for different
@@ -4119,7 +4429,7 @@ def b_fall(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return None
 
 
-def b_burn(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_burn(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """No fall gate on a burning body: the victim's state, not the move,
     decides, so this answers differently from the falling-body rows."""
     t = _threat_doing(state, "burning")
@@ -4154,7 +4464,7 @@ def _pick_distinct_ints(avoid: set[int], cands: list[int], need: int, lo: int, h
     return out
 
 
-def b_dizzydmg(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_dizzydmg(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Full-sequence damage from the engine against the threat's live HP:
     the model reads the enemy's HP from the state and knows the move's damage."""
     eng = fact.get("eng") or {}
@@ -4206,7 +4516,7 @@ def b_dizzydmg(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_hold(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_hold(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Punch plus throw-landing arithmetic on the held threat's live HP:
     the model reads the held enemy's HP from the state and knows punch/throw costs."""
     eng = fact.get("eng") or {}
@@ -4257,7 +4567,7 @@ def b_hold(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_dizzyclock(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_dizzyclock(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Dizzy time left from the live dizzy pose clock: the model reads
     open_ticks from the state rather than from the question text."""
     t = _threat_doing(state, "dizzy")
@@ -4286,7 +4596,7 @@ def b_dizzyclock(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_runedge(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_runedge(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     room = state.get("me", {}).get("room_behind")
     if room != 0 and (not isinstance(room, int) or room < 200):
         return None
@@ -4308,7 +4618,7 @@ def b_runedge(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return train, test, has_room, [at_edge, *extras]
 
 
-def b_grabtime(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_grabtime(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Catch arrival (fixed per fact) against dizzy time left read from
     the live state (open_ticks): the verdict flips with the clock."""
     A = (fact.get("eng") or {}).get("arrival")
@@ -4355,7 +4665,7 @@ def b_grabtime(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_louishp(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_louishp(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Transform HP gate against Louis's live HP read from the state:
     no HP or threshold numbers printed in the question or options."""
     T = (fact.get("eng") or {}).get("hpBelow")
@@ -4395,7 +4705,7 @@ def b_louishp(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_rudolfform(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_rudolfform(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Rudolf's transform against his own stored form read from the state
     (me.stored_form, 'none' before a catch): the question names no form."""
     me = state.get("me") or {}
@@ -4430,7 +4740,7 @@ def b_rudolfform(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_turnback(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_turnback(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Rudolf's turn-back against our own state: me.turned_from names the
     fighter we turn back into; plain Rudolf has nothing to turn back from."""
     me = state.get("me") or {}
@@ -4463,7 +4773,7 @@ def b_turnback(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, ans, wrongs)
 
 
-def b_louisarm(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_louisarm(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """The armour readout in this state decides: the model reads Louis's
     armour status from the state rather than from the question text."""
     E = _named_entry(state, "Louis")
@@ -4503,7 +4813,7 @@ def b_louisarm(fact: dict, state: dict, arena_balls=None) -> tuple | None:
 _CLASS_WORD = {"normal": "normal ball", "piercing": "piercing ball", "strongest": "ball-breaker"}
 
 
-def b_pair(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_pair(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Two classifiable balls in this state meet: the answer is
     the engine outcome for exactly that class pair, so it changes with the
     balls on screen."""
@@ -4647,7 +4957,7 @@ def _foe_name(state: dict) -> str | None:
     return threats[0].get("name")
 
 
-def b_ice(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_ice(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Freeze's ice outcome for the exact incoming ball, bound by object id
     from the arena (never the class text, so Dennis 205 vs 215 cannot mix).
     Two honest layouts: our Freeze (foe's id==target ball in danger, our ice
@@ -4717,7 +5027,7 @@ def b_ice(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_chaser(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_chaser(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     if "Dennis" not in _state_names(state):
         return None
     chasing = [d for d in state.get("danger", []) or []
@@ -4733,7 +5043,7 @@ def b_chaser(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_held(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_held(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     b = _danger_named(state, "a normal ball")
     if not b:
         return None
@@ -4745,7 +5055,7 @@ def b_held(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_strike(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_strike(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Our strike meeting the normal ball on screen: the ball is named
     from the state, never assumed."""
     if (state.get("me") or {}).get("name") != fact["F"]:
@@ -4762,7 +5072,7 @@ def b_strike(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_fire(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_fire(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     need = (fact.get("eng") or {}).get("need")
     if "Firen" not in _state_names(state):
         return None
@@ -4788,7 +5098,7 @@ def b_fire(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_field(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_field(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """John's field outcome for the exact incoming object. Only an enemy
     John's standing field ever reaches the danger list (arena.mjs renders
     hostile walls only), so the foe must be John and the meeting the state
@@ -4847,7 +5157,90 @@ def b_field(fact: dict, state: dict, arena_balls=None) -> tuple | None:
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
-def b_reach(fact: dict, state: dict, arena_balls=None) -> tuple | None:
+def b_reflect(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
+    """The reflect boundary (D6) on a real moment: our punch, Freeze's fist or a
+    held sword meeting Firen's fire ball or Freeze's ice ball, which the strike
+    sends back unchanged (B3: neither is on the seven-ball turn list). The ball
+    is bound by its own recorded object id from the arena; the question names the
+    Firer actually in the state, so no class word is trusted."""
+    eng = fact.get("eng") or {}
+    target = ({"fireball": 210, "iceball": 209}).get((fact.get("move") or "").rsplit("_", 1)[-1])
+    if target is None:
+        return None
+    label = "Firen's fire ball" if target == 210 else "Freeze's ice ball"
+    me = (state.get("me") or {}).get("name")
+    side = eng.get("side")
+    desc = {"plain": "a plain non-ice punch", "fist": "Freeze's fist",
+            "sword": "a held ice sword"}[side]
+    if side in ("fist", "sword") and me != "Freeze":
+        return None
+    cands = [d for d in _danger_balls(state)
+             if _recorded_id(d, "foe", arena_balls) == target]
+    if len(cands) != 1:
+        return None
+    b = cands[0]
+    who = _foe_name(state)
+    if target == 210 and who != "Firen":
+        return None
+    if target == 209 and who != "Freeze":
+        return None
+    train = [
+        f"From the state, {label} is in flight. What does {desc} do to it?",
+        f"Going by the state, {label} meets {desc}. What happens to the ball?",
+    ]
+    test = f"In the state, {desc} strikes the incoming {label}. What does the ball do?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_loop(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
+    """Inside one of our looping specials while the enemy lies knocked down. The
+    move names the loop; the answer is that no hit can land, because the lying
+    frame (230, state 14) has no body box, so no attack box meets one (px.js
+    XNl6/ZLbB @893296: a victim frame with Xn==0 is skipped whatever the hitter).
+    The question is asked of the loop the state is inside, never a pasted name."""
+    move = (fact.get("eng") or {}).get("loop")
+    if not move or (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    t = _threat_doing(state, "knocked_down")
+    if t is None:
+        return None
+    enemy = t["name"]
+    train = [
+        f"From the state, {enemy} is lying knocked down and you are in your {move}. Can your {move} hit him now?",
+        f"Going by the state, {enemy} lies knocked down inside your {move}. Does any of its hits touch him?",
+    ]
+    test = f"Your {move} is running and {enemy} in the state lies knocked down. Can it land on him?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_invisible(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
+    """Enemy Rudolf invisible in this state: hits pass through him. The state
+    carries threats[].invisible_ticks while his blink counter is negative (raw
+    neutral fact, like the other enemy fields), and px.js ZLbB skips every hit
+    except itr kinds 8 and 14 while it is nonzero. The state has to carry
+    invisible_ticks for the question to be honest (the sampler offers the moment
+    only where the game logs the counter); the invisibility is never rebuilt from
+    his cast. No training moment carries it yet, so this adds no rows today; the
+    stateless rule row stays, and the L20 or later games that log the field will
+    fill it. The questions change with the state; the answer is the standing
+    rule."""
+    t = None
+    for cand in state.get("threats", []) or []:
+        if cand.get("name") == "Rudolf" and cand.get("invisible_ticks"):
+            t = cand
+            break
+    if t is None:
+        return None
+    enemy = t["name"]
+    train = [
+        f"From the state, {enemy} is invisible. Which of your hits can touch him right now?",
+        f"Going by the state, the invisible {enemy} is in front of you. Does your next strike land?",
+    ]
+    test = f"Your strike reaches the invisible {enemy} in the state. Does it deal anything to him?"
+    return (train, test, fact["ans"], list(fact["pool"]))
+
+
+def b_reach(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Grounded reach check on a real train/test state: is the enemy inside
     this move's contact reach and attack-box depth from frame data?
     Enforces a clear margin on both distance (<= reach - 5 vs >= reach + 25)
@@ -4909,7 +5302,7 @@ BUILDERS = {
     "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
     "louisarm": b_louisarm, "rudolfform": b_rudolfform, "turnback": b_turnback, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
-    "reach": b_reach,
+    "reach": b_reach, "invisible": b_invisible, "loop": b_loop, "reflect": b_reflect,
 }
 
 
@@ -4984,7 +5377,7 @@ def materialize_grounded_rows(fight_facts: list[dict], pools: dict[str, list[dic
                     break
                 if used_games[s["run"]] >= per_game_cap:
                     continue
-                built = builder(fact, s["state"], s.get("arenaBalls"))
+                built = builder(fact, s["state"], s.get("arenaBalls"), s)
                 if built is None:
                     continue  # state cannot carry this question; try the next
                 train_qs, test_q, ans, wrongs = built
@@ -5532,6 +5925,8 @@ def main() -> int:
     special_facts = generate_special_facts(fighters)
     rule_facts = (generate_game_rule_facts(fighters) + generate_part2_facts(fighters)
                   + generate_collision_facts(rules) + generate_meeting_facts(fighters, rules)
+                  + generate_reflect_boundary_facts(rules)
+                  + generate_landing_facts(fighters)
                   + generate_final_review_facts(fighters)
                   + generate_own_state_and_reach_facts(fighters))
 
@@ -5560,7 +5955,8 @@ def main() -> int:
           f"{grounded['gamesScanned']} games; per situation: "
           f"{dict(sorted(grounded['totals'].items()))}")
     fight_facts = ([f for f in rule_facts if grounded_targets(f) is not None]
-                   + generate_reach_ground_specs(fighters))
+                   + generate_reach_ground_specs(fighters)
+                   + generate_loop_ground_specs(fighters))
     ground_rows, ground_stats = materialize_grounded_rows(fight_facts, pools, game_split, bucket_train)
     rows.extend(ground_rows)
 
