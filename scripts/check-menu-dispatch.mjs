@@ -150,7 +150,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const meHenryJump = { ...meWoodyJump, id: 4, name: 'Henry' };
   const henryAir = offer(wrap(meHenryJump, foeUp), profileFor('Henry'));
   noGround(henryAir, 'Henry in a jump');
-  assert.match(henryAir.jump_attack ?? '', /^MP cost 20\. .*Fire from the air, angled down: 9 down for every 12 forward\./, 'Henry fires his arrow from the air, angled down, at its MP cost');
+  assert.match(henryAir.jump_attack ?? '', /^MP cost 20\. .*Fire from the air, angled down\./, 'Henry fires his arrow from the air, angled down, at its MP cost');
   assert.ok(!/Reaches/.test(henryAir.jump_attack), 'no reach number from the air (it depends on the height)');
   const meRudolfFlip = { ...meWoodyJump, id: 5, name: 'Rudolf', frame: 108, y: -40, vy: 2 };
   const rudolfFlip = offer(wrap(meRudolfFlip, foeUp), profileFor('Rudolf'));
@@ -691,6 +691,32 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     // 12-19 logging: the idle spell after the hand-back, per tick and per game.
     assert.equal(handBack.counts.idleAfterReflex?.spells, 1, 'one idle spell after a reflex');
     assert.equal(handBack.counts.idleAfterReflex?.byWhy?.['no answer since the reflex'], 1, 'filed under its reason');
+  }
+
+  // 4e3. Held (frames 130-144) or frozen (201): no question goes out, an answer that lands then is dropped, and a
+  // question goes out on the first free tick (the owner, 12-18/19, ledger L21).
+  {
+    for (const [what, heldFrame] of [['held', 131], ['frozen', 201]]) {
+      const asked = [];
+      let resolveFirst;
+      const held = await runScripted({
+        seconds: 0.5,
+        frames: (t) => {
+          if (t === 4) resolveFirst?.({ action: 'punch' });
+          return [woodyEnt({ Ts: t >= 2 && t <= 9 ? heldFrame : 0 }), davisEnt({ x: 400 })];
+        },
+        decide: (t) => {
+          asked.push(t);
+          if (asked.length === 1) return new Promise((r) => { resolveFirst = r; });
+          return new Promise(() => {});
+        },
+      });
+      assert.ok(!asked.some((t) => t >= 2 && t <= 9), `${what}: no question while ${what} (asked at ${asked})`);
+      assert.ok(asked.includes(10), `${what}: a question goes out on the first free tick (asked at ${asked})`);
+      const dropped = (held.counts.answers.whileHeld ?? 0) + (held.counts.answers.invalidated ?? 0);
+      assert.equal(dropped, 1, `${what}: the answer that landed while ${what} is dropped`);
+      assert.ok(!held.rows.some((r) => r.tick >= 4 && r.tick <= 9 && r.action === 'punch'), `${what}: the dropped answer is never acted on`);
+    }
   }
 
   // 4f. Landing route: a valid land_* answer rolls on frame 215, and a threat

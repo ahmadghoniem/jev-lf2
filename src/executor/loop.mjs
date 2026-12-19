@@ -146,6 +146,7 @@ const isAttack = (a) => a.startsWith('special_') || ['dash_attack', 'run_attack'
 const isTrackedAttack = (a) => isAttack(a) || ['shoot', 'punch_held', 'throw_forward', 'throw_backward'].includes(a)
   || a.startsWith('then_');
 const DOWN = new Set(['knocked_down', ...REELING, 'broken_guard']);
+const HELD = new Set(['caught', 'frozen']);
 const OWN_MOVE = new Set(['winding_up_attack', 'attacking', 'recovering', 'shooting', 'landing',
                           'skidding', 'picking_up', 'throwing']);
 // Whether a move, from its entry frame, opens a follow-up window (the same frame-table read as the live follow-up
@@ -228,6 +229,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let changePending = false;
   let lastFlying = new Set();
   let wasFalling = false;
+  let wasHeld = false;
   let fallSince = 0;
   let flipped = false;
   let landing = null;
@@ -383,6 +385,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     const nowMs = Date.now();
     const myDoing = doing(arena.me);
+    // Held or frozen: no move can start (frames 130-144 and 200-202 have no key entry in any fighter file, and walk,
+    // run, jump, block and attack start only from states 0/1), and the end is the other side's (the owner, 12-18,
+    // eb74fc6e: "we can make it so we don't ask while we are being held"; frozen, 12-19: "agreed since afaik nothing
+    // you do can unfreeze you"). No question goes out, an answer that lands is dropped, and one goes out on release.
+    const heldNow = HELD.has(myDoing);
     const airTicks = jumpClock(arena, tick);
     for (const t of arena.threats) { const at = airTicks(t.slot); if (at != null) t.airTicks = at; }
 
@@ -483,6 +490,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         counts.droppedDelayed = (counts.droppedDelayed ?? 0) + 1;
         counts.answers.invalidated++;
         dropAnswer(newest, 'reflex_or_knockdown');
+      } else if (heldNow) {
+        counts.answers.whileHeld = (counts.answers.whileHeld ?? 0) + 1;
+        dropAnswer(newest, 'while_held');
       } else if (nowMs - askedAtMs > staleMs) {
         // Over 250 ms old: late no matter what changed since the ask.
         counts.stale++;
@@ -660,14 +670,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
       || (falling && !wasFalling)
-      || holdStarted || flipAsk || blockTook || windowAsk;
+      || holdStarted || flipAsk || blockTook || windowAsk || (wasHeld && !heldNow);
+    wasHeld = heldNow;
     const changeNow = changeSeen || changePending;
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
     const ownOk = ownFor <= lead || windowAsk;
-    const dropped = changeNow && inFlight.length >= inFlightMax
+    const dropped = changeNow && inFlight.length >= inFlightMax && !heldNow
       && downFor <= lead && ownOk && budgetOk
       ? supersedeRequest(inFlight) : null;
     if (dropped) {
@@ -681,7 +692,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const quiet = source === policy.name && String(action).startsWith('special_') && !!planned?.committed?.()
       && !OWN_MOVE.has(myDoing) && opensFollowUp(myFrames, findSpecial(profile, action)?.entry);
     if (quiet && !changeNow && Date.now() - lastAsk >= gapMs) counts.followUpQuiet = (counts.followUpQuiet ?? 0) + 1;
-    const due = inFlight.length < inFlightMax && !over
+    if (heldNow && inFlight.length < inFlightMax && !over) counts.heldWaits = (counts.heldWaits ?? 0) + 1;
+    const due = inFlight.length < inFlightMax && !over && !heldNow
       && (changeNow || (!quiet && Date.now() - lastAsk >= gapMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && !ownOk) counts.ownWaits = (counts.ownWaits ?? 0) + 1;

@@ -451,13 +451,14 @@ function fireText(move, myId = null, distance = null) {
     : `It ${move.homes ? 'leaves' : 'appears'} ${at} ticks after the keys${live}.`;
 }
 
-// A shot fired from the air leaves angled down when its spawn falls as it flies forward (Henry's jump arrow: 9 down for
-// every 12 forward, frame 84; the owner, 12-19: "he shots angled down"). Read from the move's own frames.
+// A shot fired from the air leaves angled down when its spawn falls as it flies forward (Henry's jump arrow, frame 84;
+// the owner, 12-19: "he shots angled down"; the slope numbers left out: "This piece of information is not going to be
+// used"). Read from the move's own frames.
 function downAngle(move, myId) {
   const frames = myId != null ? framesFor(myId) : null;
   for (let n = move.entry, hop = 0; frames?.[n] && hop < 20; hop++) {
     const o = (frames[n].opoint ?? []).find((p) => (p.dvx ?? 0) > 0);
-    if (o) return (o.dvy ?? 0) > 0 ? `, angled down: ${o.dvy} down for every ${o.dvx} forward` : '';
+    if (o) return (o.dvy ?? 0) > 0 ? ', angled down' : '';
     const next = Math.abs(frames[n].next ?? 0);
     if (!next || next >= 999 || next === n) break;
     n = next;
