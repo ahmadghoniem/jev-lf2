@@ -125,9 +125,10 @@ function makePairs(splitName) {
       const shared = sharedNames(a.board.options, b.board.options);
       if (!shared) { count(splitName, 'donorMenuMismatch'); continue; }
       const diff = computeAskDiff(a.board, b.board);
-      // The lesson is the clipped step, so the diff must carry the
-      // nearer-edge field and the run_out text on every kept pair.
-      if (!diff.includes('state.me.room_behind') || !diff.includes('options.run_out')) {
+      // The lesson is the clipped step, so the diff must carry the nearer-edge field on every kept pair. The run_out
+      // text no longer names the edge (9880766, 12-17: a sentence that changed only on the ruled-out option gave the
+      // answer away, F16), so the state's room behind is the only cue, as in play.
+      if (!diff.includes('state.me.room_behind')) {
         count(splitName, 'donorDiffMismatch'); continue;
       }
       const pair = {
@@ -173,7 +174,7 @@ for (const [splitName, rows] of Object.entries(selected)) {
     // Council round 6: every row carries the ask diff, and both boards show
     // the same fighters (B's foe is no longer a different enemy than A's).
     if (!Array.isArray(row.diff) || !row.diff.length) throw new Error(`Missing diff for ${row.id}`);
-    if (!row.diff.includes('state.me.room_behind') || !row.diff.includes('options.run_out')) {
+    if (!row.diff.includes('state.me.room_behind')) {
       throw new Error(`Lesson signal missing from diff for ${row.id}`);
     }
     if (row.A.state.me.name !== row.B.state.me.name
