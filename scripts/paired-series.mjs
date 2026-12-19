@@ -1,6 +1,6 @@
 import { spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
-import { arg } from '../src/cli.mjs';
+import { arg, has } from '../src/cli.mjs';
 import { FIXTURES, checkArms, seriesSpec, readJournal, validGames, checkGame, rendererPin } from '../src/paired.mjs';
 import { sameSeries, mergePins, checkStarted } from './series-pins.mjs';
 import { VARIANT, NUMBERS } from '../src/state/student.mjs';
@@ -67,7 +67,7 @@ for (let rep = 1; rep <= reps; rep++) {
         if (node('scripts/menu.mjs', ['--setup', '--fighter', fighter, '--vs', vs, '--difficulty', 'crazy'], {}, 180000) !== 0) { console.error(`setup failed (try ${attempt})`); continue; }
         const before = latestRun();
         status = node('scripts/play.mjs', ['--name', fighter, '--policy', 'student', '--seconds', seconds, '--label', `${label}-${a.name}`,
-          '--expect-model', a.model], { STUDENT_URL: a.url }, (Number(seconds) + 240) * 1000);
+          '--expect-model', a.model, ...(has('video') ? ['--video'] : [])], { STUDENT_URL: a.url }, (Number(seconds) + 240) * 1000);
         const after = latestRun();
         const why = after === before ? 'no new run' : status !== 0 ? `play exit ${status}` : checkGame({ key, rep, fighter, vs, arm: a.name, run: after }, spec);
         if (after !== before) tried.push(after);
