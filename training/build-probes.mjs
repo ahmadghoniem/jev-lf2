@@ -28,17 +28,26 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
-const buildDir = process.argv[2] ? resolve(process.argv[2]) : join(planDir, 'data-t5');
 const harnessDir = fileURLToPath(new URL('../', import.meta.url));
-const split = JSON.parse(readFileSync(join(buildDir, 'split.json'), 'utf8'));
-if (![split.val, split.sealed].every((runs) => Array.isArray(runs)
-    && runs.every((run) => typeof run === 'string' && /^[-\w]+$/.test(run)))) {
-  throw new Error('split.json must contain valid val and sealed run lists');
+// Importing this file (the melee-path check) must not read a data bundle or chdir.
+const invokedDirectly = !!process.argv[1] && fileURLToPath(import.meta.url).toLowerCase()
+  === resolve(process.argv[1]).toLowerCase();
+let buildDir = join(planDir, 'data-t5');
+let split = { val: [], sealed: [] };
+let valRuns = new Set();
+let sealedRuns = new Set();
+if (invokedDirectly) {
+  if (process.argv[2]) buildDir = resolve(process.argv[2]);
+  split = JSON.parse(readFileSync(join(buildDir, 'split.json'), 'utf8'));
+  if (![split.val, split.sealed].every((runs) => Array.isArray(runs)
+      && runs.every((run) => typeof run === 'string' && /^[-\w]+$/.test(run)))) {
+    throw new Error('split.json must contain valid val and sealed run lists');
+  }
+  valRuns = new Set(split.val);
+  sealedRuns = new Set(split.sealed);
+  if ([...valRuns].some((run) => sealedRuns.has(run))) throw new Error('val and sealed run lists overlap');
+  process.chdir(harnessDir);
 }
-const valRuns = new Set(split.val), sealedRuns = new Set(split.sealed);
-if ([...valRuns].some((run) => sealedRuns.has(run))) throw new Error('val and sealed run lists overlap');
-
-process.chdir(harnessDir);
 const {
   blocksAt, combatMove, contacts, engineTargets, fighterHit, fighterResult, firstFrame,
   flight, foeObjects, foeStrikes, groupKey, groupSplit, logTargets, moveThing, objectThing, readRows,
@@ -102,36 +111,38 @@ async function* jsonLines(path) {
 }
 
 const valRows = new Map(), reserved = new Map();
-const reserve = (row) => {
-  const [run, tickText] = (row.id ?? '').split('/');
-  const tick = Number(tickText);
-  if (!valRuns.has(run) || !Number.isInteger(tick)) return;
-  if (!reserved.has(run)) reserved.set(run, new Set());
-  reserved.get(run).add(tick);
-};
-for await (const row of jsonLines(join(buildDir, 'val.jsonl'))) {
-  if (!valRuns.has(row.run) || sealedRuns.has(row.run)) throw new Error(`Unexpected val row ${row.id}`);
-  reserve(row);
-  valRows.set(row.id, row);
-}
-for (const dir of new Set([buildDir, planDir])) {
-  const pattern = dir === buildDir ? /^(?:val_prior|flips-dev(?:-[\w-]+)?|counterfactuals(?:-[\w-]+)?)\.jsonl$/
-    : /^counterfactuals(?:-[\w-]+)?\.jsonl$/;
-  for (const name of readdirSync(dir).sort().filter((name) => pattern.test(name))) {
-    for await (const row of jsonLines(join(dir, name))) reserve(row);
-  }
-}
-for (const [run, ticks] of Object.entries(split.test ?? {})) {
-  for (const tick of ticks) reserve({ id: idOf(run, tick) });
-}
 const scoredByRun = new Map();
-const scoredPath = join(buildDir, 'scored.jsonl');
-if (existsSync(scoredPath)) {
-  for await (const raw of jsonLines(scoredPath)) {
-    const row = readSavedRow(raw);
-    if (!valRuns.has(row.run)) continue;
-    if (!scoredByRun.has(row.run)) scoredByRun.set(row.run, new Map());
-    scoredByRun.get(row.run).set(Number(row.id.split('/')[1]), row);
+if (invokedDirectly) {
+  const reserve = (row) => {
+    const [run, tickText] = (row.id ?? '').split('/');
+    const tick = Number(tickText);
+    if (!valRuns.has(run) || !Number.isInteger(tick)) return;
+    if (!reserved.has(run)) reserved.set(run, new Set());
+    reserved.get(run).add(tick);
+  };
+  for await (const row of jsonLines(join(buildDir, 'val.jsonl'))) {
+    if (!valRuns.has(row.run) || sealedRuns.has(row.run)) throw new Error(`Unexpected val row ${row.id}`);
+    reserve(row);
+    valRows.set(row.id, row);
+  }
+  for (const dir of new Set([buildDir, planDir])) {
+    const pattern = dir === buildDir ? /^(?:val_prior|flips-dev(?:-[\w-]+)?|counterfactuals(?:-[\w-]+)?)\.jsonl$/
+      : /^counterfactuals(?:-[\w-]+)?\.jsonl$/;
+    for (const name of readdirSync(dir).sort().filter((name) => pattern.test(name))) {
+      for await (const row of jsonLines(join(dir, name))) reserve(row);
+    }
+  }
+  for (const [run, ticks] of Object.entries(split.test ?? {})) {
+    for (const tick of ticks) reserve({ id: idOf(run, tick) });
+  }
+  const scoredPath = join(buildDir, 'scored.jsonl');
+  if (existsSync(scoredPath)) {
+    for await (const raw of jsonLines(scoredPath)) {
+      const row = readSavedRow(raw);
+      if (!valRuns.has(row.run)) continue;
+      if (!scoredByRun.has(row.run)) scoredByRun.set(row.run, new Map());
+      scoredByRun.get(row.run).set(Number(row.id.split('/')[1]), row);
+    }
   }
 }
 
@@ -638,11 +649,51 @@ function defendVerdict(arena, profile, track, keys) {
   return unknown('no_proven_block_contact');
 }
 
+// Speed is taken once on entering a frame, then integrated once per tick.
+// Same travel as playStrike in src/lf2data/profile.mjs: vertical speed is not
+// re-added every tick, and landing snaps height and vertical speed to 0 so the
+// rest of the move continues (a leap punch can land before its hit).
+export function takeFrameSpeed(frame, vx, vy) {
+  if (frame.dvx > 500) vx = frame.dvx - 550;
+  else if (frame.dvx > vx && frame.dvx > 0) vx = frame.dvx;
+  else if (frame.dvx < 0 && frame.dvx < vx) vx = frame.dvx;
+  if (frame.dvy) vy = frame.dvy;
+  return { vx, vy };
+}
+
+export function stepMelee(x, y, vx, vy) {
+  x += vx;
+  if (y < 0 || vy < 0) {
+    y += vy;
+    vy += 1.7;
+    if (y >= 0) { y = 0; vy = 0; }
+  } else {
+    vx = vx > 0 ? Math.max(0, vx - 1) : Math.min(0, vx + 1);
+  }
+  return { x, y, vx, vy };
+}
+
+// Positions where a hit would be tested, for the frame list playStrike walks.
+export function meleeCourse(frames) {
+  let x = 0, y = 0, vx = 0, vy = 0, tick = 0;
+  const points = [];
+  for (const frame of frames) {
+    ({ vx, vy } = takeFrameSpeed(frame, vx, vy));
+    for (let w = 0; w <= frame.wait; w++, tick++) {
+      points.push({ tick, x, y, frame: frame.id });
+      ({ x, y, vx, vy } = stepMelee(x, y, vx, vy));
+    }
+  }
+  return { points, travel: Math.round(x) };
+}
+
 // combatMove supplies only the first grounded strike. Follow the body as well
 // as every strike for a travelling special. As in probe-paths.mjs, test live
 // boxes before advancing the fighter. Stop at any unsupported movement/link.
-function movingMelee(option, move, arena, profile, tracks, keys) {
-  const { me, threats: [foe], answerTicks: delay } = arena;
+export function movingMelee(option, move, arena, profile, tracks, keys) {
+  const foe = arena?.threats?.[0];
+  if (!foe) return unknown('no_foe');
+  const { me, answerTicks: delay } = arena;
   const stance = doing(me), frames = fields(me);
   const active = tracks.active[0], hazards = tracks.staticTracks;
   if (!FREE.has(stance) && stance !== 'blocking' || me.y !== 0 || me.hitFreeze > 0
@@ -658,7 +709,7 @@ function movingMelee(option, move, arena, profile, tracks, keys) {
     if (!trigger.trigger) return unknown('special_trigger_unresolved');
   }
   let x = me.x, y = me.y, vx = 0, vy = 0;
-  let frame = frames[move.entry], waiting = 0;
+  let frame = frames[move.entry], waiting = 0, speedTaken = false;
   let follow = move.followUp?.length > 0;
   const attackAt = start + followUpSpan(move.followUp);
   const strikes = [], parts = [{ samples: strikes, thing: (s) => moveThing(s, move, s.frame.itr.find((h) => h.injury > 0)) }];
@@ -675,6 +726,11 @@ function movingMelee(option, move, arena, profile, tracks, keys) {
       if (!frame) return unknown('special_follow_up_unresolved');
       waiting = 0;
       follow = false;
+      speedTaken = false;
+    }
+    if (tick >= start && !speedTaken) {
+      ({ vx, vy } = takeFrameSpeed(frame, vx, vy));
+      speedTaken = true;
     }
     const body = { ...sampleOf(me, tick < start ? frames[110] : frame, dir), x: Math.trunc(x), y: Math.trunc(y), tick };
     if (tick >= start && frame.itr.some((h) => [0, 9, 15, 16].includes(h.kind) && h.injury > 0)) strikes.push(body);
@@ -705,26 +761,29 @@ function movingMelee(option, move, arena, profile, tracks, keys) {
       if (active || tick < Math.abs(foe.blink ?? 0)) return unknown('special_later_contact_unresolved');
       return pass('moving_special_reaches_body', [], null, tick);
     }
-    const ground = y === 0;
-    if (frame.dvx > 500) vx = frame.dvx - 550;
-    else if (frame.dvx) vx = Math.max(frame.dvx, vx);
-    vy = frame.dvy > 500 ? frame.dvy - 550 : vy + frame.dvy;
-    x = Math.max(0, Math.min(arena.stageWidth, x + dir * vx));
-    y += vy;
-    if (ground) vx = Math.sign(vx) * Math.max(0, Math.abs(vx) - 1);
-    if (y < 0) vy += 1.7;
-    if (y > 0 || ++waiting > frame.wait) {
-      if (y > 0 || frame.next === 999 || !frame.next) {
+    // stepMelee adds vx to the x it is given. Pass 0 so the result's x is this
+    // tick's forward delta; facing turns that into a stage position.
+    const stepped = stepMelee(0, y, vx, vy);
+    x = Math.max(0, Math.min(arena.stageWidth, x + dir * stepped.x));
+    y = stepped.y;
+    vx = stepped.vx;
+    vy = stepped.vy;
+    if (++waiting > frame.wait) {
+      if (frame.next === 999 || !frame.next) {
         if (follow || !strikes.length || !target) return unknown('special_end_unresolved');
         return fail('moving_special_out_of_reach', [], null, tick);
       }
       if (frame.next < 0) return unknown('special_turn_unresolved');
       frame = frames[frame.next];
       waiting = 0;
+      speedTaken = false;
     }
   }
   return unknown('special_motion_incomplete');
 }
+
+const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
+  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
 
 function refineGrades(c) {
   const { arena, keys, tracks, verdicts, row, counters } = c;
@@ -850,6 +909,7 @@ function auditNatural(candidate, judgement, scored, ticks, receipts) {
     engine: check.reason, log: log.us });
 }
 
+if (invokedDirectly) { await (async () => {
 const natural = { clash: [], multifact: [] }, clean = [];
 let scannedRuns = 0;
 for (const run of [...valRuns].sort()) {
@@ -1295,8 +1355,6 @@ if (waitShare(output.clash) > 0.25) {
 if (waitShare(output.clash) > 0.25 || output.clash.length < 50) {
   throw new Error(`Clash wait-only share ${waitShare(output.clash).toFixed(4)} over 0.25 with ${output.clash.length} rows (min 50)`);
 }
-const packVerdicts = (verdicts) => Object.fromEntries(Object.entries(verdicts).map(([option, { value, reason, rules = [], tick, meeting, policy }]) =>
-  [option, { value, reason, ...(rules.length && { rules }), ...(tick != null && { tick }), ...(meeting && { meeting }), ...(policy && { policy }) }]));
 
 const counts = {};
 const allRows = [...output.clash, ...output.multifact];
@@ -1444,3 +1502,4 @@ for (const [suite, list] of Object.entries(output)) {
   const lines = list.map(({ row }) => JSON.stringify(row));
   writeFileSync(join(buildDir, SUITES[suite].file), lines.length ? lines.join('\n') + '\n' : '', 'utf8');
 }
+})(); }
