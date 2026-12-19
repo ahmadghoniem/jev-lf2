@@ -81,6 +81,12 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
   disjoint files: B probes + pick rule + lr (`~/.mngr/codex/briefs/lastdance-b-pick.md`), C block cap + retire
   loop_stop_lying + pre-GPU checks (`lastdance-c-gates.md`), A exit-frame text + MP-pair stop pin
   (`lastdance-a-text.md`, starts after the 15 games since it edits `src/`).
+- 12-19 ~21:00: the 15 L20 games done (3 won, 12 lost, no notes). Codex hit its 5-hour limit (back 23:53) mid-slice:
+  A finished and chair-verified (close_distance drops 508 -> 0); B's pick rule done, its probe grading unverified
+  (chair added the no-clean-step fallback); C done (block 7.96%/8.00% on a data-t8 replay; punch then 15.7%, over the
+  15% one-option check). Committed as three commits. Clock check (Muse Ember, `clock-check.md`): 21 of 32,384 reads
+  skipped one update (0.065%), none hiding a hit or state change: no fix before the build. data-t9 build started;
+  Grok reviews the three commits meanwhile (Sol is out until 23:53).
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
