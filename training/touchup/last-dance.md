@@ -24,6 +24,7 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 - Workers: Neon (+ Helium swarms), Helium alone, Muse Ember 1.1 (opencode `meta/muse-ember-1.1`), codex seats (Sol,
   Astra, Terra, Luna), Grok 4.7 medium (Grok Build), Weave last (slow). Sonnet subagents may review past worker runs.
   Antigravity's quota resets in about 8 h from 12-19 ~16:45: its remaining quota may be used fully.
+- Codex work goes to Sol (`gpt-6.2-sol`), not Astra (owner 12-19: "Do it with sol not astra next time").
 - The council plans and ideates; Muse Ember 1.1, Helium and Weave execute and never sit on it (owner 12-19, on
   round 1). Council from round 2: Sol, Neon, Grok 4.7 medium.
 - Rulings on round 1 (owner 12-19, 4ac022d8 after the round-1 report):
