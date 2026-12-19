@@ -697,8 +697,7 @@ function chargeStance(keys, dash) {
 const CLOSE_SLACK = 40;
 // "Close the distance" stops by MP (L1; the owner, 12-18: "that's much better go for it", council D5 "this one"; 12-19
 // "do it"): with the MP for the cheapest ranged move, at shooting range; without it, just outside the enemy's punch
-// reach, and the text says so. MP pairs keep only moments where this text reads the same on both boards: their audit
-// allows no option text difference (training/build-flips-projectiles.mjs `mp_unaffordable_special`).
+// reach, and the text says so. MP pairs pin the original board's wording so it can't give away the answer.
 const standoffFor = (profile, mp = Infinity) =>
   (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
 export const closeStopAt = (profile, me, t) =>
@@ -710,6 +709,7 @@ export const reachStopAt = (profile, me, t) =>
 // "agreed"); live play leaves it unset and walks to the stop above.
 export const closeStopFor = (a, profile, t) => a.closeStop ?? closeStopAt(profile, a.me, t);
 export const reachStopFor = (a, profile, t) => {
+  if (a.reachStop !== undefined) return a.reachStop; // null pins the shooting-range wording
   const stop = reachStopAt(profile, a.me, t);
   return stop == null ? null : a.closeStop ?? stop;
 };

@@ -58,6 +58,7 @@
   },
   "followups": {
     "davis": {
+      "run_attack@89": "stop_run_attack",
       "ball2": "energy_ball_2",
       "ball3": "energy_ball_3",
       "ball4": "energy_ball_4",
@@ -75,6 +76,7 @@
       "jump_sword1": "strike_3"
     },
     "dennis": {
+      "c_foot@288": "stop_whirlwind_kick",
       "ball2": "energy_ball_2",
       "ball34": "energy_ball_3",
       "ball34@262": "energy_ball_4",
@@ -82,8 +84,12 @@
       "chase_ball": "chasing_ball"
     },
     "firen": {
+      "flame@283": "stop_inferno",
       "ball2": "fire_ball_2",
       "ball3": "fire_ball_3"
+    },
+    "firzen": {
+      "ball@280": "stop_ball"
     },
     "henry": {
       "5_arrow": "five_arrows"

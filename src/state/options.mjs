@@ -967,6 +967,19 @@ export const plainName = (...names) => {
 };
 
 const family = (name) => String(name ?? '').replace(/_?\d+$/, '');
+// An exit can share the attack's name and take several recovery frames. Require a
+// return to idle (999), not a cycle or the start of a jump that can still attack.
+function endsMove(frames, to) {
+  const seen = new Set();
+  for (let id = to; id > 0 && frames[id] && !seen.has(id); id = Math.abs(frames[id].next)) {
+    seen.add(id);
+    const f = frames[id];
+    if (f.itr?.length || f.opoint?.length || f.mp) return false;
+    if (f.next === 999) return true;
+  }
+  return false;
+}
+
 function roundStrike(frames, to, centery) {
   const hits = [];
   let elapsed = 0;
@@ -1036,6 +1049,11 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     const hereName = fighter ? renameLink(fighter, here?.name, link.frame ?? win.frame) : here?.name;
     const name = `then_${linkName(frames, link, win.all ?? win.links, fighter)}`;
     if (name in options) continue;
+    if (endsMove(frames, to)) {
+      const stopped = targetName.startsWith('stop_') ? targetName.slice(5) : family(hereName);
+      options[name] = `Stop ${plainMove(stopped)}.`;
+      continue;
+    }
     const strike = roundStrike(frames, to, centery);
     if (strike && enemy && !hold) {
       const targetDown = enemyWindow ? enemyWindow.lying : enemy.doing === 'knocked_down';

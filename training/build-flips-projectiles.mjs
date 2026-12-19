@@ -8,6 +8,7 @@ import { MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
+const { reachStopFor } = await import(`${H}/executor/actions.mjs`);
 const { semanticState, doing, unhittable, Z_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
@@ -243,6 +244,14 @@ function buildStudentAsk(arena, character, { filtersOff = [] } = {}) {
   const ask = buildStudentAskInner(arena, character, { filtersOff });
   if (foreign) FOREIGN_ASKS.add(ask);
   return ask;
+}
+
+// Draw the distance and choose the wording from the original moment, before either MP edit.
+// Otherwise crossing the cheapest shot's price changes "close the distance" on just one board.
+function buildMpPair(arena, profile, low, high) {
+  const base = drawnStop(arena);
+  const reachStop = reachStopFor(base, profile, base.threats[0]);
+  return [low, high].map((mp) => buildStudentAsk({ ...base, reachStop, me: { ...base.me, mp } }, base.me.name));
 }
 
 function buildStudentAskInner(arena, character, { filtersOff = [] } = {}) {
@@ -1192,9 +1201,7 @@ for (const info of orderedCatalog) {
     if (NON_HELD_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0)
         && canCollect(split, 'mp_unaffordable_special', info.run, tick, 25)) {
-      // Every paid special, the cheapest ranged one and Davis's and Dennis's 40 MP balls included. "Close the distance"
-      // reads by MP again (L1, 12-19), so a pair across the cheapest ranged move's price changes that text; the audit
-      // below allows no option text difference and drops it, keeping only moments where the text reads the same.
+      // Every paid special, the cheapest ranged one and Davis's and Dennis's 40 MP balls included.
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp > 0 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
@@ -1238,8 +1245,7 @@ for (const info of orderedCatalog) {
         const least = candidates.filter((c) => used(c.spec) === fewest);
         const { spec, mpA, mpB, srcA, srcB } = least[varIdx % least.length];
         varIdx++;
-        const A = buildStudentAsk({ ...a, me: { ...a.me, mp: mpA } }, a.me.name);
-        const B = buildStudentAsk({ ...a, me: { ...a.me, mp: mpB } }, a.me.name);
+        const [A, B] = buildMpPair(a, profile, mpA, mpB);
         const ruledOut = Object.keys(A.options).filter((k) => {
           if (!k.startsWith('special_')) return false;
           const m = moveForOptionKey(profile, k);
@@ -1297,8 +1303,7 @@ for (const info of orderedCatalog) {
         const lo = nearest((v) => v <= cost - MP_MARGIN, (x, y) => x > y);
         const hi = nearest((v) => v >= cost + MP_MARGIN, (x, y) => x < y);
         if (lo && hi && marginOk('mp', hi.mp, cost, lo.mp)) {
-          const A = buildStudentAsk({ ...a, me: { ...a.me, mp: lo.mp } }, a.me.name);
-          const B = buildStudentAsk({ ...a, me: { ...a.me, mp: hi.mp } }, a.me.name);
+          const [A, B] = buildMpPair(a, profile, lo.mp, hi.mp);
           const ruledOut = Object.keys(A.options).filter((o) => o in B.options && roundCost(o) === cost);
           const check = ruledOut.length ? auditPair('mp_unaffordable_special', A, B, ruledOut, profile) : { ok: false };
           if (check.ok) {
