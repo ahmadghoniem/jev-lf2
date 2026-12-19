@@ -71,7 +71,12 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # piercing-swallowed on both boards (never a breaker_trade); the rule-8
         # gate below fails the build if either split is zero.
         "our_piercing_vs_breaker", "ball_into_ice_column",
-        "shot_into_fire_run", "reflect_special_vs_strong_ball"]
+        "shot_into_fire_run", "reflect_special_vs_strong_ball",
+        # 12-19 (ledger L7 and L15b, owner 12-17 "in"/"agreed"): the landing pair families and the loop-stop pair.
+        # landing_dash_edge/landing_dash_into_hit are real moment vs real moment (different games); landing_roll_shot
+        # is a real moment vs the same moment with its one on-line shot moved out (a real-vs-edited pair, like
+        # falling_enemy_late); loop_stop_lying is the real lying board with the lying hide off vs a real standing board.
+        "landing_dash_edge", "landing_dash_into_hit", "landing_roll_shot", "loop_stop_lying"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
@@ -225,7 +230,8 @@ for rep_name in ("report-flips.json", "report-flips-projectiles.json",
                  "report-flips-elements.json", "report-flips-knowledge.json",
                  "flips-paid-cancel-report.json", "build-flips-falls-report.json",
                  "build-flips-reverse-field-report.json", "report-flips-reverse-balls.json",
-                 "build-flips-edge-report.json", "flips-reach-report.json"):
+                 "build-flips-edge-report.json", "flips-reach-report.json",
+                 "build-flips-landing-report.json", "build-flips-loop-stop-report.json"):
     p = D / rep_name
     if not p.exists():
         continue

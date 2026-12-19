@@ -517,3 +517,17 @@ at tick 2017): our Rudolf caught the foe and fought as him to the end, never tur
 `rg -l '"lastForm":[0-9]' -g judgements.jsonl runs/`, leaving out the 11-05 scripted `rudolf-transform-live` runs. Inside
 the caught fighter the state shows `turned_from: Rudolf` and both sides carry the same name; Fact School's turn-back
 question is grounded on these moments since `8ad265c`.
+
+## F30. A loop's hit cannot touch a lying enemy (12-19, the L15b engine check)
+
+A hit is resolved only when BOTH the hitter's live frame has a hit box and the victim's live frame has a body box.
+`px.js` XNl6 (@893296) gates the whole hit test on it:
+`null!=e.Je[t].e0.f[e.Je[t].Ts]&&0!=e.Je[t].e0.f[e.Je[t].Ts].Tn&&null!=e.Je[s].e0.f[e.Je[s].Ts]&&0!=e.Je[s].e0.f[e.Je[s].Ts].Xn`,
+where the parser builds `Tn` from the `<i` tags
+(hit boxes, @823526) and `Xn` from the `<b` tags (body boxes, @823571). Every fighter's lying frames 230/231 carry
+`bdy: []` (`build/<fighter>.json`; the two-frame lying pose, `next 219`), so `Xn` is 0 and no hit box has anything to
+meet. The endless MP loops are ordinary hits: Firen's burn_run frames 258-261 (`kind 0, injury 45`) and his flame's
+frames are the same kind of box, so a loop cannot land on a lying enemy either. The same absence is what makes an
+endless loop worthless there (F28). Check: `python -I training/engine-tools/pxq.py "<the XNl6 quote>"` finds it exactly
+once. Harness side: `src/state/arena.mjs` `unhittable`/`enemyHitWindow` read the same absence. This is the proof the
+L15 part (b) pair (`build-flips-loop-stop.mjs`, family `loop_stop_lying`) rests on.
