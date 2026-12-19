@@ -511,10 +511,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           counts.landingPicks = counts.landingPicks ?? {};
           counts.landingPicks[result.action] = (counts.landingPicks[result.action] ?? 0) + 1;
         }
-        // In the air only air moves are offered (12-19), so a later answer never cancels a landing pick; only a later
-        // landing pick (above) or wait, which is landing normally, replaces it (the owner, 12-18 note 17: "i disagree"
-        // with a later ground pick cancelling it; 12-19 "go ahead" on wait cancelling it).
-        else if (landing && askedAtMs > landing.askedAtMs && result.action === 'wait') landing = null;
+        // A later answer never cancels a landing pick; only a later landing pick (above) replaces it (the owner, 12-18
+        // note 17: "i disagree" with a later ground pick cancelling it; 12-19 on wait cancelling it: "i don't want
+        // that so remvoe it"; in 245 games since 12-05 a wait never followed a landing pick in the same air time).
 
         if (result.action !== action && source === policy.name && !LANDINGS.has(result.action)
                  && (planned?.committed?.() || settingUp(tick, epoch))) {

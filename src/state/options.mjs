@@ -299,11 +299,12 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   }
   options.defend = 'Block from the front. Stops'
     + ' thrown weapons and swings while your guard meter stays at or under 30; heavy hits (guard cost over 30) break a guard, hits over 60 go through it.';
-  // One description at every distance (the owner, 12-18: "I don't want to be hiding options"); how far the jump
-  // carries is not printed (L19 12-19: the 12-12 student did not read the distance numbers), the ground it needs is.
+  // One description at every distance (the owner, 12-18: "I don't want to be hiding options"); neither how far the jump
+  // carries nor the ground it needs is printed (L19 12-19; the ground sentence dropped 12-19 "agreed": its number came
+  // from a smooth formula 10-20 short of the tick-by-tick carry, and the room behind is in the state).
   const takeoff = ((f) => (f?.[210] && f?.[211] ? f[210].wait + f[211].wait + 3 : 5))(framesFor(myId));
   if (hasTarget) {
-    options.jump_back = `Jump back. You leave the ground ${takeoff} ticks after the keys. Needs ${carry} of ground behind you.`;
+    options.jump_back = `Jump back. You leave the ground ${takeoff} ticks after the keys.`;
   }
   if (hasTarget) {
     const air = Math.round((2 * Math.abs(header.jump_height)) / GRAVITY);

@@ -664,7 +664,7 @@ for (const x of [60, 250]) {
   assert.match(menuAt(20, 0).run_in, /run straight ahead/, 'run in remains offered nearby and at the edge');
   assert.doesNotMatch(menuAt(100, 100, 0).run_out, /stage edge is/, 'the room behind is in the state, not on run out (12-17, F16)');
   assert.ok(!('roll_away' in menuAt(100, 100)), 'no roll-away option (the owner, 12-16: "agreed we remove it")');
-  assert.match(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you\./, 'jump_back text states its carry');
+  assert.doesNotMatch(menuAt(100, 100).jump_back, /Needs \d+ of ground behind you/, 'jump_back prints no ground number (12-19)');
   // L19 (12-19): jump back at every distance with one description; no distance-covered numbers.
   assert.equal(menuAt(400, 100).jump_back, menuAt(60, 100).jump_back, 'jump_back offered at 400 with the same text as at 60');
   assert.doesNotMatch(menuAt(60, 100).jump_back, /further away|out of the enemy's reach/);

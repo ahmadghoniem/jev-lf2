@@ -862,7 +862,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(airThen.counts.landings?.land_roll, 1, 'the landing pick survives a jump attack picked after it');
     assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 9), 'Defend is tapped for the roll at the landing');
 
-    // 5. A landing pick, then wait (landing normally): no roll.
+    // 5. A landing pick, then wait: the landing pick still runs (12-19: a later answer never cancels it).
     let resolveA, resolveB, waited = false, c5 = 0;
     const thenWait = await runScripted({
       seconds: 0.5,
@@ -880,8 +880,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       },
     });
     assert.equal(thenWait.counts.landingPicks?.land_roll, 1, 'the landing pick was made');
-    assert.equal(thenWait.counts.landings?.land_roll ?? 0, 0, 'a later wait cancels the held landing pick');
-    assert.ok(!thenWait.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 10), 'no Defend at the landing after wait');
+    assert.equal(thenWait.counts.landings?.land_roll, 1, 'a later wait does not cancel the held landing pick');
+    assert.ok(thenWait.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 9), 'Defend is tapped at the landing');
   }
 
   {
