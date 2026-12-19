@@ -38,7 +38,7 @@ const SPLIT_PATH = resolve(arg('split', join(BUILD_DIR, 'split.json')));
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
 const SEALED_RUNS = new Set(split.sealed ?? []);
-const TEST_RUNS = new Set(Object.keys(split.test ?? {}));
+// The retired counterfactual test's 129 games are released to train (owner 12-19, L25).
 const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const RUNS_DIR = join(harnessDir, 'runs');
 
@@ -142,7 +142,7 @@ const scanAudit = {
 
 const runDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort();
 for (const run of runDirs) {
-  if (SEALED_RUNS.has(run) || TEST_RUNS.has(run)) continue;
+  if (SEALED_RUNS.has(run)) continue;
   const splitName = VAL_RUNS.has(run) ? 'dev' : 'train';
   currentSplitName = splitName;
   const jf = join(RUNS_DIR, run, 'judgements.jsonl');

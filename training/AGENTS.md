@@ -15,7 +15,7 @@ doc cites it. Code facts live in the code; the docs cite `file:line` rather than
 
 Layout: `train/` the trainer, launchers and sealed-file guard; `serve/` the local student server and its checks; `data-*/` data builds (gitignored); `factschool_gen.py`,
 `build-flips*.mjs`, `build-data.sh` build the data.
-`test-moments.jsonl` is a frozen input: the retired `archive/build-counterfactuals.mjs` wrote it once, and `build-flips*.mjs`, `make-split.mjs` and `train/filter.py` still read it.
+`test-moments.jsonl` is a frozen input the retired `archive/build-counterfactuals.mjs` wrote once; since 12-19 (L25) nothing excludes its games any more: the 129 retired-test games are in train (`split-final.json` `moved_to_train`).
 
 Rules: the sealed holdout is read once per locked model, never before; data builds are not run on the laptop's CPU
 without the owner's go; `node check-docs.mjs` must report 0 missing cites before a commit that touches docs.

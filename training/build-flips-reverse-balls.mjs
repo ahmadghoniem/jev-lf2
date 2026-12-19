@@ -75,7 +75,6 @@ const { MP_MARGIN } = await import('./pair-margins.mjs');
 const { ICE_TURNS, meet } = await import(`${H}/lf2data/interactions.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 if (!SPLIT_PATH) {
   console.error('usage: node training/build-flips-reverse-balls.mjs --split training/data-t5/split.json');
@@ -374,18 +373,16 @@ function readRunSet(path, extractor) {
   return s;
 }
 
-const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
 // With --split the sealed games are excluded by the split itself and dev is the
 // val list; train is every other catalog run (split.json's train array is empty).
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const forbiddenEverywhere = new Set([...testRuns]);
-
-// Sealed and test-moments games are dropped before any manifest/judgements file
-// is opened (peekRun reads both): a sealed holdout game must never be peeked,
-// even to learn its fighters.
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25), so only sealed games stay forbidden.
+// Sealed games are dropped before any manifest/judgements file is opened
+// (peekRun reads both): a sealed holdout game must never be peeked, even to
+// learn its fighters.
 const sealedEverywhere = new Set(SPLIT.sealed ?? []);
 const allRunDirs = readdirSync(RUNS_DIR)
-  .filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d) && !sealedEverywhere.has(d))
+  .filter((d) => /^2026-/.test(d) && !sealedEverywhere.has(d))
   .sort().reverse();
 
 function peekRun(d) {
@@ -799,7 +796,7 @@ const varCounters = { f4: 0 };
 
 for (const info of orderedCatalog) {
   if (splitPoolsFull('train') && splitPoolsFull('dev')) break;
-  // A run in neither set (sealed, test-moments, or unknown to the split) is
+  // A run in neither set (sealed, or unknown to the split) is
   // skipped, never defaulted to train (council lf2-worker-review: the old
   // `? 'dev' : 'train'` leaked sealed holdout runs into train).
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
@@ -1704,8 +1701,8 @@ const failures = [];
   // Provenance: every run id referenced anywhere in an output line (bases,
   // donors, receipts, why text) must belong to that line's split. A train
   // line never references a val or sealed game; a dev line never references
-  // a train or sealed game. Sealed and test-moments games are forbidden
-  // everywhere. A hit fails the run before anything is written.
+  // a train or sealed game. Sealed games are forbidden everywhere. A hit fails
+  // the run before anything is written.
   const RUN_ID_RE = /\b20\d{2}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\b/g;
   const valSet = new Set(SPLIT.val ?? []);
   const sealedSet = new Set(SPLIT.sealed ?? []);
@@ -1715,7 +1712,6 @@ const failures = [];
         const ids = new Set(JSON.stringify(r).match(RUN_ID_RE) ?? []);
         for (const id of ids) {
           if (sealedSet.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:sealed_run:${id}`);
-          else if (testRuns.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:test_run:${id}`);
           else if (split === 'train' && valSet.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:val_run:${id}`);
           else if (split === 'dev' && trainRuns.has(id)) failures.push(`provenance:${split}:${f}:${r.id}:train_run:${id}`);
         }

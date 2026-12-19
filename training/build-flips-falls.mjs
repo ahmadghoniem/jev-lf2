@@ -50,7 +50,6 @@ const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`)
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const BASE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev.jsonl`;
 const BASE_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-train.jsonl`;
 const PRIOR_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/train.jsonl`] : [
@@ -407,16 +406,17 @@ function readRunSet(path, extractor) {
   return s;
 }
 
-const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); their moments are no longer held out, so no scan or leak check
+// references the retired test list any more.
 const baseDevRuns = readRunSet(BASE_DEV_PATH, (r) => r.run);
 const baseTrainRuns = readRunSet(BASE_TRAIN_PATH, (r) => r.run);
 const priorSplitRuns = new Set();
 for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? SPLIT.sealed ?? [] : baseDevRuns)]);
-const usedByAnyOtherSplit = new Set([...testRuns, ...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
+const forbiddenEverywhere = new Set([...(HAS_SPLIT ? SPLIT.sealed ?? [] : baseDevRuns)]);
+const usedByAnyOtherSplit = new Set([...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
 
@@ -1179,17 +1179,12 @@ for (const split of ['train', 'dev']) {
   }
 }
 
-// No donor run may come from the test window or cross the train/dev line.
+// No donor run may cross the train/dev line.
 const donorRunLeaks = () => [...trainOutRows, ...devOutRows]
-  .filter((r) => {
-    const run = r.evidence?.A?.run;
-    if (!run) return false;
-    if (testRuns.has(run)) return true;
-    return HAS_SPLIT && forbiddenSplit(run, r.run);
-  })
+  .filter((r) => r.evidence?.A?.run && HAS_SPLIT && forbiddenSplit(r.evidence.A.run, r.run))
   .map((r) => ({ pair: r.id, donor: r.evidence.A.run }));
 const forbiddenSplit = (donor, pair) => {
-  if (!HAS_SPLIT) return false; // without a split file only the test window is forbidden
+  if (!HAS_SPLIT) return false; // without a split file no line to cross
   const s = splitOf(donor);
   return s == null || s === 'sealed' || s !== splitOf(pair);
 };
@@ -1213,8 +1208,6 @@ const devOutRows = FAMILIES.flatMap((f) => selected.dev[f]).map(stripMeta);
 const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
-const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
-const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
 const overlapTrainBaseDev = [...usedTrainRuns].filter((r) => baseDevRuns.has(r));
 const overlapDevBaseDev = HAS_SPLIT ? [] : [...usedDevRuns].filter((r) => baseDevRuns.has(r));
 const overlapDevBaseTrain = [...usedDevRuns].filter((r) => baseTrainRuns.has(r));
@@ -1236,12 +1229,12 @@ const donorSplitLeaks = [...trainOutRows, ...devOutRows].filter((r) => {
   return splitOf(run) !== splitOf(r.run) || splitOf(run) === 'sealed';
 });
 
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
+if (overlapTrainDev.length
     || overlapTrainBaseDev.length || overlapDevBaseDev.length || overlapDevBaseTrain.length || overlapDevPriorSplits.length
     || perRunViolations().length || nonTaughtViolations || donorSplitLeaks.length
     || donorRunLeaks().length) {
   console.error('INTEGRITY CHECK FAILED:', JSON.stringify({
-    overlapTrainDev, overlapTrainTest, overlapDevTest,
+    overlapTrainDev,
     overlapTrainBaseDev, overlapDevBaseDev, overlapDevBaseTrain, overlapDevPriorSplits,
     perRunCapViolations: perRunViolations(), nonTaughtViolations, donorSplitLeaks,
     donorRunLeaks: donorRunLeaks(),

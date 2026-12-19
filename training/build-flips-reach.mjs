@@ -51,7 +51,7 @@ const SPLIT_PATH = arg('split', `${REPO}/training/split-final.json`).replace(/\\
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
 const SEALED_RUNS = new Set(split.sealed ?? []);
-const TEST_RUNS = new Set(Object.keys(split.test ?? {}));
+// The retired counterfactual test's 129 games are released to train (owner 12-19, L25).
 const RUNS_DIR = `${REPO}/runs`;
 
 const TARGETS = SMOKE ? { train: 60, dev: 16 } : { train: 200, dev: 40 };
@@ -231,7 +231,7 @@ const funnelInc = (splitName, stage) => {
 
 // ---- run catalog ----
 const runs = readdirSync(RUNS_DIR)
-  .filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d) && !TEST_RUNS.has(d)).sort().reverse();
+  .filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d)).sort().reverse();
 const catalog = [];
 for (const d of runs) {
   if (MAX_RUNS && catalog.length >= MAX_RUNS) break;
