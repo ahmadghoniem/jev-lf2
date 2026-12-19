@@ -41,6 +41,11 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
   at 411-969 px because the any-approach bound is strict; Firen pairs pair high MP with low MP. Not merged: design
   question for the plan/council.
 
+## Council round 1 (12-19 ~20:00, scouting): `~/.mngr/council/lf2-lastdance/round-1/`, disputes in `disputes.md` there
+- Settled: run_out 161 -> 0 is `9880766` (edge sentence removed); L30 not ready; 34 games live only in wt-fairtest and
+  wt-oldexec (copy before removing); data-t8 built in 28 min, 12-12 training took 55 min; Neon at 2% weekly.
+- Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
+
 ## Steps (status)
 1. [ ] Housekeeping: remove merged worktrees (owner "agreed"), prune docs to one source of truth.
 2. [~] Draft the A-to-Z plan (Claude: `~/.mngr/council/lf2-lastdance/chair.md`), council round 1 on it (Neon, Sol,
