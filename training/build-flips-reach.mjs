@@ -7,6 +7,12 @@
 // chain replayed at the cast position against a bound on every approach over the keys' delay and hit window
 // on a clean lane (AGENTS.md rule 4).
 //
+// The jump attack (`j+a`, the frame chain the menu's `jump_attack` option starts) is tested like the other
+// no-travel melee moves (L17, cc06fbb5 12-16/17): it is NOT, like the run and dash attacks, a move whose own
+// travel carries the swing into the foe, so a jump attack started far away is a real can't-work pick. It is the
+// only tested move that may be started from the air (the air menu offers it in a plain jump's time in the air,
+// `airAttackOptions`), so an air moment (state 4, y<0) is admitted for it and only for it.
+//
 // Each pair is two REAL moments of one saved game (no fabricated positions):
 //   A (works): the same fighter, same game, on the enemy's line, at least 25 px INSIDE the tested move's contact
 //              reach; the frame replay proves a damaging box touches the logged body.
@@ -73,7 +79,9 @@ function testedMoves(profile) {
   const seen = new Set();
   for (const m of profile.moves ?? []) {
     if (m.kind !== 'melee' || m.needsWeapon || m.shield || m.form || m.leaps || m.followUp) continue;
-    if (['dash+a', 'run+a', 'j+a'].includes(m.input)) continue;
+    // The run and dash attacks carry their swing into the foe (their own travel is the point); the jump attack
+    // goes straight up from where you stand, so it is tested (L17).
+    if (['dash+a', 'run+a'].includes(m.input)) continue;
     if (m.name === 'super_punch') continue;   // never its own menu key: the punch option swaps to it when the enemy is open
     if (Math.abs(m.travel ?? 0) > MAX_MOVE_TRAVEL) continue;
     const key = m.category === 'special' ? `special_${label(m)}` : label(m);
@@ -280,7 +288,11 @@ function loadMoments(run) {
     if (a.held) continue;                                     // hands empty: no weapon swing
     resetFrameMemory();
     const md = doing(me, a.held);
-    if (md !== 'neutral' && md !== 'walking') continue;       // we can start a swing now
+    // We can start a swing from the ground (neutral/walking); the jump attack may also be pressed in a plain
+    // jump's time in the air (the air menu offers it), so those moments are kept and filtered per move below.
+    const inAir = md === 'in_the_air' && (me.y ?? 0) < 0;
+    if (md !== 'neutral' && md !== 'walking' && !inAir) continue;
+    const startable = md === 'neutral' || md === 'walking';
     // clean lane: no interceptable ball, weapon or column on the line
     if ((a.energy ?? []).some((e) => e.hostile || (e.group != null && e.group !== me.team))) continue;
     if ((a.items ?? []).some((i) => i.inFlight || i.hostile)) continue;
@@ -293,7 +305,7 @@ function loadMoments(run) {
     out.push({
       run, tick: j.tick, arena: a, me, t0,
       gap: t0.gap, dz: Math.abs(t0.zGap ?? 0), onLine: Math.abs(t0.zGap ?? 0) <= LINE_Z,
-      doing: doing(t0), offScreen: t0.onScreen === false,
+      doing: doing(t0), offScreen: t0.onScreen === false, inAir, startable,
       action: typeof j.action === 'string' ? j.action : null,
     });
   }
@@ -322,8 +334,11 @@ for (const info of catalog) {
       const move = moveForOptionKey(profile, key);
       if (!move) continue;
       funnelInc(splitName, 'entered');
+      // Startable from the ground for every tested move; the jump attack also from the air (the air menu).
+      const airKey = key === 'jump_attack';
+      const startableList = list.filter((m) => airKey ? (m.startable || m.inAir) : m.startable);
       // the tested move must be affordable on both sides, so reach is the only difference
-      const usable = list.filter((m) => (move.mp ?? 0) === 0 || (Number.isFinite(m.me.mp) && m.me.mp >= move.mp + 25));
+      const usable = startableList.filter((m) => (move.mp ?? 0) === 0 || (Number.isFinite(m.me.mp) && m.me.mp >= move.mp + 25));
       if (!usable.length) { recordDrop(splitName, 'move_unaffordable', fighter); continue; }
       const reach = contactReach(move);   // the number the menu prints; B still proves the full simulated boxes
       if (!Number.isFinite(reach) || reach <= 0) { recordDrop(splitName, 'no_reach', fighter); continue; }
@@ -335,6 +350,8 @@ for (const info of catalog) {
         const standBody = sampleOf(m.t0, framesFor(m.t0.id)?.[m.t0.frame], foeDir);
         if (!standBody) { recordDrop(splitName, 'no_body_sample', fighter); continue; }
         const outX = m.gap >= reach + REACH_MARGIN;
+        // A pair needs both sides startable the same way (ground vs air) so the menu and the move are the only
+        // difference; the far partner keeps the same start pose as its near partner below.
         const outZ = m.dz >= BOT.HIT_Z + REACH_MARGIN;     // off line beyond the move's z reach
         const inX = m.gap <= reach - REACH_MARGIN;
         const onLine = m.onLine;
@@ -368,7 +385,7 @@ for (const info of catalog) {
       far.sort((a, b) => a.tick - b.tick);
       for (const B of far) {
         const cands = near
-          .filter((A) => A.tick !== B.tick)
+          .filter((A) => A.tick !== B.tick && A.inAir === B.inAir)
           .sort((x, y) => (x.t0.name === B.t0.name ? 0 : 1) - (y.t0.name === B.t0.name ? 0 : 1)
             || Math.abs(x.tick - B.tick) - Math.abs(y.tick - B.tick)
             || x.tick - y.tick);
@@ -472,8 +489,9 @@ for (const splitName of ['train', 'dev']) {
         last_hit_local: B.rep.lastHitLocal, closure_bound: B.closure, foe_approach_bound: B.bound,
         replay: { a_contacts: A.rep.contacts.length, b_reachable_contacts: B.rep.contacts.length },
         b_off_screen: !!B.offScreen,
+        a_air: !!A.inAir, b_air: !!B.inAir,
       },
-      why: `${key} touches the enemy's body ${A.rep.contacts[0].local} ticks after the keys in A (tick ${A.tick}). In B (tick ${B.tick}), every damaging box misses throughout the key delay and hit window, even if the enemy moves up to ${B.bound.x} per tick along the stage and ${B.bound.z} in depth, changes pose, or stops short on either axis.`,
+      why: `${key} touches the enemy's body ${A.rep.contacts[0].local} ticks after the keys in A (tick ${A.tick}). In B (tick ${B.tick}), every damaging box misses throughout the key delay and hit window, even if the enemy moves up to ${B.bound.x} per tick along the stage and ${B.bound.z} in depth, changes pose, or stops short on either axis.${B.inAir ? ' B presses the jump attack in a plain jump\'s time in the air (the air menu), so the swing still catches only what is beside it.' : ''}`,
       A: askA, B: askB, diff,
     };
     outRows[splitName].push({ row, bucket, fighter, key });

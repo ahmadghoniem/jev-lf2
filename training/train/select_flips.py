@@ -44,10 +44,25 @@ DROPPED_BY_RULING = {
 NO_HONEST_PAIRS = {}
 # PENDING_REDESIGN (owner 12-11): kept out of KEEP until their builders prove
 # the B side with the frame simulator; the builder code stays untouched.
-PENDING_REDESIGN = {
-    "field_punishes_walk_in": "12-11: B side (John may step out and chase) is harness steering, not the game; needs frame-simulator proof",
-    "invisible_filter_off": "12-11: needs frame-simulator proof of the B side",
-}
+# Both retired families leave PENDING_REDESIGN on 12-19 (L5 and L6, owner 12-17 notes 19 and 21, 12-18
+# "agreed"); their B sides are now proven from the game, not from our steering:
+#  * field_punishes_walk_in: the builder steps our own body box toward the standing field at our own
+#    walking speed (header) and meets the field's own kind-9 box, read from the refreshed frames table
+#    (id 200, frames 60-65, unioned when the saved field lost its frame); F3 says the meeting deals 40 and
+#    knocks down. The field's own lifetime is read from the log too: it is a logged object every tick it
+#    exists, so its first-seen tick plus the frame chain (frames 60-65 and their waits) and hit_a 3 give how
+#    long it stands (167 ticks); a pair is kept only when the field is still alive on the tick our walk would
+#    reach it, and a field already standing when logging began is dropped by reason. The proof tier rides on
+#    each pair as walk_in_proof: `swept_frame_live` (the field's own logged frame gave its exact box and its
+#    logged age proves it alive) or `swept_union_live` (no frame logged: the box is the union of the live
+#    frames, the most the field can reach, and its logged age still proves it alive at arrival). See
+#    build-flips-knowledge.mjs walkInProof / fieldAliveAt.
+#  * invisible_filter_off: B is Rudolf invisible, either the saved game's own blink (variant
+#    real_invisible) or his disappear frame 257, which plays next 1280 and so sets es = 1100-1280 = -180
+#    (variant frame257); the board carries that blink, so the model sees `invisible_ticks` (@931568). The
+#    engine gate px.js @894532 skips every hit while es!=0 except itr kinds 8 and 14, proven by a forced
+#    game (rudolf-257 gap 30: visible 500->461, invisible 500->500).
+PENDING_REDESIGN = {}
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
@@ -64,6 +79,9 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "reflect_strike_vs_strong_ball",
         "juggle_weak_hit", "hold_fifth_punch",
         "run_out_at_edge", "melee_out_of_reach",
+        # 12-19 (L5 and L6, owner 12-17 notes 19 and 21, 12-18 "agreed"): back with their B sides proven
+        # from the game (walkInProof's game boxes + F3; the logged blink + @894532).
+        "field_punishes_walk_in", "invisible_filter_off",
         # 12-12 (owner consistency ruling: every lesson in the pairs too): the
         # four NO_HONEST_PAIRS reverse-ball families the owners rebuilt with
         # frame_simulator verification rejoin KEEP. Their builders (reverse-field
