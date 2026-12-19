@@ -77,6 +77,8 @@ const { F } = await import(`${H}/state/fields.mjs`);
 const { meet, onFighter, ICE_TURNS, ICE_BALL, ICE_SWORD, FREEZE, CHASER, DEEP_BALL,
   SUPER_ARROW, FIREN_BALL, BISCUIT } = await import(`${H}/lf2data/interactions.mjs`);
 const { mpLoopFrames } = await import(`${H}/lf2data/frames.mjs`);
+const { standoffOf, meleeReach } = await import(`${H}/state/bot.mjs`);
+const { closeStopAt } = await import(`${H}/executor/actions.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const EFFECT_ITR = new Set([0, 1, 3, 6, 10, 11, 15, 16]);
@@ -529,6 +531,19 @@ for (const name of TAUGHT) {
     walkingSpeedz: header.walking_speedz,
     landingCrouch: fr[FLIP_LANDING]?.name === 'crouch' ? FLIP_LANDING : null,
     landing: landingOf(fr, header),
+    // "Close the distance" stops by MP (L1, L32). Both stops come from the
+    // harness's own code path (src/executor/actions.mjs closeStopAt), read here,
+    // never restated: with the MP for the cheapest ranged move it stops at this
+    // fighter's shooting range (standoffOf); without it, just outside the
+    // enemy's punch reach (meleeReach(enemy) + CLOSE_SLACK, 40). The enemy's
+    // reach is not a single number, so the stateless row states the rule and the
+    // grounded rows carry the actual stop.
+    close: {
+      cheapestRangedMp: p.cheapestRangedMp ?? null,
+      hasRanged: !!p.hasRanged,
+      standoff: standoffOf(p),
+      ownMeleeReach: meleeReach(p),
+    },
     hold: holdData(fr),
   };
 }
@@ -781,6 +796,8 @@ const { semanticState, resetFrameMemory } = await import(`${H}/state/arena.mjs`)
 const { studentCopy } = await import(`${H}/state/student.mjs`);
 const { ICE_BALL } = await import(`${H}/lf2data/interactions.mjs`);
 const { contactReach, mpLoopFrames } = await import(`${H}/lf2data/frames.mjs`);
+const { offer } = await import(`${H}/executor/policies.mjs`);
+const { closeStopAt } = await import(`${H}/executor/actions.mjs`);
 
 const TAUGHT = ['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf'];
 const TAUGHT_SET = new Set(TAUGHT);
@@ -800,7 +817,7 @@ const PER_SIT = 900;
 const PER_SIT_ME = { falling: 130, hold: 130, dizzy: 80,
   reach_close: 60, reach_in: 50, reach_out: 50, reach_far: 50, reach_off: 50 };
 const SIT_CAP = { john_full: 60, louis: 200, rudolf_transformed: 150, rudolf_stored: 150, rudolf_none: 150,
-  rudolf_invisible: 200, loop_running: 200,
+  rudolf_invisible: 200, loop_running: 200, close_stop: 200,
   frozen: 200, flipping: 120, lying: 200, burning: 120, weaponBall: 300,
   fieldBall: 400, offscreen: 120, firen_ball: 300, freeze_ball: 400,
   dennis_ball: 300, ball_hold: 200, run_edge: 120, run_mid: 120,
@@ -954,6 +971,28 @@ for (const d of dirs) {
         if ((t0.zGap ?? 99) <= 10 && t0.gap >= bnd.min + 25 && t0.gap < 200) cands.push(['reach_out', {}]);
         if ((t0.zGap ?? 99) <= 10 && t0.gap >= 200) cands.push(['reach_far', {}]);
         if ((t0.zGap ?? 0) >= 18) cands.push(['reach_off', {}]);
+      }
+    }
+    // "Close the distance" is offered (L32): the stop the harness's own code
+    // path walks to, with the branch the MP picks. Only where the option text
+    // shows the walk (a plain or a stopping walk).
+    {
+      const prof = profileFor(mn);
+      let opts;
+      try { opts = offer({ ...a, nearest: a.threats[0]?.gap ?? Infinity }, prof); } catch { opts = null; }
+      // A stopping walk only: the off-screen text ("Walk toward the enemy.")
+      // names no stop, so a row answering with one would be wrong there.
+      const text = opts?.close_distance;
+      if (typeof text === 'string' && /(?:stop \d+ away|stopping \d+ away)/.test(text)) {
+        const near = th[0];
+        const mp = Math.min(a.me.mp ?? 0, 500);
+        const stop = Math.round(closeStopAt(prof, { ...a.me, mp }, near));
+        const canPay = !!(prof?.hasRanged && mp >= (prof.cheapestRangedMp ?? 0));
+        // The stop is kept only as a presence check (a stopping walk). The
+        // question and answer carry no number: the printed stop is a harness
+        // setting the model reads from the option text (L19).
+        cands.push(['close_stop', { closeStop: stop, closeCanPay: canPay,
+          closeCheapest: prof?.cheapestRangedMp ?? null, closeStateHasCosts: false }]);
       }
     }
     if (!cands.length) continue;
@@ -3468,6 +3507,38 @@ FOLLOW_UP_MOVE_NAMES = {
 }
 
 
+def generate_close_facts(fighters: dict) -> list[dict]:
+    """"Close the distance" (L32, the owner 12-19: "I recommend adding it once
+    the fact school work converges"): what the option does, per fighter. The two
+    stops are the harness's own code path (src/executor/actions.mjs closeStopAt,
+    read off the extractor's `close`): with the MP for this fighter's cheapest
+    ranged move it stops at that move's shooting range; without that MP, just
+    outside the enemy's punch reach. No stop number is stated: the printed stop
+    is a harness setting the model reads from the option text (L19 draws it
+    90-300 across training boards), so the row states the rule and the option
+    text carries the distance. Facts only, no advice."""
+    facts: list[dict] = []
+    for fighter, data in fighters.items():
+        close = data.get("close") or {}
+        if not close.get("hasRanged"):
+            continue
+        facts.append(engine_fact("close_distance", fighter, "stop_at", [
+            f"What decides where {fighter}'s \"close the distance\" walk stops?",
+            f"{fighter} picks \"close the distance\". Where does the walk stop?",
+            f"Describe the stop of {fighter}'s \"close the distance\" when it can pay for a shot and when it cannot.",
+        ], "the stop follows the MP for this fighter's cheapest ranged move: with that MP it stops at that move's "
+           "shooting range; without it, just outside the enemy's punch reach. The option text prints the stop distance.", [
+            "it always stops at its cheapest ranged move's shooting range, whatever its MP.",
+            "it always walks in to just outside the enemy's punch reach, whatever its MP.",
+            "it stops right up against the enemy whatever its MP.",
+            "its stop does not depend on MP: it stops where the nearest enemy's line ends.",
+            "it stops at the enemy's punch reach with MP, and at its shooting range without it, reversing the two.",
+        ], ["src/executor/actions.mjs closeStopAt (L1)",
+            "src/state/bot.mjs standoffOf (the cheapest ranged move's shooting range)",
+            "training/touchup/rulings.md Close the distance (L19 draws the printed stop, so no row states it)"]))
+    return facts
+
+
 def generate_landing_facts(fighters: dict) -> list[dict]:
     """The four landing facts (L7, the owner 12-17 "in"; numbers per fighter off
     the frame tables via landingOf). Engine rules: px.js @873946 (frame 215:
@@ -4191,6 +4262,10 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         if not (fact.get("eng") or {}).get("loop"):
             return None
         return (["loop_running"], "F", "loop")
+    if kind == "close_distance":
+        # "Close the distance" on a real moment where it is offered (L32): the
+        # fact's own fighter, the stop from the harness's own code path.
+        return (["close_stop"], "F", "close")
     if kind == "invisible_body":
         # Enemy Rudolf invisible right now (L22): only where the game read
         # carries threats[].invisible_ticks (the counter logged negative, never a
@@ -5213,6 +5288,49 @@ def b_loop(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | No
     return (train, test, fact["ans"], list(fact["pool"]))
 
 
+def b_close(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
+    """"Close the distance" on a real moment (L32): which of the two stops
+    applies, computed by the harness's own code path (the sampler's closeStop/
+    closeCanPay, from src/executor/actions.mjs closeStopAt). No stop number is
+    asked or answered: the printed distance is a harness setting the model reads
+    from the option text (L19), so the row asks which stop applies and why, from
+    the MP in the state against the cheapest ranged move's cost. The cost is only
+    named when the state's own move list carries it; today the state prints no
+    own move list, so the answer states the branch without it."""
+    s = sample or {}
+    pay = s.get("closeCanPay")
+    if pay is None or not isinstance(s.get("closeStop"), int):
+        return None
+    if (state.get("me") or {}).get("name") != fact["F"]:
+        return None
+    t = (state.get("threats") or [None])[0]
+    if not t or t.get("name") == fact["F"]:
+        return None
+    enemy = t["name"]
+    # The state's own move list carries the cheapest ranged move's cost only where
+    # a state prints one (currently none does); name it only then.
+    cost = s.get("closeCheapest")
+    cost_of = f" (cost {cost} MP)" if s.get("closeStateHasCosts") and isinstance(cost, int) else ""
+    if pay:
+        ans = f"at that move's shooting range: the state's MP covers your cheapest ranged move{cost_of}"
+    else:
+        ans = (f"just outside {enemy}'s punch reach: the state's MP is short of your cheapest ranged move{cost_of}")
+    train = [
+        f"From the state, you pick \"close the distance\" toward {enemy}. Which stop does the walk use, and why?",
+        f"Going by the state, does \"close the distance\" stop at your shooting range or at {enemy}'s punch reach, and why?",
+    ]
+    test = f"In the state you pick \"close the distance\" with {enemy} ahead. Which of the two stops applies?"
+    wrongs = [
+        (f"just outside {enemy}'s punch reach: the state's MP is short of your cheapest ranged move" if pay
+         else "at your cheapest ranged move's shooting range: the state's MP covers it"),
+        "it stops right up against the enemy whatever the MP",
+        "its stop does not depend on MP: it stops where the enemy's line ends",
+        "at the enemy's punch reach with MP, and at your shooting range without it",
+        "out of sight of the enemy: it stops as soon as the enemy leaves your line",
+    ]
+    return (train, test, ans, wrongs)
+
+
 def b_invisible(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
     """Enemy Rudolf invisible in this state: hits pass through him. The state
     carries threats[].invisible_ticks while his blink counter is negative (raw
@@ -5302,7 +5420,7 @@ BUILDERS = {
     "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
     "louisarm": b_louisarm, "rudolfform": b_rudolfform, "turnback": b_turnback, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
     "held": b_held, "strike": b_strike, "fire": b_fire, "field": b_field,
-    "reach": b_reach, "invisible": b_invisible, "loop": b_loop, "reflect": b_reflect,
+    "reach": b_reach, "invisible": b_invisible, "loop": b_loop, "reflect": b_reflect, "close": b_close,
 }
 
 
@@ -5927,6 +6045,7 @@ def main() -> int:
                   + generate_collision_facts(rules) + generate_meeting_facts(fighters, rules)
                   + generate_reflect_boundary_facts(rules)
                   + generate_landing_facts(fighters)
+                  + generate_close_facts(fighters)
                   + generate_final_review_facts(fighters)
                   + generate_own_state_and_reach_facts(fighters))
 
