@@ -25,7 +25,7 @@ pwait() { wait; local t bad=0
 cp "$S" "$D/split.json"
 export BUILD_DIR=$D
 # The ball builder is the longest step (32 of data-t7's 47 minutes, alone from 09:42 to 10:00), and it reads only the
-# split, training/test-moments.jsonl and runs/, never score.mjs or export.mjs output, so it starts first and runs
+# split and runs/, never score.mjs or export.mjs output, so it starts first and runs
 # alongside them (owner 12-12: "do 1").
 prun reverse-balls node --max-old-space-size=6144 training/build-flips-reverse-balls.mjs --split "$S"
 run node --max-old-space-size=6144 training/score.mjs --out "$D/scored.jsonl"

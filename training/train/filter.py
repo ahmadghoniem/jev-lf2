@@ -60,7 +60,9 @@ for name in ("train.jsonl", "val.jsonl", "holdout.jsonl", "facts/train.jsonl", "
     if not dst.exists():
         shutil.copy2(D / name, dst)
 
-test_ids = {r["id"] for r in read(REPO / "training" / "test-moments.jsonl")}
+# The retired counterfactual test's 129 games are released to train (owner 12-19,
+# L25): nothing grades test-moments.jsonl now, so its moments are no longer held
+# out of the pair rows. The board labels (ruled_out etc.) are untouched.
 dev_ids = {r["id"] for r in read(D / "flips-dev-all.jsonl")}
 
 
@@ -87,8 +89,6 @@ def ruled_out(r):
 
 train, why = [], Counter()
 for r in read(BACKUP / "train.jsonl"):
-    if r["id"] in test_ids:
-        why["test pair moment"] += 1; continue
     if r["id"] in dev_ids:
         why["flip dev moment"] += 1; continue
     rule = ruled_out(r) if r["rk"] in IMITATE else None
@@ -97,14 +97,12 @@ for r in read(BACKUP / "train.jsonl"):
     train.append(r)
 write(D / "train.jsonl", train)
 
-val = [r for r in read(BACKUP / "val.jsonl") if r["id"] not in test_ids]
-why["val/holdout test pair moment"] = len(read(BACKUP / "val.jsonl")) - len(val)
+val = read(BACKUP / "val.jsonl")
 write(D / "val.jsonl", val)
 src = BACKUP / "holdout.jsonl"
-hold = [r for r in read(src) if r["id"] not in test_ids] if src.exists() else val
+hold = read(src) if src.exists() else val
 held_runs = {r.get("run") or r["id"].split("/")[0] for r in hold}
 assert hold is val or not (held_runs & {r.get("run") or r["id"].split("/")[0] for r in train + val}), "holdout games also in train or val"
-why["holdout test pair moment"] = (len(read(src)) - len(hold)) if src.exists() else 0
 write(D / "holdout.jsonl", hold)
 
 

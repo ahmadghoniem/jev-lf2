@@ -19,7 +19,6 @@ const { contactReach, nextHit, BODY_HALF } = await import(`${H}/lf2data/frames.m
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const BASE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev.jsonl`;
 const BASE_TRAIN_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-train.jsonl`;
 const PRIOR_SPLIT_PATHS = process.argv.includes('--split') ? [`${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/train.jsonl`] : [
@@ -434,16 +433,17 @@ function readRunSet(path, extractor) {
   return s;
 }
 
-const testRuns = readRunSet(TEST_CF_PATH, (r) => r.id?.split('/')[0]);
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); their moments are no longer held out, so no scan or integrity check
+// references the retired test list any more.
 const baseDevRuns = readRunSet(BASE_DEV_PATH, (r) => r.run);
 const baseTrainRuns = readRunSet(BASE_TRAIN_PATH, (r) => r.run);
 const priorSplitRuns = new Set();
 for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
-const forbiddenEverywhere = new Set([...testRuns, ...(HAS_SPLIT ? [] : baseDevRuns)]);
-const usedByAnyOtherSplit = new Set([...testRuns, ...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
+const forbiddenEverywhere = new Set([...(HAS_SPLIT ? [] : baseDevRuns)]);
+const usedByAnyOtherSplit = new Set([...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
 
@@ -1478,8 +1478,6 @@ const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
-const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
-const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
 const overlapTrainBaseDev = [...usedTrainRuns].filter((r) => baseDevRuns.has(r));
 const overlapDevBaseDev = HAS_SPLIT ? [] : [...usedDevRuns].filter((r) => baseDevRuns.has(r));
 const overlapDevBaseTrain = [...usedDevRuns].filter((r) => baseTrainRuns.has(r));
@@ -1503,11 +1501,11 @@ const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
   (r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))
 ).length;
 
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
+if (overlapTrainDev.length
     || overlapTrainBaseDev.length || overlapDevBaseDev.length || overlapDevBaseTrain.length || overlapDevPriorSplits.length
     || trainAfterCutoff.length || perRunCapViolations.length || heldOutInTrain || devHeldOutMissingFlag || nonTaughtViolations) {
   console.error('INTEGRITY CHECK FAILED:', JSON.stringify({
-    overlapTrainDev, overlapTrainTest, overlapDevTest,
+    overlapTrainDev,
     overlapTrainBaseDev, overlapDevBaseDev, overlapDevBaseTrain, overlapDevPriorSplits,
     trainAfterCutoff, perRunCapViolations, heldOutInTrain, devHeldOutMissingFlag, nonTaughtViolations,
   }, null, 2));
@@ -1570,7 +1568,6 @@ const report = {
     devPairs: devOutRows.length,
     trainDistinctRuns: usedTrainRuns.size,
     devDistinctRuns: usedDevRuns.size,
-    testDistinctRuns: testRuns.size,
     baseDevDistinctRuns: baseDevRuns.size,
     baseTrainDistinctRuns: baseTrainRuns.size,
     scannedRuns,
@@ -1579,8 +1576,6 @@ const report = {
   },
   overlapChecks: {
     train_x_dev: overlapTrainDev.length,
-    train_x_test: overlapTrainTest.length,
-    dev_x_test: overlapDevTest.length,
     train_x_base_dev: overlapTrainBaseDev.length,
     dev_x_base_dev: overlapDevBaseDev.length,
     dev_x_base_train: overlapDevBaseTrain.length,

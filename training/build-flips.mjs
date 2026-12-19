@@ -23,7 +23,6 @@ import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const HAS_SPLIT = !!SPLIT;
@@ -514,11 +513,10 @@ function auditPair(fam, A, B, ruledOut, profile) {
   return { ok: true, diff };
 }
 
-const testRows = readFileSync(TEST_CF_PATH, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-const testRuns = new Set(testRows.map((r) => r.id.split('/')[0]));
-
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); their moments are no longer held out, so no scan or integrity check
+// references the retired test list any more.
+const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -1709,8 +1707,6 @@ const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
-const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
-const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
 const trainAfterCutoff = HAS_SPLIT ? [] : [...usedTrainRuns].filter((r) => r >= TRAIN_CUTOFF);
 
 const perRunCapViolations = [];
@@ -1729,10 +1725,10 @@ const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
   (r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))
 ).length;
 
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length
+if (overlapTrainDev.length
     || trainAfterCutoff.length || perRunCapViolations.length || heldOutInTrain || nonTaughtViolations) {
   console.error('INTEGRITY CHECK FAILED:', JSON.stringify({
-    overlapTrainDev, overlapTrainTest, overlapDevTest, trainAfterCutoff,
+    overlapTrainDev, trainAfterCutoff,
     perRunCapViolations, heldOutInTrain, nonTaughtViolations,
   }, null, 2));
   process.exit(1);
@@ -1797,15 +1793,12 @@ const report = {
     devPairs: devOutRows.length,
     trainDistinctRuns: usedTrainRuns.size,
     devDistinctRuns: usedDevRuns.size,
-    testDistinctRuns: testRuns.size,
     scannedRuns,
     scannedTicks,
     totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0),
   },
   overlapChecks: {
     train_x_dev: overlapTrainDev.length,
-    train_x_test: overlapTrainTest.length,
-    dev_x_test: overlapDevTest.length,
     train_on_or_after_2026_11_22: trainAfterCutoff.length,
     held_out_in_train: heldOutInTrain,
     non_base_fighter_rows: nonTaughtViolations,

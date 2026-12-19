@@ -27,10 +27,11 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   NO"): run ids are collected with a regex over the whole JSON line, not only the
   top-level run, because pairs carry nested provenance (donor runs in evidence,
   meet_audit, why text with a run id, Fact School state sources). A train file
-  (flips-train-all, train.jsonl, facts/train.jsonl) fails on any dev, val, test
-  or sealed run id; a dev file (flips-dev-all.jsonl) fails on any train,
-  test or sealed run id (val donors and base runs are same-split by
-  construction). All of these checks apply to whole games;
+  (flips-train-all, train.jsonl, facts/train.jsonl) fails on any dev, val
+  or sealed run id; a dev file (flips-dev-all.jsonl) fails on any train
+  or sealed run id (val donors and base runs are same-split by
+  construction). All of these checks apply to whole games; the retired
+  counterfactual test's 129 games were released to train (owner 12-19, L25);
 - a mirror match anywhere: no fighter against itself in games, fight rows, pairs,
   probes or Fact School examples (12-05). The one game-real exception is Rudolf's
   transform: after he turns into the caught fighter, state me.name is that fighter's
@@ -197,12 +198,11 @@ split_games: dict[tuple[str, str], dict[str, str]] = {}
 # Besides the top-level run, pairs carry nested provenance (donor runs in
 # evidence, meet_audit, why text with a run id, Fact School state sources), so
 # run ids are collected with a regex over the whole JSON line, not only the
-# top-level run field. Train files must not touch dev, val, test or sealed
-# runs; dev files must not touch train, test or sealed runs (val references
-# in dev are same-split donors and base runs by construction, since dev runs
-# ARE val runs). All training checks apply to whole games.
+# top-level run field. Train files must not touch dev, val or sealed runs;
+# dev files must not touch train or sealed runs (val references in dev are
+# same-split donors and base runs by construction, since dev runs ARE val
+# runs). All training checks apply to whole games.
 RUN_RE = re.compile(r"20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d")
-RUNTICK_RE = re.compile(r"(20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d)/(\d+)")
 
 
 def note_game(family, split, game, where):
@@ -227,37 +227,14 @@ def game_of_factschool(r):
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
 val_runs = set(split.get("val") or [])
 sealed_runs = set(split.get("sealed") or [])
-test_ticks = split.get("test") or {}
-test_win = split.get("testWindow") or 0
-test_runs = set(test_ticks)
-tm_ticks = {}
-for _p in (Path(__file__).resolve().parents[1] / "test-moments.jsonl", D / "test-moments.jsonl"):
-    if _p.exists():
-        for _l in _p.read_text(encoding="utf8").splitlines():
-            if not _l.strip():
-                continue
-            try:
-                _id = json.loads(_l)["id"]
-                _run, _tick = _id.rsplit("/", 1)
-                tm_ticks.setdefault(_run, set()).add(int(_tick))
-            except Exception:
-                pass
-        break
-test_runs |= set(tm_ticks)
+# The retired counterfactual test's 129 games (test-moments.jsonl) are released to
+# train (owner 12-19, L25): nothing grades those moments now, so their run ids and
+# ticks are no longer held out. Only val and sealed stay forbidden.
 
 
 def raw_lines(name):
     p = D / name
     return [l for l in open(p, encoding="utf8") if l.strip()] if p.exists() else []
-
-
-def check_test_ticks(text, where):
-    for m in RUNTICK_RE.finditer(text):
-        run, tick = m.group(1), int(m.group(2))
-        if run in test_ticks and any(abs(tick - w) <= test_win for w in test_ticks[run]):
-            bad("test window tick referenced", f"{where}: {run}/{tick}")
-        elif tick in tm_ticks.get(run, ()):
-            bad("test-moments tick referenced", f"{where}: {run}/{tick}")
 
 
 def check_run_refs(text, where, forbidden, kind):
@@ -284,7 +261,7 @@ for _l in raw_lines("train.jsonl"):
     except Exception:
         pass
 train_nat_runs -= {None}
-held_runs = val_runs | test_runs | sealed_runs
+held_runs = val_runs | sealed_runs
 forbidden_train = held_runs | flip_runs["dev"]
 
 # Also check the builder parts before selection. A retired or deduplicated
@@ -427,11 +404,11 @@ def check_margin(r, where):
 claimed_moments = {}
 for name, lines in pair_lines.items():
     is_train = "train" in name
-    # Train files must not touch dev, val, test or sealed. Dev files must not
-    # touch train, test or sealed; val references in dev are same-split donors
+    # Train files must not touch dev, val or sealed. Dev files must not
+    # touch train or sealed; val references in dev are same-split donors
     # and base runs by construction (dev runs ARE val runs).
-    forbidden = forbidden_train if is_train else flip_runs["train"] | train_nat_runs | test_runs | sealed_runs
-    kind = "train pair references held-out game" if is_train else "dev pair references train/test/sealed game"
+    forbidden = forbidden_train if is_train else flip_runs["train"] | train_nat_runs | sealed_runs
+    kind = "train pair references held-out game" if is_train else "dev pair references train/sealed game"
     for l in lines:
         r = json.loads(l)
         where = f"{name} {r['family']} {r['id']}"
@@ -522,7 +499,6 @@ for _l, r in ((l, json.loads(l)) for l in raw_lines("scenarios.jsonl")):
     # Validation games are shared by pair dev, probes and scenarios (all evaluation); training and sealed games are not.
     check_run_refs(_l, where, flip_runs["train"] | train_nat_runs | sealed_runs,
                    "scenario board references a training or sealed run")
-    check_test_ticks(_l, where)
     scenario_counts[r.get("group")] += 1
 if not scenario_counts:
     bad("scenarios.jsonl missing or empty", "build")

@@ -53,7 +53,6 @@ const { meet } = await import('../src/lf2data/interactions.mjs');
 const { ticksToMeet } = await import(`${H}/state/enemykit.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const HAS_SPLIT = !!SPLIT;
@@ -269,14 +268,10 @@ const AUDIT_SPEC = {
   },
 };
 
-const testRuns = (() => {
-  try {
-    return new Set(readFileSync(TEST_CF_PATH, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).id.split('/')[0]));
-  } catch { return new Set(); }
-})();
-
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); their moments are no longer held out, so no scan or integrity check
+// references the retired test list any more.
+const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
@@ -1476,8 +1471,6 @@ const devOutRows = FAMILIES.flatMap((f) => selected.dev[f]).map(stripMeta);
 const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
-const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
-const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
 const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
   for (const [fam, list] of Object.entries(byFam)) {
@@ -1502,8 +1495,8 @@ for (const [splitName, list] of [['train', trainOutRows], ['dev', devOutRows]]) 
     }
   }
 }
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations || splitRefViolations.length) {
-  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, overlapTrainTest, overlapDevTest, perRunCapViolations, nonTaughtViolations, mirrorViolations, splitRefViolations: splitRefViolations.slice(0, 20) }, null, 2));
+if (overlapTrainDev.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations || splitRefViolations.length) {
+  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, perRunCapViolations, nonTaughtViolations, mirrorViolations, splitRefViolations: splitRefViolations.slice(0, 20) }, null, 2));
   process.exit(1);
 }
 mkdirSync(OUT_DIR, { recursive: true });
@@ -1554,7 +1547,7 @@ const report = {
     'field_blocks_shot lifetime: the logged wall carries the live kind-9 box but no frame or clock, so only a freshly cast field (wall half 5/9.5 = object frames 60/61, the first ticks of its life) is admitted — a mid-life field could expire before the shot arrives and the logs cannot rule that out. If the funnel shows this starves the family, the fix is a logged field clock (engine-side), not a looser gate.',
   ],
   overlapChecks: {
-    train_x_dev: overlapTrainDev.length, train_x_test: overlapTrainTest.length, dev_x_test: overlapDevTest.length,
+    train_x_dev: overlapTrainDev.length,
     cross_split_line_refs: splitRefViolations.length,
     per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations,
   },

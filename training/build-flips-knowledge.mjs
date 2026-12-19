@@ -31,7 +31,6 @@ const { meet } = await import('../src/lf2data/interactions.mjs');
 const { BOT } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
-const TEST_CF_PATH = `${REPO}/training/test-moments.jsonl`;
 const SPLIT_PATH = process.argv.includes('--split') ? process.argv[process.argv.indexOf('--split') + 1] : null;
 const SPLIT = SPLIT_PATH && JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const HAS_SPLIT = !!SPLIT;
@@ -312,14 +311,10 @@ function auditPair(fam, A, B, ruledOut, profile, names = null) {
   return { ok: true, diff };
 }
 
-const testRuns = (() => {
-  try {
-    return new Set(readFileSync(TEST_CF_PATH, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l).id.split('/')[0]));
-  } catch { return new Set(); }
-})();
-
-for (const run of Object.keys(SPLIT?.test ?? {})) testRuns.add(run);
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !testRuns.has(d)).sort().reverse();
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); their moments are no longer held out, so no scan or integrity check
+// references the retired test list any more.
+const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
@@ -1124,8 +1119,6 @@ const devOutRows = FAMILIES.flatMap((f) => selected.dev[f]).map(stripMeta);
 const usedTrainRuns = new Set(trainOutRows.map((r) => r.run));
 const usedDevRuns = new Set(devOutRows.map((r) => r.run));
 const overlapTrainDev = [...usedTrainRuns].filter((r) => usedDevRuns.has(r));
-const overlapTrainTest = [...usedTrainRuns].filter((r) => testRuns.has(r));
-const overlapDevTest = [...usedDevRuns].filter((r) => testRuns.has(r));
 const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
   for (const [fam, list] of Object.entries(byFam)) {
@@ -1136,8 +1129,8 @@ for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.de
 }
 const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter((r) => !TAUGHT.has(r.names.me) || !r.names.threats.every((n) => TAUGHT.has(n))).length;
 const mirrorViolations = [...trainOutRows, ...devOutRows].filter((r) => r.names.me.toLowerCase() === r.names.threats[0].toLowerCase()).length;
-if (overlapTrainDev.length || overlapTrainTest.length || overlapDevTest.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations) {
-  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, overlapTrainTest, overlapDevTest, perRunCapViolations, nonTaughtViolations, mirrorViolations }, null, 2));
+if (overlapTrainDev.length || perRunCapViolations.length || nonTaughtViolations || mirrorViolations) {
+  console.error('INTEGRITY CHECK FAILED:', JSON.stringify({ overlapTrainDev, perRunCapViolations, nonTaughtViolations, mirrorViolations }, null, 2));
   process.exit(1);
 }
 mkdirSync(OUT_DIR, { recursive: true });
@@ -1168,6 +1161,6 @@ for (const fam of FAMILIES) {
     },
   };
 }
-const report = { outputs: { train: TRAIN_OUT, dev: DEV_OUT }, totals: { trainPairs: trainOutRows.length, devPairs: devOutRows.length, trainDistinctRuns: usedTrainRuns.size, devDistinctRuns: usedDevRuns.size, scannedRuns, scannedTicks, totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0) }, overlapChecks: { train_x_dev: overlapTrainDev.length, train_x_test: overlapTrainTest.length, dev_x_test: overlapDevTest.length, per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations }, families: familyReport };
+const report = { outputs: { train: TRAIN_OUT, dev: DEV_OUT }, totals: { trainPairs: trainOutRows.length, devPairs: devOutRows.length, trainDistinctRuns: usedTrainRuns.size, devDistinctRuns: usedDevRuns.size, scannedRuns, scannedTicks, totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0) }, overlapChecks: { train_x_dev: overlapTrainDev.length, per_run_cap_violations: perRunCapViolations.length, non_base_fighter_rows: nonTaughtViolations, mirror_rows: mirrorViolations }, families: familyReport };
 writeFileSync(`${OUT_DIR}/report-flips-knowledge.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));

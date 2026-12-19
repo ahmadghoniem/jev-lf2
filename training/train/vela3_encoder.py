@@ -167,8 +167,17 @@ class DecisionEncoder(nn.Module):
 
     def encode(self, state, q, state_ids=None):
         qq = to_row("q", state, q)["questions"][0]; st = to_row("q", state, q)["parts"][0]["text"]
+        # Order-free option reading (L18, the owner 12-16 "approved for the retrain"; the measured leak is
+        # findings.md F20: reversing the menu moved the top pick on 85 of 400 asks). Laying the options
+        # down sorted by name alone is enough: the same ask in another order encodes the identical token
+        # sequence, so every option keeps one position in one shared context and the pick cannot depend
+        # on the menu order. The server needs no change -- train.py copies this file into each saved
+        # model. The paper's stronger reading (arXiv 2612.17970) also isolates the options from each
+        # other and gives them one shared logical position; that needs the compiled server to forward
+        # branch positions and a block mask, and is listed, not built.
+        opts = sorted(qq["options"].items(), key=lambda kv: kv[0])
         ids = [self.tok.bos_token_id, self.mk["[Q]"]] + self._ids(qq["text"]); opt_pos, names = [], []
-        for n, d in qq["options"].items():
+        for n, d in opts:
             opt_pos.append(len(ids)); names.append(n); ids += [self.mk["[O]"]] + self._ids(opt_text(n, d))
         ids.append(self.mk["[SEP_SCHEMA]"]); ps = len(ids)
         ids += [self.mk["[SEG_user]"]] + (state_ids if state_ids is not None else self._ids(st)); pe = len(ids); ids.append(self.tok.eos_token_id)

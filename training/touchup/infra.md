@@ -2,7 +2,7 @@
 
 ## Student model (`vela3-fast`, UltraBERT-380M)
 - **24 layers: 16 local (128 tokens either side), 8 global (every 3rd).** Check: `attention_windows` is `[128, 128, None] x 8` and `rope_theta` is 10,000 local / 2,560,000 global in any `training/train/models/*/config.json`.
-- **Input order and readout:** `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`. Each option is scored by `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean state))) / tau + MLP(H[O_i])` (`training/train/vela3_encoder.py:128,194`). Comparing a number inside an option with a number in the state hundreds of tokens away relies on the 8 global layers.
+- **Input order and readout:** `[BOS] [Q] instructions [O] option ... [SEP_SCHEMA] [SEG_user] state [EOS]`. Each option is scored by `cosine(w_o(norm(H[O_i])) + w_q(norm(H[Q])), w_p(norm(mean state))) / tau + MLP(H[O_i])` (`training/train/vela3_encoder.py:128,203`). Comparing a number inside an option with a number in the state hundreds of tokens away relies on the 8 global layers.
 - **Compiled padding:** `Compiled` in `training/serve/scripts/vela_server.py:20-50` rounds each ask up to a multiple of 128 tokens (up to 2,560, `max_rows=1`). Padding is masked and changes only speed, never the answer. The model's own blocked CUDA path (`modeling_ultrabert.py`, `BLOCK = 128`) starts at `BLOCKED_FROM = 4096`.
 - **Looped serve cost (12-02 check, `archive/bench-results/compile-check-loop-1202.log`):** K = 2 (`layers 9-17`, 37 passes vs 28) adds about a third to latency (90.7 ms median, 123.3 ms p90 on 400 asks); compiled vs plain bf16 differed on 2 of 400 top picks (max prob diff 0.0092). First compile takes ~14 min.
 

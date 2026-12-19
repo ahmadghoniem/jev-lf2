@@ -48,13 +48,9 @@ const maxPerRun = 3;
 const target = { train: 60, dev: 20 };
 const movement = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const validation = new Set(split.val);
-const forbidden = new Set([...split.sealed, ...Object.keys(split.test)]);
-const testMoments = join(training, 'test-moments.jsonl');
-if (existsSync(testMoments)) {
-  for (const line of readFileSync(testMoments, 'utf8').trim().split('\n')) {
-    if (line) forbidden.add(JSON.parse(line).id.split('/')[0]);
-  }
-}
+// The retired counterfactual test's 129 games are released to train (owner 12-19,
+// L25); only sealed games stay forbidden here.
+const forbidden = new Set([...split.sealed]);
 const pools = { train: { edge: [], mid: [] }, dev: { edge: [], mid: [] } };
 const counts = { train: {}, dev: {} };
 const count = (splitName, key) => { counts[splitName][key] = (counts[splitName][key] ?? 0) + 1; };
