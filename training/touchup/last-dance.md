@@ -24,6 +24,20 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 - Workers: Neon (+ Helium swarms), Helium alone, Muse Ember 1.1 (opencode `meta/muse-ember-1.1`), codex seats (Sol,
   Astra, Terra, Luna), Grok 4.7 medium (Grok Build), Weave last (slow). Sonnet subagents may review past worker runs.
   Antigravity's quota resets in about 8 h from 12-19 ~16:45: its remaining quota may be used fully.
+- The council plans and ideates; Muse Ember 1.1, Helium and Weave execute and never sit on it (owner 12-19, on
+  round 1). Council from round 2: Sol, Neon, Grok 4.7 medium.
+- Rulings on round 1 (owner 12-19, 4ac022d8 after the round-1 report):
+  - D2: drop the 15% ungraded-picks rule as a blocker ("make it non blocking"); grade the picks it left ungraded
+    ("diff grade them"). Steps 40, 160 and 360 were each as good or better in places (F15); keeping step 0 was bad.
+  - D1: 360 steps, not 600; more only if the council argues for it. Fight rows only if they don't spoon-feed the
+    model (Neon's chess analysis, c20dcd73:19300) and the other seats agree; the owner is not keen yet.
+  - D4: no training data from the step-160 model's own play by default (the owner recalls a paper favouring data we
+    write ourselves; to check, c20dcd73:19300 / 836eb6b2:4850 on arXiv 2402.04494).
+  - D7: both builder claims get checked (Helium, 12-19).
+  - The 5 unmerged branches are not merged blindly: they may contradict today's direction.
+  - Past training-data mistakes (e.g. the ally pairs with `allies: 0`, F14) are mined from the transcripts into a
+    checklist the new bundle is checked against (Muse Ember 1.1, 12-19).
+  - D3 (run/dash attack approach helper): the owner is unsure; open.
 
 ## Access (checked 12-19 ~16:50)
 | Tool | State |
@@ -44,6 +58,8 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 ## Council round 1 (12-19 ~20:00, scouting): `~/.mngr/council/lf2-lastdance/round-1/`, disputes in `disputes.md` there
 - Settled: run_out 161 -> 0 is `9880766` (edge sentence removed); L30 not ready; 34 games live only in wt-fairtest and
   wt-oldexec (copy before removing); data-t8 built in 28 min, 12-12 training took 55 min; Neon at 2% weekly.
+- Done 12-19: the 34 games (25 fair test 12-13, 9 old executor 12-12), their logs and the old executor's `invalid/`
+  copied into `jev-harness/runs/` (diff-checked). Not in `training/split-final.json`, so no build uses them yet.
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
