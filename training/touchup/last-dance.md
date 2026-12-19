@@ -67,7 +67,14 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 - 12-19: Muse Ember 1.1 catalogued 64 past training-data mistakes (`~/.mngr/council/lf2-lastdance/data-mistakes.md`).
 - 12-19: L20 playing (owner: "If you think they worth to be played do it"): `scratch/l20-games.sh`, label
   `l20-train-160`. D3 closed: the run/dash approach helper stays out for now (owner "agreed").
-- 12-19: council round 2 (Sol, Neon, Grok) on `brief-2.md`: the final plan.
+- 12-19: council round 2 (Sol, Neon, Grok) on `brief-2.md`, answers in `~/.mngr/council/lf2-lastdance/round-2/`.
+  All three: 360 steps, lr 8e-6, no attack rows, cap the block pairs (Sol 8%, Neon 120/120 + run_out_at_edge 40,
+  Grok at most 10% after selection), drop loop_stop_lying and L30 this run, fix the exit-frame menu text, pin the
+  close-distance text on both boards of MP pairs (Sol: conditional wording instead), grade defend and leap attack in
+  the probes, 15% rule printed only, the new model plays the 20 CRAZY fixtures. Split: step 0 as a hard floor (Grok:
+  export nothing if no step beats it) vs best trained step flagged (Sol, Neon); clock check before the data freeze
+  (Sol) vs beside it on the 15 new games (Neon, Grok). Their builder, Helium, has 1% Antigravity weekly left until
+  Sun 01:30. Waiting on the owner.
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
