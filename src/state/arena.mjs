@@ -133,6 +133,7 @@ export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? 
 
 export function readArena(entities, { slot, name, isLive, heldTracker, motionTracker, energyTracker,
                                       ownEnergyTracker, stageWidth = Infinity, stageDepth = null } = {}) {
+  if (!entities || (entities.screen != null && entities.screen !== 0)) return null;
   const fighters = entities.filter((e) => e.type === 0).map(readFighter);
   const rawFighters = new Map(entities.filter((e) => e.type === 0).map((e) => [e.slot, e]));
   const itemHolder = (e) => {

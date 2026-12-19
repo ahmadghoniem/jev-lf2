@@ -338,6 +338,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
 
     const tWait = performance.now();
     const live = sync ? await pool.next() : await pool.read();
+    // The game left the fight screen (L27): nothing more is read, and the game ends here rather than spinning until
+    // the time limit or reading fighters the menu has regrouped (a live foe read as an ally gave a false win). The
+    // outcome comes from the last fight ticks: we were dying or dead, or no foe was left standing; else it is unknown.
+    if (live?.screen != null && live.screen !== 0) {
+      counts.outcome = confirmedDead || deadStreak > 0 ? 'lost' : noEnemyStreak > 0 ? 'won' : 'left_fight';
+      await kb.releaseAll();
+      break;
+    }
     const rawHits = live?.hits ?? [];
     if (live?.hasHits) counts.hitReceipts = true;
     const t0 = performance.now();

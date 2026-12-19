@@ -36,6 +36,7 @@ export async function openEntityPool(cdp, className = CLASSES.entity) {
     const list = parsed?.entities ?? [];
     if (Array.isArray(parsed?.hits)) Object.defineProperty(list, 'hits', { value: parsed.hits, enumerable: false });
     if (parsed?.hasHits) Object.defineProperty(list, 'hasHits', { value: true, enumerable: false });
+    if (parsed?.screen != null) Object.defineProperty(list, 'screen', { value: parsed.screen, enumerable: false });
     return list;
   };
 
@@ -69,6 +70,15 @@ export async function openEntityPool(cdp, className = CLASSES.entity) {
 }
 
 export const READ_LIVE = `function (identity) {
+  const game = typeof FouV !== 'undefined' && FouV._ ? FouV._ : null;
+  const screen = game && typeof game.J0 === 'number' ? game.J0 : null;
+  const hasHits = typeof Sh7E !== 'undefined' && Array.isArray(Sh7E._hits);
+  const hits = hasHits && Sh7E._hits.length ? Sh7E._hits.splice(0, Sh7E._hits.length) : [];
+  // px.js runs the fight loop only on screen 0 (J0 === 0); leaving to the menu (ChAz, J0 = 2 -> 1)
+  // clamps entity groups > 4 to 0, which turned a live opponent into an ally and triggered a false win.
+  if (screen !== null && screen !== 0) {
+    return JSON.stringify({ entities: [], hits, hasHits, screen });
+  }
   const out = [];
   for (const o of this) {
     if (o.x === 0 && o.z === 0) continue;
@@ -84,14 +94,18 @@ export const READ_LIVE = `function (identity) {
     if (Array.isArray(o.P3)) e.P3 = o.P3.slice();
     out.push(e);
   }
-  const hasHits = typeof Sh7E !== 'undefined' && Array.isArray(Sh7E._hits);
-  const hits = hasHits && Sh7E._hits.length ? Sh7E._hits.splice(0, Sh7E._hits.length) : [];
-  return JSON.stringify({ entities: out, hits, hasHits });
+  const res = { entities: out, hits, hasHits };
+  if (screen !== null) res.screen = screen;
+  return JSON.stringify(res);
 }`;
 
 export const READ_NEXT = `function (identity, lastSig, timeoutMs) {
   const pool = this;
   const read = ${READ_LIVE};
+  const leftFight = () => {
+    const game = typeof FouV !== 'undefined' && FouV._ ? FouV._ : null;
+    return !!game && typeof game.J0 === 'number' && game.J0 !== 0;
+  };
   const sig = () => {
     let s = 0;
     for (const o of pool) {
@@ -105,7 +119,7 @@ export const READ_NEXT = `function (identity, lastSig, timeoutMs) {
     const step = () => {
       const s = sig();
       const pendingHits = typeof Sh7E !== 'undefined' && Array.isArray(Sh7E._hits) && Sh7E._hits.length > 0;
-      if (s !== lastSig || pendingHits || performance.now() - t0 > timeoutMs) {
+      if (leftFight() || s !== lastSig || pendingHits || performance.now() - t0 > timeoutMs) {
         resolve('{"sig":' + s + ',"live":' + read.call(pool, identity) + '}');
       } else requestAnimationFrame(step);
     };
