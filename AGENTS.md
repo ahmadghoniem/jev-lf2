@@ -90,7 +90,7 @@ changes.
   No HTML page is made per run (the user, 2026-10-18). After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
   `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
   `~/.gemini/config/agents/`) to watch each clip, with Gemini Helium at high effort (`--model`
-  to change; agy dropped Argon by 12-20, `agy models` lists what exists); `--parallel N` asks N clips at once after
+  to change; `agy models` lists what exists); `--parallel N` asks N clips at once after
   all are cut (default 4; at medium effort, at most 2).
   Crops place the camera from the stage width in the manifest (`loop.stageWidth`).
 - Offline checks, no game needed: `node scripts/check-*.mjs` (notably `check-options`, `check-one-question`, `check-paired`, `check-hit-log`, `check-punch-back`, `check-menu-dispatch`, `check-move-names`).
