@@ -1,5 +1,5 @@
 
-import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, inTheAir, airAttackOptions, followUpOptions, WAIT_TEXT, JUMP_AIR_FRAME } from '../state/options.mjs';
+import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, inTheAir, airAttackOptions, followUpOptions, WAIT_TEXT, JUMP_AIR_FRAME, landingDue } from '../state/options.mjs';
 import { semanticState, doing, unhittable, painWindow, enemyHitWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopFor, reachStopFor } from './actions.mjs';
@@ -42,10 +42,17 @@ export function offer(arena, profile, explain = null) {
     fallFacts(fall, { frames: framesFor(arena.me.id), arena });
     return executableOptions(fall, { arena, profile });
   }
-  // In the air, a menu of its own (the owner, 12-18/19, `airAttackOptions` in options.mjs): the landing moves, wait, the
-  // jump attack while jumping, and the moves the current frame opens. No ground moves: none can start before touchdown,
-  // and the model is asked again once landed.
+  // In the air, a menu of its own (the owner, 12-18/19, `airAttackOptions` in options.mjs). No ground moves: none can
+  // start before touchdown, and the model is asked again once landed. A plain jump has two (ledger L23, 12-19
+  // "agreed"): before the landing question is due, the moves in the air (the jump attack, the moves the jump frame
+  // opens, wait); from then on, the landing moves and wait. A flip has one: the landing moves, wait and the moves its
+  // frames open (Rudolf's leap attack), like Woody's teleport in a jump (12-19 "agreed").
   if (inTheAir(frames, arena.me)) {
+    const jump = arena.me.frame === JUMP_AIR_FRAME;
+    if (jump && landingDue(arena.me, arena.answerTicks ?? 0)) {
+      if (explain) explain.gates = { air: 'jump_landing', mp: arena.me.mp, ...explain.gates };
+      return { ...landingOptions(frames, arena), wait: WAIT_TEXT };
+    }
     const near = arena.threats[0];
     const air = executableOptions({
       ...airAttackOptions(profile, frames, arena.me, { held: arena.held, mp: arena.me.mp, hp: arena.me.hp,
@@ -56,7 +63,8 @@ export function offer(arena, profile, explain = null) {
       profile, ...followUpEnemy(arena), enemyWindow: enemyHitWindow(near),
       nearest: arena.nearest, answerTicks: arena.answerTicks ?? 0, explain,
     }), { arena, profile });
-    if (explain) explain.gates = { air: arena.me.frame === JUMP_AIR_FRAME ? 'jump' : 'flip', mp: arena.me.mp, ...explain.gates };
+    if (explain) explain.gates = { air: jump ? 'jump' : 'flip', mp: arena.me.mp, ...explain.gates };
+    if (jump) return { ...more, ...air };
     return { ...landingOptions(frames, arena), ...more, ...air };
   }
   const near = arena.threats[0];

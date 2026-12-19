@@ -814,9 +814,33 @@ export const rowingOf = (frames) => ROWING.flatMap((n) => [n, frames?.[n]?.next]
 export const canFlip = (frames, me) => FLIP_WINDOW.has(me?.frame) && (me.hp ?? 1) > 0
   && ROWING.every((n) => frames?.[n]?.name === 'rowing');
 export const flipping = (frames, me) => (me?.hp ?? 1) > 0 && rowingOf(frames).includes(me?.frame);
+// The landing keys go in the tick before touchdown or on the crouch itself, for a flip and a plain jump alike (Neon
+// a7a3dc46, ledger L23): a tap holds its key about 3 ticks and the game keeps a press for 5 (`this.c3=5`, `this.l3=5`,
+// px.js @866625), so the
+// old start, the whole second flip frame, sent them 5-10 ticks early on 39% of step 160's flips, where they ran out.
 export const landingKeys = (frames, me) => (me?.hp ?? 1) > 0
-  && (me?.frame === FLIP_LANDING || ROWING.map((n) => frames?.[n]?.next).includes(me?.frame)
-    || (me?.frame === 212 && (landsIn(me) ?? Infinity) <= 3));
+  && (me?.frame === FLIP_LANDING
+    || ((flipping(frames, me) || me?.frame === JUMP_AIR_FRAME) && (landsIn(me) ?? Infinity) <= 1));
+// The landing question of a jump or a flip is due a reply's time plus 2 ticks before touchdown (ledger L23); the menu
+// in the air (`offer`, policies.mjs) reads the same test, so a jump's question before it is about the air moves and
+// the one at it about the landing moves.
+export const LANDING_ASK_SLACK = 2;
+export const landingDue = (me, answerTicks = 0) => {
+  const n = landsIn(me);
+  return n != null && n <= answerTicks + LANDING_ASK_SLACK;
+};
+// Ticks until the game starts taking the flip in a fall: it picks the falling frame from the fall speed after gravity,
+// 182/188 once it reaches 1 (`this.Xs<-8?this.Ts=180:this.Xs<1?this.Ts=181:this.Xs<8?this.Ts=182`, px.js @863187), and
+// takes Jump only on 182/188 (`(182==this.Ts||188==this.Ts)&&0<=this.A3`, @874206). Unknown (null) while the hit's
+// pause holds the speed at 0.
+export function ticksToFlip(me) {
+  if (me?.frame === 182 || me?.frame === 188) return 0;
+  if (![180, 181, 186, 187].includes(me?.frame) || !Number.isFinite(me?.vy) || me.vy === 0) return null;
+  return Math.max(0, Math.ceil((1 - me.vy) / GRAVITY));
+}
+// Whether the enemy held can still be thrown when the current punch ends (the same test as the throw option).
+export const gripThrowOpen = (frames, me, punches = 0) =>
+  holdAllows(frames, { timer: me?.holdTimer, frame: me?.frame, waiting: me?.waiting ?? 0 }, 1) ?? punches < HOLD_LAST_PUNCH;
 function rollOf(frames) {
   const chain = [];
   for (let n = ROLL_FRAME; frames?.[n]?.name === 'rowing' && !chain.includes(n); n = frames[n].next) chain.push(n);

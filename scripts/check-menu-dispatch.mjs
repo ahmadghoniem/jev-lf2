@@ -70,7 +70,13 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.ok(!('jump_attack' in o542), '08-49-09 t542 hides the jump attack arriving before the rising enemy can be hit');
   assert.ok(ex542.withheld.some((w) => w.option === 'jump_attack' && w.rule === 'targetDown' && /before the enemy can be hit/.test(w.because)),
     '08-49-09 t542 rising withheld reason for the jump attack');
-  for (const k of ['land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) assert.ok(k in o542, `08-49-09 t542 air menu has ${k}`);
+  // Still rising, so this is the jump's first question (ledger L23): wait, and no landing moves yet.
+  assert.ok('wait' in o542, '08-49-09 t542 air menu has wait');
+  for (const k of ['land_roll', 'land_dash_away', 'land_dash_toward']) assert.ok(!(k in o542), `08-49-09 t542 take-off question has no ${k}`);
+  // The same jump about to land: its second question holds the landing moves and wait only.
+  const o542land = offer({ ...r542.arena, me: { ...r542.arena.me, y: -10, vy: 8 } }, profileFor('John'));
+  assert.deepEqual(Object.keys(o542land).sort(), ['land_dash_away', 'land_dash_toward', 'land_roll', 'wait'],
+    '08-49-09 t542 about to land: the landing moves and wait only');
   // The same moment with John standing: the ground menu hides the attacks that would arrive too early.
   const ground542 = { ...r542.arena, me: { ...r542.arena.me, frame: 0, y: 0, vy: 0 } };
   const exG = {};
@@ -142,9 +148,12 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const foeUp = foeBase({ x: 200, dx: 200, gap: 200, range: 200 });
   const woodyAir = offer(wrap(meWoodyJump, foeUp), profileFor('Woody'));
   noGround(woodyAir, 'Woody in a jump');
-  for (const k of ['jump_attack', 'then_teleport_to_enemy', 'land_roll', 'land_dash_away', 'land_dash_toward', 'wait']) {
-    assert.ok(k in woodyAir, `Woody in a jump is offered ${k}`);
-  }
+  // A plain jump's two questions (ledger L23): the moves in the air first, the landing moves a reply's time before touchdown.
+  for (const k of ['jump_attack', 'then_teleport_to_enemy', 'wait']) assert.ok(k in woodyAir, `Woody in a jump is offered ${k}`);
+  for (const k of ['land_roll', 'land_dash_away', 'land_dash_toward']) assert.ok(!(k in woodyAir), `Woody's take-off question has no ${k}`);
+  const woodyLanding = offer(wrap({ ...meWoodyJump, y: -10, vy: 8 }, foeUp), profileFor('Woody'));
+  assert.deepEqual(Object.keys(woodyLanding).sort(), ['land_dash_away', 'land_dash_toward', 'land_roll', 'wait'],
+    "Woody's landing question: the landing moves and wait, no jump attack or teleport");
   assert.match(woodyAir.jump_attack, /^Attack in the air\. It hits \d+ ticks after the keys\./, 'the jump attack reads as pressed in the air');
   assert.ok(!/Jump straight up|straight up from where you stand/.test(woodyAir.jump_attack), 'no take-off in the air text');
   const meHenryJump = { ...meWoodyJump, id: 4, name: 'Henry' };
@@ -841,25 +850,20 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
 
     // 4. The air menu (12-19): a landing pick, then a jump attack picked in the air. The attack goes in at once and the
     // landing pick still rolls after it.
-    let resolveFirst, resolveSecond, second = false, c4 = 0;
+    // Since L23 (12-19) the jump attack comes from the take-off question and the landing pick from the one before
+    // touchdown, after the swing.
+    let c4 = 0;
     const airThen = await runScripted({
       seconds: 0.6,
       frames: (t) => {
-        if (t === 2) resolveFirst?.({ action: 'land_roll' });
-        if (t >= 4 && resolveSecond && !second) { second = true; resolveSecond({ action: 'jump_attack' }); }
         const me = t <= 5 ? air(-60, 0) : t <= 8 ? { Ts: 80 + t - 6, y: -55, Xs: 0 }
           : t === 9 ? air(-30, 3) : t === 10 ? air(-10, 5) : t === 11 ? air(-2, 6) : t <= 13 ? { Ts: 215 } : { Ts: 0 };
         return [woodyEnt(me), davisEnt({ x: 250 })];
       },
-      decide: () => {
-        c4++;
-        if (c4 === 1) return new Promise((r) => { resolveFirst = r; });
-        if (c4 === 2) return new Promise((r) => { resolveSecond = r; });
-        return new Promise(() => {});
-      },
+      decide: async () => ({ action: ++c4 === 1 ? 'jump_attack' : 'land_roll' }),
     });
-    assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.attack && x.tick >= 4 && x.tick <= 6), 'the jump attack picked in the air presses Attack at once');
-    assert.equal(airThen.counts.landings?.land_roll, 1, 'the landing pick survives a jump attack picked after it');
+    assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.attack && x.tick >= 2 && x.tick <= 4), 'the jump attack picked at take-off presses Attack at once');
+    assert.equal(airThen.counts.landings?.land_roll, 1, 'the landing pick after the jump attack rolls');
     assert.ok(airThen.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 9), 'Defend is tapped for the roll at the landing');
 
     // 5. A landing pick, then wait: the landing pick still runs (12-19: a later answer never cancels it).
@@ -882,6 +886,108 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(thenWait.counts.landingPicks?.land_roll, 1, 'the landing pick was made');
     assert.equal(thenWait.counts.landings?.land_roll, 1, 'a later wait does not cancel the held landing pick');
     assert.ok(thenWait.taps.some((x) => x.key === P4_KEYS.defend && x.tick >= 9), 'Defend is tapped at the landing');
+  }
+
+  // 4h. One question per moment the game reads a key (the owner, 12-19, ledger L23; Neon a7a3dc46 §4).
+  {
+    // A body thrown up at `vy` from `y`, one tick at a time, until it reaches the ground.
+    const arc = (y, vy) => { const out = []; while (y < 0) { out.push({ y, vy }); y += vy; vy += 1.7; } return out; };
+    const asking = (answer) => {
+      const asks = [];
+      return { asks, decide: (t, ctx) => { asks.push({ t, options: Object.keys(ctx.options) }); return answer(asks.length, t); } };
+    };
+
+    // 1. A plain jump: one question at take-off (air moves, no landing moves), none in between, one before touchdown
+    // (landing moves, no jump attack or teleport).
+    {
+      const path = arc(-16, -14.3);
+      const at = (t) => (t <= 1 ? { Ts: 0 } : t - 2 < path.length ? { Ts: 212, y: path[t - 2].y, Xs: path[t - 2].vy }
+        : t - 2 < path.length + 2 ? { Ts: 215 } : { Ts: 0 });
+      const { asks, decide } = asking(async () => ({ action: 'wait' }));
+      await runScripted({ seconds: (path.length + 6) / 30, frames: (t) => [woodyEnt(at(t)), davisEnt({ x: 400 })], decide });
+      const inAir = asks.filter((a) => a.t >= 2 && a.t < 2 + path.length);
+      assert.equal(inAir.length, 2, `a plain jump asks twice (asked at ${inAir.map((a) => a.t)} of ${path.length} air ticks)`);
+      assert.equal(inAir[0].t, 2, 'the first question goes out at take-off');
+      for (const k of ['jump_attack', 'then_teleport_to_enemy', 'wait']) assert.ok(inAir[0].options.includes(k), `take-off question offers ${k}`);
+      assert.ok(!inAir[0].options.some((k) => k.startsWith('land_')), 'take-off question has no landing moves');
+      const left = 2 + path.length - inAir[1].t;
+      assert.ok(left >= 2 && left <= 5, `the landing question goes out a reply's time before touchdown (${left} ticks before)`);
+      assert.deepEqual([...inAir[1].options].sort(), ['land_dash_away', 'land_dash_toward', 'land_roll', 'wait'], 'landing question: landing moves and wait');
+    }
+
+    // 2. A jump picked as a jump attack has no take-off question: only the landing one.
+    {
+      const path = arc(-16, -14.3);
+      const at = (t) => (t <= 1 ? { Ts: 0 } : t - 2 < path.length ? { Ts: 212, y: path[t - 2].y, Xs: path[t - 2].vy } : { Ts: 215 });
+      const { asks, decide } = asking(async (n) => ({ action: n === 1 ? 'jump_attack' : 'wait' }));
+      await runScripted({ seconds: (path.length + 3) / 30, frames: (t) => [woodyEnt(at(t)), davisEnt({ x: 400 })], decide });
+      const inAir = asks.filter((a) => a.t >= 2 && a.t < 2 + path.length);
+      assert.equal(inAir.length, 1, `a jump attack's jump asks once in the air (asked at ${inAir.map((a) => a.t)})`);
+      assert.ok(inAir[0].options.includes('land_roll'), 'that one question is the landing question');
+    }
+
+    // 3. A flip: one question, and the landing keys go in the tick before touchdown or on the crouch, not 5-10 ticks early.
+    {
+      const path = arc(-60, -2);
+      const at = (t) => (t - 1 < path.length ? { Ts: t <= 3 ? 100 : 101, y: path[t - 1].y, Xs: path[t - 1].vy }
+        : t - 1 < path.length + 2 ? { Ts: 215 } : { Ts: 0 });
+      const { asks, decide } = asking(async () => ({ action: 'land_roll' }));
+      const flip = await runScripted({ seconds: (path.length + 4) / 30, frames: (t) => [woodyEnt(at(t)), davisEnt({ x: 400 })], decide });
+      const inFlip = asks.filter((a) => a.t < 1 + path.length);
+      assert.equal(inFlip.length, 1, `a flip asks once (asked at ${inFlip.map((a) => a.t)} of ${path.length} ticks)`);
+      assert.ok(inFlip[0].options.includes('land_roll') && inFlip[0].options.includes('wait'), 'the flip question offers the landing moves and wait');
+      const touchdown = 1 + path.length;
+      const roll = flip.taps.find((x) => x.key === P4_KEYS.defend);
+      assert.ok(roll && roll.tick >= touchdown - 1, `Defend goes in the tick before touchdown or on it (tick ${roll?.tick}, touchdown ${touchdown})`);
+      assert.equal(flip.counts.landings?.land_roll, 1, 'the flip lands in a roll');
+    }
+
+    // 4. The fall window: nothing during the hit's pause or the early fall; one question timed just before frame 182,
+    // and the flip's Jump goes in by 182. A frozen fighter thawing (201 -> 202 -> 182) gets the same one question at 182.
+    {
+      const fall = [];
+      for (let i = 0; i < 2; i++) fall.push({ Ts: 180, y: -40, Xs: 0 });
+      let y = -40, vy = -9;
+      while (fall.length < 16) { vy += 1.7; y += vy; fall.push({ Ts: vy < -8 ? 180 : vy < 1 ? 181 : vy < 8 ? 182 : 183, y, Xs: vy }); }
+      const open = 1 + fall.findIndex((f) => f.Ts === 182);
+      const { asks, decide } = asking(async () => ({ action: 'flip_up' }));
+      const run = await runScripted({ seconds: 16 / 30, frames: (t) => [woodyEnt(fall[t - 1] ?? { Ts: 183 }), davisEnt({ x: 400 })], decide });
+      const inFall = asks.filter((a) => a.t <= 16);
+      assert.equal(inFall.length, 1, `the fall window asks once (asked at ${inFall.map((a) => a.t)}, 182 opens on ${open})`);
+      assert.ok(inFall[0].t > 2 && inFall[0].t >= open - 4 && inFall[0].t <= open, `asked just before 182 opens (tick ${inFall[0].t}, opens ${open})`);
+      assert.ok(inFall[0].options.includes('flip_up'), 'the fall question offers the flip');
+      assert.ok(run.taps.some((x) => x.key === P4_KEYS.jump && x.tick <= open), 'Jump goes in by the time 182 opens');
+
+      const thaw = (t) => (t <= 1 ? { Ts: 0 } : t <= 6 ? { Ts: 201 } : t <= 8 ? { Ts: 202 } : t <= 12 ? { Ts: 182, y: -20, Xs: 2 + t - 9 } : { Ts: 183, y: -5, Xs: 6 });
+      const thawed = asking(async () => ({ action: 'stay_down' }));
+      await runScripted({ seconds: 14 / 30, frames: (t) => [woodyEnt(thaw(t)), davisEnt({ x: 400 })], decide: thawed.decide });
+      const during = thawed.asks.filter((a) => a.t >= 2 && a.t <= 12);
+      assert.deepEqual(during.map((a) => a.t), [9], `frozen then falling: one question, on 182 (asked at ${during.map((a) => a.t)})`);
+    }
+
+    // 5. A grip: one question at its start and one when the 4th punch starts (the throw is still possible then).
+    {
+      const grip = [{ Ts: 120 }, { Ts: 120 }, { Ts: 120 }];
+      for (let p = 0; p < 5; p++) { grip.push({ Ts: 121 }); for (let i = 0; i < 6; i++) grip.push({ Ts: 122 }); for (let i = 0; i < 5; i++) grip.push({ Ts: 123 }); }
+      const fourth = 1 + grip.reduce((acc, f, i) => (f.Ts === 122 && grip[i - 1]?.Ts !== 122 ? [...acc, i] : acc), [])[3];
+      const { asks, decide } = asking(async () => ({ action: 'punch_held' }));
+      await runScripted({ seconds: grip.length / 30, frames: (t) => [woodyEnt(grip[t - 1] ?? { Ts: 0 }), davisEnt({ x: 160 })], decide });
+      const inGrip = asks.filter((a) => a.t <= grip.length);
+      assert.deepEqual(inGrip.map((a) => a.t), [1, fourth], `a grip asks at its start and at the 4th punch (asked at ${inGrip.map((a) => a.t)})`);
+      assert.ok(inGrip[1].options.includes('throw_forward'), 'the 4th-punch question offers the throw');
+    }
+
+    // 6. A one-off question with no answer is asked again once while its moment is open, and only once.
+    {
+      const path = arc(-16, -14.3);
+      const at = (t) => (t <= 1 ? { Ts: 0 } : t - 2 < path.length ? { Ts: 212, y: path[t - 2].y, Xs: path[t - 2].vy } : { Ts: 215 });
+      const { asks, decide } = asking(async (n) => (n >= 3 ? { action: null, miss: 'test' } : { action: 'wait' }));
+      const run = await runScripted({ seconds: (path.length + 3) / 30, frames: (t) => [woodyEnt(at(t)), davisEnt({ x: 400 })], decide });
+      const inAir = asks.filter((a) => a.t >= 2 && a.t < 2 + path.length);
+      assert.equal(inAir.length, 3, `take-off, landing, and the landing asked again once (asked at ${inAir.map((a) => a.t)})`);
+      assert.ok(inAir[2].options.includes('land_roll'), 'the question asked again is the landing question');
+      assert.equal(run.counts.gateRetries, 1, 'one retry');
+    }
   }
 
   {

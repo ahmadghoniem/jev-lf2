@@ -13,7 +13,8 @@ import { planAction, findSpecial, landingStep } from './actions.mjs';
 import { createReflex, laneDanger, incoming, hostileArrivals } from './reflex.mjs';
 import { PRESS_EVERY, BOT } from '../state/bot.mjs';
 import { offer } from './policies.mjs';
-import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, landsIn, FLIP_LANDING } from '../state/options.mjs';
+import { GRIP_ACTIONS, HOLD_PUNCH_FRAME, NECK_HOLD, canFlip, flipping, landingKeys, landsIn, FLIP_LANDING, inTheAir,
+  landingDue, ticksToFlip, gripThrowOpen, JUMP_AIR_FRAME } from '../state/options.mjs';
 import { stageWidth as readStageWidth, stageDepth as readStageDepth } from './setup.mjs';
 import { bucketRange } from '../lf2data/profile.mjs';
 
@@ -234,10 +235,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let flipped = false;
   let landing = null;
   let landingTappedFor = -1;
+  let landingTappedChoice = null;
   let landingHold = [];
   let airSince = 0;
   let wasAirborne = false;
-  let flipAsked = false;
+  let inJump = false;
+  let lastFallRank = null;
+  // The one-off questions of the menus of their own (ledger L23, the ask block below): the stretch (its start time)
+  // each was last asked for, and the stretch whose question was already asked again once.
+  const gateFor = { air: null, landing: null, fall: null, grip: null, grip4: null };
+  const gateRetried = { air: null, landing: null, fall: null, grip: null, grip4: null };
   const windowAsked = new Map();
   let lastGuard = 0;
   let lastLandingTick = -2;
@@ -423,11 +430,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const airborne = (arena.me.y ?? 0) < 0;
     if (airborne && !wasAirborne) airSince = nowMs;
     wasAirborne = airborne;
+    if (!airborne || DOWN.has(myDoing)) inJump = false;
+    else if (arena.me.frame === JUMP_AIR_FRAME) inJump = true;
     if (plainJump && !flipped) fallSince = airborne ? airSince : nowMs;
     if (flipping(myFrames, arena.me) || plainJump) flipped = true;
     else if (arena.me.frame !== FLIP_LANDING) flipped = false;
     if (flipped) reflex = null;
-    if (!flipped) flipAsked = false;
     const blockTook = myDoing === 'blocking' && (arena.me.guard ?? 0) > lastGuard;
     lastGuard = arena.me.guard ?? 0;
 
@@ -505,6 +513,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         lastAsk = 0;
       } else {
         answered = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch };
+        newest.applied = true;
         idleTicks = 0;
         if (LANDINGS.has(result.action)) {
           landing = { choice: result.action, askedAtMs, askedAt, epoch: askedEpoch };
@@ -553,6 +562,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           .map(([k, a]) => [k.slice('which_'.length), { probabilities: a.probabilities ?? {}, choice: a.choice }])),
       };
       forceDraw = true;
+    }
+    // A one-off question whose answer could not be used (none came, too old, ...) is asked again once while its
+    // moment is still open (Neon a7a3dc46, ledger L23).
+    for (const r of landed) {
+      if (!r.gate || r.applied) continue;
+      const { slot, key } = r.gate;
+      if (gateFor[slot] === key && gateRetried[slot] !== key) {
+        gateFor[slot] = null; gateRetried[slot] = key;
+        counts.gateRetries = (counts.gateRetries ?? 0) + 1;
+      }
     }
 
     const parkedBlock = !!deferred?.outweighs && settingUp(tick, epoch);
@@ -643,7 +662,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const left = DOWN.has(myDoing) || OWN_MOVE.has(myDoing)
       ? ticksToEnd(framesFor(arena.me.id), arena.me.frame, arena.me.waiting ?? 0) : 0;
     const falling = canFlip(framesFor(arena.me.id), arena.me);
-    if (falling && !wasFalling) fallSince = nowMs;
+    // A hit during the fall sends it back to an earlier falling frame: a new fall, with its own question.
+    const fallRank = falling ? (arena.me.frame - 180) % 6 : null;
+    if (falling && (!wasFalling || fallRank < lastFallRank)) fallSince = nowMs;
+    lastFallRank = fallRank;
     const downFor = DOWN.has(myDoing) && !falling ? left : 0;
     const ownFor = OWN_MOVE.has(myDoing) && Number.isFinite(left) ? left : 0;
     const replyMs = latencyMs ?? REPLY_GUESS_MS;
@@ -661,17 +683,34 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // a pick that still arrives after it closed is dropped (`windowClosed`), the fallback.
     const dueLinks = (win?.links ?? []).filter((l) => !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
     const windowAsk = dueLinks.length > 0;
-    const landTicks = flipping(myFrames, arena.me) || (flipped && PLAIN_JUMP.has(arena.me.frame)) ? landsIn(arena.me) : null;
-    const flipAsk = flipped && !flipAsked && (landTicks == null || landTicks <= lead + 2);
-    if (flipAsk) flipAsked = true;
+    // One question per moment the game reads a key (the owner, 12-19, ledger L23; Neon a7a3dc46). Inside a menu of its
+    // own (a plain jump, a flip, the fall window, a grip; held and frozen ask nothing, above) no routine question goes
+    // out and nothing seen there (a swing, a new shot, a follow-up window) asks. Only these do, each once:
+    // - a plain jump: one at take-off about the moves in the air (none when the jump was picked as a jump attack), and
+    //   one a reply's time before touchdown about the landing moves, nothing in between (12-19 "agreed");
+    // - a flip: one, a reply's time before touchdown, about the landing moves, wait and the moves its frames open;
+    // - the fall window: one, timed to arrive as the game starts taking the flip (`ticksToFlip`), not at the fall's start;
+    // - a grip: one at its start and one when the 4th punch starts while a throw is still possible (12-19, option (a)).
+    const flipNow = flipping(myFrames, arena.me);
+    const jumpAir = inJump && PLAIN_JUMP.has(arena.me.frame);
+    const landingSoon = flipNow || jumpAir ? (landsIn(arena.me) == null ? flipNow : landingDue(arena.me, lead)) : false;
+    const toFlip = falling ? ticksToFlip(arena.me) : null;
+    let gateNow = [
+      landingSoon && { name: flipNow ? 'flip' : 'landing', slot: 'landing', key: flipNow ? fallSince : airSince },
+      jumpAir && !landingSoon && { name: 'air', slot: 'air', key: airSince },
+      toFlip != null && toFlip <= lead + 1 && { name: 'fall', slot: 'fall', key: fallSince },
+      holding && { name: 'grip', slot: 'grip', key: gripSince },
+      holding && holdPunches >= 4 && gripThrowOpen(myFrames, arena.me, holdPunches) && { name: 'grip4', slot: 'grip4', key: gripSince },
+    ].find((g) => g && gateFor[g.slot] !== g.key) || null;
+    if (gateNow?.slot === 'air' && action === 'jump_attack' && source === policy.name) { gateFor.air = gateNow.key; gateNow = null; }
+    const ownMenu = inTheAir(myFrames, arena.me) || (inJump && airborne) || falling || holding;
     const changeSeen = (!!foe && CHANGE_DOINGS.has(foeDoing)
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
-      || (falling && !wasFalling)
-      || holdStarted || flipAsk || blockTook || windowAsk || (wasHeld && !heldNow);
+      || blockTook || windowAsk || (wasHeld && !heldNow);
     wasHeld = heldNow;
-    const changeNow = changeSeen || changePending;
+    const changeNow = ownMenu ? !!gateNow : changeSeen || changePending;
     lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
@@ -692,8 +731,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       && !OWN_MOVE.has(myDoing) && opensFollowUp(myFrames, findSpecial(profile, action)?.entry);
     if (quiet && !changeNow && Date.now() - lastAsk >= gapMs) counts.followUpQuiet = (counts.followUpQuiet ?? 0) + 1;
     if (heldNow && inFlight.length < inFlightMax && !over) counts.heldWaits = (counts.heldWaits ?? 0) + 1;
+    if (ownMenu && !changeNow && !over && Date.now() - lastAsk >= gapMs) counts.ownMenuWaits = (counts.ownMenuWaits ?? 0) + 1;
     const due = inFlight.length < inFlightMax && !over && !heldNow
-      && (changeNow || (!quiet && Date.now() - lastAsk >= gapMs));
+      && (changeNow || (!ownMenu && !quiet && Date.now() - lastAsk >= gapMs));
     if (due && downFor > lead) counts.downWaits = (counts.downWaits ?? 0) + 1;
     if (due && !ownOk) counts.ownWaits = (counts.ownWaits ?? 0) + 1;
     if (due && downFor <= lead && ownOk && !budgetOk) counts.budgetWaits = (counts.budgetWaits ?? 0) + 1;
@@ -703,6 +743,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       changePending = false;
       for (const l of dueLinks) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
+      if (gateNow) {
+        gateFor[gateNow.slot] = gateNow.key;
+        counts.gateAsks = counts.gateAsks ?? {};
+        counts.gateAsks[gateNow.name] = (counts.gateAsks[gateNow.name] ?? 0) + 1;
+      }
       arena.answerTicks = lead;
       const explain = {};
       // Time spent before the question leaves (the owner, 12-15): copying the arena for the log, building the menu,
@@ -720,7 +765,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       const prep = { copyMs: ms(p0, p1), menuMs: ms(p1, p2), questionsMs: ms(p2, p3) };
       const askedAt = tick;
-      const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow };
+      const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow,
+        ...(gateNow && { gate: gateNow }) };
       inFlight.push(record);
       counts.decisions++;
       const logged = policy.decide({ arena, options, questions }).then((result) => {
@@ -732,6 +778,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
           timing: { ...prep, buildMs: result?.buildMs, ...result?.serverTiming },
           usage: result?.usage, requestId: result?.requestId, model: result?.model, source: policy.name,
           action: result?.action, miss: result?.miss ?? undefined, superseded: record.superseded, arena: arenaAt,
+          ...(record.gate && { menuAsk: record.gate.name }),
         });
       }).catch((error) => {
         record.settled = true;
@@ -769,16 +816,17 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       counts.landings = counts.landings ?? {};
       if (arena.me.frame === FLIP_LANDING && lastLandingTick !== tick - 1) counts.landings[landingNow] = (counts.landings[landingNow] ?? 0) + 1;
       if (arena.me.frame === FLIP_LANDING) lastLandingTick = tick;
-      // Jump is tapped once, up to 3 ticks before touchdown; a dash's direction stays held until the dash starts. The
-      // crouch reads Left/Right on its own tick and dashes along the leftover drift when neither is down, so releasing
-      // the direction after the tap sent 37 of 38 "dash toward" picks away from the enemy on 12-05 (px.js @873789;
-      // Neon 3705da7c; runs/2026-12-05T00-57-11 ticks 863-867).
-      const done = landingTappedFor === fallSince;
+      // Jump is tapped once, the tick before touchdown or on the crouch (`landingKeys`); a dash's direction stays held
+      // until the dash starts. The crouch reads Left/Right on its own tick and dashes along the leftover drift when
+      // neither is down, so releasing the direction after the tap sent 37 of 38 "dash toward" picks away from the
+      // enemy on 12-05 (px.js @873789; Neon 3705da7c; runs/2026-12-05T00-57-11 ticks 863-867).
+      // A landing pick that replaces the one already tapped is tapped too (Neon a7a3dc46).
+      const done = landingTappedFor === fallSince && landingTappedChoice === landingNow;
       const step = landingNow === 'none' ? { hold: [] }
         : done ? { hold: landingHold } : landingStep(landingNow, arena, keys ?? P4_KEYS);
       await kb.hold(step.hold);
       for (const code of step.tap ?? []) await kb.tap(code);
-      if (step.tap?.length) { landingTappedFor = fallSince; landingHold = step.hold ?? []; }
+      if (step.tap?.length) { landingTappedFor = fallSince; landingTappedChoice = landingNow; landingHold = step.hold ?? []; }
     } else if (!frameAllowsAction(myFrames, arena.me, action, win)) {
       if (myFrames[arena.me.frame].name === 'teleport') counts.teleportWaits = (counts.teleportWaits ?? 0) + 1;
       else counts.loopHolds = (counts.loopHolds ?? 0) + 1;
