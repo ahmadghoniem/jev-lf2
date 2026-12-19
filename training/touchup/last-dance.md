@@ -74,7 +74,13 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
   the probes, 15% rule printed only, the new model plays the 20 CRAZY fixtures. Split: step 0 as a hard floor (Grok:
   export nothing if no step beats it) vs best trained step flagged (Sol, Neon); clock check before the data freeze
   (Sol) vs beside it on the 15 new games (Neon, Grok). Their builder, Helium, has 1% Antigravity weekly left until
-  Sun 01:30. Waiting on the owner.
+  Sun 01:30.
+- 12-19, owner "Go with the recommended": lr 8e-6; block pairs at most 8% measured on the finished selection; the
+  best trained step is always exported, flagged if below step 0; the clock check runs beside the fixes on the 15 new
+  games (Muse Ember); Codex Astra builds (gpt-6.3-astra high), Sol reviews. Slices, all in the main checkout on
+  disjoint files: B probes + pick rule + lr (`~/.mngr/codex/briefs/lastdance-b-pick.md`), C block cap + retire
+  loop_stop_lying + pre-GPU checks (`lastdance-c-gates.md`), A exit-frame text + MP-pair stop pin
+  (`lastdance-a-text.md`, starts after the 15 games since it edits `src/`).
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
