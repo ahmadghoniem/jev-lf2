@@ -23,7 +23,7 @@ if (!existsSync(resolve(dir, manifest.video.file))) {
 const MAX = Number(arg('max', Infinity));
 const BEFORE = Number(arg('before', 75));
 const AFTER = Number(arg('after', 45));
-const MODEL = arg('model', 'gemini-4-argon-low');
+const MODEL = arg('model', 'gemini-helium-high');
 const PARALLEL = Number(arg('parallel', 4));
 const ONLY = arg('only', null);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
