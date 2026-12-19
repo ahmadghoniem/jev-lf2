@@ -156,7 +156,8 @@ Every owner "go" lands here the same day and leaves only with the commit that bu
 | L31 | The reach test redone (replaces L24's "cleaned-up offline test"): every answer logged, only reach-decisive asks, another real move's reach as the changed number, direction and out-of-reach pick rate | f0e1a8f0 (12-19: "you could test it better instead of running of just running the same test again") | no |
 | L32 | Fact School question "close the distance stops at shooting range", after the Fact School slice merges | f0e1a8f0 (12-19: "I recommend adding it once the fact school work converges") | yes (12-19, ts-factschool merge): close_distance rule rows per fighter and 60 grounded rows, the case not the number (L19) |
 Settled 12-19 (f0e1a8f0): L23's late re-ask near touchdown dropped ("I drop it"); answer time (F20) kept as is; the
-parked-block release (12-14 list, part 2) waits on simpler options from Claude ("I would like to see other options");
+parked-block release (12-14 list, part 2) is kept as it is, as a harness rule to tune after games (session
+4ac022d8, option C: "do it"; `rulings.md`);
 enemy move distances stay in the state, ours stay removed.
 Decided not to build: marking walk-in wrong on danger pairs (D3 (a)); an extra Defend before plain moves (note 18); the
 executor choosing run vs dash attack (note 6); the run in / run out steerings (12-18 "agreed"). D6 (reflect facts) built 12-19 (`1dd5c9d`). Still open: the quiz fact "close the distance stops at shooting range", and the 12-14 list below,

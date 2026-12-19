@@ -28,9 +28,12 @@ export const SETUP_HOLD_TICKS = 10;
 // A block answer parked behind a lining-up special is let through early when a hit is about to land (a shot within
 // 6 ticks, a swing, a held item's included, within 3) and the new answer rates the special under half the block
 // (Astra's review 12-15: ends 5% of holds, covers the 205 HP lost while a block waited, interrupts 1 special in 85;
-// the owner, 12-16: "agreed").
+// the owner, 12-16: "agreed"). Kept as a harness rule, not taught to the model, so these three numbers can be tuned
+// after games (the owner, 12-19: "i'd like it maleable as if i found it not that good enough i can change the harness").
+// Since L29 a swing counts only when its hit box can reach us (`incoming`).
 const RELEASE_SHOT_TICKS = 6;
 const RELEASE_SWING_TICKS = 3;
+const RELEASE_BLOCK_MARGIN = 0.5;
 export const hitClose = (arena) => !!incoming(arena, { within: RELEASE_SWING_TICKS })
   || (hostileArrivals(arena)[0] ?? Infinity) <= RELEASE_SHOT_TICKS;
 const LAST_ASKS_MS = 350;
@@ -536,7 +539,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
                  && (planned?.committed?.() || settingUp(tick, epoch))) {
           if (deferred) { counts.answers.invalidated++; dropAnswer(deferred, 'replaced_while_waiting'); }
           const probs = result.answers?.action?.probabilities ?? {};
-          const outweighs = result.action === 'defend' && (probs[action] ?? 0) < 0.5 * (probs.defend ?? 0);
+          const outweighs = result.action === 'defend' && (probs[action] ?? 0) < RELEASE_BLOCK_MARGIN * (probs.defend ?? 0);
           deferred = standing = { action: result.action, askedAtMs, askedAt, epoch: askedEpoch, outweighs,
             p: { defend: probs.defend ?? null, waitingMove: probs[action] ?? null } };
           counts.deferred = (counts.deferred ?? 0) + 1;
