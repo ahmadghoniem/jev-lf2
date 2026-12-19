@@ -695,13 +695,16 @@ function chargeStance(keys, dash) {
 }
 
 const CLOSE_SLACK = 40;
-// "Close the distance" stops at one spot whatever the MP: shooting range for a fighter with any ranged move, else just
-// outside the enemy's punch reach (the owner, 12-17: "go" on dropping the 22 Sep MP rule, which made the stop and its
-// text change at the cheapest ranged special's price and kept that special out of the MP pairs).
+// "Close the distance" stops by MP (L1; the owner, 12-18: "that's much better go for it", council D5 "this one"; 12-19
+// "do it"): with the MP for the cheapest ranged move, at shooting range; without it, just outside the enemy's punch
+// reach, and the text says so. MP pairs keep only moments where this text reads the same on both boards: their audit
+// allows no option text difference (training/build-flips-projectiles.mjs `mp_unaffordable_special`).
+const standoffFor = (profile, mp = Infinity) =>
+  (profile?.hasRanged && mp >= (profile.cheapestRangedMp ?? 0) ? standoffOf(profile) : 0);
 export const closeStopAt = (profile, me, t) =>
-  Math.max(standoffOf(profile), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
+  Math.max(standoffFor(profile, me?.mp), meleeReach(profileFor(t?.name)) + CLOSE_SLACK);
 export const reachStopAt = (profile, me, t) =>
-  standoffOf(profile) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
+  standoffFor(profile, me?.mp) ? null : meleeReach(profileFor(t?.name)) + CLOSE_SLACK;
 // The stop is the harness's choice, not the game's. A board can carry its own (`arena.closeStop`): the data builders
 // draw one per board so the student reads the printed number instead of memorising 150 (L19, the owner 12-18:
 // "agreed"); live play leaves it unset and walks to the stop above.

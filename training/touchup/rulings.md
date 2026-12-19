@@ -13,8 +13,11 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Looping specials stop by the model's pick, never by the executor** (12-17, session 67c28c78:12, on bringing back
   the 11-16 stop when a loop can no longer hit: "i don't want to"; the stop is to be taught instead: "this needs to be
   taught so the model chooses it"). `findings.md` F28.
-- **"Close the distance" stops at one spot at any MP** (12-17, session 67c28c78:12: "go" on dropping the 22 Sep MP rule):
-  shooting range for a fighter with a ranged move, else just outside the enemy's punch reach (`0166777`).
+- **"Close the distance" stops by MP** (12-18: "that's much better go for it", council lf2-1218-feedback D5 "this one";
+  12-19 "do it", replacing the 12-17 one-stop ruling): with the MP for the cheapest ranged move, at shooting range;
+  without it, just outside the enemy's punch reach, and the text says which. MP pairs keep only moments where that text
+  reads the same on both boards (their audit allows no option text difference). Training boards draw the stop 90-300
+  (L19). `src/executor/actions.mjs` `closeStopAt`.
 - **Other 12-12 executor/reflex rulings (session 440f311b):**
   - Ball from behind: the reflex turns and blocks ("you can block a ball coming from behind if you turn and press block (that's it)", `src/executor/reflex.mjs:418-420`).
   - Ground-fire step stays ("agreed", `src/executor/reflex.mjs:373-381`); keyboard added direction, one reflex priority rule and ask timing stay ("ageed"); no defence once every enemy reads 0 HP ("agredd").

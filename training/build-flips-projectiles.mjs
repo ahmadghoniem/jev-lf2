@@ -1192,8 +1192,9 @@ for (const info of orderedCatalog) {
     if (NON_HELD_FIGHTERS.has(a.me.name) && myStand && !a.held
         && t0.onScreen !== false && !unhittable(t0)
         && canCollect(split, 'mp_unaffordable_special', info.run, tick, 25)) {
-      // Every paid special, the cheapest ranged one and Davis's and Dennis's 40 MP balls included (the owner, 12-17:
-      // "go" on one stop for "close the distance", so no menu line changes with MP any more; council lf2-lastbuild).
+      // Every paid special, the cheapest ranged one and Davis's and Dennis's 40 MP balls included. "Close the distance"
+      // reads by MP again (L1, 12-19), so a pair across the cheapest ranged move's price changes that text; the audit
+      // below allows no option text difference and drops it, keeping only moments where the text reads the same.
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp > 0 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);

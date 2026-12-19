@@ -121,7 +121,7 @@ Every owner "go" lands here the same day and leaves only with the commit that bu
 `~/.hypermark/feedback/lf2-remastered/index.jsonl` (sessions 67c28c78, 4b3da385); council `~/.mngr/council/lf2-1218-feedback/`.
 | # | Decided | Owner's go | Built |
 |---|---|---|---|
-| L1 | "Close the distance": the MP text back (with MP: stop at shooting range; without: just outside the enemy's punch reach), and MP pairs only from moments where that text reads the same on both boards | 12-18 "that's much better go for it", D5 "this one" | no |
+| L1 | "Close the distance": the MP text back (with MP: stop at shooting range; without: just outside the enemy's punch reach), and MP pairs only from moments where that text reads the same on both boards | 12-18 "that's much better go for it", D5 "this one" | yes (12-19, after the L19 merge): `closeStopAt` by MP; the MP pair audit drops pairs whose close-the-distance text differs; check-motion |
 | L2 | Two keys into the same move are one option: the single key over a combination, Defend over Jump; check over the 10 fighters (Deep's jump sword) | 12-17 note 7; 12-18 "agreed" | `sameTargetKeys` (frames.mjs), check-move-names |
 | L3 | "Chases" wording: enemy move "that chases you", our move "chases the enemy", Fact School's homing questions; built with the note 5 texts | 12-18 side-chat note | enemy kit, our shot text, video context, Fact School (12-18); frozen-chaser text check is in L9 |
 | L4 | State texts (note 5): "blows" both ways, "spawns ice columns", keep "casts a force field" and "teleports next to you"; the block-lock text shortened; leap/rush texts open | 12-17 note 5 | no |
