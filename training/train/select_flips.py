@@ -1,4 +1,4 @@
-"""python -I train/select_flips.py <build dir>: keep one pair per family (AGENTS.md rule 8
+"""python -I train/select_flips.py <build dir>: keep at least one pair per family (AGENTS.md rule 8
  gate) and one pair per source moment across families (council lf2-final-review
  round 6, Neon item 1 / Sol 'Source moments repeat')."""
 import json, math, sys
@@ -62,7 +62,11 @@ NO_HONEST_PAIRS = {}
 #    (variant frame257); the board carries that blink, so the model sees `invisible_ticks` (@931568). The
 #    engine gate px.js @894532 skips every hit while es!=0 except itr kinds 8 and 14, proven by a forced
 #    game (rudolf-257 gap 30: visible 500->461, invisible 500->500).
-PENDING_REDESIGN = {}
+PENDING_REDESIGN = {
+    # lf2-lastdance d7-check, owner 12-19 "Go with the recommended": different games
+    # on the two boards and 26/45 pairs rule out the loop's own exit. Keep the quiz.
+    "loop_stop_lying": "12-19: rules out the exit on 26/45 pairs across different games",
+}
 KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
@@ -90,11 +94,11 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # gate below fails the build if either split is zero.
         "our_piercing_vs_breaker", "ball_into_ice_column",
         "shot_into_fire_run", "reflect_special_vs_strong_ball",
-        # 12-19 (ledger L7 and L15b, owner 12-17 "in"/"agreed"): the landing pair families and the loop-stop pair.
+        # 12-19 (ledger L7, owner 12-17 "in"): the landing pair families.
         # landing_dash_edge/landing_dash_into_hit are real moment vs real moment (different games); landing_roll_shot
         # is a real moment vs the same moment with its one on-line shot moved out (a real-vs-edited pair, like
-        # falling_enemy_late); loop_stop_lying is the real lying board with the lying hide off vs a real standing board.
-        "landing_dash_edge", "landing_dash_into_hit", "landing_roll_shot", "loop_stop_lying"]
+        # falling_enemy_late).
+        "landing_dash_edge", "landing_dash_into_hit", "landing_roll_shot"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
@@ -112,7 +116,6 @@ ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike",
 # a builder may name the checks it ran after the marker without losing the proof.
 VERIFIED_MARKERS = ("frame_simulator", "reflex_and_meet")
 MIN_DEV = 40
-D = Path(sys.argv[1])
 
 # Council lf2-final-review round 6 (Neon item 1, Sol "Source moments repeat"):
 # normalizing pair ids to game + tick finds extra train/dev rows shared across
@@ -137,17 +140,24 @@ def kind(pr):
 # (scratch/l28-game-falls.mjs). Neither family may swamp the other (owner 12-19,
 # L28: "you do the balancing, agreed.").
 FLIP_EDGE_TO_THROWN_RATIO = 2.0
+BLOCK_PERCENT = 8
 
 
-def _pick_balanced(rows, cap):
-    """Deterministically keep `cap` rows spread round-robin across runs."""
+def teaches_block(row):
+    ruled = set(row["ruled_out"])
+    menu = row.get("shared_options") or row["A"].get("options", {})
+    return "defend" in ruled or set(menu) - ruled == {"defend"}
+
+
+def _pick_balanced(rows, cap, reserved=()):
+    """Round-robin across runs. A reserved row uses its game's first turn."""
     if len(rows) <= cap:
         return rows, []
     by_run = defaultdict(list)
-    for r in sorted(rows, key=lambda r: (r.get("run", ""), r.get("id", ""))):
+    for r in sorted(rows, key=lambda r: (r.get("run", ""), id(r) not in reserved, r.get("id", ""))):
         by_run[r.get("run", "")].append(r)
     buckets = [by_run[k] for k in sorted(by_run)]
-    kept_ids = set()
+    kept_ids = set(reserved)
     idx = 0
     while len(kept_ids) < cap:
         progressed = False
@@ -161,181 +171,229 @@ def _pick_balanced(rows, cap):
     return [r for r in rows if id(r) in kept_ids], [r for r in rows if id(r) not in kept_ids]
 
 
-report, bad = {}, []
-all_rows = {}
-for split in ("train", "dev"):
-    with (D / f"flips-{split}-all.jsonl").open(encoding="utf8") as lines:
-        all_rows[split] = [json.loads(line) for line in lines if line.strip()]
-flip_counterparts = {"flip_up_edge", "thrown_fall"}
-counterpart_counts = {}
-for split, rows in all_rows.items():
-    counts = Counter(r.get("family") for r in rows)
-    counterpart_counts[split] = {family: counts[family] for family in sorted(flip_counterparts)}
-counterparts_ready = all(all(counts.values()) for counts in counterpart_counts.values())
-for split, rows in all_rows.items():
-    keep, retired = [], []
-    seen = set()
-    for r in rows:
-        fam = r.get("family")
-        # Two builders make incoming_piercing_vs_our_normal (projectiles: John's balls; reverse-balls: every piercing
-        # owner, Henry's super arrow included): one pair per family and moment id, the first builder's.
-        if (fam, r.get("id")) in seen:
-            retired.append({**r, "retired_why": "duplicate family and moment id"})
-            continue
-        seen.add((fam, r.get("id")))
-        if fam in flip_counterparts and not counterparts_ready:
-            retired.append({**r, "retired_why": "edge flip and thrown fall both need train and dev pairs"})
-            continue
-        if (fam in KEEP and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
-                and (fam not in ENGINE_VERIFIED
-                     or (r.get("verification") or "").partition(" ")[0] in VERIFIED_MARKERS)):
-            keep.append(r)
+def cap_blocks(rows, families):
+    block = [r for r in rows if teaches_block(r)]
+    fixed = Counter(r["family"] for r in rows if not teaches_block(r))
+    # With N other pairs, B/(N+B) <= 8/100 iff B <= floor(8*N/92).
+    limit = BLOCK_PERCENT * (len(rows) - len(block)) // (100 - BLOCK_PERCENT)
+    before = Counter(r["family"] for r in block)
+    # Reserve one only where losing all block pairs would erase the family.
+    reserved = set()
+    for fam in before:
+        if not fixed[fam]:
+            first, _ = _pick_balanced([r for r in block if r["family"] == fam], 1)
+            reserved.add(id(first[0]))
+    _, drop = _pick_balanced(block, max(limit, len(reserved)), reserved)
+    dropped = {id(r) for r in drop}
+    kept = [r for r in rows if id(r) not in dropped]
+    after = before - Counter(r["family"] for r in drop)
+
+    def summary(counts, total):
+        return {"block": counts.total(), "total": total,
+                "percent": round(100 * counts.total() / total, 4) if total else None,
+                "by_family": {f: {"block": counts[f], "total": fixed[f] + counts[f]} for f in families}}
+
+    return kept, drop, {"limit_percent": BLOCK_PERCENT, "limit_pairs": limit,
+                        "minimum_pairs": len(reserved), "before": summary(before, len(rows)),
+                        "after": summary(after, len(kept))}
+
+
+def required_families(directory):
+    # build-data selects before sealing. For a replay of an already selected and
+    # sealed bundle, verify the original inputs before using its historical plan.
+    if not (directory / "manifest.json").exists() or directory.name.endswith(".building"):
+        return KEEP
+    from preflight import check_build
+    check_build(directory)
+    plan = json.loads((directory / "flip-families.json").read_text(encoding="utf8"))
+    planned = set(plan["train"]) | set(plan["dev"])
+    return [f for f in KEEP if f in planned]
+
+
+def main(D):
+    families = required_families(D)
+    report, bad = {"required_families": families}, []
+    all_rows = {}
+    for split in ("train", "dev"):
+        with (D / f"flips-{split}-all.jsonl").open(encoding="utf8") as lines:
+            all_rows[split] = [json.loads(line) for line in lines if line.strip()]
+    flip_counterparts = {"flip_up_edge", "thrown_fall"}
+    counterpart_counts = {}
+    for split, rows in all_rows.items():
+        counts = Counter(r.get("family") for r in rows)
+        counterpart_counts[split] = {family: counts[family] for family in sorted(flip_counterparts)}
+    counterparts_ready = all(all(counts.values()) for counts in counterpart_counts.values())
+    for split, rows in all_rows.items():
+        keep, retired = [], []
+        seen = set()
+        for r in rows:
+            fam = r.get("family")
+            # Two builders make incoming_piercing_vs_our_normal (projectiles: John's balls; reverse-balls: every piercing
+            # owner, Henry's super arrow included): one pair per family and moment id, the first builder's.
+            if (fam, r.get("id")) in seen:
+                retired.append({**r, "retired_why": "duplicate family and moment id"})
+                continue
+            seen.add((fam, r.get("id")))
+            if fam in flip_counterparts and not counterparts_ready:
+                retired.append({**r, "retired_why": "edge flip and thrown fall both need train and dev pairs"})
+                continue
+            if (fam in families and not (fam in STATE_ONLY_ONLY and kind(r) == "text_also")
+                    and (fam not in ENGINE_VERIFIED
+                         or (r.get("verification") or "").partition(" ")[0] in VERIFIED_MARKERS)):
+                keep.append(r)
+            else:
+                retired.append(r)
+        # our_piercing_vs_breaker, if its builder starts building it again: the owner
+        # requires genuine piercing-swallowed on both boards (our piercing ball stops,
+        # the foe's ball goes on), never a breaker_trade (both stop, B4). That is
+        # B1+B2 rank piercing > normal on the good board and breaker > piercing on the
+        # bad board, tracked by the builder's `meet` values, so the selector refuses a
+        # row whose evidence says otherwise (nothing disappears silently; the reason
+        # is recorded). Both splits must still have survivors.
+        kept_rows = []
+        for r in keep:
+            if r.get("family") == "our_piercing_vs_breaker" and not moments.piercing_swallowed(r):
+                retired.append({**r, "retired_why":
+                                "our_piercing_vs_breaker without piercing-swallowed on both boards (breaker_trade refused)"})
+            else:
+                kept_rows.append(r)
+        keep = kept_rows
+        # One pair per source moment across all families and both boards. Ties
+        # break deterministically: the family with fewer pairs in this split wins
+        # (so dedupe can never zero a small family like dev field_blocks_shot),
+        # then KEEP order, then id. Losers retire with the keeper named (rule 8:
+        # nothing disappears silently). Input order is restored afterwards, so the
+        # file layout does not depend on the priority order. Within-family
+        # distinctness is enforced by each builder's tick gaps and selectDiverse;
+        # reach is covered here, not in build-flips-reach.mjs.
+        counts = Counter(r.get("family") for r in keep)
+        survivors = set()
+        claimed = {}
+        lost = Counter()
+        for r in sorted(keep, key=lambda r: (counts[r.get("family")], KEEP.index(r.get("family")) if r.get("family") in KEEP else len(KEEP), r.get("id", ""))):
+            ms = moments.claimed_moments(r)
+            clash = sorted(set(ms) & set(claimed))
+            if clash:
+                m = clash[0]
+                retired.append({**r, "retired_why": f"duplicate source moment {m[0]}/{m[1]} (kept by {claimed[m]})"})
+                lost[r.get("family")] += 1
+            else:
+                for m in ms:
+                    claimed[m] = f"{r.get('family')} {r.get('id')}"
+                survivors.add(id(r))
+        keep = [r for r in keep if id(r) in survivors]
+        # Balance flip_up_edge vs thrown_fall to the measured real-game ratio
+        # (~2:1 edge to thrown) after dedupe so neither family swamps the other.
+        edge_rows = [r for r in keep if r.get("family") == "flip_up_edge"]
+        thrown_rows = [r for r in keep if r.get("family") == "thrown_fall"]
+        bal_before = {"flip_up_edge": len(edge_rows), "thrown_fall": len(thrown_rows)}
+        if edge_rows and thrown_rows:
+            cap_edge = max(1, round(FLIP_EDGE_TO_THROWN_RATIO * len(thrown_rows)))
+            cap_thrown = max(1, math.ceil(len(edge_rows) / FLIP_EDGE_TO_THROWN_RATIO))
+            edge_keep, edge_drop = _pick_balanced(edge_rows, cap_edge)
+            thrown_keep, thrown_drop = _pick_balanced(thrown_rows, cap_thrown)
+            drop_ids = {id(r) for r in edge_drop + thrown_drop}
+            if drop_ids:
+                why = f"capped to real-game ratio ({FLIP_EDGE_TO_THROWN_RATIO:g}:1 flip_up_edge:thrown_fall)"
+                for r in edge_drop + thrown_drop:
+                    retired.append({**r, "retired_why": why})
+                keep = [r for r in keep if id(r) not in drop_ids]
+            bal_after = {"flip_up_edge": len(edge_keep), "thrown_fall": len(thrown_keep)}
         else:
-            retired.append(r)
-    # our_piercing_vs_breaker, if its builder starts building it again: the owner
-    # requires genuine piercing-swallowed on both boards (our piercing ball stops,
-    # the foe's ball goes on), never a breaker_trade (both stop, B4). That is
-    # B1+B2 rank piercing > normal on the good board and breaker > piercing on the
-    # bad board, tracked by the builder's `meet` values, so the selector refuses a
-    # row whose evidence says otherwise (nothing disappears silently; the reason
-    # is recorded). Both splits must still have survivors.
-    kept_rows = []
-    for r in keep:
-        if r.get("family") == "our_piercing_vs_breaker" and not moments.piercing_swallowed(r):
-            retired.append({**r, "retired_why":
-                            "our_piercing_vs_breaker without piercing-swallowed on both boards (breaker_trade refused)"})
-        else:
-            kept_rows.append(r)
-    keep = kept_rows
-    # One pair per source moment across all families and both boards. Ties
-    # break deterministically: the family with fewer pairs in this split wins
-    # (so dedupe can never zero a small family like dev field_blocks_shot),
-    # then KEEP order, then id. Losers retire with the keeper named (rule 8:
-    # nothing disappears silently). Input order is restored afterwards, so the
-    # file layout does not depend on the priority order. Within-family
-    # distinctness is enforced by each builder's tick gaps and selectDiverse;
-    # reach is covered here, not in build-flips-reach.mjs.
-    counts = Counter(r.get("family") for r in keep)
-    survivors = set()
-    claimed = {}
-    lost = Counter()
-    for r in sorted(keep, key=lambda r: (counts[r.get("family")], KEEP.index(r.get("family")) if r.get("family") in KEEP else len(KEEP), r.get("id", ""))):
-        ms = moments.claimed_moments(r)
-        clash = sorted(set(ms) & set(claimed))
-        if clash:
-            m = clash[0]
-            retired.append({**r, "retired_why": f"duplicate source moment {m[0]}/{m[1]} (kept by {claimed[m]})"})
-            lost[r.get("family")] += 1
-        else:
-            for m in ms:
-                claimed[m] = f"{r.get('family')} {r.get('id')}"
-            survivors.add(id(r))
-    keep = [r for r in keep if id(r) in survivors]
-    # Balance flip_up_edge vs thrown_fall to the measured real-game ratio
-    # (~2:1 edge to thrown) after dedupe so neither family swamps the other.
-    edge_rows = [r for r in keep if r.get("family") == "flip_up_edge"]
-    thrown_rows = [r for r in keep if r.get("family") == "thrown_fall"]
-    bal_before = {"flip_up_edge": len(edge_rows), "thrown_fall": len(thrown_rows)}
-    if edge_rows and thrown_rows:
-        cap_edge = max(1, round(FLIP_EDGE_TO_THROWN_RATIO * len(thrown_rows)))
-        cap_thrown = max(1, math.ceil(len(edge_rows) / FLIP_EDGE_TO_THROWN_RATIO))
-        edge_keep, edge_drop = _pick_balanced(edge_rows, cap_edge)
-        thrown_keep, thrown_drop = _pick_balanced(thrown_rows, cap_thrown)
-        drop_ids = {id(r) for r in edge_drop + thrown_drop}
-        if drop_ids:
-            why = f"capped to real-game ratio ({FLIP_EDGE_TO_THROWN_RATIO:g}:1 flip_up_edge:thrown_fall)"
-            for r in edge_drop + thrown_drop:
-                retired.append({**r, "retired_why": why})
-            keep = [r for r in keep if id(r) not in drop_ids]
-        bal_after = {"flip_up_edge": len(edge_keep), "thrown_fall": len(thrown_keep)}
-    else:
-        bal_after = dict(bal_before)
-    ratio_after = (round(bal_after["flip_up_edge"] / bal_after["thrown_fall"], 3)
-                   if bal_after["thrown_fall"] else None)
-    report.setdefault("ratio_balance", {})[split] = {
+            bal_after = dict(bal_before)
+        ratio_after = (round(bal_after["flip_up_edge"] / bal_after["thrown_fall"], 3)
+                       if bal_after["thrown_fall"] else None)
+        report.setdefault("ratio_balance", {})[split] = {
+            "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
+            "before": bal_before,
+            "after": bal_after,
+            "achieved_ratio": ratio_after,
+        }
+        keep, dropped, balance = cap_blocks(keep, families)
+        report.setdefault("block_balance", {})[split] = balance
+        if balance["minimum_pairs"] > balance["limit_pairs"]:
+            bad.append(f"{split}: {BLOCK_PERCENT}% block cap allows {balance['limit_pairs']} pairs, "
+                       f"rule 8 requires {balance['minimum_pairs']}")
+        retired.extend({**r, "retired_why": f"{BLOCK_PERCENT}% block cap"} for r in dropped)
+        for name, rs in ((f"flips-{split}-all.jsonl", keep), (f"flips-{split}-retired.jsonl", retired)):
+            with open(D / name, "w", encoding="utf8", newline="\n") as f:
+                f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)
+        by = defaultdict(Counter)
+        for r in keep:
+            by[r["family"]][kind(r)] += 1
+        report[split] = {fam: dict(by[fam]) for fam in families}
+        report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
+        report.setdefault("moment_dedupe", {})[split] = {
+            "kept": len(keep),
+            "dropped": sum(lost.values()),
+            "per_family_lost": {fam: lost[fam] for fam in families if lost[fam]},
+        }
+    for fam in families:
+        n_train, n_dev = sum(report["train"][fam].values()), sum(report["dev"][fam].values())
+        if not n_train or not n_dev:
+            bad.append(f"{fam}: no pairs in one split (train {report['train'][fam]}, dev {report['dev'][fam]})")
+    report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in families
+                                         if report["dev"][fam].get("state_only", 0) < MIN_DEV}
+    report["missing"] = bad
+    report["flip_counterparts"] = {
+        "ready": counterparts_ready,
         "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
-        "before": bal_before,
-        "after": bal_after,
-        "achieved_ratio": ratio_after,
+        "before_selection": counterpart_counts,
+        "ratio_balance": report.pop("ratio_balance", {}),
     }
-    for name, rs in ((f"flips-{split}-all.jsonl", keep), (f"flips-{split}-retired.jsonl", retired)):
-        with open(D / name, "w", encoding="utf8", newline="\n") as f:
-            f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)
-    by = defaultdict(Counter)
-    for r in keep:
-        by[r["family"]][kind(r)] += 1
-    report[split] = {fam: dict(by[fam]) for fam in KEEP}
-    report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
-    report.setdefault("moment_dedupe", {})[split] = {
-        "kept": len(keep),
-        "dropped": sum(lost.values()),
-        "per_family_lost": {fam: lost[fam] for fam in KEEP if lost[fam]},
-    }
-for fam in KEEP:
-    if fam in STATE_ONLY_ONLY:
-        continue
-    n_train, n_dev = sum(report["train"][fam].values()), sum(report["dev"][fam].values())
-    if not n_train or not n_dev:
-        bad.append(f"{fam}: no pairs in one split (train {report['train'][fam]}, dev {report['dev'][fam]})")
-report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
-                                     if report["dev"][fam].get("state_only", 0) < MIN_DEV}
-report["missing"] = bad
-report["flip_counterparts"] = {
-    "ready": counterparts_ready,
-    "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
-    "before_selection": counterpart_counts,
-    "ratio_balance": report.pop("ratio_balance", {}),
-}
-report["dropped_by_ruling"] = DROPPED_BY_RULING
-report["pending_redesign"] = PENDING_REDESIGN
-report["no_honest_pairs"] = NO_HONEST_PAIRS
+    report["dropped_by_ruling"] = DROPPED_BY_RULING
+    report["pending_redesign"] = PENDING_REDESIGN
+    report["no_honest_pairs"] = NO_HONEST_PAIRS
 
-# Criterion 7 (12-11): copy each builder's per-family-per-split funnel into
-# flip-families.json, so a family that collapses shows exactly which check
-# zeroed it (candidates entered, considered after caps, drops by filter/check,
-# pooled, kept). The four main builders put it under families[fam].funnel;
-# the paid-cancel report puts it top-level under funnels. Missing report
-# files are noted, never a crash.
-def _take(sp_slot, slot):
-    for k in ("entered", "considered", "pooled"):
-        slot[k] = slot.get(k, 0) + (sp_slot.get(k) or 0)
-    for reason, n in (sp_slot.get("drops") or {}).items():
-        slot.setdefault("drops", {})
-        slot["drops"][reason] = slot["drops"].get(reason, 0) + n
+    # Criterion 7 (12-11): copy each builder's per-family-per-split funnel into
+    # flip-families.json, so a family that collapses shows exactly which check
+    # zeroed it (candidates entered, considered after caps, drops by filter/check,
+    # pooled, kept). The four main builders put it under families[fam].funnel;
+    # the paid-cancel report puts it top-level under funnels.
+    def _take(sp_slot, slot):
+        for k in ("entered", "considered", "pooled"):
+            slot[k] = slot.get(k, 0) + (sp_slot.get(k) or 0)
+        for reason, n in (sp_slot.get("drops") or {}).items():
+            slot.setdefault("drops", {})
+            slot["drops"][reason] = slot["drops"].get(reason, 0) + n
 
 
-funnels = {}
-for rep_name in ("report-flips.json", "report-flips-projectiles.json",
-                 "report-flips-elements.json", "report-flips-knowledge.json",
-                 "flips-paid-cancel-report.json", "build-flips-falls-report.json",
-                 "build-flips-reverse-field-report.json", "report-flips-reverse-balls.json",
-                 "build-flips-edge-report.json", "flips-reach-report.json",
-                 "build-flips-landing-report.json", "build-flips-loop-stop-report.json"):
-    p = D / rep_name
-    if not p.exists():
-        continue
-    try:
-        rep = json.loads(p.read_text(encoding="utf8"))
-    except Exception:
-        continue
-    if isinstance(rep.get("funnels"), dict):
-        for fam, per_split in rep["funnels"].items():
-            for split, stages in (per_split or {}).items():
+    funnels = {}
+    for rep_name in ("report-flips.json", "report-flips-projectiles.json",
+                     "report-flips-elements.json", "report-flips-knowledge.json",
+                     "flips-paid-cancel-report.json", "build-flips-falls-report.json",
+                     "build-flips-reverse-field-report.json", "report-flips-reverse-balls.json",
+                     "build-flips-edge-report.json", "flips-reach-report.json",
+                     "build-flips-landing-report.json", "build-flips-loop-stop-report.json"):
+        p = D / rep_name
+        if not p.exists():
+            continue
+        try:
+            rep = json.loads(p.read_text(encoding="utf8"))
+        except Exception:
+            continue
+        if isinstance(rep.get("funnels"), dict):
+            for fam, per_split in rep["funnels"].items():
+                for split, stages in (per_split or {}).items():
+                    if isinstance(stages, dict):
+                        _take(stages, funnels.setdefault(fam, {}).setdefault(split, {}))
+        for fam, fam_rep in (rep.get("families") or {}).items():
+            for split, stages in ((fam_rep or {}).get("funnel") or {}).items():
                 if isinstance(stages, dict):
                     _take(stages, funnels.setdefault(fam, {}).setdefault(split, {}))
-    for fam, fam_rep in (rep.get("families") or {}).items():
-        for split, stages in ((fam_rep or {}).get("funnel") or {}).items():
-            if isinstance(stages, dict):
-                _take(stages, funnels.setdefault(fam, {}).setdefault(split, {}))
-for fam in KEEP:
-    for split in ("train", "dev"):
-        slot = funnels.setdefault(fam, {}).setdefault(split, {})
-        slot.setdefault("entered", 0)
-        slot.setdefault("considered", 0)
-        slot.setdefault("drops", {})
-        slot.setdefault("pooled", 0)
-        slot["kept"] = sum(report[split][fam].values())
-report["funnels"] = funnels
-(D / "flip-families.json").write_text(json.dumps(report, indent=1), encoding="utf8")
-print(json.dumps(report, indent=1))
-sys.exit(1 if bad else 0)
+    for fam in families:
+        for split in ("train", "dev"):
+            slot = funnels.setdefault(fam, {}).setdefault(split, {})
+            slot.setdefault("entered", 0)
+            slot.setdefault("considered", 0)
+            slot.setdefault("drops", {})
+            slot.setdefault("pooled", 0)
+            slot["kept"] = sum(report[split][fam].values())
+    report["funnels"] = funnels
+    (D / "flip-families.json").write_text(json.dumps(report, indent=1), encoding="utf8")
+    print(json.dumps(report, indent=1))
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]))

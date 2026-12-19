@@ -3,6 +3,8 @@ build-data.sh after the build (the owner, 12-05: "i'd want some data checks so w
 these"; the problem was a pair family showing the enemy throwing a ball he doesn't own, 326 of 340 pairs).
 
 Fails (exit 1) on rows the game could not produce or that contradict themselves:
+- an ally-only offer, missing lesson, one-option text giveaway, excessive block
+  or option share, quiz shortcut, encoder rejection or excessive exposure;
 - a named object ("X's throwing star") whose owner X is not in the fight;
 - HP or MP outside 0..max, a negative distance or arrival time;
 - a pair whose sides offer different moves, whose ruled-out move is not offered,
@@ -51,11 +53,18 @@ The builder checks what this cannot see: an injected unnamed ball the enemy cann
 
 Prints, without failing, what the training will lean on: the kinds of move the good-move rows credit and how many
 times each row is shown at the given steps and batch (the owner, 12-05: at most 3-4 showings each)."""
-import json, re, sys
-from collections import Counter
+import importlib.util, json, re, subprocess, sys
+from collections import Counter, defaultdict
+from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
+TRAINING = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(TRAINING / "train"), str(TRAINING)]
+from exposure import enforce_cycle, exposure
+from factschool_gen import TAUGHT
+from preflight import REQUIRED, check_pair
+from select_flips import BLOCK_PERCENT, FLIP_EDGE_TO_THROWN_RATIO, KEEP, teaches_block
 import moments
 
 args = sys.argv[1:]
@@ -64,8 +73,6 @@ steps = int(args[args.index("--steps") + 1]) if "--steps" in args else None
 batch = int(args[args.index("--batch") + 1]) if "--batch" in args else None
 if (steps is None) != (batch is None):
     sys.exit("provide both --steps and --batch")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "train"))
-from exposure import exposure
 RUNS_DIR = Path(__file__).resolve().parents[2] / "runs"
 problems = Counter()
 examples = {}
@@ -75,6 +82,67 @@ _run_matchup_cache = {}
 def bad(kind, where):
     problems[kind] += 1
     examples.setdefault(kind, where)
+
+
+# The regular build Python can be missing the tokenizer packages. Use the
+# existing local serving environment in that case, with the trainer's encoder.
+venv = TRAINING / "serve" / ".venv"
+python = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+if ((D / "bundle.txt").exists() and python.is_file() and Path(sys.prefix) != venv
+        and any(importlib.util.find_spec(m) is None for m in ("transformers", "torch"))):
+    sys.exit(subprocess.call([str(python), "-I", __file__, *args]))
+
+
+def load_encoder():
+    # encode needs only the tokenizer, marker IDs and context limit. No network,
+    # model weights or forward pass. Keep train/ ahead of the saved model's code.
+    model = TRAINING / "train" / "models" / "t8-eval160-bf16"
+    sys.path.insert(1, str(model))
+    from vela3_encoder import DecisionEncoder
+    from transformers import AutoTokenizer
+    cfg = json.loads((model / "config.json").read_text(encoding="utf8"))["decision"]
+    enc = DecisionEncoder.__new__(DecisionEncoder)
+    enc.tok = AutoTokenizer.from_pretrained(str(model), local_files_only=True)
+    enc.mk = cfg["marker_ids"]
+    if len(enc.tok) != cfg["n_vocab_base"] or len(enc.tok) != min(enc.mk.values()):
+        raise ValueError("tokenizer / marker mismatch")
+    enc.max_len = 8192  # train.py --max-len
+    # Instructions and option strings recur across thousands of boards.
+    enc._ids = lru_cache(maxsize=2048)(enc._ids)
+    return enc
+
+
+def encode(state, instructions, options):
+    if not options:
+        raise ValueError("empty menu")
+    return encoder.encode(state, {"type": "choice", "instructions": instructions, "criteria": options})
+
+
+def check_encoding():
+    for name in REQUIRED:
+        if not name.endswith(".jsonl"):
+            continue
+        lines = raw_lines(name)
+        if not lines:
+            bad("missing or empty encoder input", name)
+            continue
+        accepted = 0
+        for line in lines:
+            r = json.loads(line)
+            try:
+                if name.startswith("flips-"):
+                    if not check_pair(r, encode):
+                        raise ValueError("pair names rejected")
+                else:
+                    key = "fact" if name.startswith("facts/") else "action"
+                    q = r["questions"][key]
+                    rec = encode(r["state"], q["instructions"], q["options"])
+                    if r.get("rk") == "pair" and set(r["pair"]) - set(rec["names"]):
+                        raise ValueError("ranking pair names rejected")
+                accepted += 1
+            except Exception as e:
+                bad(f"encoder skip in {name}", f"{r.get('id')}: {type(e).__name__}: {e}")
+        print(f"encoder {name}: {accepted}/{len(lines)} accepted")
 
 
 def run_matchup(run):
@@ -273,14 +341,21 @@ for part in sorted(D.glob("flips-train*.jsonl")):
         for number, line in enumerate(lines, 1):
             check_run_refs(line, f"{part.name}:{number}", forbidden_train, "train pair references held-out game")
 
-# No ally trace anywhere the trainer reads (the owner, 12-14): the teleport to an ally is never offered or named.
-for _name in ("train.jsonl", "val.jsonl", "flips-train-all.jsonl", "flips-dev-all.jsonl", "scenarios.jsonl",
-              "facts/train.jsonl", "facts/val.jsonl"):
+# One-on-one only. Include quiz distractors, grades and the validation prior.
+# The upload set excludes the builders' retired rows and the sealed holdout.
+ally_move = re.compile(
+    r"\b(?:teleport(?:s|ing)? (?:to |next to )?(?:(?:an?|your) )?(?:ally|friend|teammate)"
+    r"|ally teleport|heal(?:s|ing)? (?:(?:an?|your) )?(?:other|ally|teammate|orb))\b", re.I)
+for _name in REQUIRED:
+    if not _name.endswith(".jsonl"):
+        continue
     for _n, _l in enumerate(raw_lines(_name), 1):
-        if "teleport_to_friend" in _l or "teleport to an ally" in _l or '"ally_status"' in _l:
+        if match := ally_move.search(_l.replace("_", " ").replace("-", " ")):
+            bad(f"ally-only move in {_name}", f"line {_n} {match[0]}")
+        if '"ally_status"' in _l:
             bad("ally trace in the data", f"{_name}:{_n}")
 
-for name in ("train.jsonl", "val.jsonl"):
+for name in ("train.jsonl", "val.jsonl", "val_prior.jsonl"):
     for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         check_state(r["state"], f"{name} {r['id']}")
         check_mirror(r["state"], f"{name} {r['id']}", r.get("run"))
@@ -288,8 +363,10 @@ for name in ("train.jsonl", "val.jsonl"):
         if name == "train.jsonl":
             check_run_refs(_l, f"{name} {r['id']}", forbidden_train, "train row references held-out game")
         note_game("natural", "train" if name == "train.jsonl" else "val", game_of_row(r), f"{name} {r['id']}")
-for r in rows("holdout.jsonl"):
-    note_game("natural", "holdout", game_of_row(r), f"holdout.jsonl {r['id']}")
+# seal_build records holdout IDs. Check isolation without reopening a sealed row.
+if (D / "sealed.json").exists():
+    for rid in json.loads((D / "sealed.json").read_text(encoding="utf8"))["ids"]:
+        note_game("natural", "holdout", rid.partition("/")[0], f"sealed.json {rid}")
 for run in split.get("val") or []:
     note_game("natural", "val", run, "split.json val")
 for run in split.get("sealed") or []:
@@ -392,6 +469,102 @@ def check_margin(r, where):
             bad("flute taught as working against one enemy", where)
 
 
+def cheapest_specials():
+    # The cheapest *special*, including tied prices. Henry's and Rudolf's
+    # cheaper basic attacks can still fire short of MP and are not specials.
+    profiles = json.loads((TRAINING.parent / "build/_profiles.json").read_text(encoding="utf8"))
+    by_name = {p["name"]: p for p in profiles.values()}
+    for fighter in TAUGHT:
+        moves = [m for m in by_name[fighter]["moves"]
+                 if m.get("kind") == "ranged" and m.get("category") == "special"
+                 and m.get("mp", 0) > 0 and not any(m.get(k) for k in ("needsWeapon", "allowedWhenShort", "hpBelow"))]
+        if moves:
+            cost = min(m["mp"] for m in moves)
+            for m in moves:
+                if m["mp"] == cost:
+                    yield fighter, "special_" + m["name"], cost
+
+
+def check_contrast(r, where):
+    fam = r["family"]
+    a, b = r["A"], r["B"]
+    names = set(r.get("shared_options") or a["options"])
+    ruled = set(r["ruled_out"])
+    if not ruled or not names - ruled or r.get("bad_side") not in ("A", "B"):
+        bad("pair has no valid contrast", where)
+    # Compare the text actually encoded. A stale diff receipt or an unused
+    # movement option on one board must not hide a giveaway.
+    changed = {n for n in names if a["options"].get(n) != b["options"].get(n)}
+    if changed and changed <= ruled:
+        bad(f"only ruled-out option text differs: {fam}", where)
+    if fam == "mp_unaffordable_special":
+        if changed or a.get("instructions") != b.get("instructions"):
+            bad("MP pair changes menu text", where)
+        # Verify the builder's state.me.mp-only claim on the boards themselves.
+        expected = {**a["state"], "me": {**a["state"]["me"], "mp": b["state"]["me"].get("mp")}}
+        if expected != b["state"]:
+            bad("MP pair changes state beyond MP", where)
+    if fam == "invisible_filter_off":
+        visible, hidden = (a, b) if r["bad_side"] == "B" else (b, a)
+        def invisible(side):
+            return any(t.get("invisible_ticks", 0) > 0 for t in side["state"].get("threats", []))
+        if invisible(visible) or not invisible(hidden):
+            bad("invisibility does not switch on for the failing board", where)
+    if fam == "field_punishes_walk_in":
+        if (r.get("walk_in_proof") not in ("swept_frame_live", "swept_union_live")
+                or r.get("evidence", {}).get("field_left_at_arrival", 0) <= 0):
+            bad("walk-in pair lacks a live field at arrival", where)
+    if fam == "run_out_at_edge" or fam.startswith("landing_"):
+        def matchup(side):
+            st = side["state"]
+            return st["me"].get("name"), [t.get("name") for t in st.get("threats", [])]
+        if matchup(a) != matchup(b):
+            bad("edge or landing pair changes matchup", where)
+
+
+def check_mix(split_name, pairs):
+    n = len(pairs)
+    counts = Counter(r["family"] for r in pairs)
+    missing = sorted(set(KEEP) - counts.keys())
+    if missing:
+        bad(f"{split_name} missing required pair families", ", ".join(missing))
+    for fam in sorted(counts.keys() - set(KEEP)):
+        bad(f"{split_name} retired or unknown pair family: {fam}", counts[fam])
+    if not n:
+        return
+    blocks = sum(map(teaches_block, pairs))
+    share = f"{blocks}/{n} ({blocks/n:.2%})"
+    print(f"{split_name} block: {share}")
+    if 100 * blocks > BLOCK_PERCENT * n:
+        bad(f"{split_name} block share over {BLOCK_PERCENT}%", share)
+    edge, thrown = counts["flip_up_edge"], counts["thrown_fall"]
+    if edge and thrown and not (0 <= thrown * FLIP_EDGE_TO_THROWN_RATIO - edge < FLIP_EDGE_TO_THROWN_RATIO):
+        bad(f"{split_name} unbalanced edge and thrown falls", f"{edge} edge, {thrown} thrown")
+    # flip_good_loss raises each ruled-out name on the good board and
+    # flip_loss pushes that same group down on the bad board. Count once
+    # per pair per name, even for a group. Menus alone imply no push.
+    pressure = Counter(m for r in pairs for m in set(r["ruled_out"]))
+    offered = {m for r in pairs for m in r.get("shared_options") or r["A"]["options"]}
+    print(f"{split_name} option: raised on good / lowered on bad (of {n} pairs)")
+    for move in sorted(offered | pressure.keys(), key=lambda m: (-pressure[m], m)):
+        count = pressure[move]
+        share = f"{count}/{n} ({count/n:.2%})"
+        print(f"  {move}: {share} / {share}")
+        if 100 * count > 15 * n:
+            bad(f"{split_name} option raised over 15%: {move}", share)
+    # Only a pair testing this price counts. A name swept into the list
+    # while crossing a higher price did not test this move's own boundary.
+    covered = Counter((r["A"]["state"]["me"].get("name"), m, (r.get("margin") or {}).get("line"))
+                      for r in pairs if r["family"] == "mp_unaffordable_special" for m in set(r["ruled_out"]))
+    needed = list(cheapest_specials())
+    print(f"{split_name} cheapest ranged MP:", {f"{f}/{m}": covered[f, m, cost] for f, m, cost in needed})
+    absent = [f"{f}/{m}" for f, m, cost in needed if not covered[f, m, cost]]
+    if absent:
+        bad(f"{split_name} cheapest ranged special missing MP pairs", ", ".join(absent))
+    if not any(r["family"] == "melee_out_of_reach" and "jump_attack" in r["ruled_out"] for r in pairs):
+        bad(f"{split_name} missing jump attack reach pairs", "melee_out_of_reach")
+
+
 # Pairs: the files the trainer reads (flips-*-all) and the families kept out of it.
 # One pair per source moment across families and both boards (council round 6,
 # Neon item 1 / Sol "Source moments repeat"): select_flips.py dedupes the kept
@@ -409,8 +582,9 @@ for name, lines in pair_lines.items():
     # and base runs by construction (dev runs ARE val runs).
     forbidden = forbidden_train if is_train else flip_runs["train"] | train_nat_runs | sealed_runs
     kind = "train pair references held-out game" if is_train else "dev pair references train/sealed game"
-    for l in lines:
-        r = json.loads(l)
+    selected = [json.loads(l) for l in lines]
+    check_mix("train" if is_train else "dev", selected)
+    for l, r in zip(lines, selected):
         where = f"{name} {r['family']} {r['id']}"
         A, B = r["A"], r["B"]
         for side in (A, B):
@@ -440,6 +614,7 @@ for name, lines in pair_lines.items():
                 bad("ruled-out move not offered", where)
         if A == B:
             bad("pair sides are equal", where)
+        check_contrast(r, where)
         check_margin(r, where)
         check_run_refs(l, where, forbidden, kind)
         note_game("flips", "train" if "train" in name else "dev", game_of_row(r), where)
@@ -452,9 +627,11 @@ for name, lines in pair_lines.items():
             else:
                 claimed_moments[(name, m)] = where
 
-# Probes
-for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
-    for r in rows(name):
+# Probes. An ungraded wait earns no credit in the passive baseline.
+for name, limit in (("clash-probes.jsonl", 25), ("multifact-probes.jsonl", 50)):
+    probes = rows(name)
+    waits = 0
+    for r in probes:
         where = f"{name} {r['id']}"
         check_state(r["state"], where)
         check_mirror(r["state"], where, r.get("run"))
@@ -469,6 +646,14 @@ for name in ("clash-probes.jsonl", "multifact-probes.jsonl"):
             bad("probe wasteful not offered", where)
         if wasteful & set(r["fails"]):
             bad("probe wasteful overlaps fails", where)
+        grades = [*r["fails"], *r.get("ungraded", []), *q["target"]]
+        if Counter(grades) != Counter(q["options"].keys()) or not q["target"]:
+            bad("probe grades do not partition the menu", where)
+        waits += "wait" in q["target"]
+    if probes:
+        print(f"{name} wait passes: {waits}/{len(probes)} ({waits/len(probes):.2%})")
+        if 100 * waits > limit * len(probes):
+            bad(f"{name} wait passes over {limit}%", f"{waits}/{len(probes)}")
 
 # Scenarios: the per-eval suite (owner 12-11). Every board is a val moment, every option carries an
 # engine grade, edited boards carry their receipt, and the Henry group proves the super arrow.
@@ -512,11 +697,46 @@ empty_groups = sorted(group for group in named_groups if not scenario_counts[gro
 if empty_groups:
     bad("named scenario groups have zero boards", ", ".join(empty_groups))
 
-# Fact School
+def words(text):
+    return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def shortcut_scores(q):
+    """Uniform tie credit, independent of menu order. Chance varies by row."""
+    prompt = words(q["instructions"])
+    options = {k: f"{k}: {v}" if v else k for k, v in q["options"].items()}
+    answer = next(iter(q["target"]))
+
+    def credit(score):
+        scores = {k: score(v) for k, v in options.items()}
+        best = max(scores.values())
+        return Fraction(scores[answer] == best, sum(s == best for s in scores.values()))
+
+    return Fraction(1, len(options)), credit(len), credit(lambda text: len(prompt & words(text)))
+
+
+def check_shortcuts(by_kind):
+    print("Fact School test: kind, rows, chance, longest, word overlap (uniform tie credit)")
+    failures = defaultdict(list)
+    for kind, scores in sorted(by_kind.items()):
+        chance, longest, overlap = [sum(col) / len(scores) for col in zip(*scores)]
+        print(f"  {kind} {len(scores)} {float(chance):.2%} {float(longest):.2%} {float(overlap):.2%}")
+        for label, acc in (("longest", longest), ("word overlap", overlap)):
+            if acc - chance >= Fraction(1, 4):
+                failures[label].append(kind)
+    for label, kinds in failures.items():
+        bad(f"Fact School {label} shortcut >= chance +25 points ({len(kinds)} kinds)", ", ".join(kinds))
+    print(f"Fact School shortcut failures: {len(set().union(*failures.values()))}/{len(by_kind)} kinds")
+
+
+# Score the actual test file once, after filtering. The combined builder file
+# also contains training variants and is not an independent test.
+by_kind = defaultdict(list)
+loop_quiz = Counter()
 for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
     for _l, r in ((l, json.loads(l)) for l in raw_lines(name)):
         st = r.get("state")
-        if st:
+        if isinstance(st, dict) and st:
             check_state(st, f"{name} {r.get('id')}")
             # Grounded rows carry run "facts"; their game is in the id, so a transformed Rudolf's game-real mirror
             # passes like it does in pairs and fight rows.
@@ -524,6 +744,28 @@ for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
         if name == "facts/train.jsonl" or (name == "factschool.jsonl" and r.get("split") == "train"):
             check_run_refs(_l, f"{name} {r.get('id')}", forbidden_train, "fact train row references held-out game")
         note_game("facts", r.get("split"), game_of_factschool(r), f"{name} {r.get('id')}")
+        if name == "factschool.jsonl":
+            continue
+        q = r["questions"].get("fact", {})
+        where = f"{name} {r.get('id')}"
+        check_question(q, where)
+        if (len(q.get("options", {})) < 2 or len(q.get("target", {})) != 1
+                or not q["target"].keys() <= q["options"].keys()):
+            bad("invalid Fact School choices or answer", where)
+            continue
+        if r["kind"] == "loop_hit_lying":
+            loop_quiz[name] += 1
+        quiz_text = " ".join([q["instructions"], *q["options"]])
+        if r["kind"] == "price" and re.search(r"\b\d+\b", quiz_text):
+            bad("Fact School price question prints move prices", where)
+        if r["kind"] == "melee_reach_check" and re.search(r"\b\d+\b", quiz_text):
+            bad("Fact School reach question prints distances", where)
+        if name == "facts/test.jsonl":
+            by_kind[r["kind"]].append(shortcut_scores(q))
+check_shortcuts(by_kind)
+for name in ("facts/train.jsonl", "facts/test.jsonl"):
+    if not loop_quiz[name]:
+        bad("missing loop versus lying enemy quiz", name)
 
 # One game, one split per family. Cross-family reuse is by design, so each
 # family is checked on its own: natural (train/val/holdout/sealed), Fact School
@@ -550,6 +792,13 @@ if (D / "bundle.txt").exists():
         if name in bundled:
             bad("holdout file in upload set", f"bundle.txt lists {name}")
 
+try:
+    encoder = load_encoder()
+except Exception as e:
+    bad("encoder unavailable", f"{type(e).__name__}: {e}")
+else:
+    check_encoding()
+
 # What the training leans on (printed, never a failure)
 good = rows("train.jsonl")
 kinds = Counter()
@@ -559,13 +808,21 @@ for r in good:
           "grab" if a in ("grab", "throw") or "grab" in a else
           "defence or backing off" if a in ("defend", "roll_away", "jump_back", "jump_over", "jump_up", "run_out", "wait")
           else "other attack"] += 1
-pairs = rows("flips-train-all.jsonl")
-pushed = Counter(m for r in pairs for m in r["ruled_out"])
 print(f"good-move rows {len(good)} by kind: {dict(kinds.most_common())}")
 for k in ("grab", "defence or backing off"):
     if not kinds[k]:
         print(f"  note: no good-move row credits {k}; the model can only learn it from facts")
-print(f"pairs {len(pairs)}; most pushed down: {dict(pushed.most_common(5))}")
+# run.sh uses a fixed 360-step schedule, 20 facts and 16 pairs per step.
+# Match train.py's cycle and identity rules before upload.
+planned = 360 if steps is None else steps
+pairs = [{"id": f'{r["family"]}:{r["id"]}'} for r in rows("flips-train-all.jsonl")]
+for label, data, draws in (("Fact School", rows("facts/train.jsonl"), planned * 20),
+                           ("flip pair", pairs, planned * min(16, len(pairs)))):
+    try:
+        maximum = enforce_cycle(label, data, draws)
+        print(f"{label} exposure: at most {maximum} showings in {draws} draws")
+    except ValueError as e:
+        bad(f"{label} exposure over 4", str(e))
 if good and steps is not None:
     per_pass, draws, maximum = exposure(good, steps, batch)
     print(f"good-move exposure: {draws / len(good):.2f} average, at most {maximum} per row "
