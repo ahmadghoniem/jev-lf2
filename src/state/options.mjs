@@ -298,7 +298,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
       + (enemyReach != null ? ` Its punch reaches ${enemyReach}.` : '');
   }
   options.defend = 'Block from the front. Stops'
-    + ' thrown weapons and swings while your guard meter stays at or under 30; heavy hits (guard cost over 30) break a guard, hits over 60 go through it.';
+    + ' thrown weapons and swings while your guard meter stays at or under 30; a hit adding over 30 breaks a guard, over 60 goes through it.';
   // One description at every distance (the owner, 12-18: "I don't want to be hiding options"); neither how far the jump
   // carries nor the ground it needs is printed (L19 12-19; the ground sentence dropped 12-19 "agreed": its number came
   // from a smooth formula 10-20 short of the tick-by-tick carry, and the room behind is in the state).
@@ -535,10 +535,12 @@ function guardText(move) {
   if (per) {
     const through = per.findIndex((g) => g > 60) + 1;
     const nth = (k) => (k === per.length ? 'last' : ORDINAL[k - 1] ?? `${k}th`);
-    const list = `${per.slice(0, -1).join(', ')} and ${per.at(-1)}`;
-    return `Guard cost per hit ${list} (${per.reduce((x, y) => x + y, 0)} in all)${through ? `; its ${nth(through)} hit goes through a block` : ''}.`;
+    return `Guard meter per hit when blocked +${per.slice(0, -1).join(', +')} and +${per.at(-1)} (+${per.reduce((x, y) => x + y, 0)} in all)${through ? `; its ${nth(through)} hit goes through a block` : ''}.`;
   }
-  return (move.volley?.shots?.length ?? 0) > 1 && b > 0 ? `Guard cost ${b} a shot.` : `Guard cost ${b}.`;
+  // "Guard meter +N", matching the state's "guard meter X of 30" (L16, the owner 12-18: "agreed"). The game adds it
+  // only to a blocked hit (px.js @909352 `h3+=d.Uo` in the blocked branch; an unblocked hit sets the meter to 45,
+  // @901520), so the text says "when blocked".
+  return (move.volley?.shots?.length ?? 0) > 1 && b > 0 ? `Guard meter +${b} a shot when blocked.` : `Guard meter +${b} when blocked.`;
 }
 
 function volleyDamage(move) {
@@ -573,7 +575,8 @@ function volleyText(move) {
 const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
 function hitFallText(move) {
   const falls = move.hitFalls?.length ? move.hitFalls : [move.fall ?? 20];
-  return falls.length > 1 ? `Falls ${falls.join(', ')}.` : `Fall ${falls[0]}.`;
+  // "Fall meter +N", matching the state's "fall meter X of 70" (L16, 12-18 "agreed").
+  return falls.length > 1 ? `Fall meter +${falls.join(', +')}.` : `Fall meter +${falls[0]}.`;
 }
 const effects = (move, asHit = move) => [
   hitFallText(asHit),

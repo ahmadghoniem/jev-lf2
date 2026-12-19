@@ -63,7 +63,7 @@ const profile = profileFor('davis');
   const profile = profileFor('freeze');
   const options = buildOptions({ profile, nearest: 100, mp: 500, hasTarget: true, enemyDoing: 'frozen', myId: 8 });
   assert.doesNotMatch(options.special_icicle, /does not hit a frozen enemy/, 'no frozen-enemy verdict in the menu (kit Fact School teaches it)');
-  assert.match(options.special_icicle, /Fall 20\./, 'icicle still prints its raw fall');
+  assert.match(options.special_icicle, /Fall meter \+20\./, 'icicle still prints its raw fall');
   assert.ok(!Object.values(options).some((text) => text.includes('starts its freeze again')));
 }
 
@@ -303,9 +303,9 @@ for (const x of [60, 250]) {
     hpMax: 500, hasTarget: true, plainReach: 60, xGap: 60, answerTicks: 3 });
   const henry = opts('Henry', 4).shoot;
   const davis = opts('Davis', 11).punch;
-  console.log(`hit fall: Henry's arrow "${/Fall [0-9]+\./.exec(henry)?.[0]}"; Davis's punch "${/Fall [0-9]+\./.exec(davis)?.[0]}"`);
-  assert.match(henry, /Fall 60\./);
-  assert.match(davis, /Fall 20\./);
+  console.log(`hit fall: Henry's arrow "${/Fall meter \+[0-9]+\./.exec(henry)?.[0]}"; Davis's punch "${/Fall meter \+[0-9]+\./.exec(davis)?.[0]}"`);
+  assert.match(henry, /Fall meter \+60\./);
+  assert.match(davis, /Fall meter \+20\./);
   assert.doesNotMatch(henry, /knocks it down|dizzies it|only staggers it/i);
   assert.doesNotMatch(davis, /knocks it down|dizzies it|only staggers it/i);
 }
@@ -313,8 +313,8 @@ for (const x of [60, 250]) {
   const o = buildOptions({ profile: profileFor('Davis'), myId: 11, nearest: 40, mp: 300, hp: 450, hpMax: 500, hasTarget: true,
     plainReach: 60, xGap: 40, pain: { left: 20, gone: 8 }, enemyDoing: 'dizzy', windowLeft: 20, answerTicks: 3 });
   const t = o.special_many_punch ?? '';
-  console.log('many_punch on a dizzy enemy:', (t.match(/Falls [0-9, ]+\./) ?? ['-'])[0]);
-  assert.ok(/Falls 1, 1, 1, 70\./.test(t));
+  console.log('many_punch on a dizzy enemy:', (t.match(/Fall meter [0-9+, ]+\./) ?? ['-'])[0]);
+  assert.ok(/Fall meter \+1, \+1, \+1, \+70\./.test(t));
 }
 {
   const { offer } = await import('../src/executor/policies.mjs');
@@ -399,9 +399,9 @@ for (const x of [60, 250]) {
   const firenBall = firen.special_fire_ball ?? '';
   const davisBall = davis.special_energy_ball ?? '';
   const deep = offer(at(me(1, 'Deep', 276), { ...foe(60, 0), frame: 181, doing: 'falling', dy: -80 }), profileFor('Deep'));
-  console.log(`falling enemy 200 away: Firen's ball "${/Fall [0-9]+\./.exec(firenBall)?.[0]}"; Davis's ball "${/Fall [0-9]+\./.exec(davisBall)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
-  assert.match(firenBall, /Fall 70\./);
-  assert.match(davisBall, /Fall 20\./);
+  console.log(`falling enemy 200 away: Firen's ball "${/Fall meter \+[0-9]+\./.exec(firenBall)?.[0]}"; Davis's ball "${/Fall meter \+[0-9]+\./.exec(davisBall)?.[0]}"; Deep's round 2: ${deep.then_strike_2 ?? '-'}`);
+  assert.match(firenBall, /Fall meter \+70\./);
+  assert.match(davisBall, /Fall meter \+20\./);
   assert.ok(!/falling body|lands in \d+ ticks/.test(`${firenBall} ${davisBall}`.replace(/lands in \d+ ticks after the keys/g, '')), 'no falling-body verdict sentences');
   assert.ok(/The enemy is 80 up; this round's strike reaches \d+\./.test(deep.then_strike_2 ?? ''), "Deep's round 2 under an enemy 80 up");
 }
@@ -540,7 +540,7 @@ for (const x of [60, 250]) {
     items: [], held: null, flying: [], energy: [], ownEnergy: [], allies: [], walls: [], nearest: 40, answerTicks: 3,
   }, profileFor('Firen'), exCharge);
   assert.ok('special_fire_run' in firenFall, 'fire_run stays offered against a falling enemy');
-  assert.match(firenFall.special_fire_run ?? '', /Fall [0-9]+\./);
+  assert.match(firenFall.special_fire_run ?? '', /Fall meter \+[0-9]+\./);
   assert.ok(!(exCharge.withheld ?? []).some((w) => /after the falling enemy lands|too weak/.test(w.because ?? '')),
     'no falling-enemy hide reason withholds anything');
 

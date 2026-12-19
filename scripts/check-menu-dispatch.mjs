@@ -23,7 +23,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   assert.ok(!(ex258.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
     '00-46-57 t258 withholds nothing for falling-enemy reasons');
   assert.ok('wait' in o258 && 'defend' in o258, 'non-attacks stay on 00-46-57 t258');
-  assert.match(o258.special_super_arrow ?? '', /Fall [0-9]+\./, 't258 arrow carries its raw fall');
+  assert.match(o258.special_super_arrow ?? '', /Fall meter \+[0-9]+\./, 't258 arrow carries its raw fall');
 
   // 00-57-11 tick 380: Rudolf vs falling John; fall-20 shots/follow-ups stay offered.
   const r380 = savedAt('2026-12-05T00-57-11', 380);
@@ -88,7 +88,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   const ex728 = {};
   const o728 = offer(r728.arena, profileFor('John'), ex728);
   assert.ok('punch' in o728 && 'dash_attack' in o728, '09-16-29 t728 offers weak/late attacks on a falling enemy');
-  assert.match(o728.punch ?? '', /Fall 20\./, 't728 punch carries its raw fall');
+  assert.match(o728.punch ?? '', /Fall meter \+20\./, 't728 punch carries its raw fall');
   assert.ok(!(ex728.withheld ?? []).some((w) => /too weak|after the falling enemy lands/.test(w.because ?? '')),
     '09-16-29 t728 withholds nothing for falling-enemy reasons');
   assert.ok('special_energy_shield' in o728 && 'special_heal_self' in o728, 'shield and heal stay on falling enemy');

@@ -156,13 +156,14 @@ function lookOf(m, chain, b) {
   if (m.form === 'stream') return 'pours fire out in front';
   if (m.form === 'burst') return 'sets off a blast around it';
   if (m.form === 'charge') return 'charges forward on fire';
-  if (b?.cls === 'column') return 'sends ice columns forward';
+  // State texts per the owner's 12-17 note 5 (L4): "spawn ice columns"; keep the word "blows" ("Blows goes both ways").
+  if (b?.cls === 'column') return 'spawns ice columns';
   if (b?.cls === 'thrown' && m.volley) {
     const n = m.volley.shots.filter((s) => s.tick === m.volley.shots[0].tick).length;
     return `fires ${n} ${b.name.replace(/^\w+'s /, '')}s`;
   }
   if (b?.cls === 'thrown') return `throws ${b.name}`;
-  if (b?.cls === 'strongest' && b.life && b.life <= 25) return `blows a wind gust forward${b.behind ? ' and behind' : ''}`;
+  if (b?.cls === 'strongest' && b.life && b.life <= 25) return b.behind ? 'blows gust both ways' : 'blows gust forward';
   if (b && BALL_WORD[b.cls]) return `throws ${b.ice ? 'an ice ball' : BALL_WORD[b.cls]}${m.homes ? ' that chases you' : ''}`;
   const [moving, still] = limbOf(chain);
   if (m.leaps) return `leaps forward ${Math.round((m.travel ?? 0) / 10) * 10}, ${moving}`;

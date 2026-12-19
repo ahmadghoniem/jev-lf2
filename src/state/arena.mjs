@@ -1162,7 +1162,8 @@ export function semanticState({ arena, profile = null }) {
           // `line` already uses the fire's own touch width, so no line_gap (owner 12-12: "could be made slightly smaller")
           line: lineOf(p, p.zw),
           ...(p.left != null && { burns_for_ticks: p.left }),
-          ...(under && doing(me) === 'blocking' ? { in_your_block: 'each touch is a blocked hit that starts your block pose again until your guard breaks; no step, walk or jump leaves the pose, only a special that starts from Defend' } : {}),
+          // Shortened (L4, the owner 12-17 note 5: "we can keep only a special that starts from defense ... it's too long").
+          ...(under && doing(me) === 'blocking' ? { in_your_block: 'locks your block; only a Defend special escapes' } : {}),
         };
       }),
     ],

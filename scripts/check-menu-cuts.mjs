@@ -115,7 +115,7 @@ for (const [name, key] of [['Davis', 'special_energy_ball'], ['Henry', 'special_
 // Retired fall facts live in the options as raw Fall numbers.
 const woodyDizzy = buildOptions({ profile: profileFor('Woody'), myId: 10, nearest: 60, mp: 500, ...base,
   enemyDoing: 'dizzy', vulnerable: true, windowLeft: 20, pain: { left: 20, gone: 8 } });
-assert.match(woodyDizzy.punch, /Fall 70\./);
+assert.match(woodyDizzy.punch, /Fall meter \+70\./);
 assert.doesNotMatch(woodyDizzy.punch, /super punch|knocks it down|dizzies/);
 
 // MP costs print once; costs the model cannot check are not echoed.
