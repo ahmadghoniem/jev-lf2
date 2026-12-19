@@ -59,7 +59,15 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 - Settled: run_out 161 -> 0 is `9880766` (edge sentence removed); L30 not ready; 34 games live only in wt-fairtest and
   wt-oldexec (copy before removing); data-t8 built in 28 min, 12-12 training took 55 min; Neon at 2% weekly.
 - Done 12-19: the 34 games (25 fair test 12-13, 9 old executor 12-12), their logs and the old executor's `invalid/`
-  copied into `jev-harness/runs/` (diff-checked). Not in `training/split-final.json`, so no build uses them yet.
+  copied into `jev-harness/runs/` (diff-checked). Builders treat every run not in `split.val`/`split.sealed` as train
+  (`training/build-flips-reach.mjs:58-59`), so they feed the next build's train side.
+- 12-19: D7 checked by Helium (`~/.mngr/council/lf2-lastdance/d7-check.md`): both builder bugs real; loop_stop_lying
+  rules out the loop's own exit on 26 of 45 pairs; L1's text drops 63% of cheapest-ranged MP pairs. Live menu bug: the
+  exit frames of Firen's inferno (283) and Dennis's whirlwind kick (288) read "Another round of ...".
+- 12-19: Muse Ember 1.1 catalogued 64 past training-data mistakes (`~/.mngr/council/lf2-lastdance/data-mistakes.md`).
+- 12-19: L20 playing (owner: "If you think they worth to be played do it"): `scratch/l20-games.sh`, label
+  `l20-train-160`. D3 closed: the run/dash approach helper stays out for now (owner "agreed").
+- 12-19: council round 2 (Sol, Neon, Grok) on `brief-2.md`: the final plan.
 - Waiting on the owner: D1 recipe, D2 checkpoint pick, D3 helpers, D4 L20 games, D5 order, D6 clock, D7 builder bugs.
 
 ## Steps (status)
