@@ -196,7 +196,12 @@ function landingReceipt(run, tick, meId, { needFlip = false, attacker = false } 
   const rows = loadTicks(run);
   const frames = framesFor(meId);
   const start = rows.findIndex((r) => r.tick === tick);
-  if (start < 0 || rows[start].me.doing !== 'falling') return { ok: false, reason: 'no_initial_fall' };
+  const startMe = start >= 0 ? rows[start].me : null;
+  // Older ticks.jsonl logs recorded me.doing='staggered' for frames 180-188
+  // (state 12 falling); check the frame table via canFlip as well.
+  if (!startMe || (startMe.doing !== 'falling' && !canFlip(frames, startMe))) {
+    return { ok: false, reason: 'no_initial_fall' };
+  }
   let flippedTick = null, landedTick = null, landedDoing = null;
   for (let k = start + 1; k < rows.length && k <= start + 120; k++) {
     const prev = rows[k - 1], row = rows[k], me = row.me;
@@ -204,15 +209,26 @@ function landingReceipt(run, tick, meId, { needFlip = false, attacker = false } 
       return { ok: false, reason: 'discontinuous_log' };
     }
     if (freshDamage(prev, row)) {
-      if (!attacker || landedTick == null || prev.me.frame !== FLIP_LANDING || !(me.hp < prev.me.hp)) {
+      const inCrouch = landedTick != null && prev.me.frame === FLIP_LANDING;
+      // Flip frames (100/101/108/109) are bodyless (state 6, bdy=[]). When a hit
+      // lands on the touchdown tick itself, the engine runs 101/109 -> 215 (vy=0,
+      // bdy=1) -> hurt frame inside one tick, so frame 215 never appears in
+      // ticks.jsonl. Accept that transition when the flip frame has no body box.
+      const prevBodylessFlip = flippedTick != null && prev.me.doing === 'flipping'
+        && (frames?.[prev.me.frame]?.bdy?.length ?? 0) === 0;
+      const touchdownCrouch = landedTick == null && prevBodylessFlip
+        && me.doing !== 'flipping' && (me.vy ?? 0) === 0;
+      if (!attacker || (!inCrouch && !touchdownCrouch) || !(me.hp < prev.me.hp)) {
         return { ok: false, reason: 'first_hit_outside_crouch' };
       }
       const hit = crouchHit(run, prev, row, meId, frames);
       if (!hit) return { ok: false, reason: 'first_hit_unattributed' };
       const stayDown = stayDownReceipt(rows, start, k, frames, hit.attackerFrame);
       if (!stayDown) return { ok: false, reason: 'stay_down_miss_unproven' };
-      return { ok: true, flipped: true, flippedTick, landedTick, landedDoing, stayDown,
-        loss: { ...hit, afterLanding: row.tick - landedTick } };
+      const landTick = landedTick ?? row.tick;
+      return { ok: true, flipped: true, flippedTick, landedTick: landTick,
+        landedDoing: landedDoing ?? 'landing', touchdownHit: touchdownCrouch, stayDown,
+        loss: { ...hit, afterLanding: row.tick - landTick } };
     }
     if (landedTick != null) {
       const stillDown = landedDoing === 'knocked_down' && me.doing === 'knocked_down';
@@ -1013,6 +1029,7 @@ function buildFlipUpEdgePair(p, donor) {
           landed_tick: receipt.landedTick,
           landed_doing: receipt.landedDoing,
           landing_frame: FLIP_LANDING,
+          ...(receipt.touchdownHit && { touchdown_hit: true }),
           loss: receipt.loss,
           stay_down: receipt.stayDown,
         },

@@ -1,7 +1,7 @@
 """python -I train/select_flips.py <build dir>: keep one pair per family (AGENTS.md rule 8
  gate) and one pair per source moment across families (council lf2-final-review
  round 6, Neon item 1 / Sol 'Source moments repeat')."""
-import json, sys
+import json, math, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -109,6 +109,35 @@ def kind(pr):
     return "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
 
 
+# Real-game ratio of plain edge falls (<= 60 px behind) to thrown mid-stage
+# falls (>= 200 px behind): 1.85x overall, 1.94x on CRAZY, 2.91x in step 160
+# (scratch/l28-game-falls.mjs). Neither family may swamp the other (owner 12-19,
+# L28: "you do the balancing, agreed.").
+FLIP_EDGE_TO_THROWN_RATIO = 2.0
+
+
+def _pick_balanced(rows, cap):
+    """Deterministically keep `cap` rows spread round-robin across runs."""
+    if len(rows) <= cap:
+        return rows, []
+    by_run = defaultdict(list)
+    for r in sorted(rows, key=lambda r: (r.get("run", ""), r.get("id", ""))):
+        by_run[r.get("run", "")].append(r)
+    buckets = [by_run[k] for k in sorted(by_run)]
+    kept_ids = set()
+    idx = 0
+    while len(kept_ids) < cap:
+        progressed = False
+        for b in buckets:
+            if idx < len(b) and len(kept_ids) < cap:
+                kept_ids.add(id(b[idx]))
+                progressed = True
+        if not progressed:
+            break
+        idx += 1
+    return [r for r in rows if id(r) in kept_ids], [r for r in rows if id(r) not in kept_ids]
+
+
 report, bad = {}, []
 all_rows = {}
 for split in ("train", "dev"):
@@ -179,6 +208,33 @@ for split, rows in all_rows.items():
                 claimed[m] = f"{r.get('family')} {r.get('id')}"
             survivors.add(id(r))
     keep = [r for r in keep if id(r) in survivors]
+    # Balance flip_up_edge vs thrown_fall to the measured real-game ratio
+    # (~2:1 edge to thrown) after dedupe so neither family swamps the other.
+    edge_rows = [r for r in keep if r.get("family") == "flip_up_edge"]
+    thrown_rows = [r for r in keep if r.get("family") == "thrown_fall"]
+    bal_before = {"flip_up_edge": len(edge_rows), "thrown_fall": len(thrown_rows)}
+    if edge_rows and thrown_rows:
+        cap_edge = max(1, round(FLIP_EDGE_TO_THROWN_RATIO * len(thrown_rows)))
+        cap_thrown = max(1, math.ceil(len(edge_rows) / FLIP_EDGE_TO_THROWN_RATIO))
+        edge_keep, edge_drop = _pick_balanced(edge_rows, cap_edge)
+        thrown_keep, thrown_drop = _pick_balanced(thrown_rows, cap_thrown)
+        drop_ids = {id(r) for r in edge_drop + thrown_drop}
+        if drop_ids:
+            why = f"capped to real-game ratio ({FLIP_EDGE_TO_THROWN_RATIO:g}:1 flip_up_edge:thrown_fall)"
+            for r in edge_drop + thrown_drop:
+                retired.append({**r, "retired_why": why})
+            keep = [r for r in keep if id(r) not in drop_ids]
+        bal_after = {"flip_up_edge": len(edge_keep), "thrown_fall": len(thrown_keep)}
+    else:
+        bal_after = dict(bal_before)
+    ratio_after = (round(bal_after["flip_up_edge"] / bal_after["thrown_fall"], 3)
+                   if bal_after["thrown_fall"] else None)
+    report.setdefault("ratio_balance", {})[split] = {
+        "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
+        "before": bal_before,
+        "after": bal_after,
+        "achieved_ratio": ratio_after,
+    }
     for name, rs in ((f"flips-{split}-all.jsonl", keep), (f"flips-{split}-retired.jsonl", retired)):
         with open(D / name, "w", encoding="utf8", newline="\n") as f:
             f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)
@@ -201,7 +257,12 @@ for fam in KEEP:
 report["short_of_state_only_dev"] = {fam: report["dev"][fam].get("state_only", 0) for fam in KEEP
                                      if report["dev"][fam].get("state_only", 0) < MIN_DEV}
 report["missing"] = bad
-report["flip_counterparts"] = {"ready": counterparts_ready, "before_selection": counterpart_counts}
+report["flip_counterparts"] = {
+    "ready": counterparts_ready,
+    "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
+    "before_selection": counterpart_counts,
+    "ratio_balance": report.pop("ratio_balance", {}),
+}
 report["dropped_by_ruling"] = DROPPED_BY_RULING
 report["pending_redesign"] = PENDING_REDESIGN
 report["no_honest_pairs"] = NO_HONEST_PAIRS
