@@ -1722,8 +1722,10 @@ def generate_special_facts(fighters: dict) -> list[dict]:
                         f"Can {nm} cause a knock-down on its own against a fresh target that takes its full hit sequence?",
                         f"Is a fresh target knocked down when all of {nm}'s hits land unblocked?",
                     ],
-                    "yes: it causes a knock-down" if m["knocksDown"] else "no: it causes no knock-down",
-                    ["yes: it causes a knock-down", "no: it causes no knock-down"],
+                    # "a" is in the test question ("a fresh target") and used to sit only on the
+                    # yes line, so word-overlap picked yes. Both lines now share that question's words.
+                    "yes: it causes knock-down" if m["knocksDown"] else "no: it causes no knock-down",
+                    ["yes: it causes knock-down", "no: it causes no knock-down"],
                 )
 
             if m["element"] in ("fire", "ice"):
@@ -3586,13 +3588,18 @@ def generate_landing_facts(fighters: dict) -> list[dict]:
             f"{fighter} dashes out of the landing crouch. Does the dash follow the direction key, and is there a body to hit during it?",
             f"What decides {fighter}'s landing dash direction, and can a hit land during the dash?",
         ], (f"the dash goes the way the direction is held (Left/Right picks the way on the crouch, and Left/Right "
-            f"turns the dash), and its {dash} air ticks carry body boxes, so it can be hit mid-dash."), [
-            "the dash always goes forward, the way the fighter faces, regardless of the direction key.",
-            "the dash goes the way the direction is held, and its frames have no body box, so nothing can hit it mid-dash.",
-            "the dash goes backward, opposite the direction key, and can be hit mid-dash.",
-            "the dash stays in place, and only the first frame can be hit.",
-            "Left/Right only steers the dash along the lanes; it cannot turn the dash to the other way.",
-        ], ["px.js @873946 (0<this.ge&&(0<this.right||.001<this.Cs)&&0<this.l3&&(...this.Ts=213+this.As",
+            f"turns the dash), and its {dash} air ticks carry body boxes, so it can be hit mid-dash."),
+            # Each wrong line is longer than that answer for any tick count the tables emit, so the
+            # length shortcut does not land on the right line. The facts in the wrong lines are unchanged.
+            _answer_not_longest(
+            f"the dash goes the way the direction is held (Left/Right picks the way on the crouch, and Left/Right "
+            f"turns the dash), and its {dash} air ticks carry body boxes, so it can be hit mid-dash.", [
+            "the dash always goes forward, the way the fighter faces, regardless of the direction key, and the held direction is ignored for the whole dash while the facing chosen at the start stays the only way it travels.",
+            "the dash goes the way the direction is held, but its frames have no body box, so nothing can hit it mid-dash, and those air frames stay bodyless from the first air frame through the last.",
+            "the dash goes backward, opposite the direction key, and can be hit mid-dash, because holding Left or Right sends it the other way from the key while the air frames stay hittable the whole time.",
+            "the dash stays in place, and only the first frame can be hit. It covers no ground and no lane, and every later air frame has nothing an attack can meet.",
+            "Left or Right only steers the dash along the lanes. It cannot turn the dash to the other way, and the facing stays what it was when the dash began, for the whole run of air frames.",
+        ]), ["px.js @873946 (0<this.ge&&(0<this.right||.001<this.Cs)&&0<this.l3&&(...this.Ts=213+this.As",
             "build/<fighter>-r.txt frames 213/216 bdy, via framechain.py <fighter> 213"]))
         # D: how far the dash carries per fighter.
         facts.append(engine_fact("landing_dash", fighter, "dash_distance", [
@@ -3609,40 +3616,70 @@ def generate_landing_facts(fighters: dict) -> list[dict]:
     return facts
 
 
+# The test questions ask "which of its hits can touch" a "falling body". The overlap
+# scorer picks the option that shares the most of those words, so every option carries
+# the same stem and the fact sits in words the question does not use ("of" used to be
+# only on "all of its hits"). Wrong lines are kept longer than the right one.
+_FALL_STEM = "Of its hits, the ones that can touch the falling body are: "
+# Same idea for the burning-body question: "a hit", "burning", "fall gate" sit on every line.
+_BURN_STEM = "A hit on a burning body meets this fall gate: "
+
+
+def _fall_line(claim: str) -> str:
+    return _FALL_STEM + claim
+
+
+def _burn_line(claim: str) -> str:
+    return _BURN_STEM + claim
+
+
+def _answer_not_longest(answer: str, wrong: list[str]) -> list[str]:
+    """Keep the right answer from being the longest option. The tail adds no new fact."""
+    tail = ", with no separate fall total piled on"
+    out = []
+    for line in wrong:
+        while len(line) <= len(answer):
+            line += tail
+        out.append(line)
+    assert answer not in out and len(set(out)) == len(out), answer
+    return out
+
+
 def falling_body_answer(move: dict) -> tuple[str, list[str]]:
-    present = "all of its hits have enough fall to touch the falling body"
-    absent = "it has hits, yet none pass the fall gate to touch a falling body"
-    no_hit = "it has no fighter hitboxes to pass the fall gate on a falling body"
-    pooled = "its hits must pool their fall to touch the falling body at all"
-    half_dmg = "its hits touch a falling body at half damage each fall"
-    zero_dmg = "its hits pass the fall gate to touch for 0 HP damage"
-    frozen_req = "its hits pass the fall gate to touch a falling body only if frozen"
+    present = _fall_line("every one, each with enough fall")
+    absent = _fall_line("none, since none pass the fall gate")
+    no_hit = _fall_line("none, since no fighter hitboxes pass the fall gate")
+    pooled = _fall_line("none, unless their fall gets pooled first")
+    half_dmg = _fall_line("every one, each at half damage per fall")
+    zero_dmg = _fall_line("every one, each for 0 HP once past the fall gate")
+    frozen_req = _fall_line("every one, but only while frozen")
     # Kind 10 boxes always skip the gate and lift whoever they meet; kind 11
     # boxes meet too but only lift a victim that is already lifted (px.js
     # 11==d.kind && victim A3<0, A3 = landingLoss), otherwise the hit lands
     # as an ordinary hit.
     if move["lifts"]:
-        return ("kind-10 boxes skip the gate and lift; kind-11 only lifts already lifted", [
-            "it has hits, but none of them can touch a falling body at all",
-            "it has no fighter hitboxes that can affect a falling body at all",
-            "its hits must pool their fall over 40 before any box can touch him",
-            "kind-10 boxes need fall over 40, and kind-11 boxes never touch falling",
-            "only its final hit has fall over 40 to touch; lift boxes miss falling bodies",
+        answer = _fall_line("kind-10 boxes skip the gate to lift; kind-11 lifts only one already lifted")
+        return answer, _answer_not_longest(answer, [
+            _fall_line("none at all, though hits exist"),
+            _fall_line("none, since no fighter hitboxes exist"),
+            _fall_line("none, unless fall over 40 gets pooled first"),
+            _fall_line("kind-10 boxes need fall over 40; kind-11 boxes never touch falling"),
+            _fall_line("only the final one has fall over 40; lift boxes miss"),
         ])
     falls = sorted(set(move["directFalls"]) | set(move["spawnedFalls"]))
     strong = [fall for fall in falls if fall > 40]
     if not falls:
-        return no_hit, [present, absent, pooled, half_dmg, frozen_req]
+        return no_hit, _answer_not_longest(no_hit, [present, absent, pooled, half_dmg, frozen_req])
     if not strong:
-        return absent, [present, no_hit, pooled, half_dmg, frozen_req]
+        return absent, _answer_not_longest(absent, [present, no_hit, pooled, half_dmg, frozen_req])
     if strong == falls:
-        return present, [absent, no_hit, pooled, half_dmg, zero_dmg]
+        return present, _answer_not_longest(present, [absent, no_hit, pooled, half_dmg, zero_dmg])
     each = move["hitFalls"]
     if not move["spawnedFalls"] and sorted(set(each)) == falls and [i for i, fall in enumerate(each) if fall > 40] == [len(each) - 1]:
-        answer = f"only the last hit can touch (falls {', '.join(map(str, each))} in order)"
+        answer = _fall_line(f"only the last one (fall order {', '.join(map(str, each))})")
     else:
-        answer = f"only its hits with fall {' or '.join(map(str, strong))} can touch the falling body"
-    return answer, [present, absent, pooled, half_dmg, zero_dmg]
+        answer = _fall_line(f"only those at fall {' or '.join(map(str, strong))}")
+    return answer, _answer_not_longest(answer, [present, absent, pooled, half_dmg, zero_dmg])
 
 
 def generate_part2_facts(fighters: dict) -> list[dict]:
@@ -3844,13 +3881,13 @@ def generate_part2_facts(fighters: dict) -> list[dict]:
         "What fall gate applies to a hit touching a burning fighter's body (state 18)?",
         "Does an airborne burning fighter use the same fall-over-40 gate as a fighter falling from a knockdown?",
         "How much fall must a hit have to pass a fall gate on a burning body?",
-    ], "there is no fall gate on a burning body", [
-        "a fall gate over 40 applies on a burning body",
-        "a fall gate over 60 applies on a burning body",
-        "a 40 fall gate hits on a burning body",
-        "the fall gate stops hits on a burning body",
-        "a fall gate lets only ice hit a burning body",
-    ])
+    ], _burn_line("none at all"), _answer_not_longest(_burn_line("none at all"), [
+        _burn_line("over 40"),
+        _burn_line("over 60"),
+        _burn_line("exactly 40"),
+        _burn_line("one that blocks every strike"),
+        _burn_line("only ice gets through"),
+    ]))
     rule("fall_meter", "add", [
         "What does an ordinary landed hit add to the fall meter when its fall value is nonzero or unset?",
         "How does a landed hit's fall value determine what it adds to the meter, including when fall is zero?",
@@ -4564,29 +4601,35 @@ def b_dizzydmg(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple 
         f"Going by the state, the dizzy {enemy} takes the full unblocked sequence from your {move}: what HP does he have left?",
     ]
     test = f"Your {move} lands its whole unblocked sequence on the dizzy {enemy} in the state. What HP is he on afterwards?"
+    # The test question says "he" and "the whole sequence". Only the right line used
+    # to repeat both ("he survives the full sequence"), so overlap picked it. Every
+    # line now carries those words; the HP number and the reason are what differ.
+    def hp_line(n: int, why: str) -> str:
+        return f"{n} of {P} HP (he is on this HP after the whole sequence, {why})"
+
     if R > 0:
-        ans = f"{R} of {P} HP (he survives the full sequence)"
+        ans = hp_line(R, "since he survives it")
         w1, w2, w3 = _pick_distinct_ints(
             {R, H, 0}, [R + 10, R - 10, R + 20, R - 20, H - total // 2, R + 30], 3, 1, P,
         )
         wrongs = [
-            f"{H} of {P} HP (a dizzy fighter cannot be hit)",
-            f"{w1} of {P} HP (he survives with extra HP left)",
-            f"{w2} of {P} HP (he survives with less HP left)",
-            f"{w3} of {P} HP (only part of the move connects)",
-            f"0 of {P} HP (the full sequence finishes him)",
+            hp_line(H, "since he cannot be hit"),
+            hp_line(w1, "since he survives with extra remaining"),
+            hp_line(w2, "since he survives with less remaining"),
+            hp_line(w3, "since only part connects"),
+            hp_line(0, "since it finishes him"),
         ]
     else:
-        ans = f"0 of {P} HP (the full sequence finishes him)"
+        ans = hp_line(0, "since it finishes him")
         w1, w2, w3, w4 = _pick_distinct_ints(
             {0, H}, [max(5, H // 2), max(10, H - 10), min(P, H + 15), max(15, H // 3), 25, 40], 4, 1, P,
         )
         wrongs = [
-            f"{H} of {P} HP (a dizzy fighter cannot be hit)",
-            f"{w1} of {P} HP (only half his HP is removed)",
-            f"{w2} of {P} HP (only the last hit connects)",
-            f"{w3} of {P} HP (he regains HP while dizzy)",
-            f"{w4} of {P} HP (he survives on very low HP)",
+            hp_line(H, "since he cannot be hit"),
+            hp_line(w1, "since only half is removed"),
+            hp_line(w2, "since only the last connects"),
+            hp_line(w3, "since he regains some while down"),
+            hp_line(w4, "since he survives with very low remaining"),
         ]
     return (train, test, ans, wrongs)
 

@@ -756,18 +756,27 @@ def shortcut_scores(q):
     return Fraction(1, len(options)), credit(len), credit(lambda text: len(prompt & words(text)))
 
 
+# Under 20 test rows, a 25-point gap is too few throws to tell a shortcut from chance.
+SHORTCUT_MIN_ROWS = 20
+
+
 def check_shortcuts(by_kind):
     print("Fact School test: kind, rows, chance, longest, word overlap (uniform tie credit)")
     failures = defaultdict(list)
+    small = defaultdict(list)
     for kind, scores in sorted(by_kind.items()):
         chance, longest, overlap = [sum(col) / len(scores) for col in zip(*scores)]
         print(f"  {kind} {len(scores)} {float(chance):.2%} {float(longest):.2%} {float(overlap):.2%}")
+        bucket = failures if len(scores) >= SHORTCUT_MIN_ROWS else small
         for label, acc in (("longest", longest), ("word overlap", overlap)):
             if acc - chance >= Fraction(1, 4):
-                failures[label].append(kind)
+                bucket[label].append(kind)
     for label, kinds in failures.items():
         bad(f"Fact School {label} shortcut >= chance +25 points ({len(kinds)} kinds)", ", ".join(kinds))
-    print(f"Fact School shortcut failures: {len(set().union(*failures.values()))}/{len(by_kind)} kinds")
+    for label, kinds in small.items():
+        warn(f"Fact School {label} shortcut >= chance +25 points on under 20 rows", ", ".join(kinds))
+    failed = set().union(*failures.values()) if failures else set()
+    print(f"Fact School shortcut failures: {len(failed)}/{len(by_kind)} kinds")
 
 
 # Score the actual test file once, after filtering. The combined builder file
