@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { drawnStop } from './stop-draw.mjs';
 
 const harness = fileURLToPath(new URL('../', import.meta.url));
 
@@ -791,7 +792,9 @@ export function studentAsk(row, judgement) {
   const profile = profileFor(character);
   if (!profile) return null;
   resetFrameMemory();
-  const arena = { ...marked, nearest: marked.threats[0].gap ?? Infinity };
+  // The same drawn "close the distance" stop as export.mjs and the pair builders (L19, training/stop-draw.mjs), so a
+  // val row rebuilt here renders exactly as exported (build-probes' render parity).
+  const arena = { ...drawnStop(marked), nearest: marked.threats[0].gap ?? Infinity };
   const offered = offer(arena, profile);
   const teacher = buildAsk({ arena, options: offered, profile, audience: 'teacher' }).questions.action;
   const { state, questions } = buildAsk({ arena, options: offered, profile, audience: 'student' });

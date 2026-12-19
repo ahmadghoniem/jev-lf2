@@ -172,10 +172,32 @@ def _pick_balanced(rows, cap, reserved=()):
 
 
 def cap_blocks(rows, families):
-    block = [r for r in rows if teaches_block(r)]
-    fixed = Counter(r["family"] for r in rows if not teaches_block(r))
-    # With N other pairs, B/(N+B) <= 8/100 iff B <= floor(8*N/92).
-    limit = BLOCK_PERCENT * (len(rows) - len(block)) // (100 - BLOCK_PERCENT)
+    return cap_share(rows, families, teaches_block, BLOCK_PERCENT)
+
+
+# No one option may be the ruled-out (raised) option of more than 15% of kept pairs, the same limit check-data.py
+# enforces (owner 12-19, "Go with the recommended": cap punch like block once the build shows it is needed; data-t9's
+# first build had punch at 72/380 = 18.95% of dev pairs after the block cap).
+OPTION_PERCENT = 15
+
+
+def cap_options(rows, families):
+    reports = {}
+    while True:
+        pressure = Counter(m for r in rows for m in set(r["ruled_out"]))
+        over = [m for m, n in pressure.most_common() if 100 * n > OPTION_PERCENT * len(rows) and m not in reports]
+        if not over:
+            return rows, reports
+        move = over[0]
+        rows, drop, reports[move] = cap_share(rows, families, lambda r, m=move: m in r["ruled_out"], OPTION_PERCENT)
+        reports[move]["dropped"] = len(drop)
+
+
+def cap_share(rows, families, pred, percent):
+    block = [r for r in rows if pred(r)]
+    fixed = Counter(r["family"] for r in rows if not pred(r))
+    # With N other pairs, B/(N+B) <= p/100 iff B <= floor(p*N/(100-p)).
+    limit = percent * (len(rows) - len(block)) // (100 - percent)
     before = Counter(r["family"] for r in block)
     # Reserve one only where losing all block pairs would erase the family.
     reserved = set()
@@ -193,7 +215,7 @@ def cap_blocks(rows, families):
                 "percent": round(100 * counts.total() / total, 4) if total else None,
                 "by_family": {f: {"block": counts[f], "total": fixed[f] + counts[f]} for f in families}}
 
-    return kept, drop, {"limit_percent": BLOCK_PERCENT, "limit_pairs": limit,
+    return kept, drop, {"limit_percent": percent, "limit_pairs": limit,
                         "minimum_pairs": len(reserved), "before": summary(before, len(rows)),
                         "after": summary(after, len(kept))}
 
@@ -309,12 +331,31 @@ def main(D):
             "after": bal_after,
             "achieved_ratio": ratio_after,
         }
-        keep, dropped, balance = cap_blocks(keep, families)
+        # Trimming one option raises every other option's share, so the block cap and the one-option cap repeat
+        # until neither drops a pair.
+        balance, option_caps = None, {}
+        for _ in range(6):
+            keep, dropped, pass_balance = cap_blocks(keep, families)
+            balance = balance or pass_balance
+            balance["after"] = pass_balance["after"]
+            retired.extend({**r, "retired_why": f"{BLOCK_PERCENT}% block cap"} for r in dropped)
+            pre_cap = keep
+            keep, pass_caps = cap_options(keep, families)
+            kept_ids = {id(r) for r in keep}
+            option_caps.update(pass_caps)
+            retired.extend({**r, "retired_why": f"{OPTION_PERCENT}% one-option cap"}
+                           for r in pre_cap if id(r) not in kept_ids)
+            if not dropped and len(pre_cap) == len(keep):
+                break
         report.setdefault("block_balance", {})[split] = balance
-        if balance["minimum_pairs"] > balance["limit_pairs"]:
-            bad.append(f"{split}: {BLOCK_PERCENT}% block cap allows {balance['limit_pairs']} pairs, "
-                       f"rule 8 requires {balance['minimum_pairs']}")
-        retired.extend({**r, "retired_why": f"{BLOCK_PERCENT}% block cap"} for r in dropped)
+        report.setdefault("option_balance", {})[split] = option_caps
+        if pass_balance["minimum_pairs"] > pass_balance["limit_pairs"]:
+            bad.append(f"{split}: {BLOCK_PERCENT}% block cap allows {pass_balance['limit_pairs']} pairs, "
+                       f"rule 8 requires {pass_balance['minimum_pairs']}")
+        for move, rep in option_caps.items():
+            if rep["minimum_pairs"] > rep["limit_pairs"]:
+                bad.append(f"{split}: {OPTION_PERCENT}% cap on {move} allows {rep['limit_pairs']} pairs, "
+                           f"rule 8 requires {rep['minimum_pairs']}")
         for name, rs in ((f"flips-{split}-all.jsonl", keep), (f"flips-{split}-retired.jsonl", retired)):
             with open(D / name, "w", encoding="utf8", newline="\n") as f:
                 f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)

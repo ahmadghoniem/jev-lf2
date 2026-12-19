@@ -51,7 +51,9 @@ class SelectionTests(unittest.TestCase):
     def test_fresh_build_and_impossible_cap(self):
         self.assertNotIn("loop_stop_lying", KEEP)
         self.assertIn("loop_stop_lying", PENDING_REDESIGN)
-        rows = [pair(f, i, "defend" if f in ("our_guard_broken", "unblockable_incoming") else "punch")
+        # Each family rules out its own move, so the 15% one-option cap has nothing to trim here.
+        rows = [pair(f, i, "defend" if f in ("our_guard_broken", "unblockable_incoming")
+                     else "punch" if f == "our_piercing_vs_breaker" else f"move_{i}")
                 for i, f in enumerate([*KEEP, "loop_stop_lying"])]
         piercing = next(r for r in rows if r["family"] == "our_piercing_vs_breaker")
         piercing["evidence"] = {
@@ -97,7 +99,7 @@ class BundleTests(unittest.TestCase):
             result = invoke(TRAIN.parent / "scripts/check-data.py", root)
             self.assertEqual(result.returncode, 1)
             for message in ("block share over 8%", "ally-only move", "option raised over 15%: punch",
-                            "1  only ruled-out option text differs", "longest shortcut", "cheapest ranged"):
+                            "WARNING only ruled-out option text differs", "longest shortcut", "cheapest ranged"):
                 self.assertIn(message, result.stdout, result.stderr)
             self.assertNotIn("word overlap shortcut", result.stdout)
             self.assertNotIn("option raised over 15%: defend", result.stdout)
