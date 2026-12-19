@@ -10,7 +10,13 @@ the touch-up is the base. No paid speed tests of workers: place them from past r
 - Recall context before saying something is missing or needs a login (the Drex Max key was in `.env`).
 - Drex Max 2.0 (`drex-max-v2`, `https://drex.nace.ai`, key `DREX_API_KEY` in `jev-harness/.env`) is a helper for fast
   judgments (sorting commits, screening rows), never a game player. Privacy of that key is not a concern (free key).
-- The stall to guard against: the ENEMY stuck (off screen or on an obstacle) while our fighter never walks in.
+- The stall was only an example (owner 12-19 Hypermark): the review sweeps every problem seen or reported on 12-05,
+  12-12 and earlier runs (the owner's own notes, the clock issue c20dcd73:3745), and the rules and code added since
+  September that needed revisits, for ones broken all along.
+- The council's first job is the review method: draw on the review before each earlier training run and draft better
+  ways to review, including more uses of Drex Max v2. No council round starts without the owner's go (12-19: "you
+  shouldn't have started yet"; round 1 stopped, `~/.mngr/council/lf2-lastdance/round-1-stopped`).
+- Muse Spark is off the table. Helium = the solid agents, Muse Ember 1.1 = the quick small ones (owner 12-19).
 - Executor helpers: compare what 12-12 removed, what came back, what is still gone; bring back only what games after
   12-12 show the model needs.
 - The phantom win is not important. The checklist is open-ended, drafted by Claude first, then the council builds on it.
