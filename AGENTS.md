@@ -88,6 +88,10 @@ changes.
   `--delete-video` deletes it after a complete cut. No HTML page is made per run. Optional `--agy` runs
   the clip reviewers directly (agy's `agy-video` agent, `src/capture/agy-video.md`, Gemini Helium at high effort by
   default; `--model` and `--parallel` change the model and concurrency).
+- `node scripts/contact-sheets.mjs runs/<id> [--fps 2] [--strips 12] [--lag 2]` writes `runs/<id>/sheets/`: whole-game
+  overview sheets (16 tiles of 320 px, 2 frames per game second, tick burned in) and 7-frame strips (tick -3..+3, 640 px)
+  around the audit's flagged moments, plus `index.md`. About a minute per game. The 12-20 pilot found sheets plus strips
+  the fastest way for Helium to watch a game (12.5 min a game, no stream timeouts); video lags the ticks by 1-2.5 frames.
 - Offline checks, no game needed: `node scripts/check-*.mjs` (notably `check-options`, `check-one-question`, `check-paired`, `check-hit-log`, `check-punch-back`, `check-menu-dispatch`, `check-move-names`).
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
