@@ -18,6 +18,25 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
   const startFile = join(runDir, 'started.json');
   writeFileSync(startFile, JSON.stringify({ id, startedAt: new Date(started).toISOString(), ...meta }, null, 2));
   let base = null, baseId = null;
+  const pending = new Map(), dispositions = new Map(), written = new Set();
+  function flushJudgement(tick, force = false) {
+    const row = pending.get(tick);
+    if (!row) return;
+    const history = dispositions.get(tick) ?? [];
+    const last = history.at(-1);
+    if (!force && (!last || last.status === 'deferred')) return;
+    write('judgements', { ...row, disposition: last?.status ?? null, dispositionTick: last?.tick ?? null,
+      ...(last?.why && { dispositionReason: last.why }), dispositions: history });
+    pending.delete(tick);
+    dispositions.delete(tick);
+    written.add(tick);
+  }
+  function flushReady(force = false) {
+    for (const tick of pending.keys()) {
+      flushJudgement(tick, force);
+      if (pending.has(tick)) break;
+    }
+  }
   const counts = { ticks: 0, judgements: 0, answers: 0, misses: 0, notes: 0 };
 
   function useSchema(questions) {
@@ -41,14 +60,25 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
       write('ticks', { t: Date.now() - started, ...row });
     },
 
-    judgement({ tick, schema, questions, criteria, withheld, gates, menuAsk, state, answers, latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena, error }) {
+    judgement({ tick, schema, questions, criteria, withheld, gates, menuAsk, state, answers, latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena, error, arrivalTick, arrivedAtMs, observation, menuWindow, askSuppressed }) {
       counts.judgements++;
       if (answers) counts.answers++; else counts.misses++;
-      write('judgements', {
+      const row = {
         t: Date.now() - started, tick, schema, questions, criteria, withheld, gates, menuAsk, state, answers,
         latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena,
+        arrivalTick, arrivedAtMs, observation, menuWindow, askSuppressed,
         error: error ? String(error.message ?? error) : undefined,
-      });
+      };
+      if (arrivalTick == null) write('judgements', row);
+      else { pending.set(tick, row); flushReady(); }
+    },
+
+    disposition(event) {
+      if (written.has(event.askedAt)) return;
+      const history = dispositions.get(event.askedAt) ?? [];
+      history.push(event);
+      dispositions.set(event.askedAt, history);
+      flushReady();
     },
 
     note({ tick, text }) {
@@ -57,6 +87,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
     },
 
     async close(extra = {}) {
+      flushReady(true);
       const manifest = {
         id,
         startedAt: new Date(started).toISOString(),

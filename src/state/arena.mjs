@@ -6,6 +6,7 @@ import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks, swingReach 
 import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT, LINE_Z } from './bot.mjs';
+import { objectMoveName, resolveMoveName } from '../executor/hitlog.mjs';
 
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
 const PICK_STATES = new Set([1004, 2004]);
@@ -130,6 +131,95 @@ const VIEW_HALF = 397;
 const ON_SCREEN_MARGIN = 30;
 
 export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? [])];
+
+export function createLogObservation() {
+  let sequence = 0;
+  let previous = new Map();
+  const known = new Map();
+  const bySlot = new Map();
+  const fromEngine = (e) => e.objectTelemetry ?? null;
+  const objectOf = (slot, id) => {
+    const current = bySlot.get(slot);
+    if (current?.id === id) return current;
+    const prev = previous.get(slot);
+    return prev?.id === id ? prev : null;
+  };
+  const observe = (arena, live = [], tick, priorControl = null) => {
+    const raw = new Map(live.map((e) => [e.slot, e]));
+    const game = live.observation ?? {};
+    const me = arena.me;
+    const half = VIEW_HALF;
+    const center = Math.min(Math.max(me.x, half), Number.isFinite(arena.stageWidth) ? Math.max(half, arena.stageWidth - half) : Infinity);
+    const camera = { ...(game.camera ?? { left: center - half, right: center + half }), measured: !!game.camera };
+    camera.x = (camera.right + camera.left) / 2;
+    const fighter = (f) => {
+      const e = raw.get(f.slot);
+      const victim = raw.get(e?.[F.caughtSlot]);
+      const catcher = raw.get(e?.[F.catcherSlot]);
+      const grip = victim?.type === 0 && victim[F.catcherSlot] === f.slot
+        && framesFor(f.id)?.[f.frame]?.cpoint?.some((p) => p.kind === 1)
+        && framesFor(victim.id)?.[victim[F.frame]]?.cpoint?.some((p) => p.kind === 2);
+      const caught = catcher?.type === 0 && catcher[F.caughtSlot] === f.slot
+        && framesFor(f.id)?.[f.frame]?.cpoint?.some((p) => p.kind === 2)
+        && framesFor(catcher.id)?.[catcher[F.frame]]?.cpoint?.some((p) => p.kind === 1);
+      const held = [arena.held, ...(arena.items ?? [])].find((i) => i?.holder === f.slot);
+      const pose = f.doing ?? doing(f);
+      return { ...f, doing: pose === 'holding_enemy' && !grip && e ? 'catch_attempt' : pose,
+        holding: grip ? victim.name : held?.name ?? null, caughtSlot: grip ? victim.slot : null,
+        caughtId: grip ? victim.id : null, caughtBy: caught ? catcher.slot : null,
+        gripTimer: grip ? e[F.holdTimer] ?? null : null, rawHoldTimer: f.holdTimer ?? null,
+        holdTimer: grip ? e[F.holdTimer] ?? null : null,
+        activeMove: resolveMoveName({ id: f.id, frame: f.frame }), onScreen: f.x >= camera.left && f.x <= camera.right,
+        clipped: f.x - BODY_HALF < camera.left || f.x + BODY_HALF > camera.right };
+    };
+    const current = new Map();
+    const makeObject = (i, isEnergy) => {
+      const e = raw.get(i.slot), engine = e && fromEngine(e);
+      const before = previous.get(i.slot);
+      const rawOwner = engine ? engine.owner : e?.[F.owner] ?? i.owner ?? null;
+      const owner = Number.isInteger(rawOwner) && rawOwner >= 0 && rawOwner !== 99 ? rawOwner : null;
+      const same = before && before.id === i.id;
+      const continuations = !engine && !same ? [...previous.values()].filter((p) => p.frame === 31 || p.frame === 30)
+        .filter((p) => p.id === i.id && p.currentOwner === owner && Math.hypot(p.x - i.x, p.z - i.z) <= 80 && !raw.has(p.slot)) : [];
+      const objectId = engine ? `engine:${engine.objectId}` : same ? before.objectId : continuations.length === 1 ? continuations[0].objectId : `observed:${++sequence}`;
+      const old = known.get(objectId);
+      const origin = engine ? engine.originalOwner : old?.originalOwner ?? null;
+      const casterId = engine?.casterId ?? old?.casterId ?? raw.get(origin ?? owner)?.id ?? [me, ...arena.threats, ...(arena.allies ?? [])].find((f) => f.slot === (origin ?? owner))?.id ?? null;
+      const casterFrame = engine?.casterFrame ?? old?.casterFrame ?? null;
+      const fr = framesFor(i.id)?.[i.frame];
+      const move = objectMoveName({ id: i.id, frame: i.frame, casterId, casterFrame });
+      const velocities = [e?.[F.vx] ?? i.vx, e?.[F.vy] ?? i.vy, e?.[F.vz] ?? i.vz];
+      const moving = velocities.some(Number.isFinite) ? velocities.some((v) => Number.isFinite(v) && v !== 0) : i.inFlight;
+      const state = isEnergy ? (moving ? 'flying' : 'stationary') : i.holder != null ? 'held'
+        : i.y < 0 ? (i.inFlight && i.hurts ? 'flying' : 'falling') : i.inFlight && i.hurts ? 'flying' : 'lying';
+      const persistent = fr?.itr?.some((b) => [8, 9, 14].includes(b.kind)) || fr?.name === 'ground_fire';
+      const activeTicks = persistent ? (fr?.name === 'ground_fire' ? fireTicksLeft(i) : drainTicksLeft(i, fr) ?? columnTicksLeft(i)) : null;
+      const spawnExecution = old?.spawnExecution ?? (origin === me.slot && engine?.originObserved &&
+        (priorControl?.activeMove === move || priorControl?.action?.replace(/^(special_|then_)/, '') === move) ? priorControl.exec?.id ?? null : null);
+      const record = { ...i, objectId, generationId: engine ? `engine:${engine.generationId}` : objectId, originObserved: engine?.originObserved ?? false,
+        spawnTick: engine?.spawnTick ?? null, firstObservedTick: old?.firstObservedTick ?? tick,
+        originalOwner: origin, owner, currentOwner: owner, engineOwner: engine?.engineOwner ?? owner, deflectedBy: engine?.deflectedBy ?? null, reflectedFrom: engine?.reflectedFrom ?? (origin !== owner ? origin : null),
+        casterId, casterSlot: engine?.casterSlot ?? null, casterFrame, spawnExecution, spawnExecutionInferred: spawnExecution != null,
+        dataName: i.name, name: move, move, kind: move, state, onGround: i.y === 0 && state !== 'held',
+        vx: e?.[F.vx] ?? i.vx ?? null, vy: e?.[F.vy] ?? i.vy ?? null, vz: e?.[F.vz] ?? i.vz ?? null,
+        weaponHp: e?.[F.weaponHp] ?? i.weaponHp ?? null, effect: [...new Set((fr?.itr ?? []).map((b) => b.effect))].filter((v) => v != null),
+        activeTicks, onScreen: i.x >= camera.left && i.x <= camera.right };
+      known.set(objectId, record);
+      current.set(i.slot, record);
+      return record;
+    };
+    bySlot.clear();
+    const result = { camera, observation: game, me: fighter(me),
+      threats: (arena.threats ?? []).map(fighter), allies: (arena.allies ?? []).map(fighter),
+      fighters: live.filter((e) => e.type === 0 && e.logActive !== false).map((e) => fighter(readFighter(e))),
+      items: [...(arena.items ?? []), ...(arena.held ? [arena.held] : [])].filter((i) => raw.get(i.slot)?.logActive !== false).map((i) => makeObject(i, false)),
+      energy: [...(arena.energy ?? []), ...(arena.ownEnergy ?? [])].filter((i) => raw.get(i.slot)?.logActive !== false).map((i) => makeObject(i, true)) };
+    for (const [slot, obj] of current) bySlot.set(slot, obj);
+    const lookup = (slot, id) => objectOf(slot, id);
+    return { ...result, objectOf: lookup, finish: () => { previous = current; } };
+  };
+  return observe;
+}
 
 export function readArena(entities, { slot, name, isLive, heldTracker, motionTracker, energyTracker,
                                       ownEnergyTracker, stageWidth = Infinity, stageDepth = null } = {}) {

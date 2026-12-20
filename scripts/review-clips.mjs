@@ -66,7 +66,7 @@ const forms = [...new Set(ticks.flatMap((t) => [t.form, ...(t.threats ?? []).map
 const context = gameContext({ repo: REPO, us: manifest.character, foe: manifest.vs, manifest, forms });
 writeFileSync(join(out, 'context.md'), context);
 const startMs = Date.parse(manifest.startedAt);
-const videoSec = (t) => (startMs + t.t - manifest.video.startMs) / 1000;
+const videoSec = (t) => ((t.observedAtMs ?? startMs + t.t) - manifest.video.startMs) / 1000;
 const keys = Object.fromEntries(Object.entries(manifest.keys ?? {}).map(([name, code]) => [code, name]));
 const keyText = (t) => (t.keys ?? []).map((k) => keys[k] ?? k).join('+') || '-';
 const pose = (t, f, name) => `${name} HP ${f.hp} MP ${f.mp ?? '?'} guard ${f.guard ?? '?'} y ${f.y ?? (f.dy != null && t.me?.y != null ? f.dy + t.me.y : '?')} | ${f.frame} ${f.doing} ${poseName(name, f) ?? ''} ${f.facing}`;
@@ -76,23 +76,24 @@ function band(t, mapping) {
   const j = byAsk.get(t.askedAt);
   const f = t.threats?.[0];
   return [head + ` | active ask ${t.askedAt ?? '-'}${j ? ` (${j.action}, first active ${active.get(j.tick)})` : ''}`,
-    t.dying || t.me.hp <= 0 ? 'KO: no active order logged' : `${keyText(t)} | ${t.action ?? '-'} (${t.source ?? '-'}) ${t.reflexKind ?? ''} ${t.did ?? ''} ${t.idle ?? ''}${t.deferred ? ` | deferred ${t.deferred}` : ''}`,
+    t.lockedReason ? `${t.phase ?? 'fight'}: ${t.lockedReason} | ${keyText(t)} | ${t.action ?? '-'} (${t.source ?? '-'})` : t.dying || t.me.hp <= 0 ? 'KO: no active order logged' : `${keyText(t)} | ${t.action ?? '-'} (${t.source ?? '-'}) ${t.reflexKind ?? ''} ${t.did ?? ''} ${t.idle ?? ''}${t.deferred ? ` | deferred ${t.deferred}` : ''}`,
     pose(t, t.me, t.form),
     f ? `${pose(t, f, f.name)} dx ${f.dx} dz ${f.dz}` : 'No foe logged',
-    [...(t.energy ?? []), ...(t.items ?? []), ...(t.walls ?? [])].map((e) => `${e.name} #${e.slot} ${e.side ?? '?'} dx ${e.dx} dz ${e.dz}${e.hostile ? ' hostile' : ''}`).join('; ') || 'No objects logged',
+    [...(t.energy ?? []), ...(t.items ?? []), ...(t.walls ?? [])].map((e) => `${e.name} #${e.slot}${e.objectId ? ` (${e.objectId})` : ""} ${e.side ?? '?'} dx ${e.dx} dz ${e.dz}${e.hostile ? ' hostile' : ''}`).join('; ') || 'No objects logged',
   ].map((line) => line.length > 110 ? `${line.slice(0, 107)}...` : line);
 }
 
 function askEvidence(j) {
   const firstActive = active.get(j.tick) ?? null;
-  const observedBy = ticks.find((t) => t.t >= j.t)?.tick ?? null;
+  const observedBy = j.arrivalTick ?? ticks.find((t) => t.t >= j.t)?.tick ?? null;
   const drops = ticks.flatMap((t) => (t.drops ?? []).filter((d) => d.askedAt === j.tick).map((d) => ({ tick: t.tick, ...d })));
   const { arena, ...rest } = j;
-  return { ...rest, firstActiveTick: firstActive, completionObservedByTick: observedBy, drops, form: arena?.me?.name, arenaTickState: arena };
+  const dispositionEvents = ticks.flatMap((t) => (t.answerEvents ?? []).filter((e) => e.askedAt === j.tick));
+  return { ...rest, dispositionEvents, firstActiveTick: firstActive, completionObservedByTick: observedBy, drops, form: arena?.me?.name, arenaTickState: arena };
 }
 
 function evidence(clip, rows) {
-  const asks = new Set(rows.flatMap((t) => [t.askedAt, ...(arrivals.get(t.tick) ?? []), ...(t.drops ?? []).map((d) => d.askedAt), ...(t.attackEvents ?? []).map((e) => e.judgementTick)]).filter((n) => n != null));
+  const asks = new Set(rows.flatMap((t) => [t.askedAt, ...(arrivals.get(t.tick) ?? []), ...(t.drops ?? []).map((d) => d.askedAt), ...(t.answerEvents ?? []).map((e) => e.askedAt), ...(t.attackEvents ?? []).map((e) => e.judgementTick)]).filter((n) => n != null));
   const first = judgements.findLast((j) => j.tick < clip.lo);
   if (first) asks.add(first.tick);
   const js = judgements.filter((j) => asks.has(j.tick) || j.tick >= clip.lo && j.tick <= clip.hi).map(askEvidence);
@@ -107,6 +108,7 @@ function digest(clip, rows) {
   const named = new Map();
   for (const t of rows) {
     const prev = byTick.get(t.tick - 1);
+    for (const h of t.objectHits ?? []) lines.push(`- ${at(t.tick)}: object impact ${json(h)}`);
     for (const h of t.hits ?? []) {
       lines.push(`- ${at(t.tick)}: ${h.source ?? 'unknown'} slot ${h.hitter} owner ${h.owner ?? '?'} -> victim ${h.victim}, ${h.move}, HP ${h.hp}, blocked ${h.blocked}, guard broken ${h.guardBroken}, cast execution ${h.cast ?? '?'}, engine tick ${h.tick}`);
       named.set(t.tick, 'hit receipt');
@@ -122,7 +124,7 @@ function digest(clip, rows) {
   lines.push('', '## Objects (including stationary items and fields)');
   const objects = new Map();
   for (const t of rows) for (const o of [...(t.energy ?? []), ...(t.items ?? []), ...(t.walls ?? [])]) {
-    const k = `${o.slot}/${o.name}/${o.side}/${o.owner ?? '?'}/${t.cast?.[o.slot] ?? '?'}`;
+    const k = o.objectId ?? `${o.slot}/${o.name}/${o.side}/${o.owner ?? '?'}/${t.cast?.[o.slot] ?? '?'}`;
     const s = objects.get(k) ?? { first: t.tick, initial: o, cast: t.cast?.[o.slot] };
     s.last = t.tick; s.final = o;
     if (!s.closest || Math.abs(o.dx) < Math.abs(s.closest.dx)) s.closest = { tick: t.tick, dx: o.dx, dz: o.dz };
@@ -132,8 +134,8 @@ function digest(clip, rows) {
   lines.push('', '## Answer and execution changes');
   for (const t of rows) {
     const p = byTick.get(t.tick - 1);
-    if (t.askedAt !== p?.askedAt || t.deferred !== p?.deferred || arrivals.has(t.tick) || t.drops?.length || t.exec?.id !== p?.exec?.id || t.did !== p?.did || t.idle !== p?.idle || t.reflexKind !== p?.reflexKind) {
-      lines.push(`- ${at(t.tick)} ${json({ action: t.action, source: t.source, askedAt: t.askedAt, completed: arrivals.get(t.tick), deferred: t.deferred, drops: t.drops, idle: t.idle, did: t.did, keys: t.keys, exec: t.exec, reflex: t.reflex, blockWait: t.blockWait })}`);
+    if (t.askedAt !== p?.askedAt || t.deferred !== p?.deferred || arrivals.has(t.tick) || t.drops?.length || t.answerEvents?.length || t.askSuppressed !== p?.askSuppressed || t.activeMove !== p?.activeMove || t.exec?.id !== p?.exec?.id || t.did !== p?.did || t.idle !== p?.idle || t.reflexKind !== p?.reflexKind) {
+      lines.push(`- ${at(t.tick)} ${json({ action: t.action, source: t.source, askedAt: t.askedAt, completed: arrivals.get(t.tick), deferred: t.deferred, drops: t.drops, idle: t.idle, did: t.did, keys: t.keys, exec: t.exec, reflex: t.reflex, blockWait: t.blockWait, activeMove: t.activeMove, moveTriggeredBy: t.moveTriggeredBy, askSuppressed: t.askSuppressed, menuWindow: t.menuWindow, answerEvents: t.answerEvents })}`);
     }
   }
   const flagged = clip.moments.flatMap((m) => [[m.lo, m.kind], [m.hi, m.kind]]);

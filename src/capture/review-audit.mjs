@@ -26,12 +26,13 @@ function moveAt(name, entity, previous) {
   const f = frames(name)[entity.frame];
   if (!f || /picking|rowing|crouch|landing|lying|falling|defend/.test(f.name ?? '')) return null;
   const choices = catalog(name).filter((m) => m.chain.has(entity.frame));
+  if (entity.activeMove) return choices.find((m) => m.name === entity.activeMove) ?? null;
   return choices.find((m) => m.entry === entity.frame)
     ?? choices.find((m) => m.chain.has(previous?.frame)) ?? choices[0] ?? null;
 }
 
 export function poseName(name, entity, previous) {
-  return moveAt(name, entity, previous)?.name ?? frames(name)[entity?.frame]?.name ?? null;
+  return entity?.activeMove ?? moveAt(name, entity, previous)?.name ?? frames(name)[entity?.frame]?.name ?? null;
 }
 
 function startAt(name, entity, previous, previousName = name) {
@@ -80,8 +81,10 @@ export function loadReview(dir) {
   const notes = readJsonl(join(dir, 'notes.jsonl'));
   const arrivals = new Map(), active = new Map();
   for (const j of judgements) {
-    const row = ticks.find((t) => t.t >= j.t);
-    if (row) arrivals.set(row.tick, [...(arrivals.get(row.tick) ?? []), j.tick]);
+    const arrival = j.arrivalTick ?? ticks.find((t) => t.t >= j.t)?.tick;
+    if (arrival != null) arrivals.set(arrival, [...(arrivals.get(arrival) ?? []), j.tick]);
+    const applied = j.dispositions?.find((d) => d.status === 'applied');
+    if (applied) active.set(j.tick, applied.tick);
   }
   for (const t of ticks) if (t.askedAt != null && !active.has(t.askedAt)) active.set(t.askedAt, t.tick);
   return { manifest, ticks, judgements, notes, byTick, byAsk, arrivals, active };
@@ -101,7 +104,9 @@ function dangers(t) {
 }
 
 function holdVictim(t) {
-  if (!t.me || stateOf(t.form, t.me) !== 9) return null;
+  if (!t.me) return null;
+  if ('caughtSlot' in t.me) return (t.threats ?? []).find((f) => f.slot === t.me.caughtSlot) ?? null;
+  if (stateOf(t.form, t.me) !== 9) return null;
   return t.threats?.find((f) => stateOf(f.name, f) === 10 && Math.abs(f.dx) <= 90 && Math.abs(f.dz) <= 20);
 }
 
@@ -130,10 +135,11 @@ export function auditReview(data) {
   const attacks = [], executed = new Set(), unassignedHits = [], receiptHitsByMove = new Map(), objectTracks = [], liveObjects = new Map();
   for (let i = 0; i < ticks.length; i++) {
     const t = ticks[i], p = ticks[i - 1];
-    if (!t.me) continue;
-    const f = nearest(t), danger = dangers(t), move = startAt(t.form, t.me, p?.me, p?.form);
+    if (!t.me || t.observed === false) continue;
+    const playing = !t.phase || t.phase === 'fight';
+    const f = nearest(t), danger = playing ? dangers(t) : [], move = playing ? startAt(t.form, t.me, p?.me, p?.form) : null;
     const target = t.threats?.find((f) => f.slot === t.exec?.target) ?? f;
-    const state = { action: t.action, askedAt: t.askedAt, keys: t.keys, frame: t.me.frame, facing: t.me.facing, idle: t.idle, did: t.did, source: t.source, target };
+    const state = { action: t.action, askedAt: t.askedAt, keys: t.keys, frame: t.me.frame, facing: t.me.facing, idle: t.idle, did: t.did, source: t.source, target, activeMove: t.activeMove, moveTriggeredBy: t.moveTriggeredBy, menuWindow: t.menuWindow, askSuppressed: t.askSuppressed, phase: t.phase };
     if (t.exec && !executions.has(t.exec.id)) executions.set(t.exec.id, { ...t.exec, tick: t.tick, askedAt: t.askedAt });
     if (t.exec && t.keys?.length && !executed.has(t.exec.id)) { executed.add(t.exec.id); get(t.exec.action).keyExecutions++; }
     const loggedStarts = [];
@@ -184,10 +190,10 @@ export function auditReview(data) {
     }
     const xKey = t.keys?.includes(manifest.keys?.right ?? 'KeyL') ? 1 : t.keys?.includes(manifest.keys?.left ?? 'KeyJ') ? -1 : 0;
     const away = target && (xKey * target.dx < 0 || (t.me.doing === 'running' && (t.me.x - (p?.me?.x ?? t.me.x)) * target.dx < 0));
-    if (target && t.action === 'run_out' && !danger.length && !t.lane && away) {
+    if (playing && target && t.action === 'run_out' && !danger.length && !t.lane && away) {
       episode('run_out_no_danger', 'run_out', t, { ...state, danger: [] }, 2);
     }
-    const direction = t.action === 'run_out' ? 'away' : t.action?.startsWith('close_') ? 'close' : null;
+    const direction = !playing ? null : t.action === 'run_out' ? 'away' : t.action?.startsWith('close_') ? 'close' : null;
     if (direction && direction !== lastDirection) {
       if (lastDirection) recentFlips.push({ tick: t.tick, action: t.action, dx: target?.dx, askedAt: t.askedAt });
       recentFlips = recentFlips.filter((x) => t.tick - x.tick <= 90);
@@ -211,14 +217,14 @@ export function auditReview(data) {
       if ((hold.hi - hold.lo >= 10 && !hold.damage) || hold.shortMp) flag('idle_grab', hold.shortMp ? 'short_mp' : 'no_damage', hold.lo, hold.hi, hold, hold.hi - hold.lo);
       hold = null;
     }
-    if (t.me.frame === 102 && p?.me?.frame !== 102 && (t.action?.startsWith('special_') || p?.action?.startsWith('special_'))) flag('special_roll', t.action?.startsWith('special_') ? t.action : p.action, p?.tick ?? t.tick, t.tick, state);
+    if (playing && t.me.frame === 102 && p?.me?.frame !== 102 && (t.action?.startsWith('special_') || p?.action?.startsWith('special_'))) flag('special_roll', t.action?.startsWith('special_') ? t.action : p.action, p?.tick ?? t.tick, t.tick, state);
     const block = manifest.keys?.defend ?? 'Period';
     if (p?.source === 'reflex' && p.keys?.includes(block) && !t.keys?.includes(block)) {
       const hit = ticks.slice(i, i + 3).find((r) => r.tick <= t.tick + 2 && incoming(r).length);
       if (hit) flag('defend_release_hit', p.reflexKind ?? 'defend', t.tick, hit.tick, { previous: p.keys, ...state, hits: incoming(hit) });
     }
-    if (t.blockWait?.waited > 6 && !t.blockWait.released) episode('block_wait', t.blockWait.special, t, t.blockWait);
-    if (t.idle && /short of MP/i.test(t.idle) && !victim) episode('short_mp_idle', t.idle, t, state);
+    if (playing && t.blockWait?.waited > 6 && !t.blockWait.released) episode('block_wait', t.blockWait.special, t, t.blockWait);
+    if (playing && t.idle && /short of MP/i.test(t.idle) && !victim) episode('short_mp_idle', t.idle, t, state);
     if (p?.me && t.tick > lastLoss && takeDamage(t, p, t.me.slot)) {
       const window = ticks.slice(i, i + 61).filter((r) => r.me && r.tick <= t.tick + 60);
       const end = window.at(-1);
@@ -228,26 +234,30 @@ export function auditReview(data) {
     const previousObjects = new Map(liveObjects);
     const seenObjects = new Set();
     for (const o of objList(t)) {
-      if (o.side !== 'ours' || (!o.inFlight && o.state !== 'flying')) continue;
-      seenObjects.add(o.slot);
-      let track = liveObjects.get(o.slot);
-      if (!track || track.name !== o.name || t.tick > track.last + 1) {
-        const candidates = starts.filter((a) => a.move?.spawns?.includes(objectId.get(o.name)) && a.tick <= t.tick
-          && t.tick - a.tick <= (a.move.hitTicks ?? a.move.startupTicks ?? 8) + 3);
-        const matching = candidates.filter((a) => a.exec != null && a.exec === t.cast?.[o.slot]);
+      if (!o.objectId && (o.side !== 'ours' || (!o.inFlight && o.state !== 'flying'))) continue;
+      const identity = o.objectId ?? o.slot;
+      seenObjects.add(identity);
+      let track = o.objectId ? objectTracks.find((track) => track.objectId === identity) : liveObjects.get(identity);
+      if (!track || (!o.objectId && (track.name !== o.name || t.tick > track.last + 1))) {
+        const candidates = (o.originalOwner == null ? o.side === 'ours' : o.originalOwner === t.me.slot) ? starts.filter((a) => a.move?.spawns?.includes(o.id ?? objectId.get(o.dataName ?? o.name)) && a.tick <= t.tick
+          && t.tick - a.tick <= (a.move.hitTicks ?? a.move.startupTicks ?? 8) + 3) : [];
+        const matching = candidates.filter((a) => a.exec != null && a.exec === (o.spawnExecution ?? t.cast?.[o.slot]));
         const start = matching.length === 1 ? matching[0] : candidates.length === 1 ? candidates[0] : null;
-        track = { slot: o.slot, name: o.name, first: t.tick, last: t.tick, recordedCast: t.cast?.[o.slot], start: start?.tick, candidateStarts: candidates.map((a) => a.tick), hits: [] };
+        track = { slot: o.slot, objectId: o.objectId, name: o.name, originalOwner: o.originalOwner, first: t.tick, last: t.tick, recordedCast: o.spawnExecution ?? t.cast?.[o.slot], start: start?.tick, candidateStarts: candidates.map((a) => a.tick), hits: [] };
         if (start) start.objects.push(objectTracks.length);
-        objectTracks.push(track); liveObjects.set(o.slot, track);
+        objectTracks.push(track);
       }
+      liveObjects.set(identity, track);
       track.last = t.tick;
+      track.lastSlot = o.slot;
+      track.currentOwner = o.currentOwner;
     }
     for (const slot of liveObjects.keys()) if (!seenObjects.has(slot)) liveObjects.delete(slot);
     for (const h of t.hits ?? []) {
       if (!ownHit(t, h) || h.victim === t.me.slot || !(h.hp > 0)) continue;
       receiptHitsByMove.set(h.move, (receiptHitsByMove.get(h.move) ?? 0) + 1);
       const direct = h.hitter === t.me.slot;
-      const track = direct ? null : liveObjects.get(h.hitter) ?? previousObjects.get(h.hitter);
+      const track = direct ? null : h.objectId ? objectTracks.find((o) => o.objectId === h.objectId) : liveObjects.get(h.hitter) ?? previousObjects.get(h.hitter);
       const candidates = direct ? starts.filter((a) => a.tick <= t.tick && a.move?.name === h.move && a.tick >= t.tick - 60 && (a.tick === t.tick || a.exec === p?.exec?.id || moveAt(t.form, t.me, p?.me)?.name === h.move || moveAt(p?.form, p?.me)?.name === h.move)) : [];
       const s = direct ? candidates.at(-1) : track?.start != null ? starts.find((a) => a.tick === track.start) : null;
       if (track) track.hits.push({ ...h, logTick: t.tick });
@@ -262,7 +272,7 @@ export function auditReview(data) {
   }
   if (hold && ((hold.hi - hold.lo >= 10 && !hold.damage) || hold.shortMp)) flag('idle_grab', hold.shortMp ? 'short_mp' : 'no_damage', hold.lo, hold.hi, hold, hold.hi - hold.lo);
   for (const s of starts) if (s.hits.length) get(s.action).damagingStarts++;
-  const last = ticks.findLast((t) => t.me);
+  const last = ticks.findLast((t) => t.me && (!t.phase || t.phase === 'fight' || t.phase === 'ko_fall')) ?? ticks.findLast((t) => t.me);
   for (const n of notes) flag('note', 'user', n.tick, n.tick, n.text, 1000);
   if (last) flag('end', manifest.loop?.outcome ?? 'unknown', Math.max(ticks[0].tick, last.tick - 10), last.tick, { outcome: manifest.loop?.outcome, hp: last.me.hp });
   const hitLogging = manifest.loop?.hitReceipts || ticks.some((t) => t.hits?.length);
@@ -289,7 +299,7 @@ export function auditReview(data) {
   }
   const filtered = moments.filter((m) => m.kind !== 'run_out_no_danger' || m.hi > m.lo);
   const counts = Object.fromEntries([...new Set(filtered.map((m) => m.kind))].sort().map((k) => [k, filtered.filter((m) => m.kind === k).length]));
-  return { run: manifest.id, difficulty: manifest.difficulty, loggedTicks: ticks.length, usage: [...usage.values()].filter((u) => u.offers || u.picks).sort((a, b) => a.action.localeCompare(b.action)), counts, moments: filtered.sort((a, b) => a.lo - b.lo), starts, attempts: [...attempts.values()], unassignedHits, receiptHitsByMove: Object.fromEntries(receiptHitsByMove), objectTracks, hitLogging };
+  return { run: manifest.id, difficulty: manifest.difficulty, loggedTicks: ticks.length, usage: [...usage.values()].filter((u) => u.offers || u.picks).sort((a, b) => a.action.localeCompare(b.action)), counts, moments: filtered.sort((a, b) => a.lo - b.lo), starts, attempts: [...attempts.values()], unassignedHits, receiptHitsByMove: Object.fromEntries(receiptHitsByMove), objectTracks, hitLogging, preStart: ticks.find((t) => t.preStart)?.preStart, objectHits: ticks.flatMap((t) => (t.objectHits ?? []).map((h) => ({ ...h, logTick: t.tick }))) };
 }
 
 export function selectClips(data, audit, { all = false, before = 12, after = 12, max = Infinity, whole = false } = {}) {
@@ -302,7 +312,7 @@ export function selectClips(data, audit, { all = false, before = 12, after = 12,
     seen.set(key, (seen.get(key) ?? 0) + 1); selected.push(m);
   }
   const first = data.ticks[0].tick;
-  const ko = data.ticks.find((t) => !t.me && t.dead)?.tick;
+  const ko = data.ticks.find((t) => t.phase === 'end_screen' || (!t.me && t.dead))?.tick;
   const last = Math.min(data.ticks.at(-1).tick, ko == null ? Infinity : ko + 2);
   const merged = [];
   for (const m of selected.sort((a, b) => a.lo - b.lo)) {
@@ -333,7 +343,7 @@ export function framePlan(data, clip) {
     const t = ticks[i], p = ticks[i - 1];
     if (!t.me) continue;
     const changed = (a, b) => a && b && (a.hp < b.hp || a.mp < b.mp || a.facing !== b.facing);
-    if (t.hits?.length || t.drops?.length || t.attackEvents?.some((e) => e.event === 'started') || changed(t.me, p?.me)
+    if (t.hits?.length || t.objectHits?.length || t.answerEvents?.length || t.phase !== p?.phase || t.preStart || t.drops?.length || t.attackEvents?.some((e) => e.event === 'started') || changed(t.me, p?.me)
       || keySet(t) !== keySet(p ?? {}) || (t.reflexKind ?? t.reflex) !== (p?.reflexKind ?? p?.reflex) || poseStarted(t.me, p?.me) || (t.askedAt != null && t.askedAt !== p?.askedAt)
       || startAt(t.form, t.me, p?.me, p?.form) || t.threats?.some((f) => {
         const prev = p?.threats?.find((x) => x.slot === f.slot);
@@ -342,7 +352,7 @@ export function framePlan(data, clip) {
   }
   for (const k of critical) for (let n = k - 4; n <= k + 4; n++) protectedTicks.add(n);
   const rows = ticks.filter((t) => t.tick >= clip.lo && t.tick <= clip.hi);
-  const signature = (t) => JSON.stringify([t.form, t.me?.doing, poseName(t.form, t.me), t.me?.facing, t.me?.holding, t.action, t.source, t.reflexKind, t.did, t.idle, t.deferred, t.landing, keySet(t), (t.threats ?? []).map((f) => [f.slot, f.name, f.doing, poseName(f.name, f), f.facing]), objList(t).map((e) => [e.slot, e.name, e.state, e.side, e.hostile]).sort()]);
+  const signature = (t) => JSON.stringify([t.form, t.me?.doing, poseName(t.form, t.me), t.phase, t.askSuppressed, t.menuWindow?.gate, t.me?.facing, t.me?.holding, t.action, t.source, t.reflexKind, t.did, t.idle, t.deferred, t.landing, keySet(t), (t.threats ?? []).map((f) => [f.slot, f.name, f.doing, poseName(f.name, f), f.facing]), objList(t).map((e) => [e.objectId ?? e.slot, e.name, e.state, e.side, e.hostile]).sort()]);
   const kept = [];
   for (let i = 0; i < rows.length;) {
     const t = rows[i];
