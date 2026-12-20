@@ -130,6 +130,9 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
 - A search that finds nothing is a first look, not an answer: before saying "none" or "never", search every saved
   game and transcript, say how many you checked, and make sure the search finds one case you already know.
   Seen: cc06fbb5:2822, 67c28c78:12 (Rudolf's caught-foe games missed twice); 4b3da385:608 ("none in 90"; 5 in 2,044).
+- Before rerunning an old script on newer games, models or data, read what it assumes (log fields, defaults, model
+  names, which rows it takes) against today's and check it on one case you know: a stale script fails silently.
+  Seen: e8cdaaf4:1203, :1296 (clip tool built for the old logs); 4b3da385:1161 (F27); b883f297:369 (first 400 = Oct games).
 - Prefer fixing the cause of a regression, the change that introduced it, over a guard on top
   of the symptom.
 - Before answering "why" or "is this a limitation", look back at the transcripts and real runs
