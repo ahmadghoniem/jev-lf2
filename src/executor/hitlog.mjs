@@ -93,6 +93,7 @@ function getSpawnMoveMap() {
   if (spawnMoveCache) return spawnMoveCache;
   const byOwner = new Map();
   const byObj = new Map();
+  const byObjNames = new Map();
   for (const row of index) {
     if (row.type !== 0) continue;
     const ff = framesFor(row.id);
@@ -117,6 +118,8 @@ function getSpawnMoveMap() {
             if (!byOwner.has(oKey)) byOwner.set(oKey, moveName);
             const gKey = `${op.oid}:${cur}`;
             if (!byObj.has(gKey)) byObj.set(gKey, moveName);
+            if (!byObjNames.has(gKey)) byObjNames.set(gKey, new Set());
+            byObjNames.get(gKey).add(moveName);
             const nxt = pf[cur].next;
             if (typeof nxt !== 'number' || nxt <= 0 || nxt === 1000) break;
             cur = nxt === 999 ? 0 : nxt;
@@ -125,7 +128,7 @@ function getSpawnMoveMap() {
       }
     }
   }
-  spawnMoveCache = { byOwner, byObj };
+  spawnMoveCache = { byOwner, byObj, byObjNames };
   return spawnMoveCache;
 }
 
@@ -184,11 +187,31 @@ export function resolveMoveName({ id, frame, owner, hitter, live, arena } = {}) 
   return row.character ?? 'unknown';
 }
 
-export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
+export function objectMoveName({ id, frame, casterId, casterFrame }) {
+  const row = byId.get(id);
+  const fr = framesFor(id)?.[frame];
+  if (fr?.itr?.some((b) => b.kind === 9) || fr?.name?.startsWith('forcefield')) return 'force_field';
+  if (fr?.name?.startsWith('healball')) return 'heal_orb';
+  if (fr?.name === 'ground_fire') return 'ground_fire';
+  if (row && [1, 2, 4, 6].includes(row.type) && WEAPON_PLAIN[row.character]) return WEAPON_PLAIN[row.character];
+  const caster = byId.get(casterId);
+  if (caster && casterFrame != null && framesFor(casterId)?.[casterFrame]?.opoint?.some((op) => op.oid === id)) {
+    return resolveMoveName({ id: casterId, frame: casterFrame });
+  }
+  const fromCaster = getSpawnMoveMap().byOwner.get(`${casterId}:${id}:${frame}`);
+  if (fromCaster) return fromCaster;
+  const names = getSpawnMoveMap().byObjNames.get(`${id}:${frame}`);
+  if (casterId == null && names?.size > 1) return row?.character ?? 'unknown';
+  return OBJECT_DEFAULTS[id]?.(frame ?? 0, casterId) ?? row?.character ?? 'unknown';
+}
+
+export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf } = {}) {
   if (!Array.isArray(rawHits) || !rawHits.length) return [];
   return rawHits.map((h) => {
     const row = byId.get(h.id);
     const move = h.id != null ? resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena }) : (KIND_MOVE[h.kind] ?? h.kind ?? 'unknown');
+    const fromRead = typeof objectOf === 'function' ? objectOf(h.hitter, h.id) : null;
+    const object = h.objectTelemetry ? { ...h.objectTelemetry, objectId: `engine:${h.objectTelemetry.objectId}`, move: objectMoveName({ ...h.objectTelemetry, frame: h.frame }), spawnExecution: fromRead?.objectId === `engine:${h.objectTelemetry.objectId}` ? fromRead.spawnExecution : null } : fromRead;
     const cast = typeof castOf === 'function' ? castOf(h.hitter) : null;
     return {
       tick: h.tick,
@@ -202,8 +225,11 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf } = {}) {
       guardBroken: !!h.guardBroken,
       ...(h.grab ? { grab: true } : {}),
       ...(h.kind ? { kind: h.kind } : {}),
-      move,
-      ...(h.src ? { source: h.src } : row?.character ? { source: row.character } : {}),
+      move: object && row?.type === 3 ? object.move : move,
+      ...(object && { objectMove: object.move }),
+      ...(object && { objectId: object.objectId, originalOwner: object.originalOwner, currentOwner: h.owner ?? object.currentOwner,
+        reflectedFrom: object.reflectedFrom, deflectedBy: object.deflectedBy ?? null, spawnExecution: object.spawnExecution }),
+      ...(h.src ? { source: h.src } : row?.character ? { source: object?.originObserved && object.casterId != null ? object.move : row.character } : {}),
       ...(cast != null ? { cast } : {}),
     };
   });

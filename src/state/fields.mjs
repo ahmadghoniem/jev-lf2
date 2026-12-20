@@ -11,6 +11,8 @@ export const F = {
   human: 'bo',
   guard: 'h3',
   holdTimer: 'i3',
+  caughtSlot: 'qu',
+  catcherSlot: 't3',
   fall: 'Xo',
   vx: 'Cs',
   vy: 'Xs',
