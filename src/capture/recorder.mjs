@@ -4,6 +4,16 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RECT_PS1 = join(dirname(fileURLToPath(import.meta.url)), 'window-rect.ps1');
+const FRONT_PS1 = join(dirname(fileURLToPath(import.meta.url)), 'window-front.ps1');
+
+function windowFront(mode) {
+  try {
+    const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', FRONT_PS1, '-Mode', mode],
+      { encoding: 'utf8' }).trim();
+    const m = out.match(/(\d+) of (\d+) points covered/);
+    return m ? { covered: Number(m[1]), of: Number(m[2]) } : null;
+  } catch { return null; }
+}
 const FPS = 30;
 const WIDTH = 1280;
 const STAGE = { w: 794, h: 400 };
@@ -46,6 +56,7 @@ async function captureArea(cdp, rect) {
 }
 
 export async function startRecording(runDir, { cdp } = {}) {
+  const front = windowFront('on');
   const rect = gameWindowRect();
   const { area, picture } = await captureArea(cdp, rect);
   const size = { w: WIDTH, h: 2 * Math.round(area.h * WIDTH / area.w / 2) };
@@ -70,9 +81,10 @@ export async function startRecording(runDir, { cdp } = {}) {
   const exited = new Promise((r) => ff.on('exit', r));
 
   return {
-    info: { file: 'game.mkv', startMs, fps: FPS, rect: area, size, ...(picture && { picture }) },
+    info: { file: 'game.mkv', startMs, fps: FPS, rect: area, size, ...(picture && { picture }), coveredAtStart: front },
     async stop() {
       if (ff.exitCode !== null) return;
+      this.info.coveredAtEnd = windowFront('check');
       ff.stdin.write('q');
       const timer = setTimeout(() => ff.kill(), 5000);
       await exited;

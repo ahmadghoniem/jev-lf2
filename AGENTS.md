@@ -78,7 +78,8 @@ changes.
   on one request budget, kept in the temp folder (`src/student/client.mjs`).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the student panel only, GPU HEVC encode; the window must stay
-  uncovered). The manifest's `video.picture` says where the picture sits in the frame.
+  uncovered: recording puts it on top and logs `video.coveredAtStart` / `coveredAtEnd`, 9 sample points; batches 2-3 of
+  12-20 recorded only a terminal window). The manifest's `video.picture` says where the picture sits in the frame.
   `node scripts/review-clips.mjs runs/<id> --audit` writes the move-use audit and flagged moments from the
   current tick and judgement logs without video. `--cut-only` also cuts ranked clips (two examples per kind and
   cause, `--all` for every flag), keeps critical transitions at full tick resolution and samples unchanged spans.
