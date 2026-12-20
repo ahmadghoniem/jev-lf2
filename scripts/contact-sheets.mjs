@@ -68,14 +68,14 @@ if (existsSync(auditFile)) {
     return has('all') || seen.get(key) <= 2;
   }).slice(0, STRIP_MAX);
   for (const [n, m] of moments.entries()) {
-    const mid = Math.round((m.lo + m.hi) / 2);
+    const mid = m.center ?? (m.kind === 'misses' ? m.lo : Math.round((m.lo + m.hi) / 2));
     const ticks = [-3, -2, -1, 0, 1, 2, 3].map((d) => mid + d).filter((t) => byTick.get(t)?.me);
     if (!ticks.length) continue;
     const files = ticks.map((t, i) => grab(byTick.get(t), join(tmp, `m${n}-${i}.png`), `tick ${t}`, 640)).filter(Boolean);
     if (!files.length) continue;
     const name = `strip-${String(n + 1).padStart(2, '0')}-${m.kind}-t${ticks[0]}-${ticks.at(-1)}.jpg`;
     tile(files, 4, join(out, name));
-    strips.push({ name, kind: m.kind, cause: m.cause ?? null, lo: m.lo, hi: m.hi });
+    strips.push({ name, kind: m.kind, cause: m.cause ?? null, lo: m.lo, hi: m.hi, center: mid });
   }
 }
 rmSync(tmp, { recursive: true });

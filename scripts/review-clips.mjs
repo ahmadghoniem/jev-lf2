@@ -36,7 +36,7 @@ const range = (m) => `${m.lo}-${m.hi} (${((m.hi - m.lo + 1) / (manifest.hz ?? 30
 writeFileSync(join(dir, 'audit.json'), JSON.stringify({ ...audit, selection: summary }, null, 2));
 writeFileSync(join(dir, 'audit.md'), [
   `# ${manifest.id} – ${manifest.character} v ${manifest.vs} (${manifest.difficulty})`, '',
-  `Selected coverage ${coverage}. ${frameSummary}.`, '',
+  `Validity ${json(audit.valid)}. Selected coverage ${coverage}. ${frameSummary}.`, '',
   'Starts are observed move entries, grips, landings or attack start receipts. Key executions count distinct executions with keys held, including movement. Hits count damaging receipts, including blocked chip, linked to a start by the fighter frame or the observed projectile appearance and matching spawn data. Projectile links are inferred and recorded with candidates and the original cast ID. Zero hits means no linked receipt. Review candidates require visual confirmation.', '',
   '| offered action | offers | picks | starts | key executions | hits | short_mp | new_answer |', '|---|---:|---:|---:|---:|---:|---:|---:|',
   ...audit.usage.map((u) => `| ${u.action} | ${u.offers} | ${u.picks} | ${u.starts} | ${u.keyExecutions} | ${u.hits} | ${u.short_mp} | ${u.new_answer} |`), '',
@@ -44,6 +44,7 @@ writeFileSync(join(dir, 'audit.md'), [
   ...audit.moments.map((m) => `- ${range(m)} ${m.kind} (${m.cause})`), '', `Receipt hits by move: ${json(audit.receiptHitsByMove)}. Unassigned receipts: ${audit.unassignedHits.length}.`, '', 'Full evidence, object lifetimes and selection are in audit.json.', '',
 ].join('\n'));
 console.log(`${manifest.id}: ${coverage}; ${frameSummary}`);
+console.log('Validity:', json(audit.valid));
 console.log('Flagged:', json(audit.counts));
 if (has('audit')) process.exit(0);
 if (!manifest.video || !existsSync(resolve(dir, manifest.video.file))) {
@@ -109,8 +110,9 @@ function digest(clip, rows) {
   for (const t of rows) {
     const prev = byTick.get(t.tick - 1);
     for (const h of t.objectHits ?? []) lines.push(`- ${at(t.tick)}: object impact ${json(h)}`);
+    for (const effect of t.selfEffects ?? []) lines.push(`- ${at(t.tick)}: self effect ${json(effect)}`);
     for (const h of t.hits ?? []) {
-      lines.push(`- ${at(t.tick)}: ${h.source ?? 'unknown'} slot ${h.hitter} owner ${h.owner ?? '?'} -> victim ${h.victim}, ${h.move}, HP ${h.hp}, blocked ${h.blocked}, guard broken ${h.guardBroken}, cast execution ${h.cast ?? '?'}, engine tick ${h.tick}`);
+      lines.push(`- ${at(t.tick)}: ${h.source ?? 'unknown'} slot ${h.hitter} owner ${h.owner ?? '?'} -> victim ${h.victim}, ${h.move}, HP ${h.hp}, blocked ${h.blocked}${h.blockedBy ? ` (${h.blockedBy})` : ''}, guard broken ${h.guardBroken}, cast execution ${h.cast ?? '?'}, cast start ${h.castStartTick ?? '?'}, engine tick ${h.tick}`);
       named.set(t.tick, 'hit receipt');
     }
     for (const f of [t.me, ...(t.threats ?? [])].filter(Boolean)) {
@@ -134,11 +136,11 @@ function digest(clip, rows) {
   lines.push('', '## Answer and execution changes');
   for (const t of rows) {
     const p = byTick.get(t.tick - 1);
-    if (t.askedAt !== p?.askedAt || t.deferred !== p?.deferred || arrivals.has(t.tick) || t.drops?.length || t.answerEvents?.length || t.askSuppressed !== p?.askSuppressed || t.activeMove !== p?.activeMove || t.exec?.id !== p?.exec?.id || t.did !== p?.did || t.idle !== p?.idle || t.reflexKind !== p?.reflexKind) {
-      lines.push(`- ${at(t.tick)} ${json({ action: t.action, source: t.source, askedAt: t.askedAt, completed: arrivals.get(t.tick), deferred: t.deferred, drops: t.drops, idle: t.idle, did: t.did, keys: t.keys, exec: t.exec, reflex: t.reflex, blockWait: t.blockWait, activeMove: t.activeMove, moveTriggeredBy: t.moveTriggeredBy, askSuppressed: t.askSuppressed, menuWindow: t.menuWindow, answerEvents: t.answerEvents })}`);
+    if (t.askedAt !== p?.askedAt || t.deferred !== p?.deferred || arrivals.has(t.tick) || t.drops?.length || t.answerEvents?.length || t.askSuppressed !== p?.askSuppressed || t.activeMove !== p?.activeMove || t.exec?.id !== p?.exec?.id || t.did !== p?.did || t.idle !== p?.idle || t.reflexKind !== p?.reflexKind || t.reflexEndReason || t.opposingKeys || t.released?.length) {
+      lines.push(`- ${at(t.tick)} ${json({ action: t.action, source: t.source, askedAt: t.askedAt, completed: arrivals.get(t.tick), deferred: t.deferred, drops: t.drops, idle: t.idle, did: t.did, keys: t.keys, released: t.released, opposingKeys: t.opposingKeys, exec: t.exec, reflex: t.reflex, reflexEndReason: t.reflexEndReason, blockWait: t.blockWait, activeMove: t.activeMove, moveTriggeredBy: t.moveTriggeredBy, askSuppressed: t.askSuppressed, menuWindow: t.menuWindow, answerEvents: t.answerEvents })}`);
     }
   }
-  const flagged = clip.moments.flatMap((m) => [[m.lo, m.kind], [m.hi, m.kind]]);
+  const flagged = clip.moments.flatMap((m) => [[m.center ?? m.lo, m.kind], [m.hi, m.kind]]);
   const crop = [...new Map([...flagged, ...named].filter(([k]) => k >= clip.lo && k <= clip.hi && byTick.get(k)?.me))].slice(0, 4).sort((a, b) => a[0] - b[0]);
   return { text: lines.join('\n'), crop };
 }

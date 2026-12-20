@@ -1,3 +1,113 @@
+import { framesFor, profileById } from '../lf2data/tables.mjs';
+import { resolveMoveName } from './hitlog.mjs';
+
+const inputMatches = (action, move) => {
+  const name = action?.replace(/^(special_|then_)/, '');
+  return name === move || name?.startsWith(`${move}_`) || (name === 'shoot' && ['punch', 'arrow'].includes(move));
+};
+
+export function createCastTracker() {
+  const inputs = [], starts = [], objects = new Map();
+  let active = null, priorFrame = null, priorId = null;
+  const engineId = (id) => id == null ? null : typeof id === 'string' && id.startsWith('engine:') ? id : `engine:${id}`;
+  const findStart = (id, frame, engineTick) => {
+    const move = resolveMoveName({ id, frame });
+    return starts.findLast((s) => s.id === id && s.move === move && (engineTick == null || s.engineTick == null || s.engineTick <= engineTick)) ?? null;
+  };
+  const bind = (o, me) => {
+    if (o?.objectId == null) return null;
+    const key = engineId(o.objectId);
+    if (objects.has(key)) return objects.get(key);
+    const parentId = engineId(o.parentObjectId);
+    const parent = objects.get(parentId);
+    const start = o.originalOwner === me.slot && o.casterSlot === me.slot && o.originObserved && o.casterId != null
+      ? findStart(o.casterId, o.casterFrame, o.spawnTick) : null;
+    const cast = parentId != null ? parent : start?.exec != null ? { exec: start.exec, tick: start.tick } : null;
+    objects.set(key, cast ?? null);
+    return cast ?? null;
+  };
+  return {
+    input(input, engineTick) {
+      inputs.push({ ...input, engineTick });
+      while (inputs.length > 64) inputs.shift();
+    },
+    observe(me, observation, tick, live = [], rawHits = []) {
+      const change = (id, frame, engineTick, fromInput = false) => {
+        const move = resolveMoveName({ id, frame });
+        const entry = profileById(id)?.moves?.some((m) => m.name === move && m.entry === frame);
+        if (active?.id === id && active.move === move && !(fromInput && entry && priorFrame !== frame)) {
+          priorFrame = frame; priorId = id; return;
+        }
+        const before = (p) => engineTick == null || p.engineTick == null || p.engineTick <= engineTick;
+        const input = inputs.findLast((p) => p.trigger !== false && tick - p.tick <= 10 && before(p) && inputMatches(p.action, move));
+        const recent = fromInput ? inputs.findLast((p) => p.trigger !== false && tick - p.tick <= 2 && before(p)) : null;
+        const attack = [3, 15, 18, 19, 1700].includes(framesFor(id)?.[frame]?.state);
+        const matchingTransition = fromInput ? inputs.findLast((p) => tick - p.tick <= 2 && before(p) && inputMatches(p.action, move)) : null;
+        const trigger = (attack ? recent : null) ?? input ?? matchingTransition;
+        active = { id, move, frame, engineTick, tick, exec: trigger?.exec ?? null };
+        starts.push(active);
+        priorFrame = frame; priorId = id;
+      };
+      for (const e of observation.inputTransitions ?? []) if (e.slot === me.slot) change(e.id, e.to, e.tick, true);
+      if (me.frame !== priorFrame || me.id !== priorId) change(me.id, me.frame, observation.engineTick);
+      const spawned = observation.spawns ?? [];
+      for (const o of spawned) bind(o, me);
+      for (const h of rawHits) if (h.objectTelemetry) bind(h.objectTelemetry, me);
+      for (const e of live) if (e.objectTelemetry) bind(e.objectTelemetry, me);
+      return active?.exec != null ? { exec: active.exec, tick: active.tick, move: active.move } : null;
+    },
+    objectCast(o) { return objects.get(typeof o?.objectId === 'string' ? o.objectId : engineId(o?.objectId)) ?? null; },
+    hitCast(h, me) {
+      if (h.objectTelemetry) return objects.get(engineId(h.objectTelemetry.objectId)) ?? null;
+      if (h.hitter !== me?.slot || h.id == null) return null;
+      const start = findStart(h.id, h.frame, h.tick);
+      return start?.exec != null ? { exec: start.exec, tick: start.tick } : null;
+    },
+  };
+}
+
+export function createControlLog(bindings, modelSource) {
+  let previousKeys = [], previousMe = null, span = null;
+  return {
+    get previousKeys() { return previousKeys; },
+    get previousMe() { return previousMe; },
+    observe({ tick, held, reflex, me, hits = [], source, dispatched = [] }) {
+      const released = [...new Set([...previousKeys.filter((k) => !held.includes(k)),
+        ...dispatched.filter((k) => previousKeys.includes(k) || !held.includes(k))])];
+      const opposingKeys = (held.includes(bindings.left) && held.includes(bindings.right))
+        || (held.includes(bindings.up) && held.includes(bindings.down));
+      const direction = held.includes(bindings.left) ? 'left' : held.includes(bindings.right) ? 'right' : null;
+      const block = held.includes(bindings.defend);
+      const turnOnly = reflex?.action === 'defend' && !block && direction != null;
+      const crossUp = !!(span && reflex?.kind === span.kind && direction && span.direction && direction !== span.direction);
+      let end = null;
+      if (span) {
+        const guardBroken = me?.doing === 'broken_guard' || hits.some((h) => h.victim === me?.slot && h.guardBroken);
+        const hit = hits.some((h) => h.victim === me?.slot && !h.blocked && h.hp > 0);
+        if (guardBroken || hit || !reflex || reflex.kind !== span.kind) {
+          const reason = guardBroken ? 'guardBroken' : span.turnOnly ? 'turnOnlyNoBlock' : span.crossUp ? 'crossUpTurn'
+            : hit ? 'hitOutOfBlock' : source === modelSource ? 'answerArrived' : 'expired';
+          end = { kind: span.kind, startTick: span.startTick, lastTick: span.lastTick, reason };
+          span = null;
+        }
+      }
+      if (reflex) span = { kind: reflex.kind, startTick: span?.startTick ?? tick, lastTick: tick,
+        direction: direction ?? span?.direction, turnOnly, crossUp };
+      previousKeys = [...held];
+      previousMe = me;
+      return { released, opposingKeys, ...(turnOnly && { reflexTurnOnly: true }), ...(crossUp && { reflexCrossUp: true }),
+        ...(end && { reflexEndReason: end.reason, reflexEnd: end }) };
+    },
+    finish() {
+      if (!span) return null;
+      const end = { kind: span.kind, startTick: span.startTick, lastTick: span.lastTick,
+        reason: span.turnOnly ? 'turnOnlyNoBlock' : span.crossUp ? 'crossUpTurn' : 'expired' };
+      span = null;
+      return end;
+    },
+  };
+}
+
 export function createReceipts() {
   let seq = 0, exec = null, prevKeys = [];
   const owners = new Map();
@@ -7,15 +117,21 @@ export function createReceipts() {
     castOf(slot) {
       return owners.get(slot) ?? prevOwners.get(slot) ?? null;
     },
-    step({ action, by, fresh = false, target = null, keys = [], ownSlots = [], liveSlots, projectiles } = {}) {
+    step({ action, by, fresh = false, target = null, keys = [], ownSlots = [], liveSlots, projectiles, attributedObjects } = {}) {
       if (!exec || fresh || exec.action !== action || exec.by !== by) exec = { id: ++seq, action, by, target };
       const pressed = keys.filter((k) => !prevKeys.includes(k));
       prevKeys = [...keys];
       prevOwners = new Map(owners);
+      if (attributedObjects) {
+        owners.clear();
+        for (const o of attributedObjects) if (o.spawnExecution != null) owners.set(o.slot, o.spawnExecution);
+        return { exec: { ...exec }, pressed, owners: Object.fromEntries(owners), prevOwners: Object.fromEntries(prevOwners) };
+      }
       const live = new Set(liveSlots ?? ownSlots);
       if (Array.isArray(projectiles)) {
         const curBySlot = new Map(projectiles.map((p) => [p.slot, p]));
-        const spawned = projectiles.filter((p) => !lastProj.has(p.slot));
+        const spawned = projectiles.filter((p) => !lastProj.has(p.slot) || lastProj.get(p.slot).id !== p.id);
+        for (const p of spawned) if (lastProj.has(p.slot)) owners.delete(p.slot);
         for (const [slot, prev] of lastProj) {
           if (curBySlot.has(slot) || !owners.has(slot)) continue;
           if (prev.frame !== 30 && prev.frame !== 31) continue;

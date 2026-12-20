@@ -77,6 +77,10 @@ const run = openRun({ meta: { label: arg('label', `${kind}-${name}`), policy: ki
 
 const recording = has('video') ? await startRecording(run.dir, { cdp }) : null;
 
+const warnValidity = (manifest) => {
+  if (!manifest.valid.valid) console.error(`*** INVALID GAME RECORDING: ${manifest.valid.reasons.join(', ')} (loop ${manifest.valid.hz} Hz, longest slow stretch ${manifest.valid.longestLowRateMs} ms) ***`);
+};
+
 let stopping = false;
 const stop = async (code = 0, aborted = null) => {
   if (stopping) return; stopping = true;
@@ -84,7 +88,7 @@ const stop = async (code = 0, aborted = null) => {
   await kb.releaseAll();
   await overlay.remove();
   await recording?.stop();
-  await run.close({ ...(recording && { video: recording.info }), ...(aborted && { aborted }) });
+  warnValidity(await run.close({ ...(recording && { video: recording.info }), ...(aborted && { aborted }) }));
   await cdp.close();
   process.exit(code);
 };
@@ -131,6 +135,8 @@ const models = client ? { ...client.usage.models } : null;
 const manifest = await run.close({ vs: counts.vs, loop: counts, ...(recording && { video: recording.info }),
   ...(client && { asks: { models, budgetWaits: client.usage.budgetWaits } }), ...(servedModel && { student: servedModel }) });
 await cdp.close();
+
+warnValidity(manifest);
 
 console.log(`\n${counts.ticks} ticks, ${counts.decisions} decisions, ${counts.misses} missed, `
   + `${counts.stale} stale, ${counts.reflexes} reflex ticks, ${counts.dead} dead ticks, `
