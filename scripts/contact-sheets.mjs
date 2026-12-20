@@ -37,6 +37,7 @@ function grab(row, file, label, width) {
 function tile(files, cols, file) {
   const inputs = files.flatMap((f) => ['-i', f]);
   const rowsN = Math.ceil(files.length / cols);
+  if (files.length === 1) { ff(['-i', files[0], '-frames:v', '1', file]); return rowsN; }
   const layout = files.map((_, i) => `${(i % cols) ? Array.from({ length: i % cols }, (_, k) => `w${k}`).join('+') : '0'}_${Math.floor(i / cols) ? Array.from({ length: Math.floor(i / cols) }, (_, k) => `h${k * cols}`).join('+') : '0'}`).join('|');
   ff([...inputs, '-filter_complex', `${files.map((_, i) => `[${i}:v]`).join('')}xstack=inputs=${files.length}:layout=${layout}:fill=black`, '-frames:v', '1', file]);
   return rowsN;
