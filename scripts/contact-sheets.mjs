@@ -32,6 +32,7 @@ function grab(row, file, label, width) {
   ff(['-ss', videoSec(row).toFixed(3), '-i', join(dir, 'game.mkv'), '-frames:v', '1',
     '-vf', `scale=${width}:-2,drawtext=fontfile='${FONT}':text='${text}':x=6:y=6:fontsize=${Math.round(width / 22)}:fontcolor=yellow:box=1:boxcolor=black@0.7`,
     file]);
+  return existsSync(file) ? file : null;
 }
 
 function tile(files, cols, file) {
@@ -49,11 +50,8 @@ const picks = live.filter((r, i) => i % step === 0);
 const sheets = [];
 for (let s = 0; s * PER_SHEET < picks.length; s++) {
   const chunk = picks.slice(s * PER_SHEET, (s + 1) * PER_SHEET);
-  const files = chunk.map((r, i) => {
-    const f = join(tmp, `s${s}-${i}.png`);
-    grab(r, f, `tick ${r.tick} (${(r.tick / 30).toFixed(1)} s)`, 320);
-    return f;
-  });
+  const files = chunk.map((r, i) => grab(r, join(tmp, `s${s}-${i}.png`), `tick ${r.tick} (${(r.tick / 30).toFixed(1)} s)`, 320)).filter(Boolean);
+  if (!files.length) continue;
   const name = `sheet-${String(s + 1).padStart(2, '0')}-t${chunk[0].tick}-${chunk.at(-1).tick}.jpg`;
   tile(files, 4, join(out, name));
   sheets.push(name);
@@ -73,11 +71,8 @@ if (existsSync(auditFile)) {
     const mid = Math.round((m.lo + m.hi) / 2);
     const ticks = [-3, -2, -1, 0, 1, 2, 3].map((d) => mid + d).filter((t) => byTick.get(t)?.me);
     if (!ticks.length) continue;
-    const files = ticks.map((t, i) => {
-      const f = join(tmp, `m${n}-${i}.png`);
-      grab(byTick.get(t), f, `tick ${t}`, 640);
-      return f;
-    });
+    const files = ticks.map((t, i) => grab(byTick.get(t), join(tmp, `m${n}-${i}.png`), `tick ${t}`, 640)).filter(Boolean);
+    if (!files.length) continue;
     const name = `strip-${String(n + 1).padStart(2, '0')}-${m.kind}-t${ticks[0]}-${ticks.at(-1)}.jpg`;
     tile(files, 4, join(out, name));
     strips.push({ name, kind: m.kind, cause: m.cause ?? null, lo: m.lo, hi: m.hi });
