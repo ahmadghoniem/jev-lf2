@@ -29,7 +29,44 @@ export async function classPrototype(cdp, className) {
 
 export function installLogging() {
   if (typeof Sh7E === 'undefined' || typeof LWAh === 'undefined' || typeof VuC1 !== 'function' || typeof IgUc !== 'function') return false;
-  if (globalThis.__lf2LoggingB2) return true;
+  const installHealth = (state) => {
+    if (state.b3HealthInstalled) return true;
+    state.b3HealthInstalled = true;
+    state.healthRound = state.firstEngineTick;
+    const inFight = () => typeof FouV !== 'undefined' && FouV._?.J0 === 0;
+    state.hiddenSinceRead = typeof document !== 'undefined' && inFight() && document.hidden;
+    state.unfocusedSinceRead = typeof document !== 'undefined' && inFight() && !document.hasFocus();
+    if (typeof document !== 'undefined') {
+      const mark = (key) => {
+        if (!inFight()) return;
+        if (state.healthRound !== state.firstEngineTick) {
+          state.healthRound = state.firstEngineTick;
+          state.hiddenSinceRead = false;
+          state.unfocusedSinceRead = false;
+        }
+        state[key] = true;
+      };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) mark('hiddenSinceRead'); });
+      globalThis.addEventListener?.('blur', () => mark('unfocusedSinceRead'));
+    }
+    const wrappedHit = IgUc;
+    IgUc = function (game, slot) {
+      const start = Sh7E._hits?.length ?? 0;
+      const victims = state.safe(() => new Map((game.Je[slot]?.V3 ?? []).slice(0, game.Je[slot]?.M3 ?? 0).map((index) => {
+        const e = game.Je[index];
+        return [index, e?.e0?.type === 0 ? { id: e.e0.id, frame: e.Ts, guard: e.h3 } : null];
+      })));
+      const result = wrappedHit(game, slot);
+      state.safe(() => {
+        for (const h of (Sh7E._hits ?? []).slice(start)) {
+          if (h.hitter === slot && victims?.get(h.victim)) h.victimBefore = victims.get(h.victim);
+        }
+      });
+      return result;
+    };
+    return true;
+  };
+  if (globalThis.__lf2LoggingB2) return installHealth(globalThis.__lf2LoggingB2);
   const spawnAnchor = 'a.Je[o].ls=a.Je[J].ls,h=0';
   const spawnReady = 'a.Je[o].z=Math.floor(a.Je[o].ns),2==y.kind';
   const hitAnchor = 'if(t.Je[i].h3=45,300==t.Je[i].e0.id)';
@@ -139,8 +176,9 @@ export function installLogging() {
         impact.victimAfter = state.snapshot(victim);
         impact.hitterAfter = state.snapshot(game.Je[slot]);
       }
-      if (object) for (const h of (Sh7E._hits ?? []).slice(start)) {
-        if (h.hitter === slot) h.objectTelemetry = object;
+      for (const h of (Sh7E._hits ?? []).slice(start)) {
+        if (h.hitter !== slot) continue;
+        if (object) h.objectTelemetry = object;
       }
     });
     return result;
@@ -181,7 +219,7 @@ export function installLogging() {
     });
     return result;
   };
-  return true;
+  return installHealth(state);
 }
 
 export async function openEntityPool(cdp, className = CLASSES.entity) {
@@ -244,11 +282,18 @@ export const READ_LIVE = `function (identity, logging = false) {
     engineTick: typeof Sh7E !== 'undefined' ? Sh7E.j0 ?? null : null,
     roundTick: game?.Vs ?? null, observedAtMs: Date.now(), afterMatch: game?._a ?? null,
     camera: Number.isFinite(left) && Number.isFinite(width) ? { left, right: left + width } : null,
+    windowHidden: typeof document !== 'undefined' ? document.hidden : null,
+    windowFocused: typeof document !== 'undefined' ? document.hasFocus() : null,
+    pageWasHidden: telemetry?.healthRound === telemetry?.firstEngineTick ? telemetry?.hiddenSinceRead ?? null : false,
+    pageWasUnfocused: telemetry?.healthRound === telemetry?.firstEngineTick ? telemetry?.unfocusedSinceRead ?? null : false,
     instrumentation: !!telemetry, instrumentationErrors: telemetry?.errors?.slice() ?? [],
   };
   if (telemetry && screen === 0) {
     if (!telemetry.logging && !logging) telemetry.earlyHits.push(...hits);
     if (logging) {
+      telemetry.healthRound = telemetry.firstEngineTick;
+      telemetry.hiddenSinceRead = false;
+      telemetry.unfocusedSinceRead = false;
       observation.objectHits = telemetry.impacts.splice(0);
       observation.spawns = telemetry.spawns.splice(0);
       observation.inputTransitions = telemetry.inputs.splice(0);

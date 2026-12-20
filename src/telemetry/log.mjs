@@ -3,6 +3,50 @@ import { createWriteStream, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
+export function createValidity() {
+  const samples = [];
+  let lowSince = null, hidden = null, unfocused = null, lowMs = 0, hz = null;
+  let first = null, last = null, intervals = 0;
+  return {
+    observe(row) {
+      if (typeof row.windowHidden === 'boolean') hidden = (hidden ?? false) || row.windowHidden;
+      if (typeof row.windowFocused === 'boolean') unfocused = (unfocused ?? false) || !row.windowFocused;
+      if (row.pageWasHidden) hidden = true;
+      if (row.pageWasUnfocused) unfocused = true;
+      const time = row.observedAtMs ?? row.t;
+      if (row.observed === false || !Number.isFinite(time)) return hz;
+      if (last != null && time < last) return hz;
+      first ??= time;
+      if (last != null) intervals++;
+      last = time;
+      samples.push(time);
+      while (samples.length > 2 && samples[1] <= time - 1000) samples.shift();
+      const elapsed = time - samples[0];
+      if (elapsed >= 1000) {
+        hz = 1000 * (samples.length - 1) / elapsed;
+        if (hz < 25) {
+          lowSince ??= samples[0];
+          lowMs = Math.max(lowMs, time - lowSince);
+        } else lowSince = null;
+      }
+      return hz == null ? null : +hz.toFixed(1);
+    },
+    report() {
+      const reasons = [];
+      if (hidden) reasons.push('page_hidden');
+      if (lowMs > 5000) reasons.push('loop_below_25hz_over_5s');
+      return { valid: reasons.length === 0, reasons, pageHidden: hidden, pageUnfocused: unfocused,
+        longestLowRateMs: lowMs, hz: last > first ? +(1000 * intervals / (last - first)).toFixed(1) : null };
+    },
+  };
+}
+
+export function runValidity(rows) {
+  const validity = createValidity();
+  for (const row of rows) validity.observe(row);
+  return validity.report();
+}
+
 export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
   const runDir = join(dir, id);
   mkdirSync(runDir, { recursive: true });
@@ -37,6 +81,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
       if (pending.has(tick)) break;
     }
   }
+  const validity = createValidity();
   const counts = { ticks: 0, judgements: 0, answers: 0, misses: 0, notes: 0 };
 
   function useSchema(questions) {
@@ -57,7 +102,8 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
 
     tick(row) {
       counts.ticks++;
-      write('ticks', { t: Date.now() - started, ...row });
+      const timed = { t: Date.now() - started, ...row };
+      write('ticks', { ...timed, loopHz: validity.observe(timed) });
     },
 
     judgement({ tick, schema, questions, criteria, withheld, gates, menuAsk, state, answers, latencyMs, timing, usage, requestId, model, source, action, miss, superseded, arena, error, arrivalTick, arrivedAtMs, observation, menuWindow, askSuppressed }) {
@@ -97,6 +143,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
         counts,
         ...meta,
         ...extra,
+        valid: validity.report(),
       };
       writeFileSync(join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
       rmSync(startFile, { force: true });

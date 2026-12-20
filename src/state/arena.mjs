@@ -132,6 +132,18 @@ const ON_SCREEN_MARGIN = 30;
 
 export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? [])];
 
+export function arenaForLog(arena, snapshot, live = []) {
+  const logged = JSON.parse(JSON.stringify(arena));
+  const bySlot = new Map([...(snapshot?.items ?? []), ...(snapshot?.energy ?? [])].map((o) => [o.slot, o]));
+  const raw = new Map(live.map((e) => [e.slot, e]));
+  for (const o of [...(logged.energy ?? []), ...(logged.ownEnergy ?? []), ...(logged.walls ?? []), ...(logged.items ?? [])]) {
+    const log = bySlot.get(o.slot);
+    o.alive = log?.alive ?? ((o.hp ?? 1) > 0 && raw.get(o.slot)?.logActive !== false);
+    if (log?.name) o.logName = log.name;
+  }
+  return logged;
+}
+
 export function createLogObservation() {
   let sequence = 0;
   let previous = new Map();
@@ -144,7 +156,7 @@ export function createLogObservation() {
     const prev = previous.get(slot);
     return prev?.id === id ? prev : null;
   };
-  const observe = (arena, live = [], tick, priorControl = null) => {
+  const observe = (arena, live = [], tick, castTracker = null) => {
     const raw = new Map(live.map((e) => [e.slot, e]));
     const game = live.observation ?? {};
     const me = arena.me;
@@ -187,19 +199,21 @@ export function createLogObservation() {
       const casterId = engine?.casterId ?? old?.casterId ?? raw.get(origin ?? owner)?.id ?? [me, ...arena.threats, ...(arena.allies ?? [])].find((f) => f.slot === (origin ?? owner))?.id ?? null;
       const casterFrame = engine?.casterFrame ?? old?.casterFrame ?? null;
       const fr = framesFor(i.id)?.[i.frame];
-      const move = objectMoveName({ id: i.id, frame: i.frame, casterId, casterFrame });
+      const move = i.name === 'broken_weapon' ? i.name : objectMoveName({ id: i.id, frame: i.frame, casterId, casterFrame });
       const velocities = [e?.[F.vx] ?? i.vx, e?.[F.vy] ?? i.vy, e?.[F.vz] ?? i.vz];
       const moving = velocities.some(Number.isFinite) ? velocities.some((v) => Number.isFinite(v) && v !== 0) : i.inFlight;
       const state = isEnergy ? (moving ? 'flying' : 'stationary') : i.holder != null ? 'held'
         : i.y < 0 ? (i.inFlight && i.hurts ? 'flying' : 'falling') : i.inFlight && i.hurts ? 'flying' : 'lying';
       const persistent = fr?.itr?.some((b) => [8, 9, 14].includes(b.kind)) || fr?.name === 'ground_fire';
       const activeTicks = persistent ? (fr?.name === 'ground_fire' ? fireTicksLeft(i) : drainTicksLeft(i, fr) ?? columnTicksLeft(i)) : null;
-      const spawnExecution = old?.spawnExecution ?? (origin === me.slot && engine?.originObserved &&
-        (priorControl?.activeMove === move || priorControl?.action?.replace(/^(special_|then_)/, '') === move) ? priorControl.exec?.id ?? null : null);
+      const cast = castTracker?.objectCast(engine);
+      const spawnExecution = cast?.exec ?? null;
+      const alive = e?.logActive !== false && (!isEnergy || (i.hp ?? 1) > 0);
       const record = { ...i, objectId, generationId: engine ? `engine:${engine.generationId}` : objectId, originObserved: engine?.originObserved ?? false,
         spawnTick: engine?.spawnTick ?? null, firstObservedTick: old?.firstObservedTick ?? tick,
         originalOwner: origin, owner, currentOwner: owner, engineOwner: engine?.engineOwner ?? owner, deflectedBy: engine?.deflectedBy ?? null, reflectedFrom: engine?.reflectedFrom ?? (origin !== owner ? origin : null),
-        casterId, casterSlot: engine?.casterSlot ?? null, casterFrame, spawnExecution, spawnExecutionInferred: spawnExecution != null,
+        casterId, casterSlot: engine?.casterSlot ?? null, casterFrame, spawnExecution, castStartTick: cast?.tick ?? null, spawnExecutionInferred: spawnExecution != null, alive,
+        parentObjectId: engine?.parentObjectId != null ? `engine:${engine.parentObjectId}` : null,
         dataName: i.name, name: move, move, kind: move, state, onGround: i.y === 0 && state !== 'held',
         vx: e?.[F.vx] ?? i.vx ?? null, vy: e?.[F.vy] ?? i.vy ?? null, vz: e?.[F.vz] ?? i.vz ?? null,
         weaponHp: e?.[F.weaponHp] ?? i.weaponHp ?? null, effect: [...new Set((fr?.itr ?? []).map((b) => b.effect))].filter((v) => v != null),
@@ -212,7 +226,9 @@ export function createLogObservation() {
     const result = { camera, observation: game, me: fighter(me),
       threats: (arena.threats ?? []).map(fighter), allies: (arena.allies ?? []).map(fighter),
       fighters: live.filter((e) => e.type === 0 && e.logActive !== false).map((e) => fighter(readFighter(e))),
-      items: [...(arena.items ?? []), ...(arena.held ? [arena.held] : [])].filter((i) => raw.get(i.slot)?.logActive !== false).map((i) => makeObject(i, false)),
+      items: [...(arena.items ?? []), ...(arena.held ? [arena.held] : []), ...live.filter((e) => e.name === 'broken_weapon' && e.logActive !== false && /\d$/.test(framesFor(e.id)?.[e[F.frame]]?.name ?? '')).map((e) => ({
+        slot: e.slot, id: e.id, type: e.type, name: e.name, frame: e[F.frame], hp: e[F.hp], x: e.x, y: e.y, z: e.z, dx: e.x - me.x, dy: e.y - me.y, dz: e.z - me.z, group: e.group, holder: null,
+      }))].filter((i) => raw.get(i.slot)?.logActive !== false).map((i) => makeObject(i, false)),
       energy: [...(arena.energy ?? []), ...(arena.ownEnergy ?? [])].filter((i) => raw.get(i.slot)?.logActive !== false).map((i) => makeObject(i, true)) };
     for (const [slot, obj] of current) bySlot.set(slot, obj);
     const lookup = (slot, id) => objectOf(slot, id);

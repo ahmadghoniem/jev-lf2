@@ -1,4 +1,5 @@
 import { index, framesFor, profileById } from '../lf2data/tables.mjs';
+import { louisArmoured } from '../state/arena.mjs';
 import { renameMove, renameLink } from '../lf2data/move-names.mjs';
 
 const byId = new Map(index.map((r) => [r.id, r]));
@@ -48,11 +49,6 @@ const OBJECT_DEFAULTS = {
   226: () => 'energy_blast',
   228: () => 'energy_blast',
   229: () => 'energy_blast',
-  204: (frame, ownerId) => {
-    if (ownerId === 6 || frame === 53) return 'phoenix_palm';
-    if (ownerId === 50) return 'air_push';
-    return 'dragon_palm';
-  },
   211: (frame) => (frame >= 50 && frame < 80 ? 'fire_run' : frame >= 109 ? 'explosion' : 'inferno'),
   212: (frame) => (frame >= 150 ? 'whirlwind' : 'icicle'),
 };
@@ -94,6 +90,7 @@ function getSpawnMoveMap() {
   const byOwner = new Map();
   const byObj = new Map();
   const byObjNames = new Map();
+  const byCasterObject = new Map();
   for (const row of index) {
     if (row.type !== 0) continue;
     const ff = framesFor(row.id);
@@ -105,6 +102,9 @@ function getSpawnMoveMap() {
         if (!pf) continue;
         const rawName = fMap.get(Number(fnum)) ?? renameLink(row.character, fr.name, Number(fnum)) ?? renameMove(row.character, fr.name) ?? fr.name;
         const moveName = rawName === 'punch' && op.oid === 201 ? 'arrow' : rawName;
+        const casterObject = `${row.id}:${op.oid}`;
+        if (!byCasterObject.has(casterObject)) byCasterObject.set(casterObject, new Set());
+        byCasterObject.get(casterObject).add(moveName);
         const todo = [op.action ?? 0];
         const seen = new Set();
         while (todo.length && seen.size < 80) {
@@ -128,7 +128,7 @@ function getSpawnMoveMap() {
       }
     }
   }
-  spawnMoveCache = { byOwner, byObj, byObjNames };
+  spawnMoveCache = { byOwner, byObj, byObjNames, byCasterObject };
   return spawnMoveCache;
 }
 
@@ -176,6 +176,8 @@ export function resolveMoveName({ id, frame, owner, hitter, live, arena } = {}) 
     }
     return WEAPON_PLAIN[row.character] ?? row.character;
   }
+  if (id === 204) return objectMoveName({ id, frame, casterId: ownerId });
+  if (id === 200 && framesFor(id)?.[frame]?.name?.startsWith('forcefield')) return 'force_field';
   if (OBJECT_DEFAULTS[id]) return OBJECT_DEFAULTS[id](frame ?? 0, ownerId);
   const { byOwner, byObj } = getSpawnMoveMap();
   if (ownerId != null && frame != null && byOwner.has(`${ownerId}:${id}:${frame}`)) {
@@ -196,23 +198,34 @@ export function objectMoveName({ id, frame, casterId, casterFrame }) {
   if (row && [1, 2, 4, 6].includes(row.type) && WEAPON_PLAIN[row.character]) return WEAPON_PLAIN[row.character];
   const caster = byId.get(casterId);
   if (caster && casterFrame != null && framesFor(casterId)?.[casterFrame]?.opoint?.some((op) => op.oid === id)) {
+    const spawned = framesFor(casterId)[casterFrame].opoint.filter((o) => o.oid === id);
+    if (spawned.some((o) => framesFor(id)?.[o.action]?.itr?.some((b) => b.kind === 9) || framesFor(id)?.[o.action]?.name?.startsWith('forcefield'))) return 'force_field';
     return resolveMoveName({ id: casterId, frame: casterFrame });
   }
   const fromCaster = getSpawnMoveMap().byOwner.get(`${casterId}:${id}:${frame}`);
   if (fromCaster) return fromCaster;
   const names = getSpawnMoveMap().byObjNames.get(`${id}:${frame}`);
+  if (id === 204) {
+    const candidates = casterId == null ? names : getSpawnMoveMap().byCasterObject.get(`${casterId}:${id}`);
+    return candidates?.size === 1 ? [...candidates][0] : 'wind_object';
+  }
   if (casterId == null && names?.size > 1) return row?.character ?? 'unknown';
   return OBJECT_DEFAULTS[id]?.(frame ?? 0, casterId) ?? row?.character ?? 'unknown';
 }
 
-export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf } = {}) {
+export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf, castTracker, previousMe, previousKeys = [], defendKey } = {}) {
   if (!Array.isArray(rawHits) || !rawHits.length) return [];
   return rawHits.map((h) => {
     const row = byId.get(h.id);
     const move = h.id != null ? resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena }) : (KIND_MOVE[h.kind] ?? h.kind ?? 'unknown');
     const fromRead = typeof objectOf === 'function' ? objectOf(h.hitter, h.id) : null;
-    const object = h.objectTelemetry ? { ...h.objectTelemetry, objectId: `engine:${h.objectTelemetry.objectId}`, move: objectMoveName({ ...h.objectTelemetry, frame: h.frame }), spawnExecution: fromRead?.objectId === `engine:${h.objectTelemetry.objectId}` ? fromRead.spawnExecution : null } : fromRead;
-    const cast = typeof castOf === 'function' ? castOf(h.hitter) : null;
+    const object = h.objectTelemetry ? { ...h.objectTelemetry, objectId: `engine:${h.objectTelemetry.objectId}`, move: objectMoveName({ ...h.objectTelemetry, frame: h.frame }), spawnExecution: fromRead?.objectId === `engine:${h.objectTelemetry.objectId}` ? fromRead.spawnExecution : null } : castTracker ? null : fromRead;
+    const attribution = castTracker?.hitCast(h, arena?.me);
+    const cast = castTracker ? attribution?.exec ?? object?.spawnExecution ?? null : typeof castOf === 'function' ? castOf(h.hitter) : null;
+    const victimBefore = h.victimBefore ?? previousMe;
+    const armor = h.blocked && h.victim === arena?.me?.slot && !previousKeys.includes(defendKey)
+      && louisArmoured(victimBefore) && framesFor(victimBefore.id)?.[victimBefore.frame]?.state !== 7;
+
     return {
       tick: h.tick,
       victim: h.victim,
@@ -222,15 +235,16 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf } = {
       owner: h.owner,
       hp: h.hp,
       blocked: !!h.blocked,
+      ...(armor && { blockedBy: 'armor' }),
       guardBroken: !!h.guardBroken,
       ...(h.grab ? { grab: true } : {}),
       ...(h.kind ? { kind: h.kind } : {}),
       move: object && row?.type === 3 ? object.move : move,
       ...(object && { objectMove: object.move }),
       ...(object && { objectId: object.objectId, originalOwner: object.originalOwner, currentOwner: h.owner ?? object.currentOwner,
-        reflectedFrom: object.reflectedFrom, deflectedBy: object.deflectedBy ?? null, spawnExecution: object.spawnExecution }),
-      ...(h.src ? { source: h.src } : row?.character ? { source: object?.originObserved && object.casterId != null ? object.move : row.character } : {}),
-      ...(cast != null ? { cast } : {}),
+        reflectedFrom: object.reflectedFrom, deflectedBy: object.deflectedBy ?? null, spawnExecution: attribution?.exec ?? object.spawnExecution }),
+      ...(h.src ? { source: h.src } : row?.character ? { source: row.type === 3 ? object?.move ?? move : object?.originObserved && object.move ? object.move : row.character } : {}),
+      ...(cast != null ? { cast, ...(attribution?.tick != null && { castStartTick: attribution.tick }) } : {}),
     };
   });
 }
