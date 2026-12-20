@@ -79,20 +79,15 @@ changes.
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the student panel only, GPU HEVC encode; the window must stay
   uncovered). The manifest's `video.picture` says where the picture sits in the frame.
-  `node scripts/review-clips.mjs runs/<id> [--agy] [--only n]` cuts clips around the
-  user's notes, odd behaviour (blocking with every danger behind us, an attack started with our
-  back to the foe), the end when we lost, big HP losses and runs of attacks that did no damage
-  (a shot counts as a miss only after it could have arrived). Moments within 1 s of each other
-  share a clip, up to 240 ticks (8 s of game, 4 minutes of video); every clip is cut unless
-  `--max n`, and an earlier cut moves to `clips/earlier/<time>/` with a `why.txt` (`--why "..."`). One frame per tick, with a band drawn
-  from the log, plus the log slice, a digest (HP losses with their likely cause, our moves, what
-  is in the air, the asks, change rows only) and band-free crops at the ticks the digest names.
-  No HTML page is made per run (the user, 2026-10-18). After a full cut it deletes `game.mkv`; pass `--keep-video` to keep it (the explainer needs it).
-  `--agy` asks agy's `agy-video` agent (`src/capture/agy-video.md`, copied to
-  `~/.gemini/config/agents/`) to watch each clip, with Gemini Helium at high effort (`--model`
-  to change; `agy models` lists what exists); `--parallel N` asks N clips at once after
-  all are cut (default 4; at medium effort, at most 2).
-  Crops place the camera from the stage width in the manifest (`loop.stageWidth`).
+  `node scripts/review-clips.mjs runs/<id> --audit` writes the move-use audit and flagged moments from the
+  current tick and judgement logs without video. `--cut-only` also cuts ranked clips (two examples per kind and
+  cause, `--all` for every flag), keeps critical transitions at full tick resolution and samples unchanged spans.
+  Each clip has a tick map, exact log slice, digest, cropped pictures and reviewer prompt; `review-job.md` gives
+  Neon the paths to assign a whole game to a Helium-high worker. `--only n` and `--max n` limit cutting, `--why`
+  explains a recut (earlier clips move to `clips/earlier/<time>/`). The original recording is kept by default;
+  `--delete-video` deletes it after a complete cut. No HTML page is made per run. Optional `--agy` runs
+  the clip reviewers directly (agy's `agy-video` agent, `src/capture/agy-video.md`, Gemini Helium at high effort by
+  default; `--model` and `--parallel` change the model and concurrency).
 - Offline checks, no game needed: `node scripts/check-*.mjs` (notably `check-options`, `check-one-question`, `check-paired`, `check-hit-log`, `check-punch-back`, `check-menu-dispatch`, `check-move-names`).
 - `node scripts/replay-asks.mjs runs/<id>... [--n 200]` rebuilds recorded asks with today's code
   from the arena logged on each judgement row (since 2026-10-22) and asks the model again: same
