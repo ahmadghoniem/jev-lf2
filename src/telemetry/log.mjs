@@ -82,6 +82,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
     }
   }
   const validity = createValidity();
+  let preStart = null;
   const counts = { ticks: 0, judgements: 0, answers: 0, misses: 0, notes: 0 };
 
   function useSchema(questions) {
@@ -102,6 +103,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
 
     tick(row) {
       counts.ticks++;
+      if (row.preStart) preStart = row.preStart;
       const timed = { t: Date.now() - started, ...row };
       write('ticks', { ...timed, loopHz: validity.observe(timed) });
     },
@@ -143,6 +145,7 @@ export function openRun({ dir = 'runs', id = stamp(), meta = {} } = {}) {
         counts,
         ...meta,
         ...extra,
+        ...(extra.loop && { loop: { ...extra.loop, preStart: preStart ?? extra.loop.preStart ?? null } }),
         valid: validity.report(),
       };
       writeFileSync(join(runDir, 'manifest.json'), JSON.stringify(manifest, null, 2));

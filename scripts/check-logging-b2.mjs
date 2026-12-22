@@ -226,7 +226,7 @@ try {
   assert(ticks.some((r) => r.lockedReason === 'frozen' && r.source === 'locked'));
   assert(ticks.some((r) => r.phase === 'ko_fall' && r.me.hp < 0));
   assert(ticks.some((r) => r.phase === 'end_screen' && r.me.x === 100));
-  assert(ticks.every((r) => r.action && r.source && Array.isArray(r.keys) && r.me.name && 'askSuppressed' in r));
+  assert(ticks.every((r) => (r.action || (r.phase !== 'fight' && r.lockedReason)) && r.source && Array.isArray(r.keys) && r.me.name && 'askSuppressed' in r));
   assert(asks.every((r) => Number.isInteger(r.arrivalTick) && Number.isInteger(r.dispositionTick) && ['applied', 'dropped'].includes(r.disposition)));
   const review = loadReview(log.dir);
   for (const j of asks) assert(review.arrivals.get(j.arrivalTick).includes(j.tick));

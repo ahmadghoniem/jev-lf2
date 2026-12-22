@@ -7,16 +7,18 @@ const fighterFrameCache = new Map();
 let spawnMoveCache = null;
 
 const WEAPON_PLAIN = {
+  henry_arrow1: 'arrow',
+  rudolf_weapon: 'star',
   weapon0: 'stick',
   weapon1: 'stone',
   weapon2: 'hoe',
   weapon3: 'wooden_box',
   weapon4: 'knife',
-  weapon5: 'baseball_bat',
+  weapon5: 'baseball',
   weapon6: 'milk',
   weapon7: 'ice_sword',
   weapon8: 'beer',
-  weapon9: 'blade',
+  weapon9: 'boomerang',
   weapon10: 'armour',
   weapon11: 'armour',
 };
@@ -213,15 +215,29 @@ export function objectMoveName({ id, frame, casterId, casterFrame }) {
   return OBJECT_DEFAULTS[id]?.(frame ?? 0, casterId) ?? row?.character ?? 'unknown';
 }
 
+export const firedByMove = ({ casterId, casterFrame }) =>
+  casterId != null && casterFrame != null ? resolveMoveName({ id: casterId, frame: casterFrame }) : null;
+
+export const logObjectId = (id) => id == null ? null : String(id).startsWith('engine:') ? id : `engine:${id}`;
+
+export function logObjectTelemetry(o) {
+  if (!o) return null;
+  return { ...o, objectId: logObjectId(o.objectId), generationId: logObjectId(o.generationId ?? o.objectId),
+    ...(o.parentObjectId != null && { parentObjectId: logObjectId(o.parentObjectId) }),
+    ...(o.deflectorObjectId != null && { deflectorObjectId: logObjectId(o.deflectorObjectId) }) };
+}
+
 export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf, castTracker, previousMe, previousKeys = [], defendKey } = {}) {
   if (!Array.isArray(rawHits) || !rawHits.length) return [];
   return rawHits.map((h) => {
     const row = byId.get(h.id);
     const move = h.id != null ? resolveMoveName({ id: h.id, frame: h.frame, owner: h.owner, hitter: h.hitter, live, arena }) : (KIND_MOVE[h.kind] ?? h.kind ?? 'unknown');
     const fromRead = typeof objectOf === 'function' ? objectOf(h.hitter, h.id) : null;
-    const object = h.objectTelemetry ? { ...h.objectTelemetry, objectId: `engine:${h.objectTelemetry.objectId}`, move: objectMoveName({ ...h.objectTelemetry, frame: h.frame }), spawnExecution: fromRead?.objectId === `engine:${h.objectTelemetry.objectId}` ? fromRead.spawnExecution : null } : castTracker ? null : fromRead;
+    const object = h.objectTelemetry ? { ...logObjectTelemetry(h.objectTelemetry), move: objectMoveName({ ...h.objectTelemetry, frame: h.frame }),
+      spawnExecution: castTracker?.objectCast(h.objectTelemetry)?.exec ?? (fromRead?.objectId === logObjectId(h.objectTelemetry.objectId) ? fromRead.spawnExecution : null) } : castTracker ? null : fromRead;
     const attribution = castTracker?.hitCast(h, arena?.me);
-    const cast = castTracker ? attribution?.exec ?? object?.spawnExecution ?? null : typeof castOf === 'function' ? castOf(h.hitter) : null;
+    const reflected = object?.reflectedFrom != null && object.currentOwner !== object.originalOwner;
+    const cast = castTracker ? attribution?.exec ?? (reflected ? null : object?.spawnExecution) ?? null : typeof castOf === 'function' ? castOf(h.hitter) : null;
     const victimBefore = h.victimBefore ?? previousMe;
     const armor = h.blocked && h.victim === arena?.me?.slot && !previousKeys.includes(defendKey)
       && louisArmoured(victimBefore) && framesFor(victimBefore.id)?.[victimBefore.frame]?.state !== 7;
@@ -239,10 +255,15 @@ export function enrichHitReceipts(rawHits, { live, arena, castOf, objectOf, cast
       guardBroken: !!h.guardBroken,
       ...(h.grab ? { grab: true } : {}),
       ...(h.kind ? { kind: h.kind } : {}),
-      move: object && row?.type === 3 ? object.move : move,
-      ...(object && { objectMove: object.move }),
+      move: object && (row?.type === 3 || [201, 202].includes(h.id)) ? object.move : move,
+      ...(object && { objectMove: object.move, firedBy: firedByMove(object) }),
       ...(object && { objectId: object.objectId, originalOwner: object.originalOwner, currentOwner: h.owner ?? object.currentOwner,
-        reflectedFrom: object.reflectedFrom, deflectedBy: object.deflectedBy ?? null, spawnExecution: attribution?.exec ?? object.spawnExecution }),
+        reflectedFrom: object.reflectedFrom, deflectedBy: object.deflectedBy ?? null, spawnExecution: object.spawnExecution,
+        deflectorId: object.deflectorId ?? null, deflectorFrame: object.deflectorFrame ?? null,
+        deflectorOwner: object.deflectorOwner ?? null, deflectorObjectId: object.deflectorObjectId ?? null,
+        ...(object.deflectorId != null && { deflectionMove: resolveMoveName({ id: object.deflectorId, frame: object.deflectorFrame }) }),
+        ...(reflected && attribution?.exec != null && { deflectionExecution: attribution.exec }) }),
+      ...(h.cloneParent != null && { cloneParent: h.cloneParent }),
       ...(h.src ? { source: h.src } : row?.character ? { source: row.type === 3 ? object?.move ?? move : object?.originObserved && object.move ? object.move : row.character } : {}),
       ...(cast != null ? { cast, ...(attribution?.tick != null && { castStartTick: attribution.tick }) } : {}),
     };
