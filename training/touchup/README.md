@@ -36,7 +36,8 @@ gets the model back on its feet. Read this folder first; other docs only where a
 
 ## Files
 - `plan.md`: investigation hypotheses (H1–H8), open research items, worker tracks, and decision list.
-- `findings.md`: verified findings (F1–F19) plus earlier run baselines, each with its check.
+- `behaviours.md`: odd behaviours of the t9 model, each with count, history and cause; awaiting the owner's review.
+- `findings.md`: verified findings (F1–F36) plus earlier run baselines, each with its check.
 - `rulings.md`: standing owner rulings (executor, reflex, asks, data/pairs, training/downloads) with quotes and receipts.
 - `infra.md`: model architecture, Qualia launch recipe, Capy/Weave limits, Instabox/locks, and laptop disk state.
 - On-demand reference outside this folder: `training/clashes/engine-proofs.md` (`px.js` game rules), `training/reference/comment-facts.md` (runtime/CDP/CUDA quirks & constants), `AGENTS.md` (harness commands & rules).

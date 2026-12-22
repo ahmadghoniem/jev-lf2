@@ -543,3 +543,41 @@ could reach in 5 of 4,276 asks (4 worse with the numbers, 1 better; McNemar p = 
 steered picks the right way nor kept the model off moves that cannot reach: it supports dropping "reaching N" (done
 on `touchup`) and teaching reach through the out-of-reach pairs (L30). Report: `scratch/reach-test-report-1219.md`;
 script `scratch/reach-test.mjs` (branch `ts-reach` `4edb398`, the last commit that prints the numbers).
+
+## F32. Balls of ours that are gone are still told to the model (12-22)
+
+The game keeps removed objects in its list and marks them off with an "exists" flag (engine-proofs W7: `t.We[s]=!1`).
+The tick log honours it (`logActive`, `src/state/arena.mjs` observer), the ask does not (`readArena`'s `ownEnergy`, used
+by `ownProjectiles` since `08afc6d`, 12-06). A gone ball stays at its last place (frame 0, speed 0) until its slot is
+reused: `2026-12-20T00-25-15` lists one at x 667 from tick 444 to 938. t9's 79 games: 2,550 asks (15%), 3,415 of 5,836
+balls listed; the first games with it are 12-11. Removing them from 450 of those asks, same model, same options: 148
+picks change (33%), block 133 -> 63, run away 72 -> 46, walk in 56 -> 140; unchanged asks repeat the live pick 437 of
+450. Training has them too: 243 of 319 rows that list own balls, 331 of 367 such pairs. Not fixed yet (changes the ask).
+Scripts: `scratch/ghost-own-balls-asks.mjs`, `scratch/ghost-own-balls-test.py`. Found by the 12-22 video review.
+
+## F33. A recorded game starts late (12-22)
+
+`play.mjs` waits for the recorder before the first tick, after `menu.mjs` has already started the round. First tick 2.5-2.7 s
+after the run opens when recording, 0.75 s when not. Our HP already lost at the first tick: 30 of 51 recorded t9 games
+(1,415 HP; enemy 0), 0 of 28 unrecorded. So recorded and unrecorded games are not comparable. Unrecorded older games have
+some of it too (12-11 and 12-12: 27 of 203, first tick after about 1.1 s). Not fixed yet.
+
+## F34. Why it runs away mid-stage (12-22)
+
+58 `run_out_at_edge` pairs rule running out at the wall and, since `9b40db8` (12-12), push it up on the roomy board. On the 7
+test pairs its chance rose 0.045 -> 0.142 on the roomy board and fell to 0.001 at the wall. Live: 6% of asks with 120 px or
+less behind, 13% at 120-400, 11.5% above 400. The same mechanism as the block habit (F4, F10).
+
+## F35. Louis's transform reads HP, but weakly (12-22)
+
+Left-out Louis pairs (same moment, only HP differs), t9: chance 0.094 where it works against 0.040 where it cannot, higher
+in 92 of 100 train pairs; top pick in 12 against 5. 34 dev pairs: 0.098 against 0.065, higher in 27, top pick 0 against 1.
+It learned the direction from the option's own text and neighbouring HP/MP pairs, not enough to decide the pick.
+Script `scratch/louis-pairs.py`.
+
+## F36. One loop instead of two makes a different player (12-22)
+
+t9 served at K = 1 against K = 2: same pick on 284 of 400 val asks and 276 of 400 live asks; blocks 74 -> 19, walk in
+69 -> 109, run away 35 -> 71 on the live ones; 52 ms against 71. Quiz and probe score 0.508 against 0.487, about a tie. K = 2
+stays. Scripts `scratch/k1-vs-k2.py`, `scratch/k1-vs-k2-games.py`. Trap: a logged ask leaves out the opening sentence
+("Choose what to do next in this fight."); re-asking without it moves a quarter of the picks. With it, 391 of 400 repeat.
