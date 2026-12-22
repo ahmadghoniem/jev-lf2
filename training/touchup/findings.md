@@ -594,3 +594,19 @@ t9 served at K = 1 against K = 2: same pick on 284 of 400 val asks and 276 of 40
 69 -> 109, run away 35 -> 71 on the live ones; 52 ms against 71. Quiz and probe score 0.508 against 0.487, about a tie. K = 2
 stays. Scripts `scratch/k1-vs-k2.py`, `scratch/k1-vs-k2-games.py`. Trap: a logged ask leaves out the opening sentence
 ("Choose what to do next in this fight."); re-asking without it moves a quarter of the picks. With it, 391 of 400 repeat.
+
+## F40. The model does know where a special's price sits (12-23)
+
+No MP pair shows a board within 25 MP of a price, so the owner asked whether 155 of a 150 price reads as "can't". It
+doesn't. `scratch/mp-edge-sweep.py` takes 160 t9 asks where it picked a special (price 40+) and changes only our MP: it
+still picks that special 0% at 25 short, 9% at 5 short, 22% at 1 short, 80% at the exact price, 84% at 5 over, 89% at 25
+over. The option text prints the price. Not settled for Rudolf's transform in a hold: 3 such asks only.
+
+## F41. Specials out of a hold (12-23)
+
+Davis (dragon punch, many punch), Deep (dash sword), Dennis (chasing ball, many-foot, whirlwind kick), Louis (throw
+move), LouisEX (air push) and Rudolf (transform) have them; Firen, Freeze, Henry, John and Woody have none. The menu has
+offered them since 11-30 (`followUpOptions`, `src/state/options.mjs`); picks per fighter: `scratch/hold-special-asks.mjs`.
+No pair teaches any of them. Dennis's last ball round running back into the first one is free: seen once in 429 games
+(`2026-09-28T10-44-32` tick 919, `scratch/dennis-free-round.mjs`). MP loops in the t9 games: 9 of 55 ran on while the
+enemy was down, 178 MP in 14 games (`scratch/loop-waste-t9.mjs`).

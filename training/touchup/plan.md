@@ -217,3 +217,8 @@ not yet audited against the code.
 - Hold: five arrows, suggestion only (17); John's field (20): 22 fields split by `scratch/john-fields.mjs`, no change
   before the brainstorm.
 - Answered on 12-23: 2, 3, 8, 10, 11, 12, 19, 22, 23.
+- The owner's reply of 12-23 (daaa290f:6361): the grab note covers every special out of a hold, not only the transform
+  (F41), and asking at each punch is right; the enemy-count pairs are wanted ("great!") and extend to Rudolf's five stars,
+  with Rudolf against Rudolf plus clones as the one exception to the no-mirror rule; reviews should use new games played
+  on the fixed harness, not the six above. Mirror leftovers in data-t9 to clean: 16 of 2,502 training pairs, 3 of 357
+  checking pairs, 3 quiz rows, 1 training row.
