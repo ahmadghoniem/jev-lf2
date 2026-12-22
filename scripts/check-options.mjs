@@ -353,6 +353,7 @@ for (const x of [60, 250]) {
   // by hand: [price, damage].
   const { offer } = await import('../src/executor/policies.mjs');
   const { framesFor, idFor, profiles } = await import('../src/lf2data/tables.mjs');
+  const { doing } = await import('../src/state/arena.mjs');
   const menu = (name, frame, more = {}) => {
     const me = { id: idFor(name), name: profileFor(name).name, frame, waiting: 0, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500, ...more };
     return Object.fromEntries(Object.entries(offer({ me, threats: [foe(40, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3, nearest: 40 }, profileFor(name)))
@@ -424,6 +425,14 @@ for (const x of [60, 250]) {
     assert.deepEqual(turned, menu(name, 121), `turned into ${name}`);
   }
   assert.ok('turn_into_held' in menu('rudolf', 121));
+  // Only a neck hold is a hold: no other frame of any fighter gives the hold menu (12-23: LouisEX's air push did).
+  for (const name of Object.keys(profiles)) {
+    for (const [i, f] of Object.entries(framesFor(idFor(name)) ?? {})) {
+      if (f.name === 'catching' && f.state === 9) continue;
+      assert.notEqual(doing({ id: idFor(name), slot: 90, frame: Number(i), waiting: 0 }), 'holding_enemy', `${name} frame ${i} ${f.name}`);
+    }
+  }
+  assert.equal(doing({ id: idFor('louis'), slot: 90, frame: 276, waiting: 0 }), 'attacking', "Louis's running grab");
   console.log(`specials out of a hold: ${holds}, each with its price and damage; the same after Rudolf turns`);
 }
 {

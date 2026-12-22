@@ -463,7 +463,16 @@ export function doing(f, held = null) {
   if (hit !== null) return 'winding_up_attack';
   if (nextSpawn(frames, f.frame, f.waiting) !== null) return 'shooting';
   if (frame.state === 3 || frame.state === 301) return chainsOn(frames, f.frame) ?? 'recovering';
-  if (frame.state === 9) return 'holding_enemy';
+  // Only the `catching` frames above are a neck hold. The other state-9 frames are moves out of one or their tail
+  // (LouisEX's air push, Louis's throw, Rudolf's transform): read as a hold, they gave the hold menu with nobody held.
+  // A running grab that has not caught anyone yet (Louis's 275-278, itr kind 3) is an attack.
+  if (frame.state === 9) {
+    if (frame.cpoint?.some((c) => c.kind === 1)) return 'throwing';
+    for (let id = f.frame, hop = 0; frames[id]?.state === 9 && hop < 12; id = frames[id].next, hop++) {
+      if (frames[id].itr?.some((i) => i.kind === 3)) return id === f.frame ? 'attacking' : 'winding_up_attack';
+    }
+    return chainsOn(frames, f.frame) ?? 'recovering';
+  }
   if (frame.state === 15 || frame.state === 400 || frame.state === 401) return otherState(frames, f.frame, prevFrame.get(key));
   if (frame.state === 2) return 'running';
   if (frame.state === 5) return 'dashing';
