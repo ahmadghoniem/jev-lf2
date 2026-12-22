@@ -557,7 +557,7 @@ picks change (33%), block 133 -> 63, run away 72 -> 46, walk in 56 -> 140; uncha
 training rows that list own balls, 229 of 299 pairs, 150 of 223 checking rows, 78 of 168 quiz rows, 126 of 211 scenarios.
 Scripts: `scratch/ghost-own-balls-asks.mjs`, `scratch/ghost-own-balls-test.py`. Found by the 12-22 video review.
 
-## F36. The quiz could be answered from its wording (12-22)
+## F39. The quiz could be answered from its wording (12-22)
 
 In data-t9 the shortest option was right in all 384 falling-body questions, and the option most like the others in 91% of
 the dizzy-hit, 75% of the hold and 50% of the landing-dash test questions (chance 17%). A hidden-question test on 12-20 had

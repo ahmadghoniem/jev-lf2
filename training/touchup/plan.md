@@ -201,7 +201,7 @@ not yet audited against the code.
 ## The owner's 23 notes of 12-22 (daaa290f:4370, full text there), state when the session hit its usage limit
 
 - Done: gone own balls out of the ask and out of what the builders write (F32, note 14); quiz answers from one sentence,
-  one "none" per no-hit question, landing dash fact (F36, notes 15, 16, 18); wall pairs teach only "don't run at the wall"
+  one "none" per no-hit question, landing dash fact (F39, notes 15, 16, 18); wall pairs teach only "don't run at the wall"
   (F34, note 21); grip: a question at every punch a throw can still follow, Rudolf's transform offered as long as a throw
   is (note 1, `4f36a7e`). None of it is in a built bundle yet.
 - Waiting for the owner: the hold pairs (`training/build-flips-hold.mjs`, not called by `build-data.sh`).
