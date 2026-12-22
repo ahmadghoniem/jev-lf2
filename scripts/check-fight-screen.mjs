@@ -75,4 +75,11 @@ for (const screen of [1, 2, 10]) {
   assert.equal(readArena(tagged, { name: 'John' }), null, `readArena must return null when screen === ${screen}`);
 }
 
-console.log('check-fight-screen: ok (6 assertions passed)');
+// 6. A ball of ours the game has finished (exists flag off) is not told to the model; a live one is (F32).
+const ownBall = (logActive) => ({ slot: 60, id: 200, type: 3, name: 'john_ball', group: arenaFight.me.team, x: 500, y: -40, z: 300, frame: 0, hp: 500, logActive });
+for (const [active, listed] of [[true, 1], [false, 0]]) {
+  const withBall = [...rawFight, ownBall(active)];
+  assert.equal(readArena(withBall, { name: 'John' }).ownEnergy.length, listed, `own ball with exists flag ${active}`);
+}
+
+console.log('check-fight-screen: ok (8 assertions passed)');

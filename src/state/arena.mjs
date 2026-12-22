@@ -341,7 +341,8 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
     })
     .map((i) => ({ ...i, hostile: i.inFlight && i.closing && !i.passed && (i.pace ?? 0) >= MIN_ENERGY_SPEED }))
     .sort((a, b) => a.range - b.range);
-  const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team)
+  // The game keeps a finished ball in its list and only clears its exists flag (findings.md F32).
+  const ownEnergy = entities.filter((e) => e.type === ENERGY_TYPE && e.group === me.team && e.logActive !== false)
     .map((e) => {
       const lvz = liveEnergyVz(e);
       return geo({ slot: e.slot, name: e.name, id: e.id, type: e.type, x: e.x, y: e.y, z: e.z, frame: e[F.frame],

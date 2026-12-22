@@ -552,7 +552,7 @@ by `ownProjectiles` since `08afc6d`, 12-06). A gone ball stays at its last place
 reused: `2026-12-20T00-25-15` lists one at x 667 from tick 444 to 938. t9's 79 games: 2,550 asks (15%), 3,415 of 5,836
 balls listed; the first games with it are 12-11. Removing them from 450 of those asks, same model, same options: 148
 picks change (33%), block 133 -> 63, run away 72 -> 46, walk in 56 -> 140; unchanged asks repeat the live pick 437 of
-450. Training has them too: 243 of 319 rows that list own balls, 331 of 367 such pairs. Not fixed yet (changes the ask).
+450. Training has them too: 243 of 319 rows that list own balls, 331 of 367 such pairs. Ask fixed 12-22 (`readArena`, check in `check-fight-screen.mjs`); training rows and pairs not cleaned yet.
 Scripts: `scratch/ghost-own-balls-asks.mjs`, `scratch/ghost-own-balls-test.py`. Found by the 12-22 video review.
 
 ## F33. A recorded game starts late (12-22)
