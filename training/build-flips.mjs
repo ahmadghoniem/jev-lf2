@@ -20,6 +20,7 @@ const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/t
 const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
+import { keptOut } from './kept-out.mjs';
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -648,7 +649,7 @@ for (const r of catalog) {
 }
 if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  const sealed = new Set(SPLIT.sealed ?? []);
+  const sealed = keptOut(SPLIT);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 

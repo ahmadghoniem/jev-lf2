@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { savedArena } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
 import { MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -577,7 +578,7 @@ for (const r of catalog) {
 }
 if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  const sealed = new Set(SPLIT.sealed ?? []);
+  const sealed = keptOut(SPLIT);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 

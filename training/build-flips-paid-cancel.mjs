@@ -16,6 +16,7 @@ import { dropGone } from './history.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { keptOut } from './kept-out.mjs';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
 const harnessDir = fileURLToPath(new URL('../', import.meta.url));
@@ -38,7 +39,7 @@ const BUILD_DIR = resolve(process.env.BUILD_DIR || join(planDir, 'data-t5'));
 const SPLIT_PATH = resolve(arg('split', join(BUILD_DIR, 'split.json')));
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
-const SEALED_RUNS = new Set(split.sealed ?? []);
+const SEALED_RUNS = keptOut(split);
 // The retired counterfactual test's 129 games are released to train (owner 12-19, L25).
 const TAUGHT = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Firen', 'Freeze', 'Dennis', 'Deep', 'John', 'Rudolf']);
 const RUNS_DIR = join(harnessDir, 'runs');

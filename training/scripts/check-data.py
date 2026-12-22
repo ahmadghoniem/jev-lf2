@@ -306,7 +306,8 @@ def game_of_factschool(r):
 # Natural rows
 split = json.loads((D / "split.json").read_text(encoding="utf8"))
 val_runs = set(split.get("val") or [])
-sealed_runs = set(split.get("sealed") or [])
+# `excluded` games (kept-out.mjs) feed no row of any kind, so every check below treats them like sealed ones.
+sealed_runs = set(split.get("sealed") or []) | set(split.get("excluded") or [])
 # The retired counterfactual test's 129 games (test-moments.jsonl) are released to
 # train (owner 12-19, L25): nothing grades those moments now, so their run ids and
 # ticks are no longer held out. Only val and sealed stay forbidden.
@@ -405,8 +406,8 @@ if (D / "sealed.json").exists():
         note_game("natural", "holdout", rid.partition("/")[0], f"sealed.json {rid}")
 for run in split.get("val") or []:
     note_game("natural", "val", run, "split.json val")
-for run in split.get("sealed") or []:
-    note_game("natural", "sealed", run, "split.json sealed")
+for run in sorted(sealed_runs):
+    note_game("natural", "sealed", run, "split.json sealed or excluded")
 
 # HP/MP margins (owner 12-11, AGENTS.md rule 2): threshold-decided pairs carry
 # a `margin` receipt {kind, line, works, fails} built by the shared

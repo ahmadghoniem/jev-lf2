@@ -92,6 +92,8 @@ rc, out = check_data_with(VAL)
 check("check-data fails a val game in train", rc == 1 and "references held-out game" in out)
 rc, out = check_data_with(SEALED)
 check("check-data fails a sealed game in train", rc == 1 and "references held-out game" in out)
+rc, out = check_data_with(RETIRED, {"excluded": [RETIRED]})
+check("check-data fails a game on the split's excluded list", rc == 1 and "references held-out game" in out)
 rc, out = check_data_with(RETIRED)
 check("check-data no longer calls a released game held-out", "references held-out game" not in out,
       f"rc {rc}, other complaints only")

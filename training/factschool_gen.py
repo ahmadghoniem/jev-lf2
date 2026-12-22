@@ -5927,8 +5927,8 @@ def main() -> int:
     args = parser.parse_args()
     split = json.loads(args.split.read_text(encoding="utf-8"))
     excluded_runs: set[str] = set()
-    for key in ("val", "sealed"):
-        runs = split.get(key)
+    for key in ("val", "sealed", "excluded"):   # excluded: see kept-out.mjs; a split without the list excludes none
+        runs = split.get(key, [] if key == "excluded" else None)
         if not isinstance(runs, list) or not all(isinstance(run, str) and run for run in runs):
             parser.error(f"{args.split} must contain a list of run IDs for {key!r}")
         excluded_runs.update(runs)
@@ -5947,7 +5947,7 @@ def main() -> int:
     extracted = run_node_json(NODE_EXTRACT_FIGHTERS)
     fighters, rules = extracted["fighters"], extracted["rules"]
 
-    print(f"Sampling clean state-reading fights (excluded {len(excluded_runs)} val/test/sealed runs)...")
+    print(f"Sampling clean state-reading fights (left out {len(excluded_runs)} val/test/sealed/excluded runs)...")
     samples = run_node_json(
         NODE_SAMPLE_STATES,
         env_extra={

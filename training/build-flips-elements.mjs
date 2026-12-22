@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { savedArena } from './history.mjs';
 import { MP_MARGIN } from "./pair-margins.mjs";
 import { foeObjects, engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight, objectThing } from './engine-targets.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -378,7 +379,7 @@ for (const p of PRIOR_SPLIT_PATHS) {
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
 // L25); their moments are no longer held out, so no scan or integrity check
 // references the retired test list any more.
-const forbiddenEverywhere = new Set([...(HAS_SPLIT ? SPLIT.sealed ?? [] : [...baseDevRuns, ...projectileDevRuns])]);
+const forbiddenEverywhere = new Set([...(HAS_SPLIT ? keptOut(SPLIT) : [...baseDevRuns, ...projectileDevRuns])]);
 const usedByAnyOtherSplit = new Set([
   ...baseDevRuns, ...baseTrainRuns, ...projectileDevRuns, ...projectileTrainRuns, ...priorSplitRuns,
 ]);
@@ -527,7 +528,7 @@ for (const r of catalog) {
 }
 if (HAS_SPLIT) {
   const val = new Set(SPLIT.val); devRuns.clear(); trainRuns.clear();
-  const sealed = new Set(SPLIT.sealed ?? []);
+  const sealed = keptOut(SPLIT);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 }
 

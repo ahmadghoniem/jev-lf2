@@ -8,11 +8,17 @@
 //                        Ruled out on B: both throws.
 //   hold_punch_late      B: the last board a throw fits (the next punch outlasts the grip). A: the same hold earlier.
 //                        Ruled out on B: punch_held. (Same lesson as hold_fifth_punch, from 0-3 punches, not only 3.)
-//   hold_transform_mp    Rudolf at 0-4 punches: B under the transform's MP cost, A the same board with enough.
-//                        Ruled out on B: turn_into_held. One of the two MP values is the saved one.
+//   hold_special_mp      Every special the hold menu offers, at its price from a hold: B at least 25 MP short, A the
+//                        same board with at least 25 MP to spare. Ruled out on B: the special. One of the two MP values
+//                        is the saved one. `bad_only` (the special is never rewarded, only ruled out when short) unless
+//                        it is the last board, 4 or more punches in, where every special beats the throw (12-23, note 5
+//                        "Reward it only after 4 punches").
+//   hold_special_early   B: 0-2 punches in with the MP for the special and time for another punch and a key after it,
+//                        so the special now gives a punch away. A: 4 punches in, the last board. Ruled out on B: the
+//                        special.
 //
-// The three compare only the hold's own moves (`shared_options`): a special out of the hold may beat a throw, so no
-// pair says anything about it. Timer proof: gripTimes below, engine rules H1-H3 (training/clashes/engine-proofs.md).
+// The throw and punch pairs compare only the punch and the throws (`shared_options`), the special pairs those and the
+// one special. Timer proof: gripTimes below, engine rules H1-H3 (training/clashes/engine-proofs.md).
 // Every game that logged the grip timer was played by the student (12-04 on), so the boards come from its games, as 907
 // of data-t9's 2,502 pairs already do; the right and wrong answers come from the timer rules, never from its picks.
 // Run: node training/build-flips-hold.mjs --out <dir> [--split training/split-final.json]
@@ -20,21 +26,24 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { offer, studentPolicy } from '../src/executor/policies.mjs';
 import { semanticState, resetFrameMemory } from '../src/state/arena.mjs';
 import { NECK_HOLD, holdGripProgress } from '../src/state/options.mjs';
-import { holdTransform } from '../src/lf2data/frames.mjs';
 import { studentCopy, TAUGHT } from '../src/state/student.mjs';
 import { profileFor, framesFor } from '../src/lf2data/tables.mjs';
 import { drawnStop } from './stop-draw.mjs';
 import { dropGone } from './history.mjs';
 import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
+import { keptOut } from './kept-out.mjs';
+import { MP_MARGIN, marginReceipt } from './pair-margins.mjs';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = arg('out');
 if (!OUT) throw new Error('--out <dir> is required');
 const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'), 'utf8'));
-const VAL = new Set(split.val ?? []), SEALED = new Set(split.sealed ?? []);
+const VAL = new Set(split.val ?? []), SEALED = keptOut(split);
 const THROWS = ['throw_forward', 'throw_backward'];
 const HOLD_MENU = ['punch_held', ...THROWS];
 const LOW_HP = 100;                                     // under this the enemy may die in the hold: no lesson there
+const FULL_COUNT = 4;                                   // punches a hold has room for before the throw or the special
+const PER_CELL = Number(arg('per-cell', 3));            // special pairs per split, family, fighter, special, punch count
 
 // The timer on the first tick a throw could start now, and after one more punch: [with the hit's extra tick, without].
 function gripTimes(a) {
@@ -92,7 +101,7 @@ const MAY_DIFFER = /^(me\.(punches_this_hold|hold_timer_at_grip|hp|mp|guard_mete
 const diffs = (x, y, at = '') => (JSON.stringify(x) === JSON.stringify(y) ? []
   : x && y && typeof x === 'object' && typeof y === 'object'
     ? [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => diffs(x[k], y[k], at ? `${at}.${k}` : k)) : [at]);
-function add(family, bad, good, A, B, ruled, shared, why, evidence) {
+function add(family, bad, good, A, B, ruled, shared, why, evidence, extra = {}) {
   const missing = shared.filter((k) => !(k in A.options) || !(k in B.options));
   if (missing.length) { count(`${family}: ${missing[0]} not on both menus`); return false; }
   if (good !== bad && (A.state.danger?.length || B.state.danger?.length)) { count(`${family}: danger`); return false; }
@@ -102,9 +111,15 @@ function add(family, bad, good, A, B, ruled, shared, why, evidence) {
     ruled_out: ruled, bad_side: 'B', shared_options: shared, verification: 'saved_grip_timer_and_frame_chain',
     punches: { A: good.punches, B: bad.punches }, boards: boardRefs(good, bad), evidence,
     diff: [...diff.map((p) => `state.${p.replace('threats.0', 'threats[0]')}`),
-      ...shared.filter((k) => A.options[k] !== B.options[k]).map((k) => `options.${k}`)].sort(), why, A, B });
+      ...shared.filter((k) => A.options[k] !== B.options[k]).map((k) => `options.${k}`)].sort(), why, ...extra, A, B });
   return true;
 }
+const cells = new Map();
+const room = (key) => (cells.get(key) ?? 0) < PER_CELL;
+const fill = (key) => cells.set(key, (cells.get(key) ?? 0) + 1);
+const isSpecial = (name) => name === 'turn_into_held' || name.startsWith('then_');
+const priceOf = (text) => Number(/MP cost (\d+)/.exec(text ?? '')?.[1]) || null;
+const withMp = (b, mp) => ({ ...b.arena, me: { ...b.arena.me, mp } });
 for (const hold of holds) {
   const lastThrow = hold.filter((b) => b.times.now[0] >= 0 && b.times.afterPunch[1] < 0);
   const spare = hold.filter((b) => b.times.afterPunch[0] >= 0 && b.arena.threats[0].hp >= LOW_HP);
@@ -132,17 +147,40 @@ for (const hold of holds) {
       }
     }
   }
-  const cost = holdTransform(framesFor(hold[0].arena.me.id))?.mp;
-  if (!cost) continue;
-  const seen = new Set();
-  for (const b of hold) {
-    if (seen.has(b.punches) || b.times.now[0] < 0) continue;
-    const mp = Math.round(b.arena.me.mp), jump = 10 + (b.tick % 120);
-    const at = (v) => ({ ...b.arena, me: { ...b.arena.me, mp: v } });
-    const short = mp < cost ? mp : Math.max(5, cost - jump), enough = mp >= cost ? mp : cost + jump;
-    if (add('hold_transform_mp', b, b, render(at(enough)), render(at(short)), ['turn_into_held'], [...HOLD_MENU, 'turn_into_held'],
-      `The transform costs ${cost} MP. With ${short} the game does not take it; with ${enough} it does, at ${b.punches} punches as at any other.`,
-      { mp: { saved: mp, A: enough, B: short, cost } })) seen.add(b.punches);
+  const inTime = hold.filter((b) => b.times.now[0] >= 0);
+  if (!inTime.length) continue;
+  // A rich copy of the first board names the specials and their prices.
+  const menu = render(withMp(inTime[0], 500)).options;
+  const lastFull = lastThrow.filter((b) => b.punches >= FULL_COUNT && b.arena.threats[0].hp >= LOW_HP);
+  for (const special of Object.keys(menu).filter(isSpecial)) {
+    const cost = priceOf(menu[special]);
+    if (!cost) { count(`no price in ${special}`); continue; }
+    const shared = [...HOLD_MENU, special], seen = new Set();
+    for (const b of inTime) {
+      const cell = `mp|${b.split}|${b.me}|${special}|${b.punches}`;
+      if (seen.has(b.punches) || !room(cell)) continue;
+      const mp = Math.round(b.arena.me.mp), away = MP_MARGIN + (b.tick % Math.min(100, cost - MP_MARGIN - 5));
+      if (Math.abs(mp - cost) < MP_MARGIN) { count('hold_special_mp: saved MP within 25 of the price'); continue; }
+      const short = mp < cost ? mp : cost - away, enough = mp > cost ? mp : cost + away;
+      const reward = lastFull.includes(b);
+      if (add('hold_special_mp', b, b, render(withMp(b, enough)), render(withMp(b, short)), [special], shared,
+        `The special costs ${cost} MP from a hold. With ${short} the game does not take it; with ${enough} it does.`
+          + (reward ? ` ${b.punches} punches in, no other punch fits, so with the MP it is the best way to end the hold.` : ' There is still time to punch first or the enemy is nearly out, so having the MP is not rewarded here.'),
+        { mp: { saved: mp, A: enough, B: short, cost } },
+        { special, margin: marginReceipt('mp', cost, enough, short), ...(reward ? {} : { bad_only: true }) })) { seen.add(b.punches); fill(cell); }
+    }
+    const canPay = (b) => b.arena.me.mp >= cost + MP_MARGIN;
+    for (const bad of spare.filter((b) => b.punches <= 2 && canPay(b))) {
+      const cell = `early|${bad.split}|${bad.me}|${special}|${bad.punches}`;
+      if (!room(cell) || seen.has(`early${bad.punches}`)) continue;
+      for (const good of lastFull.filter(canPay)) {
+        good.ask ??= render(good.arena); bad.ask ??= render(bad.arena);
+        if (!add('hold_special_early', bad, good, good.ask, bad.ask, [special], shared,
+          `${bad.punches} punches in, one more punch still leaves ${bad.times.afterPunch[0]} on the timer for the special, so using it now gives that punch away. At ${good.punches} punches the next one would end the hold (${good.times.afterPunch[1]}), so there the special is right.`,
+          { A: good.times, B: bad.times, mp: { cost, A: Math.round(good.arena.me.mp), B: Math.round(bad.arena.me.mp) } }, { special })) continue;
+        seen.add(`early${bad.punches}`); fill(cell); break;
+      }
+    }
   }
 }
 mkdirSync(OUT, { recursive: true });
@@ -150,4 +188,9 @@ for (const s of ['train', 'dev']) writeFileSync(`${OUT}/flips-${s}-hold.jsonl`, 
 const table = {};
 for (const r of rows) { const k = `${r.family} ${r.split}`; (table[k] ??= { pairs: 0 }).pairs++; const c = `B at ${r.punches.B}`; table[k][c] = (table[k][c] ?? 0) + 1; }
 console.log(JSON.stringify(funnel, null, 1)); console.table(table);
-const who = {}; for (const r of rows) { (who[r.names.me] ??= {})[r.family] = (who[r.names.me][r.family] ?? 0) + 1; } console.table(who);
+const who = {};
+for (const r of rows) {
+  const w = (who[`${r.names.me} ${r.special ?? ''}`] ??= {}), k = r.family === 'hold_special_mp' ? `mp ${r.bad_only ? 'short only' : 'both halves'}` : r.family;
+  w[k] = (w[k] ?? 0) + 1;
+}
+console.table(who);

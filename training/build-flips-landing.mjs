@@ -34,6 +34,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { studentAsk } from './engine-targets.mjs';
 import { savedArena } from './history.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { resetFrameMemory, doing } = await import(`${H}/state/arena.mjs`);
@@ -51,7 +52,7 @@ const BUILD_DIR = (process.env.BUILD_DIR || `${REPO}/training/data-t5`).replace(
 const SPLIT_PATH = arg('split', `${REPO}/training/split-final.json`).replace(/\\/g, '/');
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
-const SEALED_RUNS = new Set(split.sealed ?? []);
+const SEALED_RUNS = keptOut(split);
 const RUNS_DIR = arg('runs', `${REPO}/runs`);
 const SMOKE = process.argv.includes('--smoke');
 

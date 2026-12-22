@@ -45,6 +45,7 @@ const { contactReach, damagingItr } = await import(`${H}/lf2data/frames.mjs`);
 const { sampleOf, contacts } = await import('./engine-targets.mjs');
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -56,7 +57,7 @@ const BUILD_DIR = (process.env.BUILD_DIR || `${REPO}/training/data-t5`).replace(
 const SPLIT_PATH = arg('split', `${REPO}/training/split-final.json`).replace(/\\/g, '/');
 const split = JSON.parse(readFileSync(SPLIT_PATH, 'utf8'));
 const VAL_RUNS = new Set(split.val ?? []);
-const SEALED_RUNS = new Set(split.sealed ?? []);
+const SEALED_RUNS = keptOut(split);
 // The retired counterfactual test's 129 games are released to train (owner 12-19, L25).
 const RUNS_DIR = `${REPO}/runs`;
 

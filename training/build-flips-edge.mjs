@@ -38,6 +38,7 @@ function computeAskDiff(A, B) {
   return paths.sort();
 }
 import { TAUGHT } from '../src/state/student.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const training = fileURLToPath(new URL('./', import.meta.url));
 const runs = fileURLToPath(new URL('../runs/', import.meta.url));
@@ -51,7 +52,7 @@ const movement = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const validation = new Set(split.val);
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
 // L25); only sealed games stay forbidden here.
-const forbidden = new Set([...split.sealed]);
+const forbidden = keptOut(split);
 const pools = { train: { edge: [], mid: [] }, dev: { edge: [], mid: [] } };
 const counts = { train: {}, dev: {} };
 const count = (splitName, key) => { counts[splitName][key] = (counts[splitName][key] ?? 0) + 1; };

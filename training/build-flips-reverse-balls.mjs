@@ -60,6 +60,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { engineTargets, combatMove, contacts, objectThing, foeObjects } from './engine-targets.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -380,7 +381,7 @@ function readRunSet(path, extractor) {
 // Sealed games are dropped before any manifest/judgements file is opened
 // (peekRun reads both): a sealed holdout game must never be peeked, even to
 // learn its fighters.
-const sealedEverywhere = new Set(SPLIT.sealed ?? []);
+const sealedEverywhere = keptOut(SPLIT);
 const allRunDirs = readdirSync(RUNS_DIR)
   .filter((d) => /^2026-/.test(d) && !sealedEverywhere.has(d))
   .sort().reverse();
@@ -470,7 +471,7 @@ const devRuns = new Set();
 const trainRuns = new Set();
 {
   const val = new Set(SPLIT.val);
-  const sealed = new Set(SPLIT.sealed ?? []);
+  const sealed = keptOut(SPLIT);
   for (const r of catalog) {
     if (sealed.has(r.run)) continue;
     (val.has(r.run) ? devRuns : trainRuns).add(r.run);
@@ -1705,7 +1706,7 @@ const failures = [];
   // the run before anything is written.
   const RUN_ID_RE = /\b20\d{2}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\b/g;
   const valSet = new Set(SPLIT.val ?? []);
-  const sealedSet = new Set(SPLIT.sealed ?? []);
+  const sealedSet = keptOut(SPLIT);
   for (const split of ['train', 'dev']) {
     for (const f of FAMILIES) {
       for (const r of selected[split][f]) {

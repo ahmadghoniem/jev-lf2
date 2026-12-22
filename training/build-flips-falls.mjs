@@ -40,6 +40,7 @@ import { contacts, sampleOf, straightCatchWindow } from './engine-targets.mjs';
 import { savedArena } from './history.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -431,7 +432,7 @@ const priorSplitRuns = new Set();
 for (const p of PRIOR_SPLIT_PATHS) {
   for (const r of readRunSet(p, (row) => row.run || row.id?.split('/')[0])) priorSplitRuns.add(r);
 }
-const forbiddenEverywhere = new Set([...(HAS_SPLIT ? SPLIT.sealed ?? [] : baseDevRuns)]);
+const forbiddenEverywhere = new Set([...(HAS_SPLIT ? keptOut(SPLIT) : baseDevRuns)]);
 const usedByAnyOtherSplit = new Set([...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
 const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
@@ -515,7 +516,7 @@ for (const d of allRunDirs) {
 const devRuns = new Set();
 const trainRuns = new Set();
 if (HAS_SPLIT) {
-  const val = new Set(SPLIT.val); const sealed = new Set(SPLIT.sealed ?? []);
+  const val = new Set(SPLIT.val); const sealed = keptOut(SPLIT);
   for (const r of catalog) {
     if (sealed.has(r.run)) continue;
     (val.has(r.run) ? devRuns : trainRuns).add(r.run);
@@ -1236,7 +1237,7 @@ const nonTaughtViolations = [...trainOutRows, ...devOutRows].filter(
 // split rules as the pair's own run.
 function splitOf(run) {
   if (!HAS_SPLIT) return null;
-  if (SPLIT.sealed?.includes(run)) return 'sealed';
+  if (keptOut(SPLIT).has(run)) return 'sealed';
   if (SPLIT.val?.includes(run)) return 'dev';
   return 'train';
 }

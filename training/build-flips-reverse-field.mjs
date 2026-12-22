@@ -41,6 +41,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { MP_MARGIN } from './pair-margins.mjs';
+import { keptOut } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -309,7 +310,7 @@ for (const d of allRunDirs) { const info = peekRun(d); if (info) catalog.push(in
 
 const devRuns = new Set(), trainRuns = new Set();
 if (HAS_SPLIT) {
-  const val = new Set(SPLIT.val), sealed = new Set(SPLIT.sealed ?? []);
+  const val = new Set(SPLIT.val), sealed = keptOut(SPLIT);
   for (const r of catalog) if (!sealed.has(r.run)) (val.has(r.run) ? devRuns : trainRuns).add(r.run);
 } else {
   for (const r of catalog) trainRuns.add(r.run);
