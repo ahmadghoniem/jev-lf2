@@ -525,7 +525,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex?.kind === 'fire_step' && isStampValid(answered, epoch, nowMs, staleMs)
         && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
     const myFrames = framesFor(arena.me.id);
-    if (reflex && !frameAllowsAction(myFrames, arena.me, reflex.action, null)) reflex = null;
+    // A move that repeats while MP lasts (the fire run, Dennis's whirlwind kick) ends when Defend is pressed, so only the
+    // model may end it: no automatic block during it (the owner, 11-12; removed 12-12, put back 12-22: "add it back").
+    if (reflex && (mpLoopFrames(myFrames).has(arena.me.frame) || !frameAllowsAction(myFrames, arena.me, reflex.action, null))) reflex = null;
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
     // A jump attack whose plan has pressed its keys leaves the jump to land like any other (12-19, the air menu: a
