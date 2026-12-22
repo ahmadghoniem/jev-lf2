@@ -1038,7 +1038,8 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     const { key, to } = link;
     const here = frames[link.frame ?? win.frame];
     const startsIn = link.startsIn ?? win.startsIn;
-    const hold = here?.state === 9;
+    // The enemy is held only while the frame carries it; LouisEX's air push shares the state number and holds nobody.
+    const hold = here?.state === 9 && !!here.cpoint?.some((c) => c.kind === 1);
     const target = frames[to];
     if (!target || skip.has(key)) continue;
     if (ALLY_ONLY.has(profile?.moves?.find((m) => m.entry === to)?.effect)) {

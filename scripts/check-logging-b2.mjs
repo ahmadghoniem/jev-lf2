@@ -22,8 +22,6 @@ try {
   writeFileSync(archive, execFileSync('git', ['archive', base, 'src'], { maxBuffer: 20_000_000 }));
   execFileSync('tar', ['-xf', 'base.tar'], { cwd: tmp });
   cpSync('build', join(tmp, 'build'), { recursive: true });
-  const old = await import(pathToFileURL(join(tmp, 'src/executor/policies.mjs')));
-  const oldTables = await import(pathToFileURL(join(tmp, 'src/lf2data/tables.mjs')));
   const oldArena = await import(pathToFileURL(join(tmp, 'src/state/arena.mjs')));
   let total = 0;
   for (const name of runs) {
@@ -33,9 +31,9 @@ try {
     for (const row of rows) {
       assert(row.arena, `${name} tick ${row.tick} must have arena`);
       const original = structuredClone(row.arena), current = structuredClone(row.arena);
-      const p0 = oldTables.profileFor(original.me.name), p1 = profileFor(current.me.name);
-      const options = old.offer(original, p0);
-      const expected = JSON.stringify(old.buildAsk({ arena: original, options, profile: p0 }));
+      // Both asks come from today's code: menu texts change on purpose, logging must not change them.
+      const p1 = profileFor(current.me.name);
+      const expected = JSON.stringify(buildAsk({ arena: original, options: offer(original, p1), profile: p1 }));
       const before = JSON.stringify(current);
       const log = observe(current, [], row.tick);
       log.finish();
@@ -50,7 +48,7 @@ try {
     }
     console.log(`${name}: ${rows.length} byte-identical asks; sample ${JSON.stringify(example)}`);
   }
-  console.log(`${total} asks byte-identical against ${base.slice(0, 7)}`);
+  console.log(`${total} asks byte-identical with and without logging`);
 
   const fighter = (slot, id, name, extra = {}) => ({ slot, id, name, type: 0, x: slot === 0 ? 100 : 110, y: 0, z: 300,
     Ts: 0, waiting: 0, qe: 500, $e: 500, Ke: 500, je: 500, As: slot, group: slot + 10, bo: slot === 0,

@@ -433,6 +433,7 @@ for (const x of [60, 250]) {
     }
   }
   assert.equal(doing({ id: idFor('louis'), slot: 90, frame: 276, waiting: 0 }), 'attacking', "Louis's running grab");
+  assert.equal(menu('louisEX', 264).then_air_push, 'Another round of air push. Damage is 80. MP cost 100.');
   console.log(`specials out of a hold: ${holds}, each with its price and damage; the same after Rudolf turns`);
 }
 {
