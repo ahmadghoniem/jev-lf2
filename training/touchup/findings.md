@@ -610,3 +610,19 @@ offered them since 11-30 (`followUpOptions`, `src/state/options.mjs`); picks per
 No pair teaches any of them. Dennis's last ball round running back into the first one is free: seen once in 429 games
 (`2026-09-28T10-44-32` tick 919, `scratch/dennis-free-round.mjs`). MP loops in the t9 games: 9 of 55 ran on while the
 enemy was down, 178 MP in 14 games (`scratch/loop-waste-t9.mjs`).
+
+## F42. Harness fixes after the t9 games (12-23)
+
+- Hold and roll menus show the price and damage of every special, and Davis's and Deep's leap attack out of a roll gets
+  its second Attack: it rose but never swung in 24 of 26 saved uses (`f863980`).
+- Only a neck hold reads as holding the enemy (LouisEX's air push did too, `94f643e`, `2adf2ca`).
+- A recorded game restarts the round once the recorder runs: 30 of 51 recorded games had started late (`9845656`).
+- BETA, revert `ca249cc` alone to undo: the automatic block faces against the attacker's own facing when they overlap. In
+  the 79 t9 games 26 automatic blocks would face the other way; 19 (73%) lost over 5 HP within 8 ticks
+  (`scratch/block-face.mjs`).
+- None of these has been played live.
+
+## F43. Hold pairs, second draft, and the "mirror leftovers" (12-23)
+
+`training/build-flips-hold.mjs` now covers every hold special (`scratch/hold-pairs-1223/`: 216 train, 7 dev). The 19
+"same-fighter" pairs of data-t9 are all Rudolf turned into the enemy he caught, which the 12-05 ruling allows: kept.

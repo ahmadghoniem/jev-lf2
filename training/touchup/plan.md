@@ -222,3 +222,12 @@ not yet audited against the code.
   with Rudolf against Rudolf plus clones as the one exception to the no-mirror rule; reviews should use new games played
   on the fixed harness, not the six above. Mirror leftovers in data-t9 to clean: 16 of 2,502 training pairs, 3 of 357
   checking pairs, 3 quiz rows, 1 training row.
+
+## The owner's 22 notes of 12-23 (daaa290f:6720, full text there)
+
+- Done: F42 (notes 1, 7, 10, 13, 21), the t9 games out of the build (17), hold pairs drafted (1, 5), mirror leftovers
+  explained (11, F43).
+- Waiting for the owner: a look at the hold pairs; how loops stop when the enemy is down (9: "exactly we need to be fixing
+  that" against 12-17 "i don't want to" bring the executor stop back, 67c28c78:12).
+- Not started: enemy-count pairs for five arrows and five stars.
+- The 40 games at K = 1 and 40 at K = 2 come after the new model is trained (22), and so do the video reviews.
