@@ -6,7 +6,7 @@ import { ticksToHit, nextSpawn, ticksToEnd, BODY_HALF, carriedTicks, swingReach 
 import { plainName, rowingOf, landsIn, holdGripProgress } from './options.mjs';
 import { enemyMoves, enemyMoveNow, ballNow, ballSpent, ticksToMeet } from './enemykit.mjs';
 import { BOT, LINE_Z } from './bot.mjs';
-import { objectMoveName, resolveMoveName } from '../executor/hitlog.mjs';
+import { objectMoveName, resolveMoveName, logObjectId, firedByMove } from '../executor/hitlog.mjs';
 
 const ITEM_TYPES = new Set([1, 2, 4, 6]);
 const PICK_STATES = new Set([1004, 2004]);
@@ -144,6 +144,15 @@ export function arenaForLog(arena, snapshot, live = []) {
   return logged;
 }
 
+export function logItemPhysics({ id, frame, y, vx, vy, vz, holder }) {
+  const fr = framesFor(id)?.[frame];
+  const thrown = fr?.state === 1002 || fr?.name === 'throwing' || fr?.name === 'super_arrow';
+  const launched = thrown || (fr?.state === 2000 && (vx !== 0 || vz !== 0));
+  const state = holder != null ? 'held' : y >= 0 && vy !== 0 ? 'bouncing'
+    : y >= 0 ? 'lying' : launched ? 'flying' : 'falling';
+  return { state, onGround: state === 'lying', inFlight: ['falling', 'flying', 'bouncing'].includes(state) };
+}
+
 export function createLogObservation() {
   let sequence = 0;
   let previous = new Map();
@@ -177,9 +186,9 @@ export function createLogObservation() {
       const held = [arena.held, ...(arena.items ?? [])].find((i) => i?.holder === f.slot);
       const pose = f.doing ?? doing(f);
       return { ...f, doing: pose === 'holding_enemy' && !grip && e ? 'catch_attempt' : pose,
-        holding: grip ? victim.name : held?.name ?? null, caughtSlot: grip ? victim.slot : null,
+        holding: grip ? victim.name : held ? objectMoveName(held) : null, caughtSlot: grip ? victim.slot : null,
         caughtId: grip ? victim.id : null, caughtBy: caught ? catcher.slot : null,
-        gripTimer: grip ? e[F.holdTimer] ?? null : null, rawHoldTimer: f.holdTimer ?? null,
+        gripTimer: grip ? e[F.holdTimer] ?? null : null, rawHoldTimer: grip ? f.holdTimer ?? null : null,
         holdTimer: grip ? e[F.holdTimer] ?? null : null,
         activeMove: resolveMoveName({ id: f.id, frame: f.frame }), onScreen: f.x >= camera.left && f.x <= camera.right,
         clipped: f.x - BODY_HALF < camera.left || f.x + BODY_HALF > camera.right };
@@ -193,28 +202,32 @@ export function createLogObservation() {
       const same = before && before.id === i.id;
       const continuations = !engine && !same ? [...previous.values()].filter((p) => p.frame === 31 || p.frame === 30)
         .filter((p) => p.id === i.id && p.currentOwner === owner && Math.hypot(p.x - i.x, p.z - i.z) <= 80 && !raw.has(p.slot)) : [];
-      const objectId = engine ? `engine:${engine.objectId}` : same ? before.objectId : continuations.length === 1 ? continuations[0].objectId : `observed:${++sequence}`;
+      const objectId = engine ? logObjectId(engine.objectId) : same ? before.objectId : continuations.length === 1 ? continuations[0].objectId : `observed:${++sequence}`;
       const old = known.get(objectId);
       const origin = engine ? engine.originalOwner : old?.originalOwner ?? null;
-      const casterId = engine?.casterId ?? old?.casterId ?? raw.get(origin ?? owner)?.id ?? [me, ...arena.threats, ...(arena.allies ?? [])].find((f) => f.slot === (origin ?? owner))?.id ?? null;
+      const casterId = engine ? engine.casterId ?? null : old?.casterId ?? (isEnergy ? raw.get(owner)?.id ?? null : null);
       const casterFrame = engine?.casterFrame ?? old?.casterFrame ?? null;
       const fr = framesFor(i.id)?.[i.frame];
       const move = i.name === 'broken_weapon' ? i.name : objectMoveName({ id: i.id, frame: i.frame, casterId, casterFrame });
       const velocities = [e?.[F.vx] ?? i.vx, e?.[F.vy] ?? i.vy, e?.[F.vz] ?? i.vz];
       const moving = velocities.some(Number.isFinite) ? velocities.some((v) => Number.isFinite(v) && v !== 0) : i.inFlight;
-      const state = isEnergy ? (moving ? 'flying' : 'stationary') : i.holder != null ? 'held'
-        : i.y < 0 ? (i.inFlight && i.hurts ? 'flying' : 'falling') : i.inFlight && i.hurts ? 'flying' : 'lying';
+      const physics = isEnergy ? { state: moving ? 'flying' : 'stationary', onGround: i.y === 0 }
+        : logItemPhysics({ ...i, vx: velocities[0], vy: velocities[1] ?? 0, vz: velocities[2] });
       const persistent = fr?.itr?.some((b) => [8, 9, 14].includes(b.kind)) || fr?.name === 'ground_fire';
       const activeTicks = persistent ? (fr?.name === 'ground_fire' ? fireTicksLeft(i) : drainTicksLeft(i, fr) ?? columnTicksLeft(i)) : null;
       const cast = castTracker?.objectCast(engine);
       const spawnExecution = cast?.exec ?? null;
       const alive = e?.logActive !== false && (!isEnergy || (i.hp ?? 1) > 0);
-      const record = { ...i, objectId, generationId: engine ? `engine:${engine.generationId}` : objectId, originObserved: engine?.originObserved ?? false,
+      const record = { ...i, objectId, generationId: engine ? logObjectId(engine.generationId ?? engine.objectId) : objectId, originObserved: engine?.originObserved ?? false,
         spawnTick: engine?.spawnTick ?? null, firstObservedTick: old?.firstObservedTick ?? tick,
-        originalOwner: origin, owner, currentOwner: owner, engineOwner: engine?.engineOwner ?? owner, deflectedBy: engine?.deflectedBy ?? null, reflectedFrom: engine?.reflectedFrom ?? (origin !== owner ? origin : null),
+        originalOwner: origin, owner, currentOwner: owner, engineOwner: engine ? engine.engineOwner : owner,
+        deflectedBy: engine?.deflectedBy ?? null, reflectedFrom: engine?.reflectedFrom ?? (origin !== owner ? origin : null),
+        heldBy: i.holder ?? null, lastHitBy: engine?.lastHitBy ?? null,
+        deflectorId: engine?.deflectorId ?? null, deflectorFrame: engine?.deflectorFrame ?? null,
+        deflectorOwner: engine?.deflectorOwner ?? null, deflectorObjectId: logObjectId(engine?.deflectorObjectId),
         casterId, casterSlot: engine?.casterSlot ?? null, casterFrame, spawnExecution, castStartTick: cast?.tick ?? null, spawnExecutionInferred: spawnExecution != null, alive,
-        parentObjectId: engine?.parentObjectId != null ? `engine:${engine.parentObjectId}` : null,
-        dataName: i.name, name: move, move, kind: move, state, onGround: i.y === 0 && state !== 'held',
+        parentObjectId: logObjectId(engine?.parentObjectId),
+        dataName: i.name, name: move, move, kind: move, firedBy: firedByMove({ casterId, casterFrame }), ...physics,
         vx: e?.[F.vx] ?? i.vx ?? null, vy: e?.[F.vy] ?? i.vy ?? null, vz: e?.[F.vz] ?? i.vz ?? null,
         weaponHp: e?.[F.weaponHp] ?? i.weaponHp ?? null, effect: [...new Set((fr?.itr ?? []).map((b) => b.effect))].filter((v) => v != null),
         activeTicks, onScreen: i.x >= camera.left && i.x <= camera.right };

@@ -7,7 +7,7 @@ import { ticksToEnd, nextWindow, BODY_HALF, mpLoopFrames, findLink } from '../lf
 import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, createCastTracker, createControlLog } from './receipts.mjs';
-import { enrichHitReceipts, objectMoveName } from './hitlog.mjs';
+import { enrichHitReceipts, objectMoveName, logObjectTelemetry, logObjectId, firedByMove } from './hitlog.mjs';
 import { P4_KEYS } from './keyboard.mjs';
 import { planAction, findSpecial, landingStep, closeStopFor } from './actions.mjs';
 import { createReflex, laneDanger, incoming, hostileArrivals } from './reflex.mjs';
@@ -102,19 +102,18 @@ function observed(arena, snapshot, casts) {
   const laneObject = nearObject?.move ?? (caster ? objectMoveName({ id: lane.id, frame: lane.frame, casterId: caster.id }) : null);
   const objectDetails = (o) => {
     if (!o) return null;
-    const objectId = `engine:${o.objectId}`;
     const cast = casts.objectCast(o);
     const move = objectMoveName(o);
-    return { ...o, objectId, generationId: `engine:${o.generationId}`, parentObjectId: o.parentObjectId != null ? `engine:${o.parentObjectId}` : null, move, name: move,
+    return { ...logObjectTelemetry(o), parentObjectId: logObjectId(o.parentObjectId), move, name: move, kind: move, firedBy: firedByMove(o),
       spawnExecution: cast?.exec ?? null, castStartTick: cast?.tick ?? null };
   };
-  const impactDetails = (h) => ({ ...h, hitterObjectId: h.hitterObjectId != null ? `engine:${h.hitterObjectId}` : null,
-    victimObjectId: h.victimObjectId != null ? `engine:${h.victimObjectId}` : null, hitterObject: objectDetails(h.hitterObject),
+  const impactDetails = (h) => ({ ...h, hitterObjectId: logObjectId(h.hitterObjectId),
+    victimObjectId: logObjectId(h.victimObjectId), hitterObject: objectDetails(h.hitterObject),
     victimObject: objectDetails(h.victimObject), hitterAfter: objectDetails(h.hitterAfter), victimAfter: objectDetails(h.victimAfter) });
   const impacts = observation.objectHits?.map(impactDetails) ?? [];
   const spawns = observation.spawns?.map(objectDetails) ?? [];
   return { ...world, activeMove: world.me.activeMove,
-    engineTick: observation.engineTick ?? null, roundTick: observation.roundTick ?? null,
+    engineTick: observation.engineTick ?? null, roundTick: observation.roundTick ?? null, afterMatch: observation.afterMatch ?? null,
     windowHidden: observation.windowHidden ?? null, windowFocused: observation.windowFocused ?? null,
     pageWasHidden: observation.pageWasHidden ?? null, pageWasUnfocused: observation.pageWasUnfocused ?? null,
     observedAtMs: observation.observedAtMs ?? null, instrumented: observation.instrumentation ?? false,
@@ -217,13 +216,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let drops = [];
   let answerEvents = [];
   const pendingDispositions = new Map();
+  const finishedDispositions = new Set();
+  let logLock = null;
   const disposition = (entry, status, why = null) => {
-    if (entry?.askedAt == null) return;
+    if (entry?.askedAt == null || finishedDispositions.has(entry.askedAt)) return;
+    if (status === 'applied' && logLock === 'transform') { status = 'ignored'; why = logLock; }
     const event = { askedAt: entry.askedAt, tick, status, why };
     answerEvents.push(event);
     run?.disposition?.(event);
     if (status === 'deferred') pendingDispositions.set(entry.askedAt, entry);
-    else pendingDispositions.delete(entry.askedAt);
+    else { pendingDispositions.delete(entry.askedAt); finishedDispositions.add(entry.askedAt); }
   };
   const logObservation = createLogObservation();
   let lastWorld = null, lastReceipt = null, latestAnswer = null, moveTriggeredBy = null, priorPose = null, priorFrame = null;
@@ -249,10 +251,11 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     const transition = world.inputTransitions?.findLast((e) => e.slot === world.me.slot) ?? null;
     if (pose !== priorPose || (move?.entry === world.me.frame && priorFrame !== world.me.frame && transition?.to === move.entry)) {
       const prior = recentPresses.at(-1);
+      const sources = [...new Set([...keySources.values(), ...recentPresses.filter((p) => p.tick === prior?.tick)])];
       const wanted = prior?.action?.replace(/^(special_|then_)/, '');
       const special = move?.category === 'special';
-      moveTriggeredBy = prior && tick - prior.tick <= 10 && (special || transition || wanted === world.activeMove) ? {
-        ...prior, kind: special && wanted !== world.activeMove ? 'key_history' : 'recent_input',
+      moveTriggeredBy = prior && tick - prior.tick <= 10 && (special || transition || wanted === world.activeMove || wanted === 'throw_forward' || wanted === 'throw_backward') ? {
+        ...prior, sources, kind: special && wanted !== world.activeMove ? 'key_history' : 'recent_input',
         keyHistory: world.me.keyHistory, transition, inferred: true,
       } : { kind: special && transition ? 'key_history' : 'unobserved', tick, keyHistory: world.me.keyHistory, transition, inferred: true };
       priorPose = pose;
@@ -283,6 +286,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let did = null;
   let reflexIdle = null;
   const dropAnswer = (e, why) => {
+    if (finishedDispositions.has(e?.askedAt)) return;
     const pick = e?.result?.action ?? e?.action ?? e?.choice ?? null;
     disposition(e, why === 'replaced_by_reflex' ? 'replaced' : 'dropped', why);
     drops.push({ askedAt: e?.askedAt ?? null, ...(pick && { action: pick }), why,
@@ -410,7 +414,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       await kb.releaseAll();
       if (lastWorld) {
         const { preStart, objectHits, spawns, inputTransitions, ...lastObserved } = lastWorld;
-        run?.tick({ ...lastObserved, tick: tick + 1, phase: 'end_screen', observed: false, action, source,
+        run?.tick({ ...lastObserved, tick: tick + 1, phase: 'end_screen', observed: false, action: null, source,
           observedAtMs: live.observation?.observedAtMs ?? null, engineTick: live.observation?.engineTick ?? null,
           keys: [], keysOwner: null, pressed: [], ...keyLog([], null, lastObserved, [], source), windowHidden: live.observation?.windowHidden ?? null, windowFocused: live.observation?.windowFocused ?? null, pageWasHidden: live.observation?.pageWasHidden ?? null, pageWasUnfocused: live.observation?.pageWasUnfocused ?? null, exec: lastReceipt?.exec ?? null, latestAnswer, lockedReason: 'left_fight', menuWindow: null, askSuppressed: 'left_fight' });
       }
@@ -438,15 +442,18 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (activeCast) { world.activeExecution = activeCast.exec; world.castStartTick = activeCast.tick; }
     if (!lastWorld && !world.preStart) world.preStart = { complete: false, firstObservedRoundTick: world.roundTick,
       hits: rawHits, objects: [...world.energy, ...world.items], objectHits: world.objectHits ?? [] };
+    const openingHit = (h) => h.objectTelemetry ? { ...h, objectTelemetry: logObjectTelemetry(h.objectTelemetry) } : h;
     if (world.preStart) world.preStart = { ...world.preStart,
-      selfEffects: world.preStart.hits?.filter((h) => h.kind === 'heal') ?? [],
-      hits: world.preStart.hits?.filter((h) => h.kind !== 'heal') ?? [],
+      selfEffects: world.preStart.hits?.filter((h) => h.kind === 'heal').map(openingHit) ?? [],
+      hits: world.preStart.hits?.filter((h) => h.kind !== 'heal').map(openingHit) ?? [],
       objectsPresentAtFirstRead: [...world.energy, ...world.items],
       firstLoggedRoundTick: world.roundTick };
     world.moveTriggeredBy = moveEvidence(world);
     lastWorld = world;
     const phase = (live.observation?.afterMatch ?? 0) >= 144 ? 'end_screen'
       : (!arena.me.alive || arena.foesDown) ? 'ko_fall' : 'fight';
+    const logFrame = framesFor(arena.me.id)?.[arena.me.frame];
+    logLock = phase !== 'fight' ? 'ko' : logFrame?.name === 'transform' && !Object.values(logFrame.transitions ?? {}).some(Boolean) ? 'transform' : null;
     kb.facing = arena.me.facing;
     kb.gameKeys = arena.me.keyHistory;
     kb.edge = !stageDepth ? null : arena.me.z > stageDepth.bottom - 30 ? 'bottom'
@@ -464,7 +471,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const keysBeforeRelease = [...kb.stats.down];
       await kb.releaseAll();
       const { hits: deadHits, selfEffects } = logHits(rawHits, live, arena, snapshot);
-      const deadRow = { tick, ...world, phase, action, source, latestAnswer, exec: lastReceipt?.exec ?? null, keys: [], keysOwner: null, pressed: [],
+      const deadRow = { tick, ...world, phase, action: null, source: 'locked', latestAnswer, exec: lastReceipt?.exec ?? null, keys: [], keysOwner: null, pressed: [],
         lockedReason: 'ko', keysBeforeRelease, ...keyLog([], null, world, deadHits, 'locked'), ...(selfEffects && { selfEffects }), menuWindow: null, askSuppressed: 'ko', ...(deadHits.length && { hits: deadHits }) };
       snapshot.finish();
       if (!confirmedDead && deadStreak < DEAD_CONFIRM_TICKS) {
@@ -487,7 +494,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (noEnemyStreak >= DECIDED_TICKS) {
       counts.outcome = 'won';
       const { hits, selfEffects } = logHits(rawHits, live, arena, snapshot);
-      run?.tick({ tick, ...world, phase, action, source, keys: kb.stats.down, keysOwner: null, pressed: [],
+      run?.tick({ tick, ...world, phase, action: null, source: 'locked', lockedReason: 'ko', keys: kb.stats.down, keysOwner: null, pressed: [],
         ...keyLog(kb.stats.down, null, world, hits, source), ...(selfEffects && { selfEffects }), menuWindow: null, askSuppressed: 'opponents_down', ...(hits.length && { hits }) });
       snapshot.finish(); break;
     }
@@ -525,7 +532,9 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (reflex?.kind === 'fire_step' && isStampValid(answered, epoch, nowMs, staleMs)
         && !['wait', 'defend', 'punch', null, undefined].includes(answered.action)) reflex = null;
     const myFrames = framesFor(arena.me.id);
-    if (reflex && !frameAllowsAction(myFrames, arena.me, reflex.action, null)) reflex = null;
+    // A move that repeats while MP lasts (the fire run, Dennis's whirlwind kick) ends when Defend is pressed, so only the
+    // model may end it: no automatic block during it (the owner, 11-12; removed 12-12, put back 12-22: "add it back").
+    if (reflex && (mpLoopFrames(myFrames).has(arena.me.frame) || !frameAllowsAction(myFrames, arena.me, reflex.action, null))) reflex = null;
     const special = source === policy.name && planned?.busy?.();
     if (reflex?.action === 'defend' && reflex.thrown && special) reflex = null;
     // A jump attack whose plan has pressed its keys leaves the jump to land like any other (12-19, the air menu: a
@@ -553,7 +562,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // force is counted as replaced by the reflex; one still waiting behind a special, as invalidated.
     if (standing && standing.epoch !== epoch) {
       if (deferred === standing) { counts.answers.invalidated++; dropAnswer(deferred, 'reflex_or_knockdown'); deferred = null; }
-      else { counts.answers.replacedByReflex = (counts.answers.replacedByReflex ?? 0) + 1; dropAnswer(standing, 'replaced_by_reflex'); }
+      else { counts.answers.replacedByReflex = (counts.answers.replacedByReflex ?? 0) + 1; dropAnswer(standing, reflex ? 'replaced_by_reflex' : 'knockdown'); }
       standing = null;
     }
     if (deferred && deferred.epoch !== epoch) { counts.answers.invalidated++; dropAnswer(deferred, 'reflex_or_knockdown'); deferred = null; }
@@ -1068,8 +1077,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     run?.tick({
       tick,
       ...world, phase, menuWindow, askSuppressed, latestAnswer,
-      action, source: heldNow ? 'locked' : logged,
-      ...(heldNow && { lockedReason: myDoing, answerSource: logged, answerAction: action }),
+      action: over ? null : action, source: heldNow || logLock ? 'locked' : logged,
+      ...((heldNow || logLock) && { lockedReason: logLock ?? myDoing, answerSource: logged, answerAction: action }),
       keysOwner: (() => {
         const owners = new Set([...keysNow, ...dispatchedKeys].map((code) => keySources.get(code)?.control ?? control));
         return owners.size > 1 ? 'mixed' : owners.values().next().value ?? null;
@@ -1142,6 +1151,32 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   counts.telemetry = telemetry.report();
 
   await kb.releaseAll();
+  if (run && ['won', 'lost'].includes(counts.outcome) && lastWorld?.afterMatch != null && lastWorld.afterMatch < 144) {
+    const endReadDeadline = performance.now() + 3000;
+    for (let reads = 0; reads < 180 && performance.now() < endReadDeadline; reads++) {
+      const live = await (sync ? pool.next() : pool.read(true)).catch(() => null);
+      if (!live) break;
+      const observation = live.observation;
+      if (!observation || observation.afterMatch == null) break;
+      if (live.screen != null && live.screen !== 0) break;
+      if (observation.engineTick === lastWorld.engineTick && observation.afterMatch < 144) continue;
+      const arena = readArena(live, { name, stageWidth, stageDepth });
+      if (!arena) break;
+      tick++; counts.ticks++;
+      const rawHits = live.hits ?? [];
+      casts.observe(arena.me, observation, tick, live, rawHits);
+      const snapshot = logObservation(arena, live, tick, casts);
+      const world = observed(arena, snapshot, casts);
+      const { hits, selfEffects } = logHits(rawHits, live, arena, snapshot);
+      const phase = observation.afterMatch >= 144 ? 'end_screen' : 'ko_fall';
+      run.tick({ tick, ...world, phase, action: null, source: 'locked', lockedReason: 'ko', keys: [], keysOwner: null,
+        pressed: [], ...keyLog([], null, world, hits, 'locked'), menuWindow: null, askSuppressed: 'ko',
+        ...(hits.length && { hits }), ...(selfEffects && { selfEffects }) });
+      snapshot.finish();
+      lastWorld = world;
+      if (phase === 'end_screen') break;
+    }
+  }
   await Promise.race([Promise.allSettled([...unlogged]), new Promise((r) => setTimeout(r, LAST_ASKS_MS))]);
   for (const entry of [...pendingDispositions.values(), ...inFlight]) disposition(entry, 'dropped', 'run_ended');
   fromPage(await overlay?.update({ ...shown, counts }, { force: true }));

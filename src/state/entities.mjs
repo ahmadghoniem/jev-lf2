@@ -75,6 +75,7 @@ export function installLogging() {
   if (tickSource.split(spawnAnchor).length !== 2 || tickSource.split(spawnReady).length !== 2 || hitSource.split(hitAnchor).length !== 2 || hitSource.split(fieldAnchor).length !== 2) return false;
   const state = {
     sequence: 0, objects: new WeakMap(), impacts: [], spawns: [], earlyHits: [], inputs: [],
+    hitTick: null, hitOwners: new Map(),
     roundTick: null, firstRoundTick: null, firstEngineTick: null, roundStartMs: null, logging: false,
     errors: [],
     safe(fn) {
@@ -93,10 +94,25 @@ export function installLogging() {
       const engineOwner = Number.isInteger(e.ls) && e.ls !== 99 && e.ls >= 0 ? e.ls : null;
       if (object.engineOwner !== engineOwner) { object.engineOwner = engineOwner; object.effectiveOwner = engineOwner; }
       const owner = object.effectiveOwner ?? engineOwner;
-      if (object.originObserved && object.originalOwner == null && owner != null) object.originalOwner = owner;
+      if (e.e0.type === 3 && object.originObserved && object.originalOwner == null && owner != null) object.originalOwner = owner;
+      const heldBy = e.dh < 0 && Number.isInteger(e.e3) && e.e3 >= 0 ? e.e3 : null;
       return { ...object, generationId: object.generationId ?? object.objectId, slot: e.index, id: e.e0.id, dataName: e.e0.name, type: e.e0.type, frame: e.Ts, owner, currentOwner: owner,
-        reflectedFrom: object.deflectedBy != null || object.originalOwner !== owner ? object.originalOwner : null, engineOwner,
+        reflectedFrom: object.originalOwner != null && (object.deflectedBy != null || object.originalOwner !== owner) ? object.originalOwner : null, engineOwner,
+        heldBy, lastHitBy: object.lastHitBy ?? null,
         x: e.x, y: e.y, z: e.z, vx: e.Cs, vy: e.Xs, vz: e.vs, group: e.group, hp: e.qe, weaponHp: e.v3 };
+    },
+    beforeHit(e) {
+      const current = this.snapshot(e);
+      if (!current) return null;
+      if (this.hitTick !== Sh7E.j0) { this.hitTick = Sh7E.j0; this.hitOwners.clear(); }
+      const key = current.generationId;
+      if (!this.hitOwners.has(key)) {
+        const { owner, currentOwner, engineOwner, effectiveOwner, originalOwner, reflectedFrom, deflectedBy,
+          deflectorId, deflectorFrame, deflectorOwner, deflectorObjectId, deflectionTick, lastHitBy } = current;
+        this.hitOwners.set(key, { owner, currentOwner, engineOwner, effectiveOwner, originalOwner, reflectedFrom,
+          deflectedBy, deflectorId, deflectorFrame, deflectorOwner, deflectorObjectId, deflectionTick, lastHitBy });
+      }
+      return { ...current, ...this.hitOwners.get(key) };
     },
     spawn(game, slot, parentSlot, action) {
       const e = game.Je[slot], parent = game.Je[parentSlot];
@@ -108,7 +124,9 @@ export function installLogging() {
       } else {
         const prior = this.snapshot(parent);
         if (prior && parent.e0.f[parent.Ts]?.state === 3003 && parent.e0.id === e.e0.id && [3000, 3005, 3006].includes(e.e0.f[action]?.state)) {
-          Object.assign(child, { objectId: prior.objectId, originalOwner: prior.originalOwner, casterId: prior.casterId, casterSlot: prior.casterSlot, casterFrame: prior.casterFrame, spawnTick: prior.spawnTick, continuedFromSlot: parentSlot });
+          Object.assign(child, { objectId: prior.objectId, originalOwner: prior.originalOwner, casterId: prior.casterId, casterSlot: prior.casterSlot, casterFrame: prior.casterFrame, spawnTick: prior.spawnTick, continuedFromSlot: parentSlot,
+            deflectedBy: prior.deflectedBy, deflectorId: prior.deflectorId, deflectorFrame: prior.deflectorFrame,
+            deflectorOwner: prior.deflectorOwner, deflectorObjectId: prior.deflectorObjectId, deflectionTick: prior.deflectionTick, lastHitBy: prior.lastHitBy });
         } else if (prior) {
           Object.assign(child, { originalOwner: prior.originalOwner, casterId: prior.casterId, casterSlot: prior.casterSlot, casterFrame: prior.casterFrame, parentObjectId: prior.objectId });
         }
@@ -124,7 +142,7 @@ export function installLogging() {
     impact(game, hitter, victim, d) {
       const a = game.Je[hitter], b = game.Je[victim];
       if (!a?.e0 || !b?.e0 || b.e0.type === 0) return;
-      const from = this.snapshot(a), to = this.snapshot(b);
+      const from = this.beforeHit(a), to = this.beforeHit(b);
       this.impacts.push({ tick: Sh7E.j0, hitter, victim, hitterId: a.e0.id, victimId: b.e0.id,
         frame: a.$u, victimFrame: b.Ts, kind: d.kind, effect: d.effect, injury: d.Yo,
         owner: a.ls, hitterObjectId: from?.objectId ?? null, victimObjectId: to?.objectId ?? null,
@@ -161,17 +179,28 @@ export function installLogging() {
   IgUc = function (game, slot) {
     const start = Sh7E._hits?.length ?? 0;
     const impactStart = state.impacts.length;
-    const object = state.safe(() => state.snapshot(game.Je[slot]));
+    const hitter = game.Je[slot];
+    const object = state.safe(() => state.beforeHit(hitter));
+    const cloneParent = hitter?.e0?.type === 0 && Number.isInteger(hitter.parent) && hitter.parent >= 0 ? hitter.parent : null;
     const result = hit(game, slot);
     state.safe(() => {
       for (const impact of state.impacts.slice(impactStart)) {
         const victim = game.Je[impact.victim];
         const meta = state.objects.get(victim);
+        if (meta) meta.lastHitBy = slot;
         if (meta && (victim.group !== impact.victimObject?.group || (victim.e0.type === 3 && [30, 40].includes(victim.Ts) && victim.Ts !== impact.victimFrame))) {
-          const hitter = game.Je[slot];
-          meta.effectiveOwner = hitter.ls === 99 ? null : hitter.ls;
+          meta.effectiveOwner = impact.hitterObject?.owner ?? (hitter.ls === 99 ? null : hitter.ls);
           meta.engineOwner = victim.ls === 99 ? null : victim.ls;
-          meta.deflectedBy = slot;
+          if (meta.originalOwner != null && (victim.e0.type === 3 || impact.victimObject?.casterId != null)) {
+            const holder = impact.hitterObject?.heldBy;
+            const deflector = holder != null ? game.Je[holder] : hitter;
+            meta.deflectedBy = holder ?? slot;
+            meta.deflectorId = deflector.e0.id;
+            meta.deflectorFrame = holder != null ? deflector.$u ?? deflector.Ts : impact.frame;
+            meta.deflectorOwner = meta.effectiveOwner;
+            meta.deflectorObjectId = holder != null ? null : impact.hitterObjectId;
+            meta.deflectionTick = impact.tick;
+          }
         }
         impact.victimAfter = state.snapshot(victim);
         impact.hitterAfter = state.snapshot(game.Je[slot]);
@@ -179,6 +208,7 @@ export function installLogging() {
       for (const h of (Sh7E._hits ?? []).slice(start)) {
         if (h.hitter !== slot) continue;
         if (object) h.objectTelemetry = object;
+        if (cloneParent != null) h.cloneParent = cloneParent;
       }
     });
     return result;

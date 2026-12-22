@@ -1,5 +1,5 @@
 import { framesFor, profileById } from '../lf2data/tables.mjs';
-import { resolveMoveName } from './hitlog.mjs';
+import { resolveMoveName, logObjectId } from './hitlog.mjs';
 
 const inputMatches = (action, move) => {
   const name = action?.replace(/^(special_|then_)/, '');
@@ -7,9 +7,9 @@ const inputMatches = (action, move) => {
 };
 
 export function createCastTracker() {
-  const inputs = [], starts = [], objects = new Map();
+  const inputs = [], starts = [], objects = new Map(), clones = new Map();
   let active = null, priorFrame = null, priorId = null;
-  const engineId = (id) => id == null ? null : typeof id === 'string' && id.startsWith('engine:') ? id : `engine:${id}`;
+  const engineId = logObjectId;
   const findStart = (id, frame, engineTick) => {
     const move = resolveMoveName({ id, frame });
     return starts.findLast((s) => s.id === id && s.move === move && (engineTick == null || s.engineTick == null || s.engineTick <= engineTick)) ?? null;
@@ -22,7 +22,8 @@ export function createCastTracker() {
     const parent = objects.get(parentId);
     const start = o.originalOwner === me.slot && o.casterSlot === me.slot && o.originObserved && o.casterId != null
       ? findStart(o.casterId, o.casterFrame, o.spawnTick) : null;
-    const cast = parentId != null ? parent : start?.exec != null ? { exec: start.exec, tick: start.tick } : null;
+    const cast = parentId != null ? parent : start?.exec != null ? { exec: start.exec, tick: start.tick }
+      : o.originalOwner === me.slot ? clones.get(o.casterSlot) : null;
     objects.set(key, cast ?? null);
     return cast ?? null;
   };
@@ -50,15 +51,35 @@ export function createCastTracker() {
       };
       for (const e of observation.inputTransitions ?? []) if (e.slot === me.slot) change(e.id, e.to, e.tick, true);
       if (me.frame !== priorFrame || me.id !== priorId) change(me.id, me.frame, observation.engineTick);
+      const cloneSlots = new Set(live.filter((e) => e.type === 0 && e.logActive !== false && e.slot !== me.slot && e.parent === me.slot).map((e) => e.slot));
+      for (const slot of cloneSlots) if (!clones.has(slot)) {
+        const start = starts.findLast((s) => profileById(s.id)?.moves?.some((m) => m.name === s.move && m.effect === 'clone'));
+        if (start?.exec != null) clones.set(slot, { exec: start.exec, tick: start.tick });
+      }
       const spawned = observation.spawns ?? [];
       for (const o of spawned) bind(o, me);
       for (const h of rawHits) if (h.objectTelemetry) bind(h.objectTelemetry, me);
       for (const e of live) if (e.objectTelemetry) bind(e.objectTelemetry, me);
+      for (const slot of clones.keys()) if (!cloneSlots.has(slot) && !rawHits.some((h) => h.hitter === slot || h.objectTelemetry?.casterSlot === slot)) clones.delete(slot);
       return active?.exec != null ? { exec: active.exec, tick: active.tick, move: active.move } : null;
     },
     objectCast(o) { return objects.get(typeof o?.objectId === 'string' ? o.objectId : engineId(o?.objectId)) ?? null; },
     hitCast(h, me) {
-      if (h.objectTelemetry) return objects.get(engineId(h.objectTelemetry.objectId)) ?? null;
+      if (h.objectTelemetry) {
+        const o = h.objectTelemetry;
+        if (o.deflectedBy != null) {
+          if (o.deflectorOwner !== me?.slot) return null;
+          if (o.deflectorObjectId != null) return objects.get(engineId(o.deflectorObjectId)) ?? null;
+          if (o.deflectedBy !== me?.slot) return clones.get(o.deflectedBy) ?? null;
+          const start = findStart(o.deflectorId, o.deflectorFrame, o.deflectionTick ?? h.tick);
+          return start?.exec != null ? { exec: start.exec, tick: start.tick } : null;
+        }
+        return objects.get(engineId(o.objectId)) ?? null;
+      }
+      if (h.cloneParent === me?.slot || (h.hitter !== me?.slot && h.owner === me?.slot)) {
+        const clone = clones.get(h.hitter);
+        if (clone) return clone;
+      }
       if (h.hitter !== me?.slot || h.id == null) return null;
       const start = findStart(h.id, h.frame, h.tick);
       return start?.exec != null ? { exec: start.exec, tick: start.tick } : null;

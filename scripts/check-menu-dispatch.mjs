@@ -407,7 +407,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
   }
 
   // Helper to run loop ticks with deterministic clock and key capture
-  async function runScripted({ frames, decide, seconds = 0.45, onTick }) {
+  async function runScripted({ frames, decide, seconds = 0.45, onTick, name = 'Woody' }) {
     let tick = 0;
     const realNow = Date.now;
     const base = realNow();
@@ -439,7 +439,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     try {
       counts = await runLoop({
         cdp: { scopeVars: async () => { throw new Error('offline'); } },
-        pool, kb, policy, name: 'Woody', seconds, decideEveryMs: 0, verifyInput: false,
+        pool, kb, policy, name, seconds, decideEveryMs: 0, verifyInput: false,
         onTick: (row) => { rows.push(row); onTick?.(row, kb); },
       });
     } finally {
@@ -700,6 +700,20 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     // 12-19 logging: the idle spell after the hand-back, per tick and per game.
     assert.equal(handBack.counts.idleAfterReflex?.spells, 1, 'one idle spell after a reflex');
     assert.equal(handBack.counts.idleAfterReflex?.byWhy?.['no answer since the reflex'], 1, 'filed under its reason');
+  }
+
+  // 4e2b. A move that repeats while MP lasts ends on Defend, so no automatic block starts during it (the owner, 11-12
+  // and 12-22: "add it back"). The same swing on the same fighter standing still is blocked.
+  for (const [name, id, frames] of [['Firen', 7, [257, 258, 259, 260]], ['Dennis', 9, [284, 285, 286, 287]]]) {
+    for (const looping of [true, false]) {
+      const swing = await runScripted({
+        name, seconds: 0.3,
+        frames: (t) => [woodyEnt({ id, name, Ts: looping ? frames[t % 4] : 0 }), davisEnt({ x: t >= 4 ? 140 : 400, Ts: t >= 4 ? 60 : 0 })],
+        decide: () => new Promise(() => {}),
+      });
+      assert.equal(swing.holds.some((h) => h.keys.includes(P4_KEYS.defend)) || swing.taps.some((x) => x.key === P4_KEYS.defend), !looping,
+        `${name}: ${looping ? 'no automatic block during a repeating move' : 'a swing is blocked while standing'}`);
+    }
   }
 
   // 4e3. Held (frames 130-144) or frozen (201): no question goes out, an answer that lands then is dropped, and a
