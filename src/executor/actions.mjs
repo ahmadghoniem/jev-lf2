@@ -296,14 +296,31 @@ function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlo
   return run;
 }
 
-function followUp(want, keys) {
+const RISE_GRACE = 6;
+function followUp(want, keys, profile = null) {
   let plan = null;
   let planId = null;
   let seq = null;
   let link = null;
   let step = 0;
+  // A move that hits only on a second Attack (Davis's and Deep's leap attack, `followUp` in the profile) gets that
+  // Attack here too, as the standing version does: out of a roll or a sword strike the fighter rose and never swung
+  // (24 of 26 in the saved games since 11-30, scratch/then-leap.mjs). A new answer waits until it is pressed.
+  let rise = null;
+  const chainOf = (frames, from) => {
+    const ids = new Set();
+    for (let id = from; frames[id] && !ids.has(id) && ids.size < 30; id = Math.abs(frames[id].next)) ids.add(id);
+    return ids;
+  };
   const run = (a) => {
     const frames = framesFor(a.me.id);
+    if (rise) {
+      const inside = rise.frames.has(a.me.frame);
+      if (inside) rise.entered = true;
+      if (inside && frames[a.me.frame].transitions?.a) { rise = null; return { hold: [], tap: [keys.attack], special: true, trigger: null }; }
+      if (!inside && (rise.entered || ++rise.waited > RISE_GRACE)) rise = null;
+      return { hold: [] };
+    }
     const win = nextWindow(frames, a.me.frame, a.me.waiting ?? 0);
     link = findLink(frames, win, want, a.me.name);
     const keys2 = link && SPECIAL_SEQUENCE[link.key];
@@ -311,19 +328,23 @@ function followUp(want, keys) {
     if (!seq || keys2 !== seq || planId !== a.me.id) { seq = keys2; planId = a.me.id; plan = pressPlan(seq, seq.length, a.me.id); }
     if (step >= plan.span) return { hold: [] };
     const target = frames[link.to];
-    if (step === 0 && target.mp > 0 && (a.me.mp ?? 0) < target.mp % 1000) return { hold: [], short: true };
+    const swing = profile?.moves?.find((m) => m.entry === link.to && m.followUp?.length);
+    const price = target.mp > 0 ? target.mp % 1000 : swing?.mp ?? 0;
+    if (step === 0 && (a.me.mp ?? 0) < price) return { hold: [], short: true };
     if (step === 0 && link.startsIn > (seq.length - 1) * PRESS_EVERY + 1) return { hold: [] };
     const group = plan.at(step);
     if (group >= 0) {
       const codes = plan.groups[group].map((key) => key === 'forward' ? keys[a.me.facing] : keys[key]);
       const trigger = group === plan.groups.length - 1 ? codes[codes.length - 1] : null;
       step = plan.tickAt(group) + 1;
+      if (swing && group === plan.groups.length - 1) rise = { frames: chainOf(frames, link.to), entered: false, waited: 0 };
       return { hold: [], tap: codes, special: seq.length > 1, trigger, entry: link.to };
     }
     step++;
     return { hold: [] };
   };
-  run.busy = () => step > 0 && step < PRESS_EVERY * 3;
+  run.busy = () => !!rise || (step > 0 && step < PRESS_EVERY * 3);
+  run.committed = () => !!rise;
   return run;
 }
 const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
@@ -370,7 +391,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
   const { threats } = arena;
   const target = threats[0];
   const fighterId = arena?.me?.id ?? idFor(profile?.name);
-  if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys));
+  if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys, profile));
 
   if (name === 'wait') {
     // Hold position and do nothing this instant: no auto-turn. The menu says

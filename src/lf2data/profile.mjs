@@ -1,7 +1,7 @@
 
 import { readFileSync } from 'node:fs';
 import { damagingItr, reachOfFrame, lifeTicks, BODY_HALF, OBJECT_HP } from './frames.mjs';
-import { renameMove } from './move-names.mjs';
+import { renameLink, renameMove } from './move-names.mjs';
 
 const HIT_GAPS = JSON.parse(readFileSync(new URL('./hit-gaps.json', import.meta.url), 'utf8'));
 
@@ -115,6 +115,16 @@ function strikeOf(chain) {
            ...(blocked.hits !== open.hits ? { blockedHits: blocked.hits } : {}) };
 }
 
+// What a move that keeps hold of the enemy takes from it (Louis's throw out of a hold, frames 260-270): `injury` on a
+// catching frame, by its size whichever its sign (px.js Rqv3), once a frame, plus `throwinjury` when it lands. Its hit
+// boxes only touch others: a hit skips a held enemy while the catcher's frame has no `hurtable` (px.js IgUc). Null for
+// a move that lets go.
+function carriedDamage(chain) {
+  const points = chain.flatMap((f) => (f.cpoint ?? []).filter((c) => c.kind === 1));
+  if (!points.length || points.some((c) => c.hurtable)) return null;
+  return points.reduce((s, c) => s + Math.abs(c.injury ?? 0) + Math.max(0, c.throwinjury ?? 0), 0) || null;
+}
+
 function playStrike(chain, blocked) {
   let x = 0, y = 0, vx = 0, vy = 0, tick = 0, frozen = 0, ready = 0, armed = 0, fall = 0, guard = 0, lastBlocked = null;
   let hits = 0, damage = 0, knocksDown = false, reach = 0, leaps = false, broke = !blocked;
@@ -226,6 +236,11 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
   };
   const isProjectile = (s) => s.type !== 0 && s.damage > 0;
   const moves = [];
+  // The versions of a move that start only out of a neck hold, a ground roll or a landing crouch, where the key leads
+  // to a frame no normal stance opens (Deep's dash sword: 310 from a hold, 290 standing; Woody's tiger dash: 252 from
+  // a crouch, 250 standing). They have their own price and hits, so
+  // they get their own records, apart from `moves`: the menus of a free fighter never list them.
+  const linkMoves = [];
   const seen = new Set();
 
   const entries = [];
@@ -236,9 +251,17 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
   for (const [id, basic] of Object.entries(BASIC_ATTACKS)) {
     if (frames.has(Number(id))) entries.push([basic.input, Number(id), 'basic', basic]);
   }
+  const opened = new Set(entries.map(([, target]) => target));
+  for (const frame of frames.values()) {
+    if (!(frame.state === 9 && frame.name === 'catching') && frame.state !== 6 && !frame.name?.startsWith('crouch')) continue;
+    for (const [input, to] of Object.entries(frame.transitions)) {
+      const target = Math.abs(to);
+      if (!opened.has(target)) entries.push([input, target, 'special', undefined, true]);
+    }
+  }
 
   {
-    for (const [input, target, category, basic] of entries) {
+    for (const [input, target, category, basic, link] of entries) {
       const key = `${input}:${target}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -270,6 +293,8 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
           }
         }
       }
+      const carried = link ? carriedDamage(chain) : null;
+      if (carried) damage = carried;
       const tail = followUp ? chainFrom(frames, chain.at(-1).transitions.a) : chain;
       const held = heldLoop(tail);
       const charges = !!held && held.loop.some((f) => Math.abs(f.dvx) > 0);
@@ -286,7 +311,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
       const element = (form === 'charge' || projectiles.length === 0)
         ? elementOf(tail.flatMap((f) => damagingItr(f)))
         : best?.element ?? null;
-      const strike = !effect && projectiles.length === 0
+      const strike = !effect && !carried && projectiles.length === 0
         ? strikeOf([...(followUp ? chain : []), ...tail, ...(held ? [...held.loop, ...held.loop] : [])])
         : null;
       // One miss distance per move, from the move data (the owner's 12-09
@@ -325,7 +350,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
                       busyTicks: chain.reduce((s, f) => s + f.wait + 1, 0) } };
       }
 
-      moves.push({
+      (link ? linkMoves : moves).push({
         input,
         entry: target,
         category,
@@ -395,6 +420,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
   for (const mv of moves) named.set(mv.name, (named.get(mv.name) ?? 0) + 1);
   for (const mv of moves) if (mv.category === 'special' && named.get(mv.name) > 1) mv.name = `${mv.name ?? 'move'}_${mv.input}`;
   for (const mv of moves) if (mv.category === 'special') mv.name = renameMove(name, mv.name);
+  for (const mv of linkMoves) mv.name = renameLink(name, mv.name, mv.entry, mv.input);
   for (const mv of moves) if (mv.kind === 'melee' && HIT_GAPS[name]?.[mv.name] != null) mv.hitGap = HIT_GAPS[name][mv.name];
   const ranged = moves.filter((m) => m.kind === 'ranged');
   const melee = moves.filter((m) => m.kind === 'melee');
@@ -406,6 +432,7 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
   return {
     name,
     moves,
+    linkMoves,
     archetype: basicAttack?.kind === 'ranged' ? 'ranged'
       : ranged.length > 0 ? 'mixed'
       : 'melee',

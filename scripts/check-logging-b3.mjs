@@ -25,8 +25,6 @@ try {
   writeFileSync(archive, execFileSync('git', ['archive', base, 'src'], { maxBuffer: 20_000_000 }));
   execFileSync('tar', ['-xf', 'base.tar'], { cwd: tmp });
   cpSync('build', join(tmp, 'build'), { recursive: true });
-  const old = await import(pathToFileURL(join(tmp, 'src/executor/policies.mjs')));
-  const oldTables = await import(pathToFileURL(join(tmp, 'src/lf2data/tables.mjs')));
   const oldArena = await import(pathToFileURL(join(tmp, 'src/state/arena.mjs')));
   const oldReview = await import(pathToFileURL(join(tmp, 'src/capture/review-audit.mjs')));
   let total = 0;
@@ -37,8 +35,10 @@ try {
     const observe = createLogObservation();
     for (const row of rows) {
       const original = structuredClone(row.arena), current = structuredClone(row.arena);
-      const p0 = oldTables.profileFor(original.me.name), p1 = profileFor(current.me.name);
-      const expected = JSON.stringify(old.buildAsk({ arena: original, options: old.offer(original, p0), profile: p0 }));
+      // Today's code on the untouched arena: this checks that logging does not change the question. Against the code
+      // before the logging change it held on 12-20; menu texts have changed on purpose since (12-23).
+      const p1 = profileFor(current.me.name);
+      const expected = JSON.stringify(buildAsk({ arena: original, options: offer(original, p1), profile: p1 }));
       const saved = JSON.stringify(current);
       const log = observe(current, [], row.tick);
       const logged = arenaForLog(current, log);

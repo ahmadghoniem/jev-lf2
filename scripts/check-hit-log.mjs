@@ -820,10 +820,10 @@ const makeState = () => ({
   assert.equal(lifted2.move, 'sonata_of_the_death');
   assert.equal(landed.move, 'land');
   assert.equal(shattered.move, 'shatter');
-  assert.equal(cpointed.move, 'c-throw');
+  assert.equal(cpointed.move, 'whirlwind_throw');
   assert.equal(cpointed.grab, true);
   assert.equal(leeched.move, 'leech');
-  assert.match(hitsText({ hits: [lifted2, landed, shattered, cpointed, leeched] }), /sonata_of_the_death.*land.*shatter.*c-throw.*leech/);
+  assert.match(hitsText({ hits: [lifted2, landed, shattered, cpointed, leeched] }), /sonata_of_the_death.*land.*shatter.*whirlwind_throw.*leech/);
   assert.equal(john.move, 'heal');
   assert.equal(john.source, 'john');
   assert.equal(halve.move, 'halve');

@@ -348,6 +348,85 @@ for (const x of [60, 250]) {
   assert.ok(short.short);
 }
 {
+  // Every special out of a neck hold and out of a ground roll shows its own price and damage, for every fighter (the
+  // owner, 12-23: Deep's dash sword and Davis's many punch showed only their MP). The numbers are read off the frames
+  // by hand: [price, damage].
+  const { offer } = await import('../src/executor/policies.mjs');
+  const { framesFor, idFor, profiles } = await import('../src/lf2data/tables.mjs');
+  const menu = (name, frame, more = {}) => {
+    const me = { id: idFor(name), name: profileFor(name).name, frame, waiting: 0, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500, ...more };
+    return Object.fromEntries(Object.entries(offer({ me, threats: [foe(40, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3, nearest: 40 }, profileFor(name)))
+      .filter(([k]) => k.startsWith('then_') || k === 'turn_into_held'));
+  };
+  const seen = (texts) => Object.fromEntries(Object.entries(texts).map(([k, t]) =>
+    [k, [Number(/MP cost (\d+)/.exec(t)?.[1] ?? 0), Number(/Damage is (\d+)\./.exec(t)?.[1] ?? NaN)]]));
+  const HOLD = {
+    bat: { then_punch: [0, 60] },
+    davis: { then_dragon_punch: [225, 85], then_many_punch: [75, 50] },
+    deep: { then_dash_sword: [75, 42] },
+    dennis: { then_chasing_ball: [100, 40], then_many_foot: [75, 108], then_whirlwind_kick: [75, 140] },
+    jack: { then_singlong: [125, 70] },
+    louis: { then_whirlwind_throw: [75, 50] },
+    louisEX: { then_air_push: [100, 80] },
+  };
+  const ROLL = {
+    davis: { then_dragon_punch: [225, 85], then_leap_attack: [25, 50] },
+    deep: { then_leap_attack: [75, 78], then_dash_sword: [150, 54] },
+    rudolf: { then_leap_attack: [0, 35] },
+    // The tiger dash starts from the crouch the roll ends in, not from the roll itself.
+    woody: { then_turning_kick: [50, 60], then_tiger_dash: [200, 85] },
+  };
+  let holds = 0;
+  for (const name of Object.keys(profiles)) {
+    if (!framesFor(idFor(name))?.[121]) continue;
+    assert.deepEqual(seen(name === 'rudolf' ? {} : menu(name, 121)), HOLD[name] ?? {}, `${name}: specials out of a hold`);
+    holds += Object.keys(HOLD[name] ?? {}).length;
+  }
+  for (const name of Object.keys(ROLL)) assert.deepEqual(seen(menu(name, 102)), ROLL[name], `${name}: moves out of a ground roll`);
+  // Played frame by frame, no game: the keys of each roll move land on a frame that takes them, and the leap attacks
+  // of Davis and Deep get the second Attack they swing on (24 of 26 never did, scratch/then-leap.mjs).
+  const play = (name, action) => {
+    const id = idFor(name), frames = framesFor(id);
+    const snap = (frame, waiting) => ({ me: { id, name: profileFor(name).name, frame, waiting, x: 0, z: 0, y: 0, vy: 0, facing: 'right', mp: 400, hp: 400, hpMax: 500 },
+      threats: [foe(40, 0)], items: [], held: null, flying: [], allies: [], walls: [], nearest: 40 });
+    const KEYS = { up: 'U', down: 'D', left: 'L', right: 'R', attack: 'A', jump: 'J', defend: 'B' };
+    const plan = planAction(action, { arena: snap(102, 0), profile: profileFor(name), keys: KEYS });
+    let frame = 102, waiting = 0;
+    const seenFrames = [], pressed = [];
+    let key = null; // counts from the tick after it is sent, and a finished combo waits until a frame takes it (px.js sg..dg have no timeout)
+    for (let t = 0; t < 60; t++) {
+      const out = plan.step(snap(frame, waiting), { down: [] });
+      const f = frames[frame];
+      const to = key && f.transitions?.[key];
+      for (const k of out.tap ?? []) pressed.push(k);
+      const combo = { BRJ: 'Fj', BRA: 'Fa', BUJ: 'Uj', BUA: 'Ua', BDA: 'Da', BDJ: 'Dj' }[pressed.slice(-3).join('')];
+      if (to) key = null;
+      if (out.tap?.length) key = combo ?? (out.tap.at(-1) === 'A' ? 'a' : null);
+      if (combo) pressed.push('.');
+      if (to) { frame = Math.abs(to); waiting = 0; }
+      else if (++waiting > (f.wait ?? 0)) { waiting = 0; if (f.next === 999 || f.next <= 0) break; frame = Math.abs(f.next); }
+      seenFrames.push(frame);
+    }
+    return { frames: seenFrames, pressed: pressed.join('') };
+  };
+  const STARTS = { davis: { then_dragon_punch: null, then_leap_attack: 293 }, deep: { then_leap_attack: 268, then_dash_sword: 290 }, rudolf: { then_leap_attack: 274 }, woody: { then_turning_kick: 260, then_tiger_dash: 252 } };
+  for (const [name, moves] of Object.entries(STARTS)) {
+    for (const [action, want] of Object.entries(moves)) {
+      const at = want ?? profileFor(name).moves.find((m) => m.name === action.slice(5)).entry;
+      const got = play(name, action);
+      assert.ok(got.frames.includes(at), `${name} ${action} out of a roll reaches frame ${at}: ${got.pressed} ${[...new Set(got.frames)].join(' ')}`);
+    }
+  }
+  assert.doesNotMatch(Object.values(menu('louis', 121)).join(' '), /first round again/, 'his throw carries its price on two frames; it is one round');
+  // A Rudolf turned into another fighter gets that fighter's specials out of a hold, and no second transform (12-23).
+  for (const name of Object.keys(HOLD)) {
+    const turned = menu(name, 121, { turnedFrom: idFor('rudolf') });
+    assert.deepEqual(turned, menu(name, 121), `turned into ${name}`);
+  }
+  assert.ok('turn_into_held' in menu('rudolf', 121));
+  console.log(`specials out of a hold: ${holds}, each with its price and damage; the same after Rudolf turns`);
+}
+{
   const { offer } = await import('../src/executor/policies.mjs');
   const me = (id, name, frame) => ({ id, name, frame, waiting: 0, x: 0, z: 0, y: -60, vy: 2, facing: 'right', mp: 300, hp: 400, hpMax: 500 });
   const at = (m) => ({ me: m, threats: [foe(120, 0)], items: [], held: null, flying: [], allies: [], walls: [], answerTicks: 3 });

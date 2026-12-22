@@ -1070,13 +1070,18 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
       }
     }
     const again = family(targetName) === family(hereName);
-    const move = profile?.moves?.find((m) => m.entry === to);
+    const move = profile?.moves?.find((m) => m.entry === to) ?? profile?.linkMoves?.find((m) => m.entry === to);
     const what = again ? `Another round of ${plainMove(family(hereName))}` : `Go on into ${plainMove(targetName)}`;
     // No window timing in the text (the owner, 12-15: keep only what the follow-up does and its MP cost; landing it in
     // its window is the harness's job, and timing the model cannot act on only clouds its choice).
     const when = hold ? ', while you hold the enemy' : '';
-    const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.` : '';
-    const loops = runsIntoPaid(frames, to);
+    // Deep's leap attack rises for free and pays on its Attack, which is part of the option (`followUp` in actions.mjs).
+    const cost = target.mp > 0 ? `MP cost ${target.mp % 1000}.` : target.mp < 0 ? `MP cost ${-target.mp % 1000}, taken as it plays.`
+      : move?.followUp?.length && move.mp > 0 ? `MP cost ${move.mp}.` : '';
+    const ahead = runsIntoPaid(frames, to);
+    // A priced frame further on is the first round again only when it is one a stance opens (Dennis's ball 4 into ball
+    // 1); Louis's throw carries the same price on its first two frames.
+    const loops = ahead && profile?.moves?.some((m) => m.entry === ahead.id) ? ahead : null;
     const loopsName = loops ? (fighter ? renameMove(fighter, loops.name) : loops.name) : null;
     const above = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') && strike && strike.top != null && enemy.height != null && enemy.height > strike.top
       ? `The enemy is ${Math.round(enemy.height)} up; this round's strike reaches ${Math.round(strike.top)}.` : '';

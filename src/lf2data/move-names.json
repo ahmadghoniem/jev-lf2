@@ -65,6 +65,9 @@
       "singlong": "dragon_punch",
       "jumphit": "leap_attack"
     },
+    "louis": {
+      "c-throw": "whirlwind_throw"
+    },
     "deep": {
       "blast2": "sword_wave_2",
       "blast3": "sword_wave_3",
