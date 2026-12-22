@@ -297,4 +297,20 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.equal(createReflex()(knifeWhiff), null, 'L29 knife whiff: 2026-12-12T20-29-04 t282 Woody weapon4 at dx=0 must not block');
   assert.equal(createReflex()(reach)?.kind, 'block_swing', 'L29 reach: 2026-12-10T23-20-19 t43 John punch at dx=56 must block');
   console.log('L29 swing reachability (far, height, facing_away, knife whiff = no block; reachable = block): ok');
+
+  // The block faces against the swing when the enemy overlaps or has passed us (BETA, blockFace in reflex.mjs). Each
+  // case is a saved tick where blocking toward the enemy let the hit through; [fighter's side, keys now].
+  const { P4_KEYS: K } = await import('../src/executor/keyboard.mjs');
+  const { profileFor } = await import('../src/lf2data/tables.mjs');
+  const blockKeys = (a) => {
+    const r = createReflex()(a);
+    return [r?.kind, r?.face ?? null, planAction('defend', { arena: a, profile: profileFor('Henry'), blockSide: r?.face }).step(a, {}).hold];
+  };
+  const me = (frame, facing) => ({ id: 4, name: 'Henry', frame, x: 700, z: 300, facing });
+  const dennis = { id: 9, name: 'Dennis', frame: 72, waiting: 1, dx: -3, dz: 0, dy: 0, facing: 'left' };
+  assert.deepEqual(blockKeys(snap(me(110, 'right'), dennis)), ['block_swing', 'right', [K.defend]], '2026-12-20T05-11-26 t230: already right, hold the block, no turn');
+  const freeze = { id: 8, name: 'Freeze', frame: 65, waiting: 2, dx: 0, dz: 0, dy: 0, facing: 'right' };
+  assert.deepEqual(blockKeys(snap(me(0, 'right'), freeze)), ['block_swing', 'left', [K.left]], '2026-12-20T06-16-09 t1443: turn first, then block');
+  assert.deepEqual(blockKeys(reach), ['block_swing', null, [K.defend]], 'a swing from the front still blocks toward the enemy');
+  console.log('block faces against a swing from an overlapping enemy: ok');
 }

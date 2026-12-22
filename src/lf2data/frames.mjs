@@ -44,6 +44,7 @@ function weaponBoxesForFrame(frame, weaponId) {
         h: it.h,
         zwidth: it.zwidth,
         bdefend: strength?.bdefend ?? it.bdefend ?? 0,
+        dvx: strength?.dvx ?? it.dvx ?? 0,
         injury: it.injury ?? 1,
       });
     }
@@ -91,6 +92,7 @@ export function swingReach(me, t, { weaponId = null, horizon = 6 } = {}) {
   let anyZOk = false;
   let hitTick = null;
   let hitBdefend = 0;
+  let hitDvx = null;
   let hitReach = 0;
   let minXGap = Infinity;
   let chainLen = 0;
@@ -124,6 +126,7 @@ export function swingReach(me, t, { weaponId = null, horizon = 6 } = {}) {
           if (xOk && yOk && zOk && hitTick == null) {
             hitTick = chainLen;
             hitBdefend = Math.max(hitBdefend, it.bdefend ?? 0);
+            hitDvx = it.dvx ?? 0;
             hitReach = Math.max(hitReach, Math.round(it.x + it.w - cx));
           }
         }
@@ -159,6 +162,7 @@ export function swingReach(me, t, { weaponId = null, horizon = 6 } = {}) {
     hitTick,
     why,
     bdefend: hitBdefend,
+    dvx: hitDvx,
     reach: hitReach,
     carried: hitTick != null && hitTick > 0 && startActive,
     facesUs,

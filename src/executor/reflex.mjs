@@ -7,6 +7,15 @@ import { steers } from '../lf2data/profile.mjs';
 import { punchReturnReason } from '../state/enemykit.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 
+// BETA (the owner, 12-23: "i can revert it later so this is something in beta or in review"). The game lets a swing
+// through a block when the attacker faces the same way as the blocker and the hit does not pull (engine-proofs G1).
+// Blocking toward the enemy fails that way when it overlaps or has passed us and swings facing away from its own side
+// of us; then the block must face against the attacker's facing. Null: toward the enemy is right, as before.
+function blockFace(me, t, dvx) {
+  const toward = (Number.isFinite(t.dx) ? t.dx : (t.x ?? 0) - (me.x ?? 0)) >= 0 ? 'right' : 'left';
+  return t.facing === toward && (dvx ?? 0) >= 0 ? (toward === 'right' ? 'left' : 'right') : null;
+}
+
 export function incoming(arena, { within = 6 } = {}) {
   let worst = null;
   for (const t of arena.threats) {
@@ -21,6 +30,7 @@ export function incoming(arena, { within = 6 } = {}) {
           reach: res.reach,
           gap: t.gap ?? Math.abs(t.dx ?? 0),
           bdefend: res.bdefend,
+          face: blockFace(arena.me, t, res.dvx),
           ...(res.carried ? { carried: true } : {}),
         };
       }
@@ -384,7 +394,8 @@ export function createReflex({ maxBlockTicks = BOT.BLOCK_COMMIT_FRAMES,
       if (rest > 0) { rest--; return null; }
       if (blocked >= maxBlockTicks) { blocked = 0; rest = restTicks; return null; }
       blocked++;
-      return { action: 'defend', kind: 'block_swing', reason: `hit from slot ${threat.slot} in ${threat.ticks} ticks`, threat };
+      return { action: 'defend', kind: 'block_swing', ...(threat.face ? { face: threat.face } : {}),
+               reason: `hit from slot ${threat.slot} in ${threat.ticks} ticks`, threat };
     }
     blocked = 0;
     if (rest > 0) rest--;
