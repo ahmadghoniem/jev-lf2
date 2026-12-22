@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { studentAsk } from './engine-targets.mjs';
+import { dropGone } from './history.mjs';
 import { runEdgeProof, RUN_EDGE_SOURCE } from './run-edge.mjs';
 import { withoutSaid } from '../src/state/student.mjs';
 import { boardRefs } from './flip-partners.mjs';
@@ -74,7 +75,7 @@ for (const run of readdirSync(runs).filter((dir) => /^2026-/.test(dir)).sort().r
     const row = parse(line);
     if (!Number.isInteger(row?.tick) || !row.arena?.me) continue;
     count(splitName, 'savedBoards');
-    const arena = row.arena;
+    const arena = dropGone(run, row.arena, row.tick);
     const me = arena.me;
     const foe = arena.threats?.[0];
     if (me.name !== meta.character || foe?.name !== meta.vs || foe.x === me.x) continue;
@@ -137,6 +138,9 @@ function makePairs(splitName) {
         A: a.board, B: b.board,
         shared_options: shared, ruled_out: ['run_out'], bad_side: 'B', verification: 'engine_rule',
         diff,
+        // Only board B trains: "don't run at the wall", and nothing pushes running up where there is room (owner
+        // 12-22, daaa290f:4370 note 21). train.py skips the good board's half for such a pair.
+        bad_only: true,
         // Both complete boards, explicit for the selector worker's cross-family ownership check.
         boards: boardRefs(a.receipt, b.receipt),
         why: 'Board A has room for a full running step. On board B the stage clips that same step at the boundary, so the fighter gains no ground.',

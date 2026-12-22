@@ -26,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { dropGone } from './history.mjs';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
 const harnessDir = fileURLToPath(new URL('../', import.meta.url));
@@ -921,7 +922,10 @@ for (const run of [...valRuns].sort()) {
     runCounts.missing_logs++;
     continue;
   }
-  const judgements = new Map([...readRows(judgementPath, (j) => !!j.arena?.me)].map(([tick, row]) => [tick, readSavedRow(row)]));
+  const judgements = new Map([...readRows(judgementPath, (j) => !!j.arena?.me)].map(([tick, row]) => {
+    dropGone(run, row.arena, tick);
+    return [tick, readSavedRow(row)];
+  }));
   if (!judgements.size) {
     runCounts.empty_logs++;
     continue;

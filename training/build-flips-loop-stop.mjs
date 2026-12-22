@@ -22,7 +22,7 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 import { withoutSaid, TAUGHT } from '../src/state/student.mjs';
 import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
 
@@ -106,7 +106,7 @@ function loopMoments(info) {
     if (!line) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
     if (!j.arena?.me || j.arena.threats?.length !== 1) continue;
-    const a = markThrown(info.run, j.arena, j.tick);
+    const a = savedArena(info.run, j.arena, j.tick);
     const me = a?.me, foe = a?.threats?.[0];
     if (!me || !foe) continue;
     if (!TAUGHT.has(me.name) || !TAUGHT.has(foe.name) || me.name === foe.name) continue;

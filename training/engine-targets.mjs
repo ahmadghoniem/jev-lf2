@@ -9,7 +9,7 @@ import { drawnStop } from './stop-draw.mjs';
 
 const harness = fileURLToPath(new URL('../', import.meta.url));
 
-const { markThrown } = await import('./history.mjs');
+const { savedArena } = await import('./history.mjs');
 const { offer, buildAsk } = await import('../src/executor/policies.mjs');
 const { doing, fallMeter, louisArmoured, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { ballSpent } = await import('../src/state/enemykit.mjs');
@@ -786,7 +786,7 @@ export function observedProjection(theory, row, askTick, ticks) {
 }
 
 export function studentAsk(row, judgement) {
-  const marked = markThrown(row.run, judgement?.arena, judgement?.tick);
+  const marked = savedArena(row.run, judgement?.arena, judgement?.tick);
   if (!marked?.me || !marked.threats?.[0]) return null;
   const character = marked.me.name || row.fighter;
   const profile = profileFor(character);

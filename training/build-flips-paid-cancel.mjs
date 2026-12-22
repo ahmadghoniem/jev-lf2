@@ -12,6 +12,7 @@
 // Negative controls (group b returns/piercers/breakers, emergencies, homing, unblockable, damage-dealing specials)
 // are strictly excluded from ruled_out and verified by a built-in negative-control audit.
 import { drawnStop } from './stop-draw.mjs';
+import { dropGone } from './history.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,7 +168,7 @@ for (const run of runDirs) {
     if (!line) continue;
     let j;
     try { j = readSavedRow(JSON.parse(line)); } catch { continue; }
-    const a = j.arena;
+    const a = dropGone(run, j.arena, j.tick);
     if (!a?.me || !a.threats?.[0] || j.tick == null) continue;
     const meName = a.me.name, foeName = a.threats[0].name;
     if (!TAUGHT.has(meName) || !TAUGHT.has(foeName)) continue;

@@ -1801,8 +1801,9 @@ while step < total:
                     fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
                     bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
-            # Every live pair: the good board gets its half of the contrast (flip_good_loss).
-            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
+            # Every live pair but a `bad_only` one (wall pairs, owner 12-22): the good board gets its half of the
+            # contrast (flip_good_loss).
+            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m) if not live[j][0].get("bad_only")]):
                 lgk, _ = logits_k([g[0] for g in grp])
                 fl = 0.0
                 for n_, (_, j) in enumerate(grp):

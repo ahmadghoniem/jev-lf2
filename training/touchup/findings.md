@@ -552,8 +552,21 @@ by `ownProjectiles` since `08afc6d`, 12-06). A gone ball stays at its last place
 reused: `2026-12-20T00-25-15` lists one at x 667 from tick 444 to 938. t9's 79 games: 2,550 asks (15%), 3,415 of 5,836
 balls listed; the first games with it are 12-11. Removing them from 450 of those asks, same model, same options: 148
 picks change (33%), block 133 -> 63, run away 72 -> 46, walk in 56 -> 140; unchanged asks repeat the live pick 437 of
-450. Training has them too: 243 of 319 rows that list own balls, 331 of 367 such pairs. Ask fixed 12-22 (`readArena`, check in `check-fight-screen.mjs`); training rows and pairs not cleaned yet.
+450. Ask fixed 12-22 (`readArena`, check in `check-fight-screen.mjs`). The data builders drop them from saved games too
+(`dropGone`, `training/history.mjs`), and `check-data.py` fails a bundle that has any. In data-t9 it finds 218 of the 319
+training rows that list own balls, 229 of 299 pairs, 150 of 223 checking rows, 78 of 168 quiz rows, 126 of 211 scenarios.
 Scripts: `scratch/ghost-own-balls-asks.mjs`, `scratch/ghost-own-balls-test.py`. Found by the 12-22 video review.
+
+## F36. The quiz could be answered from its wording (12-22)
+
+In data-t9 the shortest option was right in all 384 falling-body questions, and the option most like the others in 91% of
+the dizzy-hit, 75% of the hold and 50% of the landing-dash test questions (chance 17%). A hidden-question test on 12-20 had
+the same kinds at 76-100%. Fixed at the source: right and wrong answers are now every combination of one sentence's parts
+(`crossed`, `number_window` in `factschool_gen.py`), after Haladyna 2002, the NBME item-writing guide and Balepur 2024
+(a choices-only guesser must sit at chance). `check-data.py` now also fails on shortest, most-alike and two right answers.
+A guesser that learns only the training options' wording (`scratch/quiz-blind.py`): hold 69% -> 19%, dizzy hits 73% -> 17%.
+It still scores high where one answer is simply true nearly every time (a strike turns a ball round; falling body: "every
+hit" for two moves in three). Freeze's whirlwind no longer has a knock-down question: it freezes.
 
 ## F33. A recorded game starts late (12-22)
 
@@ -564,7 +577,7 @@ some of it too (12-11 and 12-12: 27 of 203, first tick after about 1.1 s). Not f
 
 ## F34. Why it runs away mid-stage (12-22)
 
-58 `run_out_at_edge` pairs rule running out at the wall and, since `9b40db8` (12-12), push it up on the roomy board. On the 7
+Pairs fixed 12-22: they carry `bad_only`, so `train.py` teaches only the wall half. 58 `run_out_at_edge` pairs rule running out at the wall and, since `9b40db8` (12-12), push it up on the roomy board. On the 7
 test pairs its chance rose 0.045 -> 0.142 on the roomy board and fell to 0.001 at the wall. Live: 6% of asks with 120 px or
 less behind, 13% at 120-400, 11.5% above 400. The same mechanism as the block habit (F4, F10).
 

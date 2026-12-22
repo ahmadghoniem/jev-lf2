@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 
 const H = 'file:///C:/LF2-Remastered/jev-harness/src';
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -148,7 +148,7 @@ for (const d of dirs) {
     if (!l) continue;
     let j; try { j = JSON.parse(l); } catch { continue; }
     scannedRows++;
-    const a = markThrown(d, j.arena, j.tick);
+    const a = savedArena(d, j.arena, j.tick);
     const t0 = a?.threats?.[0];
     if (!a?.me || !t0 || !a.me.name || !t0.name) continue;
     if (!TAUGHT.has(a.me.name) || !TAUGHT.has(t0.name)) continue;

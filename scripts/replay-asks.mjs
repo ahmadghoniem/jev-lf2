@@ -1,5 +1,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { dropGone } from '../training/history.mjs';
 import { arg, readJsonl } from '../src/cli.mjs';
 import { createClient } from '../src/student/client.mjs';
 import { offer, buildAsk } from '../src/executor/policies.mjs';
@@ -14,7 +16,10 @@ for (const dir of dirs) {
   const m = `${dir}/manifest.json`;
   if (!existsSync(m)) { console.error(`${dir}: no manifest`); continue; }
   const { character } = JSON.parse(readFileSync(m, 'utf8'));
-  for (const j of readJsonl(`${dir}/judgements.jsonl`)) if (j.arena && j.action) rows.push({ j: readSavedRow(j, character), character });
+  for (const j of readJsonl(`${dir}/judgements.jsonl`)) if (j.arena && j.action) {
+    dropGone(basename(dir), j.arena, j.tick);
+    rows.push({ j: readSavedRow(j, character), character });
+  }
 }
 const step = Math.max(1, Math.floor(rows.length / N));
 const sample = rows.filter((_, i) => i % step === 0).slice(0, N);

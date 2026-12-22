@@ -11,7 +11,7 @@ import { enemyMoves } from '../src/state/enemykit.mjs';
 const VAL = `${REPO}/training/data-t5/val.jsonl`;
 const MOMENTS = 'snapshots/moments.json';
 const PER = 30;
-const { markThrown } = await import('../training/history.mjs');
+const { savedArena } = await import('../training/history.mjs');
 
 const judgements = new Map();
 function arenaOf(run, tick) {
@@ -21,7 +21,7 @@ function arenaOf(run, tick) {
     judgements.set(run, m);
   }
   const j = judgements.get(run).get(tick);
-  return j?.arena ? markThrown(run, structuredClone(j.arena), tick) : null;
+  return j?.arena ? savedArena(run, structuredClone(j.arena), tick) : null;
 }
 
 function render(run, tick) {

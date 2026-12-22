@@ -33,7 +33,7 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
 const H = new URL('../src', import.meta.url).href;
@@ -279,7 +279,7 @@ function loadMoments(run) {
     if (!line) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
     if (j.tick == null || !j.arena?.me) continue;
-    const a = markThrown(run, j.arena, j.tick);
+    const a = savedArena(run, j.arena, j.tick);
     const me = a?.me, t0 = a?.threats?.[0];
     if (!me || !t0) continue;
     if (!TAUGHT.has(me.name) || !TAUGHT.has(t0.name)) continue;

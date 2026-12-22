@@ -2,7 +2,7 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 import { MP_MARGIN } from "./pair-margins.mjs";
 import { foeObjects, engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight, objectThing } from './engine-targets.mjs';
 
@@ -540,7 +540,7 @@ function loadArenas(info) {
     for (const l of text.split('\n')) {
       if (!l) continue;
       let j; try { j = JSON.parse(l); } catch { continue; }
-      const a = markThrown(run, j.arena, j.tick);
+      const a = savedArena(run, j.arena, j.tick);
       const t0 = a?.threats?.[0];
       if (!a?.me || !t0 || !a.me.name || !t0.name) continue;
       if (!TAUGHT.has(a.me.name) || !TAUGHT.has(t0.name)) continue;
@@ -819,7 +819,7 @@ const reflectionMoments = new Set();
     for (const l of text.split('\n')) {
       if (!l) continue;
       let j; try { j = JSON.parse(l); } catch { continue; }
-      const a0 = markThrown(info.run, j.arena, j.tick);
+      const a0 = savedArena(info.run, j.arena, j.tick);
       const f0 = a0?.threats?.[0];
       if (!a0?.me || !f0 || !a0.me.name || !f0.name) continue;
       if (!TAUGHT.has(a0.me.name) || !TAUGHT.has(f0.name)) continue;

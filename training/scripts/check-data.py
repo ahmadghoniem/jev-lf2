@@ -16,6 +16,8 @@ Fails (exit 1) on rows the game could not produce or that contradict themselves:
   by the four movement names (run_in, close_in, jump_back, line_up); it is then
   checked on the shared names it lists, and every ruled-out move must be among
   them. Every other pair keeps the exact-set check.
+- a row that tells the model about a ball, flame or ice column of ours that had already ended in the game (12-22: 218
+  of the 319 t9 fight rows with one; the ask itself stopped listing them the same day, training/history.mjs dropGone);
 - a probe whose fails are not offered, or with no passing option left;
 - a named scenario group with zero boards;
 - a target that does not sum to 1 or names a move that is not offered;
@@ -738,6 +740,61 @@ empty_groups = sorted(group for group in named_groups if not scenario_counts[gro
 if empty_groups:
     bad("named scenario groups have zero boards", ", ".join(empty_groups))
 
+# A ball that ended stays in the game's memory at frame 0 while the tick log no longer lists its slot. A row's entry is
+# matched to the balls of the moments it claims by distance, and only a ball matching no live one fails.
+MOMENT = re.compile(r"(20\d\d-\d\d-\d\dT[\d-]+?)(?:[/:]|_t)(\d+)")
+
+
+def boards_with_own_balls(node):
+    if isinstance(node, dict):
+        if node.get("own_projectiles"):
+            yield node
+        node = list(node.values())
+    if isinstance(node, list):
+        for v in node:
+            yield from boards_with_own_balls(v)
+
+
+def logged(run, name, ticks):
+    path = RUNS_DIR / run / f"{name}.jsonl"
+    if path.is_file():
+        for line in open(path, encoding="utf8"):
+            t = re.search(r'"tick":(\d+)', line[:200])
+            if t and int(t[1]) in ticks:
+                yield json.loads(line)
+
+
+def check_gone_balls():
+    claims, ticks = [], defaultdict(set)
+    for name in ("train", "val", "flips-train-all", "flips-dev-all", "clash-probes", "multifact-probes", "scenarios",
+                 "facts/train", "facts/test"):
+        for line in raw_lines(f"{name}.jsonl"):
+            if '"own_projectiles"' not in line:
+                continue
+            r = json.loads(line)
+            at = {(run, int(t)) for run, t in MOMENT.findall(str(r.get("id")))} | moments.claimed_moments(r)
+            claims.append((name, r, at))
+            for run, t in at:
+                ticks[run].add(t)
+    gone, live = defaultdict(list), defaultdict(list)
+    for run, wanted in ticks.items():
+        listed = {r["tick"]: {e.get("slot") for e in r.get("energy") or []} for r in logged(run, "ticks", wanted)}
+        for r in logged(run, "judgements", wanted):
+            arena, t = r.get("arena") or {}, r["tick"]
+            for ball in arena.get("ownEnergy") or []:
+                ended = t in listed and ball.get("frame") == 0 and ball["slot"] not in listed[t]
+                (gone if ended else live)[run, t].append(abs(ball["x"] - arena["me"]["x"]))
+    for name, r, at in claims:
+        for ball in (b for board in boards_with_own_balls(r) for b in board["own_projectiles"]):
+            near = lambda balls: any(abs(ball["distance"] - d) <= 1 for m in at for d in balls[m])
+            if near(gone) and not near(live):
+                bad(f"{name}.jsonl tells the model about a ball that had ended", str(r.get("id")))
+                break
+
+
+check_gone_balls()
+
+
 def words(text):
     return set(re.findall(r"[a-z0-9]+", text.lower()))
 
@@ -753,7 +810,14 @@ def shortcut_scores(q):
         best = max(scores.values())
         return Fraction(scores[answer] == best, sum(s == best for s in scores.values()))
 
-    return Fraction(1, len(options)), credit(len), credit(lambda text: len(prompt & words(text)))
+    # "Alike": the option sharing most words with the other options, which is the right one when every wrong option was
+    # made by changing one thing in it. "Shortest" was right in all 384 falling-body questions of t9 (12-22).
+    def alike(text):
+        mine = words(text)
+        return sum(Fraction(len(mine & words(o)), len(mine | words(o))) for o in options.values())
+
+    return (Fraction(1, len(options)), credit(len), credit(lambda text: -len(text)),
+            credit(lambda text: len(prompt & words(text))), credit(alike))
 
 
 # Under 20 test rows, a 25-point gap is too few throws to tell a shortcut from chance.
@@ -761,14 +825,15 @@ SHORTCUT_MIN_ROWS = 20
 
 
 def check_shortcuts(by_kind):
-    print("Fact School test: kind, rows, chance, longest, word overlap (uniform tie credit)")
+    labels = ("longest", "shortest", "word overlap", "most like the others")
+    print(f"Fact School test: kind, rows, chance, {', '.join(labels)} (uniform tie credit)")
     failures = defaultdict(list)
     small = defaultdict(list)
     for kind, scores in sorted(by_kind.items()):
-        chance, longest, overlap = [sum(col) / len(scores) for col in zip(*scores)]
-        print(f"  {kind} {len(scores)} {float(chance):.2%} {float(longest):.2%} {float(overlap):.2%}")
+        chance, *cues = [sum(col) / len(scores) for col in zip(*scores)]
+        print(f"  {kind} {len(scores)} {float(chance):.2%} " + " ".join(f"{float(c):.2%}" for c in cues))
         bucket = failures if len(scores) >= SHORTCUT_MIN_ROWS else small
-        for label, acc in (("longest", longest), ("word overlap", overlap)):
+        for label, acc in zip(labels, cues):
             if acc - chance >= Fraction(1, 4):
                 bucket[label].append(kind)
     for label, kinds in failures.items():
@@ -805,6 +870,11 @@ for name in ("factschool.jsonl", "facts/train.jsonl", "facts/test.jsonl"):
             continue
         if r["kind"] == "loop_hit_lying":
             loop_quiz[name] += 1
+        # A move without hits can touch nothing, so any other "none" line is true as well (the owner, 12-22 #16; the
+        # second wording is t9's, which this fails).
+        nones = [o for o in q["options"] if re.search(r"body are: none\b", o)]
+        if len(nones) > 1 and re.search(r"no hits at all|no fighter hitboxes", next(iter(q["target"]))):
+            bad("Fact School question with two right answers", where)
         quiz_text = " ".join([q["instructions"], *q["options"]])
         if r["kind"] == "price" and re.search(r"\b\d+\b", quiz_text):
             bad("Fact School price question prints move prices", where)

@@ -1,7 +1,7 @@
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readFileSync } from 'node:fs';
-import { markThrown } from '../history.mjs';
+import { dropGone, savedArena } from '../history.mjs';
 
 const H = new URL('../../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
@@ -45,8 +45,8 @@ outer: for (const run of SPLIT.val ?? []) {
     const before = prevFrame.get(Number(j.tick) - 1);
     if (before != null && before !== a0.me.frame) doing({ ...a0.me, frame: before });
     for (const t of a0.threats) { const f = framesFor(t.id); if (f) doing(t); }
-    const live = ask(a0.me.thrown == null ? markThrown(run, JSON.parse(JSON.stringify(a0)), j.tick) : JSON.parse(JSON.stringify(a0)));
-    const a1 = markThrown(run, JSON.parse(JSON.stringify(a0)), j.tick);
+    const live = ask(a0.me.thrown == null ? savedArena(run, JSON.parse(JSON.stringify(a0)), j.tick) : dropGone(run, JSON.parse(JSON.stringify(a0)), j.tick));
+    const a1 = savedArena(run, JSON.parse(JSON.stringify(a0)), j.tick);
     resetFrameMemory();
     const off = ask({ ...a1, nearest: a1.threats[0].gap ?? Infinity });
     seen[kind] = (seen[kind] || 0) + 1;

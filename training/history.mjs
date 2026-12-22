@@ -24,7 +24,35 @@ export function thrownTicks(run) {
   return out;
 }
 
-export function markThrown(run, arena, tick) {
+// The live balls of each tick, as the tick log lists them. Only ticks that were logged are in the map.
+let balls = { run: null, ticks: new Map() };
+function liveBalls(run) {
+  if (balls.run === run) return balls.ticks;
+  const out = new Map(); const p = `${RUNS}/${run}/ticks.jsonl`;
+  if (existsSync(p)) {
+    for (const l of readFileSync(p, 'utf8').split('\n')) {
+      if (!l) continue;
+      let t; try { t = JSON.parse(l); } catch { continue; }
+      if (t.tick != null) out.set(t.tick, new Set((t.energy ?? []).map((e) => e.slot)));
+    }
+  }
+  balls = { run, ticks: out };
+  return out;
+}
+
+// Balls of ours the game had already finished stayed in the asks until 12-22 (findings.md F32). A finished ball sits at
+// frame 0 and is missing from the tick log; in 1,087 saved games such a ball was still finished at the next ask in
+// 268,145 of 269,790 cases (99.4%), and the rest are new balls in the same slot (scratch/gone-rule5.mjs).
+export function dropGone(run, arena, tick) {
+  if (!arena?.ownEnergy?.some((e) => e.frame === 0)) return arena;
+  const live = liveBalls(run).get(Number(tick));
+  if (live) arena.ownEnergy = arena.ownEnergy.filter((e) => e.frame !== 0 || live.has(e.slot));
+  return arena;
+}
+
+// A logged arena as today's code would read it: marks a thrown fall and leaves out our finished balls.
+export function savedArena(run, arena, tick) {
+  dropGone(run, arena, tick);
   if (arena?.me && arena.me.thrown == null && tick != null) {
     arena.me.thrown = framesFor(arena.me.id)?.[arena.me.frame]?.state === 12 && thrownTicks(run).has(Number(tick));
   }

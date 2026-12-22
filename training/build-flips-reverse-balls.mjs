@@ -49,7 +49,7 @@
 //                                  labeled B1+S1 stop is computed, not asserted.
 //
 // Every pair is built on a real CRAZY moment (runs/<id>/judgements.jsonl arena
-// rows, markThrown applied); donors are real balls from same-split moments,
+// rows, savedArena applied); donors are real balls from same-split moments,
 // one use each, never val for train or vice versa; MP affordability keeps a
 // full 25-MP margin (training/pair-margins.mjs) so no pair is decided by an MP
 // line. Zero kept pairs in a family is a reported failure, never a silent drop.
@@ -58,7 +58,7 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 import { engineTargets, combatMove, contacts, objectThing, foeObjects } from './engine-targets.mjs';
 
 const H = new URL('../src', import.meta.url).href;
@@ -487,7 +487,7 @@ function loadArenas(info) {
   for (const l of text.split('\n')) {
     if (!l) continue;
     let j; try { j = JSON.parse(l); } catch { continue; }
-    const a = markThrown(run, j.arena, j.tick);
+    const a = savedArena(run, j.arena, j.tick);
     const t0 = a?.threats?.[0];
     if (!a?.me || !t0 || !a.me.name || !t0.name) continue;
     if (!TAUGHT.has(a.me.name) || !TAUGHT.has(t0.name)) continue;

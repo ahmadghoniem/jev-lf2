@@ -2,7 +2,7 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { markThrown } from './history.mjs';
+import { savedArena } from './history.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, buildAsk } = await import(`${H}/executor/policies.mjs`);
@@ -86,7 +86,7 @@ const goodMove = (r) => !!r.attributed && r.rClean > 0 && r.r > 0;
 const build = (r, split) => {
   if (r.fighter && r.vs && r.fighter.toLowerCase() === r.vs.toLowerCase()) return;
   const j = loadRun(r.run).get(Number(r.id.split('/')[1]));
-  const a0 = markThrown(r.run, j?.arena, j?.tick); if (!a0?.me || !a0.threats?.[0]) { drop.noArena++; return; }
+  const a0 = savedArena(r.run, j?.arena, j?.tick); if (!a0?.me || !a0.threats?.[0]) { drop.noArena++; return; }
   const name = a0.me.name || r.fighter; const profile = profileFor(name); if (!profile) { drop.noArena++; return; }
   try {
     resetFrameMemory();

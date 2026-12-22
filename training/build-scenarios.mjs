@@ -55,6 +55,7 @@ import { createInterface } from 'node:readline';
 import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { dropGone } from './history.mjs';
 
 const planDir = fileURLToPath(new URL('./', import.meta.url));
 const buildDir = process.argv[2] ? resolve(process.argv[2]) : join(planDir, 'data-t5');
@@ -869,7 +870,10 @@ for (const run of [...valRuns].sort()) {
   if (++scannedRuns % 20 === 0 || scannedRuns === valRunList.length) {
     console.error(`scan ${scannedRuns}/${valRunList.length} runs, ${candidates.length} matched boards so far`);
   }
-  const judgements = new Map([...readRows(judgementPath, (j) => !!j.arena?.me)].map(([tick, row]) => [tick, readSavedRow(row)]));
+  const judgements = new Map([...readRows(judgementPath, (j) => !!j.arena?.me)].map(([tick, row]) => {
+    dropGone(run, row.arena, tick);
+    return [tick, readSavedRow(row)];
+  }));
   if (!judgements.size) continue;
   const ticksPath = join(runDir, 'ticks.jsonl');
   const ticks = existsSync(ticksPath) ? readRows(ticksPath) : new Map();
@@ -1097,7 +1101,7 @@ async function collectDonors(need, filter = null) {
     for await (const row of jsonLines(p)) {
       if (out.length >= need || fromRun >= 12 || !row.arena?.me) continue;
       let j;
-      try { j = readSavedRow(row); } catch { continue; }
+      try { dropGone(run, row.arena, row.tick); j = readSavedRow(row); } catch { continue; }
       const { me, threats: [foe] = [] } = j.arena ?? {};
       if (!me || !foe || me.hp <= 0 || foe.hp <= 0 || !profileFor(me.name)) continue;
       if (String(me.name).toLowerCase() === String(foe.name).toLowerCase()) continue;

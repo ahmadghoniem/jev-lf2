@@ -200,11 +200,11 @@ not yet audited against the code.
 
 ## The owner's 23 notes of 12-22 (daaa290f:4370, full text there), state when the session hit its usage limit
 
-- Done: gone own balls no longer reach the ask (F32, note 14, harness half).
-- Approved, not started: gone balls out of the training rows and pairs (14); quiz answers from one sentence, after
-  research with Exa (15); one "none" per no-hit question (16); landing dash fact (18); wall pairs keep only "don't run at
-  the wall" (21); grip: a question after every punch (replaces L23's two), the 11-07 hold pairs shown to the owner first,
-  Rudolf's transform offered as long as the game could still take it, no extra logging, with a before/after (1);
-  40 games at K = 1 against 40 at K = 2 (5); more video review, candidates first (9).
+- Done: gone own balls out of the ask and out of what the builders write (F32, note 14); quiz answers from one sentence,
+  one "none" per no-hit question, landing dash fact (F36, notes 15, 16, 18); wall pairs teach only "don't run at the wall"
+  (F34, note 21); grip: a question at every punch a throw can still follow, Rudolf's transform offered as long as a throw
+  is (note 1, `4f36a7e`). None of it is in a built bundle yet.
+- Waiting for the owner: the hold pairs (`training/build-flips-hold.mjs`, not called by `build-data.sh`).
+- Approved, not started: 40 games at K = 1 against 40 at K = 2 (5); more video review, candidates first (9).
 - Hold: five arrows, suggestion only (17); John's field, split the 25 casts first, no change (20).
 - To answer: 2, 3 (recall the recording setup), 8, 10, 11, 12, 19, 22, 23.
