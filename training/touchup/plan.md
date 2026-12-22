@@ -203,8 +203,17 @@ not yet audited against the code.
 - Done: gone own balls out of the ask and out of what the builders write (F32, note 14); quiz answers from one sentence,
   one "none" per no-hit question, landing dash fact (F39, notes 15, 16, 18); wall pairs teach only "don't run at the wall"
   (F34, note 21); grip: a question at every punch a throw can still follow, Rudolf's transform offered as long as a throw
-  is (note 1, `4f36a7e`). None of it is in a built bundle yet.
+  is (note 1, `4f36a7e`). A trial build with all of it passes `check-data.py` (12-23, `scratch/trial-1222`, not for
+  training).
+- Open before the next build: `score.mjs` takes every saved game that is not in the split's val or sealed lists, so the
+  trial build took 203 of its 2,469 good-move rows and 311 of its 2,629 pairs from the 12-19/20 games of the t9 model
+  itself. last-dance.md D4 keeps the model's own play out by default; data-t9 already holds rows from earlier student
+  games. The owner decides whether the newest games stay out.
 - Waiting for the owner: the hold pairs (`training/build-flips-hold.mjs`, not called by `build-data.sh`).
-- Approved, not started: 40 games at K = 1 against 40 at K = 2 (5); more video review, candidates first (9).
-- Hold: five arrows, suggestion only (17); John's field, split the 25 casts first, no change (20).
-- To answer: 2, 3 (recall the recording setup), 8, 10, 11, 12, 19, 22, 23.
+- Approved, not started: 40 games at K = 1 against 40 at K = 2 (5); more video review (9), first Henry v Freeze
+  `2026-12-20T06-32-30`, Rudolf v Louis `06-34-23`, John v Firen `06-35-25`, Woody v Henry `06-37-22`, Firen v John
+  `2026-12-19T23-44-25`, Firen v Henry `23-43-26`.
+- Waiting for a go: recording start (3), block direction and LouisEX's false hold (23), ground-roll moves (12).
+- Hold: five arrows, suggestion only (17); John's field (20): 22 fields split by `scratch/john-fields.mjs`, no change
+  before the brainstorm.
+- Answered on 12-23: 2, 3, 8, 10, 11, 12, 19, 22, 23.
