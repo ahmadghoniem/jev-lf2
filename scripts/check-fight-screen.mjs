@@ -82,4 +82,25 @@ for (const [active, listed] of [[true, 1], [false, 0]]) {
   assert.equal(readArena(withBall, { name: 'John' }).ownEnergy.length, listed, `own ball with exists flag ${active}`);
 }
 
-console.log('check-fight-screen: ok (8 assertions passed)');
+// 7. startMatch: a full-HP round is taken as it is, but a recorded game (`force`) restarts it exactly once first.
+{
+  const { startMatch } = await import('../src/executor/match.mjs');
+  const { F } = await import('../src/state/fields.mjs');
+  const play = async (opts, hp = 500) => {
+    const keys = [];
+    let round = 1, inFight = true;
+    const cdp = { key: async (k) => {
+      keys.push(k);
+      if (k === 'KeyQ') inFight = false;
+      if (k === 'Enter') { inFight = true; round++; hp = 500; }
+    } };
+    const pool = { read: async () => (inFight ? runReadLive(makePool([10, 11]), { _: { J0: 0 } }).entities.map((e) => ({ ...e, [F.hp]: hp, [F.human]: e.index === 10 })) : []) };
+    const alive = await startMatch(cdp, pool, { gapMs: 100, tries: 3, ...opts });
+    return { keys: keys.join(' '), round, n: alive?.length };
+  };
+  assert.deepEqual(await play({}), { keys: '', round: 1, n: 2 });
+  assert.deepEqual(await play({ force: true }), { keys: 'Escape KeyQ Enter', round: 2, n: 2 });
+  assert.deepEqual(await play({}, 300), { keys: 'Escape KeyQ Enter', round: 2, n: 2 });
+}
+
+console.log('check-fight-screen: ok (8 assertions passed; recorded games restart the round)');

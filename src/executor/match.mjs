@@ -29,7 +29,8 @@ async function toFightPanel(cdp, { up = 'KeyI', waitMs = 15000 } = {}) {
   return false;
 }
 
-export async function startMatch(cdp, pool, { attack = 'KeyK', tries = 12, gapMs = 1500 } = {}) {
+// `force` restarts once even when both fighters are at full HP: a recorded game must begin after its recorder does.
+export async function startMatch(cdp, pool, { attack = 'KeyK', tries = 12, gapMs = 1500, force = false } = {}) {
   let restarted = false;
   let escaped = false;
   for (let i = 0; i <= tries; i++) {
@@ -37,7 +38,7 @@ export async function startMatch(cdp, pool, { attack = 'KeyK', tries = 12, gapMs
     const me = alive.find((f) => f.human);
     const ready = me && me.hp === me.hpMax
       && alive.some((f) => f !== me && f.hp === f.hpMax);
-    if (ready) return alive.filter((f) => f.hp === f.hpMax);
+    if (ready && (!force || restarted)) return alive.filter((f) => f.hp === f.hpMax);
     if (i === tries) break;
     if (!restarted && me && alive.some((f) => f !== me)) {
       restarted = true;
@@ -45,8 +46,10 @@ export async function startMatch(cdp, pool, { attack = 'KeyK', tries = 12, gapMs
       await sleep(400);
       await cdp.key('KeyQ', { holdMs: 80 });
       await sleep(800);
+      const left = !(await living(pool)).length;
       await cdp.key('Enter', { holdMs: 80 });
-      await sleep(gapMs);
+      // Once the old round is gone from the read, take the new one as soon as it shows: the CPU does not wait for us.
+      for (let ms = 0; ms < gapMs && !(left && (await living(pool)).length > 1); ms += 50) await sleep(50);
       continue;
     }
     if (!escaped) {

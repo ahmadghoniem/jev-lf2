@@ -94,13 +94,16 @@ const stop = async (code = 0, aborted = null) => {
 };
 process.on('SIGINT', () => stop());
 
-if (has('fresh')) {
-  const alive = await startMatch(cdp, pool, { attack: keys.attack });
+await warming;
+
+// A recorded game always restarts the round once the recorder runs. A batch sets the round up first (menu.mjs), so
+// without this our fighter stood there while the recorder started: 30 of the 51 recorded games up to 12-20 began
+// late, for 1,415 HP (the owner, 12-23: "yeah this needs fixing"; a8c328f fixed it for --fresh only).
+if (has('fresh') || recording) {
+  const alive = await startMatch(cdp, pool, { attack: keys.attack, force: !!recording });
   if (!alive) await stop(1, 'could not start a fresh match');
   console.log(`fresh match: ${alive.map((f) => f.name).join(', ')}`);
 }
-
-await warming;
 
 console.log(`${name} (${profile.archetype}) under ${kind} on ${difficulty}, ${seconds}s → ${run.dir}`);
 console.log('ctrl-c releases the keys and closes the run\n');
