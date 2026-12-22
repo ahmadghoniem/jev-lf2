@@ -356,10 +356,13 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   const held = profileFor('henry');
   const turnLive = keysOf(gripOptions(rudolf, headerFor('Rudolf'), 1, { frame: 121, punches: 5, timer: 40, mp: 500, me: profileFor('rudolf'), held }));
   const turnLate = keysOf(gripOptions(rudolf, headerFor('Rudolf'), 1, { frame: 121, punches: 3, timer: 10, mp: 500, me: profileFor('rudolf'), held }));
+  const turnOver = keysOf(gripOptions(rudolf, headerFor('Rudolf'), 1, { frame: 121, punches: 3, timer: 5, mp: 500, me: profileFor('rudolf'), held }));
   console.log(`17) hold: early 5th (timer 30) ${early5}; slow 4th (timer 5) ${slow4}; 5 punches, no timer ${count5};`
-    + ` Rudolf timer 40 ${turnLive}; timer 10 ${turnLate}`);
+    + ` Rudolf timer 40 ${turnLive}; timer 10 ${turnLate}; timer 5 ${turnOver}`);
   assert.ok(early5.includes('throw_forward') && slow4 === '-' && count5 === '-');
-  assert.ok(turnLive.includes('turn_into_held') && !turnLate.includes('turn_into_held') && turnLate.includes('throw_forward'));
+  assert.ok(turnLive.includes('turn_into_held'));
+  assert.ok(turnLate.includes('turn_into_held') && turnLate.includes('throw_forward'), 'the transform stays up as long as a throw does');
+  assert.strictEqual(turnOver, '-', 'neither is offered once the game would let go first');
 }
 
 {

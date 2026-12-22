@@ -979,16 +979,17 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       assert.deepEqual(during.map((a) => a.t), [9], `frozen then falling: one question, on 182 (asked at ${during.map((a) => a.t)})`);
     }
 
-    // 5. A grip: one question at its start and one when the 4th punch starts (the throw is still possible then).
+    // 5. A grip: one question at its start and one as each punch starts while a throw is still possible after it.
     {
       const grip = [{ Ts: 120 }, { Ts: 120 }, { Ts: 120 }];
       for (let p = 0; p < 5; p++) { grip.push({ Ts: 121 }); for (let i = 0; i < 6; i++) grip.push({ Ts: 122 }); for (let i = 0; i < 5; i++) grip.push({ Ts: 123 }); }
-      const fourth = 1 + grip.reduce((acc, f, i) => (f.Ts === 122 && grip[i - 1]?.Ts !== 122 ? [...acc, i] : acc), [])[3];
+      const punches = grip.reduce((acc, f, i) => (f.Ts === 122 && grip[i - 1]?.Ts !== 122 ? [...acc, i + 1] : acc), []);
       const { asks, decide } = asking(async () => ({ action: 'punch_held' }));
       await runScripted({ seconds: grip.length / 30, frames: (t) => [woodyEnt(grip[t - 1] ?? { Ts: 0 }), davisEnt({ x: 160 })], decide });
       const inGrip = asks.filter((a) => a.t <= grip.length);
-      assert.deepEqual(inGrip.map((a) => a.t), [1, fourth], `a grip asks at its start and at the 4th punch (asked at ${inGrip.map((a) => a.t)})`);
-      assert.ok(inGrip[1].options.includes('throw_forward'), 'the 4th-punch question offers the throw');
+      assert.deepEqual(inGrip.map((a) => a.t), [1, ...punches.slice(0, 4)],
+        `a grip asks at its start and at punches 1-4, not at the 5th, after which no throw is possible (asked at ${inGrip.map((a) => a.t)})`);
+      for (const a of inGrip) assert.ok(a.options.includes('throw_forward') && a.options.includes('punch_held'), `tick ${a.t} offers the punch and the throw`);
     }
 
     // 6. A one-off question with no answer is asked again once while its moment is open, and only once.

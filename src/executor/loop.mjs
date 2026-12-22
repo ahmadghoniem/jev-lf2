@@ -311,8 +311,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastFallRank = null;
   // The one-off questions of the menus of their own (ledger L23, the ask block below): the stretch (its start time)
   // each was last asked for, and the stretch whose question was already asked again once.
-  const gateFor = { air: null, landing: null, fall: null, grip: null, grip4: null };
-  const gateRetried = { air: null, landing: null, fall: null, grip: null, grip4: null };
+  const gateFor = { air: null, landing: null, fall: null, grip: null, gripPunch: null };
+  const gateRetried = { air: null, landing: null, fall: null, grip: null, gripPunch: null };
   const windowAsked = new Map();
   let lastGuard = 0;
   let lastLandingTick = -2;
@@ -816,7 +816,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     //   one a reply's time before touchdown about the landing moves, nothing in between (12-19 "agreed");
     // - a flip: one, a reply's time before touchdown, about the landing moves, wait and the moves its frames open;
     // - the fall window: one, timed to arrive as the game starts taking the flip (`ticksToFlip`), not at the fall's start;
-    // - a grip: one at its start and one when the 4th punch starts while a throw is still possible (12-19, option (a)).
+    // - a grip: one at its start and one as each punch starts, while a throw (or Rudolf's transform, the same test) is
+    //   still possible after that punch (the owner, 12-22, daaa290f:4370 note 1; replaces the 12-19 start + 4th punch).
     const flipNow = flipping(myFrames, arena.me);
     const jumpAir = inJump && PLAIN_JUMP.has(arena.me.frame);
     const landingSoon = flipNow || jumpAir ? (landsIn(arena.me) == null ? flipNow : landingDue(arena.me, lead)) : false;
@@ -826,7 +827,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       jumpAir && !landingSoon && { name: 'air', slot: 'air', key: airSince },
       toFlip != null && toFlip <= lead + 1 && { name: 'fall', slot: 'fall', key: fallSince },
       holding && { name: 'grip', slot: 'grip', key: gripSince },
-      holding && holdPunches >= 4 && gripThrowOpen(myFrames, arena.me, holdPunches) && { name: 'grip4', slot: 'grip4', key: gripSince },
+      holding && holdPunches >= 1 && gripThrowOpen(myFrames, arena.me, holdPunches)
+        && { name: 'grip_punch', slot: 'gripPunch', key: `${gripSince}:${holdPunches}` },
     ].find((g) => g && gateFor[g.slot] !== g.key) || null;
     if (gateNow?.slot === 'air' && action === 'jump_attack' && source === policy.name) { gateFor.air = gateNow.key; gateNow = null; }
     const ownMenu = inTheAir(myFrames, arena.me) || (inJump && airborne) || falling || holding;

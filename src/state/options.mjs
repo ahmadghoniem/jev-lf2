@@ -783,7 +783,6 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} ${every} ticks each.`;
   }
   const throwOk = holdAllows(frames, { timer, frame, waiting }, 1) ?? punches < HOLD_LAST_PUNCH;
-  const turnOk = holdAllows(frames, { timer, frame, waiting }, 5) ?? punches < HOLD_LAST_PUNCH;
   if (grip.taction && throwOk) {
     const { thrown } = hits;
     const far = lands(grip.taction);
@@ -793,8 +792,10 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     options.throw_forward = text('the way you face');
     options.throw_backward = text('behind you');
   }
+  // The transform is offered on the throws' own test: the game could still take it (the owner, 12-22, daaa290f:4370
+  // note 1: "Don't hide Rudolf's transform because of our key speed ... I'd rather see it fail").
   const into = holdTransform(frames);
-  if (into && held && !turned && turnOk && (frame == null || NECK_HOLD.has(frame))) {
+  if (into && held && !turned && throwOk && (frame == null || NECK_HOLD.has(frame))) {
     const text = `Throw the enemy you hold now and turn into ${held.name} at once: you fight with its moves until you turn back.`
       + formText(held, me, { lead: `As ${held.name}`, turned: true });
     const again = `After this, turning into ${held.name} again costs no MP.`;
