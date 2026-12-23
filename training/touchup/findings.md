@@ -631,3 +631,11 @@ enemy was down, 178 MP in 14 games (`scratch/loop-waste-t9.mjs`).
 
 `training/build-flips-hold.mjs` now covers every hold special (`scratch/hold-pairs-1223/`: 216 train, 7 dev). The 19
 "same-fighter" pairs of data-t9 are all Rudolf turned into the enemy he caught, which the 12-05 ruling allows: kept.
+
+## F44. The model never picks "stop" during its own MP-using move (12-23)
+
+169 t9 games, crazy: 821 asks while Dennis's whirlwind kick (515) or Firen's fire run / fire breath (306) was running, all
+with the stop option; picked 0 times, about 1% chance on average (`scratch/loop-picks.mjs`). Dennis's picks were another
+move in 441 of 515 (walk in 132, energy ball 98), which cannot start until the kick ends. The six passes where the gap
+grew (`scratch/loop-away.mjs`): Dennis had passed the enemy or faced away in five, the enemy outran him in one (Henry,
+`2026-12-23T00-23-01`). So "the enemy got away" was the wrong reading.
