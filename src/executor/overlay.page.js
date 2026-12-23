@@ -275,7 +275,8 @@
     return !!g && g.J0 === 0 && g.pause === 1;
   };
   const poll = setInterval(() => {
-    const now = isPaused();
+    // A restart pauses the game itself (Escape, then Q): the note box must not open and take the Q.
+    const now = isPaused() && !window.__jevRestarting;
     if (now === paused) return;
     paused = now;
     if (paused) {

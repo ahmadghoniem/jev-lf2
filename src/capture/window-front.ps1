@@ -24,7 +24,7 @@ if ($Mode -ne 'check') {
 $r = New-Object WF+RECT
 [WF]::GetWindowRect($h, [ref]$r) | Out-Null
 $covered = 0; $n = 0
-foreach ($fx in 0.2, 0.5, 0.8) { foreach ($fy in 0.3, 0.6, 0.9) {
+foreach ($fx in 0.05, 0.35, 0.65, 0.95) { foreach ($fy in 0.3, 0.6, 0.9) {
   $pt = New-Object WF+POINT
   $pt.X = [int]($r.L + ($r.R - $r.L) * $fx); $pt.Y = [int]($r.T + ($r.B - $r.T) * $fy)
   $top = [WF]::GetAncestor([WF]::WindowFromPoint($pt), 2)

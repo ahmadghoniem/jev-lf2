@@ -26,6 +26,11 @@ export function createOverlay(cdp, { enabled = true, minIntervalMs = 100 } = {})
       return true;
     },
 
+    // Keeps the note box shut while the harness itself pauses the game to restart the round.
+    async restarting(on) {
+      if (installed) await cdp.evaluate(`window.__jevRestarting = ${!!on}`);
+    },
+
     async update(data, { force = false } = {}) {
       if (!installed) return null;
       const now = Date.now();
@@ -45,7 +50,7 @@ export function createOverlay(cdp, { enabled = true, minIntervalMs = 100 } = {})
         + "document.getElementById('jev-overlay-style')?.remove(); document.getElementById('jev-subpick')?.remove();"
         + " document.getElementById('jev-keys')?.remove();"
         + ' window.__jevNoteCleanup?.();'
-        + 'delete window.__jev; delete window.__jevGameRef;');
+        + 'delete window.__jev; delete window.__jevGameRef; delete window.__jevRestarting;');
       installed = false;
     },
   };
