@@ -32,3 +32,10 @@
 - **Models (`training/train/models/`):** `t5-plain-bf16`, `t5-loop-head-bf16` (12-05), `t8-eval40-bf16`, `t8-eval160-bf16` (12-12).
 - **Data bundles (`training/`):** `data-t5`, `data-t8` (sealed digests locked in `training/train/sealed_digests.txt`).
 - **Held tool update:** `agy` update held (12-04: "don't update agy yet").
+
+## Fast-cores setting and the student's answer time (12-23)
+
+Same 300 saved asks, served alone with no game open, setting on, off, on, off (`scratch/fast-cores-test.mjs`): median
+66.8 ms on, 70.8 off; slowest 10% 78.4 on, 83.1 off; all 1,200 picks the same. About 4 ms (6%), the same way in both
+rounds. So the setting does not explain the drop from 92 ms (12-19/20 games) to about 65 ms; that cause is not traced,
+and the effect with the game open is not measured. It stays on.
