@@ -37,7 +37,9 @@ def head_json(path):
 # --- the split: test emptied, the 129 games moved to train, val and sealed untouched ----------
 old = head_json("training/split-final.json")
 new = json.loads((TRAIN / "split-final.json").read_text(encoding="utf8"))
-check("the split's val list is byte-identical to 873fae2", json.dumps(old["val"]) == json.dumps(new["val"]),
+later = new["val"][len(old["val"]):]
+check("the split's val list is 873fae2's, plus only games listed in moved_to_val",
+      new["val"][:len(old["val"])] == old["val"] and set(later) <= set(new["moved_to_val"]["runs"]),
       f"{len(old['val'])} -> {len(new['val'])}")
 check("the split's sealed list is byte-identical to 873fae2", json.dumps(old["sealed"]) == json.dumps(new["sealed"]),
       f"{len(old['sealed'])} -> {len(new['sealed'])}")

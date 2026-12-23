@@ -41,7 +41,8 @@ Watch list: walk-stop quiz questions (keep, remove if they become a nuisance, ow
 Same model on the fixed harness; the matchup mix differs, so this shows no cause. Clips for the owner to judge:
 `scratch/pages-1223/behaviour-problems.html` (nothing is ruled for training until then).
 
-- B1 1,002 of 3,172 (32%). B2 9% of asks. B3 71 of 474 (15%). B4 386 of 499 (77%). B5 400 of 593 (67%). B6 all 14 first
-  answers a throw or a special. B8 7% of asks within 80 px. B10 28 second fields in 9 games.
+- B1 1,002 of 3,172 (32%). B2 9% of asks. B3 71 of 474 (15%). B4 386 of 499 (77%). B5 400 of 593 (67%). B6 all 33 first
+  answers a throw (29) or a special (4); punching gets 4% on average (`scratch/hold-first.mjs`; an earlier count of 14
+  holds left out the short ones). B8 7% of asks within 80 px. B10 28 second fields in 9 games.
 - A5 again: 29 of 36 transform picks from the ground above 150 HP came out as a plain jump. That is a wrong pick, not a
   jump habit; keep it out of any jump count.

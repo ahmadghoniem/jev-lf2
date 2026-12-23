@@ -235,7 +235,11 @@ not yet audited against the code.
 ## The owner's 15 notes of 12-23, after the overnight games (daaa290f:8857, full text there)
 
 - Built: the before/after page of the harness fixes and the behaviour clips (`scratch/pages-1223/`); the owner judges both.
-- Waiting for the owner's agreement, build nothing before it: the hold lesson de-emphasized (any number of punches, or a
-  special straight out of the grab), which drops the draft families `hold_throw_early` and `hold_special_early`; how to teach
-  stopping a loop once the enemy is down; the on/off test of the fast-cores setting.
+- Done after the owner's yes (12-23): the hold lesson is de-emphasized. Gone: the draft families `hold_throw_early` and
+  `hold_special_early`, the "highest damage" ruling and Rudolf's punch-count quiz question. The MP pairs are two-sided. Four
+  games moved to checking (`moved_to_val`), so the draft has 96 training and 44 checking pairs (`scratch/hold-pairs-1223d/`).
+  The owner has not seen these yet; they are not in the build.
+- Waiting for the owner: the pairs that teach stopping a loop once the enemy is down, and whether the second Attack of the
+  leap attack stays pressed for the model.
+- Agreed: no pressing of a self-ending move on an enemy who is going down (the lesson, not built yet).
 - Agreed: Dennis's free round is not taught. Say "crazy difficulty", never "the hardest".

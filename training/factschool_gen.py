@@ -2993,19 +2993,6 @@ def generate_final_review_facts(fighters: dict) -> list[dict]:
                     seed=stable_seed("hold_best", fighter)), ["training/clashes/engine-proofs.md H1-H3", "H2", "H3",
              "python -I training/engine-tools/hold_timer.py"]))
 
-    # Rudolf's transform from the hold: same punch math, but the hold must
-    # stay alive and the first transform costs 150 MP.
-    facts.append(engine_fact("hold_best", "Rudolf", "hold_transform", [
-        "Rudolf holds a dizzy enemy and turns into it from the hold. How many punches into a transform deals the most damage, and what does it need?",
-        "For Rudolf's dizzy grab into his transform, what is the best damage and what must still be available?",
-        "Rudolf punches a held enemy and then transforms from the hold. How many punches first, and what does the transform cost and need?",
-    ], *crossed(lambda adds, mp, need: f"as many punches as the timer leaves, 15 HP each, then the transform for {adds} HP more: "
-                f"the first one costs {mp} MP and {need}", [30, 0], [150, 250],
-                ["needs the hold still alive", "works after the hold ended"],
-                right=(30, 150, "needs the hold still alive"), seed=stable_seed("hold_transform")),
-        ["training/clashes/engine-proofs.md H1-H3", "H2",
-         "jev-harness/src/state/options.mjs turn_back"]))
-
     for fighter, data in fighters.items():
         seen: set[str] = set()
         can, weak = [], []

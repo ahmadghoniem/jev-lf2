@@ -211,7 +211,11 @@
   "2026-12-12T01-05-10",
   "2026-12-12T01-11-54",
   "2026-12-12T01-20-26",
-  "2026-12-11T22-38-19"
+  "2026-12-11T22-38-19",
+  "2026-12-08T12-35-19",
+  "2026-12-11T22-48-32",
+  "2026-12-12T01-18-57",
+  "2026-12-12T19-02-48"
  ],
  "sealed": [
   "2026-09-19T00-24-21",
@@ -698,9 +702,13 @@
    "2026-12-02T02-41-05",
    "2026-12-02T03-33-29",
    "2026-11-25T22-41-28",
-   "2026-12-11T22-38-19"
+   "2026-12-11T22-38-19",
+   "2026-12-08T12-35-19",
+   "2026-12-11T22-48-32",
+   "2026-12-12T01-18-57",
+   "2026-12-12T19-02-48"
   ],
-  "why": "owner 12-11: real throws for thrown_fall dev pairs (Davis, Freeze, Woody vs Louis, crazy); was train in data-t5/split.json; 12-12: 2026-12-11T22-38-19 (John vs Henry harvest) for heal_full_hp dev pairs (honest yield was 13 train / 0 dev after the HP-ceiling fix; same route the owner approved for throws, 'go ahead')"
+  "why": "owner 12-11: real throws for thrown_fall dev pairs (Davis, Freeze, Woody vs Louis, crazy); was train in data-t5/split.json; 12-12: 2026-12-11T22-38-19 (John vs Henry harvest) for heal_full_hp dev pairs (honest yield was 13 train / 0 dev after the HP-ceiling fix; same route the owner approved for throws, 'go ahead'); 12-23: 2026-12-08T12-35-19 (Davis), 2026-12-11T22-48-32 (Dennis), 2026-12-12T01-18-57 (Louis), 2026-12-12T19-02-48 (Rudolf) for hold checking pairs (4 -> 44; owner agreed to set aside more saved games)"
  },
  "harvest": {
   "2026-12-11T22-08-30": "train",

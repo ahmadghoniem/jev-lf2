@@ -78,7 +78,12 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Data checks before sealing (12-05: "i'd want some data checks"):** `python -I training/scripts/check-data.py <build>` runs in `training/build-data.sh:64`.
 - **No mirror matches anywhere (dacaaa54:3589, 12-05):** "all the possible combination we could do except character facing the same character" (repeated in quiz dictation: "remove that please"). It covers matchups only: Rudolf turned into the enemy's fighter mid-fight is allowed (836eb6b2:1116, 12-05, "correct agreed"; `check_mirror` in `check-data.py` lets exactly that through).
 - **The t9 model's games of 12-19 and 12-20 stay out of the data (daaa290f:6720 note 17, 12-23, "agreed"):** `excluded` in `split-final.json`, read through `training/kept-out.mjs`; the 15 `l20-train` games stay in.
-- **Hold specials (daaa290f:6720 notes 1 and 5, 12-23):** right with the MP, wrong without; no reward before 4 punches; the owner sees the pairs before they go into the data.
+- **Hold specials (daaa290f:6720 notes 1 and 5, 12-23):** right with the MP, wrong without; the owner sees the pairs before they go into the data.
+- **A hold is the model's to play (daaa290f:8857 M3-6; the owner's yes on 12-23, notes 5-9 and 14 on the reply after it):**
+  0 to 4 punches, then a throw or a special, or a special straight out of the grab. Taught only: no special without the
+  MP (each pair with its "with the MP it is allowed" half, never "best"), and no punch so late that the throw no longer
+  fits. No pair or quiz question calls an early throw or special wrong or names a best punch count. This replaces "no
+  reward before 4 punches" and "4 punches into a throw is the highest damage".
 - **Owned objects only (12-09, session addc8876):** never inject a ball on an enemy who cannot fire it or a Freeze into a non-Freeze game ("shouldn't be a case to begin with"; `training/build-flips-projectiles.mjs:370`).
 - **Consistency across Fact School and pairs (12-11 night, session 440f311b):** "we need to be consistent we can't have moves in x and y and other moves only in y or x", except where a pair label would rest on our executor (`training/AGENTS.md` rule 4). Facts retired from Fact School go into the move's description (12-09: "we won't be teaching through fact school but teaching them alongside ... the moves desc").
 - **No teaching by absence (12-11, session 440f311b):** "i don't like teaching absentisim" — skip narrow edge cases (Inferno/ground fire on an already-burning enemy) rather than teaching "don't use them".
@@ -88,7 +93,7 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   - `louis_armour_hp` and `sonata_lift` left pairs for Fact School (dacaaa54, 12-05: "i want that gone and only noted in the fact school").
   - `DROPPED_BY_RULING` (`select_flips.py:34-42`): `paid_cancel_vs_free_defence`, `burning_enemy_melee`, `falling_enemy_weak` (12-11); `room_no_room` (12-12: "Agreed", 0/0 honest yield), `field_cast_too_late` (12-12: "agreed drop it ... a very narrow edge case"), `thrown_weapon_vs_strong_ball` and `thrown_weapon_into_strike` (12-12, session 606becb0: "we can drop that instead of chasing it i agree"; normal-ball arrow fact stays in `factschool_gen.py:2101`).
   - Active families include `melee_out_of_reach` (12-12, council lf2-reach: "2. is off the table", "seems like 5. is the fix for that"), `run_out_at_edge` (12-12: "this needs teaching afaik to the model"), `flip_up_edge` paired with `thrown_fall` (`select_flips.py:61,117-122`), `lying_filter_off` (12-10/12-11).
-  - Neck hold stays a Fact School fact ("4 punches into a throw is the highest damage you can get out of a dizzy grab", `factschool_gen.py:2428-2448`), no pairs.
+  - Neck hold: Fact School keeps the timer fact only (`hold_best` in `factschool_gen.py`); pairs as ruled on 12-23, above.
   - One pair per source moment across families (`select_flips.py:170-180`, 12-12: "agreed"); borrowed HP/MP scalar donors do not count as a shared moment.
   - `PENDING_REDESIGN` (`select_flips.py:47-50`): `field_punishes_walk_in`, `invisible_filter_off`.
   - Ball builder starts first in `training/build-data.sh:30` (12-12: "do 1"; splitting per family waits: "leave 2 when you are 100% it won't cause problems").

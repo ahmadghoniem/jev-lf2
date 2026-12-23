@@ -625,7 +625,7 @@ enemy was down, 178 MP in 14 games (`scratch/loop-waste-t9.mjs`).
   of 4,438 -> 4 of 2,116 flagged, none proven; overlap blocks losing over 5 HP 19 of 26 -> 15 of 100 (about 20 of the 100
   are one Davis v Louis exchange); own loops cut by the automatic block 18 of 55 -> 0 of 63; leap attack out of a roll or
   strike rose into its swing 6 of 7; LouisEX's air push read as a hold 9 of 17 asks -> 0 of 25. The question at every
-  punch in a hold is still untested: no punch was picked in 14 holds.
+  punch in a hold is still untested: no punch was picked in 33 holds.
 
 ## F43. Hold pairs, second draft, and the "mirror leftovers" (12-23)
 
