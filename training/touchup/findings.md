@@ -639,3 +639,7 @@ with the stop option; picked 0 times, about 1% chance on average (`scratch/loop-
 move in 441 of 515 (walk in 132, energy ball 98), which cannot start until the kick ends. The six passes where the gap
 grew (`scratch/loop-away.mjs`): Dennis had passed the enemy or faced away in five, the enemy outran him in one (Henry,
 `2026-12-23T00-23-01`). So "the enemy got away" was the wrong reading.
+
+It did pick block (`defend`) in 50 of the 821 (6%). Block is the same Defend key as the stop option, so it ended the move
+within 6 ticks all 34 times it was newly picked (`scratch/loop-ended-by.mjs`). In the 90 overnight games the stop option
+and block were listed together on all 551 such asks (`scratch/menu-by-window.mjs`).
