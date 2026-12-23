@@ -231,3 +231,11 @@ not yet audited against the code.
   that" against 12-17 "i don't want to" bring the executor stop back, 67c28c78:12).
 - Not started: enemy-count pairs for five arrows and five stars.
 - The 40 games at K = 1 and 40 at K = 2 come after the new model is trained (22), and so do the video reviews.
+
+## The owner's 15 notes of 12-23, after the overnight games (daaa290f:8857, full text there)
+
+- Built: the before/after page of the harness fixes and the behaviour clips (`scratch/pages-1223/`); the owner judges both.
+- Waiting for the owner's agreement, build nothing before it: the hold lesson de-emphasized (any number of punches, or a
+  special straight out of the grab), which drops the draft families `hold_throw_early` and `hold_special_early`; how to teach
+  stopping a loop once the enemy is down; the on/off test of the fast-cores setting.
+- Agreed: Dennis's free round is not taught. Say "crazy difficulty", never "the hardest".

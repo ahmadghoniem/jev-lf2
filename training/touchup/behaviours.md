@@ -35,3 +35,13 @@ before any training data changes. Counts: `scratch/behaviours-1222.mjs`, `-1222b
 | B12 | Ice blast at an enemy who is already frozen | 27 of 231 frozen asks (12%), 3 Freeze games | - | not judged: a hit on a frozen enemy may still pay; some missed off his line (`2026-12-19T23-38-49` t2275-2323) |
 
 Watch list: walk-stop quiz questions (keep, remove if they become a nuisance, owner 12-22).
+
+## The same habits in the 90 overnight games (12-23, `t9-fixed-1223`, CRAZY)
+
+Same model on the fixed harness; the matchup mix differs, so this shows no cause. Clips for the owner to judge:
+`scratch/pages-1223/behaviour-problems.html` (nothing is ruled for training until then).
+
+- B1 1,002 of 3,172 (32%). B2 9% of asks. B3 71 of 474 (15%). B4 386 of 499 (77%). B5 400 of 593 (67%). B6 all 14 first
+  answers a throw or a special. B8 7% of asks within 80 px. B10 28 second fields in 9 games.
+- A5 again: 29 of 36 transform picks from the ground above 150 HP came out as a plain jump. That is a wrong pick, not a
+  jump habit; keep it out of any jump count.
