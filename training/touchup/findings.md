@@ -617,7 +617,7 @@ enemy was down, 178 MP in 14 games (`scratch/loop-waste-t9.mjs`).
   its second Attack: it rose but never swung in 24 of 26 saved uses (`f863980`).
 - Only a neck hold reads as holding the enemy (LouisEX's air push did too, `94f643e`, `2adf2ca`).
 - A recorded game restarts the round once the recorder runs: 30 of 51 recorded games had started late (`9845656`).
-- BETA, revert `ca249cc` alone to undo: the automatic block faces against the attacker's own facing when they overlap. In
+- Kept by the owner 12-25 (was a beta, `ca249cc`): the automatic block faces against the attacker's own facing when they overlap. In
   the 79 t9 games 26 automatic blocks would face the other way; 19 (73%) lost over 5 HP within 8 ticks
   (`scratch/block-face.mjs`).
 - Played live in the 90 overnight games of 12-23 (label `t9-fixed-1223`, CRAZY, 18 won, 20%; `scratch/fix-check.mjs`,
@@ -658,6 +658,11 @@ behaviour page. Clips 4.2 and 7.2 are not this: the model picked "run away" for 
 90 games of 12-23: "run away" in 811 of 2,806 asks with the enemy off screen (29%), 1,596 of 20,587 on screen (8%). Asked
 again with one thing changed (`scratch/wording-1225.mjs off`, 150 each): mark removed 40 -> 21; mark added to enemies on
 screen 250+ away 16 -> 37. Nothing changed yet; removing it changes the state text of the training data too.
+Where it comes from (12-25): `run_out_at_edge` and `melee_out_of_reach`, both added 12-12 (`5d05669`, `9741b37`). In data-t9's
+training pairs the mark is on one side only in 78: on the side where running away works in 14 of the 16 such wall pairs, and on the
+side where the attack fails in all 59 such reach pairs. The model before them never ran away (harvest-1211, 0 of 1,918 off screen);
+step 160 did in 13-15% off screen against 8-9% on, t9 in 28-29% against 7% (`scratch/habit-history.mjs`). No pair or quiz says to close in on
+an enemy off screen.
 
 ## F47. Carry on or stop, and the hold texts, asked of the t9 model (12-25)
 
@@ -675,3 +680,13 @@ screen 250+ away 16 -> 37. Nothing changed yet; removing it changes the state te
 - 204 flips got hurt in the 90 games: told of a shot in 12, one in play but not told in 1, none in play in 191; the enemy was
   attacking or shooting in 159 (`scratch/flip-danger.mjs`).
 - Landing asks told of a shot due within 12 ticks: 29 of 38 dashed at the enemy, 28 of the 29 were hurt; none rolled.
+
+## F49. The model reads our own live balls like enemy ones (12-25)
+
+150 saved asks of the 90 games of 12-23 with a live ball of ours and no danger listed, asked again without the ball
+(`scratch/own-balls-1225.mjs`): block 24 -> 6, run away 25 -> 15, walk in 27 -> 49. So F32 (gone balls) only made a
+wider problem worse. `own_projectiles` (`08afc6d`, 12-06) uses the same words as `danger`: "a normal ball", distance, side,
+line, `arrives_in_ticks`, which here counts to the enemy, not to us. No quiz row says our own balls are harmless, and no pair
+teaches it. Saying it in the text did not help the current model ("your own ..., it cannot hurt you": block 29; without the
+arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (first trained with own balls listed) blocked in
+59-62% of asks with one listed against 34-43% without, on 12-12 and 12-13.

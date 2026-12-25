@@ -252,3 +252,13 @@ not yet audited against the code.
 - Waiting for the owner: the `on_screen` mark (F46), the hold text without ticks (F47), jump and leap attacks at a falling
   enemy (F48), words for the two kinds of move (proposed: drain move, fixed move), and a review by Neon and Sol of
   everything after `b76b559` (the last council, lf2-last-round round 2, 12-20).
+
+## The owner's notes of 12-25, evening (18 notes on two messages, and a dictation on the harness page)
+
+- Done: block direction kept; Louis's pairs in the build (60, not 200); behaviour items moved off the harness page (sections 18-20 of the
+  behaviour page); the origin of the off-screen mark (F46) and of the block-with-our-own-balls habit (F49) traced.
+- Order: finish and review everything since `b76b559` (Neon and Sol, without the recording and page work), then the behaviour problems.
+- Agreed, pairs to be shown first: no jump or leap attack at a falling enemy.
+- Waiting for the owner: the drain-move menu; the off-screen mark; how to teach that our own balls are harmless; the hold pairs cut from 96 to
+  about 44 (at most 6 per move, without `hold_punch_late`, which repeats `hold_fifth_punch`); a two-sided hold lesson, since the
+  only hold pairs in data-t9 (23) rule the punch out.

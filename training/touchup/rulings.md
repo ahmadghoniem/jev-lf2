@@ -91,7 +91,7 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Pair-family rulings (`training/train/select_flips.py:34-74`):**
   - `downed_enemy_hittable` stays out (95fca229, 12-03: "agreed").
   - `sonata_lift` left pairs for Fact School (dacaaa54, 12-05: "i want that gone and only noted in the fact school").
-  - Louis's transform is taught in pairs like the MP prices (12-23, session daaa290f: "they should be moved to training pairs for consistency ... like mp pairs already getting the same thing"). Not in the build yet.
+  - Louis's transform is taught in pairs like the MP prices (12-23, session daaa290f: "they should be moved to training pairs for consistency ... like mp pairs already getting the same thing"; 12-25 "do it"): `louis_armour_hp` is in the build again, 60 training pairs.
   - `DROPPED_BY_RULING` (`select_flips.py:34-42`): `paid_cancel_vs_free_defence`, `burning_enemy_melee`, `falling_enemy_weak` (12-11); `room_no_room` (12-12: "Agreed", 0/0 honest yield), `field_cast_too_late` (12-12: "agreed drop it ... a very narrow edge case"), `thrown_weapon_vs_strong_ball` and `thrown_weapon_into_strike` (12-12, session 606becb0: "we can drop that instead of chasing it i agree"; normal-ball arrow fact stays in `factschool_gen.py:2101`).
   - Active families include `melee_out_of_reach` (12-12, council lf2-reach: "2. is off the table", "seems like 5. is the fix for that"), `run_out_at_edge` (12-12: "this needs teaching afaik to the model"), `flip_up_edge` paired with `thrown_fall` (`select_flips.py:61,117-122`), `lying_filter_off` (12-10/12-11).
   - Neck hold: Fact School keeps the timer fact only (`hold_best` in `factschool_gen.py`); pairs as ruled on 12-23, above.
@@ -120,3 +120,10 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Downloads capped at two models (12-12, session 606becb0):** "as long only 2 models gets downloaded on my wifi thats fine", "more than that no".
 - **Paired games (12-05, session dacaaa54):** 40 pairs CRAZY, one student served at a time (`scripts/paired-games.sh`, `scripts/check-paired.mjs`: "i don't wnat a flag for it as i always want it done").
 - **Moves that take MP as they play offer only "carry on" and "stop"** (12-25, daaa290f:11166: "I like that, carry on and stop. And we should also hide block"). `drainOptions` in `src/state/options.mjs`; check: `scripts/check-menu-dispatch.mjs`.
+- **Words for the two kinds of repeating move** (12-25, "i'm ok with them"): a **drain move** keeps taking MP (Firen's fire run and
+  fire breath, Dennis's whirlwind kick); a **fixed move** plays to its end and gets no "stop": Louis's kick, run attack and dash
+  attack; LouisEX's run attack, dash attack, air push and up spear; Woody's turning kick and tiger dash; Deep's dash sword and sword
+  strike; Davis's dragon punch and many punch; Dennis's many-foot. The run and dash attacks of Louis and LouisEX cost MP but still
+  work without it, so do not teach avoiding them at low MP.
+- **The two-choice menu in a drain move is under review** (12-25, after it was built: "This feels like aggressive"); waiting for the owner.
+- **The automatic block that faces the hit stays** (12-25: "we can keep it. That's okay").
