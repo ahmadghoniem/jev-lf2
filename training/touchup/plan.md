@@ -273,6 +273,6 @@ Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (b
    whether they stay (F51).
 5. Enemy count for five arrows (Henry) and five stars (Rudolf): 21 draft pairs that only raise the move (`training/build-flips-count.mjs`).
 6. Hold specials: 45 draft pairs (`training/build-flips-hold.mjs`, output `scratch/hold-pairs-1225`).
-Then: the council on everything after `b76b559` (Neon high, Astra 6.3 medium, Grok 4.7 medium; brief draft waits for the owner's feedback,
-`~/.mngr/council/lf2-touchup-review/brief-1.md`), the behaviour problems, training (own go), new games (own go).
+The council on everything after `b76b559` is done (F52): its fixes and open choices wait for the owner. Then the fixes, one full data build,
+the behaviour problems, training (own go), new games (own go).
 Built 12-25, never played live: the brake (LouisEX included), the drain-move menu and its missed answers, no off-screen mark, the punch text.

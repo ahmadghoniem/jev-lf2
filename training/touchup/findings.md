@@ -714,3 +714,13 @@ arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (fir
   in John's (836eb6b2:3759 note 5, the owner: "we need to add it to the state"; note 6: "i'm not sure why we hid them").
 - Raising block on the good side of 40 `own_ball` pairs would have taken block from 7.99% to 8.93% of the pairs (cap 8%), so they only
   lower it (`bad_only`). `teaches_block` still counts such a pair as raising block.
+
+## F52. Council `lf2-touchup-review` (12-25, two rounds): don't train yet
+
+Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed yet; the owner decides first.
+- The 106 landing pairs in data-t9 all show the moment 1 tick before landing; live, 451 of 499 landing questions (90%) of the 12-23 games came
+  4-5 ticks before. In 27 of the 36 `landing_dash_into_hit` pairs the enemy's hit is due before our keys would land.
+- Live, he dashed at a calm enemy in 314 of 323 landings (97%) and at a swinging one in 31 of 116 (27%): the split those pairs teach.
+  Menu and data changed on the same day, so the pairs are a likely cause, not a proven one.
+- The 90 games of 12-23 are missing from `excluded` in `split-final.json`: 145 quiz rows and 3 hold pairs came from them.
+- Dennis's whirlwind kick reaches 39 px behind his centre and hit 51 px behind (`2026-12-23T00-40-47` tick 880), so "passed by 40 px" is no miss.
