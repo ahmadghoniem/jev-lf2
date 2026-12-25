@@ -243,3 +243,12 @@ not yet audited against the code.
   leap attack stays pressed for the model.
 - Agreed: no pressing of a self-ending move on an enemy who is going down (the lesson, not built yet).
 - Agreed: Dennis's free round is not taught. Say "crazy difficulty", never "the hardest".
+
+## The owner's dictation of 12-25 (daaa290f:11166, full text there)
+
+- Order: both review pages updated with the owner's feedback, one more review by the owner, then harness fixes first and
+  behaviour after. Pages: `scratch/pages-1223/harness-fixes.html`, `behaviour-problems.html` (`build-1225.mjs`).
+- Built: the brake (F45), carry on or stop with block hidden (F47). Neither played live yet.
+- Waiting for the owner: the `on_screen` mark (F46), the hold text without ticks (F47), jump and leap attacks at a falling
+  enemy (F48), words for the two kinds of move (proposed: drain move, fixed move), and a review by Neon and Sol of
+  everything after `b76b559` (the last council, lf2-last-round round 2, 12-20).

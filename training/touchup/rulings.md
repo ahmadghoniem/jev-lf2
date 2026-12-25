@@ -119,3 +119,4 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   think about"): the orb is a teammate move and is withheld (`src/state/options.mjs` `ALLY_ONLY`).
 - **Downloads capped at two models (12-12, session 606becb0):** "as long only 2 models gets downloaded on my wifi thats fine", "more than that no".
 - **Paired games (12-05, session dacaaa54):** 40 pairs CRAZY, one student served at a time (`scripts/paired-games.sh`, `scripts/check-paired.mjs`: "i don't wnat a flag for it as i always want it done").
+- **Moves that take MP as they play offer only "carry on" and "stop"** (12-25, daaa290f:11166: "I like that, carry on and stop. And we should also hide block"). `drainOptions` in `src/state/options.mjs`; check: `scripts/check-menu-dispatch.mjs`.

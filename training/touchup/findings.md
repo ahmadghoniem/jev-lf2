@@ -643,3 +643,35 @@ grew (`scratch/loop-away.mjs`): Dennis had passed the enemy or faced away in fiv
 It did pick block (`defend`) in 50 of the 821 (6%). Block is the same Defend key as the stop option, so it ended the move
 within 6 ticks all 34 times it was newly picked (`scratch/loop-ended-by.mjs`). In the 90 overnight games the stop option
 and block were listed together on all 551 such asks (`scratch/menu-by-window.mjs`).
+
+## F45. The brake before a move was refused by our own double-tap guard (12-25, fixed `4d9ad63`)
+
+When a new answer replaces "run away", the fighter brakes first with one press the other way. If that key had been let go
+less than 200 ms before (he had just been walking at the enemy), `keyboard.mjs` held it back and `stopRunFirst` counted it
+as sent, so the next try came 7 ticks later. 148 of 660 brakes in the 90 games of 12-23 (147 of them after "run away"):
+6.5 ticks and 63 px on average, against 1.0 tick when sent (`scratch/brake-held.mjs`). Clips 5.2, 5.3 and 5.6 of the
+behaviour page. Clips 4.2 and 7.2 are not this: the model picked "run away" for one answer. 693 of 1,212 "run away" spells
+(57%) last one answer (`scratch/run-out-why.mjs`).
+
+## F46. The `on_screen: false` mark makes the model run away (12-25)
+
+90 games of 12-23: "run away" in 811 of 2,806 asks with the enemy off screen (29%), 1,596 of 20,587 on screen (8%). Asked
+again with one thing changed (`scratch/wording-1225.mjs off`, 150 each): mark removed 40 -> 21; mark added to enemies on
+screen 250+ away 16 -> 37. Nothing changed yet; removing it changes the state text of the training data too.
+
+## F47. Carry on or stop, and the hold texts, asked of the t9 model (12-25)
+
+- MP-taking moves now offer `carry_on` and one stop. The first text ("Keep this move going") was never picked; saying what
+  the move hits gives 27 of 45 with the enemy within 120 in front, 14 of 45 once passed, 0 of 45 on the floor.
+- Hold, 405 saved asks before the fourth punch: punch picked 156 today, 221 without "10 ticks each", 162 with the punch
+  explaining every other choice, 129 with only the punch saying it keeps the hold, 96 with each choice saying its own.
+- Only Firen's fire run and fire breath, Dennis's whirlwind kick and Henry's flute have an exit in the game data. Louis's
+  flying kick and Woody's turning kick have none (`scratch/exits.mjs`).
+
+## F48. Attacks at a falling enemy, flips and landings (12-25)
+
+- 169 t9 games (`scratch/leap-outcome.mjs`): jump attack picked at a falling enemy hit 0 of 62, standing 44 of 346, in the
+  air 6 of 32. Leap attack: falling 2 of 31, standing 38 of 208, in the air 5 of 25.
+- 204 flips got hurt in the 90 games: told of a shot in 12, one in play but not told in 1, none in play in 191; the enemy was
+  attacking or shooting in 159 (`scratch/flip-danger.mjs`).
+- Landing asks told of a shot due within 12 ticks: 29 of 38 dashed at the enemy, 28 of the 29 were hurt; none rolled.
