@@ -737,14 +737,8 @@ function holdHits(frames) {
     }
     return null;
   };
-  let every = 0;
-  for (let n = Math.abs(grip.aaction ?? 0), hop = 0; grip.aaction && frames[n] && hop < 6; hop++) {
-    every += (frames[n].wait ?? 0) + 1;
-    n = frames[n].next;
-    if (frames[n]?.cpoint?.some((c) => c.kind === 1 && c.aaction)) break;
-  }
   return { grip, punch: grip.aaction ? along(grip.aaction, 'injury') : null,
-           thrown: grip.taction ? along(grip.taction, 'throwinjury') : null, every: every || null };
+           thrown: grip.taction ? along(grip.taction, 'throwinjury') : null };
 }
 
 export function holdAllows(frames, { timer, frame, waiting = 0 }, ticks) {
@@ -778,9 +772,10 @@ export function gripOptions(frames, header = null, enemies = 1, { mp = 0, me = n
     return null;
   };
   const options = {};
-  const { punch, every } = hits;
+  const { punch } = hits;
   if (grip.aaction) {
-    options.punch_held = `Punch the enemy you hold,${punch ? ` ${punch} a punch,` : ''} ${every} ticks each.`;
+    // No "10 ticks each" (the owner, 12-25: no other move says it). That a punch keeps the hold is taught in the quiz.
+    options.punch_held = `Punch the enemy you hold${punch ? `, ${punch} a punch` : ''}.`;
   }
   const throwOk = holdAllows(frames, { timer, frame, waiting }, 1) ?? punches < HOLD_LAST_PUNCH;
   if (grip.taction && throwOk) {
