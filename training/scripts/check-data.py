@@ -245,6 +245,9 @@ def check_state(state, where):
     # 12-14 (the owner: one-on-one only, "make sure you are not leaving traces for it in the training data").
     if {"allies", "ally_status"} & set(state.get("phase") or {}):
         bad("ally field in the state", where)
+    # 12-25 (findings.md F46): the mark stood where attacks failed and where running away worked, and taught "run away".
+    if any("on_screen" in t for t in threats):
+        bad("off-screen mark in the state", where)
     names = {me.get("name")} | {t.get("name") for t in threats} | {a.get("name") for a in state.get("allies") or []}
     for who in [me, *threats]:
         for k in ("hp", "mp"):

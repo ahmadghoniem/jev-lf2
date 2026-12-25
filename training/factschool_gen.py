@@ -2740,6 +2740,18 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
                     [hold["throwDamage"], hold["throwDamage"] + (15 if stable_seed("throw", fighter) % 2 else -10)],
                     right=(hold["punchDamage"], hold["throwDamage"])), ["H2", "H3"], {"punch": hold['punchDamage'], "throw": hold['throwDamage']}))
 
+        # The menu does not say it, so the quiz does (the owner, 12-25: "this should be added"). It names no best choice
+        # and no number of punches.
+        facts.append(engine_fact("hold_components", fighter, "keeps", [
+            f"In {fighter}'s neck hold, what does a punch do to the hold, and what does a throw do to it?",
+            f"{fighter} holds an enemy by the neck. Which choices can still follow a punch, and which can follow a throw?",
+            f"Compare a punch and a throw from {fighter}'s neck hold: does the hold go on after each?",
+        ], *crossed(lambda punch, throw: f"a punch {punch}, and a throw {throw}",
+                    ["keeps the hold while its timer lasts, so another choice can follow", "ends the hold, so nothing can follow"],
+                    ["ends the hold", "keeps the hold for one more choice", "keeps the hold until the timer runs out"],
+                    right=("keeps the hold while its timer lasts, so another choice can follow", "ends the hold"),
+                    seed=stable_seed("hold_keeps", fighter)), ["H1", "H2", "H3"]))
+
         for extra in range(4):
             timer, count = 300 - hold["catchCost"], 0
             while timer >= hold["idleCost"] * (1 + extra):
@@ -5280,7 +5292,7 @@ def b_reach(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | N
     if len(threats) != 1:
         return None
     t = threats[0]
-    if t.get("on_screen") is False or t.get("doing") == "knocked_down":
+    if t.get("doing") == "knocked_down":
         return None
     dist = t.get("distance")
     zgap = t.get("line_gap")
