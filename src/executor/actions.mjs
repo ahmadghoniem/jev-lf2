@@ -393,6 +393,7 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
   const fighterId = arena?.me?.id ?? idFor(profile?.name);
   if (name.startsWith('then_')) return stance(followUp(name.slice(5), keys, profile));
 
+  if (name === 'carry_on') return stance(() => ({ hold: [] }));
   if (name === 'wait') {
     // Hold position and do nothing this instant: no auto-turn. The menu says
     // it holds position, so the executor must not turn behind its back.

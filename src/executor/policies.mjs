@@ -1,5 +1,5 @@
 
-import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, inTheAir, airAttackOptions, followUpOptions, WAIT_TEXT, JUMP_AIR_FRAME, landingDue } from '../state/options.mjs';
+import { buildOptions, label, gripOptions, fallOptions, fallFacts, landingOptions, landsIn, inTheAir, airAttackOptions, followUpOptions, drainOptions, WAIT_TEXT, JUMP_AIR_FRAME, landingDue } from '../state/options.mjs';
 import { semanticState, doing, unhittable, painWindow, enemyHitWindow } from '../state/arena.mjs';
 import { profileFor, profileById, headerFor } from '../lf2data/tables.mjs';
 import { executableOptions, planAction, closeStopFor, reachStopFor } from './actions.mjs';
@@ -37,6 +37,8 @@ export function offer(arena, profile, explain = null) {
       ...followUpEnemy(arena) });
     if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }
+  const drain = drainOptions(frames, arena.me, soon, profile?.name ?? null);
+  if (drain) return executableOptions(drain, { arena, profile });
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {
     fallFacts(fall, { frames: framesFor(arena.me.id), arena });

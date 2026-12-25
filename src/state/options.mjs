@@ -1,7 +1,7 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName } from '../lf2data/frames.mjs';
+import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName, mpLoopFrames } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
 import { standoffOf, PRESS_EVERY, BOT, LINE_Z, JUMP_TO_ATTACK } from './bot.mjs';
@@ -931,6 +931,19 @@ export function landingOptions(frames, arena) {
 export const JUMP_AIR_FRAME = 212;
 const JUMP_STATE = 4;
 export const WAIT_TEXT = 'Hold position and do nothing this instant.';
+
+// During a move that takes MP as it plays (Firen's fire run and fire breath, Dennis's whirlwind kick) only two things
+// can be done: let it go on, or end it. Block is the same key as the stop, and nothing else can start before the move
+// ends (the owner, 12-23 "it shouldn't be having both of them to pick from"; 12-25 "I like that, carry on and stop. And
+// we should also hide block"). The stop text is the owner's wording (12-23 "agreed").
+export const CARRY_ON_TEXT = 'Keep this move going. It keeps taking MP.';
+export const STOP_TEXT = 'End this move now and save its MP. Nothing else can start until it ends.';
+export function drainOptions(frames, me, win, fighter = null) {
+  if (!mpLoopFrames(frames).has(me.frame)) return null;
+  const stops = (win?.links ?? []).filter((l) => endsMove(frames, l.to)).sort((a, b) => a.startsIn - b.startsIn);
+  if (!stops.length) return null;
+  return { carry_on: CARRY_ON_TEXT, [`then_${linkName(frames, stops[0], win.links, fighter)}`]: STOP_TEXT };
+}
 export const inTheAir = (frames, me) => flipping(frames, me) || me?.frame === JUMP_AIR_FRAME;
 export function airAttackOptions(profile, frames, me, { held = null, mp = 0, hp = null, enemyWindow = null, nearest = Infinity,
                                                          answerTicks = 0, explain = null } = {}) {

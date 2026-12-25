@@ -426,7 +426,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     };
     const kb = {
       unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true,
-      hold: async (keys) => { holds.push({ tick, keys: [...keys] }); kb.stats.down = [...keys]; kb.unseen = [...keys]; },
+      hold: async (keys, { again = false } = {}) => { holds.push({ tick, keys: [...keys], again }); kb.stats.down = [...keys]; kb.unseen = [...keys]; },
       tap: async (key) => { taps.push({ tick, key }); kb.stats.down.push(key); kb.unseen.push(key); return true; },
       releaseAll: async () => { releases.push(tick); kb.stats.down = []; kb.unseen = []; },
       quickDouble: async () => {},
@@ -502,6 +502,30 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.ok(!fight.taps.some((tap) => tap.key === P4_KEYS.jump), 'frame 260 never dispatches Jump for the stop');
     const waiting = await runScripted({ seconds: 0.15, frames: burning, decide: async () => ({ action: 'wait' }) });
     assert.equal(waiting.taps.length, 0);
+    // A move that takes MP as it plays offers two choices, carry on and one stop (the owner, 12-25). Carrying on
+    // presses nothing. Every frame of the three moves is asked, the fire breath's overlapping exits included.
+    for (const [name, id, first, last] of [['Firen', 7, 257, 261], ['Firen', 7, 270, 275], ['Dennis', 9, 284, 287]]) {
+      for (let Ts = first; Ts <= last; Ts++) {
+        const going = await runScripted({
+          seconds: 0.15, name, frames: () => [woodyEnt({ id, name, Ts }), davisEnt({ x: 450, z: 350 })],
+          decide: (_tick, { options }) => {
+            const names = Object.keys(options);
+            assert.equal(names.length, 2, `${name} ${Ts}: ${names}`);
+            assert.ok(names[0] === 'carry_on' && names[1].startsWith('then_stop_'), `${name} ${Ts}: ${names}`);
+            return Promise.resolve({ action: 'carry_on' });
+          },
+        });
+        assert.equal(going.taps.length, 0, `${name} ${Ts}: carrying on taps nothing`);
+        assert.ok(going.holds.every(({ keys }) => !keys.includes(P4_KEYS.defend)), `${name} ${Ts}: carrying on never blocks`);
+      }
+    }
+    // A brake before a special goes out on its first tick, past the double-tap guard (12-25).
+    const braked = await runScripted({
+      seconds: 0.2, name: 'Firen', frames: () => [woodyEnt({ id: 7, name: 'Firen', Ts: 9, x: 400, As: 1 }), davisEnt({ x: 800 })],
+      decide: async () => ({ action: 'special_fire_ball' }),
+    });
+    const brake = braked.holds.find(({ keys }) => keys.includes(P4_KEYS.right));
+    assert.ok(brake?.again, `the brake passes the double-tap guard: ${JSON.stringify(braked.holds)}`);
 
     // 12-14 (the owner: a late landing answer "would no longer replace the current action ... this would apply to all
     // submenus"): a landing pick or a `then_` link arriving with its window closed is dropped, and the fighter keeps
