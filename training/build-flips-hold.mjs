@@ -3,15 +3,19 @@
 // then follow with whatever"), so no pair calls an early throw or an early special wrong.
 // DRAFT: not called by build-data.sh and not in select_flips.py KEEP until the owner has seen them.
 //
-//   hold_punch_late      B: the last board a throw fits (the next punch outlasts the grip). A: the same hold earlier.
-//                        Ruled out on B: punch_held. (Same lesson as hold_fifth_punch, from 0-3 punches, not only 3.)
+// The pairs about punching too late are gone (12-25, "agreed"): hold_fifth_punch in build-flips.mjs already teaches it.
+//
 //   hold_special_mp      Every special the hold menu offers, at its price from a hold: B at least 25 MP short, A the
 //                        same board with at least 25 MP to spare. Ruled out on B: the special. One of the two MP values
 //                        is the saved one. Both halves count, so each "not without the MP" comes with one "with the MP
 //                        it is allowed": the trainer only asks that the special sits higher on A than on B, never first.
 //
-// The throw and punch pairs compare only the punch and the throws (`shared_options`), the special pairs those and the
-// one special. Timer proof: gripTimes below, engine rules H1-H3 (training/clashes/engine-proofs.md).
+// At most 6 pairs per special for training and 4 for checking, spread over the holds first: the 12-23 draft had up to 14,
+// many of them the same hold after 0, 1, 2, 3 and 4 punches (12-25: "aren't they too many?"). The edited MP value stays
+// within 40 of the price, so the pair shows where the limit is.
+//
+// The pairs compare only the punch, the throws and the one special (`shared_options`). Timer proof: gripTimes below,
+// engine rules H1-H3 (training/clashes/engine-proofs.md).
 // Every game that logged the grip timer was played by the student (12-04 on), so the boards come from its games, as 907
 // of data-t9's 2,502 pairs already do; the right and wrong answers come from the timer rules, never from its picks.
 // Run: node training/build-flips-hold.mjs --out <dir> [--split training/split-final.json]
@@ -23,7 +27,7 @@ import { studentCopy, TAUGHT } from '../src/state/student.mjs';
 import { profileFor, framesFor } from '../src/lf2data/tables.mjs';
 import { drawnStop } from './stop-draw.mjs';
 import { dropGone } from './history.mjs';
-import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
+import { boardRefs } from './flip-partners.mjs';
 import { keptOut } from './kept-out.mjs';
 import { MP_MARGIN, marginReceipt } from './pair-margins.mjs';
 
@@ -34,8 +38,7 @@ const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'),
 const VAL = new Set(split.val ?? []), SEALED = keptOut(split);
 const THROWS = ['throw_forward', 'throw_backward'];
 const HOLD_MENU = ['punch_held', ...THROWS];
-const LOW_HP = 100;                                     // under this the enemy may die in the hold: no lesson there
-const PER_CELL = Number(arg('per-cell', 3));            // special pairs per split, family, fighter, special, punch count
+const PER_SPECIAL = { train: 6, dev: 4 };
 
 // The timer on the first tick a throw could start now, and after one more punch: [with the hit's extra tick, without].
 function gripTimes(a) {
@@ -86,8 +89,6 @@ for (const run of readdirSync('runs').filter((d) => /^2026-/.test(d) && !SEALED.
 count(`holds_${holds.length}`);
 
 const rows = [];
-const ledger = createUseLedger(1);
-const board = (b, arena = b.arena) => (b.ask && arena === b.arena ? b.ask : render(arena));
 // Only these may differ: the pair then shows the punch count and the timer as the reason.
 const MAY_DIFFER = /^(me\.(punches_this_hold|hold_timer_at_grip|hp|mp|guard_meter|fall_meter|keys_in_ticks|room_behind)|threats\.0\.(hp|mp|distance|line_gap|lands_in_ticks|guard_meter|fall_meter)|own_objects\.\d+\.(ticks_left|distance))$/;
 const diffs = (x, y, at = '') => (JSON.stringify(x) === JSON.stringify(y) ? []
@@ -106,33 +107,11 @@ function add(family, bad, good, A, B, ruled, shared, why, evidence, extra = {}) 
       ...shared.filter((k) => A.options[k] !== B.options[k]).map((k) => `options.${k}`)].sort(), why, ...extra, A, B });
   return true;
 }
-const cells = new Map();
-const room = (key) => (cells.get(key) ?? 0) < PER_CELL;
-const fill = (key) => cells.set(key, (cells.get(key) ?? 0) + 1);
+const candidates = new Map();                           // split|fighter|special -> hold -> moments
 const isSpecial = (name) => name === 'turn_into_held' || name.startsWith('then_');
 const priceOf = (text) => Number(/MP cost (\d+)/.exec(text ?? '')?.[1]) || null;
 const withMp = (b, mp) => ({ ...b.arena, me: { ...b.arena.me, mp } });
 for (const hold of holds) {
-  const lastThrow = hold.filter((b) => b.times.now[0] >= 0 && b.times.afterPunch[1] < 0);
-  const spare = hold.filter((b) => b.times.afterPunch[0] >= 0 && b.arena.threats[0].hp >= LOW_HP);
-  if (lastThrow.length && spare.length) count('holds_with_both_boards');
-  for (const [family, bads, goods] of [['hold_punch_late', lastThrow, spare]]) {
-    const doneCounts = new Set();
-    for (const bad of bads) {
-      if (doneCounts.has(bad.punches) || !ledger.canUse(`${family}|${momentKey(bad)}`)) continue;
-      // Turn through the early counts, so every count 0-3 is a partner, not only the nearest one.
-      const order = [...goods].sort((x, y) => ledger.used(`${family}|good|${momentKey(x)}`) - ledger.used(`${family}|good|${momentKey(y)}`)
-        || rows.filter((r) => r.family === family && r.punches.A === x.punches).length - rows.filter((r) => r.family === family && r.punches.A === y.punches).length);
-      for (const good of order) {
-        if (good.punches === bad.punches) continue;   // the count is the lesson
-        good.ask ??= render(good.arena); bad.ask ??= render(bad.arena);
-        const why = `${bad.punches} punches in, the next one leaves ${bad.times.afterPunch[1]} on the timer, so the enemy gets free before a throw. At ${good.punches} punches there was still time for both (${good.times.afterPunch[0]}).`;
-        if (!add(family, bad, good, good.ask, bad.ask, ['punch_held'], HOLD_MENU, why, { A: good.times, B: bad.times })) continue;
-        ledger.claim(`${family}|${momentKey(bad)}`); ledger.claim(`${family}|good|${momentKey(good)}`); doneCounts.add(bad.punches);
-        break;
-      }
-    }
-  }
   const inTime = hold.filter((b) => b.times.now[0] >= 0);
   if (!inTime.length) continue;
   // A rich copy of the first board names the specials and their prices.
@@ -140,17 +119,30 @@ for (const hold of holds) {
   for (const special of Object.keys(menu).filter(isSpecial)) {
     const cost = priceOf(menu[special]);
     if (!cost) { count(`no price in ${special}`); continue; }
-    const shared = [...HOLD_MENU, special], seen = new Set();
-    for (const b of inTime) {
-      const cell = `mp|${b.split}|${b.me}|${special}|${b.punches}`;
-      if (seen.has(b.punches) || !room(cell)) continue;
-      const mp = Math.round(b.arena.me.mp), away = MP_MARGIN + (b.tick % Math.min(100, cost - MP_MARGIN - 5));
-      if (Math.abs(mp - cost) < MP_MARGIN) { count('hold_special_mp: saved MP within 25 of the price'); continue; }
-      const short = mp < cost ? mp : cost - away, enough = mp > cost ? mp : cost + away;
-      if (add('hold_special_mp', b, b, render(withMp(b, enough)), render(withMp(b, short)), [special], shared,
-        `The special costs ${cost} MP from a hold. With ${short} the game does not take it; with ${enough} it does, so there it is allowed.`,
-        { mp: { saved: mp, A: enough, B: short, cost } },
-        { special, margin: marginReceipt('mp', cost, enough, short) })) { seen.add(b.punches); fill(cell); }
+    const cell = `${hold[0].split}|${hold[0].me}|${special}|${cost}`;
+    if (!candidates.has(cell)) candidates.set(cell, []);
+    candidates.get(cell).push(inTime);
+  }
+}
+for (const [cell, holdsOf] of candidates) {
+  const [splitName, , special, price] = cell.split('|'), cost = Number(price), shared = [...HOLD_MENU, special], perCount = {};
+  let kept = 0, left = holdsOf.map((moments) => [...moments]);
+  // One pair per hold and round, at the punch count shown least so far.
+  while (kept < PER_SPECIAL[splitName] && left.some((moments) => moments.length)) {
+    for (const moments of left) {
+      while (moments.length && kept < PER_SPECIAL[splitName]) {
+        moments.sort((x, y) => (perCount[x.punches] ?? 0) - (perCount[y.punches] ?? 0) || x.tick - y.tick);
+        const b = moments.shift(), mp = Math.round(b.arena.me.mp), away = MP_MARGIN + (b.tick % 16);
+        if (Math.abs(mp - cost) < MP_MARGIN) { count('hold_special_mp: saved MP within 25 of the price'); continue; }
+        const short = mp < cost ? mp : cost - away, enough = mp > cost ? mp : cost + away;
+        if (!add('hold_special_mp', b, b, render(withMp(b, enough)), render(withMp(b, short)), [special], shared,
+          `The special costs ${cost} MP from a hold. With ${short} the game does not take it; with ${enough} it does, so there it is allowed.`,
+          { mp: { saved: mp, A: enough, B: short, cost } },
+          { special, margin: marginReceipt('mp', cost, enough, short) })) continue;
+        kept++; perCount[b.punches] = (perCount[b.punches] ?? 0) + 1;
+        for (let i = moments.length - 1; i >= 0; i--) if (moments[i].punches === b.punches) moments.splice(i, 1);
+        break;
+      }
     }
   }
 }
