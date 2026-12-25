@@ -1212,9 +1212,8 @@ export function semanticState({ arena, profile = null }) {
         ...(t.lifted && { lifted: true }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
-        // The off-screen note used to repeat this in the instructions; the row
-        // carries it instead (the owner, step 4). Present only when off screen.
-        ...(t.onScreen === false ? { on_screen: false } : {}),
+        // Whether he is on the camera is not told (the owner, 12-25): the game has no screen, the distance says how far
+        // he is, and the mark taught "run away" (findings.md F46).
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),
