@@ -54,6 +54,12 @@ compiles one row per width (`max_rows=1`, `training/serve/scripts/vela_server.py
 waiting and no flag for either without the owner's go. `node scripts/check-one-question.mjs` fails if any of this
 changes.
 
+**A question we no longer want still finishes first** (the owner, 12-06, 836eb6b2:3759: "drops the old stale pick and fire
+immediately another question when it arrives so we would have a fresher snapshot than sending the question right at the
+moment we considered this old shot as stale"; again 12-25, "add it as a rule"). Mark it dropped, send nothing while it is
+still being answered, and build the new question from the game as it is when the old answer lands. This holds for every
+reason to drop an answer: a change in the fight, a reflex, being held, a follow-up window or drain move that ended.
+
 ## Answers go in the reply; the code is the source (the owner, 12-05)
 
 - "if i asked for information that could be grasped through a session reply do that don't draft a md file for me to
