@@ -268,9 +268,11 @@ not yet audited against the code.
 Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (built 12-25 after "go", daaa290f:12445).
 1. Our own balls are harmless: 40 draft pairs (`own_ball`, `training/build-flips-timing.mjs`); a quiz question is proposed, not written.
 2. No jump or leap attack at a falling enemy: 40 draft pairs (`jump_at_falling`).
-3. Stopping a drain move: a small draft set (`drain_stop`); more needs the 90 games of 12-23, which are out of the data today.
-4. Not starting a fixed move on an enemy going down: draft pairs (`fixed_at_falling`), taught, not a harness rule.
-5. Enemy count for five arrows (Henry) and five stars (Rudolf): examples only (`scratch/enemy-count-1225.mjs`); needs a push-up-only pair.
+3. Stopping a drain move: 22 draft pairs (`drain_stop`), 11 of them from the 90 games of 12-23.
+4. Not starting a fixed move on an enemy going down: 19 draft pairs (`fixed_at_falling`), taught, not a harness rule; the council says
+   whether they stay (F51).
+5. Enemy count for five arrows (Henry) and five stars (Rudolf): 21 draft pairs that only raise the move (`training/build-flips-count.mjs`).
 6. Hold specials: 45 draft pairs (`training/build-flips-hold.mjs`, output `scratch/hold-pairs-1225`).
-Then: Neon and Sol on everything after `b76b559`, the behaviour problems, training (own go), new games (own go).
+Then: the council on everything after `b76b559` (Neon high, Astra 6.3 medium, Grok 4.7 medium; brief draft waits for the owner's feedback,
+`~/.mngr/council/lf2-touchup-review/brief-1.md`), the behaviour problems, training (own go), new games (own go).
 Built 12-25, never played live: the brake (LouisEX included), the drain-move menu and its missed answers, no off-screen mark, the punch text.

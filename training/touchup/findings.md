@@ -700,3 +700,17 @@ arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (fir
 - In the 90 games 42 of 551 answers asked in a drain move landed after it ended (`scratch/drain-late.mjs`). The moves ended by MP
   running out 45 of 63 times, by a key 16, by a hit 2.
 - The off-screen mark was wrong too: in 30 of the 90 games 240 of 1,036 marked enemies were still inside the camera.
+
+## F51. Fixed moves at a falling enemy, and enemies who flip up (12-25)
+
+- 171 t9 games of 12-19 to 12-23 (`scratch/fixed-at-falling.mjs`, counting only moves that start after the answer): a fixed move whose
+  first hit was due after he landed hit 2 of 70; a jump or leap attack 3 of 94. Both fixed-move hits, and one of the three others, came
+  after he flipped up out of the fall. 38 of 508 falls (7%) end in a flip, and nothing in the ask foretells it.
+- So "can't work" is not certain at a falling enemy, as it is at a lying one. The drafts drop a moment when the saved game shows him up
+  before the last hit. `falling_enemy_late` (110 pairs in data-t9, all shots) has no such check.
+- The owner's Woody clip (`runs/2026-12-23T01-07-32`, ticks 994-1021): the turning kick started with Freeze walking 97 away and hit three
+  times for 60, the third time in the fall. No draft pair covers such a start.
+- Why our own balls are in the ask at all: the model could not see its shot on the way and fired again, 54 times in Henry's games and 108
+  in John's (836eb6b2:3759 note 5, the owner: "we need to add it to the state"; note 6: "i'm not sure why we hid them").
+- Raising block on the good side of 40 `own_ball` pairs would have taken block from 7.99% to 8.93% of the pairs (cap 8%), so they only
+  lower it (`bad_only`). `teaches_block` still counts such a pair as raising block.

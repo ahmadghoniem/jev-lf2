@@ -127,8 +127,12 @@ Every standing ruling that binds the harness, asks, data, and training for the t
   work without it, so do not teach avoiding them at low MP.
 - **The two-choice menu in a drain move stays** (12-25, daaa290f:12424 note 15, confirmed by "go" at :12445: "Agreed, but it needs to be done
   right"). An answer that misses the move (it ended by a hit or by MP running out) is dropped and asked again (`f60ad32`).
-- **The model is not told whether the enemy is on the camera** (12-25, daaa290f:12445 "go"); `scripts/check-menu-cuts.mjs` and
-  `training/scripts/check-data.py` fail if the mark returns.
+- **The off-screen mark is for the council to judge** (12-25, daaa290f:13277 "go", on "let the council judge"). It was removed the same day
+  (:12445 "go", `add944f`) and stays out until then; no games are played before that.
+- **Five arrows and five stars are taught as good against several enemies, never as wrong against one** (12-25, daaa290f:13277 "go").
+- **The 90 games of 12-23 feed the drain-move stop pairs and nothing else** (12-25, daaa290f:13277 "go").
+- **A council seat gets recall, and may hand reading to cheaper agents: Neon to Helium, Astra to Luna** (12-25, daaa290f:13277 "go"). For
+  this review only, Astra 6.3 sits in Sol's place.
 - **The hold punch reads "Punch the enemy you hold, 15 a punch."; that it keeps the hold is a quiz fact** (12-25, daaa290f:12445 "go").
 - **The leap attack and its strike stay one choice** (12-25, daaa290f:12424 note 8: "it needs to be done correctly, as in being chosen correctly").
 - **Agreed but unbuilt items are repeated in every update until built** (12-25, daaa290f:12424 note 17: "it should be kept raised because they
