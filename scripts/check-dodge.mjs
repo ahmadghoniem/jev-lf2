@@ -298,7 +298,7 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.equal(createReflex()(reach)?.kind, 'block_swing', 'L29 reach: 2026-12-10T23-20-19 t43 John punch at dx=56 must block');
   console.log('L29 swing reachability (far, height, facing_away, knife whiff = no block; reachable = block): ok');
 
-  // The block faces against the swing when the enemy overlaps or has passed us (BETA, blockFace in reflex.mjs). Each
+  // The block faces against the swing when the enemy overlaps or has passed us (blockFace in reflex.mjs). Each
   // case is a saved tick where blocking toward the enemy let the hit through; [fighter's side, keys now].
   const { P4_KEYS: K } = await import('../src/executor/keyboard.mjs');
   const { profileFor } = await import('../src/lf2data/tables.mjs');

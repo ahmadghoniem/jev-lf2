@@ -7,7 +7,7 @@ import { steers } from '../lf2data/profile.mjs';
 import { punchReturnReason } from '../state/enemykit.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
 
-// BETA (the owner, 12-23: "i can revert it later so this is something in beta or in review"). The game lets a swing
+// Kept by the owner after the clips of 12-25 ("we can keep it. That's okay"). The game lets a swing
 // through a block when the attacker faces the same way as the blocker and the hit does not pull (engine-proofs G1).
 // Blocking toward the enemy fails that way when it overlaps or has passed us and swings facing away from its own side
 // of us; then the block must face against the attacker's facing. Null: toward the enemy is right, as before.
