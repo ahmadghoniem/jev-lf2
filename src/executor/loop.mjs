@@ -1010,7 +1010,12 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         const { up: upKey, down: downKey } = keys ?? P4_KEYS;
         const held = steerNow?.length && steering !== planned
           ? [...(step.hold ?? []).filter((k) => k !== upKey && k !== downKey), ...steerNow] : step.hold ?? [];
-        await kb.hold(steadyShot(held, arena, myDoing), { again: !!plan.runs });
+        // A brake is one press the other way while running, where the game reads it at once and starts no run (px.js
+        // @872419: state 2 with the opposite key down goes to frame 218). The double-tap guard must not hold it back: a
+        // "run away" pick that a new answer replaces was preceded by a walk toward the enemy, so that key had just been
+        // let go, the press was refused, and the fighter ran on for up to 8 ticks (12-25: 148 of 660 brakes in the 90
+        // games of 12-23, scratch/brake-held.mjs; the owner, 12-24: "facing the wrong way just to be able to execute a move").
+        await kb.hold(steadyShot(held, arena, myDoing), { again: !!plan.runs || !!step.brake });
         let triggerSent = false;
         for (const code of step.tap ?? []) {
           const beforeDispatch = kb.dispatchCount?.(code);
