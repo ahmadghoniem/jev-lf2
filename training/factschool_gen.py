@@ -62,6 +62,7 @@ KIND_GROUND_TRAIN = {
     "ball_clash": 6,
     "field_vs_object": 6,
     "melee_reach_check": 8,
+    "whose_ball": 12,
 }
 
 
@@ -947,6 +948,8 @@ for (const d of dirs) {
     if (lying) cands.push(['lying', {}]);
     if (burning) cands.push(['burning', {}]);
     if (balls.length >= 2) cands.push(['ball2', { nBalls: balls.length }]);
+    if (balls.length === 0 && !hurtItems.length && !field) cands.push(['ball_none', {}]);
+    if (balls.length >= 1) cands.push([(a.ownEnergy ?? []).some((e) => e.inFlight) ? 'ball_ours' : 'ball_his', {}]);
     if (balls.length >= 1 && hurtItems.length >= 1) cands.push(['weaponBall', {}]);
     if (field && (balls.length >= 1 || hurtItems.length >= 1)) cands.push(['fieldBall', {}]);
     if (offscreen) cands.push(['offscreen', {}]);
@@ -3438,6 +3441,21 @@ def generate_loop_ground_specs(fighters: dict) -> list[dict]:
     return specs
 
 
+def generate_whose_ball_specs() -> list[dict]:
+    """Specs for "whose ball can hurt you?" (the owner, 12-25, daaa290f hypermark note 9: "agreed yet they shouldn't be
+    biased"). Grounded only, one spec per situation, the same number of questions each: only his ball in play, only ours,
+    both, none. So "it is yours" is right in one situation out of four, and the answer is read from the state."""
+    return [{
+        "group": "game_rule", "dim": "game_rule", "F": "rules", "move": f"ball_{which}", "kind": "whose_ball",
+        "qs": ["", ""], "ans": "", "pool": [],
+        "evidence": [
+            "px.js hit test @893033 (a ball meets a fighter only when their groups differ)",
+            "scratch/own-hits.mjs: 0 of 3,686 hits on us in 131 games came from an object we fired",
+        ],
+        "eng": {"which": which},
+    } for which in ("his", "ours", "both", "none")]
+
+
 def fact_pool_loop() -> tuple[str, ...]:
     return (
         "yes: a loop's hit still lands on a lying enemy in full, because the loop's own attack box reaches the ground.",
@@ -4315,6 +4333,9 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         if F in TAUGHT:
             return (["ball2"], "F", "strike")
         return None
+    if kind == "whose_ball":
+        return ({"his": ["ball_his"], "ours": ["ball_ours"], "both": ["ball2", "ball_ours"], "none": ["ball_none"]}
+                [fact["eng"]["which"]], None, "whose")
     if kind == "melee_reach_check":
         return (["reach_close", "reach_in", "reach_out", "reach_far", "reach_off"], "F", "reach")
     return None
@@ -5333,7 +5354,38 @@ def b_reach(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | N
     return (train, test, ans, wrongs)
 
 
+def b_whose(fact: dict, state: dict, arena_balls=None, sample=None) -> tuple | None:
+    """Whose balls are in play, and which of them hurt us on a touch. Every question offers the same six answers, so
+    none of them points at its situation. A state with anything else in the air is left out."""
+    if len(state.get("threats") or []) != 1:
+        return None
+    danger, own = state.get("danger") or [], state.get("own_projectiles") or []
+    if len(_danger_balls(state)) != len(danger) or len(_own_balls(state)) != len(own):
+        return None
+    if any(_danger_ball_class(d["what"]) == "flame" for d in [*danger, *own]):
+        return None  # a flame is no ball
+    which = "both" if danger and own else "his" if danger else "ours" if own else "none"
+    if which != fact["eng"]["which"]:
+        return None
+    foe = _foe_name(state)
+    lines = {
+        "his": f"only {foe} has a ball in play, and it hurts you if it touches you",
+        "ours": "only you have a ball in play, and it can't hurt you",
+        "both": f"you and {foe} both have a ball in play, and only {foe}'s can hurt you",
+        "none": f"neither you nor {foe} has a ball in play right now",
+        "ours_wrong": "only you have a ball in play, and it hurts you if it touches you",
+        "both_wrong": f"you and {foe} both have a ball in play, and either one can hurt you",
+    }
+    train = [
+        "From the state, whose balls are in play, and which of them can hurt you?",
+        "Look at the balls in the state. Whose are they, and can they hurt you?",
+    ]
+    test = "Going by the state, who has a ball in play and which ball can hurt you?"
+    return (train, test, lines[which], [v for k, v in lines.items() if k != which])
+
+
 BUILDERS = {
+    "whose": b_whose,
     "fall": b_fall, "burn": b_burn, "dizzydmg": b_dizzydmg, "hold": b_hold,
     "dizzyclock": b_dizzyclock, "runedge": b_runedge, "grabtime": b_grabtime, "louishp": b_louishp,
     "louisarm": b_louisarm, "rudolfform": b_rudolfform, "turnback": b_turnback, "pair": b_pair, "ice": b_ice, "chaser": b_chaser,
@@ -5993,7 +6045,8 @@ def main() -> int:
           f"{dict(sorted(grounded['totals'].items()))}")
     fight_facts = ([f for f in rule_facts if grounded_targets(f) is not None]
                    + generate_reach_ground_specs(fighters)
-                   + generate_loop_ground_specs(fighters))
+                   + generate_loop_ground_specs(fighters)
+                   + generate_whose_ball_specs())
     ground_rows, ground_stats = materialize_grounded_rows(fight_facts, pools, game_split, bucket_train)
     rows.extend(ground_rows)
 
