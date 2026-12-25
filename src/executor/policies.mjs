@@ -37,7 +37,7 @@ export function offer(arena, profile, explain = null) {
       ...followUpEnemy(arena) });
     if (Object.keys(grip).length) return executableOptions({ ...grip, ...more }, { arena, profile });
   }
-  const drain = drainOptions(frames, arena.me, soon, profile?.name ?? null);
+  const drain = drainOptions(frames, arena.me, soon, profile);
   if (drain) return executableOptions(drain, { arena, profile });
   const fall = fallOptions(framesFor(arena.me.id), arena.me);
   if (Object.keys(fall).length) {

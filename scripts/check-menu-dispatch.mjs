@@ -512,6 +512,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
             const names = Object.keys(options);
             assert.equal(names.length, 2, `${name} ${Ts}: ${names}`);
             assert.ok(names[0] === 'carry_on' && names[1].startsWith('then_stop_'), `${name} ${Ts}: ${names}`);
+            assert.match(options.carry_on, Ts >= 270 && Ts <= 275 ? /pouring fire/ : name === 'Firen' ? /for 45\. It/ : /35 a hit/, `${name} ${Ts} says what it hits`);
             return Promise.resolve({ action: 'carry_on' });
           },
         });

@@ -935,14 +935,25 @@ export const WAIT_TEXT = 'Hold position and do nothing this instant.';
 // During a move that takes MP as it plays (Firen's fire run and fire breath, Dennis's whirlwind kick) only two things
 // can be done: let it go on, or end it. Block is the same key as the stop, and nothing else can start before the move
 // ends (the owner, 12-23 "it shouldn't be having both of them to pick from"; 12-25 "I like that, carry on and stop. And
-// we should also hide block"). The stop text is the owner's wording (12-23 "agreed").
-export const CARRY_ON_TEXT = 'Keep this move going. It keeps taking MP.';
+// we should also hide block"). The stop text is the owner's wording (12-23 "agreed"). Carrying on says what the move
+// does: with only "keep this move going" the t9 model never carried on, even with the enemy right in front (0 of 45
+// saved questions); with what it hits, 27 of 45, and still 0 of 45 with him on the floor (scratch/wording-1225.mjs).
+const CARRY_ON = {
+  burn_run: ['fire_run', (hit) => `Keep running on fire, hitting anything in your way for ${hit}.`],
+  flame: ['inferno', () => 'Keep pouring fire out in front of you.'],
+  c_foot: ['whirlwind_kick', (hit) => `Keep kicking forward, ${hit} a hit.`],
+};
 export const STOP_TEXT = 'End this move now and save its MP. Nothing else can start until it ends.';
-export function drainOptions(frames, me, win, fighter = null) {
+export function drainOptions(frames, me, win, profile = null) {
   if (!mpLoopFrames(frames).has(me.frame)) return null;
   const stops = (win?.links ?? []).filter((l) => endsMove(frames, l.to)).sort((a, b) => a.startsIn - b.startsIn);
   if (!stops.length) return null;
-  return { carry_on: CARRY_ON_TEXT, [`then_${linkName(frames, stops[0], win.links, fighter)}`]: STOP_TEXT };
+  // The same number per hit as the move's own menu line.
+  const [name, say] = CARRY_ON[frames[me.frame].name] ?? [];
+  const move = profile?.moves?.find((m) => m.name === name);
+  const hit = move?.hitDamages?.[0] ?? move?.damage;
+  const going = say && (hit || name === 'inferno') ? say(hit) : 'Keep this move going.';
+  return { carry_on: `${going} It keeps taking MP.`, [`then_${linkName(frames, stops[0], win.links, profile?.name ?? null)}`]: STOP_TEXT };
 }
 export const inTheAir = (frames, me) => flipping(frames, me) || me?.frame === JUMP_AIR_FRAME;
 export function airAttackOptions(profile, frames, me, { held = null, mp = 0, hp = null, enemyWindow = null, nearest = Infinity,
