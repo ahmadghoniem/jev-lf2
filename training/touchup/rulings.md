@@ -138,3 +138,5 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Agreed but unbuilt items are repeated in every update until built** (12-25, daaa290f:12424 note 17: "it should be kept raised because they
   might get lost through the compactions"). The list: `plan.md`, "Standing list".
 - **The automatic block that faces the hit stays** (12-25: "we can keep it. That's okay").
+- **Notes that arrive through Hypermark are the owner's go** (12-25, daaa290f:13694: "moving forward anything you recieve from hypermark is a
+  go"). Their own words decide what each one covers; an unclear or conflicting note is still asked about.
