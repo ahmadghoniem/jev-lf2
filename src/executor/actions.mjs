@@ -1,6 +1,6 @@
 
 import { P4_KEYS } from './keyboard.mjs';
-import { doing, unhittable } from '../state/arena.mjs';
+import { doing as stateDoing, unhittable } from '../state/arena.mjs';
 import { BODY_HALF, takesCombo, holdTransform, nextWindow, findLink } from '../lf2data/frames.mjs';
 import { pressPlan, comboOf, SPECIAL_SEQUENCE } from './press-plan.mjs';
 import { framesFor, profileFor, idFor, REELING } from '../lf2data/tables.mjs';
@@ -379,6 +379,14 @@ function canStart(me, mine, seq) {
   const combo = comboOf(seq);
   if (!combo) return CAN_START.has(mine);
   return takesCombo(framesFor(me.id), me.frame, combo) || (['forward', 'up', 'down'].includes(seq[1]) && CAN_START.has(mine));
+}
+
+// LouisEX's run carries a hit box (frames 9-11), so the state calls it "attacking", but the keys work as in any run: the
+// other direction brakes it and Defend rolls. Read as an attack, no pick ever braked it: 12 of 12 blocks picked in it
+// rolled, and a special waited while he ran on (t9 games, scratch/louisex-1225.py).
+function doing(f, held) {
+  const word = stateDoing(f, held);
+  return framesFor(f?.id)?.[f?.frame]?.state === 2 ? 'running' : word;
 }
 
 const BLOCK_FRAMES = new Set([110, 111]);

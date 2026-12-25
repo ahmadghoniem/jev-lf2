@@ -520,6 +520,29 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         assert.ok(going.holds.every(({ keys }) => !keys.includes(P4_KEYS.defend)), `${name} ${Ts}: carrying on never blocks`);
       }
     }
+    // The move can end before the reply, or start before it (12-25). Late "carry on": dropped, the fighter does not
+    // idle on it. A block asked for before the move: dropped, it would end the move. "Carry on" ends with the move.
+    const drainFoe = davisEnt({ x: 450, z: 350 });
+    const burnt = (Ts) => [woodyEnt({ id: 7, name: 'Firen', Ts }), drainFoe];
+    const lateCarry = await runScripted({ seconds: 0.2, name: 'Firen', frames: () => burnt(0), decide: async () => ({ action: 'carry_on' }) });
+    assert.ok((lateCarry.counts.answers.windowClosed ?? 0) >= 1, 'a "carry on" after the move is dropped');
+    assert.ok(lateCarry.rows.every(({ action }) => action !== 'carry_on'), 'and never becomes the action');
+    const earlyBlock = await runScripted({ seconds: 0.2, name: 'Firen', frames: () => burnt(260), decide: async () => ({ action: 'defend' }) });
+    assert.ok((earlyBlock.counts.answers.windowClosed ?? 0) >= 1, 'a block asked for before the move is dropped inside it');
+    assert.ok(earlyBlock.holds.every(({ keys }) => !keys.includes(P4_KEYS.defend)), 'and does not press Defend');
+    const asked = [];
+    const ended = await runScripted({ seconds: 0.3, name: 'Firen', frames: (t) => burnt(t < 5 ? 260 : 0),
+      decide: async (_tick, { options }) => { asked.push(Object.keys(options)); return { action: 'carry_on' in options ? 'carry_on' : 'wait' }; } });
+    assert.ok(ended.rows.some(({ action, tick }) => action === 'carry_on' && tick < 5), '"carry on" runs during the move');
+    assert.ok(ended.rows.filter(({ tick }) => tick >= 5).every(({ action }) => action !== 'carry_on'), 'and ends with it');
+    assert.ok(asked.some((names) => !names.includes('carry_on')), 'the next question has the ordinary menu');
+    // LouisEX's run hits by itself and is still a run: a special brakes it first, and a block with nothing coming does too.
+    for (const pick of ['special_air_push', 'defend']) {
+      const run = await runScripted({ seconds: 0.2, name: 'Louis',
+        frames: () => [woodyEnt({ id: 50, name: 'LouisEX', Ts: 9, x: 400, As: 1 }), davisEnt({ x: 800 })], decide: async () => ({ action: pick }) });
+      const first = run.holds.find(({ keys }) => keys.length);
+      assert.deepEqual(first?.keys, [P4_KEYS.right], `${pick} in LouisEX's run brakes first: ${JSON.stringify(run.holds)}`);
+    }
     // A brake before a special goes out on its first tick, past the double-tap guard (12-25).
     const braked = await runScripted({
       seconds: 0.2, name: 'Firen', frames: () => [woodyEnt({ id: 7, name: 'Firen', Ts: 9, x: 400, As: 1 }), davisEnt({ x: 800 })],

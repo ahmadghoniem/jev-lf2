@@ -595,9 +595,15 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // A landing pick is open for the whole time in the air, a jump attack's included: after its swing the fighter
     // falls back onto the jump frame and lands on the same crouch (Neon 3705da7c: 19% of the missed landing picks in
     // step 160's games were asked during a jump attack, offered and never run).
+    // "Carry on" and "stop" are answers to a drain move, and nothing else is an answer inside one: the move can end
+    // before the reply (MP ran out in 45 of 63 moves of the 90 games of 12-23, a hit in 2; 42 of 551 replies came after
+    // the end), or start before it (36 replies). Either way the answer is dropped and a fresh question goes out at once
+    // (the owner, 12-25: "we wouldn't always be in the same situation"; scratch/drain-late.mjs).
+    const drainNow = mpLoopFrames(framesFor(arena.me.id)).has(arena.me.frame);
     const windowClosed = (pick) => {
+      if (pick === 'carry_on') return !drainNow;
       if (LANDINGS.has(pick)) return !flipped && !airborne;
-      if (!String(pick).startsWith('then_')) return false;
+      if (!String(pick).startsWith('then_')) return drainNow;
       const frames = framesFor(arena.me.id);
       return !findLink(frames, nextWindow(frames, arena.me.frame, arena.me.waiting ?? 0), pick.slice(5), arena.me.name);
     };
@@ -739,6 +745,10 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (pendingDispositions.has(deferred?.askedAt)) disposition(deferred, 'dropped', 'hold_ended');
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null;
       idleWhy = 'the hold ended';
+    }
+
+    if (action === 'carry_on' && !drainNow && source === policy.name) {
+      action = 'wait'; source = 'idle'; stance = null; plannedFor = null; idleWhy = 'the move ended'; lastAsk = 0;
     }
 
     if (!flipped && !airborne && LANDINGS.has(action) && source === policy.name) {
