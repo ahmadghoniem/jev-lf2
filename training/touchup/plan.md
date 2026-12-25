@@ -262,3 +262,15 @@ not yet audited against the code.
 - Waiting for the owner: the drain-move menu; the off-screen mark; how to teach that our own balls are harmless; the hold pairs cut from 96 to
   about 44 (at most 6 per move, without `hold_punch_late`, which repeats `hold_fifth_punch`); a two-sided hold lesson, since the
   only hold pairs in data-t9 (23) rule the punch out.
+
+## Standing list: agreed, not in the data or the game yet (repeat in every update until built)
+
+Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (built 12-25 after "go", daaa290f:12445).
+1. Our own balls are harmless: 40 draft pairs (`own_ball`, `training/build-flips-timing.mjs`); a quiz question is proposed, not written.
+2. No jump or leap attack at a falling enemy: 40 draft pairs (`jump_at_falling`).
+3. Stopping a drain move: a small draft set (`drain_stop`); more needs the 90 games of 12-23, which are out of the data today.
+4. Not starting a fixed move on an enemy going down: draft pairs (`fixed_at_falling`), taught, not a harness rule.
+5. Enemy count for five arrows (Henry) and five stars (Rudolf): examples only (`scratch/enemy-count-1225.mjs`); needs a push-up-only pair.
+6. Hold specials: 45 draft pairs (`training/build-flips-hold.mjs`, output `scratch/hold-pairs-1225`).
+Then: Neon and Sol on everything after `b76b559`, the behaviour problems, training (own go), new games (own go).
+Built 12-25, never played live: the brake (LouisEX included), the drain-move menu and its missed answers, no off-screen mark, the punch text.

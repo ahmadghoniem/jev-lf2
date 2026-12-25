@@ -690,3 +690,13 @@ line, `arrives_in_ticks`, which here counts to the enemy, not to us. No quiz row
 teaches it. Saying it in the text did not help the current model ("your own ..., it cannot hurt you": block 29; without the
 arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (first trained with own balls listed) blocked in
 59-62% of asks with one listed against 34-43% without, on 12-12 and 12-13.
+
+## F50. LouisEX's rolls, repeated air pushes, answers that miss a drain move (12-25)
+
+- LouisEX's run carries a hit box, so our code read it as an attack and did not brake: 12 of 12 blocks picked in it became rolls
+  (`scratch/louisex-1225.py`). Fixed in `f60ad32`. The opposite key is the right brake: the game reads it at once in a run.
+- His air push starts again on Attack (frames 263/264 go back to 260), for 100 MP. Before the hold fix 5 of 9 pushes were such repeats,
+  from hold punches pressed while nobody was held; after it 0 of 13.
+- In the 90 games 42 of 551 answers asked in a drain move landed after it ended (`scratch/drain-late.mjs`). The moves ended by MP
+  running out 45 of 63 times, by a key 16, by a hit 2.
+- The off-screen mark was wrong too: in 30 of the 90 games 240 of 1,036 marked enemies were still inside the camera.
