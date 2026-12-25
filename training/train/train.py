@@ -662,8 +662,11 @@ def eval_flips(rows_, name):
         drop = (pa - pb) if pr["bad_side"] == "B" else (pb - pa)
         bad = ps[1] if pr["bad_side"] == "B" else ps[0]
         pg_, pb_ = (pa, pb) if pr["bad_side"] == "B" else (pb, pa)
-        top_bad = int(bad.argmax().item() in idx)
-        rel_ok = int(pb_ <= 0.5 * pg_ and drop > 0)
+        # On a `good_only` pair the move is right on both boards: picking it on the other one is no mistake, and the
+        # pair passes when it is rated higher where it is taught.
+        good_only = bool(pr.get("good_only"))
+        top_bad = 0 if good_only else int(bad.argmax().item() in idx)
+        rel_ok = int(drop > 0) if good_only else int(pb_ <= 0.5 * pg_ and drop > 0)
         joint_ok = int(bool(rel_ok) and not top_bad)
         f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0, 0.0, 0.0])
         f[0] += 1; f[1] += int(drop > 0.05); f[2] += drop; f[3] += top_bad; f[4] += rel_ok; f[5] += joint_ok
@@ -1798,7 +1801,9 @@ while step < total:
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
                     halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
-                    fl = fl + args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
+                    # A `good_only` pair (five arrows against several enemies, owner 12-25): the move works on both
+                    # boards, so nothing is pushed down on the other one; it only gives the margin to rise above.
+                    fl = fl + (0.0 if pr.get("good_only") else 1.0) * args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
                     bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
             # Every live pair but a `bad_only` one (wall pairs, owner 12-22): the good board gets its half of the

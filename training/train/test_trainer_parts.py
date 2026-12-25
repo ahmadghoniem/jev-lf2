@@ -294,6 +294,13 @@ _p_bad = float(torch.softmax(torch.tensor([0.0, 0.5, 0.5]), -1)[0])
 check("D3 eval_flips logs mean_p_good next to the bad-board probability",
       _ef_fam["mean_p_good"] == round(_p_good, 4) and _ef_fam["mean_p_ruled_out"] == round(_p_bad, 4),
       f"good={_ef_fam['mean_p_good']} bad={_ef_fam['mean_p_ruled_out']}")
+# A `good_only` pair (five arrows against several enemies, 12-25): the move works on both boards, so picking it on the
+# other one is no mistake, and the training step pushes nothing down there.
+_go = ns["eval_flips"]([{**_ef_pair, "good_only": True}], "flips_dev")["melee_out_of_reach"]
+check("good_only pair: never counted as a wrong pick, passes when rated higher where taught",
+      _go["top_ruled_out"] == 0 and _go["joint_pass"] == 1, f"{_go}")
+check("good_only pair: the training step gives its other board no weight",
+      '(0.0 if pr.get("good_only") else 1.0) * args.flip_weight * sum(flip_loss(' in src)
 check("D3 mean_p_good is logged in the eval_flips event",
       any(e.get("event") == "eval_flips" and e.get("melee_out_of_reach", {}).get("mean_p_good") is not None
           for e in logged),
