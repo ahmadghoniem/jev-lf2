@@ -8,11 +8,16 @@
 //   drain_stop        B: a drain move (fire run, fire breath, whirlwind kick) with the enemy on the floor, or already run past.
 //                     A: the enemy in front, and the same move hit him. Ruled out on B: carry_on. Stopping is never ruled out.
 //   own_ball          B: a live ball of ours, no shot of his, and the enemy on the floor or 200+ away and not attacking: there is
-//                     nothing to block. A: his ball comes at us and the block took it. Ruled out on B: defend.
+//                     nothing to block. A: his ball comes at us and the block took it. Ruled out on B: defend. `bad_only`:
+//                     the block is lowered on B and not raised on A, because the model already blocks too much.
 //
 // Both boards are saved moments of the same fighter, but for that jump attack. A rests on what the log shows happened (he lost HP
 // while our move's hit frames were out; our block frame 111 took the ball), B on the fall clock and the move's own frames: a
 // lying body (230/231) has no body box (px.js XNl6 @893296). Who picked what is never read as right.
+// An enemy can flip up out of a fall (38 of 508 falls in the t9 games, scratch/fixed-at-falling.mjs), stand, and be hit after all.
+// So a B board of the two falling families also needs the saved game to show him still down until the last hit tick.
+// The 90 games of 12-23 feed drain_stop and nothing else (the owner, daaa290f:13277 "go", note 6 "agreed"): the older games have
+// too few such moments. Every fourth of them is for checking.
 // Run: node training/build-flips-timing.mjs --out <dir> [--shard 0/4]   then   --merge <dir>
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { studentAsk, foeObjects, foeStrikes } from './engine-targets.mjs';
@@ -48,7 +53,8 @@ function strikeOf(frames, entry) {
   return { ids, span: first == null ? null : last - first };
 }
 
-function scan(run, pools, funnel) {
+const OVERNIGHT = (d) => d >= '2026-12-23T00-10' && d < '2026-12-23T03';
+function scan(run, pools, funnel, i = 0) {
   const count = (k) => { funnel[k] = (funnel[k] ?? 0) + 1; };
   let meta; try { meta = JSON.parse(readFileSync(`runs/${run}/manifest.json`, 'utf8')); } catch { return; }
   if (!meta.endedAt || meta.policy === 'force' || meta.difficulty !== 'crazy' || meta.character === meta.vs
@@ -59,7 +65,7 @@ function scan(run, pools, funnel) {
     const i = from.get(tick); return i == null ? [] : ticks.slice(i, i + n); };
   const taken = {};
   const free = (fam, side, tick) => { const t = taken[fam + side] ??= []; return t.length < (fam === 'drain_stop' ? PER_RUN_DRAIN : PER_RUN) && t.every((x) => Math.abs(x - tick) >= GAP); };
-  const sp = VAL.has(run) ? 'dev' : 'train', profile = profileFor(meta.character), frames = framesFor(profile.id ?? 0) ?? null;
+  const drainOnly = OVERNIGHT(run), sp = VAL.has(run) || (drainOnly && i % 4 === 0) ? 'dev' : 'train', profile = profileFor(meta.character), frames = framesFor(profile.id ?? 0) ?? null;
   for (const j of parse('judgements.jsonl')) {
     const a = j.arena, me = a?.me, foe = a?.threats?.[0];
     if (!me || a.threats.length !== 1 || me.name !== meta.character || foe.name !== meta.vs || !(me.hp > 0) || !(foe.hp > 0) || a.held) continue;
@@ -80,7 +86,7 @@ function scan(run, pools, funnel) {
       }
       continue;
     }
-    if (!CALM.has(mine)) continue;
+    if (drainOnly || !CALM.has(mine)) continue;
     const keys = [...JUMPS.map((k) => ['jump_at_falling', k]), ...(FIXED[me.name] ?? []).map((k) => ['fixed_at_falling', `special_${k}`])];
     if (foeState === 12 && foe.y < 0) {
       if (keys.every(([fam]) => !free(fam, 'B', j.tick))) continue;
@@ -92,6 +98,7 @@ function scan(run, pools, funnel) {
         const { span } = strikeOf(F, move.followUp ? F[move.entry]?.id : move.entry), strike = delay + inTicks, end = strike + Math.max(span ?? 0, key === 'jump_attack' ? 15 : 0);
         if (strike <= land + 1) { count(`${fam} B: the strike could still meet the fall`); continue; }
         if (end >= land + LYING) { count(`${fam} B: he may be up again`); continue; }
+        const rest = after(j.tick, end + 1); if (rest.length <= end || rest.some((t) => ![12, 14].includes(framesFor(foe.id)?.[t.threats?.[0]?.frame]?.state))) { count(`${fam} B: he got up or flipped before the last hit`); continue; }
         const reach = key === 'jump_attack' && move.kind === 'melee' ? contactReach(move) : null;
         if (reach && foe.gap <= reach - 25 && Math.abs(foe.z - me.z) <= 10 && (foe.infront ?? true)) {
           const up = { ...foe, frame: 0, waiting: 0, y: 0, dy: 0 - (me.y ?? 0), vy: 0, vx: 0, fall: 0 }; up.doing = doing(up); up.vulnerable = false; up.helpless = false;
@@ -125,6 +132,8 @@ if (arg('out')) {
   const [n, of] = arg('shard', '0/1').split('/').map(Number), pools = [], funnel = {};
   const runs = readdirSync('runs').filter((d) => d >= arg('since', '2026-11-19') && d < '2026-12-19T22' && !OUT_OF_DATA.has(d)).filter((_, i) => i % of === n);
   for (const run of runs) if (existsSync(`runs/${run}/ticks.jsonl`)) scan(run, pools, funnel);
+  const night = readdirSync('runs').filter(OVERNIGHT).filter((d) => /"character": ?"(Firen|Dennis)"/.test(readFileSync(`runs/${d}/manifest.json`, 'utf8')));
+  night.forEach((run, i) => { if (i % of === n) scan(run, pools, funnel, i); });
   writeFileSync(`${OUT}/pool-${n}.json`, JSON.stringify({ pools, funnel, runs: runs.length })); console.log(n, runs.length, JSON.stringify(funnel));
 } else {
   const parts = readdirSync(OUT).filter((f) => /^pool-\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(`${OUT}/${f}`, 'utf8')));
@@ -144,7 +153,7 @@ if (arg('out')) {
       const g = partner ? { run: b.run, tick: b.tick, board: partner, extra: { standing_at: b.extra.gap, reach: b.extra.reach, edited: 'enemy standing' } } : goods.find((x) => x.me === b.me && x.foe === b.foe && x.key === b.key && ledger.canUse(momentKey(x))) ?? goods.find((x) => fam !== 'own_ball' && x.me === b.me && x.key === b.key && ledger.canUse(momentKey(x)));
       if (!g) continue; const shared = Object.keys(b.board.options).filter((k) => k in g.board.options); if (shared.length < 2) continue;
       if (!partner) ledger.claim(momentKey(g)); per[cell] = (per[cell] ?? 0) + 1; n++;
-      rows[sp].push({ family: fam, id: `${fam}:${b.run}/${b.tick}`, run: b.run, names: { me: b.me, threats: [b.foe] }, ruled_out: [b.key], bad_side: 'B', shared_options: shared, verification: 'saved moments, fall clock and frame chain',
+      rows[sp].push({ family: fam, id: `${fam}:${b.run}/${b.tick}`, run: b.run, names: { me: b.me, threats: [b.foe] }, ruled_out: [b.key], bad_side: 'B', ...(fam === 'own_ball' && { bad_only: true }), shared_options: shared, verification: 'saved moments, fall clock and frame chain',
         diff: [...diff(g.board.state, b.board.state, 'state'), ...shared.filter((k) => withoutSaid(g.board.options[k]) !== withoutSaid(b.board.options[k])).map((k) => `options.${k}`)].sort(), boards: boardRefs(g, b), evidence: { A: g.extra, B: evidence }, why: why[fam](b), A: g.board, B: b.board }); }
     table[`${fam} ${sp}`] = { pairs: n, A: goods.length, B: bads.length, by: JSON.stringify(per) };
   }
