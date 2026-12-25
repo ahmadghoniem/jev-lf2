@@ -44,7 +44,8 @@ const TARGETS = {
   ground_fire:           { train: 300, dev: 40 },
   enemy_guard_worn:      { train: 500, dev: 60 },
   sonata_lift:           { train: HAS_SPLIT ? 200 : 0, dev: 60 },
-  louis_armour_hp:       { train: HAS_SPLIT ? 200 : 0, dev: 60 },
+  // 60, not 200: one move of one fighter, next to 264 MP-price pairs for all ten (12-25).
+  louis_armour_hp:       { train: HAS_SPLIT ? 60 : 0, dev: 60 },
   ...(HAS_SPLIT && { thrown_fall: { train: 200, dev: 40 } }),
   juggle_weak_hit:       { train: 300, dev: 60 },
   hold_fifth_punch:       { train: 150, dev: 30 },

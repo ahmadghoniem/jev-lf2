@@ -8,8 +8,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import moments
 
-# louis_armour_hp (really Louis's transform below 150 HP) and sonata_lift left on 12-05: one fighter's rule each, taught
-# by Fact School's louis_transform and lift_no_flip (the owner: "i want that gone and only noted in the fact school").
+# sonata_lift left on 12-05: one fighter's rule, taught by Fact School's lift_no_flip (the owner: "i want that gone and
+# only noted in the fact school"). louis_armour_hp (really Louis's transform below 150 HP) left with it and is back on
+# 12-25: a limit in HP is the same lesson as a price in MP (12-23 "like mp pairs already getting the same thing", 12-25 "do it").
 # flip_air_invulnerable retired on 12-06: round 3's live-menu hide (08afc6d) removes attacks against flipping enemies,
 # the same reason downed_enemy_hittable left (LEDGER).
 # paid_cancel_vs_free_defence left on 12-06 then dropped on 12-11 (see DROPPED_BY_RULING).
@@ -73,7 +74,7 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "ice_ball_converts_ours",
         "falling_enemy_late",
         "lying_filter_off",
-        "explosion_low_hp", "heal_full_hp", "normal_ball_into_fire_run",
+        "explosion_low_hp", "heal_full_hp", "louis_armour_hp", "normal_ball_into_fire_run",
         "field_returns_normal_ball",
         # 12-12: the families built 12-11/12 join (owner 12-11 consistency ruling: every lesson in Fact School and the
         # pairs). flip_up_edge returns only with its counterpart thrown_fall (AGENTS.md rule 5).
