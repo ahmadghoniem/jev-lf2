@@ -739,3 +739,17 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - `scratch/wrong-way.py`: 4 specials typed facing away with the enemy behind, all out of a block (Woody `2026-12-23T00-19-34` 1136; Deep
   `01-22-28` 840, `01-31-39` 1716, `02-03-47` 606). The turn tap was not sent. Cause not traced.
 - `scratch/john-fields-1226.mjs` (13 John games): 38 of 67 fields cast with one up; 16 of them within 40 px of it, 7 of those did something.
+
+## F54. Which landing move works, by distance; specials the wrong way out of a block (12-26)
+
+- `scratch/landing-moves.py`, `-fair.py`: 4,560 landings in 898 saved crazy games since 10-22, all models. HP dealt minus lost in 45 ticks, enemy on his
+  feet and calm 5 ticks before, landings hit within 3 ticks left out. Gap under 120: dash at him -2 (244), dash away -2 (138), roll -9 (33), none of these
+  -15 (324). 120-400: dash at him -12 (274), dash away +5 (33), roll -10 (129), none +4 (1,036). Attacking when asked, under 120: dash at him -8, none -19;
+  120-400: -32 and -15. Observational, different models and harnesses. So flying past him up close is an escape, not a mistake (corrects F53's reading).
+- 29 of the 36 `landing_dash_into_hit` failing boards have the enemy under 120, where standing still did worse. Live, t9 dashes at a calm enemy at every
+  distance (92 of 98 under 60, 40 of 42 over 220): the pairs separate by what he does, never by distance. Lowering only (the council's fix) would push him to wait.
+- The 108 changed picks of F53, by this table: 49 better, 48 worse, 11 unclear.
+- Wrong way out of a block: `keyedSpecial` with `fromBlock` (`src/executor/actions.mjs`, from `37d0f54`, 10-17, strike back at an enemy who hit the block)
+  never turns; the standing path does. Reproduced on today's code with `scratch/block-turn.mjs`, 4 of 4. A back key held in a block turned him in 131 of 154 ticks. Not fixed.
+- Waiting answers used inside a drain move: 14 in the 90 games, 1 of them a block. First ticks of a drain move: 155 questions with the full menu.
+- `a normal ball` in the state covers fire balls, ice blasts and Woody's and Deep's waves alike; arrows and stars keep their own names.
