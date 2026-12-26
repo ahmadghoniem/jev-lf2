@@ -90,3 +90,11 @@ failed transform, or a special without the MP, not a wish to jump.
 
 The computer player follows up well from above and chains specials (6.4, 20). Its rules by distance are listed on the Bot behavior page: very close,
 close, medium on the same row, far on the same row.
+
+## Parked here on 12-26: pairs taken out of the repairs because they are about behaviour (the owner)
+
+- `landing_dash_into_hit` (36, in data-t9): "enemy calm: dash at him"; he now does so in 314 of 323. `landing_dash_short` (20, `scratch/landing-distance-1226`): can't be
+  taught as a bad move, "or else he won't choose it at all".
+- `fixed_at_falling` (19) and the 3 leap pairs of `jump_at_falling` (`scratch/drain-1226`): the script credits any hit that follows. Repair before use: the hit must come from the
+  named move's own frames, and the enemy must be within its reach. All 3 leap hits were a blast or a punch.
+- One training only, so whatever comes out of this stage goes into the same data as the repairs (asked 12-26, no answer yet).

@@ -130,7 +130,15 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **The off-screen mark is for the council to judge** (12-25, daaa290f:13277 "go", on "let the council judge"). It was removed the same day
   (:12445 "go", `add944f`) and stays out until then; no games are played before that.
 - **Five arrows and five stars are taught as good against several enemies, never as wrong against one** (12-25, daaa290f:13277 "go").
-- **The 90 games of 12-23 feed the drain-move stop pairs and nothing else** (12-25, daaa290f:13277 "go").
+- **The 90 games of 12-23 are used like any other games** (12-26, 7a6b4e0e Hypermark: "I'd say we use them like any other games"; replaces
+  the 12-25 "stop pairs only"). The council's limits: 10 whole games for checking, 2 moments a game per family, at most 20% of a family, stop pairs exempt.
+- **Five arrows and stars go in as pairs, in this training, with a made-up enemy MP** (12-26, same notes: "There won't be another next time",
+  "we can make up the enemy's magic points"; no new games for it).
+- **Off camera, closing in is taught with open advice** (12-26, same notes: "Closing in should be taught with giving the advice"). The one exception
+  to "a pair never gives advice"; the `on_screen` line comes back with it, in the next data only.
+- **Pairs tied to behaviour are parked for the behaviour stage, not deleted** (12-26, same notes): old and distance landing pairs, fixed moves, leap attacks.
+- **No cap on pairs that only lower block; report their count at every build** (12-26, same notes: "i'd want to keep an eye on how many would be added").
+- **A council seat that flags a mistake also says how to fix it, and the report names the seats and passes the fixes on** (12-26, same notes).
 - **A council seat gets recall, and may hand reading to cheaper agents: Neon to Helium, Astra to Luna** (12-25, daaa290f:13277 "go"). For
   this review only, Astra 6.3 sits in Sol's place.
 - **The hold punch reads "Punch the enemy you hold, 15 a punch."; that it keeps the hold is a quiz fact** (12-25, daaa290f:12445 "go").

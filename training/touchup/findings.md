@@ -799,3 +799,14 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - `landing_dash_edge`: 40 of the 60 "failed" dashes still gain ground, 31 more than 40, the most 218.
 - Five-arrow draft: `build-flips-count.mjs` does not read the split (4 of 32 training and 4 of 10 checking pairs from sealed games), and every enemy in the training pairs has a copied "30 of 500" MP.
 - All 4 leap pairs credit another attack. 2 of the 9 checking pairs of `falling_enemy_late` flip up too.
+
+## F60. Off-camera picks, short dashes, enemies behind a drain move (12-26, `scratch/notes-1226.py`)
+
+- 100 games with a measured camera, 2,670 picks at an enemy off camera: run away 716, closing in 590, specials 535. The enemy lost HP within 2 s after 121 of 205 shots that fly
+  until they hit (energy ball, blast, super arrow, ice blast, fire ball), after 33 of 161 rushes, leaps and five arrows.
+- Dash away on landing, by how much of the dash fits before the stage edge: under a quarter, hurt in 16 of 20; a quarter to three quarters, only 11 landings; three quarters to all,
+  +5 HP (15). Of the 60 `landing_dash_edge` pairs 20 gain nothing, 32 at most a quarter, 40 at most half.
+- Enemy in front at the start, behind (20+) before the end: Dennis's kick 63 of 215 (39 had been hit first), fire run 49 of 252, fire breath 2 of 60. Hit again by the same move once 60 / 80
+  behind: kick 1 of 59 / 0 of 52; fire run 11 of 36 / 9 of 32. So "already passed" is no proof for the fire run (its flames stay).
+- No quiz row (3,952) and no training pair (2,502) of data-t9 has two enemies. Five-arrow pairs rebuilt (`scratch/fan-1226b`): 28 / 7 from 13 games, none sealed, same move text on both
+  sides, enemy MP made up (30 of 35). The 3 checking games must be added to `val` before a build.
