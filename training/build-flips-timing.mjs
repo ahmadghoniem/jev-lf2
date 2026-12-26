@@ -6,7 +6,9 @@
 //                     attack the same moment with him standing there (edited), at least 25 inside its reach.
 //   fixed_at_falling  The same for a special that plays to its end once started (it can't be stopped).
 //   drain_stop        B: a drain move (fire run, fire breath, whirlwind kick) with the enemy on the floor, or already run past.
-//                     A: the enemy in front, and the same move hit him. Ruled out on B: carry_on. Stopping is never ruled out.
+//                     A: the enemy in front, and the same move hit him after an answer could have stopped it. Ruled out on B:
+//                     carry_on, only where the move was still running at the answer and hit nobody for the rest of it. Stopping is
+//                     never ruled out. Both from the move's first tick (12-26, F58: the model stops in the first ticks).
 //   own_ball          B: a live ball of ours, no shot of his, and the enemy on the floor or 200+ away and not attacking: there is
 //                     nothing to block. A: his ball comes at us and the block took it. Ruled out on B: defend. `bad_only`:
 //                     the block is lowered on B and not raised on A, because the model already blocks too much.
@@ -24,7 +26,7 @@ import { studentAsk, foeObjects, foeStrikes } from './engine-targets.mjs';
 import { keptOut } from './kept-out.mjs';
 import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
 import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
-import { mpLoopFrames, contactReach } from '../src/lf2data/frames.mjs';
+import { mpLoopFrames, drainFrames, contactReach } from '../src/lf2data/frames.mjs';
 import { doing } from '../src/state/arena.mjs';
 import { TAUGHT, withoutSaid } from '../src/state/student.mjs';
 
@@ -74,15 +76,17 @@ function scan(run, pools, funnel, i = 0) {
     const put = (fam, side, key, extra) => { if (!free(fam, side, j.tick)) return; const q = render(); if (!q?.options || !(key in q.options)) { count(`${fam} ${side}: ${key} not offered`); return; }
       (taken[fam + side] ??= []).push(j.tick);
       pools.push({ fam, side, key, sp, run, tick: j.tick, me: me.name, foe: foe.name, extra, board: { state: q.state, instructions: q.instructions, options: q.options } }); count(`${fam} ${side}`); };
-    const drain = mpLoopFrames(F);
+    const drain = drainFrames(F), stoppable = mpLoopFrames(F);
     if (drain.has(me.frame)) {
       const front = Math.sign(foe.x - me.x) === (me.facing === 'right' ? 1 : -1), gap = Math.abs(foe.x - me.x), level = Math.abs(foe.z - me.z) <= 16;
-      if (his === 'knocked_down') put('drain_stop', 'B', 'carry_on', { reason: 'on the floor' });
-      else if (!front && gap >= 40 && CALM.has(his) && (F[me.frame].state === 19 || F[me.frame].name === 'c_foot')) put('drain_stop', 'B', 'carry_on', { reason: 'already passed' });
+      const wasted = () => { const w = after(j.tick, 60), end = w.findIndex((t) => !drain.has(t.me.frame)), rest = end < 0 ? w : w.slice(0, end + 1);
+        return rest.length > delay + 1 && rest.every((t, i) => !i || (t.threats?.[0]?.hp ?? foe.hp) >= (rest[i - 1].threats?.[0]?.hp ?? foe.hp)); };
+      if (his === 'knocked_down') { if (free('drain_stop', 'B', j.tick)) wasted() ? put('drain_stop', 'B', 'carry_on', { reason: 'on the floor' }) : count('drain_stop B: ended before the answer, or hit him later'); }
+      else if (!front && gap >= 60 && CALM.has(his) && (F[me.frame].state === 19 || F[me.frame].name === 'c_foot')) { if (free('drain_stop', 'B', j.tick)) wasted() ? put('drain_stop', 'B', 'carry_on', { reason: 'already passed' }) : count('drain_stop B: ended before the answer, or hit him later'); }
       // Firen's flames are his drain moves themselves; any other ball of ours in play could be what hit him.
       else if (front && (me.name === 'Firen' || !(a.ownEnergy ?? []).length) && level && gap <= 130 && foeState !== 12 && free('drain_stop', 'A', j.tick)) {
-        const w = after(j.tick, 14); const k = w.findIndex((t, i) => i && drain.has(t.me.frame) && (t.threats?.[0]?.hp ?? foe.hp) < (w[i - 1].threats?.[0]?.hp ?? foe.hp) - 5);
-        if (k > 0 && w.slice(0, k).every((t) => drain.has(t.me.frame))) put('drain_stop', 'A', 'carry_on', { hitAfter: k });
+        const w = after(j.tick, 18); const k = w.findIndex((t, i) => i > delay && drain.has(t.me.frame) && stoppable.has(w[i - 1].me.frame) && (t.threats?.[0]?.hp ?? foe.hp) < (w[i - 1].threats?.[0]?.hp ?? foe.hp) - 5);
+        if (k > 0 && w.slice(0, k).every((t) => drain.has(t.me.frame))) put('drain_stop', 'A', 'carry_on', { hitAfter: k, first_ticks: !stoppable.has(me.frame) });
       }
       continue;
     }

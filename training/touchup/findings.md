@@ -788,5 +788,5 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - `scratch/fixes-live-1226.py`: 31 drain moves, "stop" picked in 25, none lost (two were changed back to "carry on" first). 146 specials out of a block: 145 toward the enemy; the other (Woody, `14-45-01`
   tick 454) had the enemy cross over while the keys went in. Blocks and specials picked in a run: 77, no roll. LouisEX never appeared, so his brake is still unplayed.
 - **New: he now stops too early.** 16 of 31 drain moves (52%) lasted 8 ticks or less, 25 of 81 (31%) in the 90 games. Many had the enemy close in front. The model never trained on the two-choice menu. The draft
-  stop pairs only mark "carry on" wrong, so alone they would push this further: the lesson needs the other side too.
+  stop pairs already had a "carry on" side, but none in the first ticks; rebuilt with them (19 pairs, 11 with the carry-on board in the first ticks, `scratch/drain-1226`).
 - The five-arrow moments (F56) count an enemy as reached when a path meets him, also when two stand on the same path one behind the other. Before they go in, require different arrows.

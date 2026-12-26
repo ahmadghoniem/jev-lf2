@@ -273,6 +273,15 @@ not yet audited against the code.
 - Not decided: the 90 games ("not sure"); "projectile" for "ball" ("not sure"); the off-screen line in the state ("are we sure we should be removing it?"),
   and with it the walking sentence that still changes with the camera; an answer that waited its turn and lands in a drain move (`loop.mjs`, `deferred`).
 
+## The owner's 11 notes of 12-26, second round (after the ten games)
+
+- To the council (`lf2-touchup-review-2`): both sides of the stop lesson, the 20 landing pairs with where they came from, the 90 games as ordinary games, "projectile" for "ball",
+  the walking sentence, and also the pairs we already call wrong or repeated.
+- Agreed: five arrows and five stars as pairs plus the quiz; the 90 games unblocked, once the council has looked; the off-screen line back in the state ("yes"), in the next data only.
+- Built: our own LouisEX reads "running" in his run; the stop pairs rebuilt from the move's first tick (19 / 3, `scratch/drain-1226`), the floor ones only where the move was still running;
+  the fan pairs from every saved game (32 / 10, `scratch/fan-1226`). All drafts.
+- No answer yet: waiting answers in a drain move (asked twice; it goes to the council too).
+
 ## Standing list: agreed, not in the data or the game yet (repeat in every update until built)
 
 Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (built 12-25 after "go", daaa290f:12445).
