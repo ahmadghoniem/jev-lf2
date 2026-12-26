@@ -1,0 +1,14 @@
+:root{--sky:#dfeaf6;--ink:#13203f;--soft:#4a5877;--blue:#1c4db8;--red:#bd2f1c;--green:#1c7445;--gold:#f0b400;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--sky);color:var(--ink);font:17px/1.55 "Segoe UI",Roboto,system-ui,sans-serif}
+main{max-width:820px;margin:0 auto}h1,h2,h3{font-family:"Trebuchet MS","Segoe UI",Roboto,sans-serif;line-height:1.18;text-wrap:balance}
+h1{font-size:clamp(30px,8vw,46px);margin:26px 0 10px;letter-spacing:-.02em}h2{font-size:clamp(24px,6vw,32px);margin:4px 0 8px}h3{font-size:19px;margin:24px 0 6px}
+p{margin:8px 0 12px;max-width:66ch}.top{padding:10px 18px 40px}
+.panel{position:sticky;min-height:100vh;min-height:100svh;background:#f1f6fc;padding:26px 18px 56px;border-top:7px solid var(--blue);box-shadow:0 -14px 30px rgba(19,32,63,.28)}
+.panel:nth-of-type(even){background:var(--sky)}@media(min-width:800px){.panel,.top{padding-inline:36px}}
+button{font:600 16px/1.2 inherit;font-family:inherit;min-height:44px;padding:9px 14px;border-radius:6px;border:2px solid var(--ink);background:#fff;color:var(--ink);cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--ink);color:#fff}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}input[type=range]{flex:1 1 160px;min-height:44px;accent-color:var(--blue)}
+video,canvas{display:block;width:100%;border-radius:6px;background:#a9cdea}figure{margin:12px 0}figcaption{font-weight:700;margin-bottom:5px}
+.two{display:grid;gap:14px}@media(min-width:760px){.two{grid-template-columns:1fr 1fr}}.say{font-weight:600}
+.h{display:grid;grid-template-columns:minmax(130px,40%) 1fr;gap:9px 12px;align-items:center;margin:14px 0}.h i{display:block;height:24px;background:var(--blue);border-radius:3px;min-width:3px}.h .r{background:var(--red)}.h .g{background:var(--green)}.h .s{background:#8b98b5}.h div{display:flex;align-items:center;gap:8px;font-weight:700}
+.mine{border-left:6px solid var(--gold);padding:4px 0 4px 14px;margin:18px 0}ul{padding-left:20px}li{margin:5px 0}

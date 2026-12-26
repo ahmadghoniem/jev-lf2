@@ -154,3 +154,10 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **The stage-edge line is not zero** (same notes); a quarter of the dash goes to the council. **Hold pairs: the council's count**, about 24. **Fixed-move and leap pairs out of this build** ("agreed remove them").
 - **Stop pairs stay simple** (same notes: "we are overcomplicating this"): draw on the old automatic stop.
 - **Model first for shots is a discussion only** (same notes: "Don't build or change anything").
+- **Off camera, no attack gets a pass** (12-26 night, 7a6b4e0e Hypermark: "Confirmed: no exception"; replaces the earlier "agreed" on flying shots): attacks go down, also ones that would hit or chase him; closing in
+  goes up. Why: people watch these games, and a player would not know where he is. Taught only: nothing hidden from the menu, no keys blocked. After training, count how often he still attacks off camera.
+  The council reviews how to teach it, not whether.
+- **Late shots at a falling enemy: a subset goes, the whole set only if the council agrees with full context** (same notes).
+- **The gap after an automatic block: no fix** (same notes, "agreed"); the root cause is the block replacing answers that had seen the shot.
+- **The automatic block stays, but should step in less** (same notes: "we would want the executor to be stepping in less and raising the model, better choices"). Counted only (F62); no change without his go.
+- **The next council also gets what we called settled** (same notes: "pass them as well"): hold pairs, fixed-move and leap pairs, the 14 own-shot pairs, five arrows, stop pairs, the gap, model first, behaviour items.

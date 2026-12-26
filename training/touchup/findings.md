@@ -823,3 +823,18 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
   Hits by our shots on an already falling enemy: 451 of 5,639 (many from scripted test games). 144 of 2,157 falls ended in a flip; with a shot of ours in flight 18 of 60 were then hit, without 16 of 84.
 - Answers that waited out an automatic move and were then used: 320 in the 100 games, waiting 2 to 5 ticks. None was a follow-up, a landing move or a drain answer, so checking `windowClosed` there would have
   dropped none.
+
+## F62. The 47 answers our block or step replaced, and shots at an enemy really off camera (12-26 night, `scratch/audit-1226/`)
+
+- The 47 of F61, each answer replayed from up to 60 real plays of the same move against the shot in flight, with the game's hit boxes (`whatif.mjs`; contact ticks match the log within 1): 4 would have
+  beaten the shot (Dennis's whirlwind kick, Deep's sword wave, a punch by John and by Louis), 3 were not going to be hit (John behind his own field; Davis twice in one moment), 2 toss-ups, 6 still
+  inside a block, 8 asked again before it arrived, 3 could not come out (MP, transform at 395 HP), 21 hit first. 12 of the 47 began in a broken guard; our block came out in time in 6 of those.
+  Covers only shots already in the air; vertical distance is not tested.
+- `2026-12-23T00-57-24` ticks 1474-1489: the step moved Davis (42 HP) up off a fire ball's row, then a `dodge_down` moved him back to 15 from it: hit, dead. Not traced. In 152 step spells it is the only
+  such case found among 13 hits by a shot in flight (`steps.py`).
+- F60's "121 of 205" was wrong: it used his middle, any HP loss, and counted repeated answers. Whole body (40) outside the measured camera, only our own shot: 142 answers, 47 tries: 10 clean hits,
+  11 blocked, 17 missed, 9 never fired. 20 of the 47 in the first 70 ticks. The old line was wrong in 665 of 2,647 questions that had it (`offcam.py`).
+- Why he shoots: MP. Share of answers that are such a shot, off camera against on camera 400+ away: 5/5% under 100 MP, 13/14% at 100-199, 46/49% from 200. The same 142 questions re-asked with one fact
+  changed still give a shot in: line says on screen 134, no line 137, distance 300 134, 1,200 137, enemy off his row 124, MP 10 6 (`whyshot.mjs`; the options' own "gets there" ticks were not changed).
+- One-sided pairs (only the ruled-out option's text differs): 29 train / 5 dev in data-t9, 26 / 4 of them `falling_enemy_late`; the rest `thrown_fall` 2 / 1 and `flip_up_edge` 1.
+- Firen's explosion, games since 12-19: 247 picks, 224 with under 300 MP; it came out 16 times and hurt the enemy 5 (`traces.py`).

@@ -98,3 +98,10 @@ close, medium on the same row, far on the same row.
 - `fixed_at_falling` (19) and the 3 leap pairs of `jump_at_falling` (`scratch/drain-1226`): the script credits any hit that follows. Repair before use: the hit must come from the
   named move's own frames, and the enemy must be within its reach. All 3 leap hits were a blast or a punch.
 - One training only, so whatever comes out of this stage goes into the same data as the repairs (asked 12-26, no answer yet).
+
+## 9. Firen's explosion (the owner, 12-26 night)
+
+- His words: "an explosion towards a wall is not something that I want. And I want an explosion when you are, close to the enemy where you could explode and cause him damage and throw him away."
+- Counted (F62): 247 picks since 12-19, 224 (91%) without the 300 MP it costs, so nothing came out. It came out 16 times and hurt the enemy 5, always from 58-119 away.
+- Clips: `scratch/pages-1226/whatif/clips/26.mp4`, `27.mp4`, `38.mp4` (three picks our block replaced, all without the MP).
+- So two lessons: not without the MP first, then only with him close. Check what `mp_unaffordable_special` and `explosion_low_hp` (86 pairs) teach about it now.

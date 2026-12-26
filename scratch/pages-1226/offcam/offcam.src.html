@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shots at an enemy off camera</title><style>/*CSS*/</style></head><body><main>
+<section class="top"><h1>Shots at an enemy off camera</h1>
+<p>You doubted my "121 of 205 times". You were right. I counted it again with only moments where the enemy's whole body was outside the game's real camera, and only hits by that shot itself.</p>
+<div class="h"><span>What I told you</span><div><i class="r" style="width:59%"></i>59%</div><span>Tries that hit him cleanly</span><div><i class="g" style="width:21%"></i>21%</div></div>
+<h3>What was wrong with my number</h3><ul>
+<li><b>Half in view:</b> I counted him as off camera once his middle was past the edge. 63 of the 205 answers go away.</li>
+<li><b>Any damage counted:</b> if he lost HP within 2 seconds for any reason, I called it a hit. A blocked ball counted too.</li>
+<li><b>Same shot counted again:</b> he is asked every few ticks, so one try showed up as up to nine answers. 142 answers are really 47 tries.</li></ul>
+<p>I didn't use the off-screen line for this, only the camera itself. The line was wrong in 665 of the 2,647 questions that had it (25%).</p></section>
+<section class="panel"><h2>What came of the 47 tries</h2>
+<div class="h"><span>Hit him cleanly</span><div><i class="g" style="width:47%"></i>10</div><span>He blocked it</span><div><i style="width:52%"></i>11</div><span>Missed</span><div><i class="r" style="width:80%"></i>17</div><span>Never left his hands</span><div><i class="s" style="width:42%"></i>9</div></div>
+<p>20 of the 47 came in the first 70 ticks of the round (about 2 seconds), when both start far apart. Most hits were luck: the enemy was still standing around, or ran into the ball.</p>
+<div class="bar" id="pick"></div><div id="clip"></div></section>
+<section class="panel"><h2>Did he aim, or was it a coincidence?</h2>
+<p>He shoots because he has the MP. Whether he can see the enemy plays almost no part.</p>
+<h3>How often he picks a shot, by MP</h3>
+<div class="h"><span>Under 100 MP, off camera</span><div><i style="width:5%"></i>5%</div><span>Under 100 MP, on camera</span><div><i class="s" style="width:5%"></i>5%</div><span>100 to 199, off camera</span><div><i style="width:13%"></i>13%</div><span>100 to 199, on camera</span><div><i class="s" style="width:14%"></i>14%</div><span>200 or more, off camera</span><div><i style="width:46%"></i>46%</div><span>200 or more, on camera</span><div><i class="s" style="width:49%"></i>49%</div></div>
+<p>"On camera" here means the enemy is in view and at least 400 away.</p>
+<h3>Change one fact and ask him again</h3>
+<p>I gave the model the same 142 questions with a single fact changed. Tap one.</p>
+<div class="bar" id="facts"></div><div class="h"><span>Still picks a shot</span><div><i id="fb" class="g"></i><b id="fn"></b></div></div><p class="say" id="fs" aria-live="polite"></p></section>
+<section class="panel"><h2>What it means for the lesson</h2>
+<ul><li><b>Your rule stands, and the cost is small.</b> With the enemy off camera, every attack goes down and closing in goes up. We give up about 10 clean hits in 100 games.</li>
+<li><b>He won't learn it by himself.</b> He ignores the off-screen line when he picks a shot, so the pairs have to teach it.</li>
+<li><b>The line must be right first.</b> The next data uses the rebuilt camera. It was wrong for 37 of 34,611 enemies after the first 2 seconds.</li>
+<li><b>One thing to watch:</b> many tries come at the very start of the round, and the rebuilt camera is weakest there (95 of 1,999 wrong). Those first 2 seconds stay out of the pairs, so I'd check after training that the lesson reaches them too.</li></ul></section>
+</main><script>const L=/*DATA*/;const $=i=>document.getElementById(i);
+L.forEach((c,i)=>{const b=document.createElement('button');b.textContent=(c.wrong?'Not really off camera':{clean:'Clean hit',blocked:'Blocked',miss:'Missed'}[c.k])+': '+c.t.split(',')[0];b.onclick=()=>{$('pick').querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b));$('clip').innerHTML=`<figure><figcaption>${c.t}. He picks ${c.pick}. Result: ${c.note}</figcaption><video src="data:video/mp4;base64,${c.v}" controls muted loop playsinline></video></figure>`;const v=$('clip').querySelector('video');v.playbackRate=.6;if(i||b.dataset.go)v.play().catch(()=>{});b.dataset.go=1};$('pick').append(b);if(!i)b.click()});
+const F=[['Nothing changed',142,'The same answers as in the games.'],['Say he is on screen',134,'8 answers change. The off-screen line hardly matters to him.'],['Remove the line',137,'5 answers change.'],['Enemy 300 away',134,'8 answers change. Distance hardly matters either.'],['Enemy 1,200 away',137,'5 answers change.'],['Enemy off his row',124,'18 answers change. He does look at the row a little.'],['Only 10 MP',6,'136 answers change. MP decides it.']];
+F.forEach((f,i)=>{const b=document.createElement('button');b.textContent=f[0];b.onclick=()=>{$('facts').querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b));$('fb').style.width=f[1]/142*70+'%';$('fn').textContent=f[1]+' of 142';$('fs').textContent=f[2]};$('facts').append(b);if(!i)b.click()});
+function tops(){document.querySelectorAll('.panel').forEach(p=>p.style.top=Math.min(0,innerHeight-p.offsetHeight)+'px')}const ro=new ResizeObserver(tops);document.querySelectorAll('.panel').forEach(p=>ro.observe(p));addEventListener('resize',tops);</script></body></html>

@@ -1,0 +1,9 @@
+// cut.mjs: the real clips for the two pages of 12-26 night: the 47 replaced answers, and shots at an enemy off camera. Small files, for embedding.
+import fs from 'node:fs'; import { cut } from '../../pages-1223/clip.mjs'; import { spawnSync } from 'node:child_process';
+const small = (i, o) => { const p = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', i, '-vf', 'scale=640:-2', '-an', '-c:v', 'libx264', '-crf', '31', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', o]); if (p.status) throw new Error(String(p.stderr)); fs.unlinkSync(i); };
+const W = JSON.parse(fs.readFileSync('scratch/audit-1226/whatif.json')), D = 'scratch/pages-1226/';
+for (const w of W) { const o = `${D}whatif/clips/${w.n}.mp4`; if (!fs.existsSync(o)) { cut(w.run, w.tick - 12, w.tick + 30, o + '.big.mp4', [w.tick, w.tick + 3]); small(o + '.big.mp4', o); } }
+const A = JSON.parse(fs.readFileSync('scratch/audit-1226/offcam.json')); const wrong = A.filter((a) => a.on === false && a.out <= -30 && a.pick.startsWith('special_') && a.hit && !a.hit.blocked);
+const L = [['2026-12-23T00-33-11', 48], ['2026-12-23T01-15-49', 32], ['2026-12-23T00-31-44', 54], ['2026-12-23T00-23-01', 241], ['2026-12-23T01-45-42', 10], ['2026-12-23T00-31-44', 442], ['2026-12-23T00-33-11', 102], ['2026-12-23T00-34-48', 50], ['2026-12-23T00-57-24', 1306], ['2026-12-23T00-58-58', 52], ...wrong.slice(0, 1).map((a) => [a.run, a.tick])];
+const out = []; for (const [r, t] of L) { const a = A.find((x) => x.run === r && x.tick === t), id = `${r.slice(11)}-${t}`, o = `${D}offcam/clips/${id}.mp4`; if (!fs.existsSync(o)) { cut(r, t - 8, t + (a.hit ? a.hit.after + 14 : 62), o + '.big.mp4', [t, t + 6]); small(o + '.big.mp4', o); } out.push({ id, ...a }); }
+fs.writeFileSync(D + 'offcam/clips.json', JSON.stringify(out)); console.log(wrong.length, out.map((a) => [a.id, a.who, a.foe, a.pick, Math.round(a.dist), Math.round(a.out), a.hit && [a.hit.after, a.hit.blocked]].join(' ')).join('\n'));

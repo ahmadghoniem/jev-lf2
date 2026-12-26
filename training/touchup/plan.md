@@ -306,3 +306,17 @@ Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (b
 The council on everything after `b76b559` is done (F52): its fixes and open choices wait for the owner. Then the fixes, one full data build,
 the behaviour problems, training (own go), new games (own go).
 Built 12-25, never played live: the brake (LouisEX included), the drain-move menu and its missed answers, no off-screen mark, the punch text.
+
+## Ground check of 12-26 night: agreed, and where it stands (every Hypermark note since 12-22 read again)
+
+Nothing the owner agreed to was found lost without a trace, but these had slipped out of the updates:
+- **Never told to the owner:** the automatic block is held off only from a drain move's repeating frames, not its first ticks (`src/executor/loop.mjs:537` uses `mpLoopFrames`, not `drainFrames`; Seat C, round 2). Not fixed.
+- **One-sided pairs** (agreed 12-22 "worthy of a fix"): the check only warns. 30 of the 34 are `falling_enemy_late`; `thrown_fall` 3 and `flip_up_edge` 1 remain after it.
+- **Old worktrees** (agreed 12-19): 18 still there. `wt-l30` holds uncommitted work.
+- **Draft builders** (`build-flips-timing`, `-count`, `-hold`) are not called by `build-data.sh`: wire them in with the repairs.
+- **"Answer too old", 250 to 500 ms** (12-14): never ruled. Answers take about 65 ms now; proposed: close it.
+- After the training: 40 games at one pass and 40 at two, video reviews, the off-camera count.
+- Ledger rows out of date: L27 (the false win) is built (`src/executor/loop.mjs:409`); L30 was dropped by the council of 12-19.
+- Built and not played live: the late-answer drop (`2ace139`), our LouisEX reading "running" (`e8a3af0`).
+Still to build, all known: the rebuilt off-screen line with the closing-in lesson, the walking sentence, the stage-edge pairs, stop pairs, own-shot pairs, hold pairs once per moment, five arrows into the build, the 90 games' limits,
+the late-shot set, the names, the lower-only block count.
