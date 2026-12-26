@@ -1,7 +1,7 @@
 
 import { damageAt } from '../lf2data/profile.mjs';
 import { swingSpan } from '../lf2data/swing.mjs';
-import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName, mpLoopFrames } from '../lf2data/frames.mjs';
+import { contactReach, ticksToEnd, nextHit, holdTransform, BODY_HALF, linkName, baseLinkName, drainFrames } from '../lf2data/frames.mjs';
 import { renameLink, renameMove } from '../lf2data/move-names.mjs';
 import { specialDesc } from './enemykit.mjs';
 import { standoffOf, PRESS_EVERY, BOT, LINE_Z, JUMP_TO_ATTACK } from './bot.mjs';
@@ -940,7 +940,7 @@ const CARRY_ON = {
 };
 export const STOP_TEXT = 'End this move now and save its MP. Nothing else can start until it ends.';
 export function drainOptions(frames, me, win, profile = null) {
-  if (!mpLoopFrames(frames).has(me.frame)) return null;
+  if (!drainFrames(frames).has(me.frame)) return null;
   const stops = (win?.links ?? []).filter((l) => endsMove(frames, l.to)).sort((a, b) => a.startsIn - b.startsIn);
   if (!stops.length) return null;
   // The same number per hit as the move's own menu line.
@@ -948,7 +948,7 @@ export function drainOptions(frames, me, win, profile = null) {
   const move = profile?.moves?.find((m) => m.name === name);
   const hit = move?.hitDamages?.[0] ?? move?.damage;
   const going = say && (hit || name === 'inferno') ? say(hit) : 'Keep this move going.';
-  return { carry_on: `${going} It keeps taking MP.`, [`then_${linkName(frames, stops[0], win.links, profile?.name ?? null)}`]: STOP_TEXT };
+  return { carry_on: `${going} It keeps taking MP.`, [`then_${baseLinkName(frames, stops[0], win.links, profile?.name ?? null)}`]: STOP_TEXT };
 }
 export const inTheAir = (frames, me) => flipping(frames, me) || me?.frame === JUMP_AIR_FRAME;
 export function airAttackOptions(profile, frames, me, { held = null, mp = 0, hp = null, enemyWindow = null, nearest = Infinity,

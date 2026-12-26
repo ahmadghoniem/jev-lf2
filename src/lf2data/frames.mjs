@@ -376,6 +376,30 @@ export function mpLoopFrames(frames) {
   return set;
 }
 
+// A drain move from its first tick: the repeating frames plus the frames of the same move that lead into them (2 for
+// Firen's fire run, 3 for his fire breath, 4 for Dennis's whirlwind kick). The game takes no key on those first frames,
+// so a "stop" picked there waits for the first frame that takes it.
+const drains = new WeakMap();
+export function drainFrames(frames) {
+  if (!frames) return new Set();
+  let set = drains.get(frames);
+  if (!set) {
+    const loop = mpLoopFrames(frames);
+    set = new Set(loop);
+    for (let grew = loop.size > 0; grew;) {
+      grew = false;
+      for (const [i, f] of Object.entries(frames)) {
+        const next = Math.abs(f?.next ?? 0);
+        if (set.has(Number(i)) || !set.has(next) || f.name !== frames[next].name) continue;
+        set.add(Number(i));
+        grew = true;
+      }
+    }
+    drains.set(frames, set);
+  }
+  return set;
+}
+
 const NOT_FOLLOW = new Set([0, 1, 2, 7]);
 export function nextWindow(frames, frameId, waiting = 0, horizon = 40) {
   const first = frames?.[frameId];
@@ -436,7 +460,7 @@ export function linkName(frames, link, links, fighter = null) {
   return openings.length > 1 ? `${base}_from${link.frame}` : base;
 }
 
-function baseLinkName(frames, link, links, fighter = null) {
+export function baseLinkName(frames, link, links, fighter = null) {
   const raw = frames[link.to]?.name;
   const name = fighter ? renameLink(fighter, raw, link.to, link.key) : raw;
   const otherName = (l) => (fighter ? renameLink(fighter, frames[l.to]?.name, l.to, l.key) : frames[l.to]?.name);
@@ -448,6 +472,11 @@ export function findLink(frames, win, want, fighter = null) {
   if (!win) return null;
   const exact = win.links.find((l) => linkName(frames, l, win.links, fighter) === want);
   if (exact) return exact;
+  // The stop of a drain move keeps one name from its first tick to its last (`drainOptions`): the next frame that takes it.
+  const loop = mpLoopFrames(frames);
+  const stop = win.links.filter((l) => loop.has(l.frame) && baseLinkName(frames, l, win.links, fighter) === want)
+    .sort((a, b) => a.startsIn - b.startsIn)[0];
+  if (stop) return stop;
   const m = /^(.*)_from(\d+)$/.exec(want ?? '');
   if (!m) return null;
   const at = Number(m[2]);

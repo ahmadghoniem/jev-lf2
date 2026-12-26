@@ -3,7 +3,7 @@ import { readArena, doing, createLiveness, createHeldTracker, createItemMotion, 
 import { createCoverage } from '../telemetry/coverage.mjs';
 import { createGameTelemetry } from '../telemetry/summary.mjs';
 import { profileFor, framesFor, REELING } from '../lf2data/tables.mjs';
-import { ticksToEnd, nextWindow, BODY_HALF, mpLoopFrames, findLink } from '../lf2data/frames.mjs';
+import { ticksToEnd, nextWindow, BODY_HALF, mpLoopFrames, drainFrames, findLink } from '../lf2data/frames.mjs';
 import { renameMove } from '../lf2data/move-names.mjs';
 import { targetOf, aimedArena } from './steer.mjs';
 import { createReceipts, createAttackReceipts, createCastTracker, createControlLog } from './receipts.mjs';
@@ -599,7 +599,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // before the reply (MP ran out in 45 of 63 moves of the 90 games of 12-23, a hit in 2; 42 of 551 replies came after
     // the end), or start before it (36 replies). Either way the answer is dropped and a fresh question goes out at once
     // (the owner, 12-25: "we wouldn't always be in the same situation"; scratch/drain-late.mjs).
-    const drainNow = mpLoopFrames(framesFor(arena.me.id)).has(arena.me.frame);
+    const drainNow = drainFrames(framesFor(arena.me.id)).has(arena.me.frame);
     const windowClosed = (pick) => {
       if (pick === 'carry_on') return !drainNow;
       if (LANDINGS.has(pick)) return !flipped && !airborne;

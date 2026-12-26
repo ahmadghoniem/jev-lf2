@@ -4,7 +4,9 @@ import { offer } from '../src/executor/policies.mjs';
 import { readArena, semanticState, enemyHitWindow, ownProjectiles } from '../src/state/arena.mjs';
 import { createInvalidationCounter, isStampValid, runLoop, STALE_MS, hitClose } from '../src/executor/loop.mjs';
 import { P4_KEYS } from '../src/executor/keyboard.mjs';
-import { framesFor, profileFor } from '../src/lf2data/tables.mjs';
+import { framesFor, profileFor, idFor } from '../src/lf2data/tables.mjs';
+import { drainFrames, nextWindow, findLink } from '../src/lf2data/frames.mjs';
+import { drainOptions } from '../src/state/options.mjs';
 
 const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf8')
   .split('\n').filter(Boolean).map(JSON.parse).find((r) => r.tick === tick);
@@ -504,7 +506,8 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     assert.equal(waiting.taps.length, 0);
     // A move that takes MP as it plays offers two choices, carry on and one stop (the owner, 12-25). Carrying on
     // presses nothing. Every frame of the three moves is asked, the fire breath's overlapping exits included.
-    for (const [name, id, first, last] of [['Firen', 7, 257, 261], ['Firen', 7, 270, 275], ['Dennis', 9, 284, 287]]) {
+    // From the first tick of the move (12-26: before, the first 6-8 ticks had the full menu).
+    for (const [name, id, first, last] of [['Firen', 7, 255, 261], ['Firen', 7, 267, 275], ['Dennis', 9, 280, 287]]) {
       for (let Ts = first; Ts <= last; Ts++) {
         const going = await runScripted({
           seconds: 0.15, name, frames: () => [woodyEnt({ id, name, Ts }), davisEnt({ x: 450, z: 350 })],
@@ -512,7 +515,7 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
             const names = Object.keys(options);
             assert.equal(names.length, 2, `${name} ${Ts}: ${names}`);
             assert.ok(names[0] === 'carry_on' && names[1].startsWith('then_stop_'), `${name} ${Ts}: ${names}`);
-            assert.match(options.carry_on, Ts >= 270 && Ts <= 275 ? /pouring fire/ : name === 'Firen' ? /for 45\. It/ : /35 a hit/, `${name} ${Ts} says what it hits`);
+            assert.match(options.carry_on, Ts >= 267 && Ts <= 275 ? /pouring fire/ : name === 'Firen' ? /for 45\. It/ : /35 a hit/, `${name} ${Ts} says what it hits`);
             return Promise.resolve({ action: 'carry_on' });
           },
         });
@@ -520,6 +523,28 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
         assert.ok(going.holds.every(({ keys }) => !keys.includes(P4_KEYS.defend)), `${name} ${Ts}: carrying on never blocks`);
       }
     }
+    // "Stop" keeps one name through the whole move, and an answer from any frame is found on every other (12-26: the fire
+    // breath had four names, and 6 of its 12 positions lost a "stop" that came 3 ticks later).
+    for (const fighter of ['Davis', 'Deep', 'Dennis', 'Firen', 'Freeze', 'Henry', 'John', 'Louis', 'LouisEX', 'Rudolf', 'Woody']) {
+      const F = framesFor(idFor(fighter));
+      const names = {};
+      for (const id of drainFrames(F)) {
+        for (let waiting = 0; waiting <= F[id].wait; waiting++) {
+          const win = nextWindow(F, id, waiting);
+          const stop = Object.keys(drainOptions(F, { frame: id }, win, profileFor(fighter)) ?? {}).find((o) => o.startsWith('then_'));
+          assert.ok(stop, `${fighter} ${id}+${waiting} offers a stop`);
+          (names[F[id].name] ??= new Set()).add(stop);
+          assert.ok(findLink(F, win, stop.slice(5), fighter), `${fighter} ${id}+${waiting} finds its own stop`);
+        }
+      }
+      for (const [move, set] of Object.entries(names)) assert.equal(set.size, 1, `${fighter} ${move}: one name for stop, got ${[...set]}`);
+    }
+    // Picked before the game takes it, "stop" waits and is pressed as soon as it does.
+    const early = await runScripted({ seconds: 0.4, name: 'Dennis',
+      frames: (t) => [woodyEnt({ id: 9, name: 'Dennis', Ts: t < 4 ? 280 : t < 6 ? 283 : 284 }), davisEnt({ x: 450, z: 350 })],
+      decide: async (_tick, { options }) => ({ action: Object.keys(options).find((o) => o.startsWith('then_stop')) ?? 'wait' }) });
+    assert.ok(early.taps.some(({ key }) => key === P4_KEYS.defend), 'the early stop is pressed');
+    assert.ok(early.taps.every(({ tick }) => tick >= 4), `and not before it can work: ${JSON.stringify(early.taps)}`);
     // The move can end before the reply, or start before it (12-25). Late "carry on": dropped, the fighter does not
     // idle on it. A block asked for before the move: dropped, it would end the move. "Carry on" ends with the move.
     const drainFoe = davisEnt({ x: 450, z: 350 });
