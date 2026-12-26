@@ -240,6 +240,21 @@ const arena = (dx) => ({ me, threats: [{ slot: 11, x: dx, z: 0, y: 0, dx, dz: 0,
   assert.deepEqual(block.step(at(110), { down: [] }).tap, [keys.defend, keys.right]);
   // The entry key follows Defend+direction one tick later (two-beat, 12-08).
   assert.deepEqual(block.step(at(110, { 'right+attack': 2 }), { down: [] }).tap, [keys.attack]);
+
+  // Out of a block with the enemy behind (clip 9.1, 12-26): turn on 110, not on 111, then type the move. In front it
+  // starts at once, and a Defend+forward combo is typed toward him with no separate turn.
+  const away = (frame, facing) => { const a = at(frame); return { ...a, me: { ...a.me, facing } }; };
+  const front = at(110).threats[0].infront ?? true;
+  assert.ok(front, 'the fixture enemy is in front');
+  const behind = (frame) => { const a = away(frame, 'left'); return { ...a, threats: [{ ...a.threats[0], infront: false }] }; };
+  const kick = planAction('special_turning_kick', { arena: behind(111), profile: woody, keys });
+  assert.equal(kick.step(behind(111), { down: [] }).tap, undefined);
+  assert.deepEqual(kick.step(behind(110), { down: [] }).tap, [keys.right]);
+  assert.ok(kick.step(at(110), { down: [] }).tap.includes(keys.defend), 'then the move');
+  const atOnce = planAction('special_turning_kick', { arena: at(110), profile: woody, keys });
+  assert.ok(atOnce.step(at(110), { down: [] }).tap.includes(keys.defend), 'no wait with the enemy in front');
+  const ball = planAction('special_energy_ball', { arena: behind(110), profile: woody, keys });
+  assert.deepEqual(ball.step(behind(110), { down: [] }).tap, [keys.defend, keys.right]);
 }
 
 {

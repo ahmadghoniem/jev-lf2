@@ -249,7 +249,7 @@ function throwHeld(keys, forward) {
 }
 const JUMP_STATE = 4;
 const DIZZY_STATE = 16;
-function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlock: blockAsked = false, blocked = null, startWhen = null, mp = 0 } = {}) {
+function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlock: blockAsked = false, turns = false, blocked = null, startWhen = null, mp = 0 } = {}) {
   const plan = pressPlan(seq, entry, fighterId);
   const { groups, heads } = plan;
   let step = 0;
@@ -271,6 +271,12 @@ function keyedSpecial(keys, seq, entry = seq.length, { fighterId = null, fromBlo
     if (step === 0 && startWhen && !startWhen(a, mine)) return { hold: [] };
     const t = enemy(a);
     const forward = t ? dirTo(a.me, t) : a.me.facing;
+    // Out of a block with the enemy behind: one tap toward him first, like a special from standing (the owner, 12-26, on
+    // clip 9.1: "a genuine bug"). The block turns only on frame 110 (px.js `110==this.Ts&&0<this.left&&(this.As=1)`),
+    // not on 111 right after a blocked hit, so there it waits. A Defend+forward combo turns by itself.
+    if (step === 0 && turns && t && !t.infront && !turnsItself(seq)) {
+      return a.me.frame === 110 || CAN_START.has(mine) ? { hold: [], tap: [keys[forward]] } : { hold: [] };
+    }
     const resume = step === 0 ? resumeAt(a.me, seq, entry, forward) : null;
     if (step === 0 && !fromBlock && !startWhen && !(resume && comboOpen(a.me, seq, entry, resume))) {
       const wait = heads > 1 ? (canStart(a.me, mine, seq) ? null : { hold: [] }) : comboReady(a.me, mine, seq, keys, prep, down);
@@ -539,8 +545,9 @@ function planFor(name, { arena, profile, keys = P4_KEYS, blockSide = null } = {}
     if (!move || !SPECIAL_SEQUENCE[move.input]) return null;
     const entry = SPECIAL_SEQUENCE[move.input].length;
     const seq = [...SPECIAL_SEQUENCE[move.input], ...(move.followUp ?? [])];
-    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(steered(keys, fighterId, move, keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, mp: move.mp ?? 0 })));
-    if (move.kind === 'utility' && move.effect !== 'grab' && move.effect !== 'lift') {
+    const untargeted = move.kind === 'utility' && move.effect !== 'grab' && move.effect !== 'lift';
+    if (arena && BLOCK_FRAMES.has(arena.me.frame)) return stance(steered(keys, fighterId, move, keyedSpecial(keys, seq, entry, { fighterId, fromBlock: true, turns: !untargeted, mp: move.mp ?? 0 })));
+    if (untargeted) {
       // A conjured weapon is keyed into full hands too: the game allows it, and whether it is worth the MP is the
       // model's call from `holding` in its state (owner 12-12: "executor shouldn't have a say in this so remove it").
       return stance(steered(keys, fighterId, move, keyedSpecial(keys, seq, entry, { fighterId, mp: move.allowedWhenShort ? 0 : move.mp })));
