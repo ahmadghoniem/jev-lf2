@@ -702,6 +702,29 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
     });
     assert.equal(queuedGo.counts.deferred, 1, 'answer settling mid-typing queues into deferred');
     assert.equal(queuedGo.counts.droppedDelayed ?? 0, 0, 'the threat change at tick 4 discards nothing');
+
+    // The same queue, but a drain move has begun when its turn comes (12-26): the waiting block is dropped, Defend is
+    // never pressed, and a fresh question goes out with the move's own two choices.
+    let resolveOld;
+    const menus = [];
+    const queuedInDrain = await runScripted({
+      seconds: 0.4, name: 'Dennis',
+      frames: (t) => {
+        if (t === 3) resolveOld?.({ action: 'defend' });
+        return [woodyEnt({ id: 9, name: 'Dennis', Ts: t === 2 ? 9 : t === 3 ? 213 : t >= 4 ? 280 : 0 }), davisEnt({ x: 400, Ts: 0 })];
+      },
+      decide: (_tick, { options }) => {
+        menus.push(Object.keys(options));
+        if (menus.length === 1) return Promise.resolve({ action: 'dash_attack' });
+        if (menus.length === 2) return new Promise((r) => { resolveOld = r; });
+        return Promise.resolve({ action: 'carry_on' in options ? 'carry_on' : 'wait' });
+      },
+      onTick: (row, kb) => { if (row.tick === 2) kb.unseen = []; },
+    });
+    assert.equal(queuedInDrain.counts.deferred, 1, 'the block waits behind the keys');
+    assert.ok((queuedInDrain.counts.answers.windowClosed ?? 0) >= 1, 'and is dropped once the drain move has begun');
+    assert.ok(queuedInDrain.rows.every(({ action }) => action !== 'defend'), 'it never becomes the action');
+    assert.ok(menus.slice(2).some((m) => m.includes('carry_on')), 'a fresh question goes out inside the move');
   }
 
   // 4e. No setup hold, no close call: a new answer takes over at once while

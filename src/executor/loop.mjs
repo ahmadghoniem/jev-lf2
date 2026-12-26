@@ -721,6 +721,16 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       if (releaseBlock) bw.released[blockWait.trigger] = (bw.released[blockWait.trigger] ?? 0) + 1;
       else bw.heldTicks++;
     }
+    // An answer that waited behind a special's keys is checked like a fresh one when its turn comes: inside a drain move
+    // that has begun, or after its own window closed, it is dropped and a fresh question goes out (the owner, 12-26,
+    // 7a6b4e0e, on "drop them during a drain move and ask again": "agreed"; 14 such answers were used in the 90 games of 12-23).
+    if (deferred && source === policy.name && windowClosed(deferred.action)) {
+      counts.answers.windowClosed = (counts.answers.windowClosed ?? 0) + 1;
+      dropAnswer(deferred, 'window_closed');
+      if (standing === deferred) standing = null;
+      deferred = null;
+      lastAsk = 0;
+    }
     if (deferred && source === policy.name && !planned?.committed?.() && (!settingUp(tick, epoch) || releaseBlock)) {
       if (releaseBlock) counts.blockReleases = (counts.blockReleases ?? 0) + 1;
       if (isStampValid(deferred, epoch, nowMs, staleMs)) {
