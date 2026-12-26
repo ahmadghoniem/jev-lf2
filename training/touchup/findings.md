@@ -724,3 +724,18 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
   Menu and data changed on the same day, so the pairs are a likely cause, not a proven one.
 - The 90 games of 12-23 are missing from `excluded` in `split-final.json`: 145 quiz rows and 3 hold pairs came from them.
 - Dennis's whirlwind kick reaches 39 px behind his centre and hit 51 px behind (`2026-12-23T00-40-47` tick 880), so "passed by 40 px" is no miss.
+
+## F53. Landing pairs, asked at the live moment; the old model on the same landings (12-26)
+
+- `scratch/landing-moment-test.mjs` + `landing-moment-report.mjs`: each landing asked 3-6 ticks before touchdown and again at 1 tick. Pick changed
+  in 33 of 178 trained boards (19%); on the failing side of `landing_dash_into_hit` 11 of 31 (dash at him 12 early, 1 late). Landings of the
+  90 games of 12-23: 108 of 432 (25%); where the enemy starts a swing in between (89), dash at him 84 early, 32 late.
+- Step 160 (12-12, no landing pairs) on the same 432 landings with today's menu: dash at him 4 (1%), t9 347 (80%). So the menu is not the cause
+  of B4; the 12-19 training is. Which part of data-t9 is not separated (the quiz has landing rows too).
+- `scratch/landing-outcomes.py`: 179 dashes at a calm enemy: 131 ended past him, 93 hurt within 45 ticks, 23 HP lost and 10 dealt on average. Too
+  few waits next to a calm enemy to compare (6).
+- Firen's fire breath: with the answer 3 ticks after the ask, the stop name is not found from 6 of 12 positions (offline lookup, no game).
+- After a throw (`scratch/after-throw.py`): 9 jump attacks, off the ground 5 ticks after being free, strike with the enemy 145-184 away.
+- `scratch/wrong-way.py`: 4 specials typed facing away with the enemy behind, all out of a block (Woody `2026-12-23T00-19-34` 1136; Deep
+  `01-22-28` 840, `01-31-39` 1716, `02-03-47` 606). The turn tap was not sent. Cause not traced.
+- `scratch/john-fields-1226.mjs` (13 John games): 38 of 67 fields cast with one up; 16 of them within 40 px of it, 7 of those did something.
