@@ -263,6 +263,16 @@ not yet audited against the code.
   about 44 (at most 6 per move, without `hold_punch_late`, which repeats `hold_fifth_punch`); a two-sided hold lesson, since the
   only hold pairs in data-t9 (23) rule the punch out.
 
+## The owner's 25 notes of 12-26 (7a6b4e0e:960, full text there)
+
+- Built: the drain menu and the one stop name (`f711030`), the turn out of a block (`b47883d`); 10 games on them, label `t9-fixed-1226`
+  (keep these out of the training data: they only check the fixes).
+- Drafted, not in the build: `landing_dash_short` (F55), agreed to replace `landing_dash_into_hit`; five-arrow moments from old games (F56). Page: `scratch/pages-1226/drafts.html`.
+- Written: `behaviour-stage.md`, for the behaviour session.
+- Agreed: the 6 floor stop pairs whose move was still running stay, the other 6 go.
+- Not decided: the 90 games ("not sure"); "projectile" for "ball" ("not sure"); the off-screen line in the state ("are we sure we should be removing it?"),
+  and with it the walking sentence that still changes with the camera; an answer that waited its turn and lands in a drain move (`loop.mjs`, `deferred`).
+
 ## Standing list: agreed, not in the data or the game yet (repeat in every update until built)
 
 Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (built 12-25 after "go", daaa290f:12445).

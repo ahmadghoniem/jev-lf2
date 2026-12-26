@@ -753,3 +753,40 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
   never turns; the standing path does. Reproduced on today's code with `scratch/block-turn.mjs`, 4 of 4. A back key held in a block turned him in 131 of 154 ticks. Not fixed.
 - Waiting answers used inside a drain move: 14 in the 90 games, 1 of them a block. First ticks of a drain move: 155 questions with the full menu.
 - `a normal ball` in the state covers fire balls, ice blasts and Woody's and Deep's waves alike; arrows and stars keep their own names.
+
+## F55. What decides a landing: where the dash comes down (12-26)
+
+- `scratch/landing-context.py` + `landing-ends.py`: 4,100 saved crazy landings, net HP (dealt minus lost, 45 ticks), enemy on our line, no shot, on his feet. A dash at him that
+  comes down 40+ past him: -8 (546); 40 to 100 in front of him: -21 (17); 100+ short: -28 (13). Doing nothing from those same far places: -1 (118) and +2 (88).
+  The count of bad far dashes is small (30). Calm or attacking matters far less than distance: calm 120-200, dash at him -10, nothing +3; 200-400, -25 and +5.
+- Attacking at 60-120: dash at him -14 (57), dash away -2 (68), roll -23 (19), nothing -21 (127). A shot on our lane: roll -20 (84), nothing -23 (62), dashes too few.
+- `scratch/dash-carry.py` (90 games): a landing dash carries 1.03-1.07 times the menu's number. From more than 20 beyond it he ended past the enemy in 2 of 18, from 60+
+  inside it in 143 of 167 (86%).
+- Guides agree: after a dash you land without the choice of another dash, and its low arc is easy to hit (the Japanese guide, `20f1ef6a:6`); a flipped fighter is open for 3 frames on landing
+  (Little Fighter Wiki, Controls); the computer hardly sees anything off its own row (Bot behavior).
+- Draft: `training/build-flips-landing-distance.mjs` (`landing_dash_short`, 20 training pairs, 1 for checking, live moment 4-6 ticks before). The "standing still up close" lesson
+  has no proof from the game's rules: only 2 moments in every saved game had the strike already on its way, so there are no pairs for it.
+- The old pairs show 1 tick before landing because their builder asks `landingKeys`, which is true only at 1 tick or less.
+
+## F56. Moments with several enemies: 32 games, not 3 (12-26)
+
+- `scratch/multi-enemy-1226.json`: every saved game searched; 32 have 2+ living enemies at once. The draft used 3, because only games since 10-22 save the full fight with each question.
+  22 are Henry against Rudolf's clones, most from September.
+- `scratch/fan-old-games.mjs`: rebuilds the moment from the old ticks; checked on 2026-11-19T03-24-35, where distances, lines and sides come out as really asked (enemy MP, and for some the guard meter,
+  are not in the old logs). 31 moments from 19 more games with two or more enemies in the five arrows' paths (at most 2 a game).
+
+## F57. The drain-move and wrong-way fixes (12-26)
+
+- `f711030`: "carry on" and "stop" from the first tick (all three moves; the fire breath's first 7 ticks too), one name for stop. 161 questions in the 90 games had the full menu there. The automatic block took
+  the keys in 0 of 477 of those ticks. A stop picked early waits for the first frame that takes it: 6 ticks in the fire run, 11 in the fire breath, 8 in the whirlwind kick at most.
+- `b47883d`: out of a block with the enemy behind, one tap toward him first (1 tick). px.js turns a block on frame 110 only; on 111, right after a blocked hit, 0 of 21 saved back presses turned him, on 110 139 of 147.
+- Only LouisEX's run hits by itself, so only his run read as "attacking" (all 11 fighters' frames checked); blocks picked in a run by the others became a roll in 5 of 134, his in 10 of 10. His state still
+  says "attacking" while he runs (council, "can wait").
+
+## F58. Ten games on the 12-25/26 fixes (12-26, label `t9-fixed-1226`, 3 won, 7 lost; they check the fixes, nothing else)
+
+- `scratch/fixes-live-1226.py`: 31 drain moves, "stop" picked in 25, none lost (two were changed back to "carry on" first). 146 specials out of a block: 145 toward the enemy; the other (Woody, `14-45-01`
+  tick 454) had the enemy cross over while the keys went in. Blocks and specials picked in a run: 77, no roll. LouisEX never appeared, so his brake is still unplayed.
+- **New: he now stops too early.** 16 of 31 drain moves (52%) lasted 8 ticks or less, 25 of 81 (31%) in the 90 games. Many had the enemy close in front. The model never trained on the two-choice menu. The draft
+  stop pairs only mark "carry on" wrong, so alone they would push this further: the lesson needs the other side too.
+- The five-arrow moments (F56) count an enemy as reached when a path meets him, also when two stand on the same path one behind the other. Before they go in, require different arrows.

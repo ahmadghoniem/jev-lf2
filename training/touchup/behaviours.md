@@ -47,18 +47,4 @@ Same model on the fixed harness; the matchup mix differs, so this shows no cause
 - A5 again: 29 of 36 transform picks from the ground above 150 HP came out as a plain jump. That is a wrong pick, not a
   jump habit; keep it out of any jump count.
 
-## The owner's dictation on the clips (12-26), kept for the behaviour stage
-
-Clip numbers are those of `scratch/pages-1223/behaviour-problems.html`. Not ruled for training.
-- No sense of reach: close moves from far, balls at arm's length (6.2, 15.2). He should walk in first, then punch.
-- 3.6 Rudolf blocks with nothing in play and the enemy down; he should wait. 7.3 jumps on the spot for no reason.
-- 7.2 the reaction may be late: Freeze reacted to Rudolf's first jump, not the second.
-- Leap attack, not jump attack, as the follow-up to a throw or an enemy in the air (12.1-12.5, 20); John does it to us in 6.4.
-- 10.6 dashing at him is not good every time; dashing away may give time against a shot, but do not spoon-feed it.
-- 10.5, 11.3, 11.5 stay down when something is coming; he gets up into the same arrow again and again.
-- 13.1, 13.4, 13.5 keeps a drain move going with the enemy down; in 13.4 he hits the boulder.
-- 14 two fields on the same spot is bad practice; the owner would start here.
-- 16.1 a special straight out of a block worked for Freeze; check where that lesson stands.
-- 17 Louis's transform pairs: yes. 18 Rudolf keeps his distance with a roll; we strike from the same place, like 15.2.
-- Woody's sweeping leg move (6.2) as a follow-up to his special, in place of a jump attack.
-- Close in on a far enemy, walking or running, taught from the distance (the owner's idea for the off-screen mark).
+The owner's dictation on the clips, tidied and joined with what we know, is in `behaviour-stage.md`: start there.
