@@ -77,6 +77,13 @@ for (const frame of [213, 214, 216, 217]) for (const guard of [0, 1, 2]) {
   assert.equal(semanticState({ arena: { ...a, threats: [{ ...louis, id: 50, name: 'LouisEX' }] }, profile }).threats[0].armour, undefined);
 }
 
+// Our LouisEX running reads "running"; an enemy one still reads "attacking", since his run hits (12-26).
+for (const frame of [9, 10, 11]) {
+  const ex = { id: 50, name: 'LouisEX', slot: 3, frame, x: 0, z: 0, hp: 400, mp: 300, dx: 200, dz: 0, gap: 200, zGap: 0, range: 200, infront: true, facing: 'left' };
+  const a = { threats: [], allies: [], items: [], held: null, flying: [], energy: [], walls: [] };
+  assert.equal(semanticState({ arena: { ...a, me: ex }, profile: profileFor('LouisEX') }).me.stance, 'running');
+}
+
 {
   const freeze = profileFor('freeze');
   const column = freeze.moves.find((m) => m.name === 'icicle');

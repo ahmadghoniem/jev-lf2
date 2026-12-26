@@ -1171,7 +1171,8 @@ export function semanticState({ arena, profile = null }) {
       fall_meter: fallMeterStr(me),
       holding: held ? plainName(held.name) : 'none',
       ...(held && Number.isFinite(held.weaponHp) && { holding_hp: Math.max(0, Math.round(held.weaponHp)) }),
-      stance: told(myDoing),
+      // LouisEX's run carries a hit box, so `doing` calls it an attack; to his own player it is a run, with a run's keys (12-26).
+      stance: myDoing === 'attacking' && framesFor(me.id)?.[me.frame]?.state === 2 ? 'running' : told(myDoing),
       ...(myLand != null && { lands_in_ticks: myLand }),
       ...(myPoseLeft != null && { pose_ticks_left: myPoseLeft }),
       ...(myHitIn != null && { hittable_in_ticks: myHitIn }),
