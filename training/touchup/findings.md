@@ -790,3 +790,12 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - **New: he now stops too early.** 16 of 31 drain moves (52%) lasted 8 ticks or less, 25 of 81 (31%) in the 90 games. Many had the enemy close in front. The model never trained on the two-choice menu. The draft
   stop pairs already had a "carry on" side, but none in the first ticks; rebuilt with them (19 pairs, 11 with the carry-on board in the first ticks, `scratch/drain-1226`).
 - The five-arrow moments (F56) count an enemy as reached when a path meets him, also when two stand on the same path one behind the other. Before they go in, require different arrows.
+
+## F59. The camera can be rebuilt, and faults the council found in the drafts (12-26)
+
+- The game's camera (`px.js` `J6av`): target = our x + 130 facing right, - 130 facing left, 0 while lying, minus 397, clamped to the stage; speed = ((target - camera) / 14 + 5.38 x speed) / 7.
+  Run from tick 1 over 140 games with a measured camera (`~/.mngr/council/lf2-touchup-review-2/checks/cam3.py`): 37 of 34,611 enemies marked wrong on questions after the first 2 s; in the
+  first 2 s 95 of 1,999 (Seat A's count). Games before 12-20 save no camera, but save what this needs.
+- `landing_dash_edge`: 40 of the 60 "failed" dashes still gain ground, 31 more than 40, the most 218.
+- Five-arrow draft: `build-flips-count.mjs` does not read the split (4 of 32 training and 4 of 10 checking pairs from sealed games), and every enemy in the training pairs has a copied "30 of 500" MP.
+- All 4 leap pairs credit another attack. 2 of the 9 checking pairs of `falling_enemy_late` flip up too.

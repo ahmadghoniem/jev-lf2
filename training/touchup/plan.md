@@ -282,6 +282,17 @@ not yet audited against the code.
   the fan pairs from every saved game (32 / 10, `scratch/fan-1226`). All drafts.
 - No answer yet: waiting answers in a drain move (asked twice; it goes to the council too).
 
+## What the council `lf2-touchup-review-2` said (12-26, two rounds; waits for the owner, nothing below is built)
+
+Full text: `~/.mngr/council/lf2-touchup-review-2/report.md` and `disputes.md`.
+- Out: `landing_dash_short`, `landing_dash_into_hit`, "projectile" everywhere, the fixed-move set, all leap pairs, the five-arrow pairs in this build (quiz instead).
+- In after repair: `landing_dash_edge` asked 4-6 ticks before landing, zero ground gained, `bad_only`; `drain_stop` with the same enemy, "passed" 80+ behind and the next MP payment read
+  from the move's frames; `own_ball` without the 14 that fail the check; hold pairs once per moment (about 24); `falling_enemy_late` without the 4 + 2 that flipped up; the 90 games with 10
+  whole games for checking, 2 moments per game per family and at most 20% of a family.
+- In: the full walking sentence; waiting answers dropped in a drain move, also after a reflex; `bad_only` block pairs outside the 8%; the extra term off for unlike moments.
+- Open: the off-screen line (one in, two out).
+- Done: the ten games `t9-fixed-1226` are in `excluded` (`training/split-final.json`).
+
 ## Standing list: agreed, not in the data or the game yet (repeat in every update until built)
 
 Drafts wait for the owner's look at `scratch/pages-1225/pairs-to-review.html` (built 12-25 after "go", daaa290f:12445).
