@@ -22,7 +22,7 @@ def spr(n,fid):
     im=Image.open(G+s[2]+'.png').convert('RGBA');cw,ch=im.width//s[5],im.height//s[6];x,y=q%s[5]*cw,q//s[5]*ch
     im=im.crop((x,y,x+cw-1,y+ch-1));im=im.resize((max(1,round(im.width/2)),max(1,round(im.height/2))),Image.LANCZOS)
     sprites[k]=(im,fr.get('centerx') or j['header'].get('default_centerx',44),fr.get('centery') or j['header'].get('default_centery',79));return k
-GR={'beat':[20,24,34,36],'safe':[5,18,19],'even':[12,35],'same':[1,4,11,25,26,40],'again':[14,23,32,33,39,41,42,44],'cant':[21,27,38]}
+GR={'beat':[20,24,34,36],'safe':[5],'even':[12,35],'same':[1,4,11,25,26,40],'again':[14,23,32,33,39,41,42,44],'cant':[21,27,38]}
 used={x for v in GR.values() for x in v};GR['hit']=[w['n'] for w in W if w['n'] not in used];assert sum(map(len,GR.values()))==47
 PN={'run_out':'run away','run_in':'run in','close_in':'walk in to punch','close_distance':'walk closer','shoot':'throw a star','land_dash_toward':'dash at the enemy on landing'}
 pn=lambda p:PN.get(p,p.replace('special_','').replace('_',' '))
@@ -31,13 +31,13 @@ sn=lambda n:SN.get(n,'the energy ball')
 C=[]
 for w in W:
     r=w['rep'];n=w['n']
-    if n in(5,29): r=None
+    if n in(5,18,19,29): r=None
     T=w['tally'];N=w['N'];good=sum(v for k,v in T.items() if k.split(' ')[0] in('returns','shot','knocks','burns'));hit=T.get('hit',0)+sum(v for k,v in T.items() if 'then hit' in k)
     first=w['shots'][0][0] if w['shots'] else None;low=min(h for _,h in w['realF']);lost=max(0,round(w['hp0']-low))
     g=next(k for k,v in GR.items() if n in v)
     txt={'beat':f"In {good} of {N} replays, his {pn(w['pick'])} meets {sn(first)} before it touches him.",'safe':f"In {T.get('untouched',0)} of {N} replays nothing touches him.",'even':f"A coin toss: hit in {T.get('hit',0)} of {N} replays, fine in {good+T.get('blocked',0)}.",'same':"He was already in a block and couldn't leave it yet, so the shot lands on his block either way.",'again':f"He'd be asked again before it matters in {T.get('asked again',0)} of {N} replays.",'cant':"The move couldn't come out at all.",'hit':f"In {T.get('hit',0)} of {N} replays, {sn(first)} hits him first."}[g]
     if n==5: txt="His own force field stood between him and the ball, and sent it back. So the energy blast was safe, and our block only delayed it."
-    if n in(18,19): txt+=" In the real game, our code stepped him up out of the way, then down again, and the second fire ball killed him. He had 42 HP."
+    if n in(18,19): txt="Many punch first walks him onto Firen's row, and the second fire ball is flying along that row. So his own answer leads into it. Our code made it worse: it had stepped him clear, then stepped him back down. He had 42 HP and died."
     if n==21: txt="Transform only works below 150 HP. Louis had 395."
     if n in(27,38): txt=f"Explosion costs 300 MP. He had {w['mp']}."
     if n==26: txt+=f" Explosion also costs 300 MP, and he had {w['mp']}."

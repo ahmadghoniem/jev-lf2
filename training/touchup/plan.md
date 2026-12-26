@@ -320,3 +320,8 @@ Nothing the owner agreed to was found lost without a trace, but these had slippe
 - Built and not played live: the late-answer drop (`2ace139`), our LouisEX reading "running" (`e8a3af0`).
 Still to build, all known: the rebuilt off-screen line with the closing-in lesson, the walking sentence, the stage-edge pairs, stop pairs, own-shot pairs, hold pairs once per moment, five arrows into the build, the 90 games' limits,
 the late-shot set, the names, the lower-only block count.
+
+## Council `lf2-final-data` (12-26 night, one round, Neon and Grok; Astra was not available): waits for the owner
+
+Full text and fixes: `~/.mngr/council/lf2-final-data/report.md`, `round-1/`. Late-shot set out, a quarter of the dash, off-camera pairs in, `drainFrames` safe, Davis's step traced, model first after the training.
+Open: how the off-camera pairs are built, the name for balls and waves, a saved-game check as report or filter, how much of the explosion now.

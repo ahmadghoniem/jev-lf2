@@ -827,10 +827,11 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 ## F62. The 47 answers our block or step replaced, and shots at an enemy really off camera (12-26 night, `scratch/audit-1226/`)
 
 - The 47 of F61, each answer replayed from up to 60 real plays of the same move against the shot in flight, with the game's hit boxes (`whatif.mjs`; contact ticks match the log within 1): 4 would have
-  beaten the shot (Dennis's whirlwind kick, Deep's sword wave, a punch by John and by Louis), 3 were not going to be hit (John behind his own field; Davis twice in one moment), 2 toss-ups, 6 still
-  inside a block, 8 asked again before it arrived, 3 could not come out (MP, transform at 395 HP), 21 hit first. 12 of the 47 began in a broken guard; our block came out in time in 6 of those.
+  beaten the shot (Dennis's whirlwind kick, Deep's sword wave, a punch by John and by Louis), 1 was not going to be hit (John behind his own field), 2 toss-ups, 6 still
+  inside a block, 8 asked again before it arrived, 3 could not come out (MP, transform at 395 HP), 23 hit first. Corrected after council lf2-final-data (Seat C): the replay keeps his row fixed, and
+  Davis's many punch (2 of them, one moment) first lines up onto the fire ball's row (tick 1482: z 455 to 458), so it leads into the ball. Three of the 4 "beaten" replaced a step, not a block. 12 of the 47 began in a broken guard; our block came out in time in 6 of those.
   Covers only shots already in the air; vertical distance is not tested.
-- `2026-12-23T00-57-24` ticks 1474-1489: the step moved Davis (42 HP) up off a fire ball's row, then a `dodge_down` moved him back to 15 from it: hit, dead. Not traced. In 152 step spells it is the only
+- `2026-12-23T00-57-24` ticks 1474-1489: the step moved Davis (42 HP) up off a fire ball's row, then a `dodge_down` moved him back to 15 from it: hit, dead. Cause: `stepToClear` (`src/executor/reflex.mjs:265`) took one pixel down as enough to clear both balls (22 and -20 off his row, limit 20), but a step moves 2.5 or more. In 152 step spells it is the only
   such case found among 13 hits by a shot in flight (`steps.py`).
 - F60's "121 of 205" was wrong: it used his middle, any HP loss, and counted repeated answers. Whole body (40) outside the measured camera, only our own shot: 142 answers, 47 tries: 10 clean hits,
   11 blocked, 17 missed, 9 never fired. 20 of the 47 in the first 70 ticks. The old line was wrong in 665 of 2,647 questions that had it (`offcam.py`).
@@ -838,3 +839,5 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
   changed still give a shot in: line says on screen 134, no line 137, distance 300 134, 1,200 137, enemy off his row 124, MP 10 6 (`whyshot.mjs`; the options' own "gets there" ticks were not changed).
 - One-sided pairs (only the ruled-out option's text differs): 29 train / 5 dev in data-t9, 26 / 4 of them `falling_enemy_late`; the rest `thrown_fall` 2 / 1 and `flip_up_edge` 1.
 - Firen's explosion, games since 12-19: 247 picks, 224 with under 300 MP; it came out 16 times and hurt the enemy 5 (`traces.py`).
+- Pairs that push Firen's explosion up from far: `explosion_low_hp` 41 of 86 and `mp_unaffordable_special` 7 of 11 have the enemy more than 120 away on the good board (it reaches 93). None is `bad_only`.
+- All 110 `falling_enemy_late` rows set the standing enemy at 170 and the falling one at 230; 42 rule out a shot that fires three times or streams.
