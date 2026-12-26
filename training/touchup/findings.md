@@ -810,3 +810,16 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
   behind: kick 1 of 59 / 0 of 52; fire run 11 of 36 / 9 of 32. So "already passed" is no proof for the fire run (its flames stay).
 - No quiz row (3,952) and no training pair (2,502) of data-t9 has two enemies. Five-arrow pairs rebuilt (`scratch/fan-1226b`): 28 / 7 from 13 games, none sealed, same move text on both
   sides, enemy MP made up (30 of 35). The 3 checking games must be added to `val` before a build.
+
+## F61. Shots the model saw, late shots at a falling enemy, waiting answers (12-26)
+
+- `scratch/shots-first-1226.py`, `shots-first-detail-1226.py`, the 100 games of 12-23 and 12-26: our code blocked or stepped for a shot 404 times (345 blocks, 59 steps). A fresh answer (250 ms) asked with the
+  shot in the danger list was there in 116; 69 of those were a block anyway, 47 something else. Another 27 were asked with the shot in view and arrived just after our code moved (13 not a block). 31 of
+  the 404 began while a special was picked. What the 47 would have done is not known.
+- "The one rule for the blocks" (`ed61c4c`, 11-30) went out in `f9e748e` (12-06, council lf2-r7 C1, whose report never names it). On 12-17 the owner agreed to drop an answer from before a reflex
+  the moment it starts (council lf2-lastbuild Q3).
+- `scratch/falling-shots-1226.py`, 444 games with a hit log: shots picked at a falling enemy that the menu's numbers put after his landing were followed by a shot hit within 2 s in 51 of 229 (22%, 12 blocked;
+  10 of 14 when he flipped up, 41 of 215 when not); shots due before it in 6 of 36 (17%). So "late" is no worse in play, which is what `falling_enemy_late` teaches (113 rows in data-t9, both ways).
+  Hits by our shots on an already falling enemy: 451 of 5,639 (many from scripted test games). 144 of 2,157 falls ended in a flip; with a shot of ours in flight 18 of 60 were then hit, without 16 of 84.
+- Answers that waited out an automatic move and were then used: 320 in the 100 games, waiting 2 to 5 ticks. None was a follow-up, a landing move or a drain answer, so checking `windowClosed` there would have
+  dropped none.

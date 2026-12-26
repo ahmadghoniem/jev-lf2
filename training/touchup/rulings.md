@@ -148,3 +148,9 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **The automatic block that faces the hit stays** (12-25: "we can keep it. That's okay").
 - **Notes that arrive through Hypermark are the owner's go** (12-25, daaa290f:13694: "moving forward anything you recieve from hypermark is a
   go"). Their own words decide what each one covers; an unclear or conflicting note is still asked about.
+- **Off camera, one general lesson** (12-26, 7a6b4e0e Hypermark, evening notes): moves that can't reach go down, closing in goes up, flying shots not treated apart ("it should be tackled consistently"; a person can't
+  see him there). One note said "agreed" to leaving flying shots alone, so it is confirmed with the owner and goes to the council.
+- **Five arrows are not a quiz question** (same notes: "that's why i don't want it as a quiz question"); pairs against several enemies only.
+- **The stage-edge line is not zero** (same notes); a quarter of the dash goes to the council. **Hold pairs: the council's count**, about 24. **Fixed-move and leap pairs out of this build** ("agreed remove them").
+- **Stop pairs stay simple** (same notes: "we are overcomplicating this"): draw on the old automatic stop.
+- **Model first for shots is a discussion only** (same notes: "Don't build or change anything").
