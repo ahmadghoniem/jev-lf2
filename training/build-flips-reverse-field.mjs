@@ -41,7 +41,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { MP_MARGIN } from './pair-margins.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -272,7 +272,7 @@ const AUDIT_SPEC = {
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
 // L25); their moments are no longer held out, so no scan or integrity check
 // references the retired test list any more.
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)));
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;

@@ -66,7 +66,7 @@ sys.path[:0] = [str(TRAINING / "train"), str(TRAINING)]
 from exposure import enforce_cycle, exposure
 from factschool_gen import TAUGHT
 from preflight import REQUIRED, check_pair
-from select_flips import BLOCK_PERCENT, FLIP_EDGE_TO_THROWN_RATIO, KEEP, teaches_block
+from select_flips import BLOCK_PERCENT, FLIP_EDGE_TO_THROWN_RATIO, KEEP, lowers_block_only, raised, teaches_block
 import moments
 
 args = sys.argv[1:]
@@ -245,9 +245,6 @@ def check_state(state, where):
     # 12-14 (the owner: one-on-one only, "make sure you are not leaving traces for it in the training data").
     if {"allies", "ally_status"} & set(state.get("phase") or {}):
         bad("ally field in the state", where)
-    # 12-25 (findings.md F46): the mark stood where attacks failed and where running away worked, and taught "run away".
-    if any("on_screen" in t for t in threats):
-        bad("off-screen mark in the state", where)
     names = {me.get("name")} | {t.get("name") for t in threats} | {a.get("name") for a in state.get("allies") or []}
     for who in [me, *threats]:
         for k in ("hp", "mp"):
@@ -540,6 +537,23 @@ def check_contrast(r, where):
     # 11 vs 10 ticks; "The throw charges 30 base HP when you land" only when thrown), with the state differing too.
     if changed and changed <= ruled:
         warn(f"only ruled-out option text differs: {fam}", where)
+    # The off-camera line on one board only taught "run away" (findings.md F46): only the pairs about it may do that, and
+    # there it is the one thing that differs (12-26).
+    line = [[t.get("on_screen", True) for t in s["state"].get("threats") or []] for s in (a, b)]
+    if fam.startswith("offscreen_"):
+        plain = [{**s["state"], "threats": [{k: v for k, v in t.items() if k != "on_screen"} for t in s["state"]["threats"]]} for s in (a, b)]
+        if line[0] == line[1] or plain[0] != plain[1] or a["options"] != b["options"]:
+            bad("off-camera pair differs in more than the line", where)
+        if a["state"].get("danger") or b["state"].get("danger"):
+            bad("off-camera pair with a danger in play", where)
+    elif len(line[0]) == len(line[1]) and line[0] != line[1]:
+        bad("off-camera line on one board only", where)
+    if fam == "landing_dash_edge":
+        edge = a if r["bad_side"] == "A" else b
+        if not r.get("bad_only") or edge["state"]["me"]["room_behind"] > r["margin"]["line"] / 4:
+            bad("landing edge pair raises the dash or leaves over a quarter of it", where)
+        if not all(4 <= s["state"]["me"].get("lands_in_ticks", 0) <= 6 for s in (a, b)):
+            bad("landing edge pair not 4-6 ticks before touchdown", where)
     if fam == "mp_unaffordable_special":
         if changed or a.get("instructions") != b.get("instructions"):
             bad("MP pair changes menu text", where)
@@ -578,21 +592,25 @@ def check_mix(split_name, pairs):
     blocks = sum(map(teaches_block, pairs))
     share = f"{blocks}/{n} ({blocks/n:.2%})"
     print(f"{split_name} block: {share}")
+    print(f"{split_name} pairs that only lower the block:", dict(Counter(r["family"] for r in pairs if lowers_block_only(r))))
+    if split_name == "dev" and 0 < counts["landing_dash_edge"] < 5:
+        bad("dev landing_dash_edge under 5 checking pairs", counts["landing_dash_edge"])
     if 100 * blocks > BLOCK_PERCENT * n:
         bad(f"{split_name} block share over {BLOCK_PERCENT}%", share)
     edge, thrown = counts["flip_up_edge"], counts["thrown_fall"]
     if edge and thrown and not (0 <= thrown * FLIP_EDGE_TO_THROWN_RATIO - edge < FLIP_EDGE_TO_THROWN_RATIO):
         bad(f"{split_name} unbalanced edge and thrown falls", f"{edge} edge, {thrown} thrown")
-    # flip_good_loss raises each ruled-out name on the good board and
-    # flip_loss pushes that same group down on the bad board. Count once
+    # flip_good_loss raises each ruled-out name on the good board (not on a `bad_only` pair) and
+    # flip_loss pushes that same group down on the bad board (not on a `good_only` pair). Count once
     # per pair per name, even for a group. Menus alone imply no push.
-    pressure = Counter(m for r in pairs for m in set(r["ruled_out"]))
+    pressure = Counter(m for r in pairs for m in raised(r))
+    lowered = Counter(m for r in pairs if not r.get("good_only") for m in set(r["ruled_out"]))
     offered = {m for r in pairs for m in r.get("shared_options") or r["A"]["options"]}
     print(f"{split_name} option: raised on good / lowered on bad (of {n} pairs)")
     for move in sorted(offered | pressure.keys(), key=lambda m: (-pressure[m], m)):
         count = pressure[move]
         share = f"{count}/{n} ({count/n:.2%})"
-        print(f"  {move}: {share} / {share}")
+        print(f"  {move}: {share} / {lowered[move]}/{n} ({lowered[move]/n:.2%})")
         if 100 * count > 15 * n:
             bad(f"{split_name} option raised over 15%: {move}", share)
     # Only a pair testing this price counts. A name swept into the list
@@ -636,7 +654,10 @@ for name, lines in pair_lines.items():
         A, B = r["A"], r["B"]
         for side in (A, B):
             check_state(side["state"], where)
-            check_mirror(side["state"], where, r.get("run"))
+            # Rudolf against his own clones is the one allowed same-fighter board (the owner, 12-22: "he has both the
+            # disease and the cure").
+            if r["family"] != "fan_enemy_count":
+                check_mirror(side["state"], where, r.get("run"))
         # Mirrors train.py flip_recs: both halves are encoded with the same option
         # names, and every ruled-out name must be among them. A pair flip_recs
         # rejects trains on nothing, so the build fails instead of silently

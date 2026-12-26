@@ -20,7 +20,7 @@ const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/t
 const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
@@ -518,7 +518,7 @@ function auditPair(fam, A, B, ruledOut, profile) {
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
 // L25); their moments are no longer held out, so no scan or integrity check
 // references the retired test list any more.
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)));
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;

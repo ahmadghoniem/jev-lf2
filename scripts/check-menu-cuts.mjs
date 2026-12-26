@@ -142,14 +142,14 @@ const arenaAt = (t) => ({ me, threats: [t], items: [], held: null, flying: [], a
 const ask = buildAsk({ arena: arenaAt(foe(120, 40)), options: offer(arenaAt(foe(120, 40)), profileFor('Davis')), profile: profileFor('Davis'), audience: 'student' });
 assert.strictEqual(ask.questions.action.instructions, 'Choose what to do next in this fight.');
 const offScreen = semanticState({ arena: arenaAt(foe(5000, 0, { onScreen: false })), profile: profileFor('Davis') });
-assert.ok(!('on_screen' in offScreen.threats[0]), 'the state never says whether the enemy is on the camera (12-25)');
+assert.equal(offScreen.threats[0].on_screen, false, 'an enemy off the camera is marked (12-26)');
+assert.ok(!('on_screen' in semanticState({ arena: arenaAt(foe(120, 0)), profile: profileFor('Davis') }).threats[0]), 'the line appears only when he is off it');
 assert.equal(offScreen.threats[0].distance, 5000, 'an enemy off the camera still has his distance');
 const henry = profileFor('Henry');
 const offCameraInBowRange = { ...arenaAt(foe(420, 0, { onScreen: false })), me: { ...me, id: 4, name: 'Henry' } };
 assert.ok(henry.basicAttack.range >= 420);
 const cameraOptions = offer(offCameraInBowRange, henry);
-assert.equal(cameraOptions.close_distance, 'Walk toward the enemy.');
-assert.ok('close_in' in cameraOptions, 'camera text leaves previous close-in eligibility in bow range');
+assert.deepEqual(cameraOptions, offer({ ...offCameraInBowRange, threats: [foe(420, 0)] }, henry), 'the menu reads the same on and off the camera');
 
 for (const [rule, n] of Object.entries(hits)) {
   assert.equal(n, 0, `forbidden text ${rule} still appears: ${examples[rule]}`);

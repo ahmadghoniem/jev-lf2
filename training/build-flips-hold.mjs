@@ -1,7 +1,6 @@
 // build-flips-hold.mjs: what a neck hold does not allow (the owner, 12-23). How many punches come before a throw or a
 // special, from none to four, is the model's choice ("i want to leave room for the model punching 2 or 3 not a fixed 4
 // then follow with whatever"), so no pair calls an early throw or an early special wrong.
-// DRAFT: not called by build-data.sh and not in select_flips.py KEEP until the owner has seen them.
 //
 // The pairs about punching too late are gone (12-25, "agreed"): hold_fifth_punch in build-flips.mjs already teaches it.
 //
@@ -10,7 +9,7 @@
 //                        is the saved one. Both halves count, so each "not without the MP" comes with one "with the MP
 //                        it is allowed": the trainer only asks that the special sits higher on A than on B, never first.
 //
-// At most 6 pairs per special for training and 4 for checking, spread over the holds first: the 12-23 draft had up to 14,
+// At most 3 pairs per special for training and 2 for checking (12-26), spread over the holds first: the 12-23 draft had up to 14,
 // many of them the same hold after 0, 1, 2, 3 and 4 punches (12-25: "aren't they too many?"). The edited MP value stays
 // within 40 of the price, so the pair shows where the limit is.
 //
@@ -38,7 +37,7 @@ const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'),
 const VAL = new Set(split.val ?? []), SEALED = keptOut(split);
 const THROWS = ['throw_forward', 'throw_backward'];
 const HOLD_MENU = ['punch_held', ...THROWS];
-const PER_SPECIAL = { train: 6, dev: 4 };
+const PER_SPECIAL = { train: 3, dev: 2 };
 
 // The timer on the first tick a throw could start now, and after one more punch: [with the hit's extra tick, without].
 function gripTimes(a) {
@@ -107,6 +106,7 @@ function add(family, bad, good, A, B, ruled, shared, why, evidence, extra = {}) 
       ...shared.filter((k) => A.options[k] !== B.options[k]).map((k) => `options.${k}`)].sort(), why, ...extra, A, B });
   return true;
 }
+const usedMoments = new Set();                          // one pair per saved moment, whichever special it is about (12-26)
 const candidates = new Map();                           // split|fighter|special -> hold -> moments
 const isSpecial = (name) => name === 'turn_into_held' || name.startsWith('then_');
 const priceOf = (text) => Number(/MP cost (\d+)/.exec(text ?? '')?.[1]) || null;
@@ -133,12 +133,14 @@ for (const [cell, holdsOf] of candidates) {
       while (moments.length && kept < PER_SPECIAL[splitName]) {
         moments.sort((x, y) => (perCount[x.punches] ?? 0) - (perCount[y.punches] ?? 0) || x.tick - y.tick);
         const b = moments.shift(), mp = Math.round(b.arena.me.mp), away = MP_MARGIN + (b.tick % 16);
+        if (usedMoments.has(`${b.run}/${b.tick}`)) { count('hold_special_mp: moment already used'); continue; }
         if (Math.abs(mp - cost) < MP_MARGIN) { count('hold_special_mp: saved MP within 25 of the price'); continue; }
         const short = mp < cost ? mp : cost - away, enough = mp > cost ? mp : cost + away;
         if (!add('hold_special_mp', b, b, render(withMp(b, enough)), render(withMp(b, short)), [special], shared,
           `The special costs ${cost} MP from a hold. With ${short} the game does not take it; with ${enough} it does, so there it is allowed.`,
           { mp: { saved: mp, A: enough, B: short, cost } },
           { special, margin: marginReceipt('mp', cost, enough, short) })) continue;
+        usedMoments.add(`${b.run}/${b.tick}`);
         kept++; perCount[b.punches] = (perCount[b.punches] ?? 0) + 1;
         for (let i = moments.length - 1; i >= 0; i--) if (moments[i].punches === b.punches) moments.splice(i, 1);
         break;

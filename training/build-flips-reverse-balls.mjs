@@ -60,7 +60,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { engineTargets, combatMove, contacts, objectThing, foeObjects } from './engine-targets.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -248,7 +248,7 @@ const AUDIT_SPEC = {
       return !!i
       || p === 'state.danger'
       || p === 'state.threats[0].name'
-      || p === 'options.close_in'
+      || ['options.close_in', 'options.close_distance'].includes(p)
       || p === 'options.jump_back'
       || p === `options.${swing}`;
     },
@@ -262,7 +262,7 @@ const AUDIT_SPEC = {
       return p === 'state.threats[0].name'
       || !!i
       || /^state\.own_projectiles\[\d+\]\.arrives_in_ticks$/.test(p)
-      || p === 'options.close_in'
+      || ['options.close_in', 'options.close_distance'].includes(p)
       || p === 'options.jump_back'
       || p === `options.${swing}`;
     },
@@ -272,7 +272,7 @@ const AUDIT_SPEC = {
     required: ['state.threats[0].name', 'state.danger[0].what'],
     allowed: (p, profile) => ['state.threats[0].name', 'state.threats[0].armour'].includes(p)
       || /^state\.danger\[0\]\.(what|arrives_in_ticks|distance)$/.test(p)
-      || ['options.close_in', 'options.jump_back', 'options.' + label(profile.basicAttack)].includes(p),
+      || ['options.close_in', 'options.close_distance', 'options.jump_back', 'options.' + label(profile.basicAttack)].includes(p),
     rationale: 'Same caster distance. Each game launch determines its own offset, speed and arrival.',
   },
   reflect_strike_vs_strong_ball: {
@@ -292,7 +292,7 @@ const AUDIT_SPEC = {
       const i = /^state\.danger\[(\d+)\]\.(what|distance|side|line|line_gap|arrives_in_ticks)$/.exec(p);
       return p === 'state.danger'
       || !!i
-      || p === 'options.close_in'
+      || ['options.close_in', 'options.close_distance'].includes(p)
       || p === 'options.jump_back'
       || (p.startsWith('options.') && (meta?.ruledOut ?? []).includes(p.slice('options.'.length)));
     },
@@ -382,9 +382,7 @@ function readRunSet(path, extractor) {
 // (peekRun reads both): a sealed holdout game must never be peeked, even to
 // learn its fighters.
 const sealedEverywhere = keptOut(SPLIT);
-const allRunDirs = readdirSync(RUNS_DIR)
-  .filter((d) => /^2026-/.test(d) && !sealedEverywhere.has(d))
-  .sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !sealedEverywhere.has(d)));
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;

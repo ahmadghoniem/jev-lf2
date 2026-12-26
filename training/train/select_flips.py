@@ -36,6 +36,10 @@ DROPPED_BY_RULING = {
     "paid_cancel_vs_free_defence": "12-11: owner drops the family (paid cancels are Fact School knowledge, not flips)",
     "burning_enemy_melee": "12-11: owner drops the family (covers Inferno and ground fire we step out of and get punished anyway)",
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
+    "falling_enemy_late": "12-26: all 110 were moved to the same two distances, 42 fire several shots or a stream; council lf2-final-data, owner agreed",
+    "landing_dash_into_hit": "12-26: parked for the behaviour stage; it taught him to dash at the enemy on landing",
+    "jump_at_falling": "12-26: parked for the behaviour stage with the other fixed-move and leap pairs",
+    "fixed_at_falling": "12-26: parked for the behaviour stage; it credited whatever hit came next",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
     "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('we can drop that instead of chasing it i agree'); 0 train / 0 dev",
@@ -72,7 +76,6 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "unblockable_incoming", "our_guard_broken", "icicle_on_frozen",
         "incoming_piercing_vs_our_normal", "normal_ball_into_reflecting_strike",
         "ice_ball_converts_ours",
-        "falling_enemy_late",
         "lying_filter_off",
         "explosion_low_hp", "heal_full_hp", "louis_armour_hp", "normal_ball_into_fire_run",
         "field_returns_normal_ball",
@@ -96,16 +99,19 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "our_piercing_vs_breaker", "ball_into_ice_column",
         "shot_into_fire_run", "reflect_special_vs_strong_ball",
         # 12-19 (ledger L7, owner 12-17 "in"): the landing pair families.
-        # landing_dash_edge/landing_dash_into_hit are real moment vs real moment (different games); landing_roll_shot
-        # is a real moment vs the same moment with its one on-line shot moved out (a real-vs-edited pair, like
-        # falling_enemy_late).
-        "landing_dash_edge", "landing_dash_into_hit", "landing_roll_shot"]
+        # landing_dash_edge is real moment vs real moment (different games); landing_roll_shot is a real moment vs the same
+        # moment with its one on-line shot moved out.
+        "landing_dash_edge", "landing_roll_shot",
+        # 12-26 (council lf2-final-data, the owner "agreed"): off the camera, John's own field, when to stop a drain move,
+        # our own shots need no block, a hold's special without the MP, the five arrows and stars against several.
+        "offscreen_no_attack", "offscreen_close_in", "own_field_shot", "drain_stop", "own_ball", "hold_special_mp",
+        "fan_enemy_count"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
 ENGINE_VERIFIED = {"icicle_on_frozen", "normal_ball_into_reflecting_strike",
                      "ice_ball_converts_ours", "reflect_special_vs_strong_ball",
-                     "incoming_piercing_vs_our_normal", "falling_enemy_late",
+                     "incoming_piercing_vs_our_normal",
                      # Rejoined from NO_HONEST_PAIRS 12-12: every pair must carry a
                      # frame_simulator proof, and the rule-8 gate needs train and
                      # dev pairs in both splits.
@@ -144,10 +150,51 @@ FLIP_EDGE_TO_THROWN_RATIO = 2.0
 BLOCK_PERCENT = 8
 
 
+# A `bad_only` pair raises nothing: the block, or any option, it lowers is not pushed up anywhere, so neither limit counts it
+# (12-26, council lf2-final-data). Lowering everything but the block still raises the block.
+def raised(row):
+    return set() if row.get("bad_only") else set(row["ruled_out"])
+
+
 def teaches_block(row):
     ruled = set(row["ruled_out"])
     menu = row.get("shared_options") or row["A"].get("options", {})
-    return "defend" in ruled or set(menu) - ruled == {"defend"}
+    return "defend" in raised(row) or set(menu) - ruled == {"defend"}
+
+
+def lowers_block_only(row):
+    return "defend" in row["ruled_out"] and not teaches_block(row)
+
+
+# The 90 overnight games of 12-23 (training/kept-out.mjs `overnight`): at most 2 pairs a game and family and a fifth of a
+# family, but 3 stop pairs a game and no share limit there (too few such moments elsewhere).
+OVERNIGHT_PERCENT = 20
+
+
+def overnight(run):
+    return "2026-12-23T00-10" <= run < "2026-12-23T03"
+
+
+def cap_overnight(rows):
+    keep, drop, per_game = [], [], Counter()
+    for r in rows:
+        fam = r["family"]
+        if overnight(r.get("run", "")):
+            per_game[fam, r["run"]] += 1
+            if per_game[fam, r["run"]] > (3 if fam == "drain_stop" else 2):
+                drop.append(r)
+                continue
+        keep.append(r)
+    for fam in {r["family"] for r in keep} - {"drain_stop"}:
+        night = [r for r in keep if r["family"] == fam and overnight(r.get("run", ""))]
+        other = sum(r["family"] == fam for r in keep) - len(night)
+        # A family with nothing else keeps one pair, so the limit never empties it.
+        limit = max(OVERNIGHT_PERCENT * other // (100 - OVERNIGHT_PERCENT), 0 if other else 1)
+        _, over = _pick_balanced(night, limit)
+        gone = {id(r) for r in over}
+        drop += over
+        keep = [r for r in keep if id(r) not in gone]
+    return keep, drop
 
 
 def _pick_balanced(rows, cap, reserved=()):
@@ -185,12 +232,12 @@ OPTION_PERCENT = 15
 def cap_options(rows, families):
     reports = {}
     while True:
-        pressure = Counter(m for r in rows for m in set(r["ruled_out"]))
+        pressure = Counter(m for r in rows for m in raised(r))
         over = [m for m, n in pressure.most_common() if 100 * n > OPTION_PERCENT * len(rows) and m not in reports]
         if not over:
             return rows, reports
         move = over[0]
-        rows, drop, reports[move] = cap_share(rows, families, lambda r, m=move: m in r["ruled_out"], OPTION_PERCENT)
+        rows, drop, reports[move] = cap_share(rows, families, lambda r, m=move: m in raised(r), OPTION_PERCENT)
         reports[move]["dropped"] = len(drop)
 
 
@@ -280,7 +327,8 @@ def main(D):
                                 "our_piercing_vs_breaker without piercing-swallowed on both boards (breaker_trade refused)"})
             else:
                 kept_rows.append(r)
-        keep = kept_rows
+        keep, over = cap_overnight(kept_rows)
+        retired.extend({**r, "retired_why": "limit on the overnight games of 12-23"} for r in over)
         # One pair per source moment across all families and both boards. Ties
         # break deterministically: the family with fewer pairs in this split wins
         # (so dedupe can never zero a small family like dev field_blocks_shot),
@@ -364,6 +412,8 @@ def main(D):
         for r in keep:
             by[r["family"]][kind(r)] += 1
         report[split] = {fam: dict(by[fam]) for fam in families}
+        report.setdefault("lowers_block_only", {})[split] = dict(Counter(r["family"] for r in keep if lowers_block_only(r)))
+        report.setdefault("overnight", {})[split] = dict(Counter(r["family"] for r in keep if overnight(r.get("run", ""))))
         report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
         report.setdefault("moment_dedupe", {})[split] = {
             "kept": len(keep),

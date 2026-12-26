@@ -321,7 +321,15 @@ Nothing the owner agreed to was found lost without a trace, but these had slippe
 Still to build, all known: the rebuilt off-screen line with the closing-in lesson, the walking sentence, the stage-edge pairs, stop pairs, own-shot pairs, hold pairs once per moment, five arrows into the build, the 90 games' limits,
 the late-shot set, the names, the lower-only block count.
 
-## Council `lf2-final-data` (12-26 night, one round, Neon and Grok; Astra was not available): waits for the owner
+## Built 12-26 night, after the owner's 10 notes (replaces the two standing lists above)
+
+Harness, never played live: a shot our own field stops is left alone, no step back toward a cleared shot, no automatic block in a drain move's first ticks, `on_screen: false` from the real camera, one walking sentence.
+Data, in the builders and `build-data.sh`, no full build yet: off camera (`offscreen_no_attack`, `offscreen_close_in`), `own_field_shot`, stage edge at a quarter and 4-6 ticks before landing, stop pairs, own shots, hold pairs once
+per moment, five arrows, MP pairs far below the price, explosion raised only within 93, the 90 games' limits, lower-only pairs outside the limits, the extra training term off for unlike moments.
+Open: the list of pairs a saved game contradicts; whether running away goes down off camera at every distance or only near the edge; thin checking sets (`own_field_shot` 2, `drain_stop` 3, `own_ball` 5, John's heal 0);
+quiz questions for own shots; 18 old worktrees; then the behaviour stage, one full build, the training (own go).
+
+## Council `lf2-final-data` (12-26 night, one round, Neon and Grok; Astra was not available): answered 12-26, 23:19
 
 Full text and fixes: `~/.mngr/council/lf2-final-data/report.md`, `round-1/`. Late-shot set out, a quarter of the dash, off-camera pairs in, `drainFrames` safe, Davis's step traced, model first after the training.
 Open: how the off-camera pairs are built, the name for balls and waves, a saved-game check as report or filter, how much of the explosion now.

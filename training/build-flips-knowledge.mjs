@@ -17,8 +17,8 @@ import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
-import { EXPLOSION_MP_MIN, HEAL_GAIN_MIN, HEAL_MP_MIN, HP_MARGIN, healGainOk, marginOk, marginReceipt, mpBothOk } from './pair-margins.mjs';
-import { keptOut } from './kept-out.mjs';
+import { EXPLOSION_MP_MIN, EXPLOSION_REACH, HEAL_GAIN_MIN, HEAL_MP_MIN, HP_MARGIN, healGainOk, marginOk, marginReceipt, mpBothOk } from './pair-margins.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -42,7 +42,7 @@ const MAX_PER_RUN = 5;
 
 const TARGETS = {
   helpless_attack:            { train: 150, dev: 30 },
-  explosion_low_hp:            { train: 150, dev: 30 },
+  explosion_low_hp:            { train: 24, dev: 8 },   // was 150: 86 pairs raised it, most with nobody in reach (12-26)
   heal_full_hp:                { train: 150, dev: 30 },
   normal_ball_into_fire_run:   { train: 150, dev: 30 },
   invisible_filter_off:        { train: 150, dev: 30 },
@@ -399,7 +399,7 @@ const AUDIT_SPEC = {
     // damage here" — with the field gone (A), close_in's printed distance-damage figure moves, so its
     // text may differ too; both boards still offer every option (the executor carries out the walk either
     // way, so this is not the `executor` hide).
-    allowed: (p) => p === 'state.danger' || p === 'options.close_in' || p.startsWith('options.'),
+    allowed: (p) => p === 'state.danger' || ['options.close_in', 'options.close_distance'].includes(p) || p.startsWith('options.'),
     rationale: 'state.danger (standing field present vs absent) plus the walk options text. Walk-ins proven by our own body box against the field box.',
   },
   block_from_behind: {
@@ -469,7 +469,7 @@ function auditPair(fam, A, B, ruledOut, profile, names = null) {
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
 // L25); their moments are no longer held out, so no scan or integrity check
 // references the retired test list any more.
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d)));
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
@@ -726,7 +726,7 @@ for (const info of orderedCatalog) {
             if (check.ok) {
               recordCollected(split, 'explosion_low_hp', info.run, tick, {
                 family: 'explosion_low_hp', id, run: info.run, names,
-                ruled_out: ruledOut, bad_side: 'B',
+                ruled_out: ruledOut, bad_side: 'B', ...(t0.gap > EXPLOSION_REACH && { bad_only: true }),
                 verification: 'px.js @881766',
                 margin: marginReceipt('hp', 40, hiObs.hp, a.me.hp),
                 value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${hiObs.tick}` },
@@ -752,7 +752,7 @@ for (const info of orderedCatalog) {
             if (check.ok) {
               recordCollected(split, 'explosion_low_hp', info.run, tick, {
                 family: 'explosion_low_hp', id, run: info.run, names,
-                ruled_out: ruledOut, bad_side: 'B',
+                ruled_out: ruledOut, bad_side: 'B', ...(t0.gap > EXPLOSION_REACH && { bad_only: true }),
                 verification: 'px.js @881766',
                 margin: marginReceipt('hp', 40, a.me.hp, loObs.hp),
                 value_receipts: { fails: `${info.run}/${loObs.tick}`, works: `${info.run}/${tick}` },

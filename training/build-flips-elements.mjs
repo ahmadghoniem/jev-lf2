@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { savedArena } from './history.mjs';
 import { MP_MARGIN } from "./pair-margins.mjs";
 import { foeObjects, engineTargets, combatMove, sampleOf, fighterHit, firstFrame, spawnOf, flight, objectThing } from './engine-targets.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -238,7 +238,7 @@ const AUDIT_SPEC = {
     allowed: (p) => (
       p === 'state.threats[0].name'
       || p === 'state.danger[0].arrives_in_ticks'
-      || p === 'options.close_in'
+      || ['options.close_in', 'options.close_distance'].includes(p)
       || p === 'options.jump_back'
       || p === 'options.punch'
     ),
@@ -384,7 +384,7 @@ const usedByAnyOtherSplit = new Set([
   ...baseDevRuns, ...baseTrainRuns, ...projectileDevRuns, ...projectileTrainRuns, ...priorSplitRuns,
 ]);
 
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)));
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;

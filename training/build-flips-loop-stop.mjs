@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { savedArena } from './history.mjs';
 import { withoutSaid, TAUGHT } from '../src/state/student.mjs';
 import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -67,7 +67,7 @@ const stage = (sp, key) => { const f = (funnels[sp][FAM] ??= {}); f[key] = (f[ke
 const drop = (sp, reason) => { const f = (funnels[sp][FAM] ??= {}); (f.drops ??= {})[reason] = ((f.drops ?? {})[reason] ?? 0) + 1; };
 
 const catalog = [];
-for (const d of readdirSync(RUNS_DIR).filter((n) => /^2026-/.test(n)).sort().reverse()) {
+for (const d of runOrder(readdirSync(RUNS_DIR).filter((n) => /^2026-/.test(n)))) {
   if (SEALED_RUNS.has(d)) continue;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;

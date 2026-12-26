@@ -632,7 +632,10 @@ def flip_loss(pr, recs, lgs):
         bad = bad.float()
         push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
-        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
+        # "Rate the other moves alike on both boards" holds only for one moment shown twice; two moments from different
+        # fights have different best moves (12-26, council lf2-final-data).
+        refs = pr.get("boards") or {}
+        out = push if refs.get("A") != refs.get("B") else push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
         # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
         # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
         # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
@@ -666,7 +669,8 @@ def eval_flips(rows_, name):
         # pair passes when it is rated higher where it is taught.
         good_only = bool(pr.get("good_only"))
         top_bad = 0 if good_only else int(bad.argmax().item() in idx)
-        rel_ok = int(drop > 0) if good_only else int(pb_ <= 0.5 * pg_ and drop > 0)
+        # A `bad_only` pair never trains its other board, so it passes when the lowered moves are not his pick here.
+        rel_ok = int(drop > 0) if good_only else int(not top_bad) if pr.get("bad_only") else int(pb_ <= 0.5 * pg_ and drop > 0)
         joint_ok = int(bool(rel_ok) and not top_bad)
         f = fam.setdefault(pr["family"], [0, 0, 0.0, 0, 0, 0, 0.0, 0.0])
         f[0] += 1; f[1] += int(drop > 0.05); f[2] += drop; f[3] += top_bad; f[4] += rel_ok; f[5] += joint_ok

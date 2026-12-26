@@ -4,8 +4,8 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
-import { MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
-import { keptOut } from './kept-out.mjs';
+import { EXPLOSION_REACH, MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
+import { keptOut, overnight, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -43,7 +43,7 @@ const TARGETS = {
   punch_back_vs_strong_ball:       { train: 300, dev: 40, heldOut: false },
   unblockable_incoming:            { train: 300, dev: 120, heldOut: false },
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
-  mp_unaffordable_special:         { train: 300, dev: 40, heldOut: false },
+  mp_unaffordable_special:         { train: 400, dev: 40, heldOut: false },
   block_from_behind:               { train: 0,   dev: HAS_SPLIT ? 0 : 40, heldOut: !HAS_SPLIT },
   flip_air_invulnerable:           { train: HAS_SPLIT ? 200 : 0, dev: 40, heldOut: !HAS_SPLIT },
 };
@@ -348,7 +348,7 @@ const AUDIT_SPEC = {
       p === 'state.me.facing'
       || p === 'state.threats[0].side'
       || p === 'options.close_distance'
-      || p === 'options.close_in'
+      || ['options.close_in', 'options.close_distance'].includes(p)
     ),
     rationale: 'state.me.facing and state.threats[0].side (front vs behind while already blocking on frame 110), plus legitimate "Turn to face..." / "Turn around..." clause on close_distance/close_in. Zero instruction or other option diffs.',
   },
@@ -455,7 +455,7 @@ for (const p of PRIOR_SPLIT_PATHS) {
 const forbiddenEverywhere = new Set([...(HAS_SPLIT ? [] : baseDevRuns)]);
 const usedByAnyOtherSplit = new Set([...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)));
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -704,8 +704,12 @@ function worksOnBoard(move, arena) {
 // (`selectDiverse`), no special, counting every move a pair rules out, appears in more than this many pairs per split.
 // The cap is applied at selection, not while pooling, so the per-run limits there still have runs to choose from
 // (Neon's review 8bd8b551: capping the pool left 2-4 runs per special and starved a dev special to 0).
+// Counted by the price the pair tests (12-26): far short of John's heal every other special of his is short too, and counting
+// those used up their own limits and left the heal 8 pairs and Firen's explosion 4, the two he most often picks unpaid.
 const MP_PAIRS_PER_SPECIAL = { train: 12, dev: 4 };
-const mpPooledByMove = new Map();
+const mpPooledByMove = new Map(), mpTested = new Map();
+// Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427), so twice the pairs.
+const OFTEN_UNPAID = new Set(['John:special_heal_self', 'Firen:special_explosion', 'Freeze:special_icicle']);
 
 function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
@@ -790,6 +794,7 @@ function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = 
   funnel(split, fam, 'entered');
   if (TARGETS[fam][split] === 0) return false;
   if (pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
+  if (overnight(run) && pools[split][fam].filter((r) => overnight(r.run)).length >= TARGETS[fam][split]) return false;
   if (variant && (variantCounts.get(`${split}:${fam}:${variant}`) ?? 0) >= variantCap) return false;
   const k = `${split}:${fam}:${run}`;
   if ((countByKey.get(k) ?? 0) >= MAX_POOL_PER_RUN) return false;
@@ -1231,10 +1236,13 @@ for (const info of orderedCatalog) {
         return best;
       };
       const candidates = [];
-      const used = (spec) => mpPooledByMove.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
+      const used = (spec) => mpTested.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
         if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
-        const lo = atMost(spec.mp - MP_MARGIN), hi = atLeast(spec.mp + MP_MARGIN);
+        // Every other pair is far short of the price, not just under it: 12-19 to 12-26 he picked John's heal, the icicle and
+        // the explosion with about 50-100 MP, while the pairs mostly stood at the price less 25 (F63).
+        const near = spec.mp - MP_MARGIN, low = used(spec) % 2 && near > 100 ? atMost(100) : null;
+        const lo = low ?? atMost(near), hi = atLeast(spec.mp + MP_MARGIN);
         if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
           candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
         } else {
@@ -1242,8 +1250,9 @@ for (const info of orderedCatalog) {
         }
       }
       if (candidates.length) {
-        const fewest = Math.min(...candidates.map((c) => used(c.spec)));
-        const least = candidates.filter((c) => used(c.spec) === fewest);
+        const share = (c) => used(c.spec) / (OFTEN_UNPAID.has(`${a.me.name}:special_${label(c.spec)}`) ? 2 : 1);
+        const fewest = Math.min(...candidates.map(share));
+        const least = candidates.filter((c) => share(c) === fewest);
         const { spec, mpA, mpB, srcA, srcB } = least[varIdx % least.length];
         varIdx++;
         const [A, B] = buildMpPair(a, profile, mpA, mpB);
@@ -1259,9 +1268,12 @@ for (const info of orderedCatalog) {
               const key = `${split}:${a.me.name}:${k}`;
               mpPooledByMove.set(key, (mpPooledByMove.get(key) ?? 0) + 1);
             }
+            mpTested.set(`${split}:${a.me.name}:special_${label(spec)}`, used(spec) + 1);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
-              family: 'mp_unaffordable_special', id, run: info.run, names,
+              family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: `special_${label(spec)}`,
               ruled_out: ruledOut, bad_side: 'A',
+              // With nobody in its reach the explosion is no good pick with the MP either, so it is only lowered.
+              ...(ruledOut.includes('special_explosion') && t0.gap > EXPLOSION_REACH && { bad_only: true }),
               margin: marginReceipt('mp', spec.mp, mpB, mpA),
               value_receipts: { fails: `${info.run}/${srcA}`, works: `${info.run}/${srcB}` },
               why: `In A we have ${mpA} MP (observed at ${info.run}/${srcA}, < ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP (observed at ${info.run}/${srcB}) and can fire it. Every ruled-out move's price sits above A and at/below B, and B affords it.`,
@@ -1409,8 +1421,8 @@ for (const info of orderedCatalog) {
 function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
   if (limit <= 0) return [];
   const perMoveCount = new Map();
-  const moveKeys = (c) => (c.ruled_out ?? []).map((k) => `${c.names.me}:${k}`);
-  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= perMove);
+  const moveKeys = (c) => (c.tested_move ? [c.tested_move] : c.ruled_out ?? []).map((k) => `${c.names.me}:${k}`);
+  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= perMove * (OFTEN_UNPAID.has(k) ? 2 : 1));
   const byPrio = new Map();
   for (const c of candidates) {
     const p = c._priority ?? 0;
@@ -1445,8 +1457,11 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
     [MAX_PER_RUN, 1, limit],
   ];
 
-  for (const [maxRun, minTickGap, maxMatchup] of passes) {
-    for (const c of ordered) {
+  // The moves he most often picks unpaid go through every pass first: they come from few games, and the others filled the
+  // family before the later passes let a second pair from the same game in.
+  const often = Number.isFinite(perMove) ? ordered.filter((c) => moveKeys(c).some((k) => OFTEN_UNPAID.has(k))) : [];
+  for (const [[maxRun, minTickGap, maxMatchup], from] of [...passes.map((p) => [p, often]), ...passes.map((p) => [p, ordered])]) {
+    for (const c of from) {
       if (picked.length >= limit) break;
       if (usedIds.has(c.id)) continue;
       if ((perRun.get(c.run) ?? 0) >= maxRun) continue;
@@ -1455,6 +1470,7 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
       const ts = ticksByRun.get(c.run) ?? [];
       if (ts.some((t) => Math.abs(t - c._tick) < minTickGap)) continue;
       if (overMove(c)) continue;
+      if (overnight(c.run) && picked.filter((x) => overnight(x.run)).length >= Math.floor(limit / 5)) continue;
       usedIds.add(c.id);
       picked.push(c);
       for (const k of moveKeys(c)) perMoveCount.set(k, (perMoveCount.get(k) ?? 0) + 1);

@@ -38,7 +38,7 @@ function computeAskDiff(A, B) {
   return paths.sort();
 }
 import { TAUGHT } from '../src/state/student.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const training = fileURLToPath(new URL('./', import.meta.url));
 const runs = fileURLToPath(new URL('../runs/', import.meta.url));
@@ -60,7 +60,7 @@ const parse = (line) => {
   try { return JSON.parse(line); } catch { return null; }
 };
 
-for (const run of readdirSync(runs).filter((dir) => /^2026-/.test(dir)).sort().reverse()) {
+for (const run of runOrder(readdirSync(runs).filter((dir) => /^2026-/.test(dir)))) {
   if (forbidden.has(run)) continue;
   const splitName = validation.has(run) ? 'dev' : 'train';
   const manifest = join(runs, run, 'manifest.json');
@@ -79,7 +79,8 @@ for (const run of readdirSync(runs).filter((dir) => /^2026-/.test(dir)).sort().r
     const arena = dropGone(run, row.arena, row.tick);
     const me = arena.me;
     const foe = arena.threats?.[0];
-    if (me.name !== meta.character || foe?.name !== meta.vs || foe.x === me.x) continue;
+    // An enemy off the camera is left out: only build-flips-offscreen.mjs may show that line on one board (F46, 12-26).
+    if (me.name !== meta.character || foe?.name !== meta.vs || foe.x === me.x || foe.onScreen === false) continue;
     const proof = runEdgeProof(arena);
     if (!proof) continue;
     const side = proof.atEdge ? 'edge' : 'mid';

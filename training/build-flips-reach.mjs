@@ -45,7 +45,7 @@ const { contactReach, damagingItr } = await import(`${H}/lf2data/frames.mjs`);
 const { sampleOf, contacts } = await import('./engine-targets.mjs');
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -239,8 +239,7 @@ const funnelInc = (splitName, stage) => {
 };
 
 // ---- run catalog ----
-const runs = readdirSync(RUNS_DIR)
-  .filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d)).sort().reverse();
+const runs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !SEALED_RUNS.has(d)));
 const catalog = [];
 for (const d of runs) {
   if (MAX_RUNS && catalog.length >= MAX_RUNS) break;
@@ -339,7 +338,8 @@ for (const info of catalog) {
       const airKey = key === 'jump_attack';
       const startableList = list.filter((m) => airKey ? (m.startable || m.inAir) : m.startable);
       // the tested move must be affordable on both sides, so reach is the only difference
-      const usable = startableList.filter((m) => (move.mp ?? 0) === 0 || (Number.isFinite(m.me.mp) && m.me.mp >= move.mp + 25));
+      // An enemy off the camera is left out: only build-flips-offscreen.mjs may show that line on one board (F46, 12-26).
+      const usable = startableList.filter((m) => !m.offScreen && ((move.mp ?? 0) === 0 || (Number.isFinite(m.me.mp) && m.me.mp >= move.mp + 25)));
       if (!usable.length) { recordDrop(splitName, 'move_unaffordable', fighter); continue; }
       const reach = contactReach(move);   // the number the menu prints; B still proves the full simulated boxes
       if (!Number.isFinite(reach) || reach <= 0) { recordDrop(splitName, 'no_reach', fighter); continue; }
@@ -405,7 +405,6 @@ for (const info of catalog) {
 // near-outside boards, off-screen boards, and off-line boards, not only just-outside-reach.
 function bucketOf(m) {
   if (!m.onLine) return 'offline';
-  if (m.offScreen || m.gap >= 700) return 'off_screen';
   if (m.gap >= 360) return 'far';
   if (m.gap >= 150) return 'mid';
   return 'near_out';

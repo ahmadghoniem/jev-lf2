@@ -6,6 +6,8 @@
 // `margin` and check-data.py fails any pair inside the margin (proved with a
 // planted 41-HP explosion pair).
 export const HP_MARGIN = 5;
+// How far Firen's explosion hits (its hit box on firen.json's explosion frames, F62).
+export const EXPLOSION_REACH = 93;
 export const MP_MARGIN = 25;
 
 // Council lf2-final-review round 6 (Neon item 2, rule 2): threshold families

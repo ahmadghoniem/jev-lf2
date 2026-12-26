@@ -91,7 +91,6 @@ export function offer(arena, profile, explain = null) {
     enemyWindow,
     enemyLaysFire: !!near && framesFor(near.id)?.[near.frame]?.state === 19,
     hasTarget: !!near,
-    targetOnScreen: near?.onScreen !== false,
     threatened: !!incoming(arena, { within: 12 }),
     helpless: !!near?.helpless,
     pain: painWindow(near),

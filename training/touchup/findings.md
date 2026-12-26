@@ -841,3 +841,14 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - Firen's explosion, games since 12-19: 247 picks, 224 with under 300 MP; it came out 16 times and hurt the enemy 5 (`traces.py`).
 - Pairs that push Firen's explosion up from far: `explosion_low_hp` 41 of 86 and `mp_unaffordable_special` 7 of 11 have the enemy more than 120 away on the good board (it reaches 93). None is `bad_only`.
 - All 110 `falling_enemy_late` rows set the standing enemy at 170 and the falling one at 230; 42 rule out a shot that fires three times or streams.
+
+## F63. John's own field, moves picked without the MP, and the pair repairs (12-26 night)
+
+- John's own field between him and a shot, games since 12-19 (`scratch/audit-1226/john.py`): 64 automatic blocks or steps for a shot, 17 of them with his field in the way. Of the first 12 replayed from the log, the field
+  turned or ended the shot in 11; once Rudolf's star was blocked (2026-12-23T00-28-01 tick 2662). Fixed in `ownFieldStops` (`src/executor/reflex.mjs`); not played live.
+- His own shot into his own field: 20 of 375 (energy blast 19, energy disk 1). It comes back but is still his, so it does not hurt him (F1); it is wasted. No pair in data-t9 taught it either way; `own_field_shot` now lowers it.
+- Specials picked without the MP or HP they need, since 12-19 (`unpaid.py`): 1,423 of 12,096. John's heal 317 of 358, Firen's explosion 219 of 247, Freeze's icicle 192 of 427, Deep's sword wave 189 of 1,147, Louis's
+  transform 178 of 262. The first three are picked with about 50-100 MP; data-t9's pairs for the heal stood mostly at 275-325 of the 350 it costs. The transform had no pair at all in data-t9 (`6b789dc` put them back).
+- With the full walking sentence, `options.close_distance` differs between two enemies, and the audits of three families refused such pairs (`our_piercing_vs_breaker` 32 -> 8 / 0): now allowed like `close_in`.
+- The rebuilt camera (`training/camera.mjs`) against the measured one from tick 70: 3 of 34,325 questions wrong (`camcheck.mjs`).
+- Draft of all pairs, not a build (`draftcheck.sh`): 2,807 for training and 493 for checking (data-t9: 2,502 and 357). `check-data.py` finds nothing wrong in them; it still fails on the parts of a build a draft lacks.

@@ -40,7 +40,7 @@ import { contacts, sampleOf, straightCatchWindow } from './engine-targets.mjs';
 import { savedArena } from './history.mjs';
 import { BODY_HALF } from '../src/lf2data/frames.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
@@ -435,7 +435,7 @@ for (const p of PRIOR_SPLIT_PATHS) {
 const forbiddenEverywhere = new Set([...(HAS_SPLIT ? keptOut(SPLIT) : baseDevRuns)]);
 const usedByAnyOtherSplit = new Set([...baseDevRuns, ...baseTrainRuns, ...priorSplitRuns]);
 
-const allRunDirs = readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)).sort().reverse();
+const allRunDirs = runOrder(readdirSync(RUNS_DIR).filter((d) => /^2026-/.test(d) && !forbiddenEverywhere.has(d)));
 
 function peekRun(d) {
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;

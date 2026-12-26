@@ -128,7 +128,6 @@ export function createLiveness({ staleMs = 1000 } = {}) {
 }
 
 const VIEW_HALF = 397;
-const ON_SCREEN_MARGIN = 30;
 
 export const airborne = (arena) => [...(arena.items ?? []), ...(arena.energy ?? [])];
 
@@ -269,9 +268,9 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
   if (!me) return null;
 
   const others = fighters.filter((f) => f !== me && f.alive && (!isLive || isLive(f)));
-  const cameraX = Math.min(Math.max(me.x, VIEW_HALF), Math.max(VIEW_HALF, stageWidth - VIEW_HALF));
-  const viewLeft = cameraX <= VIEW_HALF ? -Infinity : cameraX - VIEW_HALF + ON_SCREEN_MARGIN;
-  const viewRight = cameraX >= stageWidth - VIEW_HALF ? Infinity : cameraX + VIEW_HALF - ON_SCREEN_MARGIN;
+  // The game's own camera, and off it only when the whole body is outside (F59, F62: the old guess from our own place was
+  // wrong in a quarter of its "off" cases). Without a camera reading nobody is called off.
+  const camera = entities.observation?.camera;
   const geo = (e) => {
     const dx = e.x - me.x;
     const dz = e.z - me.z;
@@ -281,7 +280,7 @@ export function readArena(entities, { slot, name, isLive, heldTracker, motionTra
              side: dx >= 0 ? 'right' : 'left',
              infront: (dx >= 0) === (me.facing === 'right'),
              aligned: Math.abs(dz) <= LINE_Z,
-             onScreen: e.x >= viewLeft && e.x <= viewRight };
+             onScreen: !camera || (e.x + BODY_HALF >= camera.left && e.x - BODY_HALF <= camera.right) };
   };
 
   const threats = others.filter((f) => f.team !== me.team).map(geo)
@@ -1213,8 +1212,9 @@ export function semanticState({ arena, profile = null }) {
         ...(t.lifted && { lifted: true }),
         ...(move && { move }),
         ...(effectIn != null && { takes_effect_in: effectIn }),
-        // Whether he is on the camera is not told (the owner, 12-25): the game has no screen, the distance says how far
-        // he is, and the mark taught "run away" (findings.md F46).
+        // Back on 12-26 with the pairs that teach it (attacks and running away down, closing in up); it must be the same
+        // on both boards of every other pair, or it teaches "run away" again (findings.md F46).
+        ...(t.onScreen === false ? { on_screen: false } : {}),
         guard_meter: guardMeter(t),
         guard_state: guardStateOf(t.doing),
         fall_meter: fallMeterStr(t),

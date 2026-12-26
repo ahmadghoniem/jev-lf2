@@ -161,3 +161,8 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **The gap after an automatic block: no fix** (same notes, "agreed"); the root cause is the block replacing answers that had seen the shot.
 - **The automatic block stays, but should step in less** (same notes: "we would want the executor to be stepping in less and raising the model, better choices"). Counted only (F62); no change without his go.
 - **The next council also gets what we called settled** (same notes: "pass them as well"): hold pairs, fixed-move and leap pairs, the 14 own-shot pairs, five arrows, stop pairs, the gap, model first, behaviour items.
+- **The owner's 10 notes of 12-26, 23:19** (7a6b4e0e:4018): a quarter of the dash "agreed"; explosion pairs "fix those while we are at it"; off camera the same moment twice "agreed"; no third reviewer ("the plan is over").
+  John leaves a shot to his own field and does not shoot into it; moves that could not come out are a training-data fault to fix.
+- **Names for balls and waves: not changed** (same notes: "if the blast area of this change is huge and it wouldn't gain much ... it's ok to go without it"): about 220 lines in 18 files, and the class word already
+  tells what beats what. So no Ember helpers.
+- **A pair the saved game contradicts is listed, never dropped by itself**: recommended, not commented on, so taken as agreed under "anything you recieve from hypermark is a go". The list is not built.

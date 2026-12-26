@@ -34,11 +34,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { studentAsk } from './engine-targets.mjs';
 import { savedArena } from './history.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
-import { keptOut } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { resetFrameMemory, doing } = await import(`${H}/state/arena.mjs`);
-const { inTheAir, landingKeys, landsIn } = await import(`${H}/state/options.mjs`);
+const { inTheAir, landingDue, landsIn } = await import(`${H}/state/options.mjs`);
 const { withoutSaid, TAUGHT } = await import(`${H}/state/student.mjs`);
 const { framesFor, headerFor, idFor } = await import(`${H}/lf2data/tables.mjs`);
 const { nextHit, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
@@ -80,7 +80,7 @@ const label = (move) => String(move).replace(/[^a-z0-9_]+/gi, '_');
 
 // ---- run catalog ----
 const catalog = [];
-for (const d of readdirSync(RUNS_DIR).filter((n) => /^2026-/.test(n)).sort().reverse()) {
+for (const d of runOrder(readdirSync(RUNS_DIR).filter((n) => /^2026-/.test(n)))) {
   if (SEALED_RUNS.has(d)) continue;
   const mf = `${RUNS_DIR}/${d}/manifest.json`;
   const jf = `${RUNS_DIR}/${d}/judgements.jsonl`;
@@ -116,9 +116,15 @@ function landingMoments(info) {
     resetFrameMemory();
     const frames = framesFor(me.id);
     if (!inTheAir(frames, me)) continue;
-    if (!landingKeys(frames, me)) continue;
+    // The live question comes 4-6 ticks before touchdown (90% of them, F47), not on the last tick as before 12-26.
+    const n = landsIn(me);
+    // The dash pairs use only those; the few roll-through-a-shot moments also use the last ticks, where the shot's own
+    // arrival decides.
+    if (!(n >= 1 && n <= 6) || !landingDue(me, a.answerTicks ?? 0)) continue;
+    // An enemy off the camera is left out: only build-flips-offscreen.mjs may show that line on one board (F46, 12-26).
+    if (foe.onScreen === false) continue;
     if (!Number.isFinite(a.stageWidth)) continue;
-    out.push({ run: info.run, tick: j.tick, arena: a, me, foe });
+    out.push({ run: info.run, tick: j.tick, arena: a, me, foe, inTicks: n });
   }
   return out;
 }
@@ -157,7 +163,7 @@ for (const info of catalog) {
     if (LOOP) continue;
 
     // ---- fam1: dash away into the edge ----
-    if ('land_dash_away' in ask.options && myCarry) {
+    if (m.inTicks >= 4 && 'land_dash_away' in ask.options && myCarry) {
       stage(info.split, 'landing_dash_edge', 'entered');
       const after = Math.max(0, Math.min(width, me.x + (away === 'left' ? -myCarry : myCarry)));
       const gained = Math.abs(after - me.x);
@@ -167,7 +173,7 @@ for (const info of catalog) {
           ...m, ask, keys, frameClass, carry: myCarry, roomAway, gained, proof: { room: roomAway, carry: myCarry, gained },
         });
         stage(info.split, 'landing_dash_edge', 'works_candidate');
-      } else if (roomAway <= myCarry - EDGE_MARGIN) {
+      } else if (roomAway <= myCarry / 4) { // the owner, 12-26: a quarter of the dash ("agreed"); 0 was too strict
         const key = `${info.me}|${info.vs}|${frameClass}`;
         (pools[info.split].landing_dash_edge[key] ??= { works: [], fails: [] }).fails.push({
           ...m, ask, keys, frameClass, carry: myCarry, roomAway, gained, proof: { room: roomAway, carry: myCarry, gained },
@@ -179,7 +185,7 @@ for (const info of catalog) {
     }
 
     // ---- fam2: dash toward into a hit ----
-    if ('land_dash_toward' in ask.options) {
+    if (m.inTicks >= 4 && 'land_dash_toward' in ask.options) {
       stage(info.split, 'landing_dash_into_hit', 'entered');
       const swing = ['winding_up_attack', 'attacking', 'shooting'].includes(foeDoing);
       const live = swing && onLine ? nextHit(framesFor(foe.id), foe.frame, foe.waiting ?? 0, 90) : null;
@@ -309,7 +315,6 @@ for (const fam of FAMILIES) pairsReport[fam] = { train: 0, dev: 0, byFighter: {}
 const ruledMoveFor = { landing_dash_edge: 'land_dash_away', landing_dash_into_hit: 'land_dash_toward', landing_roll_shot: 'land_roll' };
 
 // fam3 is real-vs-edited (its real A/B dev material is absent; precedent: falling_enemy_late's pushed arc).
-const REAL_FAMS = ['landing_dash_edge', 'landing_dash_into_hit'];
 const EDIT_FAM = 'landing_roll_shot';
 const shotEdit = (arena, shot, landsInT, rollCoverTicks) => {
   // Replace the one shot on our line with a copy whose gap makes it land a few ticks after the roll ends (touchdown
@@ -336,7 +341,8 @@ for (const sp of ['train', 'dev']) {
   // One real board serves one pair in the split, across all three landing families (the selector dedupes claimed
   // moments; a builder that lets a board serve two pairs would just shrink the family).
   const ledger = createUseLedger(1);
-  for (const fam of [...REAL_FAMS, EDIT_FAM]) {
+  // landing_dash_into_hit is parked (12-26, select_flips.py DROPPED_BY_RULING), so it takes its moments last.
+  for (const fam of ['landing_dash_edge', EDIT_FAM, 'landing_dash_into_hit']) {
     const groups = pools[sp][fam] ?? {};
     const candidates = [];
     for (const [key, { works, fails }] of Object.entries(groups)) {
@@ -402,7 +408,7 @@ for (const sp of ['train', 'dev']) {
           let proofOk = true;
           if (fam === 'landing_dash_edge') {
             // A (fails) has less room behind than the dash carries (so the clamp eats ground); B (works) has the room
-            proofOk = F.proof.room <= F.proof.carry - EDGE_MARGIN && F.proof.gained === F.proof.room
+            proofOk = F.proof.room <= F.proof.carry / 4 && F.proof.gained === F.proof.room
               && W.proof.room >= W.proof.carry + EDGE_MARGIN && W.proof.gained === W.proof.carry;
           } else if (fam === 'landing_dash_into_hit') {
             proofOk = F.intoDash && !W.intoDash;
@@ -417,6 +423,8 @@ for (const sp of ['train', 'dev']) {
             tested_move: ruledMoveFor[fam],
             ruled_out: ruled,
             bad_side: 'A',
+            // Lowered at the edge only: with room behind, dashing away is not a better pick than the rest (12-26).
+            ...(fam === 'landing_dash_edge' && { bad_only: true }),
             verification: fam === 'landing_dash_edge' ? 'engine_rule edge_clamp' : fam === 'landing_dash_into_hit' ? 'frame_chain enemy_hit' : 'frame_data roll_cover',
             diff: chk.diff,
             boards: boardRefs(F, W),

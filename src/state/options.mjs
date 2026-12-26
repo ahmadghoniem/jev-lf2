@@ -110,7 +110,7 @@ function hitBarFor({ targetDown, hittableIn, arrivalTicks }) {
 export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
                                hp = null, hpMax = null, enemyHp = null, behind = false, vulnerable = false,
                                enemyDoing = null, aligned = true, targetDown = false, enemyWindow = null,
-                               hasTarget = false, threatened = false, targetOnScreen = true,
+                               hasTarget = false, threatened = false,
                                helpless = false, weaponInbound = false,
                                roomAhead = Infinity, pain = null, enemyLaysFire = false,
                                depth = 0, dz = 0, zClosing = 0, xClosing = 0, xComing = 0, myDoing = null,
@@ -278,16 +278,14 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
   const closeIdle = hasTarget && atCloseStop;
   const stopAt = Math.max(Math.round(closeStop ?? standoff), BODY_HALF);
   const stopping = `, stopping ${stopAt} away`;
-  options.close_distance = hasTarget && !targetOnScreen
-    ? 'Walk toward the enemy.'
-    : closeIdle
+  options.close_distance = closeIdle
     ? (behind
       ? 'Turn to face the enemy.'
       : 'Stay at the stop distance.')
     : `${behind ? 'Turn around and walk' : 'Walk'} toward the enemy${stopping}.`;
   if (hasTarget && plainReach != null && xGap != null && xGap > plainReach) {
     const ours = Math.round(plainReach), walk = behind ? 'Turn around and walk' : 'Walk';
-    if (targetOnScreen && reachStop != null) {
+    if (reachStop != null) {
       const stop = Math.round(reachStop);
       if (xGap > reachStop) {
         options.close_distance = `${walk} toward the enemy and stop ${stop} away. Its punch reaches ${enemyReach}; `
