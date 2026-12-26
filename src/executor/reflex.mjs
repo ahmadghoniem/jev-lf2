@@ -53,12 +53,28 @@ export function incoming(arena, { within = 6 } = {}) {
   return worst;
 }
 
+// Our own force field stands between us and the shot, on its row, and is still up when the shot gets there: the field sends
+// it back or ends it (engine-proofs F1, F2, W5), so there is nothing to block or step off (the owner, 12-26). A flame goes
+// through a field (F4), and a chasing shot can come round it.
+const FIELD = 200, FLAME = 211, FIELD_CLEAR = 30;
+export function ownFieldStops(arena, shot) {
+  if (!Number.isFinite(shot.dx) || !(shot.speed > 0) || shot.id === FLAME) return false;
+  if (shot.energy && steers(shot.id, framesFor(shot.id), shot.frame)) return false;
+  return (arena.ownEnergy ?? []).some((f) => {
+    if (f.id !== FIELD || !framesFor(FIELD)?.[f.frame]?.itr?.some((i) => i.kind === 9)) return false;
+    const between = Math.abs(shot.dx) - Math.abs(f.dx);
+    if (Math.sign(f.dx) !== Math.sign(shot.dx) || Math.abs(f.dx) < FIELD_CLEAR || between <= 0) return false;
+    const ticks = between / shot.speed;
+    return Math.abs(shot.dz + (shot.vz ?? 0) * ticks - f.dz) < BOT.HIT_Z && (f.hp ?? 0) - 3 * ticks > 3;
+  });
+}
+
 // When each hostile thing in the air reaches us, in ticks, nearest first: the tests of inboundWeapon without its
 // distance cut, so a volley's later stars count too.
 export function hostileArrivals(arena) {
   const out = [];
   for (const item of airborne(arena)) {
-    if (!item.hostile || item.speed < 0 || diesShort(item)) continue;
+    if (!item.hostile || item.speed < 0 || diesShort(item) || ownFieldStops(arena, item)) continue;
     const eta = arrivalTicks(item);
     if (!Number.isFinite(eta) || Math.abs(arrivalDz(item, eta)) > BOT.DODGE_Z) continue;
     out.push(eta);
@@ -70,7 +86,7 @@ export function inboundWeapon(arena) {
   for (const item of airborne(arena)) {
     if (!item.hostile) continue;
     if (item.speed < 0) continue;
-    if (diesShort(item)) continue;
+    if (diesShort(item) || ownFieldStops(arena, item)) continue;
     const eta = arrivalTicks(item);
     if (item.range > BOT.DODGE_X && eta > 15) continue;
     if (Math.abs(arrivalDz(item, eta)) > BOT.DODGE_Z) continue;
@@ -223,7 +239,7 @@ export function laneLines(arena, band = LANE_CLEAR) {
   for (const item of airborne(arena)) {
     if (!item.hostile) continue;
     if (item.speed < 0) continue;
-    if (diesShort(item)) continue;
+    if (diesShort(item) || ownFieldStops(arena, item)) continue;
     const eta = arrivalTicks(item);
     const at = arrivalDz(item, eta);
     if (Math.abs(at) >= band) continue;
@@ -239,6 +255,7 @@ export function laneLines(arena, band = LANE_CLEAR) {
     // The reflex foresees the shot from the caster's windup (the owner, 12-19: "remove any kind of artificial delay ...
     // That is how it was meant"), so a gust, ball, ice column, plain star or arrow is read off the windup frames and
     // not only once it exists.
+    if (ownFieldStops(arena, { id: spawn.oid, frame: spawn.action, energy: true, dx: t.dx, dz: t.dz, speed: spawn.speed })) continue;
     const flight = Math.max(0, t.gap - spawn.ahead - contactRange(spawn.oid)) / spawn.speed;
     lines.push({ laneDz: t.dz, eta: spawn.ticks + flight, what: 'throw', id: spawn.oid, frame: spawn.action,
                  slot: t.slot, homes: steers(spawn.oid, framesFor(spawn.oid), spawn.action) });
@@ -262,9 +279,16 @@ function wallRoom(arena, dir) {
   return most;
 }
 
+// A step is never one pixel: the key moves us WALK_Z a tick and carries on for a tick after it is let go. Toward a shot we
+// already stand clear of, the step counts as at least that long (2026-12-23T00-57-24 tick 1485: one pixel down looked safe,
+// the step went 4 and the fire ball hit).
+const LEAST_STEP = 2 * WALK_Z;
 function stepToClear(lines, dir, room, { late = 0, timed = true } = {}) {
   const sign = dir === 'up' ? 1 : -1;
-  const walked = (d, l) => (timed ? Math.min(d, WALK_Z * Math.max(0, l.eta - late)) : d);
+  const walked = (d, l) => {
+    const far = d > 0 && sign * l.laneDz < 0 ? Math.max(d, LEAST_STEP) : d;
+    return timed ? Math.min(far, WALK_Z * Math.max(0, l.eta - late)) : far;
+  };
   for (let d = 0; d <= Math.min(room, MAX_STEP); d++) {
     if (lines.every((l) => Math.abs(l.laneDz + sign * walked(d, l)) >= LANE_CLEAR)) return d;
   }

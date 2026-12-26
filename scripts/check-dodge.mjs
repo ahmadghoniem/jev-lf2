@@ -314,3 +314,23 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.deepEqual(blockKeys(reach), ['block_swing', null, [K.defend]], 'a swing from the front still blocks toward the enemy');
   console.log('block faces against a swing from an overlapping enemy: ok');
 }
+
+// Council lf2-final-data and the owner, 12-26: two saved moments, played again tick by tick from the log.
+{
+  const ticks = (run, lo, hi) => readFileSync(`${REPO}/runs/${run}/ticks.jsonl`, 'utf8').split('\n').filter(Boolean)
+    .map((l) => JSON.parse(l)).filter((t) => t.me && t.tick >= lo && t.tick <= hi)
+    .map((t) => ({ tick: t.tick, arena: { me: t.me, threats: t.threats, allies: [], held: null, flying: [], walls: t.walls ?? [],
+      items: t.items, energy: t.energy.filter((e) => e.group !== t.me.team),
+      ownEnergy: t.energy.filter((e) => e.group === t.me.team).map((e) => ({ ...e, dx: e.x - t.me.x, dz: e.z - t.me.z })) } }));
+  const play = (run, lo, hi) => { const reflex = createReflex(); return new Map(ticks(run, lo, hi).map(({ tick, arena }) => [tick, reflex(arena)?.action ?? null])); };
+  const davis = play('2026-12-23T00-57-24', 1470, 1487);
+  assert.equal(davis.get(1475), 'dodge_up', 'the first fire ball is stepped off');
+  for (const [tick, action] of davis) assert.notEqual(action, 'dodge_down', `tick ${tick}: never back toward the ball just cleared`);
+  // John behind his own field, a ball on its way to it: nothing to block, nothing to step off.
+  for (const [run, tick] of [['2026-12-23T00-34-48', 928], ['2026-12-23T00-34-48', 1387], ['2026-12-23T01-53-22', 149], ['2026-12-20T06-16-09', 915]]) {
+    const near = ticks(run, tick - 1, tick + 1).map((t) => t.arena);
+    assert.ok(near.every((a) => createReflex()(a) === null), `${run} ${tick}: his field stops the shot`);
+    assert.ok(near.some((a) => createReflex()({ ...a, ownEnergy: [] })), `${run} ${tick}: without the field he answers it`);
+  }
+  console.log('a step never goes back toward a cleared shot, and a shot our own field stops is left alone: ok');
+}
