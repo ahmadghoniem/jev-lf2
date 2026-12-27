@@ -41,7 +41,7 @@ function liveBalls(run) {
   return out;
 }
 
-// Balls of ours the game had already finished stayed in the asks until 12-22 (findings.md F32). A finished ball sits at
+// Balls the game had already finished stayed in the asks: ours until 12-22 (findings.md F32), the enemy's until 12-28. One sits at
 // frame 0 and is missing from the tick log; in 1,087 saved games such a ball was still finished at the next ask in
 // 268,145 of 269,790 cases (99.4%), and the rest are new balls in the same slot (scratch/gone-rule5.mjs).
 // The saved on-camera flag was a guess that was wrong in a quarter of its "off" cases (F62), so it is read again here.
@@ -57,9 +57,10 @@ function markCamera(run, arena, tick) {
 
 export function dropGone(run, arena, tick) {
   if (arena?.me) markCamera(run, arena, tick);
-  if (!arena?.ownEnergy?.some((e) => e.frame === 0)) return arena;
+  const lists = ['ownEnergy', 'energy'].filter((k) => arena?.[k]?.some((e) => e.frame === 0));
+  if (!lists.length) return arena;
   const live = liveBalls(run).get(Number(tick));
-  if (live) arena.ownEnergy = arena.ownEnergy.filter((e) => e.frame !== 0 || live.has(e.slot));
+  if (live) for (const k of lists) arena[k] = arena[k].filter((e) => e.frame !== 0 || live.has(e.slot));
   return arena;
 }
 

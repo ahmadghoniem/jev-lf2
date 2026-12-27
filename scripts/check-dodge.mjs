@@ -203,7 +203,8 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   for (const tick of [432, 1430]) {
     const a = rows.find((r) => r.tick === tick).arena;
     assert.notEqual(createReflex()(a)?.kind, 'block_thrown', `tick ${tick}: the gust passes off our line`);
-    const onLine = { ...a, energy: a.energy.map((e) => ({ ...e, dz: 0, z: a.me.z })) };
+    // Frame 1: the saved gust of tick 432 has already burst (frame 27), and a burst shot is left alone (12-28).
+    const onLine = { ...a, energy: a.energy.map((e) => ({ ...e, frame: 1, dz: 0, z: a.me.z })) };
     assert.equal(createReflex()(onLine)?.kind, 'block_thrown', `tick ${tick}: the same gust on our line is blocked`);
   }
   console.log('C15 a gust passing off our line is not blocked; on our line it is: ok');
@@ -240,7 +241,12 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   // reflex from its first frame, with no window, and is foreseen from the caster's windup.
   for (const [id, name] of [[207, 'davis_ball'], [202, 'rudolf_weapon'], [201, 'henry_arrow1'], [209, 'freeze_iceblast'],
                            [211, 'firen_flame'], [214, 'john_disk'], [215, 'dennis_chaser'], [204, 'henry_wind']]) {
-    const shotAt = (id, name) => ({ ...a, energy: [{ ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z }], flying: [] });
+    // The star and the arrow are weapons, so the game reader lists them under items.
+    const shotAt = (id, name) => {
+      const weapon = id === 201 || id === 202;
+      const shot = { ...a.energy[0], id, name, slot: 78, frame: 0, waiting: 0, dz: 0, z: a.me.z, energy: !weapon };
+      return { ...a, energy: weapon ? [] : [shot], ...(weapon && { items: [shot] }), flying: [] };
+    };
     const watch = createReflex();
     watch({ ...a, energy: [], flying: [] }); // running before the shot spawned
     const seen = Array.from({ length: 4 }, () => watch(shotAt(id, name))?.kind ?? null);
@@ -313,6 +319,16 @@ assert.deepEqual(wHold, cleanHold, 'inbound weapon does not change the chosen cl
   assert.deepEqual(blockKeys(snap(me(0, 'right'), freeze)), ['block_swing', 'left', [K.left]], '2026-12-20T06-16-09 t1443: turn first, then block');
   assert.deepEqual(blockKeys(reach), ['block_swing', null, [K.defend]], 'a swing from the front still blocks toward the enemy');
   console.log('block faces against a swing from an overlapping enemy: ok');
+}
+
+// The owner, 12-28 ("do fix that small bug"): a ball that has burst flies on for a few ticks without a hit box; nothing to block.
+// Deep's energy blast in 2026-12-23T00-21-12, frame 4 (live) and frame 41 (burst).
+{
+  const at = (frame, hp) => ({ me: { id: 4, name: 'Henry', frame: 0, x: 700, z: 300, facing: 'right', team: 1 }, threats: [], allies: [], items: [], walls: [], ownEnergy: [],
+    energy: [{ slot: 50, id: 203, name: 'deep_ball', frame, hp, energy: true, hostile: true, infront: true, range: 63, dx: 63, dz: 0, vz: 0, speed: 15, pace: 15 }] });
+  assert.equal(createReflex()(at(4, 100))?.action, 'defend', 'the live ball is blocked');
+  assert.equal(createReflex()(at(41, 0)), null, 'the burst ball is left alone');
+  console.log('a ball that has already burst is not blocked: ok');
 }
 
 // Council lf2-final-data and the owner, 12-26: two saved moments, played again tick by tick from the log.
