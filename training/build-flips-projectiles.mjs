@@ -10,7 +10,7 @@ import { keptOut, overnight, runOrder } from './kept-out.mjs';
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { reachStopFor } = await import(`${H}/executor/actions.mjs`);
-const { semanticState, doing, unhittable, Z_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
+const { semanticState, ownObjects, doing, unhittable, Z_TOLERANCE, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, label } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { isNormalBallMove, isBallShotMove } = await import('./paid-cancel.mjs');
@@ -597,6 +597,8 @@ function loadArenas(info) {
       if (!TAUGHT.has(a.me.name) || !TAUGHT.has(t0.name)) continue;
       if ((a.threats?.length ?? 0) !== 1) continue;
       if ((a.me.hp ?? 0) <= 0 || (t0.hp ?? 0) <= 0) continue;
+      // John's heal orb is off the menu since 12-15, so a moment that still shows one no longer happens (the owner, 12-27).
+      if (ownObjects(a).some((o) => o.what === 'heal orb')) continue;
       out.push({ tick: j.tick, arena: a, source: 'arena' });
     }
     return out;
