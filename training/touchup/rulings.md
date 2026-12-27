@@ -109,11 +109,20 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Spread the values, also where he already behaves** (12-27, 28414f6f:764): pairs are not cut only because he fails elsewhere; what works must stay covered.
 - **Families the owner dropped, with his reasons:** `DROPPED_BY_RULING` in `training/train/select_flips.py`.
 
+### Repairs of 12-28 (28414f6f:3841: "do all"; why: findings F66, F67)
+- **Price and transform pairs** take their values from `training/pair-twins.mjs`: 12 for John's heal, 12 for Louis's transform, about 8 for other specials, 3 for a follow-up round. Nearly every "works" value has a
+  "fails" value with the same last two digits. The two values may come from two games of the same fighter and split.
+- **An enemy on the floor:** 30 `lying_filter_off` pairs, not 299, and the trainer no longer copies the standing board onto them. De-emphasize attacks there, never "do not attack".
+- **A broken guard:** its pairs only lower block, at most 45 (the one exception to "no cap on pairs that only lower block" above). `ball_overlap_miss` only lowers too.
+- **The fifth-punch pairs are out**, the quiz question on the hold timer stays. **Running away off camera** goes down at any distance.
+- **Options are shuffled in training again**, one fixed order in evals and play. **Options kept apart** (approved 12-16, a08a1195:14, never built) stays out of this training.
+- **No trial run.** The trainer logs the price graph at every eval and stops at step 200 when two of its four curves look wrong (`training/train/price_sweep.py`); running it again goes on.
+
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
   (12-23, 12-25 "do it").
 - **Holds** (12-23, daaa290f:8857; 12-25, 12-26): a hold is the model's to play: 0 to 4 punches, then a throw or a special, or a special straight out of the grab. Taught: no special without the MP
-  (each pair with its "with the MP it is allowed" half, never "best") and no punch so late that the throw no longer fits. No pair or quiz calls an early throw or special wrong or names a best
+  (each pair with its "with the MP it is allowed" half, never "best"). No pair or quiz calls an early throw or special wrong or names a best
   punch count. The punch reads "Punch the enemy you hold, 15 a punch."; that it keeps the hold is a quiz fact. About 24 pairs.
 - **Drain moves** (Firen's fire run and fire breath, Dennis's whirlwind kick) keep taking MP and offer only "carry on" and "stop" (12-25, daaa290f:11166: "I like that, carry on and stop. And we
   should also hide block"; `drainOptions`). An answer that misses the move is dropped and asked again. He stops by his own pick, never by the executor (12-17: "i don't want to"; "this needs to be taught so

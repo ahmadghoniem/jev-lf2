@@ -12,7 +12,7 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 **How he learns (12-27, F64, F65). Read this before drafting any pair.**
 - He can learn a limit: the 12-12 model kept every price almost perfectly with 15 pairs a move. The 12-19 one reads the last two digits (375 is enough for the heal, so 75 and 175 look good; F66). So give
   each "yes" value a "no" value with the same last two digits, and don't add dots to draw the line. Keep covering where he already behaves: every training starts from the base model (survivorship bias, 12-27).
-- Neon and Grok reviewed the repair plan on 12-28 (F67); which changes are approved is in `rulings.md`, the rest is only proposed.
+- Neon and Grok reviewed the repair plan on 12-28 (F67); the owner approved it the same day ("do all"). What was built from it is in `rulings.md`, section "Repairs of 12-28".
 - The owner, 12-28: not "drawing a line by dots"; few pairs at the right spots, and use his confidence, not only his pick. The right pick should be left standing by itself: "We are not trying to create our own holes".
 - A pair raises its move on the good board. If that lesson isn't meant to praise the move, make it `bad_only` (the icicle, the landing dash, close shots).
 - Ruling moves out leaves the rest: nothing says what to do instead, and whatever other pairs praise wins (block, item 4). Show the good move too.
@@ -43,9 +43,8 @@ above 150 HP is usually this failed transform, or a special without the MP, not 
 - 16.1: a special straight out of a block worked for Freeze. Check where that lesson stands. It exists to answer before the next hit
   (Rudolf's shower of stars), so keep it fast.
 - Known: a ball at 80 or less was picked in 7-8% of asks; hurt in 55% of those started (B8). No pairs teach it; the owner is unsure of the fix.
-  An idea from 12-24: pairs where only the distance changes.
-- Shots at 20-40 away: 226 of 1,541 questions (15%; step 160: 5%), 47 tries lost 42 HP and dealt 4 on average (F65). Likely pushed by `ball_overlap_miss` (280 pairs: a shot
-  misses at 0-9, works at 20-39, raised there). Making it `bad_only` is the first thing to look at.
+  An idea from 12-24: pairs where only the distance changes. Fourteen drafted pairs for moving specials out of reach are on branch `ts-l30` (`304b4a9`), never trained.
+- Shots at 20-40 away: 226 of 1,541 questions (15%; step 160: 5%), 47 tries lost 42 HP and dealt 4 on average (F65). `ball_overlap_miss` raised them there; it only lowers since 12-28.
 - Run and dash attacks have no sense of distance: picked 4-8% at every distance, 410 of 8,986 from 300 or more. No pair teaches it (F64).
 - The computer hardly sees anything off its own row and lines up before it hits, so stepping onto the row late, or striking from slightly
   above or below, is the safest way in ([Bot behavior](https://lf2.fandom.com/wiki/Bot_behavior); the 2006 player guide says the same: come from
@@ -71,11 +70,11 @@ above 150 HP is usually this failed transform, or a special without the MP, not 
   run away 669 (11%), close the distance 223 (4%), wait 20 (0.3%).
 - Not taught directly: in data-t9 no pair, quiz answer or ordinary training row says closing in is right there (`scratch/prune-1227/floor-pairs.cjs`); in the draft 4 pairs raise it by accident
   (`field_punishes_walk_in`, whose good board happens to have him on the floor). But 295 training pairs (`lying_filter_off`) push every attack down with the enemy on the floor, closing in
-  stays on the menu in all 295 and none marks it wrong. So they may push him toward it; not proven. The same pairs are part of the block cause above (F65).
-- **The owner, 12-28: de-emphasize, don't tell him "do not attack".** The live menu already hides those attacks there, so these pairs teach a choice he never gets (F66). Proposed: about 30 instead of 299; not decided.
+  stays on the menu in all 295 and none marks it wrong. So they may push him toward it; not proven. The trainer also copied how much he wants to block the standing enemy onto the one on the floor (F67).
+- **The owner, 12-28: de-emphasize, don't tell him "do not attack".** Built 12-28: 30 of these pairs instead of 299, and the copying is off for them. Whether that ends the blocks is not known until a training.
 - **A broken guard:** he never blocks (0 of 1,182), but nothing says what to do. 991 breaks: free after about 3 ticks, enemy within 100 in 888, hurt within 1.5 s in 86%, 45 HP
   lost on average; jump attack worst (55), special 38. The better question is how not to be broken (F65). The owner, 12-28: a pair that says "jump attack when the guard is broken" would be a mistake (there is none).
-  Proposed: the `our_guard_broken` pairs only lower block, because their other side is 177 of the 227 pairs that raise it (F66); not decided.
+  Built 12-28: the `our_guard_broken` pairs only lower block, at most 45. What still raises block is `unblockable_incoming` (50, all melee swings), so **no pair raises block against a shot**; to decide here.
 - 3.6 Rudolf blocks with nothing in play. 7.3 jumps on the spot; the owner wonders if he answered the first frame of the enemy's slash. 7.2:
   the reaction was late, to Rudolf's first jump and not the second. Check what each question was told and how old the answer was.
 - Drain moves going on with the enemy down (13.1, 13.5; in 13.4 he hits the boulder): the two-choice menu from the first tick, then the stop pairs.
@@ -107,8 +106,8 @@ above 150 HP is usually this failed transform, or a special without the MP, not 
 ## 7. Holds (12)
 
 - He throws at once in nearly every hold. The owner: not a big deal, don't force punches. A quiz fact now says only a punch keeps the hold.
-- `hold_fifth_punch` (21 pairs) says a fifth punch is too late to throw. True, but in 20 games the enemy lost 34 HP in the 2 s after it (89 times), 26 after a throw (9). Proposed
-  12-27: take them out; not decided.
+- `hold_fifth_punch` (21 pairs) said a fifth punch is too late to throw. True, but in 20 games the enemy lost 34 HP in the 2 s after it (89 times), 26 after a throw (9). Out since 12-28; the quiz
+  question about the hold timer stays.
 
 ## 8. Looked at, low priority
 
@@ -142,4 +141,4 @@ close, medium on the same row, far on the same row.
 ## 10. Off camera (the owner, 12-26 and 12-27)
 
 - Marked off camera he runs away in 32% of questions, 13% at 380 or more away without the mark (step 160: 12 and 3). With little room behind him he runs least (11% under 60, about 32% above).
-  Clip: `scratch/pages-1227/offcam-run.mp4`. Pairs are drafted (attacks and running down, closing in up). Open: whether running goes down at any distance (proposed) or only near the wall. The owner, 12-28: "I'm not sure about that"; Neon and Grok look at it too.
+  Clip: `scratch/pages-1227/offcam-run.mp4`. Pairs are drafted (attacks and running down at any distance, closing in up; settled 12-28).
