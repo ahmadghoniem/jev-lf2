@@ -43,7 +43,7 @@ const TARGETS = {
   punch_back_vs_strong_ball:       { train: 300, dev: 40, heldOut: false },
   unblockable_incoming:            { train: 300, dev: 120, heldOut: false },
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
-  mp_unaffordable_special:         { train: 400, dev: 40, heldOut: false },
+  mp_unaffordable_special:         { train: 440, dev: 40, heldOut: false },
   block_from_behind:               { train: 0,   dev: HAS_SPLIT ? 0 : 40, heldOut: !HAS_SPLIT },
   flip_air_invulnerable:           { train: HAS_SPLIT ? 200 : 0, dev: 40, heldOut: !HAS_SPLIT },
 };
@@ -708,6 +708,15 @@ function worksOnBoard(move, arena) {
 // those used up their own limits and left the heal 8 pairs and Firen's explosion 4, the two he most often picks unpaid.
 const MP_PAIRS_PER_SPECIAL = { train: 12, dev: 4 };
 const mpPooledByMove = new Map(), mpTested = new Map();
+// The pairs of one special spread over the whole range: "can't pay" boards from near 0 up to its price less the margin, "can
+// pay" boards from its price plus the margin up to 500, one slice of about 50 MP after the other (F64: he learned the MP values
+// the pairs showed, not "350 or more", and picked the heal unpaid 6.5% of the time 40+ MP away from the nearest pair, 1.4% nearer).
+// Only the tested price keeps the margin. Asking it of every price of the fighter had shut 51-124 MP out for John.
+const MP_SLICE = 50, mpSlices = new Map();
+const slicesBelow = (cost) => Math.max(1, Math.round((cost - MP_MARGIN) / MP_SLICE));
+const sliceBelow = (cost, mp) => Math.min(slicesBelow(cost) - 1, Math.floor(mp / ((cost - MP_MARGIN + 1) / slicesBelow(cost))));
+const slicesAbove = (cost) => Math.max(1, Math.min(4, Math.round((500 - cost - MP_MARGIN) / MP_SLICE)));
+const sliceAbove = (cost, mp) => Math.min(slicesAbove(cost) - 1, Math.floor((mp - cost - MP_MARGIN) / ((501 - cost - MP_MARGIN) / slicesAbove(cost))));
 // Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427), so twice the pairs.
 const OFTEN_UNPAID = new Set(['John:special_heal_self', 'Firen:special_explosion', 'Freeze:special_icicle']);
 
@@ -1211,38 +1220,29 @@ for (const info of orderedCatalog) {
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp > 0 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
-      const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp);
-      // Chair 12-12 D7: both MP values are observed in this run for this
-      // fighter (base value preferred when it clears), each clear of every
-      // MP cost by the shared margin, with run/tick receipts. No synthesis.
-      const vals = runVals.get(a.me.name) ?? [];
-      const clearOf = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
-      const atMost = (cap) => {
-        if (Number.isFinite(a.me.mp) && a.me.mp <= cap && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
-        let best = null;
-        for (const v of vals) {
-          if (v.mp > cap || !clearOf(v.mp)) continue;
-          if (!best || v.mp > best.mp) best = v;
-        }
-        return best;
-      };
-      const atLeast = (floor) => {
-        if (Number.isFinite(a.me.mp) && a.me.mp >= floor && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
-        let best = null;
-        for (const v of vals) {
-          if (v.mp < floor || !clearOf(v.mp)) continue;
-          if (!best || v.mp < best.mp) best = v;
-        }
-        return best;
+      // Chair 12-12 D7: both MP values are observed in this run for this fighter, with run/tick receipts. No synthesis.
+      const vals = [...(Number.isFinite(a.me.mp) ? [{ mp: a.me.mp, tick }] : []), ...(runVals.get(a.me.name) ?? [])]
+        .filter((v) => v.mp >= 0 && v.mp <= 500);
+      const slot = (spec, side, slice) => `${split}:${a.me.name}:${label(spec)}:${side}:${slice}`;
+      const leastFilled = (spec, side, keep, sliceOf) => {
+        const bySlice = new Map();
+        for (const v of vals) if (keep(v.mp)) { const s = sliceOf(spec.mp, v.mp); bySlice.set(s, [...(bySlice.get(s) ?? []), v]); }
+        if (!bySlice.size) return null;
+        const have = (s) => mpSlices.get(slot(spec, side, s)) ?? 0;
+        const s = [...bySlice.keys()].reduce((x, y) => (have(y) < have(x) ? y : x));
+        // Inside a slice, in turn the value nearest the price and the one farthest from it, so the values just short of the
+        // price, which the earlier pairs taught well, stay covered.
+        const near = (side === 'below') === (have(s) % 2 === 0);
+        return bySlice.get(s).reduce((x, y) => ((near ? y.mp > x.mp : y.mp < x.mp) ? y : x));
       };
       const candidates = [];
       const used = (spec) => mpTested.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
         if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
-        // Every other pair is far short of the price, not just under it: 12-19 to 12-26 he picked John's heal, the icicle and
-        // the explosion with about 50-100 MP, while the pairs mostly stood at the price less 25 (F63).
-        const near = spec.mp - MP_MARGIN, low = used(spec) % 2 && near > 100 ? atMost(100) : null;
-        const lo = low ?? atMost(near), hi = atLeast(spec.mp + MP_MARGIN);
+        // From many games: two or three games had filled the explosion's whole pool, and a game gives 5 pairs at most.
+        if ((mpSlices.get(`${info.run}:${label(spec)}`) ?? 0) >= (OFTEN_UNPAID.has(`${a.me.name}:special_${label(spec)}`) ? 4 : 3)) continue;
+        const lo = leastFilled(spec, 'below', (v) => v <= spec.mp - MP_MARGIN, sliceBelow);
+        const hi = leastFilled(spec, 'above', (v) => v >= spec.mp + MP_MARGIN, sliceAbove);
         if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
           candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
         } else {
@@ -1259,7 +1259,8 @@ for (const info of orderedCatalog) {
         const ruledOut = Object.keys(A.options).filter((k) => {
           if (!k.startsWith('special_')) return false;
           const m = moveForOptionKey(profile, k);
-          return m && !m.allowedWhenShort && m.mp > mpA && m.mp <= mpB && worksOnBoard(m, a);
+          // Another move is ruled out too only when both sides clear its price by the margin as well.
+          return m && !m.allowedWhenShort && m.mp - mpA >= MP_MARGIN && mpB - m.mp >= MP_MARGIN && worksOnBoard(m, a);
         });
         if (ruledOut.length) {
           const check = auditPair('mp_unaffordable_special', A, B, ruledOut, profile);
@@ -1269,8 +1270,11 @@ for (const info of orderedCatalog) {
               mpPooledByMove.set(key, (mpPooledByMove.get(key) ?? 0) + 1);
             }
             mpTested.set(`${split}:${a.me.name}:special_${label(spec)}`, used(spec) + 1);
+            const slice = sliceBelow(spec.mp, mpA);
+            for (const key of [slot(spec, 'below', slice), slot(spec, 'above', sliceAbove(spec.mp, mpB)), `${info.run}:${label(spec)}`]) mpSlices.set(key, (mpSlices.get(key) ?? 0) + 1);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: `special_${label(spec)}`,
+              mp_slice: slice, mp_slices: slicesBelow(spec.mp),
               ruled_out: ruledOut, bad_side: 'A',
               // With nobody in its reach the explosion is no good pick with the MP either, so it is only lowered.
               ...(ruledOut.includes('special_explosion') && t0.gap > EXPLOSION_REACH && { bad_only: true }),
@@ -1422,7 +1426,9 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
   if (limit <= 0) return [];
   const perMoveCount = new Map();
   const moveKeys = (c) => (c.tested_move ? [c.tested_move] : c.ruled_out ?? []).map((k) => `${c.names.me}:${k}`);
-  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= perMove * (OFTEN_UNPAID.has(k) ? 2 : 1));
+  const most = (k) => perMove * (OFTEN_UNPAID.has(k) ? 2 : 1), sliceKey = (c, k) => `${k}:slice${c.mp_slice}`;
+  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= most(k)
+    || (c.mp_slices > 1 && (perMoveCount.get(sliceKey(c, k)) ?? 0) >= Math.ceil(most(k) / c.mp_slices)));
   const byPrio = new Map();
   for (const c of candidates) {
     const p = c._priority ?? 0;
@@ -1458,8 +1464,9 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
   ];
 
   // The moves he most often picks unpaid go through every pass first: they come from few games, and the others filled the
-  // family before the later passes let a second pair from the same game in.
-  const often = Number.isFinite(perMove) ? ordered.filter((c) => moveKeys(c).some((k) => OFTEN_UNPAID.has(k))) : [];
+  // family before the later passes let a second pair from the same game in. The follow-up rounds (no tested special) go with
+  // them: once the specials came from many games, the family was full before the rounds' turn and four of them got no pair.
+  const often = Number.isFinite(perMove) ? ordered.filter((c) => !c.tested_move || moveKeys(c).some((k) => OFTEN_UNPAID.has(k))) : [];
   for (const [[maxRun, minTickGap, maxMatchup], from] of [...passes.map((p) => [p, often]), ...passes.map((p) => [p, ordered])]) {
     for (const c of from) {
       if (picked.length >= limit) break;
@@ -1473,7 +1480,7 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
       if (overnight(c.run) && picked.filter((x) => overnight(x.run)).length >= Math.floor(limit / 5)) continue;
       usedIds.add(c.id);
       picked.push(c);
-      for (const k of moveKeys(c)) perMoveCount.set(k, (perMoveCount.get(k) ?? 0) + 1);
+      for (const k of moveKeys(c)) for (const key of [k, sliceKey(c, k)]) perMoveCount.set(key, (perMoveCount.get(key) ?? 0) + 1);
       perRun.set(c.run, (perRun.get(c.run) ?? 0) + 1);
       perMatchup.set(mu, (perMatchup.get(mu) ?? 0) + 1);
       ts.push(c._tick);

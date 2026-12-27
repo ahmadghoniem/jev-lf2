@@ -166,3 +166,5 @@ Every standing ruling that binds the harness, asks, data, and training for the t
 - **Names for balls and waves: not changed** (same notes: "if the blast area of this change is huge and it wouldn't gain much ... it's ok to go without it"): about 220 lines in 18 files, and the class word already
   tells what beats what. So no Ember helpers.
 - **A pair the saved game contradicts is listed, never dropped by itself**: recommended, not commented on, so taken as agreed under "anything you recieve from hypermark is a go". The list is not built.
+- **The owner's notes of 12-27 evening** (28414f6f, 7a6b4e0e pages): own-field pairs only as they happen in play, no far fields, no double fields; the field 10-11 off his row "okayish", not looked into further; ten test games "yes";
+  blocks at an enemy on the floor: find the cause, behaviour stage; the full data build comes after the behaviour stage. Pairs are not cut only because he fails elsewhere: what works must stay covered.

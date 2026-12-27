@@ -800,6 +800,7 @@ let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
 
 let gridIdx = 0;
+const louisSlices = new Map();
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
@@ -1590,12 +1591,15 @@ for (const info of orderedCatalog) {
       // Chair 12-12 D7: both HP values are observed in this run for Louis,
       // with receipts. A (no transform) at/above 150, B (transforms) below.
       const lvals = runVals.get('Louis') ?? [];
+      // Spread from 155 to full HP, 50 HP a slice, least filled first (F64: 51 of 57 pairs stood at 150-199, 153 of his 177 wrong
+      // picks at 300 or more).
+      const slice = (v) => `${split}:${Math.min(6, Math.floor((v - 150) / 50))}`;
       const obsAbove = (() => {
-        if (Number.isFinite(a.me.hp) && a.me.hp >= 150 + HP_MARGIN) return { hp: a.me.hp, tick };
-        let best = null;
-        for (const v of lvals) {
+        let best = null, fewest = Infinity;
+        for (const v of [...(Number.isFinite(a.me.hp) ? [{ hp: a.me.hp, tick }] : []), ...lvals]) {
           if (v.hp < 150 + HP_MARGIN) continue;
-          if (!best || v.hp < best.hp) best = v;
+          const have = louisSlices.get(slice(v.hp)) ?? 0;
+          if (have < fewest) { fewest = have; best = v; }
         }
         return best;
       })();
@@ -1622,6 +1626,7 @@ for (const info of orderedCatalog) {
       else if ('special_transform' in A.options && 'special_transform' in B.options) {
         const check = auditPair('louis_armour_hp', A, B, ruledOut, profile);
         if (check.ok) {
+          louisSlices.set(slice(hpA), (louisSlices.get(slice(hpA)) ?? 0) + 1);
           recordCollected(split, 'louis_armour_hp', info.run, tick, {
             family: 'louis_armour_hp', id, run: info.run, names,
             ruled_out: ruledOut, bad_side: 'A', real_b: realLow,

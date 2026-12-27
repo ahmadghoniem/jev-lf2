@@ -868,3 +868,24 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - **Open, harness:** two own shots flew on past a field 10-11 off their row (`2026-12-26T14-55-33` tick 2478, `2026-12-23T00-28-01` tick 2593), while 8 others were turned, most with a field within 2. `ownFieldStops` trusts anything under 16. Not settled (`fieldrow.py`: too few crossings).
 - `contradict.py`, first look, only the 619 draft pairs that name both moments: he really picked the losing move in 76, and the enemy lost over 5 HP within 1.5 s in 26: all 21 of `hold_fifth_punch`, 5 of 32 `offscreen_no_attack`.
 - Off camera he runs away in 41 of 378 questions with under 60 behind him, 1,013 of 3,132 with 400+.
+
+## F65. The gap theory tested, what holds the blocks up, John's field in play, landings (12-27 evening, `scratch/gaps-1227/`)
+
+- `sweep2.py`, 40 saved t9 questions, one number changed. Where the pairs were spread he keeps the limit: Henry's super arrow (10 pairs, losing sides 20-175 MP) 4 of 440 below its 200 MP; the explosion's 40 HP
+  (86 pairs) 0 of 160 below. Where they left a gap he fails: explosion at 35-130 MP 35 of 280, at 160-275 2 of 160; running away with 0 behind him 0 of 40, 10 1, 19 6, 100 9 (all 58 pairs stood at 0).
+  The icicle leaks near its pairs too (85 MP: 6 of 40): 175 `icicle_on_frozen` pairs raise it, always with the MP.
+- `nearest.py`, 18 moves he picks in 15% or more of payable questions, picked unpaid by distance to the nearest price pair: under 40 MP 495 of 34,587 (1.4%), 40-99 451 of 6,473 (7.0%), 100 or more 27 of 879 (3.1%).
+- **Blocks at an enemy on the floor** (`sweep2.py`, 90 blocks asked again with one fact changed): 69 to 86 stay a block whatever changes, 70 with the enemy called standing. With block off the menu: run away 64,
+  close in 21. Every attack is ruled out there (`lying_filter_off`, 295 pairs); 0 of 2,266 natural rows of data-t9 have the enemy on the floor; block is raised by 200 pairs. By model: r8, r7Y and t5 0 of
+  11,255, step 160 2,121 of 3,570, t9 1,890 of 5,419. The cause is our reading of these three facts; no training has tested it.
+- `johnfield.py`, 94 fields of our John in 14 games, about 166 ticks each: 51 ahead when cast, median 91 away after 30 ticks, 117 after 60, 233 after 120. He shoots into it in 15 of 296 questions with it under 100, 2 of 219 farther.
+- `broken.py`: 991 breaks, free after 3 ticks (median), enemy within 100 in 888; within 45 ticks hurt in 86%, 44.8 HP lost, 6.0 dealt.
+- `runroom.py`: ground gained in a second by running away: 15 with under 20 behind him, 20 with 20-59, 70 with 60-119, about 100 above. So under 60 it is wasted, above it is not.
+- Landing questions (t9): dash toward 795 of 974, nothing 179. From 120+: the dash lost 35 HP and dealt 4 in 45 ticks (296), nothing 42 and 9 (25). A shot at 20-40: lost 42, dealt 4 (47 starts).
+- Fifth punch in a hold, 20 games: enemy lost 34 HP in the next 60 ticks (89), after a throw at that point 26 (9).
+- **Open, harness (`ghost.py`):** an enemy shot that has ended stays in what we read, because only our own shots are filtered on `logActive` (`src/state/arena.mjs`, F32 fixed one side). t9 games: 11 of 241 automatic blocks for
+  a ball were for an ended one, and 36 of 49,458 questions named one as danger. In the ten games of 12-27 it caused all 3 blocks while John's field covered him; shots still in flight were left alone.
+- **Ten games on the fixes** (`scratch/fixes-live-1227.py`, 12-27, 3 won 7 lost, the ten of 12-26 the same): no automatic block for a live shot John's field covers; no step back into a shot (3 changes of side, each before a new shot, none hit);
+  4 ticks with an old answer in a drain move against 10. With the off-screen line back he ran away in 70 of 131 questions that had it (not a verdict: he never trained on the new pairs). Two more games were not kept (loop too slow, window covered).
+- **Draft of 12-27** (heal and transform asked for by the owner: "those should be handled as well"; the rest shown to him, not ruled): price pairs spread in slices of about 50 MP on both sides
+  (`build-flips-projectiles.mjs`), from more games, only the tested price keeps the 25 MP margin, `movecount.py` compares each move with data-t9; `louis_armour_hp` spread over 155-500 HP (`build-flips.mjs`); `own_field_shot` 12 pairs, one field 30-100 ahead, enemy on his row behind it (`build-flips-offscreen.mjs`), 0 checking pairs. Draft in `scratch/gaps-1227/draft`.

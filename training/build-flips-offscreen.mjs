@@ -23,7 +23,7 @@ const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return 
 const OUT = arg('out') ?? process.env.BUILD_DIR; if (!OUT) throw new Error('--out <dir> is required');
 const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'), 'utf8')), VAL = new Set(split.val), KEPT_OUT = keptOut(split);
 // Per fighter. MP shares follow where he shoots off the camera (F62): mostly with 200 MP or more.
-const PER = { offscreen_no_attack: { train: 8, dev: 2 }, offscreen_close_in: { train: 6, dev: 2 }, own_field_shot: { train: 24, dev: 6 } };
+const PER = { offscreen_no_attack: { train: 8, dev: 2 }, offscreen_close_in: { train: 6, dev: 2 }, own_field_shot: { train: 12, dev: 6 } };
 const MP_SHARE = [[0, 0.25], [100, 0.25], [200, 0.5]];
 const PER_RUN = 2, GAP = 30, NEAR = 380, FAR = 520, FIELD = 200;
 const CALM = new Set(['neutral', 'walking', 'running']), CLOSER = ['close_distance', 'close_in', 'run_in'];
@@ -67,9 +67,13 @@ for (const run of runOrder(readdirSync('runs').filter((d) => /^2026-/.test(d) &&
     };
     const render = (arena) => studentAsk({ run, fighter: who }, { tick: null, arena: structuredClone(arena) });
     if (own && fams.includes('own_field_shot')) {
-      const dir = Math.sign(foe.x - me.x), f = a.ownEnergy.filter(ourField).find((e) => Math.sign(e.x - me.x) === dir && Math.abs(e.x - me.x) >= 30
-        && Math.abs(e.x - me.x) < Math.abs(foe.x - me.x) && Math.abs(e.z - me.z) < 12 && (e.hp ?? 0) > 90);
-      if (f && foe.onScreen !== false && !(a.energy ?? []).some((e) => e.hostile)) {
+      // One field, 30-100 ahead (he shoots into his own field from there, not from far: 15 of 296 against 2 of 219), and the enemy on
+      // his row and clearly behind it: he lines up before he shoots, and from another row the shot can pass the field (the owner, 12-27).
+      // Nearly all sit at 51, where the cast puts it: no saved moment at 60-100 passes these checks (F65).
+      const dir = Math.sign(foe.x - me.x), ours = a.ownEnergy.filter(ourField), ahead = (e) => Math.abs(e.x - me.x);
+      const f = ours.length === 1 && Math.sign(ours[0].x - me.x) === dir && ahead(ours[0]) >= 30 && ahead(ours[0]) <= 100 && ahead(ours[0]) + 40 <= ahead(foe)
+        && Math.abs(ours[0].z - me.z) < 9 && Math.abs(foe.z - me.z) <= 17 && (ours[0].hp ?? 0) > 90 ? ours[0] : null;
+      if (f && foe.onScreen !== false && !(a.energy ?? []).some((e) => e.hostile) && !(a.items ?? []).some((e) => e.hostile && e.inFlight)) {
         const B = render(a), A = render({ ...a, ownEnergy: a.ownEnergy.filter((e) => !ourField(e)), walls: (a.walls ?? []).filter((w) => w.id !== FIELD) });
         const ruled = ['special_energy_blast', 'special_energy_disk'].filter((k) => B?.options?.[k] && k in (A?.options ?? {}));
         const same = A && B && JSON.stringify(A.options) === JSON.stringify(B.options) && B.state.own_objects?.length && !A.state.own_objects?.length;

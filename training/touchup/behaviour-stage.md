@@ -9,6 +9,14 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 - How he wants it done: explain what is wrong and what a fix does before building it (12-26); check outcomes, not only counts; look in every
   saved game, not only the last 90 (12-18, 12-26); no spoon-feeding one answer; ideas from the computer player are for study, not to copy.
 
+**How he learns (12-27, F64, F65). Read this before drafting any pair.**
+- He learns the examples, not the rule: in the gap between two example values he guesses. Spread the values over the whole range, about one per 50, on both sides, also
+  where he already behaves: every training starts from the base model, so a lesson that is left out is gone (the owner's survivorship-bias point, 12-27).
+- A pair raises its move on the good board. If that lesson isn't meant to praise the move, make it `bad_only` (the icicle, the landing dash, close shots).
+- Ruling moves out leaves the rest: nothing says what to do instead, and whatever other pairs praise wins (block, item 4). Show the good move too.
+- First find what makes him do it: ask saved questions again with one fact changed (`scratch/gaps-1227/sweep2.py`). The owner, 12-27: find the cause, don't patch.
+- About 15-40 pairs for something new in the state, 50-100 for comparing numbers, 10-15 for one more move in a known lesson, and at least 4 checking pairs.
+
 ## 1. First, small and clear
 
 **John casts two fields on the same spot (clips 14).** The owner would start here.
@@ -22,8 +30,8 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 - So: teach "a field already stands on this spot", not "never cast a second". The pair would change only where the standing field is. Nothing
   teaches it today.
 
-**Louis's transform above 150 HP (17).** Pairs are back in the build (60). The owner: yes. Until trained, a jump above 150 HP is usually this
-failed transform, or a special without the MP, not a wish to jump.
+**Louis's transform above 150 HP (17).** Pairs are back in the build (60), spread from 155 to 500 HP since 12-27 (draft). The owner: yes. Until trained, a jump
+above 150 HP is usually this failed transform, or a special without the MP, not a wish to jump.
 
 ## 2. No sense of reach (4, 5, 6.2, 9.1, 15.2, 16)
 
@@ -34,6 +42,9 @@ failed transform, or a special without the MP, not a wish to jump.
   (Rudolf's shower of stars), so keep it fast.
 - Known: a ball at 80 or less was picked in 7-8% of asks; hurt in 55% of those started (B8). No pairs teach it; the owner is unsure of the fix.
   An idea from 12-24: pairs where only the distance changes.
+- Shots at 20-40 away: 226 of 1,541 questions (15%; step 160: 5%), 47 tries lost 42 HP and dealt 4 on average (F65). Likely pushed by `ball_overlap_miss` (280 pairs: a shot
+  misses at 0-9, works at 20-39, raised there). Making it `bad_only` is the first thing to look at.
+- Run and dash attacks have no sense of distance: picked 4-8% at every distance, 410 of 8,986 from 300 or more. No pair teaches it (F64).
 - The computer hardly sees anything off its own row and lines up before it hits, so stepping onto the row late, or striking from slightly
   above or below, is the safest way in ([Bot behavior](https://lf2.fandom.com/wiki/Bot_behavior); the 2006 player guide says the same: come from
   above or below, not from the side). Nothing in our data teaches it.
@@ -49,7 +60,13 @@ failed transform, or a special without the MP, not a wish to jump.
 
 ## 4. Blocking, attacking or jumping when nothing can come of it (3, 7, 8, 13)
 
-- With the enemy down he should wait: 32% of such asks were a block. Our own live balls caused part of it (F49; pairs drafted).
+- **An enemy on the floor, nothing coming: 1,890 of 5,416 questions are a block (35%).** The owner, 12-27: find the cause, don't patch. Cause (F65): nothing in the state
+  triggers it (90 blocks asked again with one fact changed: 69-86 stay a block). Every attack is ruled out there (`lying_filter_off`, about 295 pairs), no pair and none of the 2,266
+  natural rows shows a good move there, and other pairs raise block. Our own ball in play adds to it (62% against 31%; `own_ball` pairs drafted). Not to teach: closing in on him (the owner,
+  12-27: "i'm not looking to teach him close in explicitly"; 12-03: "not a good idea tbh"). He closes in in 44% of these questions already. Only 4 pairs raise it with the enemy down, by
+  accident (`field_punishes_walk_in`, whose good board happens to have him on the floor). So what is left to raise is waiting: he picks it in 0.3%.
+- **A broken guard:** he never blocks (0 of 1,182), but nothing says what to do. 991 breaks: free after about 3 ticks, enemy within 100 in 888, hurt within 1.5 s in 86%, 45 HP
+  lost on average; jump attack worst (55), special 38. The better question is how not to be broken (F65).
 - 3.6 Rudolf blocks with nothing in play. 7.3 jumps on the spot; the owner wonders if he answered the first frame of the enemy's slash. 7.2:
   the reaction was late, to Rudolf's first jump and not the second. Check what each question was told and how old the answer was.
 - Drain moves going on with the enemy down (13.1, 13.5; in 13.4 he hits the boulder): the two-choice menu from the first tick, then the stop pairs.
@@ -67,6 +84,9 @@ failed transform, or a special without the MP, not a wish to jump.
 
 ## 6. Falls and landings (10, 11)
 
+- **Flips up beside the stage edge** as often as mid-stage: 64 of 87 against 693 of 956; 8 pairs last time, 10 now, 1 checking pair. The owner, 12-27: concerning, belongs here.
+- **Landing dash:** 795 of 974 landing questions, 144 of 149 at a calm enemy 120 or more away. The 36 pairs that raised it are out and nothing replaces them (below, Parked). From 120+ it lost
+  35 HP and dealt 4 in 1.5 s; doing nothing lost 42 (25 cases). So a good landing move is still to be found (F65).
 - 10.5, 11.3, 11.5: gets up into the same arrow again and again. The owner: stay down when something is coming.
 - In 191 of 204 flips that got hurt no shot was in play yet, but the enemy was attacking or shooting in 159 of them (F48). So the sign to read is the enemy's
   move, not the shot. First question: was the model told in time?
@@ -78,6 +98,8 @@ failed transform, or a special without the MP, not a wish to jump.
 ## 7. Holds (12)
 
 - He throws at once in nearly every hold. The owner: not a big deal, don't force punches. A quiz fact now says only a punch keeps the hold.
+- `hold_fifth_punch` (21 pairs) says a fifth punch is too late to throw. True, but in 20 games the enemy lost 34 HP in the 2 s after it (89 times), 26 after a throw (9). Proposed
+  12-27: take them out; not decided.
 
 ## 8. Looked at, low priority
 
@@ -105,4 +127,15 @@ close, medium on the same row, far on the same row.
 - Counted (F62): 247 picks since 12-19, 224 (91%) without the 300 MP it costs, so nothing came out. It came out 16 times and hurt the enemy 5, always from 58-119 away.
 - Clips: `scratch/pages-1226/whatif/clips/26.mp4`, `27.mp4`, `38.mp4` (three picks our block replaced, all without the MP).
 - So two lessons: not without the MP first, then only with him close. Check what `mp_unaffordable_special` and `explosion_low_hp` (86 pairs) teach about it now.
+- Asked again with only the MP changed (F65): picked wrongly at 35-130 MP (35 of 280), hardly at 160-275 (2 of 160); by HP he keeps the 40 HP limit exactly. The price pairs now run from about 40 MP up (draft).
 - Found by council lf2-final-data: our own pairs push it from far. `explosion_low_hp` 41 of 86, `mp_unaffordable_special` 7 of 11 with the enemy more than 120 away (reach 93).
+
+## 10. Off camera (the owner, 12-26 and 12-27)
+
+- Marked off camera he runs away in 32% of questions, 13% at 380 or more away without the mark (step 160: 12 and 3). With little room behind him he runs least (11% under 60, about 32% above).
+  Clip: `scratch/pages-1227/offcam-run.mp4`. Pairs are drafted (attacks and running down, closing in up). Open: whether running goes down at any distance (proposed) or only near the wall.
+
+## 11. Name for balls and waves (the owner, 12-27: "i'd do it once we get to the behvaioral part")
+
+- "Projectile" was rejected (the quiz uses it for balls and thrown weapons together); "a normal energy shot" was agreed 12-26, then left because it is about 220 lines in 18 files. Must be in before the
+  full data build. No sign that the present words cost anything: he passes nearly all checks that depend on them.
