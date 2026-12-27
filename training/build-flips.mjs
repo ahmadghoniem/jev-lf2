@@ -20,6 +20,7 @@ const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/t
 const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await import(`${H}/lf2data/frames.mjs`);
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
+import { TRANSFORM, valueStore } from './pair-twins.mjs';
 import { keptOut, runOrder } from './kept-out.mjs';
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
@@ -44,8 +45,8 @@ const TARGETS = {
   ground_fire:           { train: 300, dev: 40 },
   enemy_guard_worn:      { train: 500, dev: 60 },
   sonata_lift:           { train: HAS_SPLIT ? 200 : 0, dev: 60 },
-  // 60, not 200: one move of one fighter, next to 264 MP-price pairs for all ten (12-25).
-  louis_armour_hp:       { train: HAS_SPLIT ? 60 : 0, dev: 60 },
+  // One pair per value pair of pair-twins.mjs TRANSFORM (12-28).
+  louis_armour_hp:       { train: HAS_SPLIT ? TRANSFORM.train.length : 0, dev: TRANSFORM.dev.length },
   ...(HAS_SPLIT && { thrown_fall: { train: 200, dev: 40 } }),
   juggle_weak_hit:       { train: 300, dev: 60 },
   hold_fifth_punch:       { train: 150, dev: 30 },
@@ -119,21 +120,6 @@ function isAttackKey(profile, key) {
 // Falling-body frames with a body box (LEDGER "Hitting a falling body":
 // 180-183 and 186-189 have one; 184-185, 190-191 and lying 230-231 do not).
 const FALL_BOX_FRAMES = new Set([180, 181, 182, 183, 186, 187, 188, 189]);
-
-// Chair 12-12 D7: threshold sides use HP values the game actually produced for
-// that fighter in the base moment's own run (same run => same split, zero leak
-// surface), each with a run/tick receipt. Base value preferred when it clears.
-function observedRunVals(frames) {
-  const byName = new Map();
-  for (const { tick, arena } of frames) {
-    const me = arena?.me;
-    if (me?.name && Number.isFinite(me.hp) && Number.isFinite(me.mp)) {
-      if (!byName.has(me.name)) byName.set(me.name, []);
-      byName.get(me.name).push({ tick, hp: me.hp, mp: me.mp });
-    }
-  }
-  return byName;
-}
 
 // Every hit of the move, from the game data (not just the samples that
 // overlap one body at one gap): kind 10/11 never counts, and every injuring
@@ -800,7 +786,7 @@ let scannedRuns = { train: 0, dev: 0 };
 let scannedTicks = 0;
 
 let gridIdx = 0;
-const louisSlices = new Map();
+const hpSeen = valueStore(), transformUsed = new Map();
 for (const info of orderedCatalog) {
   const split = devRuns.has(info.run) ? 'dev' : trainRuns.has(info.run) ? 'train' : null;
   if (!split) continue;
@@ -811,8 +797,7 @@ for (const info of orderedCatalog) {
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
-  // Observed HP/MP per fighter for this run (D7 provenance).
-  const runVals = observedRunVals(frames);
+  for (const { tick, arena } of frames) if (arena?.me?.name === 'Louis') hpSeen.add(split, 'Louis', arena.me.hp, `${info.run}/${tick}`);
 
   const runHasNaturalFall = (HAS_SPLIT || split === 'dev') && info.foe === 'Henry'
     && frames.some(({ arena: fa }) => fa.threats[0]?.id === 4 && canFlip(framesFor(fa.me.id), fa.me));
@@ -878,7 +863,9 @@ for (const info of orderedCatalog) {
           if (check.ok) {
             recordCollected(split, 'our_guard_broken', info.run, tick, {
               family: 'our_guard_broken', id, run: info.run, names,
-              ruled_out: ruledOut, bad_side: 'B',
+              // Only lowered (12-28): the other board was 177 of the 227 pairs that raised block, and he never blocks with a broken
+              // guard (0 of 1,182, F66).
+              ruled_out: ruledOut, bad_side: 'B', bad_only: true,
               verification: 'G1+G4 timing, G3 broken guard (frame data)',
               evidence: { threat_bdefend: threatBd, lands_in_ticks: T, broken_pose_ticks_left: poseEnd },
               why: `Blockable incoming threat (bdefend=${threatBd} <= 30) landing in ${T}. In A (frame 0, guard_state: "none", guard_meter: "0 of 30"), a student-timed block is up before it lands and holds (G1 block gate + G4 12-tick coverage); in B (frame 112, state 8, guard_state: "broken"), the same hit lands inside the still-broken pose (G3) and px.js bypasses blocking.`,
@@ -1587,54 +1574,34 @@ for (const info of orderedCatalog) {
     const realLow = typeof a.me.hp === 'number' && a.me.hp >= 60 && a.me.hp <= 145;
     if ((HAS_SPLIT || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
         && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
-        && canCollect(split, 'louis_armour_hp', info.run, tick, 25, realLow)) {
-      // Chair 12-12 D7: both HP values are observed in this run for Louis,
-      // with receipts. A (no transform) at/above 150, B (transforms) below.
-      const lvals = runVals.get('Louis') ?? [];
-      // Spread from 155 to full HP, 50 HP a slice, least filled first (F64: 51 of 57 pairs stood at 150-199, 153 of his 177 wrong
-      // picks at 300 or more).
-      const slice = (v) => `${split}:${Math.min(6, Math.floor((v - 150) / 50))}`;
-      const obsAbove = (() => {
-        let best = null, fewest = Infinity;
-        for (const v of [...(Number.isFinite(a.me.hp) ? [{ hp: a.me.hp, tick }] : []), ...lvals]) {
-          if (v.hp < 150 + HP_MARGIN) continue;
-          const have = louisSlices.get(slice(v.hp)) ?? 0;
-          if (have < fewest) { fewest = have; best = v; }
-        }
-        return best;
-      })();
-      const obsBelow = (() => {
-        if (realLow) return { hp: a.me.hp, tick };
-        let best = null;
-        for (const v of lvals) {
-          if (v.hp < 60 || v.hp > 150 - HP_MARGIN) continue;
-          if (!best || v.hp > best.hp) best = v;
-        }
-        return best;
-      })();
-      if (!obsAbove) { recordDrop('louis_armour_hp', 'no_observed_hp_above'); }
-      else if (!obsBelow) { recordDrop('louis_armour_hp', 'no_observed_hp_below'); }
+        && canCollect(split, 'louis_armour_hp', info.run, tick, 25)) {
+      // Both HP values are real ones of Louis from games of this split, with receipts: the least used pair of values of
+      // pair-twins.mjs TRANSFORM. A (no transform) at/above 150, B (transforms) below.
+      const usedTwin = (i) => transformUsed.get(`${split}:${i}`) ?? 0;
+      const twin = TRANSFORM[split].map((target, i) => ({ i, v: hpSeen.find(split, 'Louis', target, (fails, works) => marginOk('hp', works, 150, fails)) }))
+        .filter((t) => t.v).sort((x, y) => usedTwin(x.i) - usedTwin(y.i))[0];
+      if (!twin) { recordDrop('louis_armour_hp', 'values_not_seen_yet'); }
       else {
-      const hpA = obsAbove.hp, hpB = obsBelow.hp;
+      const { fails: hpA, works: hpB, failsAt, worksAt } = twin.v;
       gridIdx++;
       const A = buildStudentAsk({ ...a, me: { ...a.me, hp: hpA } }, 'Louis');
       const B = buildStudentAsk({ ...a, me: { ...a.me, hp: hpB } }, 'Louis');
       const ruledOut = ['special_transform'];
       // Louis's line is 150 HP: transform works below, does nothing at/above
-      // (owner 12-11 rule 2c, shared helper; both values observed in-run).
+      // (owner 12-11 rule 2c, shared helper).
       if (!marginOk('hp', hpB, 150, hpA)) recordDrop('louis_armour_hp', 'hp_inside_margin');
       else if ('special_transform' in A.options && 'special_transform' in B.options) {
         const check = auditPair('louis_armour_hp', A, B, ruledOut, profile);
         if (check.ok) {
-          louisSlices.set(slice(hpA), (louisSlices.get(slice(hpA)) ?? 0) + 1);
+          transformUsed.set(`${split}:${twin.i}`, usedTwin(twin.i) + 1);
           recordCollected(split, 'louis_armour_hp', info.run, tick, {
             family: 'louis_armour_hp', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'A', real_b: realLow,
+            ruled_out: ruledOut, bad_side: 'A', twin: twin.i, twins: TRANSFORM[split].length,
             margin: marginReceipt('hp', 150, hpB, hpA),
-            value_receipts: { fails: `${info.run}/${obsAbove.tick}`, works: `${info.run}/${obsBelow.tick}` },
-            why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at observed ${hpA} HP in A (from ${info.run}/${obsAbove.tick}) it does nothing, while at observed ${hpB} HP in B (from ${info.run}/${obsBelow.tick}) it transforms Louis into LouisEX.`,
+            value_receipts: { fails: failsAt, works: worksAt },
+            why: `In px.js (state 9995), Louis's armour_off transform (D+J+A -> LouisEX) only triggers strictly below 150 HP: at observed ${hpA} HP in A (from ${failsAt}) it does nothing, while at observed ${hpB} HP in B (from ${worksAt}) it transforms Louis into LouisEX.`,
             A, B, diff: check.diff,
-          }, realLow ? -1 : prioBase, { source });
+          }, realLow ? 0 : prioBase + 1, { source });
         }
       }
       }
@@ -1654,13 +1621,13 @@ function selectDiverse(candidates, limit) {
 
   const picked = [];
   const usedIds = new Set();
+  const twinsUsed = new Set();
   const perRun = new Map();
   const perMatchup = new Map();
   const ticksByRun = new Map();
 
   const tiers = [
-    ordered.filter((c) => (c._priority ?? 0) < 0),
-    ordered.filter((c) => (c._priority ?? 0) >= 0 && (c._priority ?? 0) < 5),
+    ordered.filter((c) => (c._priority ?? 0) < 5),
     ordered.filter((c) => (c._priority ?? 0) >= 5),
   ].filter((t) => t.length > 0);
 
@@ -1676,17 +1643,17 @@ function selectDiverse(candidates, limit) {
   ];
 
   for (const tier of tiers) {
-    const real = (tier[0]._priority ?? 0) < 0;
-    for (const [maxRun, minTickGap, maxMatchup] of real ? [[Infinity, 25, limit]] : passes) {
+    for (const [maxRun, minTickGap, maxMatchup] of passes) {
       for (const c of tier) {
         if (picked.length >= limit) break;
-        if (usedIds.has(c.id)) continue;
+        if (usedIds.has(c.id) || (c.twin != null && twinsUsed.has(c.twin))) continue;
         if ((perRun.get(c.run) ?? 0) >= maxRun) continue;
         const mu = `${c.names.me}_vs_${c.names.threats[0]}`;
         if ((perMatchup.get(mu) ?? 0) >= maxMatchup) continue;
         const ts = ticksByRun.get(c.run) ?? [];
         if (ts.some((t) => Math.abs(t - c._tick) < minTickGap)) continue;
         usedIds.add(c.id);
+        if (c.twin != null) twinsUsed.add(c.twin);
         picked.push(c);
         perRun.set(c.run, (perRun.get(c.run) ?? 0) + 1);
         perMatchup.set(mu, (perMatchup.get(mu) ?? 0) + 1);
@@ -1702,6 +1669,8 @@ function selectDiverse(candidates, limit) {
 const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
   for (const fam of FAMILIES) {
+    // Each family draws from its own random numbers, so changing one lesson no longer shifts which pairs the others get.
+    rngState = [...`${split}:${fam}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483648, 42042);
     selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split]);
   }
 }
@@ -1720,7 +1689,7 @@ const perRunCapViolations = [];
 for (const [splitName, byFam] of [['train', selected.train], ['dev', selected.dev]]) {
   for (const [fam, list] of Object.entries(byFam)) {
     const counts = new Map();
-    for (const r of list) if (!r.real_b) counts.set(r.run, (counts.get(r.run) ?? 0) + 1);
+    for (const r of list) counts.set(r.run, (counts.get(r.run) ?? 0) + 1);
     for (const [run, n] of counts) {
       if (n > MAX_PER_RUN) perRunCapViolations.push({ split: splitName, fam, run, n });
     }

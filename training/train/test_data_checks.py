@@ -99,7 +99,7 @@ class BundleTests(unittest.TestCase):
             result = invoke(TRAIN.parent / "scripts/check-data.py", root)
             self.assertEqual(result.returncode, 1)
             for message in ("block share over 8%", "ally-only move", "option raised over 15%: punch",
-                            "WARNING only ruled-out option text differs", "longest shortcut", "cheapest ranged"):
+                            "only ruled-out option text differs", "longest shortcut", "cheapest ranged"):
                 self.assertIn(message, result.stdout, result.stderr)
             self.assertNotIn("word overlap shortcut", result.stdout)
             self.assertNotIn("option raised over 15%: defend", result.stdout)

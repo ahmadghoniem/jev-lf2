@@ -38,6 +38,7 @@ DROPPED_BY_RULING = {
     "landing_dash_into_hit": "12-26: parked for the behaviour stage; it taught him to dash at the enemy on landing",
     "jump_at_falling": "12-26: parked for the behaviour stage with the other fixed-move and leap pairs",
     "fixed_at_falling": "12-26: parked for the behaviour stage; it credited whatever hit came next",
+    "hold_fifth_punch": "12-28: true, but after a fifth punch the enemy lost 34 HP in 2 s, after a throw 26; the owner's go, holds go to the behaviour stage",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",
     "thrown_weapon_vs_strong_ball": "12-12: owner drops the weapon-versus-strong-ball lesson ('we can drop that instead of chasing it i agree'); 0 train / 0 dev",
@@ -83,7 +84,7 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         "field_blocks_shot",
         "ice_into_strong_ball",
         "reflect_strike_vs_strong_ball",
-        "juggle_weak_hit", "hold_fifth_punch",
+        "juggle_weak_hit",
         "run_out_at_edge", "melee_out_of_reach",
         # 12-19 (L5 and L6, owner 12-17 notes 19 and 21, 12-18 "agreed"): back with their B sides proven
         # from the game (walkInProof's game boxes + F3; the logged blink + @894532).
@@ -146,6 +147,13 @@ def kind(pr):
 # L28: "you do the balancing, agreed.").
 FLIP_EDGE_TO_THROWN_RATIO = 2.0
 BLOCK_PERCENT = 8
+# At most this many pairs of a family (the owner's "do all", 12-28). lying_filter_off teaches a choice the live menu never gives, and
+# was the biggest family (299). our_guard_broken only lowers block now, so the block limit no longer counts it and all 473 could
+# enter; unblockable_incoming keeps the 50 it had, or it would fill the room the other one left (F67).
+FAMILY_LIMIT = {"lying_filter_off": {"train": 30, "dev": 10}, "our_guard_broken": {"train": 45, "dev": 15},
+                "unblockable_incoming": {"train": 50, "dev": 24},
+                # 99 in the draft of 12-28 after 26 the day before, 57 of them Davis's energy ball raised.
+                "shot_into_fire_run": {"train": 30, "dev": 10}}
 
 
 # A `bad_only` pair raises nothing: the block, or any option, it lowers is not pushed up anywhere, so neither limit counts it
@@ -351,6 +359,11 @@ def main(D):
                     claimed[m] = f"{r.get('family')} {r.get('id')}"
                 survivors.add(id(r))
         keep = [r for r in keep if id(r) in survivors]
+        for fam, limit in FAMILY_LIMIT.items():
+            _, over = _pick_balanced([r for r in keep if r["family"] == fam], limit[split])
+            gone = {id(r) for r in over}
+            retired.extend({**r, "retired_why": f"at most {limit[split]} pairs of this family"} for r in over)
+            keep = [r for r in keep if id(r) not in gone]
         # Balance flip_up_edge vs thrown_fall to the measured real-game ratio
         # (~2:1 edge to thrown) after dedupe so neither family swamps the other.
         edge_rows = [r for r in keep if r.get("family") == "flip_up_edge"]

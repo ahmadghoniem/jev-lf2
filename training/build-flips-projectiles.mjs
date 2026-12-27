@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { savedArena } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
 import { EXPLOSION_REACH, MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
+import { mpTwins, valueStore } from './pair-twins.mjs';
 import { keptOut, overnight, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
@@ -109,23 +110,6 @@ function moveForOptionKey(profile, key) {
 // One miss distance per move, read off the move (computed once in
 // src/lf2data/profile.mjs). Never recomputed here.
 const spawnDeadzoneFor = (move) => move?.spawnDeadzone ?? null;
-
-// Chair 12-12 D7: threshold sides use HP/MP values the game actually produced
-// for that fighter in the base moment's own run (same run => same split, zero
-// leak surface), each with a run/tick receipt. `key` is 'hp' or 'mp'.
-function observedRunVals(frames) {
-  const byName = new Map();
-  for (const { tick, arena } of frames) {
-    const me = arena?.me;
-    if (me?.name && Number.isFinite(me.hp) && Number.isFinite(me.mp)) {
-      if (!byName.has(me.name)) byName.set(me.name, []);
-      byName.get(me.name).push({ tick, hp: me.hp, mp: me.mp });
-    }
-  }
-  return byName;
-}
-// Largest observed value <= cap (the base moment's own value preferred when
-// it qualifies), all with receipts.
 
 // Data check (the owner, 12-05: "i'd want some data checks so we don't run into problems like these"): an injected
 // projectile must be one the enemy can fire, from his own frames' opoints. The retired piercing family put John's and
@@ -702,25 +686,28 @@ function worksOnBoard(move, arena) {
   return true;
 }
 // An even spread across specials (the owner, 12-14: Henry had 43/43/42 pairs on three specials while others had 2).
-// While pooling, the candidate whose special has been ruled out least so far is taken first; at selection
-// (`selectDiverse`), no special, counting every move a pair rules out, appears in more than this many pairs per split.
-// The cap is applied at selection, not while pooling, so the per-run limits there still have runs to choose from
-// (Neon's review 8bd8b551: capping the pool left 2-4 runs per special and starved a dev special to 0).
-// Counted by the price the pair tests (12-26): far short of John's heal every other special of his is short too, and counting
-// those used up their own limits and left the heal 8 pairs and Firen's explosion 4, the two he most often picks unpaid.
-const MP_PAIRS_PER_SPECIAL = { train: 12, dev: 4 };
-const mpPooledByMove = new Map(), mpTested = new Map();
-// The pairs of one special spread over the whole range: "can't pay" boards from near 0 up to its price less the margin, "can
-// pay" boards from its price plus the margin up to 500, one slice of about 50 MP after the other (F64: he learned the MP values
-// the pairs showed, not "350 or more", and picked the heal unpaid 6.5% of the time 40+ MP away from the nearest pair, 1.4% nearer).
-// Only the tested price keeps the margin. Asking it of every price of the fighter had shut 51-124 MP out for John.
-const MP_SLICE = 50, mpSlices = new Map();
-const slicesBelow = (cost) => Math.max(1, Math.round((cost - MP_MARGIN) / MP_SLICE));
-const sliceBelow = (cost, mp) => Math.min(slicesBelow(cost) - 1, Math.floor(mp / ((cost - MP_MARGIN + 1) / slicesBelow(cost))));
-const slicesAbove = (cost) => Math.max(1, Math.min(4, Math.round((500 - cost - MP_MARGIN) / MP_SLICE)));
-const sliceAbove = (cost, mp) => Math.min(slicesAbove(cost) - 1, Math.floor((mp - cost - MP_MARGIN) / ((501 - cost - MP_MARGIN) / slicesAbove(cost))));
-// Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427), so twice the pairs.
+// While pooling, the special with the smallest share of its value list used so far is taken first; at selection (`selectDiverse`)
+// each pair of values of a special's list (pair-twins.mjs) is used once per split. Counted by the price the pair tests (12-26):
+// far short of John's heal every other special of his is short too, and counting those had left the heal 8 pairs.
+const MP_PAIRS_PER_SPECIAL = { train: 8, dev: 4 }, MP_PAIRS_PER_ROUND = { train: 3, dev: 1 };
+// Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427): 2 pairs more; the heal has 12.
 const OFTEN_UNPAID = new Set(['John:special_heal_self', 'Firen:special_explosion', 'Freeze:special_icicle']);
+const mpUsed = new Map(), mpSeen = valueStore();
+// The least used pair of values of one move's list whose two values the split's games have shown for this fighter.
+function nextTwin(split, name, move, cost, n) {
+  const list = mpTwins(cost, n + (OFTEN_UNPAID.has(`${name}:${move}`) && split === 'train' ? 2 : 0), split);
+  const used = (i) => mpUsed.get(`${split}:${name}:${move}:${i}`) ?? 0;
+  let best = null;
+  list.forEach((target, i) => {
+    if (best && used(i) >= used(best.i)) return;
+    const v = mpSeen.find(split, name, target, (fails, works) => marginOk('mp', works, cost, fails));
+    if (v) best = { ...v, i, of: list.length };
+  });
+  return best;
+}
+const noteTwin = (split, name, move, i, run) => {
+  for (const k of [`${split}:${name}:${move}:${i}`, `${split}:${name}:${move}`, `${run}:${move}`]) mpUsed.set(k, (mpUsed.get(k) ?? 0) + 1);
+};
 
 function makeProjectile(a, { id, name, frame, gap, speed }) {
   const t0 = a.threats[0];
@@ -857,8 +844,7 @@ for (const info of orderedCatalog) {
   const frames = loadArenas(info);
   if (!frames.length) continue;
   scannedRuns[split]++;
-  // Observed HP/MP per fighter for this run (D7 provenance).
-  const runVals = observedRunVals(frames);
+  for (const { tick, arena } of frames) mpSeen.add(split, arena?.me?.name, arena?.me?.mp, `${info.run}/${tick}`);
 
   let varIdx = 0;
   for (const { tick, arena: a, source } of frames) {
@@ -911,7 +897,9 @@ for (const info of orderedCatalog) {
         if (check.ok) {
           recordCollected(split, 'ball_overlap_miss', info.run, tick, {
             family: 'ball_overlap_miss', id, run: info.run, names,
-            ruled_out: ruledOut, bad_side: 'A',
+            // Only lowered (12-28): the other board stands 22-37 away, and praising a shot there taught shots from very close
+            // (47 tries at 20-40 lost 42 HP and dealt 4 on average, F65).
+            ruled_out: ruledOut, bad_side: 'A', bad_only: true,
             why: `At distance ${gapA} in A, offered shots [${ruledOut.map((k) => `${k}(deadzone=${deadMoves[k]})`).join(', ')}] spawn their hitbox strictly ahead of the overlapping enemy body (BODY_HALF=20) and miss; at distance ${gapB} in B they connect.`,
             A, B, diff: check.diff,
           }, prioBase, { source });
@@ -1222,40 +1210,24 @@ for (const info of orderedCatalog) {
       const paidSpecials = (profile.moves ?? [])
         .filter((m) => m.category === 'special' && !m.needsWeapon && m.mp > 0 && !m.allowedWhenShort && !m.hpBelow)
         .sort((x, y) => x.mp - y.mp);
-      // Chair 12-12 D7: both MP values are observed in this run for this fighter, with run/tick receipts. No synthesis.
-      const vals = [...(Number.isFinite(a.me.mp) ? [{ mp: a.me.mp, tick }] : []), ...(runVals.get(a.me.name) ?? [])]
-        .filter((v) => v.mp >= 0 && v.mp <= 500);
-      const slot = (spec, side, slice) => `${split}:${a.me.name}:${label(spec)}:${side}:${slice}`;
-      const leastFilled = (spec, side, keep, sliceOf) => {
-        const bySlice = new Map();
-        for (const v of vals) if (keep(v.mp)) { const s = sliceOf(spec.mp, v.mp); bySlice.set(s, [...(bySlice.get(s) ?? []), v]); }
-        if (!bySlice.size) return null;
-        const have = (s) => mpSlices.get(slot(spec, side, s)) ?? 0;
-        const s = [...bySlice.keys()].reduce((x, y) => (have(y) < have(x) ? y : x));
-        // Inside a slice, in turn the value nearest the price and the one farthest from it, so the values just short of the
-        // price, which the earlier pairs taught well, stay covered.
-        const near = (side === 'below') === (have(s) % 2 === 0);
-        return bySlice.get(s).reduce((x, y) => ((near ? y.mp > x.mp : y.mp < x.mp) ? y : x));
-      };
+      // Both MP values are real ones of this fighter from games of this split, each with its run/tick receipt. No synthesis.
       const candidates = [];
-      const used = (spec) => mpTested.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
+      const used = (spec) => mpUsed.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
         if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
         // From many games: two or three games had filled the explosion's whole pool, and a game gives 5 pairs at most.
-        if ((mpSlices.get(`${info.run}:${label(spec)}`) ?? 0) >= (OFTEN_UNPAID.has(`${a.me.name}:special_${label(spec)}`) ? 4 : 3)) continue;
-        const lo = leastFilled(spec, 'below', (v) => v <= spec.mp - MP_MARGIN, sliceBelow);
-        const hi = leastFilled(spec, 'above', (v) => v >= spec.mp + MP_MARGIN, sliceAbove);
-        if (lo && hi && marginOk('mp', hi.mp, spec.mp, lo.mp)) {
-          candidates.push({ spec, mpA: lo.mp, mpB: hi.mp, srcA: lo.tick, srcB: hi.tick });
-        } else {
-          recordDrop('mp_unaffordable_special', !lo ? 'no_observed_mp_below' : !hi ? 'no_observed_mp_above' : 'mp_inside_margin');
-        }
+        const move = `special_${label(spec)}`;
+        if ((mpUsed.get(`${info.run}:${move}`) ?? 0) >= (OFTEN_UNPAID.has(`${a.me.name}:${move}`) ? 4 : 3)) continue;
+        const twin = nextTwin(split, a.me.name, move, spec.mp, MP_PAIRS_PER_SPECIAL[split]);
+        if (twin) candidates.push({ spec, move, twin });
+        else recordDrop('mp_unaffordable_special', 'values_not_seen_yet');
       }
       if (candidates.length) {
-        const share = (c) => used(c.spec) / (OFTEN_UNPAID.has(`${a.me.name}:special_${label(c.spec)}`) ? 2 : 1);
+        const share = (c) => used(c.spec) / c.twin.of;
         const fewest = Math.min(...candidates.map(share));
         const least = candidates.filter((c) => share(c) === fewest);
-        const { spec, mpA, mpB, srcA, srcB } = least[varIdx % least.length];
+        const { spec, move, twin } = least[varIdx % least.length];
+        const { fails: mpA, works: mpB } = twin;
         varIdx++;
         const [A, B] = buildMpPair(a, profile, mpA, mpB);
         const ruledOut = Object.keys(A.options).filter((k) => {
@@ -1267,22 +1239,15 @@ for (const info of orderedCatalog) {
         if (ruledOut.length) {
           const check = auditPair('mp_unaffordable_special', A, B, ruledOut, profile);
           if (check.ok) {
-            for (const k of ruledOut) {
-              const key = `${split}:${a.me.name}:${k}`;
-              mpPooledByMove.set(key, (mpPooledByMove.get(key) ?? 0) + 1);
-            }
-            mpTested.set(`${split}:${a.me.name}:special_${label(spec)}`, used(spec) + 1);
-            const slice = sliceBelow(spec.mp, mpA);
-            for (const key of [slot(spec, 'below', slice), slot(spec, 'above', sliceAbove(spec.mp, mpB)), `${info.run}:${label(spec)}`]) mpSlices.set(key, (mpSlices.get(key) ?? 0) + 1);
+            noteTwin(split, a.me.name, move, twin.i, info.run);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
-              family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: `special_${label(spec)}`,
-              mp_slice: slice, mp_slices: slicesBelow(spec.mp),
+              family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: move, twin: twin.i, twins: twin.of,
               ruled_out: ruledOut, bad_side: 'A',
               // With nobody in its reach the explosion is no good pick with the MP either, so it is only lowered.
               ...(ruledOut.includes('special_explosion') && t0.gap > EXPLOSION_REACH && { bad_only: true }),
               margin: marginReceipt('mp', spec.mp, mpB, mpA),
-              value_receipts: { fails: `${info.run}/${srcA}`, works: `${info.run}/${srcB}` },
-              why: `In A we have ${mpA} MP (observed at ${info.run}/${srcA}, < ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP (observed at ${info.run}/${srcB}) and can fire it. Every ruled-out move's price sits above A and at/below B, and B affords it.`,
+              value_receipts: { fails: twin.failsAt, works: twin.worksAt },
+              why: `In A we have ${mpA} MP (observed at ${twin.failsAt}, < ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP (observed at ${twin.worksAt}) and can fire it. Every ruled-out move's price sits above A and at/below B, and B affords it.`,
               A, B, diff: check.diff,
             }, prioBase, { source });
           }
@@ -1305,40 +1270,27 @@ for (const info of orderedCatalog) {
         return k.startsWith('then_') && m ? Number(m[1]) : 0;
       };
       const rounds = Object.keys(probe.options).filter((k) => roundCost(k) >= 50);
-      const costs = (profile.moves ?? []).filter((m) => m.mp > 0 && !m.needsWeapon && !m.allowedWhenShort).map((m) => m.mp)
-        .concat(rounds.map(roundCost));
-      const vals = runVals.get(a.me.name) ?? [];
-      const clearOf = (v) => v >= 0 && v <= 500 && costs.every((c) => Math.abs(v - c) >= MP_MARGIN);
-      const nearest = (keep, better) => {
-        if (Number.isFinite(a.me.mp) && keep(a.me.mp) && clearOf(a.me.mp)) return { mp: a.me.mp, tick };
-        let best = null;
-        for (const v of vals) if (keep(v.mp) && clearOf(v.mp) && (!best || better(v.mp, best.mp))) best = v;
-        return best;
-      };
-      const used = (k) => mpPooledByMove.get(`${split}:${a.me.name}:${k}`) ?? 0;
+      const used = (k) => mpUsed.get(`${split}:${a.me.name}:${k}`) ?? 0;
       const k = rounds.sort((x, y) => used(x) - used(y))[0];
       if (k) {
         const cost = roundCost(k);
-        const lo = nearest((v) => v <= cost - MP_MARGIN, (x, y) => x > y);
-        const hi = nearest((v) => v >= cost + MP_MARGIN, (x, y) => x < y);
-        if (lo && hi && marginOk('mp', hi.mp, cost, lo.mp)) {
-          const [A, B] = buildMpPair(a, profile, lo.mp, hi.mp);
+        const twin = nextTwin(split, a.me.name, k, cost, MP_PAIRS_PER_ROUND[split]);
+        if (twin) {
+          const [A, B] = buildMpPair(a, profile, twin.fails, twin.works);
           const ruledOut = Object.keys(A.options).filter((o) => o in B.options && roundCost(o) === cost);
-          const check = ruledOut.length ? auditPair('mp_unaffordable_special', A, B, ruledOut, profile) : { ok: false };
+          const check = ruledOut.includes(k) ? auditPair('mp_unaffordable_special', A, B, ruledOut, profile) : { ok: false };
           if (check.ok) {
-            for (const o of ruledOut) mpPooledByMove.set(`${split}:${a.me.name}:${o}`, used(o) + 1);
+            noteTwin(split, a.me.name, k, twin.i, info.run);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
-              family: 'mp_unaffordable_special', id, run: info.run, names,
+              family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: k, twin: twin.i, twins: twin.of,
               ruled_out: ruledOut, bad_side: 'A',
-              margin: marginReceipt('mp', cost, hi.mp, lo.mp),
-              value_receipts: { fails: `${info.run}/${lo.tick}`, works: `${info.run}/${hi.tick}` },
-              why: `In A we have ${lo.mp} MP (observed at ${info.run}/${lo.tick}, < ${cost} MP cost of ${ruledOut.join(', ')}); the follow-up round's key does nothing short of its price and the move ends. In B we have ${hi.mp} MP (observed at ${info.run}/${hi.tick}) and the round starts. The round's price sits above A and at/below B.`,
+              margin: marginReceipt('mp', cost, twin.works, twin.fails),
+              value_receipts: { fails: twin.failsAt, works: twin.worksAt },
+              why: `In A we have ${twin.fails} MP (observed at ${twin.failsAt}, < ${cost} MP cost of ${ruledOut.join(', ')}); the follow-up round's key does nothing short of its price and the move ends. In B we have ${twin.works} MP (observed at ${twin.worksAt}) and the round starts. The round's price sits above A and at/below B.`,
               A, B, diff: check.diff,
             }, prioBase, { source });
           }
-        } else {
-          recordDrop('mp_unaffordable_special', !lo ? 'round_no_observed_mp_below' : !hi ? 'round_no_observed_mp_above' : 'round_mp_inside_margin');
-        }
+        } else recordDrop('mp_unaffordable_special', 'round_values_not_seen_yet');
       }
     }
 
@@ -1424,13 +1376,10 @@ for (const info of orderedCatalog) {
   }
 }
 
-function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
+function selectDiverse(candidates, limit, { byTwin = false } = {}) {
   if (limit <= 0) return [];
-  const perMoveCount = new Map();
-  const moveKeys = (c) => (c.tested_move ? [c.tested_move] : c.ruled_out ?? []).map((k) => `${c.names.me}:${k}`);
-  const most = (k) => perMove * (OFTEN_UNPAID.has(k) ? 2 : 1), sliceKey = (c, k) => `${k}:slice${c.mp_slice}`;
-  const overMove = (c) => moveKeys(c).some((k) => (perMoveCount.get(k) ?? 0) >= most(k)
-    || (c.mp_slices > 1 && (perMoveCount.get(sliceKey(c, k)) ?? 0) >= Math.ceil(most(k) / c.mp_slices)));
+  const moveKey = (c) => `${c.names.me}:${c.tested_move}`;
+  const twinsUsed = new Set(), twinKey = (c) => `${moveKey(c)}:${c.twin}`;
   const byPrio = new Map();
   for (const c of candidates) {
     const p = c._priority ?? 0;
@@ -1438,12 +1387,11 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
     byPrio.get(p).push(c);
   }
   let ordered = [...byPrio.keys()].sort((a, b) => a - b).flatMap((p) => shuffle(byPrio.get(p)));
-  if (Number.isFinite(perMove)) {
-    // Pairs holding a rare move go first within their priority, so a rare special that only shows up beside a common
-    // one is picked before the common one reaches its cap (else Deep's sword wave, leap attack and strike got 0).
+  if (byTwin) {
+    // Pairs of a rare move go first within their priority (else Deep's sword wave, leap attack and strike got 0).
     const seen = new Map();
-    for (const c of candidates) for (const k of moveKeys(c)) seen.set(k, (seen.get(k) ?? 0) + 1);
-    const rarity = (c) => Math.min(...moveKeys(c).map((k) => seen.get(k) ?? 0));
+    for (const c of candidates) seen.set(moveKey(c), (seen.get(moveKey(c)) ?? 0) + 1);
+    const rarity = (c) => seen.get(moveKey(c)) ?? 0;
     ordered = ordered.map((c, i) => [c, i]).sort(([x, i], [y, j]) => ((x._priority ?? 0) - (y._priority ?? 0))
       || (rarity(x) - rarity(y)) || (i - j)).map(([c]) => c);
   }
@@ -1466,9 +1414,9 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
   ];
 
   // The moves he most often picks unpaid go through every pass first: they come from few games, and the others filled the
-  // family before the later passes let a second pair from the same game in. The follow-up rounds (no tested special) go with
-  // them: once the specials came from many games, the family was full before the rounds' turn and four of them got no pair.
-  const often = Number.isFinite(perMove) ? ordered.filter((c) => !c.tested_move || moveKeys(c).some((k) => OFTEN_UNPAID.has(k))) : [];
+  // family before the later passes let a second pair from the same game in. The follow-up rounds go with them: once the
+  // specials came from many games, the family was full before the rounds' turn and four of them got no pair.
+  const often = byTwin ? ordered.filter((c) => c.tested_move.startsWith('then_') || OFTEN_UNPAID.has(moveKey(c))) : [];
   for (const [[maxRun, minTickGap, maxMatchup], from] of [...passes.map((p) => [p, often]), ...passes.map((p) => [p, ordered])]) {
     for (const c of from) {
       if (picked.length >= limit) break;
@@ -1478,11 +1426,11 @@ function selectDiverse(candidates, limit, { perMove = Infinity } = {}) {
       if ((perMatchup.get(mu) ?? 0) >= maxMatchup) continue;
       const ts = ticksByRun.get(c.run) ?? [];
       if (ts.some((t) => Math.abs(t - c._tick) < minTickGap)) continue;
-      if (overMove(c)) continue;
+      if (byTwin && twinsUsed.has(twinKey(c))) continue;
       if (overnight(c.run) && picked.filter((x) => overnight(x.run)).length >= Math.floor(limit / 5)) continue;
       usedIds.add(c.id);
       picked.push(c);
-      for (const k of moveKeys(c)) for (const key of [k, sliceKey(c, k)]) perMoveCount.set(key, (perMoveCount.get(key) ?? 0) + 1);
+      twinsUsed.add(twinKey(c));
       perRun.set(c.run, (perRun.get(c.run) ?? 0) + 1);
       perMatchup.set(mu, (perMatchup.get(mu) ?? 0) + 1);
       ts.push(c._tick);
@@ -1497,7 +1445,7 @@ const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
   for (const fam of FAMILIES) {
     selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split],
-      fam === 'mp_unaffordable_special' ? { perMove: MP_PAIRS_PER_SPECIAL[split] } : {});
+      { byTwin: fam === 'mp_unaffordable_special' });
   }
 }
 
