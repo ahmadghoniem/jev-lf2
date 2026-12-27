@@ -8,10 +8,7 @@
 //
 // Rules honoured: same option names on both sides and every ruled_out name
 // among them (train.py flip_recs); train/dev pairs from their own split;
-// at most the other builders' per-run cap (5); no forced games, crazy only;
-// live menu hides only lying/getting-up/invisible — none of these families
-// needs a filter-off except where noted (invisible needs none since the
-// blink fix keeps its menu).
+// at most the other builders' per-run cap (5); no forced games, crazy only.
 import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
