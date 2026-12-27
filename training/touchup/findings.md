@@ -351,6 +351,13 @@ Checked by Claude:
 Both agree: same-ending pairs; far fewer floor pairs (Grok 1, Neon 25-30); broken guard lower-only; the 21 `hold_fifth_punch` pairs out; running away off camera lowered at any distance (Neon: 1,484 of 1,526 such picks
 had 60 or more behind him); `ball_overlap_miss` (259) lower-only. They differ on the learning rate (Neon 1e-5, Grok 8e-6), heal pairs (Neon 14, Grok 4), transform pairs (16, 6), and a 160-step trial (Neon only).
 
+**Round 2, with the history (12-28, `brief-2.md`, `neon-2.md`, `grok-2.md`):**
+- **Options kept apart (L18, arXiv 2612.17970) never went in.** The owner approved it on 12-16 ("i care about the question checking all options not that the options check themselves", a08a1195:14); only the fixed name order was built
+  (`2a8aacf`), and the messages to the owner did not say the other half was missing. Both reviewers advise against adding it to this run: the base model never read options that way, and the encoder, trainer and server all change.
+- Shuffling did work in the 12-05 and 12-12 runs; reversing the menu still changed 21% of the 12-12 model's picks (F20).
+- **Learning rate: both now say keep 8e-6** (Neon withdrew 1e-5). It was lowered on 12-19 because the 1e-5 run's probe mean fell from 0.56 at step 160 to 0.32 at 360; today's pick rule would have exported its step 320 (0.41).
+- Both withdrew or rejected the separate trial; Neon wants the MP and HP sweep logged at every eval step instead. Heal pairs: Neon 10, Grok 8; transform 12, 8; floor 15, 30. Shuffling in training: Grok yes, Neon no.
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
