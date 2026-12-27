@@ -1,4 +1,4 @@
-# fix.py: Helium's rewrite (helium/page-new.html) corrected against the facts -> gaps.body.html, the text build.py fills with drawings.
+# fix.py: Helium's rewrite (helium/page-new.html) corrected against the facts -> gaps.long.body.html, the longer text behind the page.
 import re
 s=open('helium/page-new.html',encoding='utf8').read()
 E=[
@@ -93,5 +93,5 @@ new='''<section class="panel" id="decide">
 e=s.index('</section>',a)+10;s=s[:a]+new+s[e:].lstrip()
 s=s.replace('<tr><td>John\'s heal without MP</td>','<tr><td>John\'s heal without the MP</td>')
 assert '—' not in s,re.findall('.{30}—.{30}',s)
-open('gaps.body.html','w',encoding='utf8',newline='\n').write(s)
+open('gaps.long.body.html','w',encoding='utf8',newline='\n').write(s)
 old=set(re.findall(r'\d[\d,.]*\d|\d',open('helium/page.html',encoding='utf8').read()));print('numbers not on the old page:',sorted(set(re.findall(r'\d[\d,.]*\d|\d',s))-old))
