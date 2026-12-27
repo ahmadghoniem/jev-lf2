@@ -1,5 +1,5 @@
 // build-flips-count.mjs: five arrows (Henry) and five ninja stars (Rudolf) are good against several enemies (the owner, 12-25,
-// daaa290f:13277 "go", note 7 "yes" to teaching only that; pairs plus the quiz, 12-26 "agreed").
+// daaa290f:13277 "go", note 7 "yes" to teaching only that).
 //
 // A: a real moment with Rudolf's clones alive, where different paths of the five meet at least two enemies on their feet (two on one
 //    path count once: the nearer one takes the arrow).
