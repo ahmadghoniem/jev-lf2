@@ -1,6 +1,6 @@
 // BUILD_DIR=<dir> node training/build-flips-paid-cancel.mjs --split <split.json>
-// Builds the checked pair family `paid_cancel_vs_free_defence` (owner ruling 3b, 12-06: "a free defence beats a paid
-// cancel", where the reflex or roll is proven to handle an incoming projectile in time).
+// Builds the checked pair family `paid_cancel_vs_free_defence` (where the reflex or roll is proven to handle an incoming
+// projectile in time).
 //
 // One audited variant from real saved asks (zero mirrors, zero sealed runs); `guard_worn_vs_free_block` was retired
 // 12-06 (a block always costs chip HP, so under the owner's D8 rule it never proves waste):
