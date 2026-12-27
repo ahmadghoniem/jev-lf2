@@ -9,8 +9,7 @@
 //   thrown_weapon_into_strike     (row 5)  our thrown weapon into a live enemy
 //                                          melee strike: weapon knocked down
 //                                          (W6+T3). A: the foe standing.
-//   shot_into_fire_run            (row 7)  supersedes normal_ball_into_fire_run:
-//                                          normal balls AND thrown weapons die
+//   shot_into_fire_run            (row 7)  normal balls AND thrown weapons die
 //                                          in the fire run (R4/B3, R4/W3);
 //                                          piercing/breaker land (R3).
 //   field_blocks_shot             (8a+8c)  John's standing field on our line:
@@ -26,10 +25,7 @@
 //
 // Rules honoured: same option names on both sides and every ruled_out name
 // among them (train.py flip_recs); train/dev pairs from their own split; at
-// most 5 pairs per game per family; no forced games, crazy only; no edits to
-// build-flips-knowledge.mjs (its normal_ball_into_fire_run and
-// field_returns_normal_ball are superseded by shot_into_fire_run and
-// field_blocks_shot — drop the old families at select time, see report).
+// most 5 pairs per game per family; no forced games, crazy only.
 // Outcomes are decided by object id via meet() (the engine's own table), not
 // by class alone. The ice sword (213) is classified a flying weapon by
 // objectThing (state 1002 frames 40-45), but Freeze's summon_sword is a
