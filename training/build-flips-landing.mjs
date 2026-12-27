@@ -1,5 +1,4 @@
-// build-flips-landing.mjs — the L7 landing pair families (owner 12-17 "in", 12-18 "agreed";
-// ledger L7, plan.md). Three families, each with a can't-work side (A) and a works side (B):
+// build-flips-landing.mjs — landing pair families, each with a can't-work side (A) and a works side (B):
 //
 //   landing_dash_edge    the landing dash away is the can't-work pick when the stage edge leaves less room than
 //                        the dash carries (A), and fine when there is room (B).
