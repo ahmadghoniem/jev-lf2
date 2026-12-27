@@ -16,6 +16,7 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | canShoot | we can hit from range now: our plain attack is ranged, or mp >= cheapestRangedMp (`canShoot`, `src/executor/reflex.mjs`) |
 | upperHand | the foe is reeling, dizzy, falling or helpless (`upperHand`, `reflex.mjs`) |
 | enemyDoing | the foe's state as the harness reads it |
+| air | we are off the ground, and which menu that gives: `jump`, `jump_landing` (touchdown is near) or `flip` |
 | nearest | x gap to the nearest foe |
 | threatened | a foe swing or projectile can reach us within 12 ticks (0.4 s) |
 | weaponInbound | a thrown weapon is flying at us |
@@ -31,6 +32,9 @@ Distances are game pixels; `nearest` is the x gap to the nearest foe. 30 ticks a
 | oneVsOne | a move that acts only on a teammate (Woody's teleport to an ally, as a special or a follow-up; John's heal orb, 12-15) | always: games are one-on-one only (the owner, 12-14: "i'd drop the ally related matters"); `ALLY_ONLY` in `src/state/options.mjs` |
 
 `jump_attack` is offered for every fighter under that one name (Henry's is his air arrow, a shot), at an enemy in the air too. Only `targetDown`, `executor` and `oneVsOne` withhold options (all older judgement/legality rules, including `room`, were removed; retreats stay on the menu with their room need in the text).
+
+Some moments have a menu of their own, with no `withheld` row for what is missing: a drain move (carry on or stop only), a hold, a fall, a flip, a jump
+and its landing (`offer`, `src/executor/policies.mjs`). While we are held or frozen nothing is asked at all.
 
 The plain run toward an enemy stays on the menu at close range and at the stage edge (12-12). The stage edge and walls
 stop travel. The executor types the chosen attack at any reach (including when the enemy is off camera), and steps onto the enemy's line first when a punch, shot, ranged jump attack or non-homing/non-charge/non-shield special is picked off-line (`src/executor/actions.mjs`, `34f7d1f`, `a21380b`).
