@@ -1,0 +1,388 @@
+<section class="top"><h1>Why the model makes mistakes, and how training pairs explain them</h1>
+<p><b>He learns the examples, not the rule.</b> Where we showed examples, he behaves. In the gaps between them, he guesses.
+</p>
+<p>A pair shows the same moment twice with one thing changed. In one moment the move works. In the other, it cannot.
+</p>
+<p>Counts below are questions, not separate tries. He is asked every few ticks, so one mistake can count several times. Numbers come from the current model's 180 games since December 19.
+</p>
+<nav><a href="#heal">1. The heal, explained simply</a><a href="#test">2. Your theory, tested on other lessons</a><a href="#causes">3. Every mistake and its cause</a><a href="#bias">4. The bomber: keeping what works</a><a href="#many">5. How many pairs, how spread out</a><a href="#field">6. John's own field</a><a href="#off">7. Running away off camera</a><a href="#land">8. Landing dashes: where we stand</a><a href="#floor">9. Blocking an enemy on the floor</a><a href="#guard">10. When his guard is broken</a><a href="#decide">11. Two things to decide</a><a href="#rest">12. Smaller answers</a>
+</nav>
+</section>
+<section class="panel" id="heal">
+<h2>1. The heal, explained simply
+</h2>
+<p>You read it right. He remembers &quot;no&quot; at 275 to 325 MP and does not carry it down to 100 MP.
+</p>
+<p>The heal costs 350 MP. We only told him &quot;19 is not enough, 275 to 325 is not enough, 376 is enough.&quot; We never mentioned 100. So when I gave him 40 saved moments and changed only his MP, he guessed in the gaps.
+</p>
+[[FIG1: How often he picks John's heal at each MP]]
+<p><span class="dot" style="background:#bd2f1c"></span>a pair says no here <span class="dot" style="background:#1c7445;margin-left:14px"></span>a pair says yes here
+</p>
+<div class="tw">
+<table>
+<tr><th>His MP</th><th>What we showed</th><th>How often he heals (in 40)</th>
+</tr>
+<tr><td>Up to 45</td><td>One &quot;no&quot;</td><td>Never. Right.</td>
+</tr>
+<tr><td>65 to 255</td><td>Nothing</td><td>1 to 8 times. Wrong every time.</td>
+</tr>
+<tr><td>325</td><td>&quot;No&quot;, many times</td><td>Never. Right.</td>
+</tr>
+<tr><td>360</td><td>&quot;Yes&quot; at 375 and 376</td><td>39 times. Right.</td>
+</tr>
+<tr><td>500</td><td>Nothing above 419</td><td>Only 14 times, though he can pay.</td>
+</tr>
+</table></div>
+<p><b>About &quot;cheap moves off the menu&quot;:</b> that was only how I ran the test. At 100 MP he can also afford John's force field, so he often picked that instead. That hid whether he wanted to heal. I removed moves of 100 MP or less during the test to see what he thinks of the heal itself.
+</p>
+</section>
+<section class="panel" id="test">
+<h2>2. Your theory, tested on other lessons
+</h2>
+<p><b>Your gap theory holds in 4 of 5 lessons.</b> The icicle is the exception, so gaps are not the only cause.
+</p>
+<p>Each test used the same 40 moments with one number changed.
+</p>
+<h3>Henry's super arrow: spread out, learned
+</h3>
+<p>Only 10 pairs, but &quot;no&quot; covers 20 to 175 MP. Below the price, he picked it in only 4 of 440 questions.
+</p>
+[[FIG2: Henry's super arrow at each MP]]
+<h3>Firen's explosion vs HP: spread out, learned
+</h3>
+<p>It costs 40 HP. With 86 pairs across the low side, he never picked it below 40 HP and started right after.
+</p>
+[[FIG3: Firen's explosion at each HP]]
+<h3>Firen's explosion vs MP: gap, fails there
+</h3>
+<p>No &quot;no&quot; below 112 MP, and only 4 between 112 and 200. From 35 to 130 MP he picked it wrongly in 35 of 280. From 160 to 275: only 2 in 160.
+</p>
+[[FIG4: Firen's explosion at each MP]]
+<h3>Running away near the wall: gap, fails there
+</h3>
+<p>All 58 pairs had 0 room left behind him. At 0 he never runs. With 19 left he already does.
+</p>
+[[FIG5: Running away by room behind him]]
+<p><span class="dot" style="background:#bd2f1c"></span>a pair says no here <span class="dot" style="background:#1c7445;margin-left:14px"></span>a pair says yes here
+</p>
+<h3>The icicle: the exception
+</h3>
+<p>It costs 150 MP. &quot;No&quot; pairs cover 11 to 125, yet he picks it at 85 MP in 6 of 40. Something else pushes it up (see part 3).
+</p>
+<h3>All priced moves together
+</h3>
+<p>Across the 18 moves he likes to use, here is how often he picks one he cannot pay for, by distance from the nearest MP example:
+</p>
+<div class="h"><span>Under 40 MP away</span><div><i class="" style="width:11%"></i>1.4%</div><span>40 to 100 MP away</span><div><i class="r" style="width:54%"></i>7.0%</div><span>More than 100 away</span><div><i class="r" style="width:24%"></i>3.1%, few cases</div></div>
+</section>
+<section class="panel" id="causes">
+<h2>3. Every mistake and its cause
+</h2>
+<p>Mistakes fall into four causes: gaps in examples, other pairs pushing a move up, missing lessons, or too few pairs. Below each is what he already learned well.
+</p>
+<h3>Gaps between examples
+</h3>
+<div class="tw">
+<table>
+<tr><th>Mistake</th><th>Questions</th><th>The gap</th>
+</tr>
+<tr><td>Heals under 350 MP</td><td>317 of 7,175 (4%)</td><td>Nothing between 19 and 275 MP.</td>
+</tr>
+<tr><td>Explosion under 300 MP</td><td>219 of 3,200 (7%)</td><td>Nothing below 112 MP. Most happen at 25 to 100.</td>
+</tr>
+<tr><td>Runs away, 20 to 120 behind</td><td>366 of 4,325 (8%)</td><td>Only shown right at the wall.</td>
+</tr>
+<tr><td>Louis transforms at 150 HP+</td><td>177 of 1,536 (12%)</td><td>No pair last time. First draft sat at 150 to 199 HP, but most happen above 300.</td>
+</tr>
+</table></div>
+<h3>Other pairs pushed the move up
+</h3>
+<div class="tw">
+<table>
+<tr><th>Mistake</th><th>Questions</th><th>What pushed</th>
+</tr>
+<tr><td>Icicle under 150 MP</td><td>192 of 2,863 (7%)</td><td><b>175 pairs</b> say it works on a standing enemy, not a frozen one. He always has MP in them, so they praise it without mentioning price. Only 11 pairs do.</td>
+</tr>
+<tr><td>Landing dash at calm enemy</td><td>144 of 149 (97%)</td><td>36 pairs praised that dash (see part 8).</td>
+</tr>
+<tr><td>Shoots close, 20 to 40 away</td><td>226 of 1,541 (15%)</td><td>Likely: 280 pairs say a shot misses at 0 to 9 but works at 20 to 39. He heard &quot;close is good.&quot; Average in 47 tries: 42 HP lost, 4 dealt.</td>
+</tr>
+</table></div>
+<h3>No pair teaches it
+</h3>
+<div class="tw">
+<table>
+<tr><th>Mistake</th><th>Questions</th><th>Status</th>
+</tr>
+<tr><td>Blocks enemy on floor</td><td>1,890 of 5,416 (35%)</td><td>Cause found (part 9).</td>
+</tr>
+<tr><td>Attacks or runs off camera</td><td>3,139 of 4,721 (66%)</td><td>In the draft (part 7).</td>
+</tr>
+<tr><td>Run/dash attack from 300+</td><td>410 of 8,986 (5%)</td><td>Behaviour stage. Happens as often far as near.</td>
+</tr>
+</table></div>
+<h3>Too few pairs
+</h3>
+<div class="tw">
+<table>
+<tr><th>Mistake</th><th>Questions</th><th>Status</th>
+</tr>
+<tr><td>Flips up beside edge</td><td>64 of 87 (74%), same as mid-stage</td><td>8 pairs. Behaviour stage.</td>
+</tr>
+<tr><td>Heals at full HP</td><td>Failed both checking pairs</td><td>5 pairs. Behaviour stage.</td>
+</tr>
+</table></div>
+<h3>Learned well
+</h3>
+<div class="tw">
+<table>
+<tr><th>Lesson</th><th>Mistakes</th><th>Pairs</th>
+</tr>
+<tr><td>No block, broken guard</td><td>0 of 1,182</td><td>145</td>
+</tr>
+<tr><td>No block vs run attack</td><td>0 of 153</td><td>55</td>
+</tr>
+<tr><td>No shot into enemy John's field</td><td>0 of 61</td><td>82</td>
+</tr>
+<tr><td>No walking into that field</td><td>0 of 85</td><td>39</td>
+</tr>
+<tr><td>No weak punch, falling enemy</td><td>3 of 700</td><td>14</td>
+</tr>
+<tr><td>No punch from 120+</td><td>157 of 13,948 (1%)</td><td>84</td>
+</tr>
+</table></div>
+</section>
+<section class="panel" id="bias">
+<h2>4. The bomber: what if we remove what works?
+</h2>
+<p>You were right, and it changed the plan. The draft now covers the <b>whole range</b>, including values where he already behaved.
+</p>
+<p>Like the bomber picture, fixing only where he fails and dropping where he behaves could lose what works. <b>Every training starts from the same base model</b> and keeps nothing from last time. Any lesson left out is gone.
+</p>
+<p>I also checked every other priced move against last training, so spreading these pairs did not quietly take pairs from them.
+</p>
+<h3>John's heal (350 MP)
+</h3>
+[[FIG6: Heal pairs before and now]]
+<h3>Firen's explosion (300 MP)
+</h3>
+[[FIG7: Explosion pairs before and now]]
+<h3>Freeze's icicle (150 MP)
+</h3>
+[[FIG8: Icicle pairs before and now]]
+<h3>Louis's transform (only below 150 HP)
+</h3>
+[[FIG9: Transform pairs before and now]]
+<p><span class="dot" style="background:#bd2f1c"></span>a pair says no here <span class="dot" style="background:#1c7445;margin-left:14px"></span>a pair says yes here
+</p>
+<p><b>Why cutting 12 own-field pairs is different:</b> no model has trained on any of the 24 yet, so they cannot be what kept a mistake away. That was a new draft with a fault.
+</p>
+<p class="mine">After training, I would ask the same 40 moments again and check the whole line, not only where he failed.
+</p>
+</section>
+<section class="panel" id="many">
+<h2>5. How many examples, how spread out
+</h2>
+<p>For a 350 MP move, we do not need every value—just no big holes. About one example every 50 MP on both sides of the price is enough.
+</p>
+<div class="tw">
+<table>
+<tr><th>Side</th><th>Where</th><th>Pairs</th>
+</tr>
+<tr><td>Can't pay</td><td>One per ~50 step, 0 to 325</td><td>7 steps, 2 each</td>
+</tr>
+<tr><td>Can pay</td><td>375 to 500</td><td>3 steps, 5 each</td>
+</tr>
+</table></div>
+<p>That is about 14 pairs for one move. Both sides need examples, or he learns &quot;376&quot; instead of &quot;350 and up.&quot;
+</p>
+<h3>How often he must see a lesson
+</h3><div class="h"><span>Something new (field, broken guard)</span><div><i class="" style="width:16%"></i>mostly 10 to 80 times</div><span>Comparing numbers (distance, HP, room)</span><div><i class="r" style="width:37%"></i>55 to 200 times</div><span>MP vs price, all moves together</span><div><i class="r" style="width:62%"></i>136 and 405 times</div></div>
+<p>The next training shows each pair about twice. Rule of thumb, estimated from two trainings: 15 to 40 pairs for something new, 50 to 100 for comparing numbers, and 10 to 15 for one more move in a lesson he already has.
+</p>
+<p><b>Two lessons that did not stick:</b> not punching a stronger ball (13 pairs) and not shooting into Freeze's ice ball (9 pairs, then 25). Both were in training, but he kept missing some test questions.
+</p>
+</section>
+<section class="panel" id="field">
+<h2>6. John's own field
+</h2>
+<p>You were right to drop the far fields. The draft is down from 24 pairs to 12, all close in front of John.
+</p>
+<p>I tracked all 94 fields our John cast in 14 games, until they vanished (about 5 and a half seconds):
+</p>
+<div class="h"><span>When cast</span><div><i class="" style="width:11%"></i>51 in front of him</div><span>1 second later</span><div><i class="" style="width:19%"></i>91 away</div><span>2 seconds later</span><div><i class="" style="width:24%"></i>117 away</div><span>4 seconds later</span><div><i class="" style="width:48%"></i>233 away</div></div>
+<p>He walks away from his field, so far fields happen. But he rarely shoots into them from far: 2 of 219 questions, vs 15 of 296 when closer than 100.
+</p>
+<p>Each of the 12 draft pairs is a real moment with <b>one field close in front of him, and the enemy on his row behind it</b>. Double-field pairs are gone. Nearly all sit near 51, where he stands when he shoots into it.
+</p>
+[[FIG10: John, his field and Davis seen from above]]
+<p><small>Top view: blue is John, yellow his field, red the enemy. The light strip is John's row.</small>
+</p>
+</section>
+<section class="panel" id="off">
+<h2>7. Running away off camera
+</h2>
+<p>One line in what he is told—saying the enemy is off camera—makes him run away, even when nothing is coming.
+</p>
+[[FIG11: clip of the moment]]
+<p><small>Game 12-23 02:02:02, ticks 40 to 168 (1 to 6 s). Dennis is right, off screen. John runs left the whole time, from 391 to 1,211 away.</small>
+</p>
+<h3>The same moment drawn
+</h3>
+[[FIG12: John, Dennis and the camera over four seconds]]
+<p>Time runs down. White is on camera. As John runs, the camera follows him, so Dennis stays out of sight.
+</p>
+<h3>How much the line does
+</h3><div class="h"><span>380+ away, no line</span><div><i class="" style="width:20%"></i>runs away 13%</div><span>Off camera, with the line</span><div><i class="r" style="width:50%"></i>runs away 32%</div></div>
+<p>We never taught this on purpose. On December 12, when we added wall and reach pairs, the line happened to show up mostly when running away worked or attacks failed. He linked &quot;off camera&quot; with &quot;run.&quot;
+</p>
+<h3>Wall pairs are not enough
+</h3>
+<p>You asked for less running away with no room behind him. Wall pairs already do that—off camera, he runs least near the wall and most with room:
+</p>
+<div class="h"><span>Under 60 behind him</span><div><i class="" style="width:17%"></i>11%</div><span>60 to 200</span><div><i class="r" style="width:46%"></i>30%</div><span>200 to 400</span><div><i class="r" style="width:53%"></i>34%</div><span>400 or more</span><div><i class="r" style="width:50%"></i>32%</div></div>
+[[FIG13: Now: he runs, and the enemy stays out of the picture]]
+<p class="mine">Teaching it only near the wall would change little. I recommend lowering running away off camera at any distance, only when nothing is coming. On camera, it stays free.
+</p>
+</section>
+<section class="panel" id="land">
+<h2>8. Landing dashes: where we stand
+</h2>
+<p><b>Nothing replaces the 36 landing-dash pairs yet.</b> Both the old set and my replacement wait for the behaviour stage.
+</p>
+<div class="tw">
+<table>
+<tr><th>When</th><th>What happened</th>
+</tr>
+<tr><td>December 19</td><td>36 pairs taught: &quot;enemy swinging: don't dash. Enemy calm: dash works.&quot;</td>
+</tr>
+<tr><td>After it</td><td>Dashes on 795 of 974 landing questions. From 120+ vs calm enemy: 144 of 149. December 12 model: 0 of 82.</td>
+</tr>
+<tr><td>December 26</td><td>I cut the 36 and drafted 20 pairs calling the dash wrong when it lands short.</td>
+</tr>
+<tr><td>Same night</td><td>Reviewers rejected it: landing short can still help. You added &quot;or else he won't choose it at all.&quot;</td>
+</tr>
+</table></div>
+<p>The draft keeps only two small landing lessons: no dash away when the edge cuts it short (60 pairs), and rolling under a shot (6 pairs).
+</p>
+<p>Removing the 36 should drop the habit, but that is not proven until we train. In the 1.5 seconds after dashing from 120+, he loses far more than he deals. Still, doing nothing was not better (42 HP lost in 25 cases), so a good landing move is not found yet.
+</p><div class="h"><span>Lost after dashing from 120+</span><div><i class="r" style="width:43%"></i>35 HP</div><span>Dealt</span><div><i class="" style="width:5%"></i>4 HP</div></div>
+</section>
+<section class="panel" id="floor">
+<h2>9. Blocking an enemy on the floor
+</h2>
+<p><b>Nothing he sees causes the block. It is simply what is left over.</b>
+</p>
+<p>I took 90 moments where he blocks an enemy on the floor with nothing coming, and changed one fact at a time. If a fact caused it, the block would stop.
+</p>
+<div class="h"><span>As it was</span><div><i class="r" style="width:61%"></i>88 of 90</div><span>No field, ice or fire of ours</span><div><i class="r" style="width:55%"></i>80</div><span>Enemy 350 away</span><div><i class="r" style="width:51%"></i>74</div><span>Enemy about to get up</span><div><i class="r" style="width:48%"></i>69</div><span>We are at 60 HP</span><div><i class="r" style="width:50%"></i>72</div><span>Told enemy is standing</span><div><i class="r" style="width:48%"></i>70</div></div>
+<ul>
+<li>About 295 pairs say attacks fail on a floored enemy. Right, and he learned it.
+</li>
+<li>His 2,266 example moves from real games have <b>none</b> with the enemy on the floor. So nothing says what to do instead.
+</li>
+<li>Other pairs praise blocking when a hit is coming. With every attack ruled out, block wins.
+</li>
+</ul>
+<p>Before December 12, models blocked there in 0 of 11,255 questions. After 756 pairs praising block, the December 12 model hit 59%. The current model: 35%. Our own balls in play make it worse (62% vs 31%), and that part is already in the draft.
+</p>
+<p class="mine">You don't want closing in taught there, and we don't: he already closes in on 44% of these questions by himself. (Only 4 force-field pairs praise closing in with the enemy down, by accident.) What is left to praise is waiting, which he picks in 0.3%. That is the first thing to try at the behaviour stage.
+</p>
+</section>
+<section class="panel" id="guard">
+<h2>10. When his guard is already broken
+</h2>
+<p>He learned not to block again there (0 of 1,182). But <b>no pair says what to do instead</b>, and there is not much he can do.
+</p>
+<p>The break lasts about 3 ticks (0.1 s) before he can move. In 9 of 10 cases the enemy is within 100. In the next 1.5 seconds, he got hurt in 86% of 991 breaks and lost 45 HP on average.
+</p>
+<div class="tw">
+<table>
+<tr><th>What he picked</th><th>Times</th><th>HP lost after</th>
+</tr>
+<tr><td>Punch</td><td>291</td><td>47</td>
+</tr>
+<tr><td>Special</td><td>263</td><td>38</td>
+</tr>
+<tr><td>Jump attack</td><td>238</td><td>55</td>
+</tr>
+<tr><td>Walk in</td><td>84</td><td>39</td>
+</tr>
+<tr><td>Run away</td><td>14</td><td>22</td>
+</tr>
+</table></div>
+<p>Jump attack is the worst common pick. Running away looks best, but 14 cases prove nothing. The better question is how not to get broken at all. Both go to the behaviour stage.
+</p>
+</section>
+<section class="panel" id="decide">
+<h2>11. Two things to decide
+</h2>
+<p>Please decide on two items before the full data build: 26 pairs a saved game disagrees with, and lessons with too few checking pairs.
+</p>
+<h3>Pairs a saved game disagrees with
+</h3>
+<p>In 26 &quot;this move fails here&quot; pairs, the real game showed the enemy got hurt anyway.
+</p>
+<ul>
+<li><b>21 pairs — Holding an enemy (5th punch too late, hold ends before throw):</b> True, but the punch still hurts. In the next 2 seconds the enemy lost 34 HP after a 5th punch (89 times) and 26 after a throw (9 times). <b>I'd take them out.</b> He already throws too early, and these say &quot;punch less.&quot; Holds are on the behaviour list.
+</li>
+<li><b>5 pairs — Don't attack off camera:</b> Some shots hit anyway. You ruled no exceptions, because viewers can't see him. <b>I'd keep them.</b>
+</li>
+</ul>
+<h3>Too few checking pairs
+</h3>
+<p>Exam pairs are kept out of training homework. Without them, we cannot tell if he learned a lesson.
+</p>
+<div class="tw">
+<table>
+<tr><th>Lesson</th><th>Homework pairs</th><th>Exam pairs</th>
+</tr>
+<tr><td>John's heal without MP</td><td>15</td><td>0</td>
+</tr>
+<tr><td>John's own field</td><td>12</td><td>0</td>
+</tr>
+<tr><td>Flip up at stage edge</td><td>10</td><td>1</td>
+</tr>
+<tr><td>Falling from a throw</td><td>5</td><td>1</td>
+</tr>
+<tr><td>Heal at full HP</td><td>5</td><td>2</td>
+</tr>
+<tr><td>Stop a drain move</td><td>24</td><td>3</td>
+</tr>
+</table></div>
+<p class="mine">John has only 4 games on the exam side. I'd move a few John games from homework to exam before the full data build, so each lesson gets at least 4. No new games needed.
+</p>
+</section>
+<section class="panel" id="rest">
+<h2>12. Smaller answers
+</h2>
+<p>Short answers on the energy-shot name, fields off his row, and earlier examples of the same pattern.
+</p>
+<h3>The name for balls and waves
+</h3>
+<p>On December 26 you noted Woody's arc is not a ball. Reviewers rejected &quot;projectile&quot; because the quiz uses it for balls and thrown weapons together. You agreed on &quot;a normal energy shot,&quot; and said to leave it if the change is big. It touches about 220 lines, so it was left.
+</p>
+<p>Nobody trained with another name, so I cannot prove whether it mattered. He passes nearly all checks that depend on the current words, so I doubt it. If you want it, it goes in at the behaviour stage.
+</p>
+<h3>The field 10 to 11 off his row
+</h3>
+<p>Dropped, as you said.
+</p>
+<h3>We have seen this before
+</h3>
+<div class="tw">
+<table>
+<tr><th>When</th><th>What the pairs did</th><th>What he did</th>
+</tr>
+<tr><td>Dec 5</td><td>88 pairs pushed flipping up down</td><td>Stayed down in 99% of falls</td>
+</tr>
+<tr><td>Dec 12</td><td>756 pairs pushed block up</td><td>Block went from 0% to 45% of picks</td>
+</tr>
+<tr><td>Dec 12</td><td>Flute shown good at ~375 MP</td><td>Henry played it right at 350</td>
+</tr>
+<tr><td>Dec 15</td><td>Ice blast, fire ball left out of price pairs</td><td>Ice blast under MP: 16%. After 11 pairs: 2%.</td>
+</tr>
+<tr><td>Dec 19</td><td>36 landing pairs praised the dash</td><td>Dashes on nearly every landing</td>
+</tr>
+</table></div>
+</section>
