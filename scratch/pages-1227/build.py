@@ -99,8 +99,9 @@ def minis():
     n,k=S1[ICE];q=a('special_icicle');o+=mini("Freeze's icicle: the exception",k,n,[x for x,_ in q],[y for _,y in q],150,500,'MP','').replace('gap: he fails there','no gap, still fails')
     return '<div class="ms">'+o+'</div>'
 ICE=next(k for k in S1 if k.startswith('special_icicle') and 'as asked' in k)
-CA=[('No examples in between',RED,[('Louis transforms at 150 HP or more',12,'177 of 1,536. No pair last time. Most happen above 300 HP.'),('Runs away with little room (20 to 120)',8,'366 of 4,325. We only showed him right at the wall.'),('Explosion without the 300 MP',7,'219 of 3,200. Nothing below 112 MP, and most happen at 25 to 100.'),('Heals without the 350 MP',4,'317 of 7,175. Nothing between 19 and 275 MP.')]),
-('Other pairs praise the move',GLD,[('Dashes at a calm enemy when landing',97,'144 of 149. 36 pairs praised that dash. They are out now, see part 8.'),('Shoots from very close, 20 to 40 away',15,'226 of 1,541. Likely: 280 pairs say a shot works at 20 to 39. In 47 tries he lost 42 HP and dealt 4, on average.'),('Icicle without the 150 MP',7,'192 of 2,863. 175 pairs praise the icicle and always have enough MP. Only 11 teach its price.')]),
+CA=[('Reads the last two digits',RED,[('Heals without the 350 MP',4,'317 of 7,175. 94% of them at MP ending in 50 to 99, like 375. See part 1.'),('Icicle without the 150 MP',7,'192 of 2,863. 95% of them at 50 to 99 MP, like 175.'),('Explosion without the 300 MP',7,'219 of 3,200. The digits explain only part of it.')]),
+('Only shown right at the limit',RED,[('Louis transforms at 150 HP or more',12,'177 of 1,536. No pair last time. Most happen above 300 HP.'),('Runs away with little room (20 to 120)',8,'366 of 4,325. We only showed him right at the wall.')]),
+('Other pairs praise the move',GLD,[('Dashes at a calm enemy when landing',97,'144 of 149. 36 pairs praised that dash. They are out now, see part 8.'),('Shoots from very close, 20 to 40 away',15,'226 of 1,541. Likely: 280 pairs say a shot works at 20 to 39. In 47 tries he lost 42 HP and dealt 4, on average.')]),
 ('Nothing teaches it',BLU,[('Attacks or runs away off camera',66,'3,139 of 4,721. Pairs are in the draft, see part 7.'),('Blocks an enemy on the floor',35,'1,890 of 5,416, with nothing coming. See part 9.'),('Run or dash attack from 300 or more',5,'410 of 8,986. As often from far as from near. Goes to the behaviour stage.')]),
 ('Too few pairs',GRY,[('Flips up beside the stage edge',74,'64 of 87, the same as mid-stage. 8 pairs last time, 10 in the draft. Goes to the behaviour stage.')])]
 def causes(): return ''.join(f'<h3><span class="dot" style="background:{c}"></span>{h}</h3>'+''.join(f'<details class="r"><summary><span>{a}</span><span class="t"><i style="width:{v}%;background:{c}"></i></span><b>{v}%</b></summary><p>{w}</p></details>' for a,v,w in L) for h,c,L in CA)
@@ -128,7 +129,7 @@ def landing():
     return svg(360,184,'Landing dash: 0 percent, then 97 percent after 36 pairs, unknown after the next training',b+'<line x1="10" x2="350" y1="140" y2="140" stroke="#13203f"/>')
 def floorfig():
     b=''
-    for i,(t,s,c,v) in enumerate((('Attack','295 pairs say it fails',GRY,None),('Close in','not marked at all',BLU,44),('Block','praised by other pairs',RED,35),('Run away','not taught here',GRY,11),('Wait','never shown as good',GRN,.3))):
+    for i,(t,s,c,v) in enumerate((('Attack','299 pairs, but not on his menu',GRY,None),('Close in','not marked at all',BLU,44),('Block','praised by 227 pairs',RED,35),('Run away','not taught here',GRY,11),('Wait','never shown as good',GRN,.3))):
         y=6+i*46;b+=R(0,y,360,40,'#fff',.6,6)+TX(10,y+18,t,z=16)+TX(10,y+34,s,f='#4a5877',z=12.5)
         b+=(f'<line x1="8" x2="66" y1="{y+13}" y2="{y+13}" stroke="{RED}" stroke-width="3"/>' if v is None else R(170,y+10,max(3,v*2.9),20,c,1,3)+TX(176+max(3,v*2.9),y+26,f'{v}%'))
     return svg(360,238,'What he picks with the enemy on the floor: close in 44 percent, block 35, run away 11, wait 0.3',b)+'<p><small>5,927 questions in 192 games. The rest are other moves.</small></p>'
@@ -138,9 +139,22 @@ def exam():
     for i,(t,a,e) in enumerate(EX):
         y=20+i*27;b+=TX(0,y+5,t,z=14)+''.join(R(172+k*28,y-9,22,18,GRN if k<e else '#fff',1 if k<e else .5,3)+f'<rect x="{172+k*28}" y="{y-9}" width="22" height="18" rx="3" fill="none" stroke="{GRN if k<e else RED}" stroke-width="1.8"/>' for k in range(4))+TX(292,y+5,f'{e} of 4',z=14)
     return svg(360,176,'Checking pairs per lesson, 4 wanted',b)
-FIG=dict(idea=idea(),heal=healfig(),minis=minis(),causes=causes(),sheal=sp(HO,HN,350,'Heal pairs before and now'),sexp=sp(mv(DO,'special_explosion'),mv(DN,'special_explosion'),300,'Explosion pairs before and now'),slouis=sp(LO,LN,150,'Transform pairs before and now'),
+# 12-28: his confidence in steps of 5 MP, the December 12 model beside the one that plays now (gaps-1227/digits.py), and the heal in play by the last two digits (digitsplay.py).
+DG={k:json.load(open(f'scratch/gaps-1227/digits-{f}.json')) for k,f in (('t9','t9'),('a','t8'),('b','t8b'))}
+def two(mv,cost,title,top=80):
+    new=DG['t9'][mv];old=(DG['a'].get(mv) or DG['b'].get(mv));X=lambda m:12+m*336/500;Y=lambda q:168-100*q*138/top
+    ln=lambda V,c,w:f'<polyline fill="none" stroke="{c}" stroke-width="{w}" stroke-linejoin="round" points="'+' '.join(f'{X(v):.1f},{Y(q):.1f}' for v,q in V)+'"/>'
+    g=TX(12,18,title,z=16)+f'<line x1="12" x2="348" y1="168" y2="168" stroke="#8b98b5"/><line x1="{X(cost):.0f}" x2="{X(cost):.0f}" y1="28" y2="168" stroke="#13203f" stroke-dasharray="4 4"/>'+ln(old,'#7a879f',4)+ln(new,BLU,3)
+    return svg(360,196,f'{title}: the December 12 model and the present one at each MP',g+''.join(TX(X(m),190,m,'middle',z=13) for m in(0,100,200,300,400))+TX(348,190,'500 MP','end',z=13))
+LEG='<p class="k"><span><i class="dot" style="background:#7a879f"></i>December 12</span> <span><i class="dot" style="background:#1c4db8"></i>now</span></p>'
+def play():
+    V=[(0,0),(25,1),(50,5),(75,13),(100,1),(125,0),(150,8),(175,7),(200,0),(225,0),(250,4),(275,0),(300,0),(325,0)];g=''
+    for v,q in V:
+        x=10+v/25*24.5;h=max(2,q*9);g+=R(x,140-h,19,h,RED if v%100>=50 else GRY,1,3)+(TX(x+9.5,134-h,f'{q}%','middle',z=13) if q else '')
+    return svg(360,186,'Wrong heals by MP: high at 50 to 99 and at 150 to 199, near zero elsewhere',g+''.join(TX(10+v/25*24.5,162,v,z=13) for v in(0,50,100,150,200,250,300))+TX(350,182,'MP','end',z=13))
+FIG=dict(two=two('special_heal_self',350,'The heal')+LEG,three=two('special_explosion',300,"Firen's explosion")+two('special_super_arrow',200,"Henry's super arrow",50)+LEG,play=play(),causes=causes(),sheal=sp(HO,HN,350,'Heal pairs before and now'),sexp=sp(mv(DO,'special_explosion'),mv(DN,'special_explosion'),300,'Explosion pairs before and now'),slouis=sp(LO,LN,150,'Transform pairs before and now'),
  sice=sp(mv(DO,'special_icicle'),mv(DN,'special_icicle'),150,'Icicle pairs before and now'),ruler=ruler(),walk=walk(),cards=f'<div class="cs">{cards}</div>',clip=f'<video controls muted playsinline loop autoplay src="data:video/mp4;base64,{clip}"></video>',
- stages='<div class="cs">'+stage(290,-1,"Now: he runs, and the enemy stays out of the picture","#bd2f1c")+stage(290,1,"New: walk or run toward him","#1c7445")+'</div>',trace=trace,landing=landing(),floor=floorfig(),exam=exam())
+ stages='<div class="cs">'+stage(290,-1,"Now: he runs, and the enemy stays out of the picture","#bd2f1c")+stage(290,1,"New: walk or run toward him","#1c7445")+'</div>',trace=trace,landing=landing(),floor=floorfig())
 import re
 B=open('scratch/pages-1227/gaps.body.html',encoding='utf8').read();used=[]
 B=re.sub(r'\[\[FIG:(\w+)\]\]',lambda m:(used.append(m[1]),FIG[m[1]])[1],B);assert sorted(used)==sorted(FIG),set(FIG)^set(used)
@@ -150,7 +164,7 @@ B=re.sub(r'\[\[YN:(\d)\]\]',lambda m:f'<div class="yn"><label><input type="radio
 JS="""const P=[...document.querySelectorAll('.panel')],tops=()=>P.forEach(p=>p.style.top=Math.min(0,innerHeight-p.offsetHeight)+'px');
 const go=(id,smooth)=>{const i=P.findIndex(p=>p.id===id);if(i<0)return;let y=document.querySelector('main').offsetTop+document.querySelector('.top').offsetHeight;for(let k=0;k<i;k++)y+=P[k].offsetHeight;scrollTo({top:y,behavior:smooth&&!matchMedia('(prefers-reduced-motion:reduce)').matches?'smooth':'auto'})};
 document.querySelectorAll('nav a').forEach(a=>a.onclick=e=>{e.preventDefault();history.replaceState(null,'',a.hash);go(a.hash.slice(1),true)});
-const Q=['Spread the other moves','Take out the fifth-punch pairs','Move John games to checking','Running away off camera at any distance','Fix the ended-shot bug'],out=document.getElementById('out');document.getElementById('f').onchange=()=>{out.value=Q.map((q,i)=>{const v=document.querySelector(`[name=d${i+1}]:checked`);return `${i+1}. ${q}: ${v?v.value:'no answer yet'}`}).join(String.fromCharCode(10))};
+const Q=['Hide moves he cannot pay for','Cut the 299 floor pairs to about 30','Broken-guard pairs stop praising block','Take out the fifth-punch pairs','Neon and Grok review it now'],out=document.getElementById('out');document.getElementById('f').onchange=()=>{out.value=Q.map((q,i)=>{const v=document.querySelector(`[name=d${i+1}]:checked`);return `${i+1}. ${q}: ${v?v.value:'no answer yet'}`}).join(String.fromCharCode(10))};
 document.getElementById('copy').onclick=async e=>{try{await navigator.clipboard.writeText(out.value);e.target.textContent='Copied'}catch{out.select();e.target.textContent='Select and copy'}};
 const ro=new ResizeObserver(tops);P.forEach(p=>ro.observe(p));addEventListener('resize',tops);tops();if(location.hash)addEventListener('load',()=>go(location.hash.slice(1)));"""
 H=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>His mistakes, and the training pairs behind them</title><style>{css}

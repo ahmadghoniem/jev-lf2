@@ -1,39 +1,37 @@
 <section class="top"><h1>His mistakes, and the pairs behind them</h1>
-<p class="ans"><b>He learns the examples, not the rule.</b> Between the examples, he guesses.</p>
-[[FIG:idea]]
-<p>Tap <b>Details</b> anywhere for the numbers. The decisions are in part 11.</p>
-<nav><a href="#heal">1. The heal</a><a href="#test">2. Your theory, tested</a><a href="#causes">3. All mistakes</a><a href="#bias">4. The bomber</a><a href="#many">5. How many examples</a><a href="#field">6. John's own field</a><a href="#off">7. Running away off camera</a><a href="#land">8. Landing dashes</a><a href="#floor">9. Enemy on the floor</a><a href="#guard">10. Broken guard</a><a href="#decide">11. Your decisions</a><a href="#rest">12. Smaller answers</a></nav></section>
+<p class="ans"><b>We already had your near-perfect graph.</b> The December 12 model drew it. The December 19 training made it worse.</p>
+[[FIG:two]]
+<p>How sure he is of the heal at each MP. It costs 350.</p>
+<p>Tap <b>Details</b> for the numbers. The decisions are in part 11.</p>
+<nav><a href="#heal">1. Last two digits</a><a href="#test">2. Two trainings</a><a href="#causes">3. All mistakes</a><a href="#bias">4. The bomber</a><a href="#many">5. How many examples</a><a href="#field">6. John's own field</a><a href="#off">7. Running away off camera</a><a href="#land">8. Landing dashes</a><a href="#floor">9. Enemy on the floor</a><a href="#guard">10. Broken guard</a><a href="#decide">11. Your decisions</a><a href="#rest">12. Smaller answers</a></nav></section>
 
-<section class="panel" id="heal"><h2>1. The heal costs 350 MP</h2>
-<p class="ans">We never showed him 20 to 275 MP. That's where he heals by mistake.</p>
-[[FIG:heal]]
-[[KEY]]
-<details><summary>Details</summary>
-<ul><li>Same 40 saved moments, only his MP changed.</li><li>65 to 255 MP: he heals 1 to 8 times in 40, always wrong.</li><li>325 MP: never. We showed him &quot;no&quot; there many times.</li><li>500 MP: only 14 times in 40, though he can pay. We showed nothing above 419.</li><li>Moves of 100 MP or less were off the menu in this test. Otherwise he picks John's field at 100 MP, and that hides what he thinks of the heal.</li></ul></details></section>
+<section class="panel" id="heal"><h2>1. He looks at the last two digits</h2>
+<p class="ans">375 is enough for the heal. So 75 and 175 look good to him too.</p>
+[[FIG:play]]
+<p>Real games: how often he heals when he can't pay.</p>
+<details><summary>Details</summary><ul><li>He reads a number digit by digit: 1, 7, 5.</li><li>327 of his 347 wrong heals (94%) came at MP ending in 50 to 99. Only half of the questions did.</li><li>The icicle too: 183 of 192 wrong picks at 50 to 99 MP. The explosion only partly.</li><li>It also hurts when he can pay. Heal at 350 to 374: 28 of 29. At 400 to 424: 1 of 6. At 500: 2 of 41.</li><li>The limit itself is sharp: 2% sure at 345 MP, 70% at 350.</li></ul></details></section>
 
-<section class="panel" id="test"><h2>2. Your theory, tested</h2>
-<p class="ans">It holds in 4 of 5 lessons. Red dots are the &quot;no&quot; examples he got.</p>
-[[FIG:minis]]
-<details><summary>Details</summary>
-<ul><li><b>Super arrow:</b> 10 pairs from 20 to 175 MP. Wrong in 4 of 440.</li><li><b>Explosion, HP:</b> 86 pairs. Never picked below its 40 HP cost.</li><li><b>Explosion, MP:</b> nothing below 112 MP. Wrong in 35 of 280 from 35 to 130 MP.</li><li><b>Running away:</b> all 58 pairs had him right at the wall.</li><li><b>Icicle:</b> pairs from 11 to 125 MP, and he still picks it at 85. Something else pushes it, see part 3.</li></ul>
-<p>All 18 moves he likes, picked without the MP, by how far the nearest example is:</p>
-<div class="h"><span>Under 40 MP away</span><div><i style="width:11%"></i>1.4%</div><span>40 to 100 MP away</span><div><i class="r" style="width:54%"></i>7.0%</div><span>More than 100 away</span><div><i class="r" style="width:24%"></i>3.1%, few cases</div></div></details></section>
+<section class="panel" id="test"><h2>2. Two trainings, same questions</h2>
+<p class="ans">Grey is December 12, blue is the model that plays now. Grey is close to your perfect graph.</p>
+[[FIG:three]]
+<details><summary>Details</summary><p><b>I was wrong here.</b> I said he fails where no example was shown. December 12 had no heal example below 157 MP and still stayed flat there. Gaps are not the main cause.</p>
+<ul><li>Heal pairs: 15 then, 12 now. All price pairs: 288 for 29 moves then, 264 for 46 moves now (follow-up moves included). So each move got fewer.</li><li>On the checking pairs, December 12 passed 100% at step 200. December 19 passed 36% there, and 79% at the end.</li><li>Also changed: slower learning speed (20% lower), and the options are now read in alphabetical order.</li><li>Not proven which of these did it.</li><li>December 12 was not better at everything: it blocked far too much, and it was about 20% sure of the ice blast without the MP.</li></ul></details></section>
 
 <section class="panel" id="causes"><h2>3. All mistakes, by cause</h2>
 <p class="ans">How often he does it when he could. Tap one for the reason.</p>
 [[FIG:causes]]</section>
 
 <section class="panel" id="bias"><h2>4. The bomber</h2>
-<p class="ans">You were right. The draft now covers the whole range, also where he already behaved.</p>
+<p class="ans">The draft now covers the whole range, also where he already behaved. That is safer, but it won't fix the graph alone.</p>
 <h3>John's heal</h3>[[FIG:sheal]]<h3>Firen's explosion</h3>[[FIG:sexp]]<h3>Louis's transform (HP)</h3>[[FIG:slouis]]
 [[KEY]]
 <details><summary>Details</summary><h3>Freeze's icicle</h3>[[FIG:sice]]
 <ul><li>Every training starts from the same base model. A lesson we leave out is gone.</li><li>I compared every other move that costs MP with the last training. Two lost a little: Davis's dragon punch (8 pairs to 6) and Dennis's third energy ball (2 to 1).</li><li>The 12 own-field pairs I cut never trained any model, so they can't be what kept a mistake away.</li></ul></details></section>
 
 <section class="panel" id="many"><h2>5. How many examples?</h2>
-<p class="ans">Not every value. One about every 50 MP, on both sides of the price.</p>
+<p class="ans">Not more than now. Fewer dots, better placed: December 12 drew the heal with 15 pairs.</p>
 [[FIG:ruler]]
-<p>How often he must see a lesson before he has it. The next training shows each pair about twice.</p>
+<p>Best spots: every &quot;yes&quot; gets a &quot;no&quot; with the same last two digits, like 375 and 175. Then only the first digit can tell them apart. How often he must see a lesson before he has it. The next training shows each pair about twice.</p>
 <div class="h"><span>Something new: a field, a broken guard</span><div><i style="width:16%"></i>10 to 80 times</div><span>Compare numbers: distance, HP</span><div><i class="r" style="width:37%"></i>55 to 200</div><span>MP against price</span><div><i class="r" style="width:62%"></i>136 and 405</div></div>
 <details><summary>Details</summary><ul><li>Rule of thumb from two trainings: 15 to 40 pairs for something new, 50 to 100 for comparing numbers, 10 to 15 for one more move in a lesson he has.</li><li>Two lessons were trained but didn't stick: not punching a stronger ball (13 pairs), and not shooting into Freeze's ice ball (9 pairs, then 25).</li></ul></details></section>
 
@@ -59,32 +57,31 @@
 <details><summary>Details</summary><ul><li>The bars show dashes at a calm enemy 120 or more away: 0 of 82, then 144 of 149.</li><li>My replacement called a dash wrong when it lands short. The reviewers rejected it, and you said &quot;or else he won't choose it at all&quot;.</li><li>In the 1.5 s after such a dash he lost 35 HP and dealt 4. Doing nothing lost 42 (only 25 cases), so a good landing move is still to be found.</li><li>Still in the draft: no dash away when the edge cuts it short (60 pairs), and rolling under a shot (6).</li></ul></details></section>
 
 <section class="panel" id="floor"><h2>9. Enemy on the floor</h2>
-<p class="ans">He knows attacks fail there. Nothing tells him what to do instead.</p>
+<p class="ans">299 pairs push attacks down there. In a game those attacks are not even on his menu.</p>
 [[FIG:floor]]
 <details><summary>Details</summary><p>I took 90 of these blocks and changed one fact at a time. He mostly still blocked, so I found no single trigger. &quot;Block is what's left over&quot; is the likely cause, not proven.</p>
 <div class="h"><span>As it was</span><div><i class="r" style="width:61%"></i>88 of 90</div><span>Enemy 350 away</span><div><i class="r" style="width:51%"></i>74</div><span>We are at 60 HP</span><div><i class="r" style="width:50%"></i>72</div><span>Told he is standing</span><div><i class="r" style="width:48%"></i>70</div><span>About to get up</span><div><i class="r" style="width:48%"></i>69</div></div>
-<ul><li>Models before December 12: 0%. After 756 pairs that praise block: 59%. Now: 35%.</li><li>Our own balls in play make it worse: 62%, against 31% without. Pairs for that are in the draft.</li><li>We don't teach closing in there, as you said. Waiting is the first thing to try at the behaviour stage.</li></ul></details></section>
+<ul><li>The biggest group of pairs we have, for a choice he never gets: punch was offered in 0 of 1,755 such questions. I missed this before.</li><li>Models before December 12: 0%. After 756 pairs that praise block: 59%. Now: 35%.</li><li>Our own balls in play make it worse: 62%, against 31% without. Pairs for that are in the draft.</li><li>We don't teach closing in there, as you said. Waiting is the first thing to try at the behaviour stage.</li></ul></details></section>
 
 <section class="panel" id="guard"><h2>10. When his guard is broken</h2>
-<p class="ans">He never blocks again there. But nothing says what to do instead.</p>
+<p class="ans">No pair teaches the jump attack there. A special is the better of his usual picks.</p>
 <p>HP lost in the next 1.5 seconds, by what he picked:</p>
-<div class="h"><span>Jump attack (238)</span><div><i class="r" style="width:62%"></i>55</div><span>Punch (291)</span><div><i class="r" style="width:53%"></i>47</div><span>Walk in (84)</span><div><i class="r" style="width:44%"></i>39</div><span>Special (263)</span><div><i class="r" style="width:43%"></i>38</div><span>Run away (only 14)</span><div><i class="s" style="width:25%"></i>22</div></div>
-<details><summary>Details</summary><ul><li>He can't move for about 3 ticks (0.1 s), and the enemy is within 100 in 9 of 10 cases.</li><li>He got hurt in 86% of 991 breaks.</li><li>The better question is how not to get broken. Both go to the behaviour stage.</li></ul></details></section>
+<div class="h"><span>Jump attack (260)</span><div><i class="r" style="width:62%"></i>56</div><span>Punch (317)</span><div><i class="r" style="width:52%"></i>47</div><span>Walk in (94)</span><div><i class="r" style="width:45%"></i>40</div><span>Special (279)</span><div><i class="g" style="width:40%"></i>36</div><span>Run away (only 14)</span><div><i class="s" style="width:24%"></i>22</div></div>
+<details><summary>Details</summary><ul><li>The bars show damage, not how often he picks it. Punch is his most common pick, then special, then jump attack.</li><li>A special straight out of a block works only while the block still holds. Once the guard breaks, the game reads no key until the fall-back pose ends.</li><li>The lesson we do have (177 pairs) says &quot;don't block with a broken guard&quot;. He never gets that wrong: 0 of 1,182.</li><li>But the other half of each pair praises block. That is 177 of the 227 pairs that push block up.</li></ul></details></section>
 
 <section class="panel" id="decide"><h2>11. Your decisions</h2>
-<p class="ans">I recommend yes to all five.</p>
 <form id="f">
-<fieldset><legend>1. Spread the pairs for the other moves too?</legend><p>You asked for the heal and transform. I did the same for every move that costs MP.</p>[[YN:1]]</fieldset>
-<fieldset><legend>2. Take out the 21 &quot;fifth punch is too late&quot; pairs?</legend><p>What the enemy lost in the next 2 seconds:</p><div class="h"><span>Fifth punch (89 times)</span><div><i class="g" style="width:60%"></i>34 HP</div><span>Throw (only 9 times)</span><div><i class="s" style="width:46%"></i>26 HP</div></div>[[YN:2]]</fieldset>
-<fieldset><legend>3. Move a few John games to the checking side?</legend><p>Checking pairs are the exam. Without them we can't tell if he learned it.</p>[[FIG:exam]][[YN:3]]</fieldset>
-<fieldset><legend>4. Lower running away off camera at any distance?</legend><p>See part 7.</p>[[YN:4]]</fieldset>
-<fieldset><legend>5. Fix a small bug?</legend><p>Our automatic block sometimes blocks an enemy shot that has already ended: 11 of 241 blocks against balls.</p>[[YN:5]]</fieldset>
+<fieldset><legend>1. Moves he can't pay for: hide them?</legend><p>Hiding ends these mistakes for good and frees 408 pairs. It goes against your rule that he should learn it, so it's your call. I recommend yes. &quot;No&quot; means better-placed pairs.</p>[[YN:1]]</fieldset>
+<fieldset><legend>2. Cut the 299 floor pairs to about 30?</legend><p>See part 9. I recommend yes.</p>[[YN:2]]</fieldset>
+<fieldset><legend>3. Broken-guard pairs: stop praising block?</legend><p>They still say &quot;don't block now&quot;. See part 10. I recommend yes.</p>[[YN:3]]</fieldset>
+<fieldset><legend>4. Take out the 21 &quot;fifth punch is too late&quot; pairs?</legend><p>In a hold he can punch, then throw. After the fifth punch the enemy slips out before a throw. These pairs say: don't throw that fifth punch. But the enemy lost more after it:</p><div class="h"><span>Fifth punch (89 times)</span><div><i class="g" style="width:60%"></i>34 HP</div><span>Throw (only 9 times)</span><div><i class="s" style="width:46%"></i>26 HP</div></div><p>I recommend yes.</p>[[YN:4]]</fieldset>
+<fieldset><legend>5. Neon and Grok review it now?</legend><p>Each does its own analysis first, then reads mine. I recommend yes.</p>[[YN:5]]</fieldset>
 </form>
 <p><b>Copy this into the chat:</b></p><textarea id="out" readonly aria-label="Your answer to copy">Tap your answers above.</textarea><p><button id="copy" class="main">Copy</button></p></section>
 
 <section class="panel" id="rest"><h2>12. Smaller answers</h2>
-<details><summary>The name for balls and waves</summary><p>You said Woody's arc isn't a ball. &quot;Projectile&quot; was rejected, because the quiz uses it for thrown weapons too. You agreed on &quot;a normal energy shot&quot;, then left it, because it touches about 220 lines. Nobody trained with another name, so I can't prove it matters, but I doubt it. If you want it, it goes in at the behaviour stage.</p></details>
-<details><summary>5 pairs the saved games disagree with, off camera</summary><p>They say &quot;don't attack an enemy off camera&quot;, but some attacks hurt him anyway. You ruled no exceptions, so I keep them.</p></details>
+<details><summary>The name for balls and waves</summary><p>Left as it is, as you said.</p></details>
+<details><summary>Why teach him not to attack off camera?</summary><p>For fighting it is not a bad idea: some of those attacks hit. You ruled it out because people watch these games, and nobody can see him there. 5 of the 32 pairs I could check disagree with what happened, and I keep them because of that ruling.</p></details>
 <details><summary>The field 10 to 11 off his row</summary><p>Dropped, as you said.</p></details>
 <details><summary>We have seen this before</summary><ul><li><b>Dec 5:</b> 88 pairs said &quot;don't flip up&quot;. He stayed down in 99% of falls.</li><li><b>Dec 12:</b> 756 pairs praised block. Block went from 0% to 45% of all his picks.</li><li><b>Dec 12:</b> the flute was shown as good at about 375 MP. Henry played it the moment he had 350.</li><li><b>Dec 15:</b> ice blast was left out of the price pairs: 16% without the MP. After 11 pairs: 2%.</li></ul></details>
 <details><summary>What he learned well</summary><ul><li>No block with a broken guard: 0 mistakes in 1,182</li><li>No block against a run attack: 0 in 153</li><li>No shot into the field of an enemy John: 0 in 61</li><li>No walking into that field: 0 in 85</li><li>No weak punch at a falling enemy: 3 in 700</li><li>No punch from 120 or more: 157 in 13,948 (1%)</li></ul></details></section>
