@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure, enforce_cycle
 from pick_reason import banded_pick_decision, block_top_groups, passes_blunders
+import price_sweep
 
 import torch
 import torch.nn.functional as F
@@ -343,7 +344,7 @@ def items(row, train, list_on=True, menu_on=False, fact_weight=None, reverse_opt
         try:
             rec = m.encode(state, {"type": "choice",
                                    "instructions": q["instructions"],
-                                   "criteria": {n: q["options"][n] for n in names}})
+                                   "criteria": {n: q["options"][n] for n in names}}, sort_options=not train)
         except Unsupported:
             continue
         t = torch.tensor([q["target"].get(n, 0.0) for n in rec["names"]], dtype=torch.float32)
@@ -589,7 +590,8 @@ def flip_recs(pr, shuffle_opts):
         half = pr[h]
         try:
             recs.append(m.encode(half["state"], {"type": "choice", "instructions": half["instructions"],
-                                                 "criteria": {n: half["options"][n] for n in names}}))
+                                                 "criteria": {n: half["options"][n] for n in names}},
+                                 sort_options=not shuffle_opts))
         except Unsupported:
             return None
     if recs[0]["names"] != recs[1]["names"] or not all(r in recs[0]["names"] for r in pr["ruled_out"]):
@@ -635,7 +637,9 @@ def flip_loss(pr, recs, lgs):
         # "Rate the other moves alike on both boards" holds only for one moment shown twice; two moments from different
         # fights have different best moves (12-26, council lf2-final-data).
         refs = pr.get("boards") or {}
-        out = push if refs.get("A") != refs.get("B") else push + 0.1 * ((keep_bad - keep_good) ** 2).mean()
+        # Nor does it hold for the enemy on the floor: it copied how much he wants to block a standing enemy (F67, 12-28).
+        alike = refs.get("A") == refs.get("B") and pr.get("family") != "lying_filter_off"
+        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if alike else push
         # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
         # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
         # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
@@ -1340,6 +1344,26 @@ def report_scenarios(step_num):
     return {"groups": groups, "step0": step0}
 
 
+@torch.no_grad()
+def report_prices(step_num):
+    """Logs the price graph of this step (price_sweep.py) and says whether the run should stop here."""
+    points = {}
+    set_eval_loop()
+    was = m.training; m.eval()
+    recs = [(move, v, m.encode(state, {"type": "choice", "instructions": q["instructions"], "criteria": q["options"]}))
+            for move, v, state, q in price_sweep.questions(val)]
+    for i in range(0, len(recs), 16):
+        part = recs[i:i + 16]
+        for (move, v, rec), lg in zip(part, logits_of([r for _, _, r in part])):
+            points.setdefault(move, []).append((v, F.softmax(lg.float(), -1)[rec["names"].index(move)].item()))
+    m.train(was)
+    curves = {move: price_sweep.curve(p) for move, p in points.items()}
+    faults = {move: price_sweep.wrong(move, c) for move, c in curves.items()}
+    log(event="price_graph", step=step_num, curves=curves, faults=faults)
+    print(f"[prices] step {step_num} " + ", ".join(f"{k[8:]}: {v or 'ok'}" for k, v in faults.items()), flush=True)
+    return price_sweep.stop(step_num, faults)
+
+
 def eval_all(step_num=0, final=False, recorded_pick=None):
     scenarios = report_scenarios(step_num)
     set_eval_loop()
@@ -1735,6 +1759,7 @@ log(event="data_version", **(_info if _info else {"harness_commit": "unknown"}))
 
 if step == 0:
     init_res = eval_all(step_num=0)
+    report_prices(0)
     if init_res.get("pick") is not None:
         eval_history.append(init_res["pick"])
     if args.keep_evals:
@@ -1849,6 +1874,7 @@ while step < total:
         parts = {k: 0.0 for k in parts}
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
+        price_stop = report_prices(step)
         if args.keep_evals:
             save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
@@ -1892,6 +1918,14 @@ while step < total:
     if args.save_every > 0 and step % args.save_every == 0 and step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)
+    if step % args.eval_every == 0 and price_stop and step < total:
+        # The price graph looks wrong at step 200 (the owner's "do all", 12-28). The resume state is saved above: starting the same
+        # command again goes on from here, since only step 200 can stop.
+        log(event="price_stop", step=step)
+        for d in filter(None, (str(OUT), args.save_dir)):
+            (Path(d) / "PRICE_STOP").write_text(f"stopped at step {step}: see the price_graph lines of log.jsonl\n", encoding="utf8")
+        sync_to_save_dir("log.jsonl")
+        sys.exit(0)
     if args.stop_at and step >= args.stop_at and step < total:
         log(event="stop_at", step=step); sys.exit(0)
 

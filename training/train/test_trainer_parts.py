@@ -149,7 +149,7 @@ class _Unsupported(Exception):
 
 
 class _FakeEnc:
-    def encode(self, state, ask):
+    def encode(self, state, ask, sort_options=True):
         # `ids` gives batched_logits/micro_batches a length to group by (the real encoder returns real ids).
         return {"names": list(ask["criteria"]), "ids": [1] * (1 + len(ask["criteria"]))}
 

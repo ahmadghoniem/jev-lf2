@@ -40,7 +40,7 @@ class StubEnc:
     """Deterministic per-rec "logits": a function of (len(ids), sum(ids)), so two recs of different length get
     different numbers while a given rec always gets the same ones -- what a masked forward would give."""
 
-    def encode(self, state, ask):
+    def encode(self, state, ask, sort_options=True):
         names = list(ask["criteria"])
         n = state.get("n", 1) if isinstance(state, dict) else 1
         return {"names": names, "ids": list(range(1, n + 1 + len(names)))}

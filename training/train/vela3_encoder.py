@@ -165,7 +165,7 @@ class DecisionEncoder(nn.Module):
     def _ids(self, s):
         return self.tok(s, add_special_tokens=False)["input_ids"] if s else []
 
-    def encode(self, state, q, state_ids=None):
+    def encode(self, state, q, state_ids=None, sort_options=True):
         qq = to_row("q", state, q)["questions"][0]; st = to_row("q", state, q)["parts"][0]["text"]
         # Order-free option reading (L18, the owner 12-16 "approved for the retrain"; the measured leak is
         # findings.md F20: reversing the menu moved the top pick on 85 of 400 asks). Laying the options
@@ -175,7 +175,9 @@ class DecisionEncoder(nn.Module):
         # model. The paper's stronger reading (arXiv 2612.17970) also isolates the options from each
         # other and gives them one shared logical position; that needs the compiled server to forward
         # branch positions and a block mask, and is listed, not built.
-        opts = sorted(qq["options"].items(), key=lambda kv: kv[0])
+        # Training passes sort_options=False (12-28): the sort had undone its shuffle since 12-19, so a move always stood in the same
+        # place (F67). Evals and play keep the one order.
+        opts = sorted(qq["options"].items(), key=lambda kv: kv[0]) if sort_options else list(qq["options"].items())
         ids = [self.tok.bos_token_id, self.mk["[Q]"]] + self._ids(qq["text"]); opt_pos, names = [], []
         for n, d in opts:
             opt_pos.append(len(ids)); names.append(n); ids += [self.mk["[O]"]] + self._ids(opt_text(n, d))

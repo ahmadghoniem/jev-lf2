@@ -189,12 +189,17 @@ check("without the canonical read the options sit in different contexts (differe
 check("with the canonical read every option has the same hidden state in either order",
       torch.allclose(opt_hidden(m, recA), opt_hidden(m, recB), atol=1e-9))
 
-# --- 4. the trainer's own shuffle path is order-free too (train.py items/flip_recs shuffle then encode) --
+# --- 4. the trainer's shuffle reaches the model (12-28; the sort had undone it from 12-19), evals and play stay sorted --
 import random
 names = list(ORDER_A); random.seed(7); random.shuffle(names)  # what items(train=True) does
-shuffled = m.encode(STATE, {"type": "choice", "instructions": INSTR, "criteria": {n: OPTS[n] for n in names}})
-check("a shuffled option order encodes exactly like the sorted one (training's shuffle is neutralised)",
+shuffled_ask = {"type": "choice", "instructions": INSTR, "criteria": {n: OPTS[n] for n in names}}
+shuffled = m.encode(STATE, shuffled_ask)
+check("a shuffled option order encodes exactly like the sorted one in evals and play",
       shuffled["ids"] == recA["ids"] and shuffled["names"] == recA["names"], f"{shuffled['names']}")
+trained = m.encode(STATE, shuffled_ask, sort_options=False)
+check("training reads the options in the shuffled order", trained["names"] == names != recA["names"] and trained["ids"] != recA["ids"])
+src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
+check("train.py turns the sort off for training rows and pairs only", "sort_options=not train)" in src and "sort_options=not shuffle_opts)" in src)
 
 # --- 5. one option, and a noul question, keep working --------------------------------------------
 one = {"defend": OPTS["defend"]}

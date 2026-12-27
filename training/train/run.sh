@@ -69,7 +69,7 @@ for ARM in ${ARMS:-loop}; do
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
   [ -f "$ARM_DRIVE/DONE" ] && { echo "skip $ARM (DONE)"; continue; }
   LOG="$WORK/t-$TAG-$ARM.log"
-  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/BELOW_STEP_0"
+  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/BELOW_STEP_0" "$ARM_DRIVE/PRICE_STOP" "$WORK/t-$TAG-$ARM/PRICE_STOP"
   fail_arm() {
     echo "=== arm $ARM FAILED $(date -u +%FT%TZ) ===" | tee -a "$LOG" >&2
     tail -n 80 "$LOG" > "$ARM_DRIVE/FAILED" 2>/dev/null || true
@@ -100,6 +100,12 @@ for ARM in ${ARMS:-loop}; do
     grep -E '"event": "(start|train|eval_head|eval_head_full|eval_flips|probe_score|select_score|saved|stop_at|resumed|checkpoint_pick|final)"' "$LOG" | cut -c1-900 > "$ARM_DRIVE/smoke.txt"
   else
     train || fail_arm
+  fi
+  # The price graph looked wrong at step 200 (train/price_sweep.py). Nothing is exported; resume.pt stays, so running this again goes on.
+  if [ -s "$ARM_DRIVE/PRICE_STOP" ]; then
+    cp "$LOG" "$ARM_DRIVE/train.log"
+    echo "=== arm $ARM PRICE_STOP: $(cat "$ARM_DRIVE/PRICE_STOP")"; grep '\[prices\]' "$LOG" || true
+    exit 3
   fi
   BEST_STEP=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf8')).get('step'))" "$WORK/t-$TAG-$ARM/best/best_meta.json")
   [[ "$BEST_STEP" =~ ^[1-9][0-9]*$ ]] || fail_arm
