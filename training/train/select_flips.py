@@ -19,8 +19,6 @@ import moments
 # new real-moment families: falling_enemy_weak, falling_enemy_late, lying_filter_off, room_no_room, flip_up_edge.
 # downed_enemy_hittable is retired from the builders (owner ruling: the live menu never offers those options).
 # incoming_piercing_vs_our_normal is rebuilt on real John-owned balls (owner 12-05; lf2-r9 step 7).
-# flip_up_edge is removed from KEEP on 12-11: each pair rules out only flip_up (bad_side B) with stay_down
-# kept, so the push-down loss teaches "never flip up" everywhere instead of the edge case it names.
 # The 12-11 "dropped_empty" allowance is undone on 12-11 (owner: "we need to bullet proof ourselves"): a KEEP
 # family with zero pairs in train or in dev fails the build, no matter how rarely the game produces the moment.
 # The six knowledge families join KEEP on 12-11 (their builder proves each pair by px.js/engine receipts); the
