@@ -16,6 +16,11 @@ limit, a jump at the limit, level above it) with few, well-placed pairs, and wha
 > restate to make sure we are aligned then let me know the next steps 
 > i think we can move to the behavioral side now
 
+## Decided since (the owner, 12-28, on our answer)
+- Moves he can't pay for stay on the menu: "better placed pairs it is". Don't propose hiding them.
+- The names for balls and waves stay. An ended enemy shot no longer counts as live (fixed). Three John games moved to checking (`training/split-final.json`); the draft was built before that.
+- Still open with him: cutting the 299 floor pairs, making the broken-guard pairs lower-only, taking out the 21 `hold_fifth_punch` pairs. Your view helps him decide.
+
 ## Context
 - Read `AGENTS.md`, `training/AGENTS.md`, `training/touchup/README.md`, `rulings.md` and `behaviour-stage.md` first. Rulings bind; say so when your proposal goes against one, and why it is worth it.
 - Past sessions: `env -u CLAUDE_CODE_SESSION_ID python "C:/Users/Ahmed Ibrahim/Documents/GitHub/skills/skills/recall/scripts/recall.py" grep TERM` ; the rulings are in 28414f6f, 7a6b4e0e, daaa290f, 4ac022d8, 440f311b.
@@ -31,11 +36,11 @@ limit, a jump at the limit, level above it) with few, well-placed pairs, and wha
 3. Enemy on the floor: `lying_filter_off` (299 pairs) pushes attacks down, but the live menu hides them there. Cut, keep, or change? The owner wants attacks de-emphasized, not forbidden.
 4. Broken guard: `our_guard_broken` praises block on its other board. Make it lower-only? What follows for the 8% limit on pairs that raise block, and for useful blocks?
 5. Off camera: should running away go down at any distance, or only near the wall? The owner is not sure.
-6. Is there another approach you would prefer as an expert (for example: taking moves he can't pay for off the menu, another way to write numbers, another loss, a small trial run)? What does it cost, what does it risk with one training left, and
+6. Is there another approach you would prefer as an expert (for example: another way to write numbers, another loss, a small trial run)? What does it cost, what does it risk with one training left, and
    what can we keep of what we have?
 
 ## Rules
-Leave the workspace as it is; scripts of your own go in your temp folder. No games, no training, no data build. One model on the graphics card at a time, and keep a script to about a minute. Give every number with its count and
+Leave the workspace as it is; scripts of your own go in your temp folder. No games, no training, no data build. Another reviewer works at the same time: before a script that loads a model, take `~/.mngr/gpu.lock` with `mkdir` (wait while it exists), and remove it right after. Keep a script to about a minute. Give every number with its count and
 the command that gives it. Give a fix with every fault. Mark what is proven and what is a guess.
 
 ## Report

@@ -110,7 +110,7 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Families the owner dropped, with his reasons:** `DROPPED_BY_RULING` in `training/train/select_flips.py`.
 
 ### By lesson
-- **Moves he can't pay for** are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
+- **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
   (12-23, 12-25 "do it").
 - **Holds** (12-23, daaa290f:8857; 12-25, 12-26): a hold is the model's to play: 0 to 4 punches, then a throw or a special, or a special straight out of the grab. Taught: no special without the MP
   (each pair with its "with the MP it is allowed" half, never "best") and no punch so late that the throw no longer fits. No pair or quiz calls an early throw or special wrong or names a best
