@@ -12,6 +12,7 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 **How he learns (12-27, F64, F65). Read this before drafting any pair.**
 - He can learn a limit: the 12-12 model kept every price almost perfectly with 15 pairs a move. The 12-19 one reads the last two digits (375 is enough for the heal, so 75 and 175 look good; F66). So give
   each "yes" value a "no" value with the same last two digits, and don't add dots to draw the line. Keep covering where he already behaves: every training starts from the base model (survivorship bias, 12-27).
+- Neon and Grok reviewed the repair plan on 12-28 (F67); which changes are approved is in `rulings.md`, the rest is only proposed.
 - The owner, 12-28: not "drawing a line by dots"; few pairs at the right spots, and use his confidence, not only his pick. The right pick should be left standing by itself: "We are not trying to create our own holes".
 - A pair raises its move on the good board. If that lesson isn't meant to praise the move, make it `bad_only` (the icicle, the landing dash, close shots).
 - Ruling moves out leaves the rest: nothing says what to do instead, and whatever other pairs praise wins (block, item 4). Show the good move too.

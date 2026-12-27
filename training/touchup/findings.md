@@ -339,6 +339,18 @@ arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (fir
 - `our_guard_broken` is 177 of the 227 draft pairs that raise block (145 of 200 in data-t9): it lowers block at a broken guard and raises it on the other board. He makes that mistake 0 of 1,182 times.
 - Broken guard: frames 112-114 read no key in any move, so a special "out of a block" exists only while the block holds (frame 110). No pair raises jump attack there. 1,070 breaks: punch 317 (47 HP lost), special 279 (36), jump attack 260 (56).
 
+## F67. Neon and Grok on the repair (12-28, `scratch/review-1228/`: `brief.md`, `neon.md`, `grok.md`)
+
+Checked by Claude:
+- **The trainer's option shuffle does nothing since 12-19:** `flip_recs` shuffles the names (`train.py:582`), then `encode` sorts them (`vela3_encoder.py:178`, L18). Whether that hurt is not proven.
+- **`train.py` `flip_loss`, the 0.1 term:** on a pair made from one moment it copies the kept moves' confidence from the good board to the bad one. All 299 `lying_filter_off` pairs are such pairs and keep block on the menu,
+  so they copy how much he wants to block a standing enemy onto one on the floor. A plausible cause of the floor blocks, not proven.
+- **Making `our_guard_broken` lower-only needs its own limits:** it then no longer counts for the 8% block limit, so all 473 built pairs could enter, and `unblockable_incoming` could fill up from 50 toward its 267.
+- Only 2 of the 408 draft price pairs have the same last two digits on both sides (24 within 2 MP): both values come from one game. 97 of the 408 are `then_*` rounds (71 of 264 in data-t9, 0 of 288 in data-t8).
+
+Both agree: same-ending pairs; far fewer floor pairs (Grok 1, Neon 25-30); broken guard lower-only; the 21 `hold_fifth_punch` pairs out; running away off camera lowered at any distance (Neon: 1,484 of 1,526 such picks
+had 60 or more behind him); `ball_overlap_miss` (259) lower-only. They differ on the learning rate (Neon 1e-5, Grok 8e-6), heal pairs (Neon 14, Grok 4), transform pairs (16, 6), and a 160-step trial (Neon only).
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
