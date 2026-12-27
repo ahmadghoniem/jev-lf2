@@ -5,7 +5,6 @@ hosted-model scripts (Baseten, Colab elephant-1, Fastino Glide) and notes not in
 172 MB, are in `C:/LF2-Remastered/scratch-pruned-2026-11-07.tar.gz`, with their list and their rows
 from this index in `C:/LF2-Remastered/scratch-pruned-2026-11-07-INDEX.md`. The earlier prunes
 (2026-09-29, 10-07) are no longer on disk.
-Lessons for writing new ones: `docs/analysis-scripts.md`.
 Most take `[since] [until]` run-id prefixes.
 
 ## Batch analysis
@@ -416,4 +415,5 @@ Fixed 2026-10-22: never-started.mjs, rush-idle.mjs and dealt-sd.mjs now count th
 - `ten-games-1227.mjs`, `fixes-live-1227.py` (2026-12-27): the same ten matchups on the fixes of 12-26 evening and night, one count per fix, before against after.
 - `gaps-1227/` evening (F65): `sweep2.py` (more moves, and blocks at an enemy on the floor, one fact changed), `nearest.py` (unpaid picks by distance to the nearest price pair), `johnfield.py` (where both go while his field stands),
   `broken.py` (after a broken guard), `runroom.py` (ground gained by running away), `runspell.py` (long run-away stretches for a clip), `draft/` (pair files rebuilt 12-27).
+- `prune-1227/` (2026-12-27): the pruning of the agent docs. `proposal.md` (what went and why, per item), `neon-review.md`, `split-findings.py` (one-off: findings kept and archived), `floor-picks.cjs` (what he picks with the enemy on the floor, all t9 games since 12-19), `floor-pairs.cjs` (which pairs, rows and quiz questions show a downed enemy, and whether they touch closing in).
 - `gaps-1227/` (2026-12-27): mistakes in play against the pairs that teach them: `price.py`, `mpfine.py`, `who.py` (MP), `lessons.py`, `bands.py` (every lesson), `cover.py` (draft values against live mistakes), `dose.py`, `howmany.py` (pairs and showings), `sweep.py` (same questions, other MP), `fieldshot.py`, `fieldrow.py` (shots and force fields), `contradict.py` (F64). `pages-1227/build.py`, `shot.mjs`: the page `gaps.html`.
