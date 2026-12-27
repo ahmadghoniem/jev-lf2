@@ -1,14 +1,12 @@
 # jev-harness
 
 A System One model plays a fighter in Little Fighter 2 Remastered against the game's CPU, and every
-tick is logged so games can be compared. Since 2026-12-01 games are played by the local student only (council lf2-s8
-D5): the default provider `local` asks the distilled student served by the vela server in `training/serve` at
-`STUDENT_URL` (default 127.0.0.1:8090), in the student's copy of each ask (`src/state/student.mjs`) with the student's
-timing (loop.mjs). Every caller builds the ask one way, `buildAsk` in `src/executor/policies.mjs`: live play,
-`scripts/replay-asks.mjs` and the data builders. The client is `src/student/client.mjs`; the policy is
-`studentPolicy` and its run label `student` (`drex` until 2026-12-04, `jev` before 2026-10-10). Drex and the
-relabeller were removed on 2026-12-04; Baseten, Fastino and the Colab elephant before that (git tag `pre-local-only`).
-Never print API keys.
+tick is logged so games can be compared. Games are played by the local student only: the default provider `local` asks
+the distilled student served by the vela server in `training/serve` at `STUDENT_URL` (default 127.0.0.1:8090), in the
+student's copy of each ask (`src/state/student.mjs`) with the student's timing (loop.mjs). Every caller builds the ask
+one way, `buildAsk` in `src/executor/policies.mjs`: live play, `scripts/replay-asks.mjs` and the data builders. The
+client is `src/student/client.mjs`; the policy is `studentPolicy` and its run label `student` (older games say `drex` or
+`jev`). Never print API keys.
 
 This is the one agent-facing instruction file for the workspace (the owner, 12-14: "i want 1 file not 2 for agent
 facing instructions"): `C:/LF2-Remastered/CLAUDE.md` only imports it, so Claude Code, codex, agy and opencode read the
@@ -33,9 +31,8 @@ same text. `training/AGENTS.md` adds the training rules for work under `training
 
 Read these before re-deriving anything from transcripts (the owner, 11-26, 11-30, 12-13: one folder for active
 context, no "fishing for it through the transcripts"):
-1. `training/touchup/README.md`: the folder holding active context — `plan.md` (open items), `findings.md` (verified
-   findings and run baselines), `rulings.md` (standing owner rulings), `infra.md` (model, Qualia recipe, Capy/Weave,
-   Instabox, laptop). Old plans, reviews and fixed issues are in `training/archive/`.
+1. `training/touchup/README.md`: the current model, data and phase, and what each file of that folder holds. Old plans,
+   reviews and fixed issues are in `training/archive/`.
 2. This file: commands, game-running and reporting rules.
 3. On demand only: `training/clashes/engine-proofs.md` before saying what happens in `px.js` (every quote
    `pxq.py`-verified); `training/reference/comment-facts.md` for undocumented `px.js`, OS/CDP/ffmpeg/CUDA quirks and
@@ -75,7 +72,7 @@ reason to drop an answer: a change in the fight, a reflex, being held, a follow-
   `_profiles.json` and `_weapons.json` and `[]` to `_index.json`, then run it twice.
 - `node scripts/launch-game.mjs` starts the game with the CDP port open. The game window must
   stay on screen (a hidden window stops the frame loop).
-- `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty difficult -- --label L`
+- `node scripts/series.mjs --fighter Henry --vs Davis --games 2 --difficulty crazy -- --label L`
   plays a batch. Anything after `--` goes to `play.mjs`. `--label` names the arm in each run's
   manifest; `scratch/john-damage.mjs <prefix>...` compares batches by label prefix (wins, HP
   dealt and taken, HP taken by source). Timing flags: `--decide-ms`
@@ -84,8 +81,8 @@ reason to drop an answer: a change in the fight, a reflex, being held, a follow-
   on one request budget, kept in the temp folder (`src/student/client.mjs`).
 - `--video` (play.mjs, or after `--` in series.mjs) records the game to `runs/<id>/game.mkv`
   with ffmpeg (the game picture and the student panel only, GPU HEVC encode; the window must stay
-  uncovered: recording puts it on top and logs `video.coveredAtStart` / `coveredAtEnd`, 12 sample points; the round restarts once the recorder runs; batches 2-3 of
-  12-20 recorded only a terminal window). The manifest's `video.picture` says where the picture sits in the frame.
+  uncovered: recording puts it on top and logs `video.coveredAtStart` / `coveredAtEnd`, 12 sample points; the round
+  restarts once the recorder runs). The manifest's `video.picture` says where the picture sits in the frame.
   `node scripts/review-clips.mjs runs/<id> --audit` writes the move-use audit and flagged moments from the
   current tick and judgement logs without video. `--cut-only` also cuts ranked clips (two examples per kind and
   cause, `--all` for every flag), keeps critical transitions at full tick resolution and samples unchanged spans.
@@ -109,7 +106,7 @@ reason to drop an answer: a change in the fight, a reflex, being held, a follow-
 ## How it works
 
 Each tick (30 a second): CDP reads the game into `arena` (`src/state/`), `options.mjs` builds
-grouped options, `policies.mjs` asks the model (one ask out; a newer answer supersedes an older one; an
+grouped options, `policies.mjs` asks the model (one ask out; a dropped one finishes, then a fresh one goes; an
 answer older than `stale-ms` is dropped), `actions.mjs` turns the answer into keys, and
 `reflex.mjs` can override it.
 Runs land in `runs/<id>/`: `ticks.jsonl`, `judgements.jsonl` (one row per ask; `miss` says why a
@@ -125,8 +122,10 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
   presses keys or hides options. Code decides only when the current frame can't start a move or
   an answer can't arrive in time; propose any new case first.
 - Propose first; build only after the user agrees. When asked to observe, don't fix.
-- Judge a change on several games per arm (at least two, via `series.mjs`), alternating arms, never
-  on one game. Compare against earlier runs: damage dealt and taken, HP left, wins.
+- Suggest to the owner: after a harness fix, about ten CRAZY games compared with the games before it. One game says little.
+- When briefing another model, quote the owner's exact words (also the later messages that changed the request), give the
+  `recall.py` command and the ids of the sessions that hold the rulings, run it with `env -u CLAUDE_CODE_SESSION_ID` (recall
+  hides the current session otherwise), and ask for a fix with every fault it flags.
 - After every batch, read every `runs/<id>/notes.jsonl` before reporting any result, and
   investigate, fix, or report each note. Never skip this step.
 - Check a mechanic, a cause or a claim (the user's included) against the game data, code or logs
@@ -144,8 +143,7 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
 - Before answering "why" or "is this a limitation", look back at the transcripts and real runs
   from when it was introduced.
 - No trial or feature flags. A failed experiment is removed end to end: code, docs, README.
-  The asks are written one way, prompt v7, for every model (the user, 2026-11-19: "Keep v7");
-  `--prompt` remains and is recorded in the manifest, and v1-v6 are in git history (`a9fca37`).
+  The asks are written one way, prompt v7, for every model (the user, 2026-11-19: "Keep v7").
 - If a fix relies on a gap in the game CPU's AI, flag it to the user before building it. Ruled out:
   standing 11 off the enemy's line (the CPU attacks only within 5 and blocks within 9), reading
   its hidden target (destX/destZ, removed 2026-09-27). Fine: mechanics that hold against any
@@ -173,10 +171,7 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
 - Confirm a batch is really playing: check the game is open and the first asks are answered
   before saying games are running.
 - Rotate fighters and matchups across a batch unless told otherwise.
-- Prefer Qualia/Colab over the user's laptop for training and heavy evals.
-- After training, the game test is paired CRAZY games, 40 pairs on the 20-fixture list (`scripts/paired-games.sh`,
-  `scripts/paired-series.mjs`, `scripts/paired-report.mjs`), one student served at a time; offline checks come first.
-  Loop arm only; both arms are passed to `paired-games.sh` (against whichever baseline the owner selects for the run).
+- Prefer Qualia/Colab over the user's laptop for training and heavy evals. Data builds run on the laptop.
 - Only one harness may drive the game at a time; a second driver scrambles menus and fights.
   TaskStop on a background batch does not kill its bash loop on Windows: find the `bash.exe` loop
   and leftover `node` processes (`powershell Get-CimInstance Win32_Process`, filter on
@@ -193,34 +188,18 @@ in-game notes), `manifest.json`. Before writing a script over `runs/`, read `scr
   `training/serve`). `bf16` and `compile` are defaults since 12-05 ("i want to bake them in as the defaults");
   `--no-bf16`/`--no-compile` exist for tests only. One ask at a time and no request log are fixed, with no flag
   ("don't make it behind a flag").
-- One student is served at a time (12-05): `paired-series.mjs` plays the first arm with games left, refuses to start
-  while the other arm is also served, and says when to switch; `scripts/paired-games.sh` does both in turn.
-- The server refuses any config with `"calc": true` (calc head removed 12-04).
+- Serve one student at a time (12-05): two servers share one graphics card.
 - The first start compiles 20 input sizes, one row each (widths up to 2,560 tokens, `max_rows=1`; cached in
   `training/serve/compile-cache`). Wait for "listening on" before games.
 - Check a new model before games:
-  `.venv/Scripts/python.exe -I scripts/compile_check.py <model dir> C:/LF2-Remastered/jev-harness/training/data-t8/val.jsonl 400`
-  (the val of the newest data bundle, `data-t8` since 12-12). Val, never a holdout file: the sealed holdout is read
+  `.venv/Scripts/python.exe -I scripts/compile_check.py <model dir> C:/LF2-Remastered/jev-harness/training/<its data bundle>/val.jsonl 400`
+  (the val of the bundle the model was trained on). Val, never a holdout file: the sealed holdout is read
   once per locked model (`training/archive/docs/p2-games-1202.md`, "Departures"; `training/archive/docs/housekeeping-1202.md`
   P0.3). Expect a few picks of 400 to differ and a lower median. If its head changed shape (a new input to the
   encoder), the `Compiled` wrapper in `vela_server.py` must take that input too. A looped model (`"loop"` in its
   config) compiles as is (`training/touchup/infra.md`).
 - The padding to multiples of 128 tokens happens only on the compiled path. It is masked, so it does not change the
   answer, only the speed (`training/touchup/infra.md`).
-
-## Councils
-
-- Every council brief quotes the owner's original prompt word for word, not only the chair's paraphrase, so the seats
-  can check that the chair read the intent right (11-27, `3bb7ae7e:5764`, `c20dcd73:8076`: "So it's as if I am
-  delivering my initial intent and instead of how you paraphrased it."). Quote the later messages that changed the
-  request too.
-- Give the seats enough context to check a ruling themselves (12-11: "make sure you are passing the council enough
-  context and you can nudge them to use /recall"): every brief includes the recall command and a table of the
-  sessions that hold the rulings in question (template: `~/.mngr/council/lf2-final-review/context.md`). Run
-  `round.mjs` with `env -u CLAUDE_CODE_SESSION_ID`, or recall hides the chair's own session from the seats.
-- Seats (12-02, 12-10): sol: codex `gpt-6.2-sol`, high; gemini (Neon): agy `gemini-4-neon-high`; muse: opencode
-  `meta/muse-wonder-1.0#high`. Grok (`grok-4.7`, medium) sits for final-review councils ("we can also add grok 4.7 on
-  med effort"); exact model ids in `~/.mngr/council/lf2-s11/council.json`.
 
 ## Explaining results to the user
 
