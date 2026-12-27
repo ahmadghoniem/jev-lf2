@@ -19,6 +19,13 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 - First find what makes him do it: ask saved questions again with one fact changed (`scratch/gaps-1227/sweep2.py`). The owner, 12-27: find the cause, don't patch.
 - About 15-40 pairs for something new in the state, 50-100 for comparing numbers, 10-15 for one more move in a known lesson, and at least 4 checking pairs.
 
+**Checked 12-28 (F68; Neon and Grok, then counted again). Proposed to the owner, none built yet:**
+1. Flips up into an attack: `flip_up_edge` only lowers, and about 30 of the 50 built `thrown_fall` pairs stay (the 2:1 rule in `select_flips.py` keeps 5). No new pairs.
+2. Jump attack up close: the 88 `jump_attack` rows of `melee_out_of_reach` only lower.
+3. Blocking a ball: `own_ball` (40) teaches both halves again; nothing else in the draft raises block against a shot.
+4. A second field on the same spot: about 20 new lower-only pairs. 5. Firen's explosion out of reach: about 15.
+Left alone: shots at 20-79, landing dashes, a leap after a throw, run attack from far.
+
 ## 1. First, small and clear
 
 **John casts two fields on the same spot (clips 14).** The owner would start here.

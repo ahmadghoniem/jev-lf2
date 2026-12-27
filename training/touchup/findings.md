@@ -359,6 +359,20 @@ had 60 or more behind him); `ball_overlap_miss` (259) lower-only. They differ on
 - The owner's answer: "do all" (12-28). Options kept apart stays out of this training.
 - Both withdrew or rejected the separate trial; Neon wants the MP and HP sweep logged at every eval step instead. Heal pairs: Neon 10, Grok 8; transform 12, 8; floor 15, 30. Shuffling in training: Grok yes, Neon no.
 
+## F68. Behaviour check of the t9 games: two bad habits come from the good half of our own pairs (12-28)
+
+Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `grok-behaviour.md`); the numbers here are counted again with `scratch/behaviour-1228/` (192 games, first question of a spell, HP over 45 ticks = 1.5 s).
+
+- **Flips up while the enemy attacks:** 559 of 676 (83%), lost 29 HP; staying down lost 7 (over 4 s: 62 and 24). The 12-12 model stayed down in 226 of 228 and lost 3. The same 60 saved questions: t9 flips 81%, 12-12 step 160 0%, step 40 5%.
+  Likely cause: every `flip_up_edge` pair praises the flip on its good board, a mid-stage fall with the enemy attacking (7 of 8 in data-t9, 8 of 10 in the draft), while the good board of `thrown_fall` praises staying down there (30 of 31 in data-t8, 4 of 4 in t9, 4 of 5 in the draft).
+  `FLIP_EDGE_TO_THROWN_RATIO` in `select_flips.py` cuts `thrown_fall` from 50 built to 5. It fits both trainings; only a training proves it. Neither reviewer saw this; both proposed 30-40 new pairs. Example: `2026-12-20T06-32-30` ticks 676-815, 434 HP to 6, three flips.
+- **Jump attack within 80 of an attacking enemy:** 23%, 12-12 model 1%. New in data-t9: 86 `melee_out_of_reach` rows that praise it up close (88 in the draft). It hit in 27 of 166 started. HP lost there is about that of the alternatives (34; punch 37, block 43), so Neon's "second biggest drain" is overstated; with a broken guard 56 against punch 47.
+- **A ball due within 20 ticks:** block 457 of 735 (62%), lost 22; punch 31, run attack 66. Nothing in the draft raises block against a shot. All 40 `own_ball` good boards have the guard whole.
+- **A second field on the spot:** 87 of 175 questions, 104 of 1,773 with no field up.
+- **Explosion with the MP and HP:** 13 of 26 within 93, 6 of 8 at 94-120, 9 of 9 past 120 (3 spells).
+- **Landing dash into a ball:** lost 63, waiting 57. 775 of 1,068 landing questions follow a flip.
+- The reviewers differ on: run attack from far (Neon harmless, Grok add pairs), `own_ball` (Neon use the 40, Grok build 20 new). Neon's frame count says no fighter reaches a mid-stage thrown enemy before he lands; not checked.
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
