@@ -1,5 +1,4 @@
-// build-flips-loop-stop.mjs — the L15 part (b) pair family (owner 12-17 note 17 "agreed"; ledger L15, plan.md):
-// stopping a looping special (device lesson: our MP loop kept running while it could not hit, F28).
+// build-flips-loop-stop.mjs — stopping a looping special (device lesson: our MP loop kept running while it could not hit, F28).
 //
 //   loop_stop_lying  a real moment inside our looping special (Firen's burning run, flame, or Dennis's whirlwind
 //                    kick) with the enemy LYING DOWN (B: the loop's hit cannot touch him) against the same kind of
