@@ -535,8 +535,9 @@ def check_contrast(r, where):
     # A warning, not a failure (12-19, data-t9's first build): the remaining cases are the lesson's own fact, in the
     # same words the live menu prints on that board (a falling enemy reached 14 vs 18 ticks after the keys; the flip
     # 11 vs 10 ticks; "The throw charges 30 base HP when you land" only when thrown), with the state differing too.
+    # Only the two families where that was looked at may do it; any other fails the build (12-28).
     if changed and changed <= ruled:
-        warn(f"only ruled-out option text differs: {fam}", where)
+        (warn if fam in ("thrown_fall", "flip_up_edge") else bad)(f"only ruled-out option text differs: {fam}", where)
     # The off-camera line on one board only taught "run away" (findings.md F46): only the pairs about it may do that, and
     # there it is the one thing that differs (12-26).
     line = [[t.get("on_screen", True) for t in s["state"].get("threats") or []] for s in (a, b)]
