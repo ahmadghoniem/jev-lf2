@@ -62,9 +62,14 @@ above 150 HP is usually this failed transform, or a special without the MP, not 
 
 - **An enemy on the floor, nothing coming: 1,890 of 5,416 questions are a block (35%).** The owner, 12-27: find the cause, don't patch. Cause (F65): nothing in the state
   triggers it (90 blocks asked again with one fact changed: 69-86 stay a block). Every attack is ruled out there (`lying_filter_off`, about 295 pairs), no pair and none of the 2,266
-  natural rows shows a good move there, and other pairs raise block. Our own ball in play adds to it (62% against 31%; `own_ball` pairs drafted). Not to teach: closing in on him (the owner,
-  12-27: "i'm not looking to teach him close in explicitly"; 12-03: "not a good idea tbh"). He closes in in 44% of these questions already. Only 4 pairs raise it with the enemy down, by
-  accident (`field_punishes_walk_in`, whose good board happens to have him on the floor). So what is left to raise is waiting: he picks it in 0.3%.
+  natural rows shows a good move there, and other pairs raise block. Our own ball in play adds to it (62% against 31%; `own_ball` pairs drafted).
+- **The owner, 12-27 evening: closing in is not taught explicitly here** ("i'm not looking to teach him close in explicitly"; 12-03, 95fca229: closing in to melee range "is not a good idea tbh").
+  What is left to raise is waiting.
+- What he picks with the enemy on the floor, 192 t9 games since 12-19, 5,927 questions (`scratch/prune-1227/floor-picks.cjs`): close in 2,631 (44%), block 2,073 (35%),
+  run away 669 (11%), close the distance 223 (4%), wait 20 (0.3%).
+- Not taught directly: in data-t9 no pair, quiz answer or ordinary training row says closing in is right there (`scratch/prune-1227/floor-pairs.cjs`); in the draft 4 pairs raise it by accident
+  (`field_punishes_walk_in`, whose good board happens to have him on the floor). But 295 training pairs (`lying_filter_off`) push every attack down with the enemy on the floor, closing in
+  stays on the menu in all 295 and none marks it wrong. So they may push him toward it; not proven. The same pairs are part of the block cause above (F65).
 - **A broken guard:** he never blocks (0 of 1,182), but nothing says what to do. 991 breaks: free after about 3 ticks, enemy within 100 in 888, hurt within 1.5 s in 86%, 45 HP
   lost on average; jump attack worst (55), special 38. The better question is how not to be broken (F65).
 - 3.6 Rudolf blocks with nothing in play. 7.3 jumps on the spot; the owner wonders if he answered the first frame of the enemy's slash. 7.2:
