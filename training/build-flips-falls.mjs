@@ -28,7 +28,7 @@
 // src/state/arena.mjs painWindow), not the fall meter.
 //
 // Run: BUILD_DIR=<dir> node --max-old-space-size=6144 training/build-flips-falls.mjs \
-//        --split training/data-t5/split.json
+//        --split <split.json>
 // Outputs flips-train-falls.jsonl / flips-dev-falls.jsonl and
 // build-flips-falls-report.json in BUILD_DIR.
 
