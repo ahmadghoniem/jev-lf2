@@ -10,8 +10,9 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
   saved game, not only the last 90 (12-18, 12-26); no spoon-feeding one answer; ideas from the computer player are for study, not to copy.
 
 **How he learns (12-27, F64, F65). Read this before drafting any pair.**
-- He learns the examples, not the rule: in the gap between two example values he guesses. Spread the values over the whole range, about one per 50, on both sides, also
-  where he already behaves: every training starts from the base model, so a lesson that is left out is gone (the owner's survivorship-bias point, 12-27).
+- He can learn a limit: the 12-12 model kept every price almost perfectly with 15 pairs a move. The 12-19 one reads the last two digits (375 is enough for the heal, so 75 and 175 look good; F66). So give
+  each "yes" value a "no" value with the same last two digits, and don't add dots to draw the line. Keep covering where he already behaves: every training starts from the base model (survivorship bias, 12-27).
+- The owner, 12-28: not "drawing a line by dots"; few pairs at the right spots, and use his confidence, not only his pick. The right pick should be left standing by itself: "We are not trying to create our own holes".
 - A pair raises its move on the good board. If that lesson isn't meant to praise the move, make it `bad_only` (the icicle, the landing dash, close shots).
 - Ruling moves out leaves the rest: nothing says what to do instead, and whatever other pairs praise wins (block, item 4). Show the good move too.
 - First find what makes him do it: ask saved questions again with one fact changed (`scratch/gaps-1227/sweep2.py`). The owner, 12-27: find the cause, don't patch.
@@ -70,8 +71,10 @@ above 150 HP is usually this failed transform, or a special without the MP, not 
 - Not taught directly: in data-t9 no pair, quiz answer or ordinary training row says closing in is right there (`scratch/prune-1227/floor-pairs.cjs`); in the draft 4 pairs raise it by accident
   (`field_punishes_walk_in`, whose good board happens to have him on the floor). But 295 training pairs (`lying_filter_off`) push every attack down with the enemy on the floor, closing in
   stays on the menu in all 295 and none marks it wrong. So they may push him toward it; not proven. The same pairs are part of the block cause above (F65).
+- **The owner, 12-28: de-emphasize, don't tell him "do not attack".** The live menu already hides those attacks there, so these pairs teach a choice he never gets (F66). Proposed: about 30 instead of 299; not decided.
 - **A broken guard:** he never blocks (0 of 1,182), but nothing says what to do. 991 breaks: free after about 3 ticks, enemy within 100 in 888, hurt within 1.5 s in 86%, 45 HP
-  lost on average; jump attack worst (55), special 38. The better question is how not to be broken (F65).
+  lost on average; jump attack worst (55), special 38. The better question is how not to be broken (F65). The owner, 12-28: a pair that says "jump attack when the guard is broken" would be a mistake (there is none).
+  Proposed: the `our_guard_broken` pairs only lower block, because their other side is 177 of the 227 pairs that raise it (F66); not decided.
 - 3.6 Rudolf blocks with nothing in play. 7.3 jumps on the spot; the owner wonders if he answered the first frame of the enemy's slash. 7.2:
   the reaction was late, to Rudolf's first jump and not the second. Check what each question was told and how old the answer was.
 - Drain moves going on with the enemy down (13.1, 13.5; in 13.4 he hits the boulder): the two-choice menu from the first tick, then the stop pairs.
@@ -138,9 +141,4 @@ close, medium on the same row, far on the same row.
 ## 10. Off camera (the owner, 12-26 and 12-27)
 
 - Marked off camera he runs away in 32% of questions, 13% at 380 or more away without the mark (step 160: 12 and 3). With little room behind him he runs least (11% under 60, about 32% above).
-  Clip: `scratch/pages-1227/offcam-run.mp4`. Pairs are drafted (attacks and running down, closing in up). Open: whether running goes down at any distance (proposed) or only near the wall.
-
-## 11. Name for balls and waves (the owner, 12-27: "i'd do it once we get to the behvaioral part")
-
-- "Projectile" was rejected (the quiz uses it for balls and thrown weapons together); "a normal energy shot" was agreed 12-26, then left because it is about 220 lines in 18 files. Must be in before the
-  full data build. No sign that the present words cost anything: he passes nearly all checks that depend on them.
+  Clip: `scratch/pages-1227/offcam-run.mp4`. Pairs are drafted (attacks and running down, closing in up). Open: whether running goes down at any distance (proposed) or only near the wall. The owner, 12-28: "I'm not sure about that"; Neon and Grok look at it too.

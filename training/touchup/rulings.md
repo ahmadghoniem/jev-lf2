@@ -58,8 +58,7 @@ The owner's standing rulings on the harness, the asks, the data and the training
   (`own_objects`, `own_clones`, own invisibility), with casting again left to the model (12-12 "agreed"). The hit log records burn damage, HP-halving and heals.
 - **A move whose damage depends on the distance says its damage here and its best closer in** (12-14, 9e9174b1:16: "it needs to be generalized for all the
   other options we need consistency"; `moveFacts`).
-- **Names for balls and waves: deferred to the behaviour stage** (12-27, 28414f6f:13: "i'd do it once we get to the behvaioral part"). It must be settled before the full data
-  build. "Projectile" is out (12-26).
+- **Names for balls and waves stay as they are** (12-28: "If it's cosmetic, then just leave it as it is"); it would touch about 220 lines.
 
 ### Menu: what is hidden, and what stays
 - **One-on-one only: no ally-only move, ally field or ally fact anywhere** (12-14, 9e9174b1:16: "make sure you are not leaving traces for it in the training
@@ -143,5 +142,6 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Patching only, no new add-ons** (12-14, ffb9f88e: "we are not making new addons or changing how we [train] the model, we are [patching]"): fixes correct or restore what exists; no new skills, data sources or
   training mechanisms.
 - **Touch-up scope** (12-11, 12-13): a touch-up fixes measured misses.
+- **After the training: 40 games at one loop and 40 at two** (12-22; again 12-28 "agreed").
 - **Downloads capped at two models** (12-12: "as long only 2 models gets downloaded on my wifi thats fine").
 - **Commits carry their receipts and `main` is frozen:** `../../AGENTS.md`, "Branches".

@@ -323,6 +323,22 @@ arrival time: 23; both: 31), so it needs teaching. Habit by model: step 160 (fir
 - **Draft of 12-27** (heal and transform asked for by the owner: "those should be handled as well"; the rest shown to him, not ruled): price pairs spread in slices of about 50 MP on both sides
   (`build-flips-projectiles.mjs`), from more games, only the tested price keeps the 25 MP margin, `movecount.py` compares each move with data-t9; `louis_armour_hp` spread over 155-500 HP (`build-flips.mjs`); `own_field_shot` 12 pairs, one field 30-100 ahead, enemy on his row behind it (`build-flips-offscreen.mjs`), 0 checking pairs. Draft in `scratch/gaps-1227/draft`.
 
+## F66. He reads the last two digits; the December 12 model drew a price almost perfectly (12-28, `scratch/gaps-1227/`)
+
+**Corrects F64 and F65:** gaps between the example values are not the main cause of picks without the MP.
+- `curves.py` (26 priced moves, 21 MP values, 16 saved questions each) and `digits.py` (steps of 5 MP): t9 jumps right at the price (heal 2% sure at 345 MP, 70% at 350), also for moves that had no price pair (flute,
+  Davis's many punch). But its confidence repeats every 100 MP: two values 100 apart are alike (0.60 over all moves; heal 0.89, super arrow 0.88), 50 apart not (-0.06). It reads a number digit by digit.
+- In the played t9 games (`digitsplay.py`): 327 of 347 heals without the MP came at MP ending in 50-99 (half of the questions did), like 350-399; the icicle 183 of 192 at 50-99, like 150-199. The explosion only partly. With the MP too:
+  heal 28 of 29 at 350-374, 1 of 6 at 400-424, 2 of 41 at 500.
+- **Step 160 of 12-12 on the same questions:** flat at 1-2% below the price and level above it for the heal, the explosion and the super arrow; weaker on the ice blast (about 20% below 50 MP). It had 15 heal pairs, none below 157 MP, 14 of the 15 good
+  sides at 375-382. So neither the gaps nor bunched values spoil it by themselves.
+- What differs (not separated): 264 price pairs for 46 moves against 288 for 29; learning rate 8e-6 against 1e-5; options read in name order (`fa6a635`); other families. On the checking pairs 12-12 passed 81% at step 160 and 100% at 200, t9 45%,
+  36%, and 79% at 360 (`log.jsonl`, `mp_unaffordable_special`).
+- Ways to show the price, t9 as it is (`altmenu.py`, 240 picks without the MP): "you have N" still 182 unpayable, "N MP short" 165, unpayable moves off the menu 0. Off the menu also changed 43 of 240 payable picks. 936 of his 10,211 special picks were unpayable (9%).
+- `lying_filter_off`, 299 draft pairs, the biggest family: it pushes attacks down with the enemy on the floor, but the live menu hides them there (punch offered in 0 of 1,755 such questions).
+- `our_guard_broken` is 177 of the 227 draft pairs that raise block (145 of 200 in data-t9): it lowers block at a broken guard and raises it on the other board. He makes that mistake 0 of 1,182 times.
+- Broken guard: frames 112-114 read no key in any move, so a special "out of a block" exists only while the block holds (frame 110). No pair raises jump attack there. 1,070 breaks: punch 317 (47 HP lost), special 279 (36), jump attack 260 (56).
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
