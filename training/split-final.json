@@ -228,7 +228,10 @@
   "2026-12-23T01-14-15",
   "2026-09-24T07-15-36",
   "2026-09-25T11-38-35",
-  "2026-09-23T18-58-14"
+  "2026-09-23T18-58-14",
+  "2026-12-12T00-32-30",
+  "2026-12-13T20-50-12",
+  "2026-12-12T19-53-50"
  ],
  "sealed": [
   "2026-09-19T00-24-21",
@@ -732,9 +735,12 @@
    "2026-12-23T01-14-15",
    "2026-09-24T07-15-36",
    "2026-09-25T11-38-35",
-   "2026-09-23T18-58-14"
+   "2026-09-23T18-58-14",
+   "2026-12-12T00-32-30",
+   "2026-12-13T20-50-12",
+   "2026-12-12T19-53-50"
   ],
-  "why": "owner 12-11: real throws for thrown_fall dev pairs (Davis, Freeze, Woody vs Louis, crazy); was train in data-t5/split.json; 12-12: 2026-12-11T22-38-19 (John vs Henry harvest) for heal_full_hp dev pairs (honest yield was 13 train / 0 dev after the HP-ceiling fix; same route the owner approved for throws, 'go ahead'); 12-23: 2026-12-08T12-35-19 (Davis), 2026-12-11T22-48-32 (Dennis), 2026-12-12T01-18-57 (Louis), 2026-12-12T19-02-48 (Rudolf) for hold checking pairs (4 -> 44; owner agreed to set aside more saved games); 12-26: ten of the 90 overnight games of 12-23, one per fighter, for checking (council lf2-final-data, owner agreed to use the 90 with limits); 2026-09-24T07-15-36, 2026-09-25T11-38-35 and 2026-09-23T18-58-14 (several enemies) for the five-arrow checking pairs"
+  "why": "owner 12-11: real throws for thrown_fall dev pairs (Davis, Freeze, Woody vs Louis, crazy); was train in data-t5/split.json; 12-12: 2026-12-11T22-38-19 (John vs Henry harvest) for heal_full_hp dev pairs (honest yield was 13 train / 0 dev after the HP-ceiling fix; same route the owner approved for throws, 'go ahead'); 12-23: 2026-12-08T12-35-19 (Davis), 2026-12-11T22-48-32 (Dennis), 2026-12-12T01-18-57 (Louis), 2026-12-12T19-02-48 (Rudolf) for hold checking pairs (4 -> 44; owner agreed to set aside more saved games); 12-26: ten of the 90 overnight games of 12-23, one per fighter, for checking (council lf2-final-data, owner agreed to use the 90 with limits); 2026-09-24T07-15-36, 2026-09-25T11-38-35 and 2026-09-23T18-58-14 (several enemies) for the five-arrow checking pairs; 12-28: 2026-12-12T00-32-30, 2026-12-13T20-50-12 and 2026-12-12T19-53-50 (John) for checking pairs on his heal and his own field (0 each before; the owner, 12-28: \"Agreed\")"
  },
  "harvest": {
   "2026-12-11T22-08-30": "train",
