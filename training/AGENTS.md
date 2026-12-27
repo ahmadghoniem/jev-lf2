@@ -1,24 +1,16 @@
 # training: start here
 
 The student's data, training and plans. The harness that turns the game into asks is `..` (its own
-`AGENTS.md`). Read in this order, and stop when you have what you need:
+`AGENTS.md`). Start with `touchup/README.md`: the current model, data and phase, and what each file holds.
 
-1. `touchup/README.md`: the one folder holding active context for the touch-up — indexes `touchup/plan.md`
-   (hypotheses & open items), `touchup/findings.md` (verified findings & run baselines), `touchup/rulings.md`
-   (standing owner rulings & ask house rules), and `touchup/infra.md` (model architecture, Qualia launch recipe,
-   Capy/Weave, Instabox, disk state).
-2. On demand only: `clashes/engine-proofs.md` before saying what happens in `px.js` (every quote `pxq.py`-verified);
-   `reference/comment-facts.md` for undocumented `px.js`, OS/CDP/ffmpeg/CUDA quirks and empirical constants.
-
-Everything under `archive/` is history: earlier plans, reviews, councils and fixed issues. Read it only when a live
-doc cites it. Code facts live in the code; the docs cite `file:line` rather than copy it.
+Everything under `archive/` is history: earlier plans, reviews and fixed issues. Read it only when a live
+doc cites it. Code facts live in the code: a doc cites the file and the function name, not a line number.
 
 Layout: `train/` the trainer, launchers and sealed-file guard; `serve/` the local student server and its checks; `data-*/` data builds (gitignored); `factschool_gen.py`,
 `build-flips*.mjs`, `build-data.sh` build the data.
-`test-moments.jsonl` is a frozen input the retired `archive/build-counterfactuals.mjs` wrote once; since 12-19 (L25) nothing excludes its games any more: the 129 retired-test games are in train (`split-final.json` `moved_to_train`).
 
-Rules: the sealed holdout is read once per locked model, never before; data builds are not run on the laptop's CPU
-without the owner's go; `node check-docs.mjs` must report 0 missing cites before a commit that touches docs.
+Rules: the sealed holdout is read once per locked model, never before; data builds run on the laptop, and a full build
+waits for the owner's go; `node check-docs.mjs` must report 0 missing cites before a commit that touches docs.
 
 ## Rules from past misses (the owner, 12-11: add each prevented failure as a rule)
 1. This run gets everything that can be done now; a later run is only a touch-up for an obvious miss (`touchup/rulings.md`,
@@ -40,9 +32,7 @@ without the owner's go; `node check-docs.mjs` must report 0 missing cites before
 7. A worker's brief restates the `touchup/rulings.md` rules and owner rulings that bind the files it touches.
 8. Nothing disappears silently: a kept family with no pairs fails the build with per-stage counts; any validation,
    test or sealed game id anywhere in a training line fails it too (12-11).
-9. A council brief quotes the owner's words, gives the recall command and the sessions that hold the rulings
-   (`../AGENTS.md`, "Councils"), and asks the seats to search them.
-10. Heavy jobs (a builder pass, a full replay, the data build) run up to three at once (owner 12-12: "do both"; builders
+9. Heavy jobs (a builder pass, a full replay, the data build) run up to three at once (owner 12-12: "do both"; builders
     measured at 0.3-0.4 GB each): take the first free of `~/.mngr/heavy.lock`, `heavy.lock-2`, `heavy.lock-3` with
     `mkdir`, write `<your session name> <date +%s>` into its `owner`, hold it only while the heavy command runs, and
     treat a slot as abandoned only when its time is over 3600 s old. `build-data.sh` runs its independent steps side
