@@ -852,3 +852,19 @@ Report: `~/.mngr/council/lf2-touchup-review/report.md`. Nothing from it is fixed
 - With the full walking sentence, `options.close_distance` differs between two enemies, and the audits of three families refused such pairs (`our_piercing_vs_breaker` 32 -> 8 / 0): now allowed like `close_in`.
 - The rebuilt camera (`training/camera.mjs`) against the measured one from tick 70: 3 of 34,325 questions wrong (`camcheck.mjs`).
 - Draft of all pairs, not a build (`draftcheck.sh`): 2,807 for training and 493 for checking (data-t9: 2,502 and 357). `check-data.py` finds nothing wrong in them; it still fails on the parts of a build a draft lacks.
+
+## F64. Mistakes traced to the pairs, how many pairs a lesson takes, and faults in the 12-26 draft (12-27, `scratch/gaps-1227/`)
+
+- `lessons.py`, 180 t9 games since 12-19 and 45 of step 160, per question where the move was offered and payable. Learned: block with a broken guard 0 of 1,182, against a run attack 0 of 153, shots into
+  John's field 0 of 61, walking into it 0 of 85, weak punch at a falling enemy 3 of 700 (14 pairs). Not taught: block at an enemy on the floor with no danger 1,890 of 5,416 (434 of them with our own ball up), run or
+  dash attack from 300+ 410 of 8,986 (4.3% from 100-200 too). Pushed up: landing dash at a calm enemy 120+ away 144 of 149 (step 160: 0 of 82). `flip_up_edge` (8 pairs): 64 of 87 at the edge, 693 of 956 mid-stage.
+- `price.py`, `cover.py`: per question that offered it, short of the price: heal 317 of 7,175, icicle 192 of 2,863, explosion 219 of 3,200; every other special under 4%. These three had 11-12 price pairs, the same as most moves at 0%, so the count does not explain it.
+- `sweep.py`: 40 saved John questions, only MP changed, nothing of 100 MP or less on the menu: heal picked 0 at 25-45, 1 to 8 of 40 from 65 to 255, 0 at 325, 39 at 360, 14 at 500. t9's losing sides stood at 19 and 275-325, its
+  winning sides at 375-419. He learned those points, not "350 or more".
+- **So F63's fix is not enough.** Draft heal pairs: losing side none between 50 and 175 MP (176 of the 317 mistakes are at 75-99), winning side 13 of 14 at 375-376. `louis_armour_hp`: 51 of 57 losing sides at 150-199 HP, 153 of 177 mistakes
+  at 300+. `run_out_at_edge`: all 53 under 10 of room, mistakes 366 of 4,325 at 20-120. Icicle none at 80-124. `offscreen_no_attack` 60 of 61 at 380-520; about 39% of off-camera questions are farther.
+- `howmany.py`, showings until 90% of the checking pairs passed for good (families with 4+ checking pairs, two runs): a new thing in the state mostly 10-80; a comparison of numbers 55-200; the MP family 136 and 405. The next run shows a pair about twice.
+- `own_field_shot`: he shoots into his field in 16 of 515 questions, 441 of 2,390 without one. 11 of the 24 pairs have the enemy 20+ off his row (he lines up first, so the shot may pass the field), one more has the enemy at the field; 12 stay.
+- **Open, harness:** two own shots flew on past a field 10-11 off their row (`2026-12-26T14-55-33` tick 2478, `2026-12-23T00-28-01` tick 2593), while 8 others were turned, most with a field within 2. `ownFieldStops` trusts anything under 16. Not settled (`fieldrow.py`: too few crossings).
+- `contradict.py`, first look, only the 619 draft pairs that name both moments: he really picked the losing move in 76, and the enemy lost over 5 HP within 1.5 s in 26: all 21 of `hold_fifth_punch`, 5 of 32 `offscreen_no_attack`.
+- Off camera he runs away in 41 of 378 questions with under 60 behind him, 1,013 of 3,132 with 400+.
