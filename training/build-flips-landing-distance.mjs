@@ -1,6 +1,5 @@
 // build-flips-landing-distance.mjs: two landing lessons decided by distance, asked at the moment the live question comes (4-6 ticks before
-// touchdown; the 106 pairs of data-t9 all show 1 tick before, F52). DRAFT: not called by build-data.sh and not in select_flips.py KEEP
-// until the owner has seen the pairs (the owner, 12-26, 7a6b4e0e:960 note 22: "agreed" to drafting and being shown).
+// touchdown; the 106 pairs of data-t9 all show 1 tick before, F52).
 //
 //   landing_dash_short  "dash toward the enemy" is marked down where the dash comes down in front of him: the enemy is farther than the
 //                       dash carries, so he meets us on a landing that can't go into another dash (px.js: frame 219 opens none).
