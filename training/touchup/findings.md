@@ -372,6 +372,13 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 - **Explosion with the MP and HP:** 13 of 26 within 93, 6 of 8 at 94-120, 9 of 9 past 120 (3 spells).
 - **Landing dash into a ball:** lost 63, waiting 57. 775 of 1,068 landing questions follow a flip.
 - The reviewers differ on: run attack from far (Neon harmless, Grok add pairs), `own_ball` (Neon use the 40, Grok build 20 new). Neon's frame count says no fighter reaches a mid-stage thrown enemy before he lands; not checked.
+- **After the owner's notes (12-28):**
+  - Follow-up answers wait for their link with no new question (`followup.py`): 282 pressed, median 3 ticks, 13 of 10 or more. In 5 the enemy went from falling to lying meanwhile, none hit. Clip 20.1: answer at tick 558, key at 575, enemy on the floor from 566.
+  - `airhits.py`, t9 and 12-12 games, enemy up: jump attack hurt him in 63 of 407 (Henry 6 of 18, Firen 12 of 33, John 19 of 182), leap attack 83 of 366, run attack 145 of 355, turning kick 102 of 316. HP lost in 30 ticks, whatever caused it.
+  - Balls by distance (`shotcut.py`): at 60-79 he lost 27 and dealt 17 after a ball, 29 and 14 after anything else; at 40-59 38 and 9 against 35 and 10.
+  - Heal pairs sat at nearly the same MP values on 12-12 (15, "no" side 157-325) and 12-19 (12, 19-325), and only 12-12 drew the clean curve. So where the values sit does not explain the price mistakes.
+  - `clipfacts.py`: in all 13 clips of groups 1, 4 and 5 the enemy was marked off camera at the question.
+  - The three explosions picked past 120: one hit nobody, one hit because the enemy ran in, one was dropped for another move.
 
 ## Archived findings, one line each
 

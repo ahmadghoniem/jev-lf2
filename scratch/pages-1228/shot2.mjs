@@ -1,0 +1,14 @@
+// shot2.mjs: opens behaviour-problems-2.html at phone and desktop width: errors, overflow, videos that load, the copy button; pictures in tmp/p2-*.png.
+import { spawn } from 'node:child_process'; import { writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+const D = 'C:/LF2-Remastered/jev-harness/scratch/pages-1228/', port = 9381, p = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'shot-'))}`, 'about:blank'], { stdio: 'ignore' });
+const Z = (ms) => new Promise((r) => setTimeout(r, ms)); let t; for (let i = 0; i < 40 && !t; i++) { await Z(250); try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page'); } catch {} }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.onopen = r); let id = 0; const w = {}; ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) w[m.id](m.result ?? m); else if (m.method === 'Runtime.exceptionThrown') console.log('ERROR', JSON.stringify(m.params.exceptionDetails).slice(0, 400)); };
+const S = (method, params = {}) => new Promise((r) => { w[++id] = r; ws.send(JSON.stringify({ id, method, params })); }), E = async (x) => (await S('Runtime.evaluate', { expression: x, returnByValue: true, awaitPromise: true })).result?.value;
+await S('Runtime.enable'); await S('Page.enable');
+for (const [n, wd] of [['phone', 390], ['wide', 1200]]) { await S('Emulation.setDeviceMetricsOverride', { width: wd, height: 844, deviceScaleFactor: 1, mobile: wd < 500 }); await S('Page.navigate', { url: 'file:///' + D + 'behaviour-problems-2.html' }); await Z(2500);
+  console.log(n, 'overflow', await E('document.documentElement.scrollWidth-innerWidth'));
+  for (const g of n === 'phone' ? [0, 1, 7, 8, 11, 14, 20, 21, 22, 23] : [1, 11, 22]) { await E(g ? `document.getElementById('g${g}').scrollIntoView();1` : 'scrollTo(0,0);1'); await Z(700); const r = await S('Page.captureScreenshot', {}); writeFileSync(`${D}tmp/p2-${n}-${String(g).padStart(2, '0')}.png`, Buffer.from(r.data, 'base64')); } }
+let ok = 0, all = 0; const N = await E("document.querySelectorAll('figure').length"); for (let i = 0; i < N; i += 2) { await E(`document.querySelectorAll('figure')[${i}].scrollIntoView();1`); await Z(160); }
+await Z(800); console.log('videos ready', await E("[...document.querySelectorAll('video')].filter(v=>v.readyState>=1).length+' of '+document.querySelectorAll('video').length"));
+await E("document.querySelectorAll('[data-a]')[0].click();document.querySelectorAll('textarea')[1].value='x';document.querySelectorAll('textarea')[1].oninput();document.getElementById('copy').click();1"); await Z(400); console.log('copied', JSON.stringify(await E('window.__copied')));
+ws.close(); p.kill();

@@ -19,12 +19,16 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 - First find what makes him do it: ask saved questions again with one fact changed (`scratch/gaps-1227/sweep2.py`). The owner, 12-27: find the cause, don't patch.
 - About 15-40 pairs for something new in the state, 50-100 for comparing numbers, 10-15 for one more move in a known lesson, and at least 4 checking pairs.
 
-**Checked 12-28 (F68; Neon and Grok, then counted again). Proposed to the owner, none built yet:**
-1. Flips up into an attack: `flip_up_edge` only lowers, and about 30 of the 50 built `thrown_fall` pairs stay (the 2:1 rule in `select_flips.py` keeps 5). No new pairs.
-2. Jump attack up close: the 88 `jump_attack` rows of `melee_out_of_reach` only lower.
-3. Blocking a ball: `own_ball` (40) teaches both halves again; nothing else in the draft raises block against a shot.
-4. A second field on the same spot: about 20 new lower-only pairs. 5. Firen's explosion out of reach: about 15.
-Left alone: shots at 20-79, landing dashes, a leap after a throw, run attack from far.
+**Checked 12-28 (F68; Neon and Grok, then counted again; the owner's notes the same day). None built yet. Every clip of `behaviour-problems.html` with its fix: `scratch/pages-1228/behaviour-problems-2.html`.**
+1. Flips up into an attack: `flip_up_edge` only lowers ("agreed"), and about 30 of the 50 built `thrown_fall` pairs stay (the 2:1 rule in `select_flips.py` keeps 5). Edge line: a quarter of the dash
+   (47-71 by fighter) instead of 60, the line agreed for landings. All landing moves stay on the menu ("i don't want to deny the landing options").
+2. Jump attack: the 88 `jump_attack` rows of `melee_out_of_reach` only lower. The owner: "redundant tbh", only useful for Henry; he likes the leap attack (Davis, Deep, Rudolf; John only out of his uppercut, frame 73) and Woody's sweeping kick.
+3. A jump or leap attack that comes too late: about 20 lower-only pairs (`jump_at_falling`, side B; plus "thrown out of reach"). Clips 8, 12, 20.
+4. A waiting follow-up whose enemy lands on the floor before its first key: drop it and ask again (clip 20.1; 5 of 282). Harness.
+5. Blocking a ball: about 18 pairs with the enemy calm on both boards (Grok's objection to `own_ball` holds: he is shooting in 25 of the 40 block boards, never on the other). `own_ball` stays lower-only.
+6. A second field on the same spot: about 20 new lower-only pairs. 7. Firen's explosion out of reach (93): about 15.
+8. Fewer price values: heal 18 rows to 11, transform 12 to 6 (the owner: "an if else statement with a range").
+Left alone: balls at 50-150 (cost no more than his other picks), landing dashes, run attack from far, running from a dizzy enemy, Louis's kick past the enemy.
 
 ## 1. First, small and clear
 
