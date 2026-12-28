@@ -314,6 +314,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   const gateFor = { air: null, landing: null, fall: null, grip: null, gripPunch: null };
   const gateRetried = { air: null, landing: null, fall: null, grip: null, gripPunch: null };
   const windowAsked = new Map();
+  const foeDownAt = new Map();
   let lastGuard = 0;
   let lastLandingTick = -2;
   let shown = { policy: policy.name, model: policy.model ?? null };
@@ -753,17 +754,18 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     }
 
     // A follow-up waits for its window without a new question, up to 17 ticks in Davis's many punch. When the enemy
-    // lands on the floor before its first key, the menu's own rule would no longer offer it, so it is dropped and a
-    // fresh question goes out (the owner, 12-28 on clip 20.1: "i'd like it fixed"; 5 of 282 follow-ups of the t9 games,
-    // none hit: scratch/behaviour-1228/followup.py).
-    if (String(action).startsWith('then_') && source === policy.name && arena.threats.length && !(plannedFor === action && planned?.begun?.())) {
+    // was up at the question and is on the floor before the first key, a striking follow-up is dropped and its window
+    // is asked about again (the owner, 12-28 on clip 20.1: "i'd like it fixed"; 5 of 282 follow-ups of the t9 games,
+    // none hit: scratch/behaviour-1228/followup.py). A pick made with him on the floor is the model's own and is played.
+    if (String(action).startsWith('then_') && source === policy.name && !(plannedFor === action && planned?.begun?.())
+      && foeDownAt.get(actionAskedAt) === false && arena.threats[0] && doing(arena.threats[0]) === 'knocked_down') {
       const why = {};
-      offer({ ...arena, answerTicks: 0 }, profile, why);
-      if ((why.withheld ?? []).some((w) => w.option === action && w.rule === 'targetDown')) {
+      offer(arena, profile, why);
+      if (why.strikes?.includes(action)) {
         counts.answers.enemyDown = (counts.answers.enemyDown ?? 0) + 1;
         drops.push({ askedAt: actionAskedAt, action, why: 'enemy_down' });
         action = 'wait'; source = 'idle'; stance = null; plannedFor = null; standing = null;
-        idleWhy = 'the enemy went down'; lastAsk = 0;
+        idleWhy = 'the enemy went down'; lastAsk = 0; windowAsked.clear();
       }
     }
 
@@ -936,6 +938,8 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       const prep = { copyMs: ms(p0, p1), menuMs: ms(p1, p2), questionsMs: ms(p2, p3) };
       const askedAt = tick;
+      foeDownAt.set(askedAt, foeDoing === 'knocked_down');
+      if (foeDownAt.size > 64) foeDownAt.delete(foeDownAt.keys().next().value);
       const record = { settled: false, askedAt, askedAtMs: nowMs, epoch, result: null, onChange: changeNow,
         ...(gateNow && { gate: gateNow }) };
       inFlight.push(record);

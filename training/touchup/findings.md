@@ -377,6 +377,8 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   - `airhits.py`, t9 and 12-12 games, enemy up: jump attack hurt him in 63 of 407 (Henry 6 of 18, Firen 12 of 33, John 19 of 182), leap attack 83 of 366, run attack 145 of 355, turning kick 102 of 316. HP lost in 30 ticks, whatever caused it.
   - `airstrict.py`, t9 games, a hit only when the enemy loses HP while the move itself plays (use this, not `airhits.py`): jump attack 30 of 269, leap attack 59 of 302. The three fighters that have both: jump 7 of 33, leap 59 of 302,
     so the leap is not better in general. Rudolf's leap by distance at its start: under 80 4 of 68, 80-200 31 of 51 (no clones out: 20 of 34), over 200 5 of 54. Deep 13 of 44, Davis 5 of 83. Henry's jump attack fires an arrow, which this misses.
+  - The leap as a follow-up with the enemy on the floor: offered in 12 questions of the t9 games, picked in 0. `leapfloor.py`, 37 saved questions where he picked it with the enemy up, only the enemy's state changed: 33 of 37 to 5 of 37.
+    None of the 300 floor pairs in data-t9 names the leap or any follow-up, so the rule carries over, but not fully. (With the full menu shown he then picks run attack 7 and jump attack 6; live those two are hidden.)
   - Clip 4.2's last jump is a landing dash (tick 1583): Firen 180 away and drinking, the dash carries 210, so he flew past him.
   - Balls by distance (`shotcut.py`): at 60-79 he lost 27 and dealt 17 after a ball, 29 and 14 after anything else; at 40-59 38 and 9 against 35 and 10.
   - Heal pairs sat at nearly the same MP values on 12-12 (15, "no" side 157-325) and 12-19 (12, 19-325), and only 12-12 drew the clean curve. So where the values sit does not explain the price mistakes.

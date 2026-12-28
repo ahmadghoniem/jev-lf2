@@ -28,7 +28,8 @@ the flip, about 30 praise staying down), so explain it again before building; 2,
 2. Jump attack: the 88 `jump_attack` rows of `melee_out_of_reach` only lower. The owner: "redundant tbh", only useful for Henry; he likes the leap attack (Davis, Deep, Rudolf; John only out of his uppercut, frame 73) and Woody's sweeping kick.
 3. A jump or leap attack that comes too late: about 20 lower-only pairs (`jump_at_falling`, side B; plus "thrown out of reach"). Clips 8, 12, 20.
 4. **Built 12-28, not played:** a waiting follow-up whose enemy lands on the floor before its first key is dropped and he is asked again (clip 20.1; 5 of 282; `src/executor/loop.mjs`, `scripts/check-menu-dispatch.mjs`).
-   The menu also no longer offers Davis's and Deep's leap as a follow-up against a man on the floor (`src/state/options.mjs`).
+   The leap itself stays on the menu there and nothing teaches it by name (`rulings.md`, "Menu"). After the training, run `scratch/behaviour-1228/leapfloor.py` again: the present model
+   goes from 33 to 5 of 37 when only the enemy's state changes to "on the floor".
 5. Blocking a ball: about 18 pairs with the enemy calm on both boards (Grok's objection to `own_ball` holds: he is shooting in 25 of the 40 block boards, never on the other). `own_ball` stays lower-only.
 6. A second field on the same spot: about 20 new lower-only pairs. 7. Firen's explosion out of reach (93): about 15.
 8. Fewer price values: heal 18 rows to 11, transform 12 to 6 (the owner: "an if else statement with a range").

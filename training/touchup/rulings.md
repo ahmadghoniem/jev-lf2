@@ -66,6 +66,8 @@ The owner's standing rulings on the harness, the asks, the data and the training
   (12-15: "there is heal an ally and heal myself. There is no more to think about"; again 12-27).
 - **Attacks at an enemy lying, getting up or blinking after a thaw are hidden** (`targetDown`; 12-10: "I want to hide what the model cannot make use of ... to help the
   model ask faster"; 12-12: asked if it should go entirely, "no").
+- **Davis's and Deep's leap attack stays on the menu as a follow-up, also with the enemy on the floor** (12-28: "it should offer them as a follow up but the model should know it shouldn't do follow up on an enemy on the
+  floor and not explicitly training that but we should have a general rule that falls into place natively"). No pair for it: the general rule is the quiz fact "a lying fighter can't be hit" and the floor pairs, which name other attacks.
 - **No question while we are held or frozen** (12-18, eb74fc6e: "we can make it so we don't ask while we are being held"; frozen, 12-19: "agreed since afaik nothing you do can
   unfreeze you"). Ask the moment we're free; an answer that lands before that is dropped.
 - **A drain move offers only "carry on" and "stop"** (see "Drain moves").

@@ -1073,10 +1073,11 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
       options[name] = `Stop ${plainMove(stopped)}.`;
       continue;
     }
-    // Davis's and Deep's leap attack hits only on its second Attack, so its own frames show no strike and it stayed on
-    // the menu against a man on the floor (12-28, clip 20.1). Its hit tick is in the profile.
-    const later = profile?.moves?.find((m) => m.entry === to && m.followUp?.length && m.hitTicks != null);
-    const strike = roundStrike(frames, to, centery) ?? (later ? { hitTicks: later.hitTicks } : null);
+    const strike = roundStrike(frames, to, centery);
+    // Davis's and Deep's leap attack hits only on its second Attack, so its own frames show no strike. It stays on the
+    // menu against a man on the floor and the model leaves it alone by itself (the owner, 12-28: "it should offer them
+    // as a follow up but the model should know"; picked 0 of 12 times there in the t9 games). `strikes` is for the loop.
+    if (explain && (strike || profile?.moves?.some((m) => m.entry === to && m.followUp?.length))) (explain.strikes ??= []).push(name);
     if (strike && enemy && !hold) {
       const targetDown = enemyWindow ? enemyWindow.lying : enemy.doing === 'knocked_down';
       const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;
