@@ -375,6 +375,9 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 - **After the owner's notes (12-28):**
   - Follow-up answers wait for their link with no new question (`followup.py`): 282 pressed, median 3 ticks, 13 of 10 or more. In 5 the enemy went from falling to lying meanwhile, none hit. Clip 20.1: answer at tick 558, key at 575, enemy on the floor from 566.
   - `airhits.py`, t9 and 12-12 games, enemy up: jump attack hurt him in 63 of 407 (Henry 6 of 18, Firen 12 of 33, John 19 of 182), leap attack 83 of 366, run attack 145 of 355, turning kick 102 of 316. HP lost in 30 ticks, whatever caused it.
+  - `airstrict.py`, t9 games, a hit only when the enemy loses HP while the move itself plays (use this, not `airhits.py`): jump attack 30 of 269, leap attack 59 of 302. The three fighters that have both: jump 7 of 33, leap 59 of 302,
+    so the leap is not better in general. Rudolf's leap by distance at its start: under 80 4 of 68, 80-200 31 of 51 (no clones out: 20 of 34), over 200 5 of 54. Deep 13 of 44, Davis 5 of 83. Henry's jump attack fires an arrow, which this misses.
+  - Clip 4.2's last jump is a landing dash (tick 1583): Firen 180 away and drinking, the dash carries 210, so he flew past him.
   - Balls by distance (`shotcut.py`): at 60-79 he lost 27 and dealt 17 after a ball, 29 and 14 after anything else; at 40-59 38 and 9 against 35 and 10.
   - Heal pairs sat at nearly the same MP values on 12-12 (15, "no" side 157-325) and 12-19 (12, 19-325), and only 12-12 drew the clean curve. So where the values sit does not explain the price mistakes.
   - `clipfacts.py`: in all 13 clips of groups 1, 4 and 5 the enemy was marked off camera at the question.

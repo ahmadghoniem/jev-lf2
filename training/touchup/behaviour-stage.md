@@ -19,15 +19,20 @@ up through a handoff. **Nothing here is ruled for training.** Each item: what th
 - First find what makes him do it: ask saved questions again with one fact changed (`scratch/gaps-1227/sweep2.py`). The owner, 12-27: find the cause, don't patch.
 - About 15-40 pairs for something new in the state, 50-100 for comparing numbers, 10-15 for one more move in a known lesson, and at least 4 checking pairs.
 
-**Checked 12-28 (F68; Neon and Grok, then counted again; the owner's notes the same day). None built yet. Every clip of `behaviour-problems.html` with its fix: `scratch/pages-1228/behaviour-problems-2.html`.**
+**Paused 12-28: the owner picks the project up later ("i just wanted to give feedback use it to your liking").** Of the list below only 4 is built. 7 is "agreed"; on 1 he said "not sure" about the counts (0 praise
+the flip, about 30 praise staying down), so explain it again before building; 2, 3, 5, 6, 8 wait for his answer. Then: build the pairs, show him, one full data build, training on his go.
+
+**Checked 12-28 (F68; Neon and Grok, then counted again; the owner's notes the same day). Every clip of `behaviour-problems.html` with its fix: `scratch/pages-1228/behaviour-problems-2.html`.**
 1. Flips up into an attack: `flip_up_edge` only lowers ("agreed"), and about 30 of the 50 built `thrown_fall` pairs stay (the 2:1 rule in `select_flips.py` keeps 5). Edge line: a quarter of the dash
    (47-71 by fighter) instead of 60, the line agreed for landings. All landing moves stay on the menu ("i don't want to deny the landing options").
 2. Jump attack: the 88 `jump_attack` rows of `melee_out_of_reach` only lower. The owner: "redundant tbh", only useful for Henry; he likes the leap attack (Davis, Deep, Rudolf; John only out of his uppercut, frame 73) and Woody's sweeping kick.
 3. A jump or leap attack that comes too late: about 20 lower-only pairs (`jump_at_falling`, side B; plus "thrown out of reach"). Clips 8, 12, 20.
-4. A waiting follow-up whose enemy lands on the floor before its first key: drop it and ask again (clip 20.1; 5 of 282). Harness.
+4. **Built 12-28, not played:** a waiting follow-up whose enemy lands on the floor before its first key is dropped and he is asked again (clip 20.1; 5 of 282; `src/executor/loop.mjs`, `scripts/check-menu-dispatch.mjs`).
+   The menu also no longer offers Davis's and Deep's leap as a follow-up against a man on the floor (`src/state/options.mjs`).
 5. Blocking a ball: about 18 pairs with the enemy calm on both boards (Grok's objection to `own_ball` holds: he is shooting in 25 of the 40 block boards, never on the other). `own_ball` stays lower-only.
 6. A second field on the same spot: about 20 new lower-only pairs. 7. Firen's explosion out of reach (93): about 15.
 8. Fewer price values: heal 18 rows to 11, transform 12 to 6 (the owner: "an if else statement with a range").
+9. Idea, not proposed yet: Rudolf's leap hits 31 of 51 from 80-200 away, 4 of 68 nearer and 5 of 54 farther (F68). Pairs could lower it nearer and farther; nothing teaches its distance.
 Left alone: balls at 50-150 (cost no more than his other picks), landing dashes, run attack from far, running from a dizzy enemy, Louis's kick past the enemy.
 
 ## 1. First, small and clear
