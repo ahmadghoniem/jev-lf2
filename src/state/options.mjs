@@ -1073,7 +1073,10 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
       options[name] = `Stop ${plainMove(stopped)}.`;
       continue;
     }
-    const strike = roundStrike(frames, to, centery);
+    // Davis's and Deep's leap attack hits only on its second Attack, so its own frames show no strike and it stayed on
+    // the menu against a man on the floor (12-28, clip 20.1). Its hit tick is in the profile.
+    const later = profile?.moves?.find((m) => m.entry === to && m.followUp?.length && m.hitTicks != null);
+    const strike = roundStrike(frames, to, centery) ?? (later ? { hitTicks: later.hitTicks } : null);
     if (strike && enemy && !hold) {
       const targetDown = enemyWindow ? enemyWindow.lying : enemy.doing === 'knocked_down';
       const hittableIn = enemyWindow ? enemyWindow.hittableIn : 0;

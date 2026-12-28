@@ -568,6 +568,27 @@ const savedAt = (run, tick) => readFileSync(`runs/${run}/judgements.jsonl`, 'utf
       const first = run.holds.find(({ keys }) => keys.length);
       assert.deepEqual(first?.keys, [P4_KEYS.right], `${pick} in LouisEX's run brakes first: ${JSON.stringify(run.holds)}`);
     }
+    // A follow-up that waits for its window is dropped when the enemy lands on the floor before its first key, and only
+    // then (12-28, clip 20.1: runs/2026-12-23T00-57-24 ticks 558-577, Davis's many punch into a leap attack).
+    const punches = (down, x = 180) => {
+      let asks = 0;
+      return runScripted({
+        seconds: 0.9, name: 'Davis',
+        frames: (t) => [woodyEnt({ id: 11, name: 'Davis', Ts: t < 24 ? Math.min(282, 270 + (t >> 1)) : 0, waiting: t % 2 }),
+          davisEnt({ id: 7, name: 'Firen', x, Ts: down && t >= down ? 230 : 0 })],
+        decide: async (_tick, { options }) => ({ action: asks++ === 0 && 'then_leap_attack' in options ? 'then_leap_attack' : 'wait' }),
+      });
+    };
+    const fell = await punches(12);
+    assert.ok(fell.rows.some(({ action, tick }) => action === 'then_leap_attack' && tick < 12), 'the follow-up waits while the enemy is up');
+    assert.equal(fell.counts.answers.enemyDown, 1, 'it is dropped once, when he lies down');
+    assert.ok(fell.rows.filter(({ tick }) => tick >= 12).every(({ action }) => action !== 'then_leap_attack'), 'and does not come back');
+    assert.ok(!fell.taps.some(({ key }) => key === P4_KEYS.jump), 'its Jump is never pressed');
+    assert.ok(fell.counts.decisions >= 2, 'a fresh question goes out');
+    const stood = await punches(null);
+    assert.equal(stood.counts.answers.enemyDown ?? 0, 0, 'nothing is dropped while he stays up');
+    assert.ok(stood.taps.some(({ key }) => key === P4_KEYS.jump), 'the same follow-up is pressed at its window');
+
     // A brake before a special goes out on its first tick, past the double-tap guard (12-25).
     const braked = await runScripted({
       seconds: 0.2, name: 'Firen', frames: () => [woodyEnt({ id: 7, name: 'Firen', Ts: 9, x: 400, As: 1 }), davisEnt({ x: 800 })],

@@ -351,6 +351,7 @@ function followUp(want, keys, profile = null) {
   };
   run.busy = () => !!rise || (step > 0 && step < PRESS_EVERY * 3);
   run.committed = () => !!rise;
+  run.begun = () => !!rise || step > 0;
   return run;
 }
 const HURT = new Set([...REELING, 'broken_guard', 'knocked_down', 'in_the_air']);
@@ -846,7 +847,8 @@ export function landingStep(choice, arena, keys) {
 const stance = (step, { runs = false, stop = !runs } = {}) => ({ kind: 'stance', step, busy: step.busy ?? (() => false),
                             done: step.done ?? (() => false),
                             steerKeys: step.steerKeys ?? null,
-                            committed: step.committed ?? (() => false), pending: step.pending ?? (() => false), runs, stop });
+                            committed: step.committed ?? (() => false), pending: step.pending ?? (() => false),
+                            begun: step.begun ?? (() => false), runs, stop });
 
 const STOP_REPRESS_TICKS = 7;
 const STOP_GIVE_UP_TICKS = 14;

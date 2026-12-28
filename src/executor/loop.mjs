@@ -752,6 +752,21 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
       deferred = null;
     }
 
+    // A follow-up waits for its window without a new question, up to 17 ticks in Davis's many punch. When the enemy
+    // lands on the floor before its first key, the menu's own rule would no longer offer it, so it is dropped and a
+    // fresh question goes out (the owner, 12-28 on clip 20.1: "i'd like it fixed"; 5 of 282 follow-ups of the t9 games,
+    // none hit: scratch/behaviour-1228/followup.py).
+    if (String(action).startsWith('then_') && source === policy.name && arena.threats.length && !(plannedFor === action && planned?.begun?.())) {
+      const why = {};
+      offer({ ...arena, answerTicks: 0 }, profile, why);
+      if ((why.withheld ?? []).some((w) => w.option === action && w.rule === 'targetDown')) {
+        counts.answers.enemyDown = (counts.answers.enemyDown ?? 0) + 1;
+        drops.push({ askedAt: actionAskedAt, action, why: 'enemy_down' });
+        action = 'wait'; source = 'idle'; stance = null; plannedFor = null; standing = null;
+        idleWhy = 'the enemy went down'; lastAsk = 0;
+      }
+    }
+
     if (!holding && GRIP_ACTIONS.has(action)) {
       if (pendingDispositions.has(deferred?.askedAt)) disposition(deferred, 'dropped', 'hold_ended');
       action = 'wait'; source = 'idle'; stance = null; plannedFor = null; deferred = null;
