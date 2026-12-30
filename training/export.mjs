@@ -75,12 +75,13 @@ const rareGot = {};
 for (const r of rarePool) { if (picked.has(r.id)) continue; picked.set(r.id, r); r.rareRow = true; got.rare++; for (const t of [...r.tags.filter((t) => RARE_TAGS.includes(t)), ...(r.guardBroken ? ['our_guard_broken'] : [])]) rareGot[t] = (rareGot[t] || 0) + 1; }
 
 const stub = { model: 'export', readyInMs: () => 0 };
-const judgements = new Map();
+// One game's questions at a time (rows come game by game): all of them at once went past the 6 GB limit on 12-30.
+let loaded = { run: null, rows: null };
 const loadRun = (run) => {
-  if (judgements.has(run)) return judgements.get(run);
+  if (loaded.run === run) return loaded.rows;
   const m = new Map(); const f = `${REPO}/runs/${run}/judgements.jsonl`;
   if (existsSync(f)) for (const l of readFileSync(f, 'utf8').split('\n')) { if (!l) continue; try { const j = readSavedRow(JSON.parse(l)); if (j.tick != null) m.set(j.tick, j); } catch {} }
-  judgements.set(run, m); return m;
+  loaded = { run, rows: m }; return m;
 };
 const drop = { notOnMenu: {}, shortOld: 0, noArena: 0, error: 0, pairMenu: 0, neutralNotNatural: 0, rushAttackRetired: 0 };
 const out = { train: [], val: [], holdout: [] };

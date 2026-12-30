@@ -14,6 +14,9 @@ STOP_STEP = 200
 MIN_ROWS = 10    # a cell with fewer rows is shown, never judged
 # Shown, never judged: a block that breaks the guard costs about what the same hit costs unblocked (findings F8), so it is no proven mistake.
 SHOWN_ONLY = {"block_that_breaks"}
+# Good habits a lesson could take away whole, as the 12-05 training took the flip after a throw. The mean score hides one of them: a model
+# that never blocks a shot and never flips after a throw still scored over the one that plays today (Neon, 12-30).
+CRITICAL = {("must_block_shot", "must_stay"), ("flips_up_mid_stage", "must_stay"), ("special_without_mp", "must_stay")}
 
 
 def load(folder):
@@ -49,21 +52,23 @@ def score(cells):
     return round(sum(ok) / len(ok), 4) if ok else None
 
 
-def worse(cells, base):
-    """[(habit, side, now, before)]: cells clearly worse than the model that plays today: 15 points more mistakes, and over a third."""
+def worse(cells, base, points=0.15, over=1 / 3):
+    """[(habit, side, now, before)]: cells clearly worse than the model that plays today: `points` more mistakes, and more than `over` in all."""
     out = []
     for habit, sides in cells.items():
         if habit in SHOWN_ONLY:
             continue
         for side, (bad, n) in sides.items():
             b, bn = (base.get(habit) or {}).get(side) or (0, 0)
-            if n >= MIN_ROWS and bn >= MIN_ROWS and bad / n > 1 / 3 and bad / n >= b / bn + 0.15:
+            if n >= MIN_ROWS and bn >= MIN_ROWS and bad / n > over and bad / n >= b / bn + points:
                 out.append((habit, side, round(bad / n, 2), round(b / bn, 2)))
     return out
 
 
 def stop(step, cells, base):
-    """At STOP_STEP the run stops when the exam as a whole is no better than the model that plays today, or three cells got clearly worse."""
+    """At STOP_STEP the run stops when the exam as a whole is no better than the model that plays today, when a critical good habit is gone, or
+    when three cells got much worse (small cells move by a few rows from eval to eval, so the bar is higher than for the log)."""
     if step != STOP_STEP or not base or score(cells) is None:
         return False
-    return score(cells) <= score(base) or len(worse(cells, base)) >= 3
+    gone = [w for w in worse(cells, base, 0.25, 0.5) if (w[0], w[1]) in CRITICAL]
+    return score(cells) <= score(base) or bool(gone) or len(worse(cells, base, 0.20, 0.45)) >= 3

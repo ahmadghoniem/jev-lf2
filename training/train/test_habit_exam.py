@@ -27,6 +27,15 @@ check("neither extreme beats telling them apart", H.score(flips) == H.score(stay
 check("a run that swings to the other extreme is caught", H.worse(stays, flips) == [("flip_attack", "must_stay", 1.0, 0.0)])
 check("it stops at its step only, and only against a base", H.stop(200, stays, flips) and not H.stop(160, stays, flips) and not H.stop(200, stays, {}))
 check("a better run goes on", not H.stop(200, good, flips))
+cell = lambda bad, n=20: [bad, n]
+many = {f"habit{i}": {"habit": cell(4), "must_stay": cell(1)} for i in range(12)}
+base = {**{h: {"habit": cell(16), "must_stay": cell(1)} for h in many}, "must_block_shot": {"habit": cell(0, 0), "must_stay": cell(8)}}
+now = {**many, "must_block_shot": {"habit": cell(0, 0), "must_stay": cell(8)}}
+check("a critical good habit that is gone stops a run whose score went up", H.score(now) > H.score(base) and not H.stop(200, now, base)
+      and H.stop(200, {**now, "must_block_shot": {"habit": cell(0, 0), "must_stay": cell(20)}}, base))
+wobble = {**now, **{f"habit{i}": {"habit": cell(4), "must_stay": cell(8)} for i in range(3)}}
+gone = {**now, **{f"habit{i}": {"habit": cell(4), "must_stay": cell(10)} for i in range(3)}}
+check("three small cells a little worse go on, three much worse stop", not H.stop(200, wobble, base) and H.stop(200, gone, base))
 shown = {**good, "block_that_breaks": {"habit": [20, 20], "must_stay": [20, 20]}}
 check("a habit that is only shown changes no score and stops nothing", H.score(shown) == 1.0 and not H.worse(shown, {**good, "block_that_breaks": {"habit": [0, 20], "must_stay": [0, 20]}}))
 few = H.tally(rows[:5], ["flip_up"] * 5)

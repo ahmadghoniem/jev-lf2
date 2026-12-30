@@ -58,6 +58,9 @@ export function unsuited(move, a) {
   if (move.effect === 'transform') return null;   // nothing can hit him during its 73 ticks
   if (move.effect === 'teleport_to_enemy') return foe.gap < TELEPORT_FROM ? 'enemy near already' : null;
   if (['weapon', 'invisible', 'clone'].includes(move.effect)) return foe.gap < CAST_ROOM ? 'enemy too near for a slow cast' : null;
+  // A field or ice column before him, or on him, stops a shot and hits or holds a fighter whose move carries him there (follow-ups too).
+  const inTheWay = (o) => Math.sign(o.dx) === Math.sign(foe.dx) && Math.abs(o.dx) < foe.gap + BODY_HALF && Math.abs(o.dz ?? 0) < BOT.HIT_Z;
+  if ([...(a.walls ?? []), ...(a.ownEnergy ?? []).filter(ourField)].some(inTheWay)) return 'a field or ice column in the way';
   if (move.kind === 'melee' || move.effect === 'grab') {
     if (move.form === 'shield' && (a.ownEnergy ?? []).some(ourField)) return 'a field of ours stands already';
     return swingTouches(move, a) ? null : 'enemy out of the swing';
@@ -71,7 +74,5 @@ export function unsuited(move, a) {
   if (move.range && foe.gap > move.range) return 'enemy out of range';
   if (doing(foe) === 'frozen' && move.name === 'icicle') return 'icicle at a frozen enemy';
   if (framesFor(foe.id)?.[foe.frame]?.state === FIRE_RUN) return 'a shot into his fire run';
-  const between = (o) => Math.sign(o.dx) === Math.sign(foe.dx) && Math.abs(o.dx) < foe.gap && Math.abs(o.dz ?? 0) < BOT.HIT_Z;
-  if ([...(a.walls ?? []), ...(a.ownEnergy ?? []).filter(ourField)].some(between)) return 'a field or ice column between';
   return null;
 }

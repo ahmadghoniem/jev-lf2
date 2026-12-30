@@ -158,6 +158,7 @@ BLOCK_PERCENT = 8
 LOWER_ONLY = {
     "field_punishes_walk_in": "26 of 41 raised walking in where it loses, mostly at an enemy who shoots",
     "unblockable_incoming": "all 50 raised block at an attacking enemy within 80, where 71% of blocks end in a broken guard within 1 s",
+    "normal_ball_into_reflecting_strike": "it raised John's blast at a calm enemy 80-200 away, where it does worse than his other picks",
     "lying_filter_off": "it raised punches and shots at an enemy within 80 where he picks them too often already",
     "icicle_on_frozen": "he never picks it at a frozen enemy (0 of 486); it raised the icicle up close, where it dealt nothing",
     "invisible_filter_off": "an invisible enemy is in 53 of 40,418 questions against Rudolf; it raised attacks on a visible one",
@@ -200,7 +201,7 @@ FAMILY_LIMIT = {"lying_filter_off": {"train": 30, "dev": 10}, "our_guard_broken"
                 # Only lowers balls and was the second biggest family (265).
                 "ball_overlap_miss": {"train": 120, "dev": 20},
                 # One clash fact each; together they raised Davis's energy ball most of all.
-                "normal_ball_into_reflecting_strike": {"train": 60, "dev": 15}, "our_piercing_vs_breaker": {"train": 25, "dev": 8},
+                "normal_ball_into_reflecting_strike": {"train": 40, "dev": 10}, "our_piercing_vs_breaker": {"train": 25, "dev": 8},
                 "incoming_piercing_vs_our_normal": {"train": 25, "dev": 6}, "ice_ball_converts_ours": {"train": 25, "dev": 7},
                 # Lowers the dash away on landing; the dash toward him, 82% of his landings, stands next.
                 "landing_dash_edge": {"train": 28, "dev": 8},
