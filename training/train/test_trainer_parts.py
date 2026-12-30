@@ -53,7 +53,7 @@ check("a lower-only pair raises no other move", float(low.grad[2]) > 0 and all(f
 alike = ns["only_ours_differs"]
 check("the other moves are held alike only where our own numbers differ",
       alike({"diff": ["state.me.mp", "options.wait"]}) and not alike({"diff": ["state.me.hp", "state.threats[0].name"]})
-      and not alike({"diff": ["options.grab"]}))
+      and not alike({"diff": ["options.grab"]}) and not alike({}))
 
 # 3a: a paid cancel that works is full credit (owner 12-11); an old "wasteful" key is ignored; fail stays 0.0
 rows_p = [

@@ -622,8 +622,10 @@ def flip_margin_of(pr, recs, lg, rest_fixed=False):
 
 def only_ours_differs(pr):
     """Only our own numbers (MP, HP, guard) differ between the boards, so every other move is worth the same on both. Another enemy,
-    distance, pose or shot changes the other moves too (12-30; it used to run wherever a pair had no `boards`, two fights included)."""
-    return all(d.startswith(("state.me.", "options.")) for d in pr["diff"]) and any(d.startswith("state.me.") for d in pr["diff"])
+    distance, pose or shot changes the other moves too (12-30; it used to run wherever a pair had no `boards`, two fights included).
+    A pair that doesn't list what differs is two different fights (`strike_link` in data-t12)."""
+    diff = pr.get("diff") or []
+    return all(d.startswith(("state.me.", "options.")) for d in diff) and any(d.startswith("state.me.") for d in diff)
 
 
 def flip_good_loss(pr, recs, good_lg, bad_margin):

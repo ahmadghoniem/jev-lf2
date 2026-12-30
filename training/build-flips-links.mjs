@@ -120,6 +120,8 @@ for (const run of runOrder(readdirSync('runs').filter((d) => /^2026-/.test(d) &&
 }
 
 const rows = { train: [], dev: [] }, table = {};
+const diff = (x, y, at) => (JSON.stringify(x) === JSON.stringify(y) ? [] : x && y && typeof x === 'object' && typeof y === 'object'
+  ? [...new Set([...Object.keys(x), ...Object.keys(y)])].flatMap((k) => diff(x[k], y[k], Array.isArray(x) ? `${at}[${k}]` : `${at}.${k}`)) : [at]);
 const num = (v) => Number(String(v).split(' ')[0]);
 for (const sp of ['train', 'dev']) for (const [who, want] of Object.entries(TARGET[sp])) {
   const pool = pools[sp].filter((m) => m.who === who), works = pool.filter((m) => m.kind === 'works'), fails = pool.filter((m) => m.kind !== 'works');
@@ -142,7 +144,8 @@ for (const sp of ['train', 'dev']) for (const [who, want] of Object.entries(TARG
     const { A, B, shared } = best, side = (m) => ({ state: m.ask.state, instructions: m.ask.instructions, options: m.ask.options });
     const told = (m) => ({ run: m.run, tick: m.tick, mirrored: m.mirror, proof: m.why, he: m.doing, ahead: m.x, ...(m.lands != null && { lands_in: m.lands }) });
     rows[sp].push({ family: 'strike_link', variant: `${who}: ${B.group}`, id: `strike_link:${B.run}/${B.tick}`, run: B.run, names: { me: who, threats: [B.foe] }, ruled_out: [B.key], bad_side: 'B', verification: 'game log and frame replay',
-      shared_options: shared, boards: boardRefs(A, B), evidence: { A: told(A), B: told(B) }, why: `A: ${A.why}. B: ${B.why}.`, A: side(A), B: side(B) });
+      shared_options: shared, boards: boardRefs(A, B), evidence: { A: told(A), B: told(B) }, why: `A: ${A.why}. B: ${B.why}.`, A: side(A), B: side(B),
+      diff: [...diff(A.ask.state, B.ask.state, 'state'), ...diff(A.ask.options, B.ask.options, 'options')] });
     for (const m of [A, B]) { spent.add(m.event); perRun[m.run] = (perRun[m.run] ?? 0) + 1; }
     for (const k of [`A ${A.foe}`, `B ${B.foe}`, B.group]) used[k] = times(k) + 1;
     made++;
