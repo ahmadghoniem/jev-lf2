@@ -611,13 +611,17 @@ def flip_parts(pr, recs, lgs):
     return bad, good
 
 
-def flip_margin_of(pr, recs, lg, rest_fixed=False):
-    """How far the ruled-out options sit above the rest on one board (log-sum-exp gap)."""
+def flip_margin_of(pr, recs, lg, as_block=False):
+    """How far the ruled-out options sit above the rest on one board (log-sum-exp gap). `as_block`: the same value, but the
+    rest moves as one block, every other move by the same amount. The rest used to be held still here, so lowering every
+    score at once looked like progress: the scores slid from -2 to -115 and the menu went flat (12-30, F70)."""
     idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lg.device)
     keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lg.device); keep[idx] = False
     lg = lg.float()
     rest = torch.logsumexp(lg[keep], -1)
-    return torch.logsumexp(lg[idx], -1) - (rest.detach() if rest_fixed else rest)
+    if as_block:
+        rest = rest.detach() + lg[keep].mean() - lg[keep].mean().detach()
+    return torch.logsumexp(lg[idx], -1) - rest
 
 
 def only_ours_differs(pr):
@@ -632,8 +636,49 @@ def flip_good_loss(pr, recs, good_lg, bad_margin):
     """Every pair family, the board where the move works: the contrast term's other half (the owner, 12-11, council
     lf2-final-review D20; every family since owner 12-12, council lf2-reach D4). The bad board's margin is fixed
     here; this side's margin rises until it clears it by --flip-margin, so the pair teaches "worse here than there"
-    and not "never"."""
+    and not "never". A `good_only` pair looks at its own board only: its bad board isn't taught, so chasing it never ends (F70)."""
+    if pr.get("good_only"):
+        return F.softplus(-flip_margin_of(pr, recs, good_lg))
     return F.softplus(bad_margin.detach() - flip_margin_of(pr, recs, good_lg) + args.flip_margin)
+
+
+HOLD_WEIGHT = 0.5
+
+
+def hold_loss(pr, recs, lg, untrained):
+    """The board a one-sided pair doesn't teach: the lesson may not leak there. A raised move may not rise above where the
+    untrained model had it, a lowered one may not fall below. Without it "the enemy is off camera: close in" became
+    "close in" on 35 of 90 other boards; with it 13 (the model that plays today: 5) (12-30, F70)."""
+    sign = 1.0 if pr.get("good_only") else -1.0
+    return HOLD_WEIGHT * F.relu(sign * (flip_margin_of(pr, recs, lg) - untrained))
+
+
+def loop_counts():
+    """The loop counts of the logits `logits_k` returns now, in its order."""
+    if m.loop is None:
+        return (1,)
+    return tuple(m.loop.multi) if m.loop.multi else (int(m.loop.k),)
+
+
+@torch.no_grad()
+def untrained_margins(pairs):
+    """{pair id(): {loop count: margin}} of each one-sided pair's untaught board, asked before the first training step."""
+    boards = []
+    for pr in pairs:
+        recs = flip_recs(pr, False) if pr.get("bad_only") or pr.get("good_only") else None
+        if recs:
+            bad = 1 if pr["bad_side"] == "B" else 0
+            boards.append((recs[bad if pr.get("good_only") else 1 - bad], (pr, recs)))
+    out = {}
+    for k in ((None,) if m.loop is None else LOOP_KS or (1, 2, 3)):
+        if k is not None:
+            m.loop.multi = None; m.loop.k = k
+        for grp in micro_batches(boards):
+            lgk, _ = logits_k([g[0] for g in grp])
+            for (_, (pr, recs)), lg in zip(grp, lgk[0]):
+                out.setdefault(id(pr), {})[k or 1] = float(flip_margin_of(pr, recs, lg))
+    set_eval_loop()
+    return out
 
 
 def flip_loss(pr, recs, lgs):
@@ -642,18 +687,18 @@ def flip_loss(pr, recs, lgs):
         keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lgs[0].device); keep[idx] = False
         bad, good = (lgs[1], lgs[0]) if pr["bad_side"] == "B" else (lgs[0], lgs[1])
         bad = bad.float()
-        push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
+        push = F.softplus(flip_margin_of(pr, recs, bad, as_block=True))
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
         # "Rate the other moves alike on both boards": with the enemy on the floor it copied how much he wants to block a
         # standing one (F67, 12-28).
         out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if only_ours_differs(pr) else push
-        # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
+        # A `bad_only` pair stops here: its good board isn't taught and sinks along, so the contrast would push forever (F70).
+        if pr.get("bad_only"):
+            return out
+        # The bad board's half of the two-board contrast, for every two-sided pair (owner 12-12, council lf2-reach D4):
         # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
         # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
-        # A `bad_only` pair only lowers: its other moves stay fixed, or the pair would raise whatever stands next (12-30).
-        out = out + F.softplus(flip_margin_of(pr, recs, bad, rest_fixed=bool(pr.get("bad_only")))
-                               - flip_margin_of(pr, recs, good).detach() + args.flip_margin)
-        return out
+        return out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach() + args.flip_margin)
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
@@ -1732,8 +1777,13 @@ with STREAM("flip"):
 train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
-step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0
+step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0; menu_seen = [0.0, 0.0, 0]
 parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
+
+# Before a resume loads the trained weights: the held boards keep the untrained model's level.
+m.eval(); t_held = time.time()
+HELD_AT = untrained_margins(flips_train) if flips_train and args.flips_per_step and args.flip_loss == "push_down" else {}
+m.train(); log(event="held_boards", n=len(HELD_AT), s=round(time.time() - t_held))
 
 resume_file = resolve_resume_path()
 if resume_file is not None:
@@ -1890,21 +1940,29 @@ while step < total:
                 fl = 0.0
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
-                    halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
                     # A `good_only` pair (five arrows against several enemies, owner 12-25): the move works on both
-                    # boards, so nothing is pushed down on the other one; it only gives the margin to rise above.
-                    fl = fl + (0.0 if pr.get("good_only") else 1.0) * args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
+                    # boards, so nothing is pushed down on the other one; it is only kept from rising there too.
+                    if pr.get("good_only"):
+                        terms = [hold_loss(pr, recs, lgs[n_], HELD_AT[id(pr)][k]) for k, lgs in zip(loop_counts(), lgk, strict=True)]
+                    else:
+                        terms = [flip_loss(pr, recs, [target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]])
+                                 for i, lgs in enumerate(lgk)]
+                        seen = lgk[0][n_].detach().float(); menu_seen[0] += float(seen.mean()); menu_seen[1] += float(seen.std()); menu_seen[2] += 1
+                    fl = fl + args.flip_weight * sum(terms) / len(terms) / max(1, len(live))
                     bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
-            # Every live pair but a `bad_only` one (wall pairs, owner 12-22): the good board gets its half of the
-            # contrast (flip_good_loss).
-            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m) if not live[j][0].get("bad_only")]):
+            # The good board gets its half of the contrast (flip_good_loss); a `bad_only` pair's (wall pairs, owner 12-22) is
+            # only kept from falling along.
+            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
                 lgk, _ = logits_k([g[0] for g in grp])
                 fl = 0.0
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
-                    fl = fl + args.flip_weight * sum(flip_good_loss(pr, recs, lgs[n_], bad_m[j][i])
-                                                     for i, lgs in enumerate(lgk)) / len(lgk) / max(1, len(live))
+                    if pr.get("bad_only"):
+                        terms = [hold_loss(pr, recs, lgs[n_], HELD_AT[id(pr)][k]) for k, lgs in zip(loop_counts(), lgk, strict=True)]
+                    else:
+                        terms = [flip_good_loss(pr, recs, lgs[n_], bad_m[j][i]) for i, lgs in enumerate(lgk)]
+                    fl = fl + args.flip_weight * sum(terms) / len(terms) / max(1, len(live))
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
             got_ = len(live)
         else:
@@ -1926,6 +1984,9 @@ while step < total:
         elif LOOP_KS:
             extra_log["loop_ks"] = list(LOOP_KS)
         extra_log["parts"] = {k: round(v / max(1, run_n), 4) for k, v in parts.items()}
+        if menu_seen[2]:   # the bad boards' mean score and spread: a slide or a flat menu shows here first (F70)
+            extra_log["menu_mean"] = round(menu_seen[0] / menu_seen[2], 2); extra_log["menu_std"] = round(menu_seen[1] / menu_seen[2], 2)
+            menu_seen = [0.0, 0.0, 0]
         if FACTS_SCHED:
             extra_log["facts_per_step"] = n_facts; extra_log["fact_weight"] = fact_w
         log(event="train", step=step, of=total, loss=round(run_loss / max(1, run_n), 4), lr=lrs[0],

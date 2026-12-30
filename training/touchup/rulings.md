@@ -153,7 +153,8 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Nothing is put off to a second training** (12-30, "a hard rule"): "training 2 is only for stuff that shows up as problems after running games based on training 1 model". What we know
   now goes into training 1 or is dropped.
 - **Quiz:** `off_screen_shot` is out (12-30: "agreed remove it take it off"): true, but it pulled against "never attack off camera".
-- **A `bad_only` pair raises nothing at all** since 12-30: it used to lift the moves beside the lowered one, in the trainer. He asked what it is about; explained on 12-30.
+- **A `bad_only` pair favours no other move:** what the lowered move loses goes to all the others alike (since the afternoon of 12-30). The morning's rule, "raises nothing at all", helped flatten training 1's
+  menu (`findings.md` F70). The board a one-sided pair doesn't teach is held at the untrained model's level.
 - **The jump attack is only lowered**, at a jumping enemy too: within 80 of one it dealt 15 HP or more in 11 of 96, his other picks in 25% of 244 (t9 and 12-12 games).
 
 ### By lesson

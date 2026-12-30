@@ -393,6 +393,27 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   of the many punch struck and 2 hit, both 15-16 ticks after it. In 38 more he never struck, and when the lock was over the enemy was out of that place in all 38.
 - What we said before was wrong: the enemy's height ("24-57 up" against "15 up"). The follow-up text that named the height is gone (12-30).
 
+## F70. Training 1 on data-t12 collapsed into waiting: the pair loss pushed every score down together (12-30, `scratch/final-1230/collapse/`)
+
+- Stopped itself at step 200: `wait` on 979 of 1,108 exam questions (668 before training), every two-sided family at 0%. He didn't learn to like waiting: the menu went flat. In the saved step 200 the mean score was -115
+  (untrained -2, step 40 -47), the spread 0.08 (untrained 0.61), and `wait` led by 0.13 (Fable 5.2 on Qualia, 16 boards, `work/collapse/`). The 12-19 run slid too (-17 at step 40, -82 at 200) and stayed alive.
+- Two causes, found apart by Neon and Fable. (1) `push` and the lower-only rule of `047a099` held the other moves still, so lowering every score at once looked like progress. (2) A one-sided pair chased
+  the board it doesn't teach, which sank along, so its push never ended; 43% of data-t12's pairs only lower, none of data-t9's.
+- Ruled out: the shuffled menu (`now_sorted`: 0 of 60 two-sided pairs through step 80).
+- Small copies on a Colab T4 (all 24 layers, 80 steps, pairs only; 60 two-sided and 30 lower-only checking pairs; `out-colab.txt`, `out-colab2.txt`). "Closer" counts walk closer, close in and run in on their 90 good boards:
+
+  | Pair loss | Two-sided right | Waits of 90 | Closer of 90 | Mean score |
+  |---|---|---|---|---|
+  | untrained | 1 | 58 | 3 | -3.0 |
+  | as in training 1, sorted menu | 0 | 56 | 21 or more | not logged |
+  | both causes fixed (`joint`) | 58 | 3 | 35 or more | -5.5 |
+  | the same, untaught boards held (`hold`, in the trainer now) | 54 | 0 | 13 | -1.5 |
+  | the model that plays now (t9, step 360) | 51 | not in its top 9 picks | 5 | -89 (Fable, 16 boards) |
+
+- "Walk closer" came from the 50 `offscreen_close_in` pairs, which only raise it; no pair lowers `close_distance`. So `hold_loss`: on the board a one-sided pair doesn't teach, a raised move may not rise above the untrained model's level and
+  a lowered one may not fall below. Not tried to the end: stopping the raise once the move leads (`hinge`, stopped before step 20).
+- The log of a run now shows `menu_mean` and `menu_std` every 25 steps; the failed run was 45 below its start with half the spread at step 40.
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |

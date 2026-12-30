@@ -20,11 +20,11 @@ def check(name, ok, detail=""):
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
-        "flip_margin_of", "only_ours_differs", "flip_good_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
+        "flip_margin_of", "only_ours_differs", "flip_good_loss", "hold_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
 logged = []
 ns = {"passes_blunders": passes_blunders, "block_top_groups": block_top_groups, "torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0, token_budget=1 << 20),
-      "log": lambda **kw: logged.append(kw)}
+      "log": lambda **kw: logged.append(kw), "HOLD_WEIGHT": 0.5}
 exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in want], []), "train", "exec"), ns)
 
 names = ["punch", "defend", "special_energy_blast", "wait"]
@@ -45,11 +45,33 @@ g = bad2.grad[[0, 1, 3]]
 check("D4 no replacement move named (the kept moves keep one sign, none singled out)",
       float(g.max() - g.min()) < 1e-6 or all(v <= 0 for v in g.tolist()), f"{g.tolist()}")
 
-# 12-30: a `bad_only` pair only lowers, so its other moves get no push; and the moves other than the tested one are only
-# held alike where nothing but our own numbers differs (it used to run on two different fights when a pair named no boards).
+# 12-30 (F70): no pair lesson may gain from lowering every score at once, a one-sided pair looks at its own board only and
+# goes quiet once learned; and the moves other than the tested one are only held alike where nothing but our own numbers
+# differs (it used to run on two different fights when a pair named no boards).
+low_pr = {**pr, "bad_only": True, "diff": ["state.threats[0].doing"]}
+up_pr = {**pr, "good_only": True}
 low = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
-ns["flip_loss"]({**pr, "bad_only": True, "diff": ["state.threats[0].doing"]}, recs, [good.detach(), low]).backward()
-check("a lower-only pair raises no other move", float(low.grad[2]) > 0 and all(float(low.grad[i]) == 0 for i in (0, 1, 3)), f"{low.grad.tolist()}")
+low_l = ns["flip_loss"](low_pr, recs, [good.detach(), low]); low_l.backward()
+rest_g = low.grad[[0, 1, 3]]
+check("a lower-only pair moves the other moves as one block", float(low.grad[2]) > 0 and float(rest_g.max() - rest_g.min()) < 1e-6, f"{low.grad.tolist()}")
+check("a lower-only pair doesn't look at its untaught board and goes quiet once learned",
+      abs(low_l.item() - ns["flip_loss"](low_pr, recs, [good.detach() * 9, low.detach()]).item()) < 1e-6
+      and ns["flip_loss"](low_pr, recs, [good.detach(), torch.tensor([0.4, 0.1, -9.0, -0.2])]).item() < 1e-3)
+up = torch.tensor([0.4, 0.1, -1.5, -0.2], requires_grad=True)
+up_l = ns["flip_good_loss"](up_pr, recs, up, torch.tensor(-9.0)); up_l.backward()
+check("a raise-only pair doesn't look at its untaught board and goes quiet once learned",
+      float(up.grad[2]) < 0 and abs(up_l.item() - ns["flip_good_loss"](up_pr, recs, up.detach(), torch.tensor(9.0)).item()) < 1e-6
+      and ns["flip_good_loss"](up_pr, recs, torch.tensor([0.4, 0.1, 12.0, -0.2]), torch.tensor(9.0)).item() < 1e-3)
+two = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
+ns["flip_loss"](pr, recs, [good.detach(), two]).backward()
+gg = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
+ns["flip_good_loss"](pr, recs, gg, torch.tensor(0.0)).backward()
+check("no pair lesson gains from moving every score together", all(abs(float(x.grad.sum())) < 1e-6 for x in (low, up, two, gg)),
+      f"{[float(x.grad.sum()) for x in (low, up, two, gg)]}")
+at0 = float(ns["flip_margin_of"](pr, recs, torch.tensor([0.4, 0.1, 1.5, -0.2])))
+held = lambda p, v: ns["hold_loss"](p, recs, torch.tensor([0.4, 0.1, v, -0.2]), at0).item()
+check("the untaught board: a raised move may not rise there, a lowered one may not fall; the other way is free",
+      held(up_pr, 3.0) > 0 and held(up_pr, 0.5) == 0 and held(low_pr, 0.5) > 0 and held(low_pr, 3.0) == 0 and held(up_pr, 1.5) < 1e-6)
 alike = ns["only_ours_differs"]
 check("the other moves are held alike only where our own numbers differ",
       alike({"diff": ["state.me.mp", "options.wait"]}) and not alike({"diff": ["state.me.hp", "state.threats[0].name"]})
@@ -309,8 +331,10 @@ check("D3 eval_flips logs mean_p_good next to the bad-board probability",
 _go = ns["eval_flips"]([{**_ef_pair, "good_only": True}], "flips_dev")["melee_out_of_reach"]
 check("good_only pair: never counted as a wrong pick, passes when rated higher where taught",
       _go["top_ruled_out"] == 0 and _go["joint_pass"] == 1, f"{_go}")
-check("good_only pair: the training step gives its other board no weight",
-      '(0.0 if pr.get("good_only") else 1.0) * args.flip_weight * sum(flip_loss(' in src)
+_step = src[src.index("bad_m = {}"):src.index("got_ = len(live)")]
+check("one-sided pairs: the training step only holds the board they don't teach",
+      _step.index('if pr.get("good_only"):') < _step.index("hold_loss(") < _step.index("flip_loss(pr, recs, [")
+      and _step.index('if pr.get("bad_only"):') < _step.rindex("hold_loss(") < _step.index("flip_good_loss(pr, recs, lgs"))
 check("D3 mean_p_good is logged in the eval_flips event",
       any(e.get("event") == "eval_flips" and e.get("melee_out_of_reach", {}).get("mean_p_good") is not None
           for e in logged),
