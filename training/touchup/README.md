@@ -4,9 +4,9 @@ Read this first, then only what the task needs.
 
 - **Model that plays now:** `t9`, step 360 of the 12-19 training (`training/train/models/t9-step360-bf16`), looped (layers 9-17, K = 2).
 - **Its data:** `training/data-t9` (2,502 training pairs, 357 checking pairs).
-- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`), the full build is `training/data-t10`, and the owner gave
-  the go for two trainings on Qualia within the credits he has, 90 games after each at K = 2, and 90 more at K = 1 (783cf9cd:1189). The training stops
-  itself at step 200 when the habit exam or the price graph looks wrong.
+- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t10`. One training on Qualia, then the
+  model is downloaded and the job ends: the owner decides about games afterwards. A second training only for problems those games show. The training stops itself at
+  step 200 when the habit exam or the price graph looks wrong.
 
 ## Ground rules for this folder
 - Every claim carries a check: a command, a run and tick, or a commit. "Probably" is not a finding ("i don't want probably i want you to

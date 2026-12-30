@@ -108,7 +108,9 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # one already stands.
         "jump_at_falling", "move_never_touches", "own_field_spot",
         # 12-30 (the owner: "use the enemy examples towards us as a refernce"): the leap that meets him in the air, out of a heavy punch or at a jump.
-        "leap_at_airborne"]
+        "leap_at_airborne",
+        # 12-30 ("do the links i like them"): Woody's turning kick into the flip kick, Dennis's run attack into the super punch.
+        "strike_link"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).

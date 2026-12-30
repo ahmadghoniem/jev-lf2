@@ -136,9 +136,14 @@ The owner's standing rulings on the harness, the asks, the data and the training
   family may have over 1.5 times the other's pairs (was 2 to 1, which kept 5 of 50 thrown falls).
 - **No pairs of their own:** running from a dizzy enemy and John running with his own field up. Both came from the 58 `run_out_at_edge` pairs of data-t9, which only lower
   now; the exam watches both.
-- **Not taught yet: the leap at an enemy who jumped by himself.** It works (Davis hit 42 of 53, Deep 32 of 48 such leaps in October and November,
-  `scratch/final-1230/shadow/leapair.py`; no hit log then, and the menu offered it mostly at good moments), but the saved games give 7 clean pairs and none to check
-  (`leap_at_jumper` in `build-flips-reach.mjs`). It needs played-out games in which the enemy jumps.
+- **The leap that meets him in the air is taught as good** (`leap_at_airborne`): out of Davis's heavy punch, and at an enemy who jumped. The CPU's Davis does the first with 136 of 153
+  hits, out of the many punch 2 of 48; the follow-up text says how high the enemy is, which is what sets the two apart. The CPU's moments are examples too (12-30: "use the
+  enemy examples towards us as a refernce doesn't need to be us who's doing the move"; `training/mirrored.mjs`, `training/tick-arena.mjs`).
+- **Two links into a heavy hit** (`strike_link`; 12-30: "do the links i like them"): Woody's turning kick into the flip kick, Dennis's run attack into the super punch.
+- **Nothing is put off to a second training** (12-30, "a hard rule"): "training 2 is only for stuff that shows up as problems after running games based on training 1 model". What we know
+  now goes into training 1 or is dropped.
+- **Quiz:** `off_screen_shot` is out (12-30: "agreed remove it take it off"): true, but it pulled against "never attack off camera".
+- **A `bad_only` pair raises nothing at all** since 12-30: it used to lift the moves beside the lowered one, in the trainer. He asked what it is about; explained on 12-30.
 - **The jump attack is only lowered**, at a jumping enemy too: within 80 of one it dealt 15 HP or more in 11 of 96, his other picks in 25% of 244 (t9 and 12-12 games).
 
 ### By lesson

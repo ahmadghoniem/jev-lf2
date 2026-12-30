@@ -2633,18 +2633,6 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "only while Rudolf is invisible, when state me.name shows Rudolf and invisible_ticks is counting down",
         "only after Rudolf spawns shadow clones, when state me.name shows Rudolf and the clones are still alive",
     ], ["src/state/options.mjs turn_back", "src/executor/actions.mjs turn_back", "state me.name"]))
-    facts.append(engine_fact("off_screen_shot", "rules", "ranged_off_screen", [
-        "What happens to an ordinary flying ball when it goes out of the camera's view?",
-        "Can a flying ball hit a fighter who is outside the camera's view?",
-        "Where does the game remove a type-3 projectile that flies out of the stage?",
-    ], "The camera does not affect the ball. It can hit an off-screen fighter if their boxes meet. "
-       "The stage removes it once it goes more than 300 pixels past either end; its own lifetime can end it sooner.", [
-        "The camera stops the ball the instant it goes past the edge of the visible screen: it vanishes out of view, so it can never hit an off-screen fighter or travel across the rest of the stage.",
-        "The ball keeps flying when it goes out of the camera's view, but hit tests pause off screen, so it cannot hit an off-screen fighter and stays alive until it passes 300 pixels past either end of the stage.",
-        "The camera does not stop the ball and it can hit an off-screen fighter, but the stage removes it the instant it goes past either end of the stage with no 300-pixel margin beyond the boundary.",
-        "The camera does not affect the ball while it stays inside the stage, where it can hit an off-screen fighter, and once it goes to either end of the stage it bounces straight back into the arena.",
-        "The camera does not affect the ball, so it can hit an off-screen fighter and keeps flying forever after it goes past either end of the stage until its own lifetime expires with no stage distance removal at all.",
-    ], ["px.js J6av @883878 (type 3, x < -300 or x > stage width + 300)", "px.js ZLbB @893696 (world hit boxes)"]))
     facts.append(engine_fact("run_out_at_edge", "rules", "running_room", [
         "Your back is at the stage edge. Does running away gain ground?",
         "How does the ground you gain by running away change between the stage edge and mid-stage?",
@@ -4266,8 +4254,6 @@ def grounded_targets(fact: dict) -> tuple[list[str], str | None, str] | None:
         return (["rudolf_transformed", "rudolf_none", "rudolf_stored"], None, "turnback")
     if kind == "run_out_at_edge":
         return (["run_edge", "run_mid"], None, "runedge")
-    if kind == "off_screen_shot":
-        return None  # one static rule; stays stateless
     if kind == "catch_transform":
         return None  # one static rule; stays stateless
     if kind == "rudolf_stored_form":
