@@ -42,7 +42,7 @@
 // moves whose length depends on his MP (fire run, whirlwind kick) and the ones steered in depth (dash sword, tiger dash). Davis's leap finds
 // no working board: struck at once, as our keys do, it passes over a standing enemy. Deep's finds one in the checking games only.
 //
-// Third family, `leap_at_airborne` (L15): leap-airborne.mjs. It raises the leap on A and lowers it on B.
+// Third family, `leap_at_airborne` (L15): leap-airborne.mjs. It only raises the leap, on A.
 //
 // Run: BUILD_DIR=<dir> node --max-old-space-size=6144 training/build-flips-reach.mjs \
 //        --split training/split-final.json
@@ -553,9 +553,7 @@ function auditPair(key, A, B, alsoDiffer = []) {
   const bad = nameDiff.filter((k) => !MOVEMENT_ALLOW.has(k) && !alsoDiffer.includes(k));
   if (bad.length) return { ok: false, reason: `option_name_diff:${bad.join(',')}` };
   if (!setA.has(key) || !setB.has(key)) return { ok: false, reason: 'tested_move_missing' };
-  // His height, in the text of a leap out of a strike, is the lesson of leap_at_airborne.
-  const said = (q) => withoutSaid(q.options[key]).replace(/ ?The enemy is \d+ up\./, '');
-  if (said(A) !== said(B)) return { ok: false, reason: 'tested_move_text_differs' };
+  if (withoutSaid(A.options[key]) !== withoutSaid(B.options[key])) return { ok: false, reason: 'tested_move_text_differs' };
   if (withoutSaid(A.instructions) !== withoutSaid(B.instructions)) return { ok: false, reason: 'instructions_diff' };
   const shared = [...setA].filter((k) => setB.has(k));
   if (shared.filter((k) => k !== key).length < MIN_KEEP_OPTIONS) return { ok: false, reason: 'too_few_shared_keep_options' };
