@@ -426,7 +426,8 @@ MARGIN_FAMILIES = {"mp_unaffordable_special": "mp", "explosion_low_hp": "hp",
 SHARED_OPTION_NAMES = {"run_in", "close_in", "jump_back", "line_up"}
 # Out of Davis's heavy punch the menu drops these three once the enemy is knocked up, and keeps them at one who flipped away, so his leap at the
 # one and past the other can't show the same menu. Neither board is asked with them (12-30).
-SHARED_OPTION_NAMES_OF = {"leap_at_airborne": {"punch", "special_dragon_punch", "special_many_punch"}}
+# Only a dizzy enemy can be grabbed, so the menus of the two links differ there as well.
+SHARED_OPTION_NAMES_OF = {"leap_at_airborne": {"punch", "special_dragon_punch", "special_many_punch"}, "strike_link": {"grab", "punch"}}
 
 
 def check_margin(r, where):
