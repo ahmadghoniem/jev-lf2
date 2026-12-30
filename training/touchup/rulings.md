@@ -136,8 +136,10 @@ The owner's standing rulings on the harness, the asks, the data and the training
   family may have over 1.5 times the other's pairs (was 2 to 1, which kept 5 of 50 thrown falls).
 - **No pairs of their own:** running from a dizzy enemy and John running with his own field up. Both came from the 58 `run_out_at_edge` pairs of data-t9, which only lower
   now; the exam watches both.
-- **The leap at an enemy who jumped by himself is taught as good** (`leap_at_jumper`): the one new lesson that praises a move. Davis hit 42 of 53 and Deep 32
-  of 48 such leaps in October and November (`scratch/final-1230/shadow/leapair.py`; no hit log then, and the menu offered it mostly at good moments).
+- **Not taught yet: the leap at an enemy who jumped by himself.** It works (Davis hit 42 of 53, Deep 32 of 48 such leaps in October and November,
+  `scratch/final-1230/shadow/leapair.py`; no hit log then, and the menu offered it mostly at good moments), but the saved games give 7 clean pairs and none to check
+  (`leap_at_jumper` in `build-flips-reach.mjs`). It needs played-out games in which the enemy jumps.
+- **The jump attack is only lowered**, at a jumping enemy too: within 80 of one it dealt 15 HP or more in 11 of 96, his other picks in 25% of 244 (t9 and 12-12 games).
 
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price

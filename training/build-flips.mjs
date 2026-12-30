@@ -21,6 +21,7 @@ const { takesCombo, contactReach, nextHit, ticksToEnd, BODY_HALF } = await impor
 import { combatMove, sampleOf, contacts } from './engine-targets.mjs';
 import { HP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 import { TRANSFORM, valueStore } from './pair-twins.mjs';
+import { unsuited } from './price-moments.mjs';
 import { keptOut, runOrder } from './kept-out.mjs';
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
 
@@ -1573,7 +1574,7 @@ for (const info of orderedCatalog) {
 
     const realLow = typeof a.me.hp === 'number' && a.me.hp >= 60 && a.me.hp <= 145;
     if ((HAS_SPLIT || split === 'dev') && a.me.name === 'Louis' && myStand && !a.held
-        && t0.onScreen !== false && takesCombo(framesFor(a.me.id), a.me.frame, 'ja')
+        && takesCombo(framesFor(a.me.id), a.me.frame, 'ja') && !unsuited(profile.moves.find((m) => m.effect === 'transform'), a)
         && canCollect(split, 'louis_armour_hp', info.run, tick, 25)) {
       // Both HP values are real ones of Louis from games of this split, with receipts: the least used pair of values of
       // pair-twins.mjs TRANSFORM. A (no transform) at/above 150, B (transforms) below.

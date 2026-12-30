@@ -37,6 +37,7 @@ DROPPED_BY_RULING = {
     "falling_enemy_late": "12-26: all 110 were moved to the same two distances, 42 fire several shots or a stream; council lf2-final-data, owner agreed",
     "landing_dash_into_hit": "12-26: parked for the behaviour stage; it taught him to dash at the enemy on landing",
     "fixed_at_falling": "12-26: parked for the behaviour stage; it credited whatever hit came next",
+    "leap_at_jumper": "12-30: a leap at an enemy who jumped by himself hits (Davis 42 of 53, Deep 32 of 48 in October and November), but only 7 clean pairs, none to check, and the enemy's name gives half of them away; it needs played-out moments",
     "hold_fifth_punch": "12-28: true, but after a fifth punch the enemy lost 34 HP in 2 s, after a throw 26; the owner's go, holds go to the behaviour stage",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
     "field_cast_too_late": "12-12: owner drops it from Fact School and the pairs ('agreed drop it ... a very narrow edge case')",

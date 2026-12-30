@@ -14,7 +14,8 @@ import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
-import { EXPLOSION_MP_MIN, EXPLOSION_REACH, HEAL_GAIN_MIN, HEAL_MP_MIN, HP_MARGIN, healGainOk, marginOk, marginReceipt, mpBothOk } from './pair-margins.mjs';
+import { HEAL_HP_MOST, unsuited } from './price-moments.mjs';
+import { EXPLOSION_MP_MIN, HEAL_GAIN_MIN, HEAL_MP_MIN, HP_MARGIN, healGainOk, marginOk, marginReceipt, mpBothOk } from './pair-margins.mjs';
 import { keptOut, runOrder } from './kept-out.mjs';
 
 const H = new URL('../src', import.meta.url).href;
@@ -39,8 +40,8 @@ const MAX_PER_RUN = 5;
 
 const TARGETS = {
   helpless_attack:            { train: 150, dev: 30 },
-  explosion_low_hp:            { train: 24, dev: 8 },   // was 150: 86 pairs raised it, most with nobody in reach (12-26)
-  heal_full_hp:                { train: 150, dev: 30 },
+  explosion_low_hp:            { train: 12, dev: 4 },   // all with the enemy inside its blast since 12-30 (price-moments.mjs)
+  heal_full_hp:                { train: 8, dev: 3 },    // 5 and 2 came out of 150 and 30 before the MP could be borrowed (12-30)
   normal_ball_into_fire_run:   { train: 150, dev: 30 },
   invisible_filter_off:        { train: 150, dev: 30 },
   field_returns_normal_ball:   { train: 150, dev: 30 },
@@ -686,7 +687,9 @@ for (const info of orderedCatalog) {
         && Number.isFinite(a.me.hp) && Number.isFinite(a.me.mp)
         && canCollect(split, 'explosion_low_hp', info.run, tick, 25)) {
       const hasExplosion = 'special_explosion' in buildStudentAsk({ ...a }, a.me.name).options;
-      if (hasExplosion) {
+      const why = unsuited(profile.moves.find((m) => m.name === 'explosion'), a);
+      if (hasExplosion && why) recordDrop('explosion_low_hp', `not a moment for it: ${why}`);
+      else if (hasExplosion) {
         const fvals = runVals.get('Firen') ?? [];
         const hpAtLeast = (floor) => {
           let best = null;
@@ -723,7 +726,7 @@ for (const info of orderedCatalog) {
             if (check.ok) {
               recordCollected(split, 'explosion_low_hp', info.run, tick, {
                 family: 'explosion_low_hp', id, run: info.run, names,
-                ruled_out: ruledOut, bad_side: 'B', ...(t0.gap > EXPLOSION_REACH && { bad_only: true }),
+                ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
                 margin: marginReceipt('hp', 40, hiObs.hp, a.me.hp),
                 value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${hiObs.tick}` },
@@ -749,7 +752,7 @@ for (const info of orderedCatalog) {
             if (check.ok) {
               recordCollected(split, 'explosion_low_hp', info.run, tick, {
                 family: 'explosion_low_hp', id, run: info.run, names,
-                ruled_out: ruledOut, bad_side: 'B', ...(t0.gap > EXPLOSION_REACH && { bad_only: true }),
+                ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @881766',
                 margin: marginReceipt('hp', 40, a.me.hp, loObs.hp),
                 value_receipts: { fails: `${info.run}/${loObs.tick}`, works: `${info.run}/${tick}` },
@@ -787,10 +790,20 @@ for (const info of orderedCatalog) {
     if (a.me.name === 'John' && myStand && !a.held && t0.onScreen !== false
         && Number.isFinite(a.me.hp) && Number.isFinite(a.me.darkHp) && Number.isFinite(a.me.mp)
         && canCollect(split, 'heal_full_hp', info.run, tick, 25)) {
-      const ask0 = buildStudentAsk({ ...a }, a.me.name);
+      const jvals = johnCeilValues(info.run, frames);
+      // He heals as soon as he has the 350 MP, so a full-HP moment with MP to spare is rare: the MP, the same on both boards, may come
+      // from another moment of the run.
+      const rich = a.me.mp >= HEAL_MP_MIN ? [] : jvals.filter((v) => v.mp >= HEAL_MP_MIN && v.mp <= 500);
+      const paid = rich[tick % rich.length] ?? null;
+      const h = paid ? { ...a, me: { ...a.me, mp: paid.mp } } : a;
+      const ask0 = buildStudentAsk({ ...h }, a.me.name);
+      // The moment must suit a heal at the HP of the board where it works (price-moments.mjs): that HP is the donor's or his own, 420 at most.
+      const why = unsuited(profile.moves.find((m) => m.name === 'heal_self'), { ...a, me: { ...a.me, hp: Math.min(a.me.hp, HEAL_HP_MOST) } });
       if (!('special_heal_self' in ask0.options)) { recordDrop('heal_full_hp', 'heal_not_offered'); }
+      else if (why) { recordDrop('heal_full_hp', `not a moment for it: ${why}`); }
+      // The ask does not show the ceiling, only "of 500": a ceiling below the HP where a heal is praised would call the same number wrong.
+      else if (a.me.darkHp < HEAL_HP_MOST + HEAL_GAIN_MIN) { recordDrop('heal_full_hp', 'ceiling too low to tell from a wounded John'); }
       else {
-        const jvals = johnCeilValues(info.run, frames);
         const ceil = Math.round(a.me.darkHp);
         const maxHp = a.me.hpMax ?? 500;
         // Nearest observed HP at least 40 HP below the base ceiling
@@ -798,7 +811,7 @@ for (const info of orderedCatalog) {
         const belowDonor = (() => {
           let best = null;
           for (const v of jvals) {
-            if (v.tick === tick || v.hp > ceil - HEAL_GAIN_MIN) continue;
+            if (v.tick === tick || v.hp > Math.min(ceil - HEAL_GAIN_MIN, HEAL_HP_MOST)) continue;
             if (!best || v.hp > best.hp) best = v;
           }
           return best;
@@ -812,7 +825,7 @@ for (const info of orderedCatalog) {
           if (!belowDonor) { recordDrop('heal_full_hp', 'no_observed_below_ceiling'); }
           else {
             const B = ask0;
-            const A = buildStudentAsk({ ...a, me: { ...a.me, hp: belowDonor.hp } }, a.me.name);
+            const A = buildStudentAsk({ ...h, me: { ...h.me, hp: belowDonor.hp } }, a.me.name);
             const ruledOut = ['special_heal_self'];
             // Council round 6: the 350-MP heal needs a full 25-MP margin on
             // both boards (>=375). A pair that clears the ceiling gap but
@@ -829,20 +842,20 @@ for (const info of orderedCatalog) {
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @939874 ($e clamp/stop; S3=1100 @940349; regen @930746; ceiling drops @903899)',
                 margin: marginReceipt('hp', ceil, belowDonor.hp, a.me.hp),
-                value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${belowDonor.tick}`, ceiling: `${ceil} of ${maxHp}` },
+                value_receipts: { fails: `${info.run}/${tick}`, works: `${info.run}/${belowDonor.tick}`, ceiling: `${ceil} of ${maxHp}`, ...(paid && { mp: `${info.run}/${paid.tick}` }) },
                 why: `John's heal_self costs 350 MP and adds 8 HP every 8 ticks for 100 ticks, but the game clamps each pulse at the HP ceiling darkHp $e and stops the heal once HP reaches it (px.js @939874; cast sets S3=1100 @940349), while regen climbs back to that ceiling (@930746) after each hit lowers it by a third of its damage (@903899). At HP ${a.me.hp} of ceiling ${ceil} (B, observed here) the heal restores nothing while the MP is spent; at HP ${belowDonor.hp} (A, observed at ${info.run}/${belowDonor.tick}), 40 HP below the same ceiling, it restores.`,
                 A, B, diff: check.diff,
               }, 0, {});
             }
             }
           }
-        } else if (a.me.hp <= ceil - HEAL_GAIN_MIN && a.me.hp >= 100) {
+        } else if (a.me.hp <= Math.min(ceil - HEAL_GAIN_MIN, HEAL_HP_MOST) && a.me.hp >= 100) {
           // Mirror: the real HP-below-ceiling board heals; the fails side
           // carries an observed HP exactly at the same ceiling.
           if (!atDonor) { recordDrop('heal_full_hp', 'no_observed_at_ceiling'); }
           else {
             const A = ask0;
-            const B = buildStudentAsk({ ...a, me: { ...a.me, hp: atDonor.hp } }, a.me.name);
+            const B = buildStudentAsk({ ...h, me: { ...h.me, hp: atDonor.hp } }, a.me.name);
             const ruledOut = ['special_heal_self'];
             if (!mpBothOk(askMp(A), askMp(B), HEAL_MP_MIN)) { recordDrop('heal_full_hp', 'mp_below_floor'); }
             else {
@@ -853,7 +866,7 @@ for (const info of orderedCatalog) {
                 ruled_out: ruledOut, bad_side: 'B',
                 verification: 'px.js @939874 ($e clamp/stop; S3=1100 @940349; regen @930746; ceiling drops @903899)',
                 margin: marginReceipt('hp', ceil, a.me.hp, atDonor.hp),
-                value_receipts: { fails: `${info.run}/${atDonor.tick}`, works: `${info.run}/${tick}`, ceiling: `${ceil} of ${maxHp}` },
+                value_receipts: { fails: `${info.run}/${atDonor.tick}`, works: `${info.run}/${tick}`, ceiling: `${ceil} of ${maxHp}`, ...(paid && { mp: `${info.run}/${paid.tick}` }) },
                 why: `John's heal_self costs 350 MP and adds 8 HP every 8 ticks, clamped at the HP ceiling darkHp $e (px.js @939874). At HP ${atDonor.hp} (observed at ${info.run}/${atDonor.tick}) shown against ceiling ${ceil} (observed here), at the ceiling, it spends MP for nothing; at HP ${a.me.hp} (observed here), 40 HP below the same ceiling, it restores.`,
                 A, B, diff: check.diff,
               }, 1, {});

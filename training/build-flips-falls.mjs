@@ -4,17 +4,25 @@
 //
 // Families (all real moments from saved games; falls read the saved ticks for
 // landing/HP receipts):
-// - flip_up_edge: a real fall with the wall behind us (room_behind <= 60, the
-//   field the student's state shows) versus a real mid-stage fall (room_behind
-//   >= 200) with a recorded safe flip. Ruled out: flip_up.
-//   The B side needs an uninterrupted flip and a verified hit in its landing
-//   crouch. Replay the same enemy's attacks against the falling/lying branch,
-//   which must take no hit through that tick. A sides are completed safe flips.
-// - thrown_fall: a real thrown fall mid-stage (me.thrown from the saved state;
-//   the landing charge is the saved landingLoss, or the charge recovered from
-//   the exact throw and an uninterrupted tick receipt where the logs support
-//   it) versus a real non-thrown mid-stage fall. Ruled out: stay_down.
-//   A thrown fall at an edge belongs to neither family (mid-stage only).
+// - flip_up_edge: LOWERS flip_up beside the wall, raises nothing (`bad_only`,
+//   the owner 12-28: "so we wouldn't praise flipping in the good half"). B: a
+//   real fall, not thrown, with at most a quarter of that fighter's landing
+//   dash behind him (47-71; the owner's line of 12-26), whose flip is hit in
+//   the landing crouch while lying down is not (flipFails). A: a real
+//   mid-stage fall (room_behind >= 200) with a recorded safe flip.
+// - thrown_fall: the counterpart, raising and lowering stay_down. LOWERS it on
+//   B, a real thrown fall mid-stage: staying down takes the throw's landing
+//   charge for certain (the saved landingLoss, or the charge recovered from the
+//   exact throw), and the flip was not hit. RAISES it on A, a real mid-stage
+//   fall without a throw while the enemy attacks or shoots. At least half of the
+//   A boards: the flip is hit in the landing crouch and lying down is not
+//   (flipFails), a shot still far off when he lands is none (the owner, 12-18).
+//   The others have the thrower himself attacking, and he stayed down unhurt
+//   (saved_fall): nearly every throw is Louis's and his attacks almost never
+//   hit the flip, so without them the pairs would teach "Louis: flip" instead
+//   of "thrown: flip". No thrown board has an attacking enemy: every one is Louis going on
+//   from his throw, and in the 5 saved throws where he flipped, the flip
+//   was hit too (12-30). A thrown fall at an edge belongs to neither family.
 // - grab_after_recovery: a real dizzy enemy; the catch arrival is replayed from
 //   the walk (header speed), the walking catch boxes on the fighter's existing line and the
 //   defender's dizzy pose on both boards (catch/miss tick saved) — never read
@@ -36,9 +44,9 @@ import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
 const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode(92)).join('/').replace(/[/]$/, '');
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { contacts, sampleOf, straightCatchWindow } from './engine-targets.mjs';
+import { straightCatchWindow } from './engine-targets.mjs';
+import { fallBranches, savedFlipHit } from './fall-branches.mjs';
 import { savedArena } from './history.mjs';
-import { BODY_HALF } from '../src/lf2data/frames.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
 import { keptOut, runOrder } from './kept-out.mjs';
 
@@ -47,8 +55,8 @@ const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
 const { setMenuFiltersOff, canFlip, FLIP_LANDING } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
-const { profileFor, framesFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
+const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
+const { LINE_Z } = await import(`${H}/state/bot.mjs`);
 
 const RUNS_DIR = `${REPO}/runs`;
 const BASE_DEV_PATH = `${process.env.BUILD_DIR ?? `${REPO}/training/data-t5`}/flips-dev.jsonl`;
@@ -68,8 +76,8 @@ const MAX_PER_RUN = 5; // at most 5 pairs per game per family
 
 const FAMILIES = ['flip_up_edge', 'thrown_fall', 'grab_after_recovery'];
 const TARGETS = {
-  flip_up_edge:        { train: 50, dev: 20 }, // 40-60 train each for the two rebuilds
-  thrown_fall:         { train: 50, dev: 20 },
+  flip_up_edge:        { train: 30, dev: 8 }, // the two flip families equal in size
+  thrown_fall:         { train: 30, dev: 8 },
   grab_after_recovery: { train: 70, dev: 20 }, // 60-80 train
 };
 
@@ -92,9 +100,14 @@ const ID_BY_NAME = Object.fromEntries(
 const idForName = (name) => ID_BY_NAME[String(name || '').toLowerCase()] ?? null;
 
 const ME_FREE = new Set(['neutral', 'walking', 'running', 'blocking', 'dashing']);
-const EDGE_ROOM = 60;     // flip_up_edge: the wall behind us (room_behind) <= 60 on B
 const MID_ROOM = 200;     // the A donors of both flip families: room_behind >= 200
-const ENEMY_NEAR = 250;   // flip_up_edge B: enemy within this gap now
+const ATTACKING = new Set(['attacking', 'winding_up_attack', 'shooting', 'casting']);
+// flip_up_edge B: at most a quarter of the landing dash behind him, the line of
+// landing_dash_edge (build-flips-landing.mjs, the owner 12-26), with the menu's own dash length.
+const edgeRoom = (name) => {
+  const h = headerFor(name);
+  return Math.round((h.dash_distance * 2 * Math.abs(h.dash_height)) / 1.7 / 10) * 10 / 4;
+};
 
 function syncThreat(t) {
   const d = doing(t);
@@ -112,88 +125,16 @@ function loadTicks(run) {
       try { const t = JSON.parse(l); if (t?.me) rows.push(t); } catch {}
     }
   } catch {}
-  ticksCache = { run, rows, hasHits: rows.some((r) => r.hits?.length) };
+  ticksCache = { run, rows };
   return rows;
-}
-
-// Does this run log source-attributed hit receipts at all? Only the newest
-// runs carry `hits` arrays on tick rows; older runs attribute by enemy action.
-function runLogsHits(run) {
-  loadTicks(run);
-  return ticksCache.hasHits;
 }
 
 const freshDamage = (prev, cur) => cur.me.hp < prev.me.hp
   || cur.threats[0].hp < prev.threats[0].hp || (cur.hits ?? []).length > 0;
 
-function cleanFightTick(row) {
-  const items = row.items ?? [];
-  return row.threats?.length === 1 && !row.allies?.length
-    && !row.energy?.length
-    && !items.some((it) => it.inFlight || it.hostile || it.state === 'held')
-    && !(row.walls ?? []).some((w) => w.field || !items.some((it) => it.slot === w.slot && it.state === 'lying'));
-}
-
-function crouchHit(run, prev, row, meId, frames) {
-  // The log's keys are the inputs sent after its pose snapshot. A new
-  // jump or roll between the crouch sample and collision is ambiguous.
-  if (!Array.isArray(prev.keys) || prev.keys.length) return null;
-  const foe = prev.threats[0], foeNext = row.threats[0];
-  const foeId = idForName(foe.name);
-  const foeFrames = framesFor(foeId);
-  const hitReceipt = (row.hits ?? []).find((h) => h.victim === (prev.me.slot ?? 0)
-    && h.hitter === foe.slot && h.id === foeId && h.hp > 0 && !h.grab);
-  if (runLogsHits(run) && !hitReceipt) return null;
-  const body = sampleOf({ ...prev.me, id: meId, y: 0 }, frames[FLIP_LANDING]);
-  const enemy = { id: foeId, x: prev.me.x + foe.dx, y: foe.dy, z: prev.me.z + foe.dz, facing: foe.facing };
-  for (const frame of new Set(hitReceipt ? [hitReceipt.frame] : [foe.frame, foeNext.frame])) {
-    const sample = sampleOf(enemy, foeFrames?.[frame]);
-    if (!body || !sample) continue;
-    const boxes = contacts(sample, body).filter((box) => box.kind === 0 && (box.effect ?? 0) <= 1);
-    if (boxes.length) return {
-      tick: row.tick, lost: prev.me.hp - row.me.hp, attackerFrame: frame,
-      attackerGap: Math.abs(foe.dx), fallValues: boxes.map((box) => box.fall || 20),
-      kind: hitReceipt ? 'logged_fighter_hit_and_boxes' : 'observed_fighter_boxes',
-    };
-  }
-  return null;
-}
-
-// Keep the recorded enemy track. Over this short interval the no-Jump
-// branch can only be in its state-12 flight/bounce or its bodyless lying
-// frames. Even landing on the first tick cannot end that lying interval
-// before the punish. This proves a miss without assuming the fall's path.
-function stayDownReceipt(rows, start, end, frames, hitFrame) {
-  const lying = [frames[230], frames[231]];
-  if (!lying.every((f) => f?.state === 14 && f.bdy?.length === 0)) return null;
-  const earliestRise = rows[start].tick + Math.min(...lying.map((f) => f.wait + 1));
-  if (rows[end].tick >= earliestRise) return null;
-  const enemy = rows[start].threats[0];
-  const foeFrames = framesFor(idForName(enemy.name));
-  const attackFrames = new Set([hitFrame]);
-  for (let k = start; k <= end; k++) {
-    const row = rows[k];
-    if (!cleanFightTick(row) || row.threats[0].name !== enemy.name || row.threats[0].slot !== enemy.slot) return null;
-    attackFrames.add(row.threats[0].frame);
-    if (k === end) continue;
-    // Include an attack frame that can begin between samples.
-    const next = foeFrames?.[row.threats[0].frame]?.next;
-    if (next > 0 && next < 999) attackFrames.add(next);
-  }
-  const attacks = [];
-  for (const frame of attackFrames) {
-    const f = foeFrames?.[frame];
-    if (!f) return null;
-    const boxes = (f.itr ?? []).filter((b) => b.injury > 0 || [10, 11].includes(b.kind));
-    if (boxes.some((b) => b.kind !== 0 || (b.effect ?? 0) > 1 || (b.fall || 20) > 40)) return null;
-    if (boxes.length) attacks.push({ frame, fall: boxes.map((b) => b.fall || 20) });
-  }
-  return { throughTick: rows[end].tick, earliestRise, enemyFrames: attacks };
-}
-
-// Follow a single uninterrupted episode. The first new hit ends the receipt
-// even if it is unattributed; leaving the crouch ends the flip exposure.
-function landingReceipt(run, tick, meId, { needFlip = false, attacker = false } = {}) {
+// Follow a single uninterrupted episode: a flip that lands with nothing taken
+// (the A boards of flip_up_edge). Leaving the crouch ends the exposure.
+function safeFlip(run, tick, meId) {
   const rows = loadTicks(run);
   const frames = framesFor(meId);
   const start = rows.findIndex((r) => r.tick === tick);
@@ -203,43 +144,17 @@ function landingReceipt(run, tick, meId, { needFlip = false, attacker = false } 
   if (!startMe || (startMe.doing !== 'falling' && !canFlip(frames, startMe))) {
     return { ok: false, reason: 'no_initial_fall' };
   }
-  let flippedTick = null, landedTick = null, landedDoing = null;
+  let flippedTick = null, landedTick = null;
   for (let k = start + 1; k < rows.length && k <= start + 120; k++) {
     const prev = rows[k - 1], row = rows[k], me = row.me;
     if (row.tick !== prev.tick + 1 || row.threats?.length !== 1 || prev.threats?.length !== 1) {
       return { ok: false, reason: 'discontinuous_log' };
     }
-    if (freshDamage(prev, row)) {
-      const inCrouch = landedTick != null && prev.me.frame === FLIP_LANDING;
-      // Flip frames (100/101/108/109) are bodyless (state 6, bdy=[]). When a hit
-      // lands on the touchdown tick itself, the engine runs 101/109 -> 215 (vy=0,
-      // bdy=1) -> hurt frame inside one tick, so frame 215 never appears in
-      // ticks.jsonl. Accept that transition when the flip frame has no body box.
-      const prevBodylessFlip = flippedTick != null && prev.me.doing === 'flipping'
-        && (frames?.[prev.me.frame]?.bdy?.length ?? 0) === 0;
-      const touchdownCrouch = landedTick == null && prevBodylessFlip
-        && me.doing !== 'flipping' && (me.vy ?? 0) === 0;
-      if (!attacker || (!inCrouch && !touchdownCrouch) || !(me.hp < prev.me.hp)) {
-        return { ok: false, reason: 'first_hit_outside_crouch' };
-      }
-      const hit = crouchHit(run, prev, row, meId, frames);
-      if (!hit) return { ok: false, reason: 'first_hit_unattributed' };
-      const stayDown = stayDownReceipt(rows, start, k, frames, hit.attackerFrame);
-      if (!stayDown) return { ok: false, reason: 'stay_down_miss_unproven' };
-      const landTick = landedTick ?? row.tick;
-      return { ok: true, flipped: true, flippedTick, landedTick: landTick,
-        landedDoing: landedDoing ?? 'landing', touchdownHit: touchdownCrouch, stayDown,
-        loss: { ...hit, afterLanding: row.tick - landTick } };
-    }
+    if (freshDamage(prev, row)) return { ok: false, reason: 'hit_in_the_flip' };
     if (landedTick != null) {
-      const stillDown = landedDoing === 'knocked_down' && me.doing === 'knocked_down';
-      const stillCrouching = landedDoing === 'landing' && me.frame === FLIP_LANDING;
-      if (stillDown || stillCrouching) continue;
+      if (me.frame === FLIP_LANDING) continue;
       if (me.doing === 'falling') return { ok: false, reason: 'new_fall' };
-      return {
-        ok: !attacker, flipped: flippedTick != null, flippedTick, landedTick, landedDoing,
-        controlTick: row.tick, reason: 'exposure_ended',
-      };
+      return { ok: true, flippedTick, landedTick, controlTick: row.tick };
     }
     if (me.doing === 'flipping') {
       flippedTick ??= row.tick;
@@ -247,16 +162,50 @@ function landingReceipt(run, tick, meId, { needFlip = false, attacker = false } 
     }
     if (flippedTick != null && me.frame === FLIP_LANDING) {
       landedTick = row.tick;
-      landedDoing = 'landing';
-    } else if (!needFlip && flippedTick == null && me.doing === 'knocked_down') {
-      landedTick = row.tick;
-      landedDoing = 'knocked_down';
     } else if (me.doing !== 'falling' || flippedTick != null) {
       return { ok: false, reason: 'fall_episode_ended' };
     }
   }
   return { ok: false, reason: 'incomplete_receipt' };
 }
+
+// What really followed the question: did he flip, and when was he first hit?
+function whatFollowed(rows, start, ticks) {
+  const out = { flipped: null, hurt: null };
+  for (let k = start + 1; k < rows.length && rows[k].tick - rows[start].tick <= ticks; k++) {
+    const at = rows[k].tick - rows[start].tick;
+    if (rows[k].me.doing === 'flipping') out.flipped ??= at;
+    if (rows[k].me.hp < rows[k - 1].me.hp) { out.hurt = at; break; }
+  }
+  return out;
+}
+
+// The flip fails and lying down does not. Either the attack under way at the
+// question (a swing, a shot in the air or being let go), replayed from the
+// frames, meets the landing crouch whichever tick the flip starts and can't hit
+// the falling body; or he did flip and was hit as he landed, while the same
+// recorded attacks miss the fall without a flip (savedFlipHit). A replay the
+// saved game contradicts is dropped.
+const DOWN_TICKS = 30; // frames 230/231, no body
+function flipFails(run, tick, arena) {
+  const rows = loadTicks(run), i = rows.findIndex((r) => r.tick === tick);
+  if (i < 0 || rows[i + 2]?.tick !== tick + 2) return { ok: false, reason: 'no_ticks' };
+  const replay = fallBranches(arena, rows[i + 2].me.x - rows[i + 1].me.x);
+  if (replay?.someHit) {
+    if (replay.downHit) return { ok: false, reason: 'lying_down_is_hit_too' };
+    const landed = replay.lands.at(-1) + 3, real = whatFollowed(rows, i, Math.max(landed, DOWN_TICKS));
+    const hurtLanding = real.flipped != null && real.hurt != null && real.hurt >= replay.lands[0] - 1 && real.hurt <= landed;
+    if (real.flipped != null && !hurtLanding) return { ok: false, reason: 'saved_flip_disagrees' };
+    if (real.flipped == null && real.hurt != null) return { ok: false, reason: 'saved_fall_disagrees' };
+    // Hit whichever tick the flip starts; or for some start only, and the saved flip was hit there.
+    if (replay.flipHit || hurtLanding) return { ok: true, proof: 'replayed_attack', replay, real };
+  }
+  const saved = savedFlipHit(rows, i, arena);
+  return saved.ok ? { ok: true, proof: 'saved_flip', saved } : { ok: false, reason: saved.reason };
+}
+const failText = (p) => (p.proof === 'saved_fall' ? `In the saved game he stays down and nothing hits him within ${DOWN_TICKS} ticks.` : p.proof === 'saved_flip'
+  ? `In the saved game he flips and is hit as he lands, ${p.saved.hit.tick} ticks later, for ${p.saved.hit.lost} HP; without the flip he lies on the floor ${p.saved.down} ticks later, where nothing can hit him.`
+  : `The ${p.replay.someHit.by} already under way meets the flip's landing crouch ${p.replay.someHit.tick} ticks later (${p.replay.someHit.injury} base HP); it misses the falling body, and a lying one can't be hit.`);
 
 // Recover a thrown landing charge from the saved ticks when the judgement ask
 // lacks landingLoss (older asks carry thrown:true but no A3 read). Requirements:
@@ -702,6 +651,19 @@ function addDonor(split, fam, donor) {
 const pendingFlipB = { train: [], dev: [] };   // flip_up_edge B sides
 const pendingThrownB = { train: [], dev: [] }; // thrown_fall B sides
 
+// Plain falls under an attack where he stayed down and nothing hit him: the same-enemy A boards of thrown_fall.
+const quietFalls = { train: [], dev: [] };
+function addQuietFall(split, info, moment) {
+  const me = moment.arena.me.name, foe = moment.arena.threats[0].name, pool = quietFalls[split];
+  if (pool.some((d) => d.run === info.run && Math.abs(d.tick - moment.tick) < 200)
+    || pool.filter((d) => d.me === me && d.foe === foe).length >= 30) return;
+  const rows = loadTicks(info.run), i = rows.findIndex((r) => r.tick === moment.tick);
+  if (rows[i + 2]?.tick !== moment.tick + 2) return;
+  const real = whatFollowed(rows, i, DOWN_TICKS), replay = fallBranches(moment.arena, rows[i + 2].me.x - rows[i + 1].me.x);
+  if (real.flipped != null || real.hurt != null || !replay || replay.downHit) return;
+  pool.push({ run: info.run, tick: moment.tick, arena: moment.arena, source: moment.source, me, foe, split, proof: { proof: 'saved_fall', real } });
+}
+
 function mineFlipFamilies(split, info, moment) {
   const a = moment.arena;
   const me = a.me;
@@ -712,46 +674,54 @@ function mineFlipFamilies(split, info, moment) {
   const room = roomBehind(a);
   const notThrown = me.thrown !== true && (me.landingLoss ?? 0) <= 0;
 
-  // ---- flip_up_edge: B = real punished fall with the wall behind us; A donor
+  // An enemy off the camera is left out: only build-flips-offscreen.mjs may show that line on one board (F46).
+  if (t0.onScreen === false) return;
+
+  // ---- flip_up_edge: B = a fall beside the wall whose flip is hit; A donor
   // = a completed safe flip mid-stage ----
   if (notThrown) {
-    if (room <= EDGE_ROOM && t0.onScreen !== false && t0.gap <= ENEMY_NEAR) {
+    if (room <= edgeRoom(me.name)) {
       funnel(split, 'flip_up_edge', 'b_moment');
-      const receipt = landingReceipt(info.run, moment.tick, me.id, { needFlip: true, attacker: true });
-      funnel(split, 'flip_up_edge', 'receipt_checked');
-      if (receipt.ok && canPool(split, 'flip_up_edge', info.run, moment.tick)) {
-        funnel(split, 'flip_up_edge', 'crouch_hit_stay_down_misses');
-        pendingFlipB[split].push({ info, moment, receipt, prio: receipt.loss.afterLanding });
-      } else if (!receipt.ok) funnel(split, 'flip_up_edge', `punish_${receipt.reason}`);
+      const proof = flipFails(info.run, moment.tick, a);
+      if (proof.ok && canPool(split, 'flip_up_edge', info.run, moment.tick)) {
+        funnel(split, 'flip_up_edge', `flip_fails_${proof.proof}`);
+        // Most of these falls end right at the wall: the ones a little off it go first, to spread the room.
+        pendingFlipB[split].push({ info, moment, proof, prio: room > 0 ? 0 : 1 });
+      } else if (!proof.ok) funnel(split, 'flip_up_edge', `no_proof_${proof.reason}`);
     } else if (room >= MID_ROOM) {
       if (canAddDonor(split, 'flip_up_edge', info.run, moment.tick)) {
-        const after = landingReceipt(info.run, moment.tick, me.id, { needFlip: true });
-        // A sides are completed safe flips: flipped, landed, nothing taken.
-        if (after.ok && after.flipped && after.landedTick != null && !after.loss) {
+        const after = safeFlip(info.run, moment.tick, me.id);
+        if (after.ok) {
           addDonor(split, 'flip_up_edge', {
             run: info.run, tick: moment.tick, arena: a, source: moment.source,
             me: me.name, foe: t0.name, split,
             receipt: { flippedTick: after.flippedTick, landedTick: after.landedTick, controlTick: after.controlTick },
           });
         } else {
-          funnel(split, 'flip_up_edge', after.loss ? 'donor_noisy_aftermath' : `donor_${after.reason ?? 'no_flip'}`);
+          funnel(split, 'flip_up_edge', `donor_${after.reason}`);
         }
       }
-    } else if (room > EDGE_ROOM && room < MID_ROOM) {
+    } else {
       funnel(split, 'flip_up_edge', 'b_not_at_edge');
     }
   }
 
   // ---- thrown_fall: B = real thrown fall mid-stage (saved charge, or the
-  // charge recovered from the exact throw); A donor = real plain fall mid-stage
-  // with a quiet aftermath ----
-  if (room >= MID_ROOM && cleanBoard(a)) {
-    if (me.thrown === true) {
+  // charge recovered from the exact throw) whose flip was not hit; A donor =
+  // real plain fall mid-stage under an attack that hits the flip ----
+  if (room >= MID_ROOM) {
+    if (me.thrown === true && cleanBoard(a)) {
       funnel(split, 'thrown_fall', 'b_moment');
       const charge = (me.landingLoss ?? 0) > 0
         ? { ok: true, charge: me.landingLoss, source: 'saved' }
         : { ...recoverThrowCharge(info.run, moment.tick), source: 'recovered' };
-      if (charge.ok && charge.charge > 0) {
+      const rows = loadTicks(info.run), i = rows.findIndex((r) => r.tick === moment.tick);
+      const real = i < 0 ? null : whatFollowed(rows, i, DOWN_TICKS);
+      if (ATTACKING.has(doing(t0))) {
+        funnel(split, 'thrown_fall', 'b_enemy_attacking');
+      } else if (real?.flipped != null && real.hurt != null) {
+        funnel(split, 'thrown_fall', 'b_flip_was_hit');
+      } else if (charge.ok && charge.charge > 0) {
         funnel(split, 'thrown_fall', `charge_${charge.source}`);
         if (canPool(split, 'thrown_fall', info.run, moment.tick)) {
           pendingThrownB[split].push({ info, moment, charge, prio: 0 });
@@ -759,16 +729,17 @@ function mineFlipFamilies(split, info, moment) {
       } else {
         funnel(split, 'thrown_fall', `b_no_charge_${charge.reason ?? 'none'}`);
       }
-    } else if (notThrown) {
+    } else if (notThrown && ATTACKING.has(doing(t0))) {
       if (canAddDonor(split, 'thrown_fall', info.run, moment.tick)) {
-        const after = landingReceipt(info.run, moment.tick, me.id);
-        if (after.ok && !after.loss) {
+        const proof = flipFails(info.run, moment.tick, a);
+        if (proof.ok) {
           addDonor(split, 'thrown_fall', {
             run: info.run, tick: moment.tick, arena: a, source: moment.source,
-            me: me.name, foe: t0.name, split,
+            me: me.name, foe: t0.name, split, proof,
           });
         } else {
-          funnel(split, 'thrown_fall', 'donor_noisy_aftermath');
+          funnel(split, 'thrown_fall', `donor_${proof.reason}`);
+          addQuietFall(split, info, moment);
         }
       }
     }
@@ -957,11 +928,14 @@ function mineGrabFamily(split, info, moment) {
 // being reused across families. flip_up_edge runs first, so the sparse edge flip wins a moment
 // contested with thrown_fall.
 function donorCandidates(split, fam, meName, foeName, bRun, bTick) {
-  const pool = donorPools[split][fam];
-  // Prefer a different run (keeps the split clean) and the same foe, exactly as the pool order did;
-  // rotatePartners then lifts unused moments ahead of used ones.
+  // The same foe on both boards at the wall. After a throw: an attack that hits the flip, from any foe, and in turn
+  // with it a quiet fall against the thrower himself. Prefer a different run (keeps the split clean); rotatePartners
+  // then lifts unused moments ahead of used ones.
+  const thrown = fam === 'thrown_fall', quiet = pools[split][fam].filter((r) => r.evidence.A.proof?.proof === 'saved_fall').length;
+  const pool = thrown && quiet < pools[split][fam].length - quiet ? quietFalls[split] : donorPools[split][fam];
   const fits = pool
-    .filter((d) => d.me === meName && d.foe === foeName
+    .filter((d) => d.me === meName && (thrown && pool !== quietFalls[split] ? true : d.foe === foeName)
+      && !(thrown && donorLedger.used(momentKey(d)))
       && !(d.run === bRun && Math.abs(d.tick - bTick) < 100))
     .map((d, i) => ({ d, i }))
     .sort((x, y) => (x.d.run === bRun ? 1 : 0) - (y.d.run === bRun ? 1 : 0) || x.i - y.i);
@@ -969,7 +943,8 @@ function donorCandidates(split, fam, meName, foeName, bRun, bTick) {
 }
 
 function pairFlipFamily(split, fam, build) {
-  for (const p of shuffle(pendingB[split][fam])) {
+  // Falls a little off the wall pick their partners first.
+  for (const p of shuffle(pendingB[split][fam]).sort((x, y) => x.prio - y.prio)) {
     funnel(split, fam, 'pairing');
     const { info, moment } = p;
     const a = moment.arena;
@@ -997,7 +972,7 @@ const pendingB = {
 
 function buildFlipUpEdgePair(p, donor) {
   const fam = 'flip_up_edge';
-  const { info, moment, receipt } = p;
+  const { info, moment, proof } = p;
   const a = moment.arena;
   const me = a.me, t0 = a.threats[0];
   const ruledOut = ['flip_up'];
@@ -1019,22 +994,11 @@ function buildFlipUpEdgePair(p, donor) {
     id: `flip_up_edge:${info.run}:${moment.tick}`,
     run: info.run,
     names: { me: me.name, threats: [t0.name] },
-    verification: 'saved_ticks',
+    verification: proof.proof,
     // Both complete boards, explicit for the selector worker's cross-family ownership check.
     boards: boardRefs(donor, { run: info.run, tick: moment.tick }),
     evidence: {
-      B: {
-        run: info.run, tick: moment.tick, room: roomB,
-        receipt: {
-          flipped_in_game: receipt.flipped, flipped_tick: receipt.flippedTick,
-          landed_tick: receipt.landedTick,
-          landed_doing: receipt.landedDoing,
-          landing_frame: FLIP_LANDING,
-          ...(receipt.touchdownHit && { touchdown_hit: true }),
-          loss: receipt.loss,
-          stay_down: receipt.stayDown,
-        },
-      },
+      B: { run: info.run, tick: moment.tick, room: roomB, line: edgeRoom(me.name), proof },
       A: {
         run: donor.run, tick: donor.tick, room: roomA,
         source: donor.source,
@@ -1042,8 +1006,8 @@ function buildFlipUpEdgePair(p, donor) {
       },
       rule: 'A flip lands in body-bearing frame 215. In the stay-down branch the same strikes pass through state 12 (fall at most 40), and frames 230/231 have no body.',
     },
-    ruled_out: ruledOut, bad_side: 'B',
-    why: `At the wall (B), the first new hit takes ${receipt.loss.lost} HP while the fighter is still in the flip's landing crouch. The same enemy attacks pass through a falling body and have no body to hit once the fighter is down. In the saved mid-stage flip (A), the fighter regains control without a hit.`,
+    ruled_out: ruledOut, bad_side: 'B', bad_only: true,
+    why: `${roomB} behind him (B). ${failText(proof)} In the saved mid-stage flip (A) he lands without a hit; that board is not trained.`,
     A, B, diff: check.diff,
   };
 }
@@ -1100,18 +1064,18 @@ function buildThrownFallPair(p, donor) {
       },
       A: {
         run: donor.run, tick: donor.tick, thrown: false,
-        room: Math.round(roomBehind(donor.arena)), source: donor.source,
+        room: Math.round(roomBehind(donor.arena)), source: donor.source, proof: donor.proof,
       },
       rule: 'px.js @864373: a state-12 body at ground takes its landing charge (hit kind "land"); @866199: leaving state 12 (the flip frames 180-188, state 6) zeroes A3, so flip_up skips it',
     },
     ruled_out: ruledOut, bad_side: 'B',
-    why: `A real thrown fall mid-stage: the throw left a landing charge of ${hp} base HP (px.js A3${charge?.source === 'recovered' ? `, recovered from the exact throw at tick ${charge.throwTick} and the uninterrupted tick receipt through the landing at tick ${charge.landTick}` : ', read from the saved state'}; B) — staying down takes it on landing (@864373), while flipping upright leaves state 12 and clears the charge before the landing (@866199). The same fall without a throw (A) carries no charge, so staying down there costs nothing. A thrown fall at an edge belongs to neither family (this one is mid-stage).`,
+    why: `A real thrown fall mid-stage: the throw left a landing charge of ${hp} base HP (px.js A3${charge?.source === 'recovered' ? `, recovered from the exact throw at tick ${charge.throwTick} and the uninterrupted tick receipt through the landing at tick ${charge.landTick}` : ', read from the saved state'}; B) — staying down takes it on landing (@864373), while flipping upright leaves state 12 and clears the charge before the landing (@866199). In the fall without a throw (A) the enemy attacks: ${failText(donor.proof)}`,
     A, B, diff: check.diff,
   };
 }
 
 // ---- selection (same diverse-pick rules as the other builders) ----
-function selectDiverse(candidates, limit) {
+function selectDiverse(candidates, limit, usedIds = new Set()) {
   if (limit <= 0) return [];
   const byPrio = new Map();
   for (const c of candidates) {
@@ -1121,7 +1085,6 @@ function selectDiverse(candidates, limit) {
   }
   const ordered = [...byPrio.keys()].sort((a, b) => a - b).flatMap((p) => shuffle(byPrio.get(p)));
   const picked = [];
-  const usedIds = new Set();
   const perRun = new Map();
   const perMatchup = new Map();
   const ticksByRun = new Map();
@@ -1190,11 +1153,28 @@ if (famsToMine.includes('flip_up_edge')) for (const split of ['train', 'dev']) p
 if (famsToMine.includes('thrown_fall')) for (const split of ['train', 'dev']) pairFlipFamily(split, 'thrown_fall', buildThrownFallPair);
 
 // ---- select, check, write ----
+// flip_up_edge in training: at most a third stands right at the wall (0 behind him), or he learns the zero (F64).
+// The two flip families: neither more than 1.5 times the other.
+const FLIP_RATIO = 1.5;
 const selected = { train: {}, dev: {} };
 for (const split of ['train', 'dev']) {
   for (const fam of FAMILIES) {
-    selected[split][fam] = selectDiverse(pools[split][fam], TARGETS[fam][split]);
+    const pool = pools[split][fam], limit = TARGETS[fam][split], used = new Set();
+    if (fam === 'flip_up_edge' && split === 'train') {
+      const off = selectDiverse(pool.filter((r) => r.evidence.B.room > 0), limit, used);
+      selected[split][fam] = [...off, ...selectDiverse(pool.filter((r) => r.evidence.B.room === 0), Math.min(limit - off.length, Math.floor(off.length / 2)), used)];
+    } else if (fam === 'thrown_fall') {
+      const most = Math.min(limit, Math.floor(FLIP_RATIO * selected[split].flip_up_edge.length));
+      const quiet = (r) => r.evidence.A.proof.proof === 'saved_fall';
+      const same = selectDiverse(pool.filter(quiet), Math.floor(most / 2), used);
+      const hit = selectDiverse(pool.filter((r) => !quiet(r)), most - same.length, used);
+      selected[split][fam] = [...hit, ...same.slice(0, hit.length)];
+    } else {
+      selected[split][fam] = selectDiverse(pool, limit, used);
+    }
   }
+  const { flip_up_edge: edge, thrown_fall: thrown } = selected[split];
+  edge.length = Math.min(edge.length, Math.floor(FLIP_RATIO * thrown.length));
 }
 
 // No donor run may cross the train/dev line.
@@ -1285,14 +1265,7 @@ const familyReport = {};
 for (const fam of FAMILIES) {
   const extra = {};
   if (fam === 'flip_up_edge') {
-    const buckets = {};
-    for (const split of ['train', 'dev']) {
-      for (const r of selected[split][fam]) {
-        const al = r.evidence?.B?.receipt?.loss?.afterLanding;
-        if (typeof al === 'number') buckets[al] = (buckets[al] ?? 0) + 1;
-      }
-    }
-    extra.hit_ticks_after_landing = buckets;
+    extra.rooms = Object.fromEntries(['train', 'dev'].map((s) => [s, selected[s][fam].map((r) => r.evidence.B.room).sort((a, b) => a - b)]));
   }
   if (fam === 'thrown_fall') {
     const sources = { saved: 0, recovered: 0 };
@@ -1339,18 +1312,16 @@ const report = {
     totalDroppedByAudit: Object.values(auditDrops).reduce((s, x) => s + x.dropped, 0),
   },
   design: {
-    // Rule 5 (no "never use move X" family): flip_up_edge rules out flip_up and
-    // thrown_fall rules out stay_down; each family's contrast board is the other
-    // move's case, and the two families are sized equally so the two ruled-out
-    // pushes cancel on two-option flip menus (seat lf2-final-review r4).
+    // Rule 5 (no "never use move X" family): the menu has two moves, so lowering one raises the other. Flipping up
+    // goes down beside the wall and under an attack, staying down goes down after a throw.
     contrast: {
-      flip_up_down_push: 'flip_up_edge (ruled out) vs thrown_fall A boards (stay_down ruled out, flip_up kept)',
-      stay_down_push: 'thrown_fall (ruled out) vs flip_up_edge A boards (flip_up ruled out, stay_down kept)',
+      flip_up_down: 'flip_up_edge B, thrown_fall A',
+      stay_down_down: 'thrown_fall B',
     },
     receipts: {
       landing_charge: 'px.js @864373 (state-12 body at ground, hit kind "land"); skipped when the frame leaves state 12 (@866199); saved landingLoss, or recovered from the exact throw + an uninterrupted tick receipt (caught origin, landing drop, enemy far)',
       dizzy_window: 'open_ticks = pose frames 226-229 left (src/state/arena.mjs painWindow; px.js @902781)',
-      punish_receipt: 'saved ticks.jsonl: the first new hit is in the actual landing crouch. Replay the same enemy frames against the falling hit gate and bodyless lying frames.',
+      flip_fails: 'the attack under way at the question replayed against both answers (training/fall-branches.mjs), or the saved flip hit as it landed, with the recorded attacks replayed against the same fall without the flip',
     },
   },
   families: familyReport,
