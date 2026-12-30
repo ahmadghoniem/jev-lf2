@@ -66,7 +66,6 @@ const { doing, resetFrameMemory } = await import('../src/state/arena.mjs');
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS, VARIANT } = await import('../src/state/student.mjs');
 const { BOT } = await import('../src/state/bot.mjs');
-const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { framesFor, index, profileFor } = await import('../src/lf2data/tables.mjs');
@@ -409,7 +408,7 @@ function gradeActive(option, ask, track, engine, keys, body) {
       ? firstFrame(fields(me), move?.entry, (f) => f.opoint?.some((op) => op.oid === me.id))?.tick
       : null;
     const startup = spawnTick ?? move?.bodyTicks ?? move?.hitTicks ?? move?.startupTicks;
-    return Number.isFinite(startup) && delay + startup + followUpSpan(move.followUp) > tick
+    return Number.isFinite(startup) && delay + startup > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
   }
   if (isAttackOption(option)) return gradeAttack(option, ask, track, engine, body);
@@ -712,7 +711,7 @@ export function movingMelee(option, move, arena, profile, tracks, keys) {
   let x = me.x, y = me.y, vx = 0, vy = 0;
   let frame = frames[move.entry], waiting = 0, speedTaken = false;
   let follow = move.followUp?.length > 0;
-  const attackAt = start + followUpSpan(move.followUp);
+  const attackAt = start;
   const strikes = [], parts = [{ samples: strikes, thing: (s) => moveThing(s, move, s.frame.itr.find((h) => h.injury > 0)) }];
   const target = FREE.has(foe.doing) && !foe.zSpeed && !foe.xComing && sampleOf(foe, pose(foe));
   const incoming = [...(active ? [active] : []), ...hazards];

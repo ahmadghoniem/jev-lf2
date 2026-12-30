@@ -498,7 +498,7 @@ const FORM_TEXT = {
 export function fireTicks(move, fighterId = null) {
   const seq = SPECIAL_SEQUENCE[move.input];
   const split = move.category === 'special' && !!seq && twoBeat(seq, seq.length, fighterId);
-  const presses = (split ? 2 : 1) + (move.followUp?.length ?? 0);
+  const presses = split ? 2 : 1;   // a second Attack (the leap) is inside the move's own hitTicks
   const rise = move.input === 'j+a' ? JUMP_TO_ATTACK : 0;
   // A 3-key special types as Defend+direction, then the last key one tick later
   // (the owner, 12-08), unless frame 110 does not take that combo; every press
@@ -672,7 +672,7 @@ function describeMelee(move, asHit = move, inAir = false) {
     return `${specialDesc(move).menu}. Push ${push}, ${move.hitTicks} ticks after the keys. ${forms}, stays ${sh.ticks} ticks`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
-  const how = move.leaps ? `Leap forward and strike${move.followUp ? ' on the way down' : ''}`
+  const how = move.leaps ? 'Leap forward and strike'
     : far > 60 ? 'Rush forward while striking'
     : 'Strike from where you stand';
   return [how,

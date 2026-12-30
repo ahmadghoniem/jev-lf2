@@ -1,4 +1,4 @@
-// Shared paid-cancel vs free-defence checker used by build-probes.mjs and build-flips-paid-cancel.mjs.
+// Shared paid-cancel vs free-defence checker used by build-probes.mjs.
 // Proves whether an incoming live projectile can be handled for free (reflex lane_dodge, intact-guard block_thrown /
 // block_holds, invulnerable_roll, or running_track_clear) while strictly excluding emergencies (broken guard, guard
 // that would break, unblockable, homing, too late / helpless, cornered).
@@ -11,7 +11,7 @@ import { doing, resetFrameMemory } from '../src/state/arena.mjs';
 import { MP_CAP, mpRegenPerSecond } from '../src/state/fields.mjs';
 import { label } from '../src/state/options.mjs';
 import { BOT, PRESS_EVERY } from '../src/state/bot.mjs';
-import { twoBeat, SPECIAL_SEQUENCE, followUpSpan } from '../src/executor/press-plan.mjs';
+import { twoBeat, SPECIAL_SEQUENCE } from '../src/executor/press-plan.mjs';
 import { combatMove, contacts, fighterHit, firstFrame, flight, foeStrikes, objectThing, sampleOf } from './engine-targets.mjs';
 
 const BALL_CLASS = { 3000: 'normal', 3005: 'breaker', 3006: 'piercing' };
@@ -329,7 +329,7 @@ function castTimingTicks(move, delay, fighterId = null) {
   // take that combo; follow-ups type on.
   const seq = SPECIAL_SEQUENCE[move.input] ?? [move.input];
   const head = move.category === 'special' && twoBeat(seq, seq.length, fighterId) ? PRESS_EVERY : 0;
-  return delay + head + followUpSpan(move.followUp);
+  return delay + head;
 }
 
 // D8 ruling: wasteful only when a proven free defence leaves HP >= the cast path, guard able to take every known

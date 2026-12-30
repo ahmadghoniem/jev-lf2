@@ -29,7 +29,9 @@ function strikeFrames(frames, move) {
   const chain = chainFrom(frames, move.entry);
   const follow = move.followUp?.length > 0;
   const walked = follow ? chainFrom(frames, chain.at(-1)?.transitions?.a) : chain;
-  const base = follow ? [...chain, ...walked] : walked;
+  // Our keys press the second Attack at once: the frame that takes it lasts one tick, and the one it opens loses its first.
+  const first = follow && !(walked[0].itr ?? []).some((i) => i.injury > 0) ? { ...walked[0], wait: walked[0].wait - 1 } : walked[0];
+  const base = follow ? [...chain.slice(0, -1), { ...chain.at(-1), wait: 0 }, first, ...walked.slice(1)] : walked;
   const tail = follow ? walked : chain;
   const back = Math.abs(tail.at(-1)?.next ?? 0);
   const at = tail.findIndex((frame) => frame.id === back);
@@ -109,9 +111,10 @@ for (const name of BASE) {
         `Rudolf leap frame 276 first hit at (${hit.x}, ${hit.y}), want about (65, -18)`);
     }
     if (name === 'Davis' && move.name === 'leap_attack') {
-      assert.equal(hit.y, 0, 'Davis leap punch should have landed before the hit');
-      assert.ok(got.points.some((point) => point.tick < hit.tick && point.y < 0),
-        'Davis leap punch should leave the ground before it lands');
+      // The second Attack is pressed on the first tick its frame shows, so the punch comes on the way up (63 of 66 leaps
+      // that struck in the logs since 12-23 strike this early).
+      assert.equal(hit.frame, 293);
+      assert.ok(hit.y < 0, `Davis leap punch should hit in the air, got y ${hit.y}`);
     }
   }
 }

@@ -272,17 +272,19 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
       let followUp = null;
       let effect = null;
       let weaponId = null;
-      const chain = chainFrom(frames, target);
+      let chain = chainFrom(frames, target);
       if (category === 'special' && changeOf(chain)) { projectiles = []; damage = null; }
       if ((damage === null || damage === 0) && projectiles.length === 0) {
         if (category !== 'special') continue;
-        const next = chain.at(-1)?.transitions?.a;
+        // Our keys press the second Attack on the first tick its frame shows, so that frame lasts one tick, and a frame a key
+        // opens loses its first (Davis's leap strikes 6 ticks after it starts, Deep's 4: 63 of 66 in the logs since 12-23).
+        const next = chain.at(-1)?.transitions?.a, rise = chain.slice(0, -1).reduce((s, f) => s + f.wait + 1, 0) + 1;
         const after = next != null ? inspectMove(frames, next, (s) => isProjectile(spawnInfo(s))) : null;
         const afterShots = after ? after.spawns.map(spawnInfo).filter(isProjectile) : [];
         if (after && (after.injury > 0 || afterShots.length)) {
           m = { ...after, mp: m.mp || after.mp, hpCost: m.hpCost || after.hpCost,
-                allowedWhenShort: m.allowedWhenShort, startupTicks: m.startupTicks + after.startupTicks,
-                hitTicks: m.hitTicks + after.hitTicks };
+                allowedWhenShort: m.allowedWhenShort, startupTicks: m.startupTicks - chain.at(-1).wait + after.startupTicks,
+                hitTicks: rise + Math.max(0, after.hitTicks - 1) };
           projectiles = afterShots;
           damage = after.injury ?? Math.max(...afterShots.map((p) => p.damage ?? 0));
           followUp = ['attack'];
@@ -296,6 +298,10 @@ export function buildProfile(name, frames, objects, id = null, header = null) {
       const carried = link ? carriedDamage(chain) : null;
       if (carried) damage = carried;
       const tail = followUp ? chainFrom(frames, chain.at(-1).transitions.a) : chain;
+      if (followUp) {
+        chain = [...chain.slice(0, -1), { ...chain.at(-1), wait: 0 }];
+        if (!damagingItr(tail[0]).length) tail[0] = { ...tail[0], wait: tail[0].wait - 1 };
+      }
       const held = heldLoop(tail);
       const charges = !!held && held.loop.some((f) => Math.abs(f.dvx) > 0);
       if (charges) projectiles = projectiles.map((p) => ({ ...p, range: null, falloff: null, area: null }));

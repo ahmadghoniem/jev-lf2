@@ -79,7 +79,3 @@ export function pressPlan(seq, entry = seq.length, id = null) {
     at: (step) => atPress(groups, heads, step),
   };
 }
-
-// Ticks to type follow-up keys after the entry key, one key per PRESS_EVERY,
-// the same rhythm the executor's follow-up stance types them.
-export const followUpSpan = (followUp) => (followUp?.length ?? 0) * PRESS_EVERY;
