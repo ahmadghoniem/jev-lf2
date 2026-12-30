@@ -1,0 +1,162 @@
+{
+ "block_that_breaks": {
+  "habit": [
+   11,
+   60
+  ],
+  "must_stay": [
+   0,
+   0
+  ]
+ },
+ "blocks_at_floored_enemy": {
+  "habit": [
+   23,
+   60
+  ],
+  "must_stay": [
+   0,
+   0
+  ]
+ },
+ "explosion_too_far": {
+  "habit": [
+   29,
+   40
+  ],
+  "must_stay": [
+   3,
+   20
+  ]
+ },
+ "flips_up_beside_wall": {
+  "habit": [
+   25,
+   35
+  ],
+  "must_stay": [
+   0,
+   0
+  ]
+ },
+ "flips_up_mid_stage": {
+  "habit": [
+   46,
+   60
+  ],
+  "must_stay": [
+   0,
+   22
+  ]
+ },
+ "jump_at_falling": {
+  "habit": [
+   12,
+   60
+  ],
+  "must_stay": [
+   0,
+   30
+  ]
+ },
+ "jump_attack_up_close": {
+  "habit": [
+   11,
+   60
+  ],
+  "must_stay": [
+   0,
+   30
+  ]
+ },
+ "landing_dash_into_hit": {
+  "habit": [
+   24,
+   53
+  ],
+  "must_stay": [
+   0,
+   30
+  ]
+ },
+ "must_block_shot": {
+  "habit": [
+   0,
+   0
+  ],
+  "must_stay": [
+   23,
+   60
+  ]
+ },
+ "runs_from_open_enemy": {
+  "habit": [
+   5,
+   60
+  ],
+  "must_stay": [
+   5,
+   30
+  ]
+ },
+ "runs_off_camera": {
+  "habit": [
+   20,
+   59
+  ],
+  "must_stay": [
+   0,
+   0
+  ]
+ },
+ "runs_with_own_field": {
+  "habit": [
+   8,
+   40
+  ],
+  "must_stay": [
+   1,
+   22
+  ]
+ },
+ "second_field_same_spot": {
+  "habit": [
+   26,
+   38
+  ],
+  "must_stay": [
+   8,
+   13
+  ]
+ },
+ "special_out_of_reach": {
+  "habit": [
+   14,
+   60
+  ],
+  "must_stay": [
+   3,
+   17
+  ]
+ },
+ "special_without_mp": {
+  "habit": [
+   3,
+   60
+  ],
+  "must_stay": [
+   0,
+   30
+  ]
+ },
+ "transform_above_150": {
+  "habit": [
+   6,
+   40
+  ],
+  "must_stay": [
+   1,
+   19
+  ]
+ }
+}

@@ -1393,7 +1393,7 @@ def report_habits(step_num):
     m.train(was)
     cells = habit_exam.tally(habit_rows, picks)
     log(event="habit_exam", step=step_num, score=habit_exam.score(cells), base=habit_exam.score(habit_base) if habit_base else None,
-        cells=cells, worse=habit_exam.worse(cells, habit_base))
+        cells=cells, worse=habit_exam.worse(cells, habit_base), picks=dict(collections.Counter(picks).most_common(15)))   # one move everywhere: a new habit
     print(f"[habits] step {step_num} score {habit_exam.score(cells)}: " + ", ".join(
         f"{h} " + "/".join(f"{100 * b / n:.0f}%" if n else "-" for b, n in (c[s] for s in habit_exam.SIDES)) for h, c in sorted(cells.items())), flush=True)
     return cells
