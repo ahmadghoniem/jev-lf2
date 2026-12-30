@@ -1,7 +1,7 @@
 """python -I train/select_flips.py <build dir>: keep at least one pair per family (AGENTS.md rule 8
  gate) and one pair per source moment across families (council lf2-final-review
  round 6, Neon item 1 / Sol 'Source moments repeat')."""
-import json, math, sys
+import json, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -36,7 +36,6 @@ DROPPED_BY_RULING = {
     "falling_enemy_weak": "12-11: juggling-burning-enemy Inferno/ground-fire cases dropped by the owner (same ruling as burning)",
     "falling_enemy_late": "12-26: all 110 were moved to the same two distances, 42 fire several shots or a stream; council lf2-final-data, owner agreed",
     "landing_dash_into_hit": "12-26: parked for the behaviour stage; it taught him to dash at the enemy on landing",
-    "jump_at_falling": "12-26: parked for the behaviour stage with the other fixed-move and leap pairs",
     "fixed_at_falling": "12-26: parked for the behaviour stage; it credited whatever hit came next",
     "hold_fifth_punch": "12-28: true, but after a fifth punch the enemy lost 34 HP in 2 s, after a throw 26; the owner's go, holds go to the behaviour stage",
     "room_no_room": "12-12: owner drops the wall-retreat family (honest yield 0 train / 0 dev; the menu keeps its room text)",
@@ -104,7 +103,10 @@ KEEP = ["mp_unaffordable_special", "ball_overlap_miss",
         # 12-26 (council lf2-final-data, the owner "agreed"): off the camera, John's own field, when to stop a drain move,
         # our own shots need no block, a hold's special without the MP, the five arrows and stars against several.
         "offscreen_no_attack", "offscreen_close_in", "own_field_shot", "drain_stop", "own_ball", "hold_special_mp",
-        "fan_enemy_count"]
+        "fan_enemy_count",
+        # 12-30 (the behaviour stage): a jump or leap that comes too late, any carrying move that never touches him, a field where
+        # one already stands.
+        "jump_at_falling", "move_never_touches", "own_field_spot"]
 STATE_ONLY_ONLY = set()
 # ENGINE_VERIFIED lists only kept families (paid_cancel_vs_free_defence,
 # burning_enemy_melee and falling_enemy_weak left with DROPPED_BY_RULING on 12-11).
@@ -141,16 +143,54 @@ def kind(pr):
     return "text_also" if any(d.split(".")[0] in ("options", "instructions") for d in pr.get("diff", [])) else "state_only"
 
 
-# Real-game ratio of plain edge falls (<= 60 px behind) to thrown mid-stage
-# falls (>= 200 px behind): 1.85x overall, 1.94x on CRAZY, 2.91x in step 160
-# (scratch/l28-game-falls.mjs). Neither family may swamp the other (owner 12-19,
-# L28: "you do the balancing, agreed.").
-FLIP_EDGE_TO_THROWN_RATIO = 2.0
+# Flip up beside the wall (lowered) and the flip after a throw (staying down lowered) share a two-choice menu, so each one is the other's
+# opposite. Neither family may have more than this many times the other's pairs (the owner, 12-19: "you do the balancing, agreed"). The
+# 2:1 of 12-19 copied how often each fall happens and kept 5 of 50 thrown falls; he then flipped into 83% of attacks (F68).
+FLIP_BALANCE = 1.5
 BLOCK_PERCENT = 8
+
+
+# A pair lowers its move where it fails and raises it on the other board. These rows only lower (12-30, the praise ledger of
+# scratch/final-1230/sweep): on their other board the saved games show the raised move doing worse than his other choices, or a moment
+# he hardly meets. The flip, the jump attack and the walk toward a shooter all came from such a half.
+LOWER_ONLY = {
+    "field_punishes_walk_in": "26 of 41 raised walking in where it loses, mostly at an enemy who shoots",
+    "unblockable_incoming": "all 50 raised block at an attacking enemy within 80, where 71% of blocks end in a broken guard within 1 s",
+    "normal_ball_into_reflecting_strike": "the biggest source of Davis's energy ball and of John's blast at a calm enemy",
+    "icicle_on_frozen": "he never picks it at a frozen enemy (0 of 486); it raised the icicle up close, where it dealt nothing",
+    "invisible_filter_off": "an invisible enemy is in 53 of 40,418 questions against Rudolf; it raised attacks on a visible one",
+}
+# Families that test a price or a limit need both halves: "not without the MP, but with it".
+PRICES = {"mp_unaffordable_special", "hold_special_mp", "louis_armour_hp", "heal_full_hp", "explosion_low_hp"}
+BALL_NEAR = 80   # a ball, wave or arrow raised at an enemy nearer than this: Davis's lost 49 HP there, his other picks 32
+SEVERAL = ("five_arrows", "five_ninja_stars")   # taught as good against several enemies only (the owner, 12-25)
+
+
+def lower_only(row):
+    """Why this row may only lower its moves, or None."""
+    if row.get("bad_only") or row.get("good_only"):
+        return None
+    fam = row.get("family")
+    if fam in LOWER_ONLY:
+        return LOWER_ONLY[fam]
+    if fam in PRICES:
+        return "a move for several enemies" if fam == "mp_unaffordable_special" and str(row.get("tested_move", "")).endswith(SEVERAL) else None
+    good = row.get("A" if row.get("bad_side") == "B" else "B") or {}
+    foes = (good.get("state") or {}).get("threats") or [{}]
+    near = (foes[0].get("distance") or BALL_NEAR) < BALL_NEAR
+    if near and any(m.startswith("special_") and re.search(r"\bflies\b", str((good.get("options") or {}).get(m)), re.I) for m in row["ruled_out"]):
+        return f"a ball at an enemy within {BALL_NEAR}"
+    return None
+
+
+def balanced_falls(edge, thrown):
+    return max(edge, thrown) <= max(1, FLIP_BALANCE * min(edge, thrown))
 # At most this many pairs of a family (the owner's "do all", 12-28). lying_filter_off teaches a choice the live menu never gives, and
 # was the biggest family (299). our_guard_broken only lowers block now, so the block limit no longer counts it and all 473 could
 # enter; unblockable_incoming keeps the 50 it had, or it would fill the room the other one left (F67).
 FAMILY_LIMIT = {"lying_filter_off": {"train": 30, "dev": 10}, "our_guard_broken": {"train": 45, "dev": 15},
+                # 209 and 149 in the draft of 12-28, for moves he does not pick there (LOWER_ONLY above); kept so that what works stays covered.
+                "icicle_on_frozen": {"train": 40, "dev": 10}, "invisible_filter_off": {"train": 20, "dev": 5},
                 "unblockable_incoming": {"train": 50, "dev": 24},
                 # 99 in the draft of 12-28 after 26 the day before, 57 of them Davis's energy ball raised.
                 "shot_into_fire_run": {"train": 30, "dev": 10}}
@@ -301,9 +341,12 @@ def main(D):
     counterparts_ready = all(all(counts.values()) for counts in counterpart_counts.values())
     for split, rows in all_rows.items():
         keep, retired = [], []
-        seen = set()
+        seen, lowered_only = set(), Counter()
         for r in rows:
             fam = r.get("family")
+            if lower_only(r):
+                r["bad_only"] = True
+                lowered_only[fam] += 1
             # Two builders make incoming_piercing_vs_our_normal (projectiles: John's balls; reverse-balls: every piercing
             # owner, Henry's super arrow included): one pair per family and moment id, the first builder's.
             if (fam, r.get("id")) in seen:
@@ -364,19 +407,18 @@ def main(D):
             gone = {id(r) for r in over}
             retired.extend({**r, "retired_why": f"at most {limit[split]} pairs of this family"} for r in over)
             keep = [r for r in keep if id(r) not in gone]
-        # Balance flip_up_edge vs thrown_fall to the measured real-game ratio
-        # (~2:1 edge to thrown) after dedupe so neither family swamps the other.
+        # Balance flip_up_edge and thrown_fall after dedupe, so neither swamps the other.
         edge_rows = [r for r in keep if r.get("family") == "flip_up_edge"]
         thrown_rows = [r for r in keep if r.get("family") == "thrown_fall"]
         bal_before = {"flip_up_edge": len(edge_rows), "thrown_fall": len(thrown_rows)}
         if edge_rows and thrown_rows:
-            cap_edge = max(1, round(FLIP_EDGE_TO_THROWN_RATIO * len(thrown_rows)))
-            cap_thrown = max(1, math.ceil(len(edge_rows) / FLIP_EDGE_TO_THROWN_RATIO))
+            cap_edge = max(1, int(FLIP_BALANCE * len(thrown_rows)))
+            cap_thrown = max(1, int(FLIP_BALANCE * len(edge_rows)))
             edge_keep, edge_drop = _pick_balanced(edge_rows, cap_edge)
             thrown_keep, thrown_drop = _pick_balanced(thrown_rows, cap_thrown)
             drop_ids = {id(r) for r in edge_drop + thrown_drop}
             if drop_ids:
-                why = f"capped to real-game ratio ({FLIP_EDGE_TO_THROWN_RATIO:g}:1 flip_up_edge:thrown_fall)"
+                why = f"more than {FLIP_BALANCE:g} times the other fall family"
                 for r in edge_drop + thrown_drop:
                     retired.append({**r, "retired_why": why})
                 keep = [r for r in keep if id(r) not in drop_ids]
@@ -386,7 +428,7 @@ def main(D):
         ratio_after = (round(bal_after["flip_up_edge"] / bal_after["thrown_fall"], 3)
                        if bal_after["thrown_fall"] else None)
         report.setdefault("ratio_balance", {})[split] = {
-            "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
+            "at_most_times_the_other": FLIP_BALANCE,
             "before": bal_before,
             "after": bal_after,
             "achieved_ratio": ratio_after,
@@ -423,6 +465,7 @@ def main(D):
         for r in keep:
             by[r["family"]][kind(r)] += 1
         report[split] = {fam: dict(by[fam]) for fam in families}
+        report.setdefault("made_lower_only", {})[split] = dict(lowered_only)
         report.setdefault("lowers_block_only", {})[split] = dict(Counter(r["family"] for r in keep if lowers_block_only(r)))
         report.setdefault("overnight", {})[split] = dict(Counter(r["family"] for r in keep if overnight(r.get("run", ""))))
         report[f"{split}_retired"] = dict(Counter(r.get("family") for r in retired))
@@ -440,7 +483,6 @@ def main(D):
     report["missing"] = bad
     report["flip_counterparts"] = {
         "ready": counterparts_ready,
-        "target_edge_to_thrown": FLIP_EDGE_TO_THROWN_RATIO,
         "before_selection": counterpart_counts,
         "ratio_balance": report.pop("ratio_balance", {}),
     }

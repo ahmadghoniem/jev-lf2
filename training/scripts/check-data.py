@@ -66,7 +66,7 @@ sys.path[:0] = [str(TRAINING / "train"), str(TRAINING)]
 from exposure import enforce_cycle, exposure
 from factschool_gen import TAUGHT
 from preflight import REQUIRED, check_pair
-from select_flips import BLOCK_PERCENT, FLIP_EDGE_TO_THROWN_RATIO, KEEP, lowers_block_only, raised, teaches_block
+from select_flips import BLOCK_PERCENT, KEEP, balanced_falls, lower_only, lowers_block_only, raised, teaches_block
 import moments
 
 args = sys.argv[1:]
@@ -599,8 +599,11 @@ def check_mix(split_name, pairs):
     if 100 * blocks > BLOCK_PERCENT * n:
         bad(f"{split_name} block share over {BLOCK_PERCENT}%", share)
     edge, thrown = counts["flip_up_edge"], counts["thrown_fall"]
-    if edge and thrown and not (0 <= thrown * FLIP_EDGE_TO_THROWN_RATIO - edge < FLIP_EDGE_TO_THROWN_RATIO):
+    if edge and thrown and not balanced_falls(edge, thrown):
         bad(f"{split_name} unbalanced edge and thrown falls", f"{edge} edge, {thrown} thrown")
+    for r in pairs:
+        if lower_only(r):
+            bad(f"{split_name} pair raises a move it should only lower: {r['family']}", r["id"])
     # flip_good_loss raises each ruled-out name on the good board (not on a `bad_only` pair) and
     # flip_loss pushes that same group down on the bad board (not on a `good_only` pair). Count once
     # per pair per name, even for a group. Menus alone imply no push.
