@@ -414,6 +414,16 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   a lowered one may not fall below. Not tried to the end: stopping the raise once the move leads (`hinge`, stopped before step 20).
 - The log of a run now shows `menu_mean` and `menu_std` every 25 steps; the failed run was 45 below its start with half the spread at step 40.
 
+## F71. The 12-30 model on the habit exam, and what that exam can't see (12-30, `training/train/models/t12-step200-bf16/log.jsonl`, event `habit_exam`)
+
+- Step 200 was kept: exam 0.8639 (t9 0.7688), the only step past every gate; 96% of the 388 checking pairs right. All steps are on Qualia in `work/save/data-t12-d7c72ff0/run`.
+- Mistakes, t9 -> new: flips up mid-stage 46 -> 2 of 60, beside a wall 26 -> 1 of 35, late jump attack at a falling enemy 14 -> 1 of 60, block at a floored enemy 27 -> 9 of 60, explosion from too far
+  26 -> 5 of 40, special out of reach 12 -> 0 of 60, second field on the same spot 27 -> 0 of 38. About the same: a shot he should block 23 -> 25 of 60, landing dash into a hit 25 -> 23 of 53.
+- **Worse:** John runs away with his own field up 0 -> 20 of 40 (0, 2, 25, 5, 20, 25, 20, 17, 10 at steps 40 to 360), running from an open enemy 0 -> 9 of 60, no strike at an open enemy in reach 5 -> 11 of 30.
+  Not proven: with his field up the pairs mostly lower moves (18 second field, 11 own shots) and only 2 lower running, so running fills the gap.
+- **The exam's score can be fooled:** a player that always punches scores 0.813, one that always walks closer 0.769, a random one 0.709. Only the stop rule's critical cells catch them. Read the picks next to the score.
+  No cell asks about walking closer where it isn't useful.
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |

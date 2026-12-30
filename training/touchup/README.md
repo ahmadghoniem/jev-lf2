@@ -6,8 +6,9 @@ Read this first, then only what the task needs.
 - **Its data:** `training/data-t9` (2,502 training pairs, 357 checking pairs).
 - **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t12`. One training on Qualia, then the
   model is downloaded and the job ends: the owner decides about games afterwards. A second training only for problems those games show. The training stops itself at
-  step 200 when the habit exam or the price graph looks wrong. The first try did stop there (he waited at everything): the pair loss is repaired (`findings.md` F70) and the
-  training starts again on the same data.
+  step 200 when the habit exam or the price graph looks wrong. The first try did stop there (he waited at everything); the pair loss was repaired (`findings.md` F70).
+- **New model, trained 12-30, no games yet:** `training/train/models/t12-step200-bf16` (step 200 of 360 on `data-t12`, code `c0268dd`; `findings.md` F71). Not yet checked on the
+  compiled server (`compile_check.py`, `../../AGENTS.md`).
 
 ## Ground rules for this folder
 - Every claim carries a check: a command, a run and tick, or a commit. "Probably" is not a finding ("i don't want probably i want you to
