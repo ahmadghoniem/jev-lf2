@@ -139,6 +139,9 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **The leap that meets him in the air is taught as good, and only that** (`leap_at_airborne`, `good_only`; 12-30 "agreed!"): out of Davis's heavy punch, on an enemy who stood too, and
   at an enemy who jumped. Nothing is taught about the leap out of the many punch, where he may waste its 25 MP now and then ("fine"). The CPU's moments are examples too (12-30: "use the
   enemy examples towards us as a refernce doesn't need to be us who's doing the move"; `training/mirrored.mjs`, `training/tick-arena.mjs`). Why it misses there: `findings.md` F69.
+- **After Neon's last review** (12-30: "do neon's 5 and those two"; `scratch/final-1230/neon/delta-review.md`): the step 200 stop is stricter on missed blocks and on running away coming
+  back; the extra question also asks about a dizzy enemy and skips floor bounces; the changed falls of `jump_at_falling` show a real guard meter; `juggle_weak_hit` only lowers; the wall
+  pairs' other board has 70-99, 100-199 or 200 and more behind him in turn; more pairs for the leap and Woody's link.
 - **A follow-up's text never names the move it comes out of** (12-30: "why do we say you are going from x to y? ... this seems like it would introduce a new movement").
 - **"Run in" stays, for closing distance, and says so with its speed against walking** (12-30: "run in is for closing distance mainly", "great"). No brake at punch range ("don't introduce
   braking"), no question of its own and no lesson: the usual questions reach him about every 3 ticks (0.1 s) while he runs, and picking a special, a punch or a block already stops the run.

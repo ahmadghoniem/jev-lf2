@@ -4,7 +4,7 @@ Read this first, then only what the task needs.
 
 - **Model that plays now:** `t9`, step 360 of the 12-19 training (`training/train/models/t9-step360-bf16`), looped (layers 9-17, K = 2).
 - **Its data:** `training/data-t9` (2,502 training pairs, 357 checking pairs).
-- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t10`. One training on Qualia, then the
+- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t11`. One training on Qualia, then the
   model is downloaded and the job ends: the owner decides about games afterwards. A second training only for problems those games show. The training stops itself at
   step 200 when the habit exam or the price graph looks wrong.
 

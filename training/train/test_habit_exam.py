@@ -36,6 +36,10 @@ check("a critical good habit that is gone stops a run whose score went up", H.sc
 wobble = {**now, **{f"habit{i}": {"habit": cell(4), "must_stay": cell(8)} for i in range(3)}}
 gone = {**now, **{f"habit{i}": {"habit": cell(4), "must_stay": cell(10)} for i in range(3)}}
 check("three small cells a little worse go on, three much worse stop", not H.stop(200, wobble, base) and H.stop(200, gone, base))
+calm = {**now, **{f"runs{i}": {"habit": cell(0), "must_stay": cell(1)} for i in range(3)}}
+back = lambda n: {**now, **{f"runs{i}": {"habit": cell(n), "must_stay": cell(1)} for i in range(3)}}
+low = {**base, **{f"runs{i}": {"habit": cell(0), "must_stay": cell(1)} for i in range(3)}}
+check("three habits he doesn't have today coming back stop it at 40%, not at 30%", H.stop(200, back(8), low) and not H.stop(200, back(6), low) and not H.stop(200, calm, low))
 shown = {**good, "block_that_breaks": {"habit": [20, 20], "must_stay": [20, 20]}}
 check("a habit that is only shown changes no score and stops nothing", H.score(shown) == 1.0 and not H.worse(shown, {**good, "block_that_breaks": {"habit": [0, 20], "must_stay": [0, 20]}}))
 few = H.tally(rows[:5], ["flip_up"] * 5)

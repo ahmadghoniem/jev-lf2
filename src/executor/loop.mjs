@@ -848,13 +848,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // a pick that still arrives after it closed is dropped (`windowClosed`), the fallback.
     const dueLinks = (win?.links ?? []).filter((l) => !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
     const windowAsk = dueLinks.length > 0;
-    // He is knocked up (also out of a fall) or his guard breaks while our move runs and one of its follow-up windows can still be answered in time:
+    // He is knocked up (also out of a fall), dizzied or his guard breaks while our move runs and one of its follow-up windows can still be answered in time:
     // ask again, once, because what fits that window has changed since it was asked about (the owner, 12-30: "go for it ... variable asks intead of
     // fixing period between asks"). Knocked up shows as a jump in his upward speed, 2 or 3 ticks after the hit: until then the question would still
-    // give his old landing time. The windows close 5 to 13 ticks after the hit (scratch/final-1230/shadow/linktime.py).
+    // give his old landing time. The windows close 5 to 13 ticks after the hit (scratch/final-1230/shadow/linktime.py). A body bouncing on the floor
+    // (frames 185, 191) also moves up for a moment, and is no new hit.
     const linkOpen = (win?.links ?? []).some((l) => l.startsIn + l.lasts > lead);
-    const foeTurned = !!foe && lastFoe?.slot === foe.slot && (foeDoing === 'falling' ? foe.vy < Math.min(0, lastFoe.vy ?? 0)
-      : foeDoing === 'broken_guard' && lastFoe.doing !== foeDoing);
+    const foeTurned = !!foe && lastFoe?.slot === foe.slot && (foeDoing === 'falling' ? foe.vy < Math.min(0, lastFoe.vy ?? 0) && ![185, 191].includes(foe.frame)
+      : (foeDoing === 'broken_guard' || foeDoing === 'dizzy') && lastFoe.doing !== foeDoing);
     linkAsk = linkOpen && (linkAsk || foeTurned);
     // One question per moment the game reads a key (the owner, 12-19, ledger L23; Neon a7a3dc46). Inside a menu of its
     // own (a plain jump, a flip, the fall window, a grip; held and frozen ask nothing, above) no routine question goes

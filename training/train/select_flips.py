@@ -164,6 +164,7 @@ LOWER_ONLY = {
     "normal_ball_into_reflecting_strike": "it raised John's blast at a calm enemy 80-200 away, where it does worse than his other picks",
     "lying_filter_off": "it raised punches and shots at an enemy within 80 where he picks them too often already",
     "icicle_on_frozen": "he never picks it at a frozen enemy (0 of 486); it raised the icicle up close, where it dealt nothing",
+    "juggle_weak_hit": "it raised the punch at a standing enemy up close, where he punches in 45% already and does worse than with his other picks (12-30)",
     "invisible_filter_off": "an invisible enemy is in 53 of 40,418 questions against Rudolf; it raised attacks on a visible one",
 }
 # Families that test a price or a limit need both halves: "not without the MP, but with it".

@@ -32,7 +32,7 @@ const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return 
 const OUT = arg('out') ?? process.env.BUILD_DIR; if (!OUT) throw new Error('--out <dir> is required');
 const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'), 'utf8')), VAL = new Set(split.val), KEPT_OUT = keptOut(split);
 const LINKS = { Woody: { opens: 271, entry: 70, key: 'then_flip_kick', ask: 6 }, Dennis: { opens: 89, entry: 70, key: 'then_super_punch', ask: 3 } };
-const TARGET = { train: { Woody: 14, Dennis: 10 }, dev: { Woody: 4, Dennis: 3 } }, PER_RUN = 2;
+const TARGET = { train: { Woody: 26, Dennis: 10 }, dev: { Woody: 6, Dennis: 3 } }, PER_RUN = 2;
 const ANSWER = 3, SPARE = 25, HURT = 20, ON_LINE = 14, FAR = 85, GRAVITY = 1.7;
 const hot = (h) => h.frame.itr?.some((b) => b.kind === 0 && b.injury > 0);
 // Ticks from the question to the strike, started on the link's first tick.
@@ -122,7 +122,8 @@ for (const sp of ['train', 'dev']) for (const [who, want] of Object.entries(TARG
       if (!free(A) || !free(B) || A.run === B.run || !groupsFor(B).includes(A.group)) continue;
       const names = [Object.keys(A.ask.options), Object.keys(B.ask.options)], odd = [...names[0].filter((k) => !names[1].includes(k)), ...names[1].filter((k) => !names[0].includes(k))];
       if (odd.some((k) => !MOVES.has(k))) continue;
-      const score = unlike(A, B) + 40 * times(B.group) + 15 * times(`B ${B.foe}`); if (score <= 400 && (!best || score < best.score)) best = { A, B, score, shared: names[1].filter((k) => names[0].includes(k)) };
+      // The limit is on how unlike the two boards are; the turn-taking of groups and enemies only orders them.
+      const apart = unlike(A, B), score = apart + 40 * times(B.group) + 15 * times(`B ${B.foe}`); if (apart <= 400 && (!best || score < best.score)) best = { A, B, score, shared: names[1].filter((k) => names[0].includes(k)) };
     }
     if (!best) break;
     const { A, B, shared } = best, side = (m) => ({ state: m.ask.state, instructions: m.ask.instructions, options: m.ask.options });

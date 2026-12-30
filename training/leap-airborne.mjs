@@ -31,8 +31,9 @@ const LEAPS = { Davis: { entry: 290, strike: [293], damage: 50, mp: 25, links: [
 const SPARE = 25, INSIDE = 10, GRAVITY = 1.7, ANSWER = 3, BEFORE_LINK = [2, 1], KNOCKED_UP = 10;
 const FAR = 400;   // the camera shows 527 ahead of the way we face, and he is always in front
 // Against a flipping or landing enemy the live menu leaves these out; the trainer reads only the options both boards have.
-const HIDDEN = ['punch', 'special_dragon_punch', 'special_many_punch'];
-const TARGET = { train: { link: 18, Davis: 7, Deep: 7 }, dev: { link: 4, Davis: 2, Deep: 2 } }, PER_RUN = 2;
+// Only a dizzy enemy can be grabbed.
+const HIDDEN = ['punch', 'special_dragon_punch', 'special_many_punch', 'grab'];
+const TARGET = { train: { link: 30, Davis: 14, Deep: 12 }, dev: { link: 6, Davis: 4, Deep: 3 } }, PER_RUN = 2;
 
 const sides = (mirror) => (mirror ? { me: (t) => t?.threats?.[0], him: (t) => t?.me } : { me: (t) => t?.me, him: (t) => t?.threats?.[0] });
 const xOf = (t, f) => (f === t.me ? f.x : f.x ?? t.me.x + f.dx);

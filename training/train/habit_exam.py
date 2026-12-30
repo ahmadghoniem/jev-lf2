@@ -67,8 +67,10 @@ def worse(cells, base, points=0.15, over=1 / 3):
 
 def stop(step, cells, base):
     """At STOP_STEP the run stops when the exam as a whole is no better than the model that plays today, when a critical good habit is gone, or
-    when three cells got much worse (small cells move by a few rows from eval to eval, so the bar is higher than for the log)."""
+    when three cells got much worse (small cells move by a few rows from eval to eval, so the bar is higher than for the log, but not for a habit he
+    doesn't have today: running away starts at 0, 12-30)."""
     if step != STOP_STEP or not base or score(cells) is None:
         return False
-    gone = [w for w in worse(cells, base, 0.25, 0.5) if (w[0], w[1]) in CRITICAL]
-    return score(cells) <= score(base) or bool(gone) or len(worse(cells, base, 0.20, 0.45)) >= 3
+    gone = [w for w in worse(cells, base, 0.15, 0.5) if (w[0], w[1]) in CRITICAL]
+    much = {w[:2] for w in worse(cells, base, 0.20, 0.45)} | {w[:2] for w in worse(cells, base, 0.35, 0.35) if w[1] == "habit" and w[3] == 0}
+    return score(cells) <= score(base) or bool(gone) or len(much) >= 3

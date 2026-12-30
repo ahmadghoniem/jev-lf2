@@ -8,8 +8,8 @@ export const RUN_EDGE_SOURCE = [
 
 // For an ordinary grounded fighter pressing straight away. Measure the
 // step in world x as the game reports it (J6av floors its internal position).
-// `nearRoom`: the most room behind him that still counts as the edge (0: right at the wall).
-export function runEdgeProof(arena, nearRoom = 0) {
+// `nearRoom`: the most room behind him that still counts as the edge (0: right at the wall). `farRoom`: the least that counts as room.
+export function runEdgeProof(arena, nearRoom = 0, farRoom = 200) {
   const { me, threats: [foe], stageWidth: width } = arena;
   if (!foe || arena.threats.length !== 1 || arena.held || arena.grip || arena.walls?.length
       || !me.alive || !foe.alive || me.blink || !Number.isInteger(me.slot)
@@ -25,7 +25,7 @@ export function runEdgeProof(arena, nearRoom = 0) {
   const edge = dir > 0 ? width : 0;
   const room = Math.abs(edge - me.x);
   const atEdge = room <= nearRoom;
-  if (!atEdge && Math.min(me.x, width - me.x) < Math.max(200, step)) return null;
+  if (!atEdge && Math.min(me.x, width - me.x) < Math.max(farRoom, step)) return null;
   const next = Math.max(0, Math.min(width, me.x + dir * step));
   return {
     atEdge, width, x: me.x, foeX: foe.x, edge, room, step, direction: dir > 0 ? 'right' : 'left',

@@ -120,7 +120,8 @@ function inTheAir(run, sp, pools, count) {
         const strikes = falling ? strongOnly(swing) : swing, path = at(falling && !fell); if (!USUAL_STARTS.every((s) => meets(strikes, a.me, dir, s, path))) continue;
         // A jumper comes flying at us, a man knocked up rarely does and the question doesn't say so: the changed fall is hit from straight above his place too.
         if (falling && !fell && !USUAL_STARTS.every((s) => meets(strikes, a.me, dir, s, (n) => { const b = path(n); return b && { ...b, x: foe.x }; }))) { count(`${key} A: hit only because he flies toward us`); continue; }
-        const shownFoe = falling && !fell ? { ...foe, frame: fallFrame(foe.vy), waiting: 0, fall: 0 } : foe; if (shownFoe !== foe) shownFoe.doing = doing(shownFoe);
+        // A man knocked up shows 28-42 on his guard meter, a jumper mostly 0-12 (12-30).
+        const shownFoe = falling && !fell ? { ...foe, frame: fallFrame(foe.vy), waiting: 0, fall: 0, guard: Math.max(foe.guard ?? 0, 28 + (t.tick % 15)) } : foe; if (shownFoe !== foe) shownFoe.doing = doing(shownFoe);
         const q = studentAsk({ run, fighter: who }, { tick: null, arena: structuredClone({ ...a, threats: [shownFoe] }) }), s = q?.state.threats[0];
         if (!q?.options || !(key in q.options) || s.doing !== (falling ? 'falling' : 'in_the_air')) { count(`${key} A: not offered, or shown as something else`); continue; }
         if (!(s.lands_in_ticks >= strikeIn + STILL_UP) || q.state.danger?.length || s.on_screen === false) { count(`${key} A: too low by the strike`); continue; }
