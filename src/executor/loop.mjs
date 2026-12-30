@@ -296,6 +296,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
   let lastDoing = null;
   let lastFoe = null;
   let changePending = false;
+  let linkAsk = false;
   let lastFlying = new Set();
   let wasFalling = false;
   let wasHeld = false;
@@ -847,6 +848,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     // a pick that still arrives after it closed is dropped (`windowClosed`), the fallback.
     const dueLinks = (win?.links ?? []).filter((l) => !windowAsked.has(`${l.key}>${l.to}@${l.endFrame}`));
     const windowAsk = dueLinks.length > 0;
+    // He is knocked up (also out of a fall) or his guard breaks while our move runs and one of its follow-up windows can still be answered in time:
+    // ask again, once, because what fits that window has changed since it was asked about (the owner, 12-30: "go for it ... variable asks intead of
+    // fixing period between asks"). Knocked up shows as a jump in his upward speed, 2 or 3 ticks after the hit: until then the question would still
+    // give his old landing time. The windows close 5 to 13 ticks after the hit (scratch/final-1230/shadow/linktime.py).
+    const linkOpen = (win?.links ?? []).some((l) => l.startsIn + l.lasts > lead);
+    const foeTurned = !!foe && lastFoe?.slot === foe.slot && (foeDoing === 'falling' ? foe.vy < Math.min(0, lastFoe.vy ?? 0)
+      : foeDoing === 'broken_guard' && lastFoe.doing !== foeDoing);
+    linkAsk = linkOpen && (linkAsk || foeTurned);
     // One question per moment the game reads a key (the owner, 12-19, ledger L23; Neon a7a3dc46). Inside a menu of its
     // own (a plain jump, a flip, the fall window, a grip; held and frozen ask nothing, above) no routine question goes
     // out and nothing seen there (a swing, a new shot, a follow-up window) asks. Only these do, each once:
@@ -874,14 +883,14 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
         && !(lastFoe?.slot === foe.slot && CHANGE_DOINGS.has(lastFoe.doing)))
       || (!!foe && foeDoing === 'dizzy' && !(lastFoe?.slot === foe.slot && lastFoe.doing === 'dizzy'))
       || [...flyingNow].some((s) => !lastFlying.has(s))
-      || blockTook || windowAsk || (wasHeld && !heldNow);
+      || blockTook || windowAsk || linkAsk || (wasHeld && !heldNow);
     wasHeld = heldNow;
     const changeNow = ownMenu ? !!gateNow : changeSeen || changePending;
-    lastFoe = foe ? { slot: foe.slot, doing: foeDoing } : null;
+    lastFoe = foe ? { slot: foe.slot, doing: foeDoing, vy: foe.vy } : null;
     lastFlying = flyingNow;
     wasFalling = falling;
     const budgetOk = (policy.readyInMs?.() ?? 0) <= 0;
-    const ownOk = ownFor <= lead || windowAsk;
+    const ownOk = ownFor <= lead || windowAsk || linkAsk;
     const dropped = changeNow && inFlight.length >= inFlightMax && !heldNow
       && downFor <= lead && ownOk && budgetOk
       ? supersedeRequest(inFlight) : null;
@@ -914,6 +923,7 @@ export async function runLoop({ cdp, pool, kb, run, name, policy, overlay, hz = 
     if (due && downFor <= lead && ownOk && budgetOk) {
       lastAsk = Date.now();
       changePending = false;
+      linkAsk = false;
       for (const l of dueLinks) windowAsked.set(`${l.key}>${l.to}@${l.endFrame}`, tick + l.startsIn + l.lasts);
       if (changeNow) counts.changeAsks = (counts.changeAsks ?? 0) + 1;
       if (gateNow) {

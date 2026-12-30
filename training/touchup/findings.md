@@ -385,6 +385,14 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   - `clipfacts.py`: in all 13 clips of groups 1, 4 and 5 the enemy was marked off camera at the question.
   - The three explosions picked past 120: one hit nobody, one hit because the enemy ran in, one was dropped for another move.
 
+## F69. Davis's leap out of the many punch passes through the enemy: a lock, not his height (12-30, `scratch/final-1230/shadow/leapstrike.py`)
+
+- A hit with a `vrest` keeps every later hit of that fighter off that enemy for so many ticks. The game's hit test needs `!(0<e.Je[s].D3[t])`, and a hit sets it
+  (`0<d.Ao&&(0!=d.Ao?t.Je[i].D3[s]=d.Ao`). The many punch's last hit (frame 280) has 15; the heavy punch (frame 38) has none on the enemy.
+- The leap strikes 8-14 ticks after the punch. With the enemy in the same place at the strike: out of the heavy punch 105 of 107 hit, out of the many punch 1 of 18. In all, 30 leaps out
+  of the many punch struck and 2 hit, both 15-16 ticks after it. In 38 more he never struck, and when the lock was over the enemy was out of that place in all 38.
+- What we said before was wrong: the enemy's height ("24-57 up" against "15 up"). The follow-up text that named the height is gone (12-30).
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |

@@ -136,9 +136,14 @@ The owner's standing rulings on the harness, the asks, the data and the training
   family may have over 1.5 times the other's pairs (was 2 to 1, which kept 5 of 50 thrown falls).
 - **No pairs of their own:** running from a dizzy enemy and John running with his own field up. Both came from the 58 `run_out_at_edge` pairs of data-t9, which only lower
   now; the exam watches both.
-- **The leap that meets him in the air is taught as good** (`leap_at_airborne`): out of Davis's heavy punch, and at an enemy who jumped. The CPU's Davis does the first with 136 of 153
-  hits, out of the many punch 2 of 48; the follow-up text says how high the enemy is, which is what sets the two apart. The CPU's moments are examples too (12-30: "use the
-  enemy examples towards us as a refernce doesn't need to be us who's doing the move"; `training/mirrored.mjs`, `training/tick-arena.mjs`).
+- **The leap that meets him in the air is taught as good, and only that** (`leap_at_airborne`, `good_only`; 12-30 "agreed!"): out of Davis's heavy punch, on an enemy who stood too, and
+  at an enemy who jumped. Nothing is taught about the leap out of the many punch, where he may waste its 25 MP now and then ("fine"). The CPU's moments are examples too (12-30: "use the
+  enemy examples towards us as a refernce doesn't need to be us who's doing the move"; `training/mirrored.mjs`, `training/tick-arena.mjs`). Why it misses there: `findings.md` F69.
+- **A follow-up's text never names the move it comes out of** (12-30: "why do we say you are going from x to y? ... this seems like it would introduce a new movement").
+- **"Run in" stays, for closing distance, and says so with its speed against walking** (12-30: "run in is for closing distance mainly", "great"). No brake at punch range ("don't introduce
+  braking"), no question of its own and no lesson: the usual questions reach him about every 3 ticks (0.1 s) while he runs, and picking a special, a punch or a block already stops the run.
+- **Asks are both periodic and by what happens** (12-30: "variable asks intead of fixing period between asks it's a mix of both situational and periodic"): the enemy starting to fall, being
+  knocked up again or having his guard broken during our own move asks once more while a follow-up of that move can still be answered (`linkAsk` in `src/executor/loop.mjs`).
 - **Two links into a heavy hit** (`strike_link`; 12-30: "do the links i like them"): Woody's turning kick into the flip kick, Dennis's run attack into the super punch.
 - **Nothing is put off to a second training** (12-30, "a hard rule"): "training 2 is only for stuff that shows up as problems after running games based on training 1 model". What we know
   now goes into training 1 or is dropped.

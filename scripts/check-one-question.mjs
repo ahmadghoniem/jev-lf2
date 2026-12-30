@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MAX_IN_FLIGHT, runLoop, supersedeRequest } from '../src/executor/loop.mjs';
 import { createClient } from '../src/student/client.mjs';
+import { F } from '../src/state/fields.mjs';
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 const loop = read('../src/executor/loop.mjs');
@@ -132,5 +133,23 @@ assert.match(server, /jobs = \[q\.get\(\)\]\n\s+t0 = time\.perf_counter\(\)/, 'g
   assert.equal(result.droppedDelayed ?? 0, 0, 'a threat change alone invalidates nothing');
   assert.ok(result.answers.used >= 1, 'each settled answer lands in exactly one bucket');
   assert.equal(rows.find((r) => r.tick === 4)?.action, 'punch', 'reply settling on the threat-change tick executes');
+}
+// The enemy is knocked up, or his guard breaks, while Davis's heavy punch runs and its leap can still follow: one more question, asked once (the
+// owner, 12-30: "go for it"). Nothing else asks inside the punch, and a punch with no follow-up left asks nothing.
+for (const [mine, theirs, extra] of [[75, 180, 1], [75, 112, 1], [75, 0, 0], [62, 180, 0]]) {
+  let tick = 0;
+  const calls = [], realNow = Date.now, base = realNow();
+  Date.now = () => base + tick * 33;
+  const policy = { name: 'student', questions: () => ({}), readyInMs: () => 0, decide: () => { calls.push(tick); return Promise.resolve({ action: 'wait' }); } };
+  const body = (slot, id, name, x, more) => ({ slot, type: 0, id, name, x, y: 0, z: 300, waiting: 0, qe: 500, je: 500, Ke: 500, As: slot, group: slot, _h: -1, ...more });
+  // The hit lands on tick 4 and his speed shows on tick 6, as in the game.
+  const up = () => (theirs !== 180 || tick < 4 ? {} : tick < 6 ? { Ts: 180, y: 0, [F.vy]: 0 } : { Ts: 180, y: -13 * (tick - 5), [F.vy]: -13 + 1.7 * (tick - 6) });
+  const pool = { next: async () => { tick++; return [body(0, 11, 'Davis', 100, { Ts: mine, bo: true, Eh: 2, Fh: 2 }), body(1, 10, 'Woody', 140, { Ts: tick >= 6 ? theirs : 0, ...up() })]; } };
+  const kb = { unseen: [], stats: { down: [] }, input: {}, holdsDirection: () => true, hold: async () => {}, tap: async () => true, releaseAll: async () => {}, quickDouble: async () => {} };
+  try {
+    await runLoop({ cdp: { scopeVars: async () => { throw new Error('offline'); } }, pool, kb, policy, name: 'Davis', seconds: 0.35, decideEveryMs: 0, verifyInput: false });
+  } finally { Date.now = realNow; }
+  // His frame stands still here, so the window counts as asked up to tick 9 only.
+  assert.equal(calls.filter((t) => t >= 3 && t <= 9).length, extra, `Davis on frame ${mine}, the enemy turning to ${theirs} at tick 6: asked at ${calls}`);
 }
 console.log('one question at a time, end to end: ok');

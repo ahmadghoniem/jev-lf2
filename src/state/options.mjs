@@ -266,7 +266,9 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.line_up = `Walk${way} into the enemy's line${ticks != null ? `: lining up takes ${ticks} ticks after the keys` : ''}.`;
   }
   if (hasTarget) {
-    options.run_in = 'Double-tap toward the enemy and run straight ahead. The stage edge and walls stop the run.';
+    // What the move is for (the owner, 12-30: "run in is for closing distance mainly"). It used to read like run_out's line but for one word.
+    const load = held?.type === 2 ? 'heavy_' : '', run = header?.[`${load}running_speed`], walk = header?.[`${load}walking_speed`];
+    options.run_in = `Run toward the enemy to close the distance.${run > 0 && walk > 0 ? ` Running covers ${run} a tick, walking ${walk}.` : ''}`;
   }
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   if (hasTarget) {
@@ -1105,12 +1107,8 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     // 1); Louis's throw carries the same price on its first two frames.
     const loops = ahead && profile?.moves?.some((m) => m.entry === ahead.id) ? ahead : null;
     const loopsName = loops ? (fighter ? renameMove(fighter, loops.name) : loops.name) : null;
-    // The leap attack strikes in the air, so how high he is decides it: out of the heavy punch he is 24-57 up and the CPU's own leaps hit 136
-    // of 153, out of the many punch he is 15 up and they hit 2 of 48, at the same distance and landing time (12-30, links.py).
-    const airborne = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') && enemy.height != null;
-    const above = airborne && strike && strike.top != null && enemy.height > strike.top
-      ? `The enemy is ${Math.round(enemy.height)} up; this round's strike reaches ${Math.round(strike.top)}.`
-      : airborne && !strike && move?.leaps ? `The enemy is ${Math.round(enemy.height)} up.` : '';
+    const above = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') && strike && strike.top != null && enemy.height != null && enemy.height > strike.top
+      ? `The enemy is ${Math.round(enemy.height)} up; this round's strike reaches ${Math.round(strike.top)}.` : '';
     options[name] = [`${what}${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loopsName ? `It then runs on by itself into ${plainMove(family(loopsName))}'s first round again, at no MP.` : '',
       above].filter(Boolean).join(' ');

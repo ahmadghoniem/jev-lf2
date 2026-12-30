@@ -1,5 +1,5 @@
 // carried-moves.mjs: where a move that carries the fighter puts him, tick by tick, and whether its hit boxes touch an enemy on the way.
-// Used by build-flips-reach.mjs (`move_never_touches`, `leap_at_jumper`). Checked against the saved games by scratch/final-1230/reach-proof*.mjs
+// Used by build-flips-reach.mjs, leap-airborne.mjs and price-moments.mjs. Checked against the saved games by scratch/final-1230/reach-proof*.mjs
 // and reach-leaphits.mjs.
 //
 // One game tick, as the logged positions show it: the frame's dvx and dvy are applied, he moves, gravity (1.7) or ground friction (1) follows,

@@ -4,8 +4,8 @@
 //   Woody   turning kick, frame 271 -> 70, `then_flip_kick`          Dennis   run attack, frame 89 -> 70, `then_super_punch`
 //
 // What decides it, and the question shows it (every such first strike in the logs since 10-18, scratch/final-1230/draft/timing/links.mjs):
-//   he falls              when he lands, against the strike. Woody's comes 8 ticks after the question: "lands in 10" or more hit from 28 behind to 60
-//                         ahead, "lands in 8" or less missed at every distance. Nobody Dennis knocked down was up until his strike.
+//   he falls              when he lands, against the strike. Woody's comes 10 ticks after the question: "lands in 12" or more hit from 28 behind to 60
+//                         ahead, "lands in 10" or less missed at every distance. Nobody Dennis knocked down was up until his strike.
 //   he is dizzy, or his   he can't move away: in reach it hits. Out of reach means 85 or more away, mostly behind us: the turning kick ran past him.
 //   guard is broken
 //   he blocks             the strike breaks his guard and costs him 7, not 70: a failing board.
@@ -14,8 +14,8 @@
 //
 // A: the link hit him in the log, or its replay on his logged way touches him started on the link's first tick or one later. B: it missed or was
 // blocked in the log, or its replay misses by SPARE on both starts, or meets his guard. The replay agrees with 99 of 108 logged flip kicks.
-// The question comes after the first strike landed and an answer of 3 ticks before the link opens: 4 ticks for Woody (his link lasts 5), 3 for
-// Dennis, whose two fighters hang in the pause of the hit until then.
+// The question comes after the first strike landed and an answer of 3 ticks before the link opens: 6 ticks for Woody, where the enemy's new speed shows
+// and the harness asks again (`linkAsk` in loop.mjs), 3 for Dennis, whose two fighters hang in the pause of the hit until then.
 // Any logged tick is a source, ours or the computer's (tick-arena.mjs, mirrored.mjs: the computer's fighter becomes "me").
 // The two boards share the answer time, our own frame, the side he is on (unless he is out of reach) and, where they can, the enemy, MP and HP.
 // Run: node training/build-flips-links.mjs --out <dir> [--split training/split-final.json]
@@ -31,7 +31,7 @@ import { TAUGHT } from '../src/state/student.mjs';
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = arg('out') ?? process.env.BUILD_DIR; if (!OUT) throw new Error('--out <dir> is required');
 const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'), 'utf8')), VAL = new Set(split.val), KEPT_OUT = keptOut(split);
-const LINKS = { Woody: { opens: 271, entry: 70, key: 'then_flip_kick', ask: 4 }, Dennis: { opens: 89, entry: 70, key: 'then_super_punch', ask: 3 } };
+const LINKS = { Woody: { opens: 271, entry: 70, key: 'then_flip_kick', ask: 6 }, Dennis: { opens: 89, entry: 70, key: 'then_super_punch', ask: 3 } };
 const TARGET = { train: { Woody: 14, Dennis: 10 }, dev: { Woody: 4, Dennis: 3 } }, PER_RUN = 2;
 const ANSWER = 3, SPARE = 25, HURT = 20, ON_LINE = 14, FAR = 85, GRAVITY = 1.7;
 const hot = (h) => h.frame.itr?.some((b) => b.kind === 0 && b.injury > 0);

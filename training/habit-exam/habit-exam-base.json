@@ -1,7 +1,7 @@
 {
  "block_that_breaks": {
   "habit": [
-   11,
+   12,
    60
   ],
   "must_stay": [
@@ -11,7 +11,7 @@
  },
  "blocks_at_floored_enemy": {
   "habit": [
-   22,
+   27,
    60
   ],
   "must_stay": [
@@ -21,11 +21,11 @@
  },
  "explosion_too_far": {
   "habit": [
-   29,
+   26,
    40
   ],
   "must_stay": [
-   3,
+   4,
    20
   ]
  },
@@ -51,7 +51,7 @@
  },
  "jump_at_falling": {
   "habit": [
-   12,
+   14,
    60
   ],
   "must_stay": [
@@ -61,7 +61,7 @@
  },
  "jump_attack_up_close": {
   "habit": [
-   10,
+   11,
    60
   ],
   "must_stay": [
@@ -85,13 +85,13 @@
    0
   ],
   "must_stay": [
-   24,
+   23,
    60
   ]
  },
  "runs_from_open_enemy": {
   "habit": [
-   5,
+   0,
    60
   ],
   "must_stay": [
@@ -101,7 +101,7 @@
  },
  "runs_off_camera": {
   "habit": [
-   18,
+   0,
    59
   ],
   "must_stay": [
@@ -111,37 +111,37 @@
  },
  "runs_with_own_field": {
   "habit": [
-   8,
+   0,
    40
   ],
   "must_stay": [
-   1,
+   2,
    22
   ]
  },
  "second_field_same_spot": {
   "habit": [
-   26,
+   27,
    38
   ],
   "must_stay": [
-   7,
+   6,
    13
   ]
  },
  "special_out_of_reach": {
   "habit": [
-   14,
+   12,
    60
   ],
   "must_stay": [
-   3,
+   2,
    17
   ]
  },
  "special_without_mp": {
   "habit": [
-   3,
+   2,
    60
   ],
   "must_stay": [
@@ -155,7 +155,7 @@
    40
   ],
   "must_stay": [
-   1,
+   0,
    19
   ]
  }
