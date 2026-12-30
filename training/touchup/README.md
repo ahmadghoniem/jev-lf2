@@ -4,8 +4,9 @@ Read this first, then only what the task needs.
 
 - **Model that plays now:** `t9`, step 360 of the 12-19 training (`training/train/models/t9-step360-bf16`), looped (layers 9-17, K = 2).
 - **Its data:** `training/data-t9` (2,502 training pairs, 357 checking pairs).
-- **Phase (12-27):** repairs to the training pairs are drafted. Next is the behaviour stage, then one full data build on the laptop, then one
-  training and the new model's games. The build, the training and any games each wait for the owner's go.
+- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`), the full build is `training/data-t10`, and the owner gave
+  the go for two trainings on Qualia within the credits he has, 90 games after each at K = 2, and 90 more at K = 1 (783cf9cd:1189). The training stops
+  itself at step 200 when the habit exam or the price graph looks wrong.
 
 ## Ground rules for this folder
 - Every claim carries a check: a command, a run and tick, or a commit. "Probably" is not a finding ("i don't want probably i want you to
@@ -14,7 +15,8 @@ Read this first, then only what the task needs.
 - Nothing is built, reverted or retrained without the owner's go.
 
 ## Files
-- `behaviour-stage.md`: the start of the behaviour stage: what the owner sees, what we know, the causes.
+- `behaviour-stage.md`: the start of the behaviour stage: what the owner sees, what we know, the causes. What was done about it: `rulings.md`.
+- `../habit-exam/`: the questions that watch his habits (`build.mjs`), what the model that plays now does on them, and `ask.py` for any saved model.
 - `rulings.md`: the owner's standing rulings, with quotes and receipts.
 - `findings.md`: verified findings, each with its check. Older ones are one line here and in full in `../archive/docs/findings-archived.md`.
 - `behaviours.md`: counts of the t9 model's odd habits.
