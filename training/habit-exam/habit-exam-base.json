@@ -11,7 +11,7 @@
  },
  "blocks_at_floored_enemy": {
   "habit": [
-   23,
+   22,
    60
   ],
   "must_stay": [
@@ -31,7 +31,7 @@
  },
  "flips_up_beside_wall": {
   "habit": [
-   25,
+   26,
    35
   ],
   "must_stay": [
@@ -61,7 +61,7 @@
  },
  "jump_attack_up_close": {
   "habit": [
-   11,
+   10,
    60
   ],
   "must_stay": [
@@ -71,7 +71,7 @@
  },
  "landing_dash_into_hit": {
   "habit": [
-   24,
+   25,
    53
   ],
   "must_stay": [
@@ -85,7 +85,7 @@
    0
   ],
   "must_stay": [
-   23,
+   24,
    60
   ]
  },
@@ -101,7 +101,7 @@
  },
  "runs_off_camera": {
   "habit": [
-   20,
+   18,
    59
   ],
   "must_stay": [
@@ -125,7 +125,7 @@
    38
   ],
   "must_stay": [
-   8,
+   7,
    13
   ]
  },

@@ -8,8 +8,10 @@
 //   the owner 12-28: "so we wouldn't praise flipping in the good half"). B: a
 //   real fall, not thrown, with at most a quarter of that fighter's landing
 //   dash behind him (47-71; the owner's line of 12-26), whose flip is hit in
-//   the landing crouch while lying down is not (flipFails). A: a real
-//   mid-stage fall (room_behind >= 200) with a recorded safe flip.
+//   the landing crouch while lying down is not (flipFails). A: a real fall
+//   with 72 or more behind him and a recorded safe flip. Some A rooms have two
+//   digits (72-99) and the others end like B's (he reads numbers digit by
+//   digit, F66), and A is the closest in HP, MP, answer time and landing time.
 // - thrown_fall: the counterpart, raising and lowering stay_down. LOWERS it on
 //   B, a real thrown fall mid-stage: staying down takes the throw's landing
 //   charge for certain (the saved landingLoss, or the charge recovered from the
@@ -53,7 +55,7 @@ import { keptOut, runOrder } from './kept-out.mjs';
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
 const { semanticState, doing, resetFrameMemory } = await import(`${H}/state/arena.mjs`);
-const { setMenuFiltersOff, canFlip, FLIP_LANDING } = await import(`${H}/state/options.mjs`);
+const { setMenuFiltersOff, canFlip, landsIn, ticksToFlip, FLIP_LANDING } = await import(`${H}/state/options.mjs`);
 const { studentCopy, TAUGHT, withoutSaid } = await import(`${H}/state/student.mjs`);
 const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
 const { LINE_Z } = await import(`${H}/state/bot.mjs`);
@@ -100,7 +102,8 @@ const ID_BY_NAME = Object.fromEntries(
 const idForName = (name) => ID_BY_NAME[String(name || '').toLowerCase()] ?? null;
 
 const ME_FREE = new Set(['neutral', 'walking', 'running', 'blocking', 'dashing']);
-const MID_ROOM = 200;     // the A donors of both flip families: room_behind >= 200
+const MID_ROOM = 200;     // both boards of thrown_fall: room_behind >= 200
+const SAFE_ROOM = 72;     // the A boards of flip_up_edge: past every fighter's edgeRoom (47-71)
 const ATTACKING = new Set(['attacking', 'winding_up_attack', 'shooting', 'casting']);
 // flip_up_edge B: at most a quarter of the landing dash behind him, the line of
 // landing_dash_edge (build-flips-landing.mjs, the owner 12-26), with the menu's own dash length.
@@ -620,7 +623,7 @@ function canPool(split, fam, run, tick, minGap = 40) {
 }
 
 function canAddDonor(split, fam, run, tick, minGap = 40) {
-  if (donorPools[split][fam].length >= TARGETS[fam][split] * 30) return false;
+  if (donorPools[split][fam].length >= 4000) return false; // many, to find a close partner
   const k = `${split}:${fam}:${run}`;
   if ((donorPerRun.get(k) ?? 0) >= 20) return false;
   const prev = donorPerRun.get(`${split}:${fam}:${run}:ticks`);
@@ -688,8 +691,10 @@ function mineFlipFamilies(split, info, moment) {
         // Most of these falls end right at the wall: the ones a little off it go first, to spread the room.
         pendingFlipB[split].push({ info, moment, proof, prio: room > 0 ? 0 : 1 });
       } else if (!proof.ok) funnel(split, 'flip_up_edge', `no_proof_${proof.reason}`);
-    } else if (room >= MID_ROOM) {
-      if (canAddDonor(split, 'flip_up_edge', info.run, moment.tick)) {
+    } else if (room >= SAFE_ROOM) {
+      // Not in a hit's pause: he does not know yet when he lands (no landing time in the state, or a false one).
+      if (ticksToFlip(me) == null || landsIn(me) == null) funnel(split, 'flip_up_edge', 'donor_in_hit_pause');
+      else if (canAddDonor(split, 'flip_up_edge', info.run, moment.tick)) {
         const after = safeFlip(info.run, moment.tick, me.id);
         if (after.ok) {
           addDonor(split, 'flip_up_edge', {
@@ -927,18 +932,33 @@ function mineGrabFamily(split, info, moment) {
 // real board offered by both the edge and thrown pools is rotated to an unused moment instead of
 // being reused across families. flip_up_edge runs first, so the sparse edge flip wins a moment
 // contested with thrown_fall.
-function donorCandidates(split, fam, meName, foeName, bRun, bTick) {
+// Closest first: HP, MP, answer time, landing time, the guard meter after a throw, and the last two digits of the room
+// at the wall. `lean` is the sum of the differences so far: a partner that differs the way earlier ones did is put back.
+const differences = (fam, d, b) => {
+  const m = d.arena.me, n = b.me, edge = fam === 'flip_up_edge';
+  return [(m.hp - n.hp) / 60, ((m.mp ?? 0) - (n.mp ?? 0)) / 40, ((d.arena.answerTicks ?? 10) - (b.answerTicks ?? 10)) / 1.5,
+    ((landsIn(m) ?? 0) - (landsIn(n) ?? 0)) / 4, edge ? 0 : ((m.guard ?? 0) - (n.guard ?? 0)) / 15];
+};
+const leans = { train: {}, dev: {} };
+function apart(split, fam, d, b) {
+  const lean = (leans[split][fam] ??= [0, 0, 0, 0, 0]), room = roomBehind(d.arena);
+  const digits = fam === 'flip_up_edge' && room >= 100 ? Math.abs((Math.round(room) % 100) - Math.round(roomBehind(b))) / 5 : 0;
+  return digits + differences(fam, d, b).reduce((sum, x, i) => sum + Math.abs(x) + (Math.sign(x) * lean[i] > 0 ? Math.min(3, Math.abs(lean[i])) : 0), 0);
+}
+
+function donorCandidates(split, fam, b, bRun, bTick) {
+  const meName = b.me.name, foeName = b.threats[0].name;
   // The same foe on both boards at the wall. After a throw: an attack that hits the flip, from any foe, and in turn
-  // with it a quiet fall against the thrower himself. Prefer a different run (keeps the split clean); rotatePartners
-  // then lifts unused moments ahead of used ones.
+  // with it a quiet fall against the thrower himself. Of these the closest partner; rotatePartners then lifts unused
+  // moments ahead of used ones.
   const thrown = fam === 'thrown_fall', quiet = pools[split][fam].filter((r) => r.evidence.A.proof?.proof === 'saved_fall').length;
   const pool = thrown && quiet < pools[split][fam].length - quiet ? quietFalls[split] : donorPools[split][fam];
   const fits = pool
     .filter((d) => d.me === meName && (thrown && pool !== quietFalls[split] ? true : d.foe === foeName)
       && !(thrown && donorLedger.used(momentKey(d)))
       && !(d.run === bRun && Math.abs(d.tick - bTick) < 100))
-    .map((d, i) => ({ d, i }))
-    .sort((x, y) => (x.d.run === bRun ? 1 : 0) - (y.d.run === bRun ? 1 : 0) || x.i - y.i);
+    .map((d) => ({ d, far: apart(split, fam, d, b) }))
+    .sort((x, y) => x.far - y.far);
   return rotatePartners(fits, donorLedger, (x) => momentKey(x.d)).map((x) => x.d);
 }
 
@@ -947,9 +967,7 @@ function pairFlipFamily(split, fam, build) {
   for (const p of shuffle(pendingB[split][fam]).sort((x, y) => x.prio - y.prio)) {
     funnel(split, fam, 'pairing');
     const { info, moment } = p;
-    const a = moment.arena;
-    const me = a.me, t0 = a.threats[0];
-    const candidates = donorCandidates(split, fam, me.name, t0.name, info.run, moment.tick);
+    const candidates = donorCandidates(split, fam, moment.arena, info.run, moment.tick);
     if (!candidates.length) { funnel(split, fam, 'no_donor'); continue; }
     let kept = null, failReason = null;
     for (const donor of candidates) {
@@ -962,6 +980,7 @@ function pairFlipFamily(split, fam, build) {
     if (!canPool(split, fam, info.run, moment.tick)) { funnel(split, fam, 'pool_full'); continue; }
     // The pair passed: claim the donor moment only now, so rejected rows never reserve a partner.
     donorLedger.claim(momentKey(kept.donor));
+    differences(fam, kept.donor, moment.arena).forEach((x, i) => { (leans[split][fam] ??= [0, 0, 0, 0, 0])[i] += x; });
     recordPair(split, fam, { ...kept.row, _tick: moment.tick }, p.prio ?? 0);
   }
 }
@@ -986,7 +1005,8 @@ function buildFlipUpEdgePair(p, donor) {
   }
   const roomB = Math.round(roomBehind(a));
   const roomA = Math.round(roomBehind(donor.arena));
-  if (roomA < MID_ROOM) { recordDrop(fam, 'donor_not_mid_stage'); return null; }
+  if (roomA < SAFE_ROOM) { recordDrop(fam, 'donor_near_the_wall'); return null; }
+  if (![A, B].every((x) => Number.isFinite(x.state.me.lands_in_ticks))) { recordDrop(fam, 'no_landing_time'); return null; }
   const check = auditPair(fam, A, B, ruledOut);
   if (!check.ok) return null;
   return {
@@ -1007,7 +1027,7 @@ function buildFlipUpEdgePair(p, donor) {
       rule: 'A flip lands in body-bearing frame 215. In the stay-down branch the same strikes pass through state 12 (fall at most 40), and frames 230/231 have no body.',
     },
     ruled_out: ruledOut, bad_side: 'B', bad_only: true,
-    why: `${roomB} behind him (B). ${failText(proof)} In the saved mid-stage flip (A) he lands without a hit; that board is not trained.`,
+    why: `${roomB} behind him (B). ${failText(proof)} In the saved flip with ${roomA} behind him (A) he lands without a hit; that board is not trained.`,
     A, B, diff: check.diff,
   };
 }

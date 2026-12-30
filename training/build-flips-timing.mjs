@@ -4,8 +4,12 @@
 //   jump_at_falling   Lowers the jump attack and the leap attack, raises nothing (`bad_only`). B: the enemy is falling, and at every
 //                     tick the swing's hit boxes can be out he has no body box in the saved game (he is on the floor), or he was
 //                     thrown and is 25 or more out of the swing's path. He neither gets up nor flips before its last hit tick.
-//                     A: the swing's boxes meet him: a falling or jumping enemy still up there, or this same moment with him
-//                     standing (edited). Started from the ground, most jump attacks pass over a standing enemy.
+//                     A: he is on our line and lands 3 or more ticks after the strike, and the swing's boxes meet him where the saved
+//                     game had him, whichever of ticks 2-4 it starts on. Any logged tick counts, also from the enemy's side
+//                     (tick-arena.mjs, mirrored.mjs). In training at least a third of them show him falling, so "falling" alone does
+//                     not say no. A real fall that high in front of a standing fighter was logged 4 times in all, so most of those are
+//                     a real jump with one thing changed: same place, height and speed, but knocked up (a falling frame). A weak hit
+//                     (fall 40 or less) passes through a falling body, so there it is no A.
 //   fixed_at_falling  B: the enemy is on the floor before a special that can't be stopped first hits, and stays there past its last hit
 //                     tick. A: the same special picked at a standing enemy, and it hit him.
 //   drain_stop        B: a drain move (fire run, fire breath, whirlwind kick) with the enemy on the floor, or already run past.
@@ -27,8 +31,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { studentAsk, foeObjects, foeStrikes, contacts, fighterHit, fighterResult, sampleOf } from './engine-targets.mjs';
 import { keptOut } from './kept-out.mjs';
+import { tickGame, tickArena } from './tick-arena.mjs';
 import { createUseLedger, momentKey, boardRefs } from './flip-partners.mjs';
-import { framesFor, headerFor, profileFor } from '../src/lf2data/tables.mjs';
+import { framesFor, headerFor, idFor, profileFor } from '../src/lf2data/tables.mjs';
 import { mpLoopFrames, drainFrames } from '../src/lf2data/frames.mjs';
 import { JUMP_TO_ATTACK } from '../src/state/bot.mjs';
 import { doing } from '../src/state/arena.mjs';
@@ -39,14 +44,14 @@ const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'),
 const VAL = new Set(split.val ?? []), OUT_OF_DATA = keptOut(split);
 const FAMILIES = ['jump_at_falling', 'fixed_at_falling', 'drain_stop', 'own_ball'];
 const TARGET = { jump_at_falling: { train: 20, dev: 8 }, own_ball: { train: 40, dev: 10 } }, TARGET_REST = { train: 40, dev: 15 };
-const PER_RUN = 2, PER_RUN_OF = { drain_stop: 5, own_ball: 4 }, APART = { train: 200, dev: 450 }, GAP = 30, LYING = 41;
+const PER_RUN = 2, PER_RUN_OF = { drain_stop: 5, own_ball: 4 }, APART = { train: 260, dev: 600 }, GAP = 30, LYING = 41;
 // Ticks from the question to the first tick of the jump or leap in the t9 games (scratch/final-1230/draft/timing/leaps.mjs): mostly 2-6.
-const STARTS = [1, 2, 3, 4, 5, 6, 7, 8], USUAL_STARTS = [2, 3, 4], SPARE = 25, GRAVITY = 1.7;
+const STARTS = [1, 2, 3, 4, 5, 6, 7, 8], USUAL_STARTS = [2, 3, 4], SPARE = 25, GRAVITY = 1.7, STILL_UP = 3, ON_LINE = 10, STRONG = 40;
 // The leap first: a moment serves one move, and only three fighters have a leap. NEAR: farther than this he is too far as well as too late.
 const JUMPS = ['special_leap_attack', 'jump_attack'], NEAR = { special_leap_attack: 260, jump_attack: 150 };
 const FIXED = { Louis: ['shadowless_kick'], Woody: ['turning_kick', 'tiger_dash'], Deep: ['dash_sword', 'strike'],
   Davis: ['dragon_punch', 'many_punch'], Dennis: ['many_foot'] };
-const CALM = new Set(['neutral', 'walking', 'running']), SHOT = /\bball\b|ball-breaker|arrow|star\b/, BLOCK_BY = 35;
+const CALM = new Set(['neutral', 'walking', 'running']), SHOT = /\bball\b|ball-breaker|arrow|star\b/, BLOCK_BY = 15;
 const hitsIn = (text) => { const m = /It hits (\d+) ticks? after the keys/.exec(text ?? ''); return m ? Number(m[1]) : null; };
 const label = (m) => (m.name ?? '').replace(/[^a-z0-9_]+/gi, '_');
 const moveOf = (profile, key) => profile.moves.find((m) => (m.category === 'special' ? `special_${label(m)}` : label(m)) === key);
@@ -81,6 +86,9 @@ function swingOf(who, move, frames) {
   return out;
 }
 const bodyOf = (t) => { const f = t?.threats?.[0]; return f && { id: f.id, x: f.x ?? t.me.x + f.dx, y: f.y ?? t.me.y + f.dy, z: f.z ?? t.me.z + f.dz, dir: f.facing === 'right' ? 1 : -1, frame: framesFor(f.id)?.[f.frame] }; };
+const ourBody = (t, id) => t && { id, x: t.me.x, y: t.me.y, z: t.me.z, dir: t.me.facing === 'right' ? 1 : -1, frame: framesFor(id)?.[t.me.frame] };
+const fallFrame = (vy) => 180 + (vy < -8 ? 0 : vy < 1 ? 1 : vy < 8 ? 2 : 3); // px.js @863187
+const strongOnly = (swing) => swing.map((p) => ({ ...p, frame: { ...p.frame, itr: p.frame.itr.filter((i) => (i.fall || 20) > STRONG) } }));
 // Does the swing, started `start` ticks after the question, meet the enemy where the saved game had him? `spare` widens the miss.
 function meets(swing, me, dir, start, bodyAt, spare = 0) {
   return swing.some((p) => { const him = bodyAt(start + p.n - 1); return him?.frame?.bdy?.length > 0 && [-spare, 0, spare].some((s) =>
@@ -92,6 +100,38 @@ function blockHolds(a, track, delay) {
   const me = a.me, at = track.arrival?.tick; if (at == null || at <= delay + 1 || at > BLOCK_BY) return false;
   const him = sampleOf(me, framesFor(me.id)?.[me.frame]), hit = fighterHit(track.arrival, him);
   return fighterResult(hit, track.arrival, him, me, true)?.value === 'block_holds';
+}
+
+// The A boards of jump_at_falling, from every logged tick of a game and from both sides of it.
+function inTheAir(run, sp, pools, count) {
+  const game = run >= '2026-11-22' ? tickGame(run) : null; if (!game) return; // before that the log gives landing times up to 3 ticks off
+  const found = [], last = STARTS.at(-1) + 25;
+  for (let i = 0; i + last < game.ticks.length; i++) for (const mirror of [false, true]) {
+    const t = game.ticks[i], up = mirror ? t.me : t.threats?.[0], low = mirror ? t.threats?.[0] : t.me;
+    if (!up || !low || (mirror ? (t.me.y ?? -1) : (up.y ?? up.dy)) > -20) continue;
+    const who = mirror ? game.foe : game.me, profile = profileFor(who), him = profileFor(mirror ? game.me : game.foe).name, F = framesFor(idFor(who)), hisId = idFor(him);
+    if (![0, 1].includes(F[low.frame]?.state) || ![4, 5, 12].includes(framesFor(hisId)?.[up.frame]?.state) || Math.abs(t.threats[0].dz ?? 0) > ON_LINE || Math.abs(t.threats[0].dx ?? 0) > NEAR.special_leap_attack - 10) continue;
+    const a = tickArena(game, i, 3, { mirror }); if (!a || a.me.y !== 0) continue;
+    const foe = a.threats[0], dir = Math.sign(foe.dx) || 1, at = (falling) => (n) => { const q = game.ticks[i + n], b = mirror ? ourBody(q, hisId) : bodyOf(q), vy = mirror ? q.me.vy : q.threats?.[0]?.vy; return b && (falling ? { ...b, id: hisId, frame: framesFor(hisId)[fallFrame(vy)] } : { ...b, id: hisId, frame: framesFor(hisId)[(mirror ? q.me : q.threats[0]).frame] }); };
+    for (const key of JUMPS) {
+      const move = moveOf(profile, key); if (!move || move.kind !== 'melee' || (move.mp ?? 0) > a.me.mp || foe.gap > NEAR[key]) continue;
+      const swing = swingOf(who, move, F), strikeIn = 3 + swing[0].n, fell = foe.doing === 'falling', boards = [];
+      for (const falling of fell ? [true] : [false, true]) {
+        const strikes = falling ? strongOnly(swing) : swing, path = at(falling && !fell); if (!USUAL_STARTS.every((s) => meets(strikes, a.me, dir, s, path))) continue;
+        // A jumper comes flying at us, a man knocked up rarely does and the question doesn't say so: the changed fall is hit from straight above his place too.
+        if (falling && !fell && !USUAL_STARTS.every((s) => meets(strikes, a.me, dir, s, (n) => { const b = path(n); return b && { ...b, x: foe.x }; }))) { count(`${key} A: hit only because he flies toward us`); continue; }
+        const shownFoe = falling && !fell ? { ...foe, frame: fallFrame(foe.vy), waiting: 0, fall: 0 } : foe; if (shownFoe !== foe) shownFoe.doing = doing(shownFoe);
+        const q = studentAsk({ run, fighter: who }, { tick: null, arena: structuredClone({ ...a, threats: [shownFoe] }) }), s = q?.state.threats[0];
+        if (!q?.options || !(key in q.options) || s.doing !== (falling ? 'falling' : 'in_the_air')) { count(`${key} A: not offered, or shown as something else`); continue; }
+        if (!(s.lands_in_ticks >= strikeIn + STILL_UP) || q.state.danger?.length || s.on_screen === false) { count(`${key} A: too low by the strike`); continue; }
+        boards.push({ fam: 'jump_at_falling', side: 'A', key, sp, run, tick: t.tick, me: who, foe: him, extra: { met: s.doing, gap: Math.round(foe.gap), landsIn: s.lands_in_ticks, strikeIn, ...(mirror && { mirrored: true }), ...(falling && !fell && { edited: 'a real jump shown as a fall' }) }, board: { state: q.state, instructions: q.instructions, options: q.options } });
+      }
+      if (boards.length) { found.push({ tick: t.tick, boards }); break; }
+    }
+  }
+  // One tick of each jump, one where he can be shown falling if there is any.
+  const used = [], shows = (m) => m.boards.some((b) => b.extra.met === 'falling');
+  for (const m of [...found.filter(shows), ...found.filter((x) => !shows(x))]) if (!used.some((x) => Math.abs(x - m.tick) < GAP)) { used.push(m.tick); pools.push(...m.boards); count('jump_at_falling A'); }
 }
 
 function scan(run, pools, funnel) {
@@ -107,6 +147,7 @@ function scan(run, pools, funnel) {
   const slotOf = (fam, side, key) => fam + side + (fam === 'jump_at_falling' ? key : '');
   const free = (fam, side, tick, key) => { const t = taken[slotOf(fam, side, key)] ??= []; return t.length < (PER_RUN_OF[fam] ?? PER_RUN) && t.every((x) => Math.abs(x - tick) >= GAP); };
   const sp = VAL.has(run) ? 'dev' : 'train', profile = profileFor(meta.character), frames = framesFor(profile.id ?? 0) ?? null;
+  inTheAir(run, sp, pools, count);
   for (const j of parse('judgements.jsonl')) {
     const a = j.arena, me = a?.me, foe = a?.threats?.[0];
     if (!me || a.threats.length !== 1 || me.name !== meta.character || foe.name !== meta.vs || !(me.hp > 0) || !(foe.hp > 0) || a.held) continue;
@@ -132,14 +173,13 @@ function scan(run, pools, funnel) {
     }
     if (!CALM.has(mine)) continue;
     const keys = (FIXED[me.name] ?? []).map((k) => ['fixed_at_falling', `special_${k}`]);
-    if (foe.y < 0 && [4, 5, 12].includes(foeState) && mine !== 'running' && !(a.allies ?? []).length) {
+    if (foe.y < 0 && foeState === 12 && mine !== 'running' && !(a.allies ?? []).length) {
       const dir = Math.sign(foe.x - me.x) || (me.facing === 'right' ? 1 : -1);
       for (const key of JUMPS) {
-        const move = moveOf(profile, key); if (!move || move.kind !== 'melee' || (move.mp ?? 0) > me.mp || foe.gap > NEAR[key] || !(free('jump_at_falling', 'B', j.tick, key) || free('jump_at_falling', 'A', j.tick, key))) continue;
+        const move = moveOf(profile, key); if (!move || move.kind !== 'melee' || (move.mp ?? 0) > me.mp || foe.gap > NEAR[key] || !free('jump_at_falling', 'B', j.tick, key)) continue;
         const swing = swingOf(me.name, move, F), last = swing.at(-1).n + STARTS.at(-1), rest = after(j.tick, last + 1); if (rest.length <= last) continue;
         const bodyAt = (t) => bodyOf(rest[t]), clear = () => { const s = render()?.state; return s && !s.danger?.length && !s.own_projectiles?.length && !s.own_objects?.length; };
-        if (USUAL_STARTS.every((s) => meets(swing, me, dir, s, bodyAt)) && clear()) { put('jump_at_falling', 'A', key, { met: foeState === 12 ? 'still falling' : 'in the air', gap: Math.round(foe.gap) }); continue; }
-        if (foeState !== 12 || !free('jump_at_falling', 'B', j.tick, key)) continue;
+        const strikeIn = delay + swing[0].n;
         if (rest.some((t) => ![12, 14].includes(framesFor(foe.id)?.[t.threats?.[0]?.frame]?.state))) { count(`${key} B: he got up or flipped before the last hit`); continue; }
         if (STARTS.some((s) => meets(swing, me, dir, s, bodyAt, SPARE))) { count(`${key} B: the swing could still meet him`); continue; }
         const down = STARTS.every((s) => swing.every((p) => !bodyOf(rest[s + p.n - 1])?.frame?.bdy?.length));
@@ -148,13 +188,9 @@ function scan(run, pools, funnel) {
         if (!clear()) { count(`${key} B: a shot in play`); continue; }
         const shown = render().state.threats[0]; if (shown.doing !== 'falling' || !Number.isFinite(shown.lands_in_ticks)) { count(`${key} B: the question does not say he falls, or when he lands`); continue; }
         // The question must show why: he lands no later than the strike. (Some falling frames have no body box before he lands.)
-        const strikeIn = delay + swing[0].n; if (down && shown.lands_in_ticks > strikeIn) { count(`${key} B: he lands after the strike`); continue; }
+        if (down && shown.lands_in_ticks > strikeIn) { count(`${key} B: he lands after the strike`); continue; }
         const extra = { landsIn: shown.lands_in_ticks, strikeIn, lastHitIn: last, gap: Math.round(foe.gap), thrown, reason: down ? 'on the floor by then' : 'thrown out of reach' };
-        const up = { ...foe, frame: 0, waiting: 0, y: 0, dy: 0 - (me.y ?? 0), vy: 0, vx: 0, fall: 0 }; up.doing = doing(up); up.vulnerable = false; up.helpless = false;
-        const him = { id: foe.id, x: foe.x, y: 0, z: foe.z, dir: foe.facing === 'right' ? 1 : -1, frame: framesFor(foe.id)[0] };
-        const g = [-10, 0, 10].every((s) => meets(swing, { ...me, x: me.x + s }, dir, 1, () => him)) ? studentAsk({ run, fighter: me.name }, { ...j, arena: { ...a, threats: [up] } }) : null;
-        const partner = g?.options && key in g.options && g.state.threats[0].doing === 'standing' ? { state: g.state, instructions: g.instructions, options: g.options } : null;
-        put('jump_at_falling', 'B', key, { ...extra, partner }); break;
+        put('jump_at_falling', 'B', key, extra); break;
       }
     }
     if (foeState === 12 && foe.y < 0) {
@@ -178,12 +214,12 @@ function scan(run, pools, funnel) {
     }
     if (!(CALM.has(his) || his === 'recovering') || foe.gap < 80 || foeStrikes(a).length || !((a.energy ?? []).length || (a.items ?? []).length || (a.ownEnergy ?? []).length)) continue;
     const s = render()?.state; if (!s || s.own_objects?.length) continue;
-    const danger = s.danger ?? [], ours = s.own_projectiles ?? [], ballAt = (x) => ({ gap: Math.round(foe.gap), his: s.threats[0].doing, keys: s.me.keys_in_ticks ?? delay, mp: Math.round(me.mp), ball: x.what, ballAt: x.distance });
+    const danger = s.danger ?? [], ours = s.own_projectiles ?? [], ballAt = (x) => ({ gap: Math.round(foe.gap), his: s.threats[0].doing, keys: s.me.keys_in_ticks ?? delay, mp: Math.round(me.mp), foeMp: Math.round(foe.mp), stance: s.me.stance, ball: x.what, ballAt: x.distance });
     const tracks = foeObjects(a);
     if (!danger.length && ours.length && ours.every((x) => SHOT.test(x.what)) && !tracks.length) put('own_ball', 'B', 'defend', ballAt(ours[0]));
     else if (danger.length === 1 && !ours.length && SHOT.test(danger[0].what) && danger[0].distance >= 80 && (danger[0].line ?? 'on your line') === 'on your line' && (me.guard ?? 0) <= 15) {
       // The block that took it may have been pressed by our code: it shows that a block holds, and it had to come late enough for his own.
-      const w = after(j.tick, 40), k = w.findIndex((t) => t.me.frame === 111), due = danger[0].arrives_in_ticks, log = k > delay + 1 && Math.abs(k - due) <= 5 && w.slice(0, k + 3).every((t) => t.me.hp > me.hp - 20);
+      const w = after(j.tick, 40), k = w.findIndex((t) => t.me.frame === 111), due = danger[0].arrives_in_ticks, log = k > delay + 1 && due <= BLOCK_BY && Math.abs(k - due) <= 5 && w.slice(0, k + 3).every((t) => t.me.hp > me.hp - 20);
       if (log || (tracks.length === 1 && blockHolds(a, tracks[0], delay))) put('own_ball', 'A', 'defend', { ...ballAt(danger[0]), arrives: danger[0].arrives_in_ticks ?? null, proof: log ? `blocked in the saved game after ${k} ticks` : 'its flight meets our guard', picked: j.action });
       else count('own_ball A: no proof that a block holds');
     }
@@ -211,28 +247,29 @@ if (arg('out')) {
   const MOVES = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
   const sameMenu = (x, y) => [...Object.keys(x.options), ...Object.keys(y.options)].every((k) => MOVES.has(k) || (k in x.options && k in y.options));
   const BAD_ONLY = new Set(['jump_at_falling']);
-  // The two boards of an own-ball pair are alike in distance, answer time and MP, and he gets up on both or on neither, so whose ball it is
+  // The two boards of an own-ball pair are alike in distance, answer time, stance and MP, and he gets up on both or on neither, so whose ball it is
   // stays the difference. Older games answered later (9 ticks, not 3-4): left alone, that would have told the two boards apart.
   // Only 10 checking moments show his ball, so there an unlike pair costs distance instead of being left out: they teach nothing.
   const unlike = (x, b) => (x.extra.his === 'recovering') !== (b.extra.his === 'recovering') || Math.abs(x.extra.keys - b.extra.keys) > 4;
-  const apart = (x, b) => (unlike(x, b) ? (b.sp === 'dev' ? 150 : Infinity) : 0) + (Math.abs(x.extra.gap - b.extra.gap) + Math.abs(x.extra.ballAt - b.extra.ballAt) / 2 + 20 * Math.abs(x.extra.keys - b.extra.keys) + Math.abs(x.extra.mp - b.extra.mp) / 5);
+  const apart = (x, b) => (unlike(x, b) ? (b.sp === 'dev' ? 150 : Infinity) : 0) + (Math.abs(x.extra.gap - b.extra.gap) + Math.abs(x.extra.ballAt - b.extra.ballAt) / 2 + 20 * Math.abs(x.extra.keys - b.extra.keys) + Math.abs(x.extra.mp - b.extra.mp) / 5 + Math.abs(x.extra.foeMp - b.extra.foeMp) / 3 + (x.extra.stance === b.extra.stance ? 0 : 150));
   const stance = (m) => m.board.state.me.stance;
-  const partnersOf = (b, goods) => goods.filter((x) => x.me === b.me && x.key === b.key && sameMenu(x.board, b.board) && (b.fam === 'own_ball' ? apart(x, b) <= APART[b.sp] : b.fam === 'jump_at_falling' || x.foe === b.foe))
-    .sort((x, y) => (b.fam === 'own_ball' ? apart(x, b) - apart(y, b) : 0) + 100 * ((y.foe === b.foe) - (x.foe === b.foe)) + (b.fam === 'jump_at_falling' ? 200 * ((stance(y) === stance(b)) - (stance(x) === stance(b))) : 0));
-  // Fighters in turn, so no fighter's moments fill a family before the others are read; falls after a throw first, up to a third.
-  const inTurn = (list, target) => { const by = {}, thrown = list.filter((m) => m.extra.thrown).slice(0, Math.floor(target / 3)); for (const m of [...thrown, ...list.filter((x) => !x.extra.thrown)]) (by[`${m.me} ${m.key}`] ??= []).push(m); const q = Object.values(by), out = []; while (q.some((l) => l.length)) for (const l of q) if (l.length) out.push(l.shift()); return out; };
+  const partnersOf = (b, goods, want) => goods.filter((x) => x.me === b.me && x.key === b.key && sameMenu(x.board, b.board) && (b.fam === 'own_ball' ? apart(x, b) <= APART[b.sp] : b.fam === 'jump_at_falling' || x.foe === b.foe))
+    .sort((x, y) => (b.fam === 'own_ball' ? apart(x, b) - apart(y, b) : 0) + 100 * ((y.foe === b.foe) - (x.foe === b.foe)) + (b.fam === 'jump_at_falling' ? 200 * ((stance(y) === stance(b)) - (stance(x) === stance(b))) + 400 * ((y.extra.met === want) - (x.extra.met === want)) : 0));
+  // Fighters in turn, so no fighter's moments fill a family before the others are read; falls after a throw first, up to a third. Our stance
+  // on the late boards is walking as often as standing, as on the good ones.
+  const inTurn = (list, target) => { const by = {}, thrown = list.filter((m) => m.extra.thrown).slice(0, Math.floor(target / 3)), rest = list.filter((x) => !x.extra.thrown), walk = rest.filter((m) => stance(m) === 'walking'), other = rest.filter((m) => stance(m) !== 'walking');
+    const even = list[0]?.fam === 'jump_at_falling' ? [...Array(Math.max(walk.length, other.length))].flatMap((_, i) => [walk[i], other[i]].filter(Boolean)) : rest;
+    for (const m of [...thrown, ...even]) (by[`${m.me} ${m.key}`] ??= []).push(m); const q = Object.values(by), out = []; while (q.some((l) => l.length)) for (const l of q) if (l.length) out.push(l.shift()); return out; };
   for (const sp of ['train', 'dev']) for (const fam of FAMILIES) {
-    const ledger = createUseLedger(1), per = {}, target = (TARGET[fam] ?? TARGET_REST)[sp]; let n = 0; const goods = all.filter((m) => m.sp === sp && m.fam === fam && m.side === 'A'), bads = all.filter((m) => m.sp === sp && m.fam === fam && m.side === 'B');
+    const ledger = createUseLedger(1), per = {}, target = (TARGET[fam] ?? TARGET_REST)[sp]; let n = 0, falling = 0; const goods = all.filter((m) => m.sp === sp && m.fam === fam && m.side === 'A'), bads = all.filter((m) => m.sp === sp && m.fam === fam && m.side === 'B');
     if (fam === 'own_ball') { const nearest = new Map(bads.map((b) => [b, Math.min(Infinity, ...goods.filter((x) => x.me === b.me).map((x) => apart(x, b)))])); bads.sort((x, y) => (nearest.get(x) < nearest.get(y) ? -1 : nearest.get(x) > nearest.get(y) ? 1 : 0)); }
+    const airborne = sp === 'train' && fam === 'jump_at_falling' ? 2 * new Set(goods.filter((m) => m.extra.met === 'falling').map(momentKey)).size : Infinity;
     const cap = Math.max(3, Math.ceil(target / (fam === 'own_ball' ? 4 : 5)));
     for (const b of TARGET[fam] ? inTurn(bads, target) : bads) { if (n >= target) break; const cell = `${b.me} ${b.key} ${b.extra.reason ?? ''}`; if ((per[cell] ?? 0) >= cap) continue;
-      const { partner, ...evidence } = b.extra;
-      const real = partnersOf(b, goods).find((x) => ledger.canUse(momentKey(x)));
-      const g = real ?? (partner && { run: b.run, tick: b.tick, board: partner, extra: { standing_at: b.extra.gap, edited: 'enemy standing' } });
-      if (!g) continue; const shared = Object.keys(b.board.options).filter((k) => k in g.board.options); if (shared.length < 2) continue;
-      if (real) ledger.claim(momentKey(g)); per[cell] = (per[cell] ?? 0) + 1; n++;
+      const g = partnersOf(b, goods, 2 * falling <= n ? 'falling' : 'in_the_air').find((x) => ledger.canUse(momentKey(x))); if (!g || (g.extra.met === 'in_the_air' && n - falling >= airborne)) continue; const shared = Object.keys(b.board.options).filter((k) => k in g.board.options); if (shared.length < 2) continue;
+      ledger.claim(momentKey(g)); falling += g.extra.met === 'falling'; per[cell] = (per[cell] ?? 0) + 1; n++;
       rows[sp].push({ family: fam, id: `${fam}:${b.run}/${b.tick}`, run: b.run, names: { me: b.me, threats: [b.foe] }, ruled_out: [b.key], bad_side: 'B', ...(BAD_ONLY.has(fam) && { bad_only: true }), shared_options: shared, verification: 'saved moments, fall clock and frame chain',
-        diff: [...diff(g.board.state, b.board.state, 'state'), ...shared.filter((k) => withoutSaid(g.board.options[k]) !== withoutSaid(b.board.options[k])).map((k) => `options.${k}`)].sort(), boards: boardRefs(g, b), evidence: { A: g.extra, B: evidence }, why: why[fam](b), A: g.board, B: b.board }); }
+        diff: [...diff(g.board.state, b.board.state, 'state'), ...shared.filter((k) => withoutSaid(g.board.options[k]) !== withoutSaid(b.board.options[k])).map((k) => `options.${k}`)].sort(), boards: boardRefs(g, b), evidence: { A: g.extra, B: b.extra }, why: why[fam](b), A: g.board, B: b.board }); }
     table[`${fam} ${sp}`] = { pairs: n, A: goods.length, B: bads.length, by: JSON.stringify(per) };
   }
   for (const sp of ['train', 'dev']) writeFileSync(`${OUT}/flips-${sp}-timing.jsonl`, rows[sp].map((r) => `${JSON.stringify(r)}\n`).join(''));

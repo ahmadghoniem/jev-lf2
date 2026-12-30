@@ -1105,8 +1105,12 @@ export function followUpOptions(frames, win, { profile = null, skip = new Set(),
     // 1); Louis's throw carries the same price on its first two frames.
     const loops = ahead && profile?.moves?.some((m) => m.entry === ahead.id) ? ahead : null;
     const loopsName = loops ? (fighter ? renameMove(fighter, loops.name) : loops.name) : null;
-    const above = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') && strike && strike.top != null && enemy.height != null && enemy.height > strike.top
-      ? `The enemy is ${Math.round(enemy.height)} up; this round's strike reaches ${Math.round(strike.top)}.` : '';
+    // The leap attack strikes in the air, so how high he is decides it: out of the heavy punch he is 24-57 up and the CPU's own leaps hit 136
+    // of 153, out of the many punch he is 15 up and they hit 2 of 48, at the same distance and landing time (12-30, links.py).
+    const airborne = enemy && (enemy.doing === 'falling' || enemy.doing === 'in_the_air') && enemy.height != null;
+    const above = airborne && strike && strike.top != null && enemy.height > strike.top
+      ? `The enemy is ${Math.round(enemy.height)} up; this round's strike reaches ${Math.round(strike.top)}.`
+      : airborne && !strike && move?.leaps ? `The enemy is ${Math.round(enemy.height)} up.` : '';
     options[name] = [`${what}${when}.`, move?.damage ? `Damage is ${move.totalDamage ?? move.damage}.` : '', cost,
       loopsName ? `It then runs on by itself into ${plainMove(family(loopsName))}'s first round again, at no MP.` : '',
       above].filter(Boolean).join(' ');
