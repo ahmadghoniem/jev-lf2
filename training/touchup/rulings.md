@@ -147,7 +147,9 @@ The owner's standing rulings on the harness, the asks, the data and the training
   braking"), no question of its own and no lesson: the usual questions reach him about every 3 ticks (0.1 s) while he runs, and picking a special, a punch or a block already stops the run.
 - **Asks are both periodic and by what happens** (12-30: "variable asks intead of fixing period between asks it's a mix of both situational and periodic"): the enemy starting to fall, being
   knocked up again or having his guard broken during our own move asks once more while a follow-up of that move can still be answered (`linkAsk` in `src/executor/loop.mjs`).
-- **Two links into a heavy hit** (`strike_link`; 12-30: "do the links i like them"): Woody's turning kick into the flip kick, Dennis's run attack into the super punch.
+- **Two links into a heavy hit** (`strike_link`; 12-30: "do the links i like them"): Woody's turning kick into the flip kick, Dennis's run attack into the super punch. Known before (Woody's told to him on
+  11-11, 24b64f93:5402; both in the quiz of data-t5 to t9); the lesson on when is new. Nothing is taught on a blocking enemy ("go ahead"): Dennis's punch broke the guard in 9 of 11. Two
+  fresh agents checked the counts (`scratch/final-1230/links-verify/`, `dennis-search/`): Dennis hit 16 of 16 dizzy enemies, 0 of 4 falling; since 12-05 ours had 12 dizzy and took none.
 - **Nothing is put off to a second training** (12-30, "a hard rule"): "training 2 is only for stuff that shows up as problems after running games based on training 1 model". What we know
   now goes into training 1 or is dropped.
 - **Quiz:** `off_screen_shot` is out (12-30: "agreed remove it take it off"): true, but it pulled against "never attack off camera".

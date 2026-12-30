@@ -3,8 +3,11 @@
 //
 // Only clean ticks: one living enemy, nothing held, no ball, thrown weapon or field in play; from 2026-10-18 on, when the log has both fighters'
 // MP and guard. What an older tick lacks is worked out from the game's own rules, or the tick is left out (null):
-//   rising or falling speed   until 11-22: the height's last step plus gravity; the pause after a hit is left out
-//   fall meter   until 11-22: 0 while he falls, and 70 ticks after his last lost HP (it goes down 1 a tick); else null
+//   rising or falling speed   until 11-22: the height's last step plus gravity; in the pause after a knock-up his next step, else null
+//   fall meter   until 11-22: 0 while he falls and after a knock-down; while dizzy 60, down 1 a tick after the pause (as his guard clock from 45); 0 when
+//                nothing raised it for 70 ticks (a blocked hit adds nothing); else null. Hidden and worked out again on the 90 games of 12-23: 2,668 of
+//                2,688 blocking ticks, 635 of 635 dizzy ones, speed in the pause 235 of 239 (scratch/final-1230/dennis-search/check-worked.mjs)
+//   the enemy's name   until 10-29: the one fighter its ticks name
 //   our height   until 12-19 only the difference was logged: exact while one of the two stands on the ground, else null
 //   our frame clock   until 12-19: ticks since the frame came up, never more than the frame lasts (one more when a key opened it)
 //   who we are   until 12-19: a game is used up to 120 ticks before we change into another fighter
@@ -19,13 +22,14 @@ import { mirrored } from './mirrored.mjs';
 
 const RUNS = fileURLToPath(new URL('../runs/', import.meta.url));
 const AIR = new Set([4, 5, 6, 12, 13, 18]);
-const GRAVITY = 1.7, FALL_FULL = 70;
+const GRAVITY = 1.7, FALL_FULL = 70, DIZZY_AT = 60, GUARD_AT = 45, BLOCKED = new Set([110, 111, 112]), DOWN = (f) => f >= 180 && f <= 191;
 
 const lines = (file) => (existsSync(file) ? readFileSync(file, 'utf8').split('\n').flatMap((l) => { if (!l) return []; try { return [JSON.parse(l)]; } catch { return []; } }) : []);
 
 // One game: { run, me, foe, stage, ticks }, ticks in order; null when it can't be used at all.
 export function tickGame(run) {
   let m; try { m = JSON.parse(readFileSync(`${RUNS}/${run}/manifest.json`, 'utf8')); } catch { return null; }
+  m.vs ??= foeOf(run);
   if (!m.character || !m.vs || m.character === m.vs || idFor(m.character) == null || idFor(m.vs) == null) return null;
   const asked = /"stageWidth":(\d+),"stageDepth":(\{[^}]*\}|null)/.exec(existsSync(`${RUNS}/${run}/judgements.jsonl`) ? readFileSync(`${RUNS}/${run}/judgements.jsonl`, 'utf8') : '');
   const width = Number(asked?.[1] ?? m.loop?.stageWidth);
@@ -36,6 +40,13 @@ export function tickGame(run) {
     if (other) ticks = ticks.filter((t) => t.tick < Number(other[1]) - 120);
   }
   return { run, me: m.character, foe: m.vs, stage: { stageWidth: width, stageDepth: asked ? JSON.parse(asked[2]) : null }, ticks };
+}
+
+// The one enemy a log names in all its ticks, for a manifest without him.
+export function foeOf(run) {
+  const seen = new Set();
+  for (const t of lines(`${RUNS}/${run}/ticks.jsonl`)) { if ((t.threats ?? []).length > 1) return undefined; for (const e of t.threats ?? []) seen.add(e.name); }
+  return seen.size === 1 ? [...seen][0] : undefined;
 }
 
 function clock(ticks, i, of, frames) {
@@ -60,11 +71,17 @@ function flying(frames) {
 function worked(ticks, i, of, f, y, state, place) {
   if (Number.isFinite(f.vy) && Number.isFinite(f.fall)) return f;
   const up = AIR.has(state) || y < 0, before = up ? place(i - 1) : null;
-  // The same height twice in the air is the pause after a hit: his speed is not in the log.
-  if (up && (before == null || (y === before && y < 0))) return null;
-  const vy = !up || (y === 0 && before === 0) ? 0 : y - before + GRAVITY;
+  // The same height twice in the air is the pause after a hit: his speed is his next step up, if he was knocked up.
+  const next = up ? place(i + 1) : null, paused = state === 12 && before === y && next != null && next < y;
+  if (up && !paused && (before == null || (y === before && y < 0))) return null;
+  const vy = paused ? next - y : !up || (y === 0 && before === 0) ? 0 : y - before + GRAVITY;
+  if (state === 16) return { ...f, vy, fall: Math.max(0, DIZZY_AT - Math.max(0, GUARD_AT - (f.guard ?? GUARD_AT))) };
   let calm = true;
-  for (let k = i; k > i - FALL_FULL && calm; k--) calm = of(ticks[k - 1] ?? {})?.hp != null && of(ticks[k - 1]).hp <= of(ticks[k]).hp;
+  for (let k = i; k > i - FALL_FULL && calm; k--) {
+    const now = of(ticks[k] ?? {}), was = of(ticks[k - 1] ?? {});
+    if (k < i && DOWN(now?.frame)) break;
+    calm = was?.hp != null && (was.hp <= now.hp || BLOCKED.has(now.frame) || DOWN(now.frame));
+  }
   return state === 12 || calm ? { ...f, vy, fall: 0 } : null;
 }
 

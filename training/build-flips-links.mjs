@@ -7,8 +7,8 @@
 //   he falls              when he lands, against the strike. Woody's comes 10 ticks after the question: "lands in 12" or more hit from 28 behind to 60
 //                         ahead, "lands in 10" or less missed at every distance. Nobody Dennis knocked down was up until his strike.
 //   he is dizzy, or his   he can't move away: in reach it hits. Out of reach means 85 or more away, mostly behind us: the turning kick ran past him.
-//   guard is broken
-//   he blocks             the strike breaks his guard and costs him 7, not 70: a failing board.
+//   guard is broken       A man standing still at that place must be out of reach too.
+//   he blocks             nothing is taught (the owner, 12-30, "go ahead"): the strike costs him 7, not 70, but broke his guard in 9 of 11.
 // Our own fighter often flips out of the computer's kick, at the same distance, height and landing time as when it hits. The question can't show that, so a
 // moment in which he flips is no board at all.
 //
@@ -16,12 +16,13 @@
 // blocked in the log, or its replay misses by SPARE on both starts, or meets his guard. The replay agrees with 99 of 108 logged flip kicks.
 // The question comes after the first strike landed and an answer of 3 ticks before the link opens: 6 ticks for Woody, where the enemy's new speed shows
 // and the harness asks again (`linkAsk` in loop.mjs), 3 for Dennis, whose two fighters hang in the pause of the hit until then.
+// Where that tick is not clean, the question really asked before the link opened serves, with its own arena.
 // Any logged tick is a source, ours or the computer's (tick-arena.mjs, mirrored.mjs: the computer's fighter becomes "me").
 // The two boards share the answer time, our own frame, the side he is on (unless he is out of reach) and, where they can, the enemy, MP and HP.
 // Run: node training/build-flips-links.mjs --out <dir> [--split training/split-final.json]
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { studentAsk } from './engine-targets.mjs';
-import { tickArena, tickGame } from './tick-arena.mjs';
+import { foeOf, tickArena, tickGame } from './tick-arena.mjs';
 import { carriedPath, touches } from './carried-moves.mjs';
 import { keptOut, runOrder } from './kept-out.mjs';
 import { boardRefs } from './flip-partners.mjs';
@@ -33,7 +34,7 @@ const OUT = arg('out') ?? process.env.BUILD_DIR; if (!OUT) throw new Error('--ou
 const split = JSON.parse(readFileSync(arg('split', 'training/split-final.json'), 'utf8')), VAL = new Set(split.val), KEPT_OUT = keptOut(split);
 const LINKS = { Woody: { opens: 271, entry: 70, key: 'then_flip_kick', ask: 6 }, Dennis: { opens: 89, entry: 70, key: 'then_super_punch', ask: 3 } };
 const TARGET = { train: { Woody: 26, Dennis: 10 }, dev: { Woody: 6, Dennis: 3 } }, PER_RUN = 2;
-const ANSWER = 3, SPARE = 25, HURT = 20, ON_LINE = 14, FAR = 85, GRAVITY = 1.7;
+const ANSWER = 3, SPARE = 25, HURT = 20, ON_LINE = 14, FAR = 85, BEHIND = 40, GRAVITY = 1.7;
 const hot = (h) => h.frame.itr?.some((b) => b.kind === 0 && b.injury > 0);
 // Ticks from the question to the strike, started on the link's first tick.
 for (const [who, L] of Object.entries(LINKS)) L.strikeIn = L.ask + 1 + carriedPath(idFor(who), L.entry).hitters.find(hot).tick;
@@ -41,6 +42,16 @@ const OPEN = new Set(['dizzy', 'broken_guard', 'staggered']);
 // May be on one board alone (check-data.py): the trainer reads the options both have. Only a dizzy enemy can be grabbed.
 const MOVES = new Set(['run_in', 'close_in', 'jump_back', 'line_up', 'grab', 'punch']);
 const funnel = {}, count = (k) => { funnel[k] = (funnel[k] ?? 0) + 1; };
+
+// The last question asked within `ask` + 1 ticks before the link opened at tick `open`.
+function realAsk(run, open, ask) {
+  let best = null;
+  for (const l of existsSync(`runs/${run}/judgements.jsonl`) ? readFileSync(`runs/${run}/judgements.jsonl`, 'utf8').split('\n') : []) {
+    let j; try { j = JSON.parse(l); } catch { continue; }
+    if (j.arena?.me && j.arena.threats?.length === 1 && j.tick >= open - ask - 1 && j.tick < open && !(best?.tick >= j.tick)) best = { tick: j.tick, arena: { ...j.arena, answerTicks: ANSWER } };
+  }
+  return best;
+}
 
 function momentsOf(run) {
   const out = [], game = tickGame(run); if (!game) return out;
@@ -56,9 +67,9 @@ function momentsOf(run) {
     const ASK = L.ask;
     for (let i = ASK + 1; i + 20 < T.length; i++) {
       if (me(T[i])?.frame !== L.opens || me(T[i - 1])?.frame === L.opens) continue;
-      const a = tickArena(game, i - ASK, ANSWER, { mirror }); if (!a) { count(`${who}: no clean tick (a shot, a weapon in hand)`); continue; }
+      const clean = tickArena(game, i - ASK, ANSWER, { mirror }), real = clean || mirror ? null : realAsk(run, T[i].tick, ASK), a = clean ?? real?.arena, off = real ? T[i].tick - real.tick : ASK; if (!a) { count(`${who}: no clean tick (a shot, a weapon in hand)`); continue; }
       const foe0 = a.threats[0], dir = a.me.facing === 'right' ? 1 : -1, x = (foe0.x - a.me.x) * dir, ticks = [...Array(16).keys()], doings = ticks.map((k) => G[him(T[i + k])?.frame]?.state);
-      if (ticks.slice(0, 12).some((k) => /^flip/.test(him(T[i + k])?.doing ?? ''))) { count(`${who}: he flipped`); continue; }
+      const flipped = ticks.slice(0, 12).some((k) => /^flip/.test(him(T[i + k])?.doing ?? ''));
       if (foe0.zGap > ON_LINE || Math.abs(T[i + 5]?.threats?.[0]?.dz ?? 0) > ON_LINE) { count(`${who}: off the line`); continue; }
       const start = [1, 2, 3, 4, 5].find((k) => me(T[i + k])?.frame === L.entry);
       let lost = 0; if (start) for (let k = start + 1; k < start + 14; k++) lost = Math.max(lost, (him(T[i + k - 1])?.hp ?? 0) - (him(T[i + k])?.hp ?? 0));
@@ -72,12 +83,15 @@ function momentsOf(run) {
       else if (start === 1 && lost < HURT && meets(1).length) { count(`${who}: the replay says it hits, the log not`); continue; }
       else if (replay && guards.flat().every((g) => !g)) { kind = 'works'; why = 'its replay touches him on his logged way, on time or a tick late'; }
       else if (![1, 2].some((s) => meets(s, SPARE).length)) { kind = 'misses'; why = start ? 'it missed him in the log' : `its replay on his logged way misses by ${SPARE}`; }
+      // A flip decides nothing only when he lands before the strike anyway (`sorted`).
+      if (flipped && (kind !== 'misses' || G[foe0.frame]?.state !== 12)) { count(`${who}: he flipped`); continue; }
       if (!kind) { count(`${who}: neither sure to hit nor to miss`); continue; }
       // Before 11-22 the log gives some landing times a tick or more off: his fall from the question on must be the one the log shows, by his height
       // up to the link, or by the tick on which he lies there.
-      let y = foe0.y, v = foe0.vy, exact = true; for (let k = 1; k <= ASK; k++) { y += v; v += GRAVITY; const p = at(i, k - ASK); if (!p || Math.abs(p.y - y) > 2) exact = false; }
-      const lies = [...Array(16).keys()].find((k) => G[him(T[i - ASK + k])?.frame]?.state === 14) ?? null;
-      out.push({ exact, lies, run, tick: T[i - ASK].tick, event: `${run}:${mirror}:${i}`, who, foe, mirror, kind, why, x: Math.round(x), key: L.key, arena: a });
+      let y = foe0.y, v = foe0.vy, exact = true; for (let k = 1; k <= off; k++) { y += v; v += GRAVITY; const p = at(i, k - off); if (!p || Math.abs(p.y - y) > 2) exact = false; }
+      const lies = [...Array(16).keys()].find((k) => G[him(T[i - off + k])?.frame]?.state === 14) ?? null;
+      const standing = [1, 2].some((s) => touches(hitters(s), () => ({ id: idFor(foe), frame: G[0], dir: foe0.facing === 'right' ? 1 : -1, x: foe0.x, y: 0, z: 0 })).length > 0);
+      out.push({ exact, lies, standing, strikeIn: L.strikeIn + off - ASK, run, tick: T[i - off].tick, event: `${run}:${mirror}:${i}`, who, foe, mirror, kind, why, x: Math.round(x), key: L.key, arena: a });
     }
   }
   return out;
@@ -91,17 +105,16 @@ function sorted(m) {
   const base = { ...m, ask: q, doing: t.doing, lands: t.lands_in_ticks ?? null };
   if (t.doing === 'falling') {
     if (!Number.isFinite(base.lands) || !(m.exact || (m.lies != null && Math.abs(m.lies - base.lands) <= 1))) { count(`${m.who}: falling, landing time not exact`); return null; }
-    if (m.kind === 'works' && base.lands > LINKS[m.who].strikeIn) return { ...base, group: 'falling' };
-    if (m.kind === 'misses' && base.lands <= LINKS[m.who].strikeIn) return { ...base, group: 'falling' };
+    if (m.kind === 'works' && base.lands > m.strikeIn) return { ...base, group: 'falling' };
+    if (m.kind === 'misses' && base.lands <= m.strikeIn) return { ...base, group: 'falling' };
   } else if (OPEN.has(t.doing) && m.kind === 'works') return { ...base, group: 'open' };
-  else if (m.kind === 'blocked' && t.doing === 'blocking') return { ...base, group: 'blocked' };
-  if (m.kind === 'misses' && Math.abs(m.x) >= FAR && !['falling', 'knocked_down'].includes(t.doing)) return { ...base, group: 'out of reach' };
+  if (m.kind === 'misses' && (Math.abs(m.x) >= FAR || m.x <= -BEHIND) && !m.standing && !['falling', 'knocked_down'].includes(t.doing)) return { ...base, group: 'out of reach' };
   count(`${m.who}: ${m.kind}, but the question does not show why (${t.doing}${base.lands == null ? '' : `, lands in ${base.lands}`})`); return null;
 }
 
 const pools = { train: [], dev: [] };
 for (const run of runOrder(readdirSync('runs').filter((d) => /^2026-/.test(d) && d >= '2026-10-18' && !KEPT_OUT.has(d)))) {
-  let meta; try { meta = JSON.parse(readFileSync(`runs/${run}/manifest.json`, 'utf8')); } catch { continue; }
+  let meta; try { meta = JSON.parse(readFileSync(`runs/${run}/manifest.json`, 'utf8')); meta.vs ??= foeOf(run); } catch { continue; }
   if (meta.policy === 'force' || meta.character === meta.vs || !(LINKS[meta.character] || LINKS[meta.vs]) || !TAUGHT.has(meta.character) || !TAUGHT.has(meta.vs)) continue;
   pools[VAL.has(run) ? 'dev' : 'train'].push(...momentsOf(run).map(sorted).filter(Boolean));
 }
@@ -111,7 +124,7 @@ const num = (v) => Number(String(v).split(' ')[0]);
 for (const sp of ['train', 'dev']) for (const [who, want] of Object.entries(TARGET[sp])) {
   const pool = pools[sp].filter((m) => m.who === who), works = pool.filter((m) => m.kind === 'works'), fails = pool.filter((m) => m.kind !== 'works');
   const perRun = {}, spent = new Set(), used = {}, times = (k) => used[k] ?? 0, free = (m) => !spent.has(m.event) && (perRun[m.run] ?? 0) < PER_RUN; let made = 0;
-  const partner = { falling: ['falling'], 'out of reach': ['open'], blocked: ['open'] };
+  const partner = { falling: ['falling'], 'out of reach': ['open'] };
   // A knocked-down enemy against a dizzy one: Dennis's run attack does one or the other.
   const groupsFor = (B) => (who === 'Dennis' && B.group === 'falling' ? ['open'] : partner[B.group]);
   const unlike = (A, B) => (B.group === 'out of reach' ? 0 : Math.abs(A.x - B.x) + 120 * (A.x < 0 !== B.x < 0)) + 25 * (A.foe !== B.foe) + Math.abs(num(A.ask.state.me.mp) - num(B.ask.state.me.mp)) / 5 + Math.abs(num(A.ask.state.me.hp) - num(B.ask.state.me.hp)) / 10
