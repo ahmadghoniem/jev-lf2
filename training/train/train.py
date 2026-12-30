@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure, enforce_cycle
 from pick_reason import banded_pick_decision, block_top_groups, passes_blunders
+import habit_exam
 import price_sweep
 
 import torch
@@ -1085,8 +1086,29 @@ if HELD - _dev_fams:
     sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
 SKIP = set(filter(None, args.select_skip.split(",")))
 BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
-blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
+
+
+def blunder_sample(rows, most=600):
+    """The rows hard_blunders() can count: every one with a transform above its limit or a broken guard, and an even sample of those with
+    a special he can't pay for. All 4,221 rows of val_prior took a quarter of the 12-19 run (769 of 3,012 s)."""
+    rare, unpaid = [], []
+    for r in rows:
+        q, me = r["questions"].get("action"), (r.get("state") or {}).get("me") or {}
+        if not q:
+            continue
+        if ("special_transform" in q["options"] and int(str(me.get("hp", "0")).split(" ")[0] or 0) >= 150) or me.get("guard_state") == "broken":
+            rare.append(r)
+        elif q["blocked"]:
+            unpaid.append(r)
+    room = max(0, most - len(rare))
+    return rare + ([unpaid[i * len(unpaid) // room] for i in range(room)] if len(unpaid) > room else unpaid)
+
+
+blunder_rows = {n_: blunder_sample(read(n_, args.eval_limit)) for n_ in BLUNDER_FILES}
+# Every eval reads a third of val, always the same rows; the final one reads all of it.
+val_step = val[::3] if len(val) >= 900 else val
 clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
+habit_rows, habit_base = habit_exam.load(args.data)
 multifact_probes = read(args.multifact_probes, args.eval_limit) if args.multifact_probes else []
 _ff = Path(args.data) / "flip-families.json"
 PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
@@ -1199,7 +1221,7 @@ def probe_score(rows_, name):
     return res
 
 
-def probe_pick(step_num, fl, res, val_preds, scenarios=None):
+def probe_pick(step_num, fl, res, val_preds, scenarios=None, habits=None):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
@@ -1233,6 +1255,7 @@ def probe_pick(step_num, fl, res, val_preds, scenarios=None):
     eligible = step_num > 0 and gate_probes and gate_blunder
     rec = {"step": step_num, "eligible": eligible, "score": score, "probe_mean": score if gate_probes else None,
            "block_top_groups": block_top_groups((scenarios or {}).get("groups")),
+           "habit_score": habit_exam.score(habits) if habits else None,
            "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi,
            "score_from": "probes" if probe_suites else "val_pos (no probe files: vacuous)",
@@ -1345,6 +1368,29 @@ def report_scenarios(step_num):
 
 
 @torch.no_grad()
+def report_habits(step_num):
+    """Asks the habit exam (habit_exam.py) and logs every habit's mistakes. None without the file."""
+    if not habit_rows:
+        return None
+    set_eval_loop()
+    was = m.training; m.eval()
+    picks = []
+    for i in range(0, len(habit_rows), 16):
+        recs = []
+        for r in habit_rows[i:i + 16]:
+            q = r["questions"]["action"]
+            recs.append(m.encode(r["state"], {"type": "choice", "instructions": q["instructions"], "criteria": q["options"]}))
+        picks += [rec["names"][int(lg.float().argmax().item())] for rec, lg in zip(recs, logits_of(recs))]
+    m.train(was)
+    cells = habit_exam.tally(habit_rows, picks)
+    log(event="habit_exam", step=step_num, score=habit_exam.score(cells), base=habit_exam.score(habit_base) if habit_base else None,
+        cells=cells, worse=habit_exam.worse(cells, habit_base))
+    print(f"[habits] step {step_num} score {habit_exam.score(cells)}: " + ", ".join(
+        f"{h} " + "/".join(f"{100 * b / n:.0f}%" if n else "-" for b, n in (c[s] for s in habit_exam.SIDES)) for h, c in sorted(cells.items())), flush=True)
+    return cells
+
+
+@torch.no_grad()
 def report_prices(step_num):
     """Logs the price graph of this step (price_sweep.py) and says whether the run should stop here."""
     points = {}
@@ -1365,7 +1411,9 @@ def report_prices(step_num):
 
 
 def eval_all(step_num=0, final=False, recorded_pick=None):
-    scenarios = report_scenarios(step_num)
+    # Reports that pick nothing: at the start, at step 200 and at the end. They took 272 s of the 12-19 run at every eval.
+    full = step_num == 0 or final or step_num == price_sweep.STOP_STEP
+    scenarios = report_scenarios(step_num) if full else None
     set_eval_loop()
     if recorded_pick is not None:
         if flips_dev:
@@ -1381,10 +1429,12 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         return res
     if USE_GUARDED and args.pick == "probes":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
-        rec = probe_pick(step_num, fl, res, val_preds, scenarios)
+        res, val_preds = evaluate(val_step, args.select, list_on=True, return_preds=True)
+        habits = report_habits(step_num)
+        rec = probe_pick(step_num, fl, res, val_preds, scenarios, habits)
+        res["habits"] = habits
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
-        if fact_test:
+        if fact_test and full:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
             if final:
                 evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
@@ -1875,12 +1925,15 @@ while step < total:
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
         price_stop = report_prices(step)
+        habit_stop = habit_exam.stop(step, res.get("habits") or {}, habit_base)
         if args.keep_evals:
             save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
-            if args.pick == "probes":
+            # The best model is first written halfway through, picked among every step so far: each change of mind copies 1.5 GB
+            # (263 s for five on 12-19).
+            if args.pick == "probes" and step * 2 >= total:
                 win, tied_steps = banded_pick(eval_history, args.tie_band)
                 if win is not None and (best_ckpt is None or win["step"] != best_ckpt["step"]):
                     best_ckpt = win
@@ -1889,7 +1942,7 @@ while step < total:
                         probe_mean=win["probe_mean"], val_pos_top1=win["val_pos_top1"], tied_steps=tied_steps,
                         tie_band=args.tie_band, select_kl=round(1.0 - win["score"], 4), action_kl=win["val_kl"],
                         action_top1=win["val_top1"])
-            elif best_ckpt is None or pick_key(pk) > pick_key(best_ckpt):
+            elif args.pick != "probes" and (best_ckpt is None or pick_key(pk) > pick_key(best_ckpt)):
                 best_ckpt = pk
                 save(OUT / "best", meta=best_meta(pk))
                 log(event="saved", step=step, eligible=pk["eligible"], score=pk["score"],
@@ -1918,12 +1971,13 @@ while step < total:
     if args.save_every > 0 and step % args.save_every == 0 and step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)
-    if step % args.eval_every == 0 and price_stop and step < total:
-        # The price graph looks wrong at step 200 (the owner's "do all", 12-28). The resume state is saved above: starting the same
-        # command again goes on from here, since only step 200 can stop.
-        log(event="price_stop", step=step)
+    if step % args.eval_every == 0 and (price_stop or habit_stop) and step < total:
+        # The price graph (the owner's "do all", 12-28) or the habit exam (12-30) looks wrong at step 200. The resume state is saved
+        # above: starting the same command again goes on from here, since only step 200 can stop.
+        why = " and ".join(w for w, s in (("price_graph", price_stop), ("habit_exam", habit_stop)) if s)
+        log(event="early_stop", step=step, why=why)
         for d in filter(None, (str(OUT), args.save_dir)):
-            (Path(d) / "PRICE_STOP").write_text(f"stopped at step {step}: see the price_graph lines of log.jsonl\n", encoding="utf8")
+            (Path(d) / "EARLY_STOP").write_text(f"stopped at step {step}: see the {why} lines of log.jsonl\n", encoding="utf8")
         sync_to_save_dir("log.jsonl")
         sys.exit(0)
     if args.stop_at and step >= args.stop_at and step < total:

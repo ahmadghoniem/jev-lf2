@@ -1,10 +1,13 @@
 """python -I train/test_best_pick.py: the probe-gated checkpoint pick, its saved best model, resume and the final reload, run
 from train.py's own code on a tiny model (replaces test_best_head.py with the head, removed 2026-12-05)."""
-import ast, hashlib, json, os, random, shutil, tempfile, types
+import ast, hashlib, json, os, random, shutil, sys, tempfile, types
 from pathlib import Path
 
 import torch
 from safetensors.torch import load_file, save_file
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import habit_exam
 
 TRAIN_DIR = Path(__file__).resolve().parent
 pick_reason_src = (TRAIN_DIR / "pick_reason.py").read_text(encoding="utf8")
@@ -49,14 +52,15 @@ def run(case):
 
         ns = dict(torch=torch, json=json, os=os, shutil=shutil, random=random, Path=Path, args=args, m=m,
                   TRAINER_DIR=root, OUT=out, RESUME_PATH=out / "resume.pt", LOOP_SERVE_K=1, RUN_SETTINGS={},
-                  USE_GUARDED=True, flips_dev=[1], val=[1], fact_test=[], BLUNDER_FILES=[], blunder_rows={}, HELD=set(),
+                  USE_GUARDED=True, flips_dev=[1], val=[1], val_step=[1], price_sweep=types.SimpleNamespace(STOP_STEP=200), fact_test=[], BLUNDER_FILES=[], blunder_rows={}, HELD=set(),
                   PLANNED_FAMILIES=set(), clash_probes=[1],
                   multifact_probes=[], eval_history=[], best_ckpt=None, best_legacy=None, opt=opt, sched=sched,
                   STREAM=types.SimpleNamespace(s={}), loop_rng=random.Random(0), fact_order=[], flip_order=[],
                   base_total=2, total=2, extended=False, step=1, DEV="cpu", set_eval_loop=lambda: None,
                   sync_to_save_dir=lambda _: None, sha256_of=lambda p: hashlib.sha256(p.read_bytes()).hexdigest(),
                   log=log, run_sealed_eval_and_report=lambda **kw: None,
-                  report_scenarios=lambda *a, **kw: None, report_prices=lambda step: False)
+                  report_scenarios=lambda *a, **kw: None, report_prices=lambda step: False,
+                  report_habits=lambda step: None, habit_exam=habit_exam, habit_base={})
 
         def evaluate(rows, name, list_on=True, return_preds=False, **kw):
             good = float(m.backbone.weight.item()) < 5

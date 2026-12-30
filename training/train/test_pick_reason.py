@@ -32,6 +32,13 @@ def test_pick():
     assert banded_pick_decision([start, entry(40, 0.9)], 0.05)[2] == "trained_won"
 
 
+def test_habits_first():
+    steps = [entry(0, 0.2), {**entry(40, 0.9), "habit_score": 0.60}, {**entry(80, 0.5), "habit_score": 0.80}, {**entry(120, 0.6), "habit_score": 0.79}]
+    assert banded_pick_decision(steps, 0.05)[0]["step"] == 120
+    steps[1].pop("habit_score")
+    assert banded_pick_decision(steps, 0.05)[0]["step"] == 40
+
+
 def test_thresholds():
     good = dict(unpaid_special=(200, 1), transform_150=(20, 1), block_broken_guard=(10, 0))
     assert passes_blunders(good)
@@ -57,6 +64,7 @@ def test_old_log():
 
 if __name__ == "__main__":
     test_pick()
+    test_habits_first()
     test_thresholds()
     test_old_log()
     print("all ok")
