@@ -416,7 +416,7 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 | F26 | A landing dash goes along the leftover drift unless the direction is held until it starts. | fixed `e11fdb3`; engine quote in the full text |
 | F28 | Firen's and Dennis's drain moves ran on while they could not hit, in 14-18% of their time. | taught, not automatic: `rulings.md` "Drain moves"; `drain_stop` pairs |
 | F29 | Two run steerings of 12-08 covered moments that hardly happen (3 of 873 run-aways, none hit). | `rulings.md` "Decided not to build" |
-| F30 | A lying fighter has no body box, so no hit box, a drain move's included, can touch him. | engine-proofs "Hitting a falling body"; the head of `training/build-flips-loop-stop.mjs` |
+| F30 | A lying fighter has no body box, so no hit box, a drain move's included, can touch him. | engine-proofs "Hitting a falling body" |
 | F32 | Balls of ours that were gone were still told to the model, and he blocked them. | fixed: `readArena`, `dropGone` in `training/history.mjs`, `scripts/check-fight-screen.mjs`, `check-data.py` |
 | F33 | A recorded game started late, after the enemy's first hits. Recorded and unrecorded games before 12-23 don't compare. | fixed `9845656`: 0 of 90 since |
 | F35 | He read Louis's HP limit for the transform only weakly. | pairs back `6b789dc`, spread over 155-500 HP (F65, draft) |

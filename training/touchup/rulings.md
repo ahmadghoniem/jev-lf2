@@ -112,13 +112,32 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Families the owner dropped, with his reasons:** `DROPPED_BY_RULING` in `training/train/select_flips.py`.
 
 ### Repairs of 12-28 (28414f6f:3841: "do all"; why: findings F66, F67)
-- **Price and transform pairs** take their values from `training/pair-twins.mjs`: 12 for John's heal, 12 for Louis's transform, about 8 for other specials, 3 for a follow-up round. Nearly every "works" value has a
+- **Price and transform pairs** take their values from `training/pair-twins.mjs`: 11 for John's heal, 6 for Louis's transform (18 and 12 until 12-30), about 8 for other specials, 3 for a follow-up round. Nearly every "works" value has a
   "fails" value with the same last two digits. The two values may come from two games of the same fighter and split.
 - **An enemy on the floor:** 30 `lying_filter_off` pairs, not 299, and the trainer no longer copies the standing board onto them. De-emphasize attacks there, never "do not attack".
 - **A broken guard:** its pairs only lower block, at most 45 (the one exception to "no cap on pairs that only lower block" above). `ball_overlap_miss` only lowers too.
 - **The fifth-punch pairs are out**, the quiz question on the hold timer stays. **Running away off camera** goes down at any distance.
 - **Options are shuffled in training again**, one fixed order in evals and play. **Options kept apart** (approved 12-16, a08a1195:14, never built) stays out of this training.
 - **No trial run.** The trainer logs the price graph at every eval and stops at step 200 when two of its four curves look wrong (`training/train/price_sweep.py`); running it again goes on.
+
+### The behaviour stage of 12-30 (783cf9cd:22, :510, :639, :1189; "think from first principles and attacking the premise")
+- **Why a new habit grew each time an old one was fixed:** a pair lowers a move where it fails and raises it on the other board, and nothing
+  measured what else rose. The flip, the jump attack and the running away all came from such a raised half.
+- **A pair raises a move only where the saved games show it is good.** `LOWER_ONLY`, `lower_only` and `FAMILY_LIMIT` in
+  `training/train/select_flips.py` hold the rest, each with its reason. Too few raising halves is the opposite risk: the untrained model waits in 65%
+  of questions.
+- **The habit exam** (`training/train/habit_exam.py`, questions in `training/habit-exam/`): saved moments per bad habit, and moments where the opposite would
+  be wrong. Asked at every eval, it picks the step first (the probes decide only between equals) and can stop the run at step 200. Its rows are chosen by the
+  moment, never by what a model picked there. Rebuild it after a change in `src/` or `build/`.
+- **Trainer faults corrected** (Neon's review): a lower-only pair raised the moves beside it; "rate the other moves alike" ran wherever a pair named
+  no boards, two different fights included (he was told on 12-29 it was off there); the price graph asked about moves out of reach.
+- **Price pairs only at moments the move suits** once it is paid for: in reach, the enemy up, a heal at 420 HP or less.
+- **Falls:** near the wall the flip is only lowered, after a throw it is raised. Neither
+  family may have over 1.5 times the other's pairs (was 2 to 1, which kept 5 of 50 thrown falls).
+- **No pairs of their own:** running from a dizzy enemy and John running with his own field up. Both came from the 58 `run_out_at_edge` pairs of data-t9, which only lower
+  now; the exam watches both.
+- **The leap at an enemy who jumped by himself is taught as good** (`leap_at_jumper`): the one new lesson that praises a move. Davis hit 42 of 53 and Deep 32
+  of 48 such leaps in October and November (`scratch/final-1230/shadow/leapair.py`; no hit log then, and the menu offered it mostly at good moments).
 
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
