@@ -152,11 +152,12 @@ BLOCK_PERCENT = 8
 
 # A pair lowers its move where it fails and raises it on the other board. These rows only lower (12-30, the praise ledger of
 # scratch/final-1230/sweep): on their other board the saved games show the raised move doing worse than his other choices, or a moment
-# he hardly meets. The flip, the jump attack and the walk toward a shooter all came from such a half.
+# he hardly meets. The flip, the jump attack and the walk toward a shooter all came from such a half. Keep the list short: the untrained
+# model waits in 65% of questions, and what lifts an attack above waiting is the raising half (scratch/final-1230/sweep/balance.py).
 LOWER_ONLY = {
     "field_punishes_walk_in": "26 of 41 raised walking in where it loses, mostly at an enemy who shoots",
     "unblockable_incoming": "all 50 raised block at an attacking enemy within 80, where 71% of blocks end in a broken guard within 1 s",
-    "normal_ball_into_reflecting_strike": "the biggest source of Davis's energy ball and of John's blast at a calm enemy",
+    "lying_filter_off": "it raised punches and shots at an enemy within 80 where he picks them too often already",
     "icicle_on_frozen": "he never picks it at a frozen enemy (0 of 486); it raised the icicle up close, where it dealt nothing",
     "invisible_filter_off": "an invisible enemy is in 53 of 40,418 questions against Rudolf; it raised attacks on a visible one",
 }
@@ -173,10 +174,12 @@ def lower_only(row):
     fam = row.get("family")
     if fam in LOWER_ONLY:
         return LOWER_ONLY[fam]
-    if fam in PRICES:
+    if fam in PRICES:   # their builder takes only moments the move suits
         return "a move for several enemies" if fam == "mp_unaffordable_special" and str(row.get("tested_move", "")).endswith(SEVERAL) else None
     good = row.get("A" if row.get("bad_side") == "B" else "B") or {}
     foes = (good.get("state") or {}).get("threats") or [{}]
+    if foes[0].get("on_screen") is False:
+        return "an attack at an enemy off camera (the owner, 12-26: no exception)"
     near = (foes[0].get("distance") or BALL_NEAR) < BALL_NEAR
     if near and any(m.startswith("special_") and re.search(r"\bflies\b", str((good.get("options") or {}).get(m)), re.I) for m in row["ruled_out"]):
         return f"a ball at an enemy within {BALL_NEAR}"
@@ -191,7 +194,15 @@ def balanced_falls(edge, thrown):
 FAMILY_LIMIT = {"lying_filter_off": {"train": 30, "dev": 10}, "our_guard_broken": {"train": 45, "dev": 15},
                 # 209 and 149 in the draft of 12-28, for moves he does not pick there (LOWER_ONLY above); kept so that what works stays covered.
                 "icicle_on_frozen": {"train": 40, "dev": 10}, "invisible_filter_off": {"train": 20, "dev": 5},
-                "unblockable_incoming": {"train": 50, "dev": 24},
+                # Only lowers block, which only own_ball raises (35-40).
+                "unblockable_incoming": {"train": 30, "dev": 15},
+                # Only lowers balls and was the second biggest family (265).
+                "ball_overlap_miss": {"train": 120, "dev": 20},
+                # One clash fact each; together they raised Davis's energy ball most of all.
+                "normal_ball_into_reflecting_strike": {"train": 60, "dev": 15}, "our_piercing_vs_breaker": {"train": 25, "dev": 8},
+                "incoming_piercing_vs_our_normal": {"train": 25, "dev": 6}, "ice_ball_converts_ours": {"train": 25, "dev": 7},
+                # Lowers the dash away on landing; the dash toward him, 82% of his landings, stands next.
+                "landing_dash_edge": {"train": 28, "dev": 8},
                 # 99 in the draft of 12-28 after 26 the day before, 57 of them Davis's energy ball raised.
                 "shot_into_fire_run": {"train": 30, "dev": 10}}
 
@@ -493,8 +504,8 @@ def main(D):
     # Criterion 7 (12-11): copy each builder's per-family-per-split funnel into
     # flip-families.json, so a family that collapses shows exactly which check
     # zeroed it (candidates entered, considered after caps, drops by filter/check,
-    # pooled, kept). The four main builders put it under families[fam].funnel;
-    # the paid-cancel report puts it top-level under funnels.
+    # pooled, kept). The four main builders put it under families[fam].funnel,
+    # others top-level under funnels.
     def _take(sp_slot, slot):
         for k in ("entered", "considered", "pooled"):
             slot[k] = slot.get(k, 0) + (sp_slot.get(k) or 0)
@@ -506,10 +517,10 @@ def main(D):
     funnels = {}
     for rep_name in ("report-flips.json", "report-flips-projectiles.json",
                      "report-flips-elements.json", "report-flips-knowledge.json",
-                     "flips-paid-cancel-report.json", "build-flips-falls-report.json",
+                     "build-flips-falls-report.json",
                      "build-flips-reverse-field-report.json", "report-flips-reverse-balls.json",
                      "build-flips-edge-report.json", "flips-reach-report.json",
-                     "build-flips-landing-report.json", "build-flips-loop-stop-report.json"):
+                     "build-flips-landing-report.json"):
         p = D / rep_name
         if not p.exists():
             continue

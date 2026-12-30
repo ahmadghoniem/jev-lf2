@@ -2900,7 +2900,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
     # Its pair family thrown_weapon_into_strike is in select_flips.py's
     # DROPPED_BY_RULING.
     facts.append(engine_fact("flip_up_edge", "rules", "edge", [
-        "You are falling with the wall 60 or less behind you and the enemy free and closing. What does flipping up risk, and what does staying down cost after an ordinary (non-thrown) fall?",
+        "You are falling with the wall close behind you and the enemy free and closing. What does flipping up risk, and what does staying down cost after an ordinary (non-thrown) fall?",
         "Falling near your wall with the enemy free: compare flipping up with staying down.",
         "Why is flipping up the bad pick when you fall at the wall with the enemy near, and what does staying down cost there?",
     ], "flipping up puts you at the wall in a ~3-tick helpless landing crouch while the enemy is free; "
@@ -2910,7 +2910,7 @@ def generate_meeting_facts(fighters: dict, rules: dict) -> list[dict]:
         "flipping up bounces you away from the wall out of the free enemy's reach with no landing crouch at all; staying down costs 20 HP on an ordinary fall and 30 HP on a thrown fall with no way to avoid the landing damage.",
         "flipping up grants 15 ticks of get-up blink through the landing crouch at the wall so the free enemy cannot hit you; staying down skips that blink and charges 30 HP on an ordinary fall just like a thrown fall.",
         "flipping up puts you in a ~3-tick landing crouch only in mid-stage, while at the wall it rolls away from the free enemy; staying down costs 30 HP after an ordinary fall just as it does after a thrown fall.",
-    ], ["room_behind 60 or less with the enemy free and near", "the landing crouch lasts about 3 ticks with no action",
+    ], ["room_behind under a quarter of the landing dash (12-26), with the enemy free and near", "the landing crouch lasts about 3 ticks with no action",
          "throw_landing covers the thrown fall"],))
     return facts
 

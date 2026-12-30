@@ -17,7 +17,8 @@ def check(name, ok, detail=""):
 
 row = lambda i, move, **me: {"run": f"g{i}", "state": {"me": {"mp": "10 of 500", "hp": "400 of 500", "stance": "standing", **me}},
                              "questions": {"action": {"options": {move: "", "wait": ""}}}}
-rows = [row(i, "special_heal_self") for i in range(9)] + [row(0, "special_transform"), row(1, "special_transform", stance="blocking")]
+rows = [row(i, "special_heal_self") for i in range(9)] + [row(0, "special_transform", name="Louis"), row(1, "special_transform", name="Louis", stance="blocking"),
+                                                               row(2, "special_transform", name="Rudolf"), row(9, "special_heal_self", hp="500 of 500")]
 q = P.questions(rows)
 heal = [x for x in q if x[0] == "special_heal_self"]
 check("six games per move, every value", len(heal) == P.BOARDS * len(P.VALUES))

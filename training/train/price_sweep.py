@@ -9,6 +9,17 @@ VALUES = list(range(0, 501, 25))
 BOARDS, STOP_STEP = 6, 200
 
 
+def fits(move, state):
+    """Whether the move is worth it there once its number is right. On any other question a model that knows its reach, or that healing at
+    full HP is wasted, shows no jump at the limit (Neon, 12-30: 5 of 6 explosion questions were out of its reach)."""
+    me, foe = state["me"], (state.get("threats") or [{}])[0]
+    if move == "special_heal_self":
+        return int(me["hp"].split(" of ")[0]) <= 420
+    if move == "special_explosion":
+        return isinstance(foe.get("distance"), (int, float)) and foe["distance"] <= 80 and foe.get("doing") in ("standing", "walking", "attacking")
+    return move != "special_transform" or me.get("name") == "Louis"
+
+
 def questions(rows):
     """[(move, value, state, question)]: BOARDS val questions per move, from different games, only the one number changed."""
     out = []
@@ -20,7 +31,7 @@ def questions(rows):
             if len(runs) == BOARDS:
                 break
             if (move not in q.get("options", {}) or not me or r.get("run") in runs or " of " not in str(me.get(kind, ""))
-                    or me.get("stance") not in ("standing", "walking")):
+                    or me.get("stance") not in ("standing", "walking") or not fits(move, r["state"])):
                 continue
             runs.add(r.get("run"))
             for v in VALUES:

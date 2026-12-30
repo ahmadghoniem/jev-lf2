@@ -20,7 +20,7 @@ def check(name, ok, detail=""):
 src = (TRAIN_DIR / "train.py").read_text(encoding="utf8")
 tree = ast.parse(src)
 want = {"flip_recs", "flip_loss", "flip_parts", "probe_credit", "probe_score", "hard_blunders", "probe_pick",
-        "flip_margin_of", "flip_good_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
+        "flip_margin_of", "only_ours_differs", "flip_good_loss", "eval_flips", "report_scenarios", "batched_logits", "micro_batches"}
 logged = []
 ns = {"passes_blunders": passes_blunders, "block_top_groups": block_top_groups, "torch": torch, "F": F, "WASTEFUL_CREDIT": 0.5,
       "args": types.SimpleNamespace(flip_loss="push_down", flip_margin=1.0, token_budget=1 << 20),
@@ -29,7 +29,7 @@ exec(compile(ast.Module([n for n in tree.body if isinstance(n, ast.FunctionDef) 
 
 names = ["punch", "defend", "special_energy_blast", "wait"]
 recs = [{"names": names}, {"names": names}]
-pr = {"ruled_out": ["special_energy_blast"], "bad_side": "B"}
+pr = {"ruled_out": ["special_energy_blast"], "bad_side": "B", "diff": ["state.me.mp"]}
 # A multi-option pair (three kept moves): the two-board contrast now runs for every family (owner 12-12,
 # council lf2-reach D4), so the good half is no longer frozen when alternatives exist (the defend collapse).
 good = torch.tensor([0.5, 0.2, 2.0, -0.3], requires_grad=True)
@@ -44,6 +44,16 @@ ns["flip_loss"](pr, recs, [good.detach(), bad2]).backward()
 g = bad2.grad[[0, 1, 3]]
 check("D4 no replacement move named (the kept moves keep one sign, none singled out)",
       float(g.max() - g.min()) < 1e-6 or all(v <= 0 for v in g.tolist()), f"{g.tolist()}")
+
+# 12-30: a `bad_only` pair only lowers, so its other moves get no push; and the moves other than the tested one are only
+# held alike where nothing but our own numbers differs (it used to run on two different fights when a pair named no boards).
+low = torch.tensor([0.4, 0.1, 1.5, -0.2], requires_grad=True)
+ns["flip_loss"]({**pr, "bad_only": True, "diff": ["state.threats[0].doing"]}, recs, [good.detach(), low]).backward()
+check("a lower-only pair raises no other move", float(low.grad[2]) > 0 and all(float(low.grad[i]) == 0 for i in (0, 1, 3)), f"{low.grad.tolist()}")
+alike = ns["only_ours_differs"]
+check("the other moves are held alike only where our own numbers differ",
+      alike({"diff": ["state.me.mp", "options.wait"]}) and not alike({"diff": ["state.me.hp", "state.threats[0].name"]})
+      and not alike({"diff": ["options.grab"]}))
 
 # 3a: a paid cancel that works is full credit (owner 12-11); an old "wasteful" key is ignored; fail stays 0.0
 rows_p = [
@@ -129,7 +139,7 @@ check("C13 probe_pick accepts high ungraded share but needs a graded score",
 
 
 for pred, blocked, me in [("special_ball", ["special_ball"], {}), ("defend", [], {"guard_state": "broken"}),
-                          ("special_transform", [], {"hp": "150 of 500"})]:
+                          ("special_transform", [], {"name": "Louis", "hp": "150 of 500"})]:
     bad = {"row": {"rk": "pos", "state": {"me": me}}, "hit": 0, "blocked": blocked, "names": [pred], "pred": pred}
     pk = ns["probe_pick"](10, {}, {"action": {"top1": 0, "kl": 1}},
                           [bad, bad], {"groups": {"test": {"top_picks": [["defend", 1]]}}})
@@ -213,7 +223,7 @@ check("pick family_mean counts text-only families with n >= 20",
 # up, and the good-board half goes quiet once it clears the bad board by the margin.
 two_names = ["flip_up", "stay_down"]
 two_recs = [{"names": two_names}, {"names": two_names}]
-two_pr = {"ruled_out": ["flip_up"], "bad_side": "B"}
+two_pr = {"ruled_out": ["flip_up"], "bad_side": "B", "diff": ["state.me.room_behind"]}
 g2 = torch.tensor([0.3, 0.0], requires_grad=True)
 b2 = torch.tensor([0.3, 0.0], requires_grad=True)
 ns["flip_loss"](two_pr, two_recs, [g2, b2]).backward()
@@ -242,7 +252,7 @@ check("D4 multi-option good half small once the boards differ by the margin", fl
 shared_pr = {
     "A": {"options": {"punch": "in reach", "wait": "w"}, "state": {}, "instructions": "i"},
     "B": {"options": {"punch": "out of reach", "wait": "w", "run_in": "run in"}, "state": {}, "instructions": "i"},
-    "ruled_out": ["punch"], "bad_side": "B", "shared_options": ["punch", "wait"],
+    "ruled_out": ["punch"], "bad_side": "B", "shared_options": ["punch", "wait"], "diff": ["state.threats[0].distance"],
 }
 shared_recs = ns["flip_recs"](shared_pr, False)
 check("D3 shared-options pair encodes both sides on the shared names",

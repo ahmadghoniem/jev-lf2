@@ -61,9 +61,8 @@ const builders = {
   'build-flips-falls.mjs': /boards: boardRefs\(donor, \{ run: info\.run, tick: moment\.tick \}\)/,
   'build-flips-edge.mjs': /boards: boardRefs\(a\.receipt, b\.receipt\)/,
   'build-flips.mjs': /boards: boardRefs\(\{ run: info\.run, tick: donor\.tick \}/,
-  // 12-19 (L7 landing families and the L15b loop-stop pair): both carry explicit boards and rotate real partners.
+  // 12-19 (L7 landing families): explicit boards, rotating real partners.
   'build-flips-landing.mjs': /boards: boardRefs\(F, W\)/,
-  'build-flips-loop-stop.mjs': /boards: boardRefs\(W, F\)/,
 };
 for (const [file, re] of Object.entries(builders)) {
   const src = T(file);
@@ -85,10 +84,6 @@ for (const [file, re] of Object.entries(builders)) {
   check('build-flips-landing rotates the working board through the shared ledger',
     /createUseLedger\(1\)/.test(landing) && /rotatePartners\(\[\.\.\.works\], ledger\)/.test(landing)
     && /ledger\.claim\(momentKey\(W\)\)/.test(landing) && /ledger\.claim\(momentKey\(F\)\)/.test(landing));
-  const loop = T('build-flips-loop-stop.mjs');
-  check('build-flips-loop-stop rotates the working board through the shared ledger',
-    /createUseLedger\(1\)/.test(loop) && /ledger\.claim\(momentKey\(W\)\)/.test(loop)
-    && /ledger\.claim\(momentKey\(F\)\)/.test(loop));
 }
 {
   const reach = T('build-flips-reach.mjs');

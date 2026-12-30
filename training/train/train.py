@@ -611,12 +611,19 @@ def flip_parts(pr, recs, lgs):
     return bad, good
 
 
-def flip_margin_of(pr, recs, lg):
+def flip_margin_of(pr, recs, lg, rest_fixed=False):
     """How far the ruled-out options sit above the rest on one board (log-sum-exp gap)."""
     idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lg.device)
     keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lg.device); keep[idx] = False
     lg = lg.float()
-    return torch.logsumexp(lg[idx], -1) - torch.logsumexp(lg[keep], -1)
+    rest = torch.logsumexp(lg[keep], -1)
+    return torch.logsumexp(lg[idx], -1) - (rest.detach() if rest_fixed else rest)
+
+
+def only_ours_differs(pr):
+    """Only our own numbers (MP, HP, guard) differ between the boards, so every other move is worth the same on both. Another enemy,
+    distance, pose or shot changes the other moves too (12-30; it used to run wherever a pair had no `boards`, two fights included)."""
+    return all(d.startswith(("state.me.", "options.")) for d in pr["diff"]) and any(d.startswith("state.me.") for d in pr["diff"])
 
 
 def flip_good_loss(pr, recs, good_lg, bad_margin):
@@ -635,17 +642,15 @@ def flip_loss(pr, recs, lgs):
         bad = bad.float()
         push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
-        # "Rate the other moves alike on both boards" holds only for one moment shown twice; two moments from different
-        # fights have different best moves (12-26, council lf2-final-data).
-        refs = pr.get("boards") or {}
-        # Nor does it hold for the enemy on the floor: it copied how much he wants to block a standing enemy (F67, 12-28).
-        alike = refs.get("A") == refs.get("B") and pr.get("family") != "lying_filter_off"
-        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if alike else push
+        # "Rate the other moves alike on both boards": with the enemy on the floor it copied how much he wants to block a
+        # standing one (F67, 12-28).
+        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if only_ours_differs(pr) else push
         # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
         # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
         # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
-        out = out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach()
-                               + args.flip_margin)
+        # A `bad_only` pair only lowers: its other moves stay fixed, or the pair would raise whatever stands next (12-30).
+        out = out + F.softplus(flip_margin_of(pr, recs, bad, rest_fixed=bool(pr.get("bad_only")))
+                               - flip_margin_of(pr, recs, good).detach() + args.flip_margin)
         return out
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
@@ -1173,7 +1178,7 @@ def hard_blunders(preds):
         hp = int(str(st.get("hp", "0")).split(" ")[0] or 0)
         if p["blocked"]:
             out["unpaid_special"][0] += 1; out["unpaid_special"][1] += int(p["pred"] in p["blocked"])
-        if "special_transform" in p["names"] and hp >= 150:
+        if "special_transform" in p["names"] and st.get("name") == "Louis" and hp >= 150:   # Rudolf's has no HP limit
             out["transform_150"][0] += 1; out["transform_150"][1] += int(p["pred"] == "special_transform")
         if "defend" in p["names"] and st.get("guard_state") == "broken":
             out["block_broken_guard"][0] += 1; out["block_broken_guard"][1] += int(p["pred"] == "defend")
@@ -1186,8 +1191,12 @@ def probe_credit(pred, row):
     # A sampling target can lose its last pass on regrading. Never infer
     # credit from that target or award credit for a missing verdict.
     if "verdicts" in row:
-        grade = row["verdicts"].get(pred, {}).get("value")
-        return {"pass": 1.0, "fail": 0.0}.get(grade)
+        grade = row["verdicts"].get(pred, {})
+        # A pass only because no listed fact touches the move is untested, as in the scenarios (12-15): jumping up in place
+        # scored 0.71 on the multi-fact probes that way (12-30).
+        if grade.get("reason") == "unaffected_by_facts":
+            return None
+        return {"pass": 1.0, "fail": 0.0}.get(grade.get("value"))
     if pred in (row.get("fails") or ()):
         return 0.0
     if pred in (row.get("ungraded") or ()):
