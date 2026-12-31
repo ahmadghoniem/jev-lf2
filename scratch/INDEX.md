@@ -427,3 +427,6 @@ Fixed 2026-10-22: never-started.mjs, rush-idle.mjs and dealt-sd.mjs now count th
 - `ten-games-1230.mjs [--limit N]` (2026-12-30): ten recorded crazy games with the 12-30 model (`t12-step200-bf16`), every fighter once on each side; label `t12-1230`, journal `runs/overnight-t12-1230.jsonl`.
 - `final-1230/models-table.py`, `final-1230/models-compared.py` (2026-12-31): crazy games per model: wins, share of answers that run away, use a special, block; `final-1230/t12-games.py`: the 12-30 model's games against t9's in the same matchups
 - `final-1230/lesson-map.py`, `final-1230/wall.py` (2026-12-31): what each data build's lessons raise and lower by distance and room; how often he runs with no room behind him and stands at an edge
+- `headless-1231/recipe.md`, `run-stats.mjs`, `delay-table.mjs <id-prefix>...`, `rng-check.mjs` (2026-12-31): recipe for running LF2 undrawn; ticks, asks and answer delay counted from saved games; the game's dice run alone in Node
+- `pages-1231/build.py`, `page.html` (2026-12-31): `what-changed.html`, what changed between the 12-19 and 12-30 lessons, with the game's sprites; counts read from both data builds
+- `headless-1231/probe.mjs`, `repeat.mjs`, `repeat-fields.mjs` (2026-12-31): the game stepped by hand in a running fight: 0.14-0.21 ms a tick; the same seed gives the same fight for 1,800 ticks but for `f` (the picture number)

@@ -163,7 +163,8 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **No key presses in what he reads** ("why would the model need to know about double tap"): `run_out`'s "Double-tap away" goes, and "ticks after the keys" becomes "after you choose it" ("agreed"). With the next training, not before: the 12-19 model
   learned the old words.
 - **No memory of the last seconds in the question** ("i don't want it"), no small teacher model, no play against old copies or a punisher bot. Drex Max 2.5 only for comparison ("agreed").
-- **Games without drawing come first** ("this is the one we could diff use").
+- **Games without drawing come first** ("this is the one we could diff use"). Recipe: `scratch/headless-1231/recipe.md`.
+- **The installed game starts without its Steam check, and stays so** ("keep it as is"; switched on by our patch tool on 12-11).
 
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
