@@ -168,6 +168,9 @@ The owner's standing rulings on the harness, the asks, the data and the training
 
 - **Main lesson of the next training: the super punch on a dizzy enemy is as good as the grab** ("correct"). The 70 grab lessons were intentional and stay ("i neglected the fact that we don't do super punches that much").
 
+- **Agreed, not built yet** (12-31: "agreed", "but not right now"): the menu shows the super punch's real damage at a dizzy enemy, for Henry and Rudolf too. **On hold** ("hold on that"): the jump attack without its damage number.
+  The owner will go through all the 12-31 discoveries first; nothing changes in the game or the lessons before that.
+
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
   (12-23, 12-25 "do it").

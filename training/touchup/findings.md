@@ -445,13 +445,22 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   undrawn on today's code won 5, dealt 342, took 592 (95% range of the differences -99 to 77 and -44 to 42). Not the same code, so no exact proof; step 3 of `recipe.md` (tick by tick) is not done. 30 games take about 11 minutes.
 - **Running less did not win more:** 8.8% -> 0.7% of the answers in those 30 matchups, 5 wins both times.
 
+## F75. Text changes tested on saved moments (12-31, t9, `scratch/headless-1231/cuts.mjs`, results in `cuts-1.txt`, `cuts-2.txt`, `cuts-block.txt`, `cuts-block2.txt`, `cuts-small.txt`)
+
+- **Nothing here is in the game yet**; the owner sees every change first. The score is the habit exam's (F71: it can be fooled), so read the single mistakes too.
+- **Passes:** the flip without "N of them without a body" (flips into an attack mid-stage 45 -> 19 of 60, at a wall 25 -> 10 of 35, right flips unharmed). "Run away from the enemy." for the double-tap line (missed blocks 22 -> 17 of 60).
+- **Every shorter block line tried misses more shots he should block** (22 of 60 today): the owner's "Block. Stops thrown weapons and swings." 33, "from the front" kept 30, meter kept 28, "coming at you" 25 (floored enemy 27 -> 15).
+- **"After you choose it" for "after the keys" makes t9 worse** (half exam: missed blocks 12 -> 17 of 30, out of reach 7 -> 12 of 30): only together with a training, as agreed.
+- **About neutral on the half exam:** said-twice and shorter-number cuts. Not run: `wait`, `stay at the stop distance`, all cuts together.
+
 ## F74. The punch chain stops before the super punch (12-31, `scratch/headless-1231/`)
 
 - **Plain Attack at a dizzy enemy in reach is the super punch** (`training/reference/comment-facts.md`, frame 70). After a punch at a staggered enemy one landed within 3 s in 62 of 156 cases for the 12-05 model, 2 of 107 for t9 (`chain.py`).
 - **What it earns** (`dizzy.py`, 624 dizzy spells on crazy since 11, both sides): HP the dizzy fighter lost in 4 s: super punch 79 (ours, 90 times) and 89 (the computer's, 149); grab 52 (ours, 92). Not the same moments, so no exact comparison.
 - **t9 grabs in 86 of 86 saved dizzy moments with punch on the menu**, whatever the text said, the true damage included (`chain-text.mjs`). `data-t9` has 70 `grab_after_recovery` pairs (intentional, the owner 12-31) and none that raise punch there.
 - **The menu's number is wrong there:** `moveFacts` takes the fall from the super punch (`asHit`) but the damage from the plain punch, so it reads 20 to 35 where the hits do 35 to 70 (`dizzy-menu.py`). Henry and Rudolf get no `punch` at all: their
-  Attack shows as `shoot` with the arrow's or star's damage. Not fixed yet.
+    Attack shows as `shoot` with the arrow's or star's damage. Not fixed yet.
+  Checked moment by moment (`dizzy-check.py`): of 129 hits that landed on a still dizzy enemy within 15 ticks of picking `punch` or `shoot`, none was a plain punch; 93 were logged as the super punch and Woody's 15 as `flip_kick`.
 - **Staggered enemy, 110 moments:** without the jump attack's damage number punches go 57 -> 72 and jump attacks 18 -> 4; telling him that punches chain made it worse (34, and 11 when written as a combo).
 
 ## Archived findings, one line each
