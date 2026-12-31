@@ -456,6 +456,8 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 ## F74. The punch chain stops before the super punch (12-31, `scratch/headless-1231/`)
 
 - **Plain Attack at a dizzy enemy in reach is the super punch** (`training/reference/comment-facts.md`, frame 70). After a punch at a staggered enemy one landed within 3 s in 62 of 156 cases for the 12-05 model, 2 of 107 for t9 (`chain.py`).
+- **When Attack gives the super punch** (`super-range.py`, both sides, saved games since 11, enemy open 3 ticks before, depth within 14): within 60 in front of a dizzy enemy 473 of 473, of a guard-broken one 1,869 of 1,947 (96%); at a
+  staggered one 132 of 3,222 (4%). Past about 80 it is the ordinary attack. Game data: only frames 112-114 (broken guard) and 226-229 (dizzy) carry the box that allows it. The menu treats neither right (`pain` covers the dizzy fall only).
 - **What it earns** (`dizzy.py`, 624 dizzy spells on crazy since 11, both sides): HP the dizzy fighter lost in 4 s: super punch 79 (ours, 90 times) and 89 (the computer's, 149); grab 52 (ours, 92). Not the same moments, so no exact comparison.
 - **t9 grabs in 86 of 86 saved dizzy moments with punch on the menu**, whatever the text said, the true damage included (`chain-text.mjs`). `data-t9` has 70 `grab_after_recovery` pairs (intentional, the owner 12-31) and none that raise punch there.
 - **The menu's number is wrong there:** `moveFacts` takes the fall from the super punch (`asHit`) but the damage from the plain punch, so it reads 20 to 35 where the hits do 35 to 70 (`dizzy-menu.py`). Henry and Rudolf get no `punch` at all: their
