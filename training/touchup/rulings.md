@@ -157,6 +157,14 @@ The owner's standing rulings on the harness, the asks, the data and the training
   menu (`findings.md` F70). The board a one-sided pair doesn't teach is held at the untrained model's level.
 - **The jump attack is only lowered**, at a jumping enemy too: within 80 of one it dealt 15 HP or more in 11 of 96, his other picks in 25% of 244 (t9 and 12-12 games).
 
+### After the 12-30 model (12-31, 783cf9cd)
+- **Removed automatic help stays out**, also if it cost wins (asked whether some may come back: "no").
+- **The 12-19 model is the starting point:** "the model prior to that one wasn't as bad it had some behavioral fixes to fix yet it went downhill with this training we had to fix a few things first".
+- **No key presses in what he reads** ("why would the model need to know about double tap"): `run_out`'s "Double-tap away" goes, and "ticks after the keys" becomes "after you choose it" ("agreed"). With the next training, not before: the 12-19 model
+  learned the old words.
+- **No memory of the last seconds in the question** ("i don't want it"), no small teacher model, no play against old copies or a punisher bot. Drex Max 2.5 only for comparison ("agreed").
+- **Games without drawing come first** ("this is the one we could diff use").
+
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
   (12-23, 12-25 "do it").
