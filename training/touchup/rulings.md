@@ -163,13 +163,15 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **No key presses in what he reads** ("why would the model need to know about double tap"): `run_out`'s "Double-tap away" goes, and "ticks after the keys" becomes "after you choose it" ("agreed"). With the next training, not before: the 12-19 model
   learned the old words.
 - **No memory of the last seconds in the question** ("i don't want it"), no small teacher model, no play against old copies or a punisher bot. Drex Max 2.5 only for comparison ("agreed").
-- **Games without drawing come first** ("this is the one we could diff use"). Recipe: `scratch/headless-1231/recipe.md`.
+- **No undrawn games** (12-31, later the same day: "i would'nt want to run games undrawn tbh if the HUDs taken off makes it faster then no problem"). This replaces "Games without drawing come first" ("this is the one we could diff use"). The HUD
+  may be off and the menus skipped. The scripts stay in `scratch/headless-1231/`, unused.
 - **The installed game starts without its Steam check, and stays so** ("keep it as is"; switched on by our patch tool on 12-11).
 
 - **Main lesson of the next training: the super punch on a dizzy enemy is as good as the grab** ("correct"). The 70 grab lessons were intentional and stay ("i neglected the fact that we don't do super punches that much").
 
 - **Agreed, not built yet** (12-31: "agreed", "but not right now"): the menu shows the super punch's real damage at a dizzy enemy, for Henry and Rudolf too. **On hold** ("hold on that"): the jump attack without its damage number.
-  How to show it (12-31): "we can label a punch as a super punch instead" of explaining it in the punch's text.
+  How to show it (12-31): "we can label a punch as a super punch instead" of explaining it in the punch's text; for a broken guard too, not only dizzy ("yes"); Woody sees only "super punch" there, not his flip kick beside it ("great").
+  The flip's "N of them without a body" goes, as redundant ("great").
   The owner will go through all the 12-31 discoveries first; nothing changes in the game or the lessons before that.
 
 ### By lesson
