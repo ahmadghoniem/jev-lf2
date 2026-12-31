@@ -434,6 +434,17 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 - **Wins fell with the code too.** The 12-05 model (same weights, CRAZY): 19 of 28 on the code of 12-05, 48 of 91 on the first builds of the night of 12-12, 14 of 56 on the later ones; in the nine matchups both 12-12 stretches
   share 13 of 17 against 4 of 12. So the table 46% (12-05), 17% (12-12), 22% (12-19), 0% (12-30) mixes model and code (`models-table.py`).
 
+## F73. The running away came from one sentence, and games can be played undrawn (12-31, `scratch/headless-1231/`)
+
+- **One sentence.** 120 saved questions of 12-23 where t9 ran away, asked again (`wording.mjs`): as saved 120 of 120; only `run_in`'s line changed to 12-30's 3; `run_in` off the menu 1; only `run_out`'s line changed 57. On 120
+  questions where he didn't run, the new line made none run. `422d557` (12-12 04:28) had made the two lines near twins ("Double-tap toward the enemy and run straight ahead" / "Double-tap away from the enemy and run
+  straight"); in the 12-05 games they were clearly different and that model never ran. So the wall and off-camera pairs weren't needed against it. The 12-30 model had the new line and still ran (F72): that came from its training.
+- **Test a wording before writing pairs.** First tries on the same model (`wording2.mjs`, 90 questions each): the flip out of a fall 65 -> 37 without "N of them without a body"; block at a floored enemy 42 -> 22 with a plainer line. Not checked: what
+  they do where the flip or the block is right.
+- **Undrawn games** (`undrawn.mjs`, no file in `src/` changed): the game is stepped by hand and all harness timers run on game time; answers get delays drawn from live ones. Same 30 matchups, t9: live 12-23 won 5, dealt 352, took 596;
+  undrawn on today's code won 5, dealt 342, took 592 (95% range of the differences -99 to 77 and -44 to 42). Not the same code, so no exact proof; step 3 of `recipe.md` (tick by tick) is not done. 30 games take about 11 minutes.
+- **Running less did not win more:** 8.8% -> 0.7% of the answers in those 30 matchups, 5 wins both times.
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
