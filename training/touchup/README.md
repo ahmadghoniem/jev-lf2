@@ -7,7 +7,7 @@ Read this first, then only what the task needs.
 - **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t12`. One training on Qualia, then the
   model is downloaded and the job ends: the owner decides about games afterwards. A second training only for problems those games show. The training stops itself at
   step 200 when the habit exam or the price graph looks wrong. The first try did stop there (he waited at everything); the pair loss was repaired (`findings.md` F70).
-- **New model, trained 12-30, no games yet:** `training/train/models/t12-step200-bf16` (step 200 of 360 on `data-t12`, code `c0268dd`; `findings.md` F71). `compile_check.py` on
+- **The 12-30 model is not played** (the owner, 12-31: "the worst model version to date"; 0 of 7 won, `findings.md` F72): `training/train/models/t12-step200-bf16` (step 200 of 360 on `data-t12`, code `c0268dd`; `findings.md` F71). `compile_check.py` on
   400 val asks, 12-30: compiled 66.1 ms median (76.8 slowest tenth), plain 76.0; the top pick differs on 7, the largest probability change is 0.0154.
 
 ## Ground rules for this folder

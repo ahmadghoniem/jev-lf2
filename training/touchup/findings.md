@@ -424,6 +424,16 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 - **The exam's score can be fooled:** a player that always punches scores 0.813, one that always walks closer 0.769, a random one 0.709. Only the stop rule's critical cells catch them. Read the picks next to the score.
   No cell asks about walking closer where it isn't useful.
 
+## F72. The 12-30 model in games: he runs into the wall; and the same 12-05 model lost ground when the code changed (12-31)
+
+- Seven CRAZY games, label `t12-1230`, all lost (`scratch/final-1230/t12-games.py`): runs away on 1,206 of 3,199 answers (38%; t9 in the same matchups 8%), a special on 5% (18%). 675 of the 1,206 had under 20 of room
+  behind him; he stood within 60 of an edge on 6,959 of 15,554 ticks (45%; t9 in 90 games 11%) (`wall.py`).
+- The exam showed it and was misread: step 200 picked `run_out` 129 times and `special_explosion` 17 times as its only special among the top 15; only 408 of the 908 menus with `run_out` count it as a mistake.
+- **The lessons turned against attacking** (`lesson-map.py`, boards with `run_out` on the menu): data-t9 raises an attack or special 2,309 times and lowers one 2,309 times; data-t12 raises 841, lowers 1,454. No lesson raises
+  `run_out`; 97 lower it, 35 of them at the wall. That the empty place went to running is likely, not proven.
+- **Wins fell with the code too.** The 12-05 model (same weights, CRAZY): 19 of 28 on the code of 12-05, 48 of 91 on the first builds of the night of 12-12, 14 of 56 on the later ones; in the nine matchups both 12-12 stretches
+  share 13 of 17 against 4 of 12. So the table 46% (12-05), 17% (12-12), 22% (12-19), 0% (12-30) mixes model and code (`models-table.py`).
+
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
