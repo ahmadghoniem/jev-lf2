@@ -166,6 +166,8 @@ The owner's standing rulings on the harness, the asks, the data and the training
 - **Games without drawing come first** ("this is the one we could diff use"). Recipe: `scratch/headless-1231/recipe.md`.
 - **The installed game starts without its Steam check, and stays so** ("keep it as is"; switched on by our patch tool on 12-11).
 
+- **Main lesson of the next training: the super punch on a dizzy enemy is as good as the grab** ("correct"). The 70 grab lessons were intentional and stay ("i neglected the fact that we don't do super punches that much").
+
 ### By lesson
 - **Moves he can't pay for** stay on the menu, taught by better-placed pairs (12-28, on hiding them: "better placed pairs it is"). They are a fault of the training data to fix (12-26, 7a6b4e0e:4018), Firen's explosion included ("fix those while we are at it"). Louis's transform is taught like an MP price
   (12-23, 12-25 "do it").
