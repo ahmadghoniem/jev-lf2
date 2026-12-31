@@ -434,3 +434,4 @@ Fixed 2026-10-22: never-started.mjs, rush-idle.mjs and dealt-sd.mjs now count th
 - `headless-1231/wording.mjs`, `wording2.mjs` (2026-12-31): asks saved questions again with one sentence changed; `headless-1231/compare.py <label A> <label B>`: same matchups, wins, damage, habits
 - `headless-1231/dizzy.py`, `dizzy-menu.py`, `chain.py`, `chain-text.mjs`, `cuts.mjs` (2026-12-31): what super punch and grab earn on a dizzy enemy, the menu's numbers there, the punch chain, and text changes tested on saved moments
 - `headless-1231/super-range.py`, `dizzy-check.py` (2026-12-31): from what distance and in which enemy state Attack becomes the super punch; the menu's damage next to the hit that followed
+- `headless-1231/super-recount.py`, `source-vs-log.py` (2026-12-31): super punches counted by the game's frames (Woody's flip kick included); how long dizzy and broken-guard windows last, punches to a dizzy enemy, first hits after getting up

@@ -445,6 +445,16 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   undrawn on today's code won 5, dealt 342, took 592 (95% range of the differences -99 to 77 and -44 to 42). Not the same code, so no exact proof; step 3 of `recipe.md` (tick by tick) is not done. 30 games take about 11 minutes.
 - **Running less did not win more:** 8.8% -> 0.7% of the answers in those 30 matchups, 5 wins both times.
 
+## F76. Source check of what was said 12-30 and 12-31 (12-31; rules and quotes in `training/clashes/engine-proofs.md`)
+
+- **Holds in the source:** when Attack becomes the super punch, and that it costs no MP; the grab only on a dizzy enemy; a flip has no body box in any of its frames, for all ten (so "N of them without a body" says nothing new); only Davis has specials on his
+  running frames, Defend rolls for the rest; the many punch's last hit locks its victim for 15 ticks and the heavy punch does not; Louis's transform needs HP under 150; John's heal runs 100 ticks and no hit ends it; all dice in the fight rules come from one table, and no
+  fight rule reads the clock; the camera function also holds fighters inside the stage.
+- **Was wrong:** "three punches make him dizzy" (two for Deep and Dennis); "no super punch of Woody's on record" (his flip kick is that move); so F74's 62 of 156 left out his: by the game's frames it is 91 of 156 (58%) for the 12-05 model and 3 of 173 (2%)
+  for t9 (`super-recount.py`); G6's "about 6 ticks" for a broken guard (9 plus the freeze).
+- **Menu faults found, not fixed:** (1) the ordinary punch's damage at an enemy the super punch would hit (F74), broken guard included; (2) "For 15 ticks after you get up, nothing can hit you" comes after a get-up count that already holds the crouch: it is 3 ticks too long;
+  (3) "The stage edge and walls stop the run": his movement stops, but he goes on running in place until a key ends it.
+
 ## F75. Text changes tested on saved moments (12-31, t9, `scratch/headless-1231/cuts.mjs`, results in `cuts-1.txt`, `cuts-2.txt`, `cuts-block.txt`, `cuts-block2.txt`, `cuts-small.txt`)
 
 - **Nothing here is in the game yet**; the owner sees every change first. The score is the habit exam's (F71: it can be fooled), so read the single mistakes too.
