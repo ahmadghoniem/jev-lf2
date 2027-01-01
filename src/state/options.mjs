@@ -266,9 +266,7 @@ export function buildOptions({ profile, held = null, nearest = Infinity, mp = 0,
     options.line_up = `Walk${way} into the enemy's line${ticks != null ? `: lining up takes ${ticks} ticks after the keys` : ''}.`;
   }
   if (hasTarget) {
-    // What the move is for (the owner, 12-30: "run in is for closing distance mainly"). It used to read like run_out's line but for one word.
-    const load = held?.type === 2 ? 'heavy_' : '', run = header?.[`${load}running_speed`], walk = header?.[`${load}walking_speed`];
-    options.run_in = `Run toward the enemy to close the distance.${run > 0 && walk > 0 ? ` Running covers ${run} a tick, walking ${walk}.` : ''}`;
+    options.run_in = 'Double-tap toward the enemy and run straight ahead. The stage edge and walls stop the run.';
   }
   const carry = Math.round((header.jump_distance * 2 * Math.abs(header.jump_height)) / GRAVITY / 10) * 10;
   if (hasTarget) {
@@ -500,7 +498,7 @@ const FORM_TEXT = {
 export function fireTicks(move, fighterId = null) {
   const seq = SPECIAL_SEQUENCE[move.input];
   const split = move.category === 'special' && !!seq && twoBeat(seq, seq.length, fighterId);
-  const presses = split ? 2 : 1;   // a second Attack (the leap) is inside the move's own hitTicks
+  const presses = (split ? 2 : 1) + (move.followUp?.length ?? 0);
   const rise = move.input === 'j+a' ? JUMP_TO_ATTACK : 0;
   // A 3-key special types as Defend+direction, then the last key one tick later
   // (the owner, 12-08), unless frame 110 does not take that combo; every press
@@ -674,7 +672,7 @@ function describeMelee(move, asHit = move, inAir = false) {
     return `${specialDesc(move).menu}. Push ${push}, ${move.hitTicks} ticks after the keys. ${forms}, stays ${sh.ticks} ticks`;
   }
   const far = Math.round((move.travel ?? 0) / 10) * 10;
-  const how = move.leaps ? 'Leap forward and strike'
+  const how = move.leaps ? `Leap forward and strike${move.followUp ? ' on the way down' : ''}`
     : far > 60 ? 'Rush forward while striking'
     : 'Strike from where you stand';
   return [how,

@@ -4,14 +4,13 @@
 // Both values are real ones of that fighter; they may come from two games of the same split (the owner's "do all", 12-28).
 import { MP_MARGIN } from './pair-margins.mjs';
 
-// John's heal, 350 MP: [fails, works]. Ten of its own, about 11 with the odd pair of a cheaper special that crosses its price too (the owner's
-// "fewer dots", 12-28 and 12-30, down from 18). Since the moment must suit the heal, few pairs of the others show it any more.
+// John's heal, 350 MP: [fails, works].
 const HEAL_DEV = [[75, 475], [175, 475], [250, 450], [291, 391]];
-const HEAL = [[175, 375], [200, 500], [275, 375], [325, 425], [75, 375], [125, 425], [260, 460], [38, 438], [190, 490], [300, 400]];
-// Louis's transform works below 150 HP: [fails, works]. Six, down from 12, every hundred above the limit among them, full HP too: 153
-// of his 177 wrong picks were at 300 HP or more (F64).
+const HEAL = [[325, 375], [312, 388], [275, 375], [175, 375], [75, 375], [325, 425], [125, 425], [300, 400], [200, 500], [190, 490], [8, 408], [260, 460]];
+// Louis's transform works below 150 HP: [fails, works]. Every hundred above the limit appears, full HP too: 153 of his 177 wrong
+// picks were at 300 HP or more (F64).
 export const TRANSFORM = {
-  train: [[155, 145], [225, 125], [245, 145], [345, 145], [400, 100], [500, 100]],
+  train: [[155, 145], [180, 120], [245, 145], [345, 145], [445, 145], [225, 125], [325, 125], [200, 100], [400, 100], [500, 100], [375, 75], [485, 85]],
   dev: [[185, 85], [195, 95], [215, 115], [240, 140], [330, 130], [410, 110], [460, 60], [475, 75]],
 };
 

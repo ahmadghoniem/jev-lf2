@@ -4,11 +4,15 @@ Read this first, then only what the task needs.
 
 - **Model that plays now:** `t9`, step 360 of the 12-19 training (`training/train/models/t9-step360-bf16`), looped (layers 9-17, K = 2).
 - **Its data:** `training/data-t9` (2,502 training pairs, 357 checking pairs).
-- **Phase (12-30):** the behaviour stage is in the pairs ("The behaviour stage of 12-30" in `rulings.md`); the full build is `training/data-t12`. One training on Qualia, then the
-  model is downloaded and the job ends: the owner decides about games afterwards. A second training only for problems those games show. The training stops itself at
-  step 200 when the habit exam or the price graph looks wrong. The first try did stop there (he waited at everything); the pair loss was repaired (`findings.md` F70).
-- **The 12-30 model is not played** (the owner, 12-31: "the worst model version to date"; 0 of 7 won, `findings.md` F72): `training/train/models/t12-step200-bf16` (step 200 of 360 on `data-t12`, code `c0268dd`; `findings.md` F71). `compile_check.py` on
-  400 val asks, 12-30: compiled 66.1 ms median (76.8 slowest tenth), plain 76.0; the top pick differs on 7, the largest probability change is 0.0154.
+- **Phase (12-27):** repairs to the training pairs are drafted. Next is the behaviour stage, then one full data build on the laptop, then one
+  training and the new model's games. The build, the training and any games each wait for the owner's go.
+
+- **Rolled back on 01-01 to `bd9dc9d` (12-28), the point before session 783cf9cd** (the owner, 780e92a0:215: "roll back to when this all started and then look at what we have").
+  Everything that session made (12-30 and 12-31: code, lesson builders, trainer, findings F69 to F76, rulings) is parked on the branch `parked/behaviour-1230`, and its model `t12-step200-bf16`
+  lost 7 of 7 games: don't play it. Never merge that branch: pieces come back one at a time, each on the owner's go. He is deciding on a board (`scratch/rollback-board/`).
+  - His rulings of 12-30 and 12-31 still hold (no undrawn games, no automatic help, options before a fix): `git show parked/behaviour-1230:training/touchup/rulings.md`.
+  - Facts checked there and not here, such as when Attack becomes the super punch: `findings.md` and `training/clashes/engine-proofs.md` on that branch.
+  - Known faults that are back with the rollback: the "run in" line that makes him run away, and the leap hit times of Davis and Deep (24 and 18 ticks on the menu, really 7 and 5).
 
 ## Ground rules for this folder
 - Every claim carries a check: a command, a run and tick, or a commit. "Probably" is not a finding ("i don't want probably i want you to
@@ -17,8 +21,7 @@ Read this first, then only what the task needs.
 - Nothing is built, reverted or retrained without the owner's go.
 
 ## Files
-- `behaviour-stage.md`: the start of the behaviour stage: what the owner sees, what we know, the causes. What was done about it: `rulings.md`.
-- `../habit-exam/`: the questions that watch his habits (`build.mjs`), what the model that plays now does on them, and `ask.py` for any saved model.
+- `behaviour-stage.md`: the start of the behaviour stage: what the owner sees, what we know, the causes.
 - `rulings.md`: the owner's standing rulings, with quotes and receipts.
 - `findings.md`: verified findings, each with its check. Older ones are one line here and in full in `../archive/docs/findings-archived.md`.
 - `behaviours.md`: counts of the t9 model's odd habits.

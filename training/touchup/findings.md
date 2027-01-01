@@ -385,96 +385,6 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
   - `clipfacts.py`: in all 13 clips of groups 1, 4 and 5 the enemy was marked off camera at the question.
   - The three explosions picked past 120: one hit nobody, one hit because the enemy ran in, one was dropped for another move.
 
-## F69. Davis's leap out of the many punch passes through the enemy: a lock, not his height (12-30, `scratch/final-1230/shadow/leapstrike.py`)
-
-- A hit with a `vrest` keeps every later hit of that fighter off that enemy for so many ticks. The game's hit test needs `!(0<e.Je[s].D3[t])`, and a hit sets it
-  (`0<d.Ao&&(0!=d.Ao?t.Je[i].D3[s]=d.Ao`). The many punch's last hit (frame 280) has 15; the heavy punch (frame 38) has none on the enemy.
-- The leap strikes 8-14 ticks after the punch. With the enemy in the same place at the strike: out of the heavy punch 105 of 107 hit, out of the many punch 1 of 18. In all, 30 leaps out
-  of the many punch struck and 2 hit, both 15-16 ticks after it. In 38 more he never struck, and when the lock was over the enemy was out of that place in all 38.
-- What we said before was wrong: the enemy's height ("24-57 up" against "15 up"). The follow-up text that named the height is gone (12-30).
-
-## F70. Training 1 on data-t12 collapsed into waiting: the pair loss pushed every score down together (12-30, `scratch/final-1230/collapse/`)
-
-- Stopped itself at step 200: `wait` on 979 of 1,108 exam questions (668 before training), every two-sided family at 0%. He didn't learn to like waiting: the menu went flat. In the saved step 200 the mean score was -115
-  (untrained -2, step 40 -47), the spread 0.08 (untrained 0.61), and `wait` led by 0.13 (Fable 5.2 on Qualia, 16 boards, `work/collapse/`). The 12-19 run slid too (-17 at step 40, -82 at 200) and stayed alive.
-- Two causes, found apart by Neon and Fable. (1) `push` and the lower-only rule of `047a099` held the other moves still, so lowering every score at once looked like progress. (2) A one-sided pair chased
-  the board it doesn't teach, which sank along, so its push never ended; 43% of data-t12's pairs only lower, none of data-t9's.
-- Ruled out: the shuffled menu (`now_sorted`: 0 of 60 two-sided pairs through step 80).
-- Small copies on a Colab T4 (all 24 layers, 80 steps, pairs only; 60 two-sided and 30 lower-only checking pairs; `out-colab.txt`, `out-colab2.txt`). "Closer" counts walk closer, close in and run in on their 90 good boards:
-
-  | Pair loss | Two-sided right | Waits of 90 | Closer of 90 | Mean score |
-  |---|---|---|---|---|
-  | untrained | 1 | 58 | 3 | -3.0 |
-  | as in training 1, sorted menu | 0 | 56 | 21 or more | not logged |
-  | both causes fixed (`joint`) | 58 | 3 | 35 or more | -5.5 |
-  | the same, untaught boards held (`hold`, in the trainer now) | 54 | 0 | 13 | -1.5 |
-  | the model that plays now (t9, step 360) | 51 | not in its top 9 picks | 5 | -89 (Fable, 16 boards) |
-
-- "Walk closer" came from the 50 `offscreen_close_in` pairs, which only raise it; no pair lowers `close_distance`. So `hold_loss`: on the board a one-sided pair doesn't teach, a raised move may not rise above the untrained model's level and
-  a lowered one may not fall below. Not tried to the end: stopping the raise once the move leads (`hinge`, stopped before step 20).
-- The log of a run now shows `menu_mean` and `menu_std` every 25 steps; the failed run was 45 below its start with half the spread at step 40.
-
-## F71. The 12-30 model on the habit exam, and what that exam can't see (12-30, `training/train/models/t12-step200-bf16/log.jsonl`, event `habit_exam`)
-
-- Step 200 was kept: exam 0.8639 (t9 0.7688), the only step past every gate; 96% of the 388 checking pairs right. All steps are on Qualia in `work/save/data-t12-d7c72ff0/run`.
-- Mistakes, t9 -> new: flips up mid-stage 46 -> 2 of 60, beside a wall 26 -> 1 of 35, late jump attack at a falling enemy 14 -> 1 of 60, block at a floored enemy 27 -> 9 of 60, explosion from too far
-  26 -> 5 of 40, special out of reach 12 -> 0 of 60, second field on the same spot 27 -> 0 of 38. About the same: a shot he should block 23 -> 25 of 60, landing dash into a hit 25 -> 23 of 53.
-- **Worse:** John runs away with his own field up 0 -> 20 of 40 (0, 2, 25, 5, 20, 25, 20, 17, 10 at steps 40 to 360), running from an open enemy 0 -> 9 of 60, no strike at an open enemy in reach 5 -> 11 of 30.
-  Not proven: with his field up the pairs mostly lower moves (18 second field, 11 own shots) and only 2 lower running, so running fills the gap.
-- **The exam's score can be fooled:** a player that always punches scores 0.813, one that always walks closer 0.769, a random one 0.709. Only the stop rule's critical cells catch them. Read the picks next to the score.
-  No cell asks about walking closer where it isn't useful.
-
-## F72. The 12-30 model in games: he runs into the wall; and the same 12-05 model lost ground when the code changed (12-31)
-
-- Seven CRAZY games, label `t12-1230`, all lost (`scratch/final-1230/t12-games.py`): runs away on 1,206 of 3,199 answers (38%; t9 in the same matchups 8%), a special on 5% (18%). 675 of the 1,206 had under 20 of room
-  behind him; he stood within 60 of an edge on 6,959 of 15,554 ticks (45%; t9 in 90 games 11%) (`wall.py`).
-- The exam showed it and was misread: step 200 picked `run_out` 129 times and `special_explosion` 17 times as its only special among the top 15; only 408 of the 908 menus with `run_out` count it as a mistake.
-- **The lessons turned against attacking** (`lesson-map.py`, boards with `run_out` on the menu): data-t9 raises an attack or special 2,309 times and lowers one 2,309 times; data-t12 raises 841, lowers 1,454. No lesson raises
-  `run_out`; 97 lower it, 35 of them at the wall. That the empty place went to running is likely, not proven.
-- **Wins fell with the code too.** The 12-05 model (same weights, CRAZY): 19 of 28 on the code of 12-05, 48 of 91 on the first builds of the night of 12-12, 14 of 56 on the later ones; in the nine matchups both 12-12 stretches
-  share 13 of 17 against 4 of 12. So the table 46% (12-05), 17% (12-12), 22% (12-19), 0% (12-30) mixes model and code (`models-table.py`).
-
-## F73. The running away came from one sentence, and games can be played undrawn (12-31, `scratch/headless-1231/`)
-
-- **One sentence.** 120 saved questions of 12-23 where t9 ran away, asked again (`wording.mjs`): as saved 120 of 120; only `run_in`'s line changed to 12-30's 3; `run_in` off the menu 1; only `run_out`'s line changed 57. On 120
-  questions where he didn't run, the new line made none run. `422d557` (12-12 04:28) had made the two lines near twins ("Double-tap toward the enemy and run straight ahead" / "Double-tap away from the enemy and run
-  straight"); in the 12-05 games they were clearly different and that model never ran. So the wall and off-camera pairs weren't needed against it. The 12-30 model had the new line and still ran (F72): that came from its training.
-- **Test a wording before writing pairs.** First tries on the same model (`wording2.mjs`, 90 questions each): the flip out of a fall 65 -> 37 without "N of them without a body"; block at a floored enemy 42 -> 22 with a plainer line. Not checked: what
-  they do where the flip or the block is right.
-- **Undrawn games** (`undrawn.mjs`, no file in `src/` changed): the game is stepped by hand and all harness timers run on game time; answers get delays drawn from live ones. Same 30 matchups, t9: live 12-23 won 5, dealt 352, took 596;
-  undrawn on today's code won 5, dealt 342, took 592 (95% range of the differences -99 to 77 and -44 to 42). Not the same code, so no exact proof; step 3 of `recipe.md` (tick by tick) is not done. 30 games take about 11 minutes.
-- **Running less did not win more:** 8.8% -> 0.7% of the answers in those 30 matchups, 5 wins both times.
-
-## F76. Source check of what was said 12-30 and 12-31 (12-31; rules and quotes in `training/clashes/engine-proofs.md`)
-
-- **Holds in the source:** when Attack becomes the super punch, and that it costs no MP; the grab only on a dizzy enemy; a flip has no body box in any of its frames, for all ten (so "N of them without a body" says nothing new); only Davis has specials on his
-  running frames, Defend rolls for the rest; the many punch's last hit locks its victim for 15 ticks and the heavy punch does not; Louis's transform needs HP under 150; John's heal runs 100 ticks and no hit ends it; all dice in the fight rules come from one table, and no
-  fight rule reads the clock; the camera function also holds fighters inside the stage.
-- **Was wrong:** "three punches make him dizzy" (two for Deep and Dennis); "no super punch of Woody's on record" (his flip kick is that move); so F74's 62 of 156 left out his: by the game's frames it is 91 of 156 (58%) for the 12-05 model and 3 of 173 (2%)
-  for t9 (`super-recount.py`); G6's "about 6 ticks" for a broken guard (9 plus the freeze).
-- **Menu faults found, not fixed:** (1) the ordinary punch's damage at an enemy the super punch would hit (F74), broken guard included; (2) "For 15 ticks after you get up, nothing can hit you" comes after a get-up count that already holds the crouch: it is 3 ticks too long;
-  (3) "The stage edge and walls stop the run": his movement stops, but he goes on running in place until a key ends it.
-
-## F75. Text changes tested on saved moments (12-31, t9, `scratch/headless-1231/cuts.mjs`, results in `cuts-1.txt`, `cuts-2.txt`, `cuts-block.txt`, `cuts-block2.txt`, `cuts-small.txt`)
-
-- **Nothing here is in the game yet**; the owner sees every change first. The score is the habit exam's (F71: it can be fooled), so read the single mistakes too.
-- **Passes:** the flip without "N of them without a body" (flips into an attack mid-stage 45 -> 19 of 60, at a wall 25 -> 10 of 35, right flips unharmed). "Run away from the enemy." for the double-tap line (missed blocks 22 -> 17 of 60).
-- **Every shorter block line tried misses more shots he should block** (22 of 60 today): the owner's "Block. Stops thrown weapons and swings." 33, "from the front" kept 30, meter kept 28, "coming at you" 25 (floored enemy 27 -> 15).
-- **"After you choose it" for "after the keys" makes t9 worse** (half exam: missed blocks 12 -> 17 of 30, out of reach 7 -> 12 of 30): only together with a training, as agreed.
-- **About neutral on the half exam:** said-twice and shorter-number cuts. Not run: `wait`, `stay at the stop distance`, all cuts together.
-
-## F74. The punch chain stops before the super punch (12-31, `scratch/headless-1231/`)
-
-- **Plain Attack at a dizzy enemy in reach is the super punch** (`training/reference/comment-facts.md`, frame 70). After a punch at a staggered enemy one landed within 3 s in 62 of 156 cases for the 12-05 model, 2 of 107 for t9 (`chain.py`).
-- **When Attack gives the super punch** (`super-range.py`, both sides, saved games since 11, enemy open 3 ticks before, depth within 14): within 60 in front of a dizzy enemy 473 of 473, of a guard-broken one 1,869 of 1,947 (96%); at a
-  staggered one 132 of 3,222 (4%). Past about 80 it is the ordinary attack. Game data: only frames 112-114 (broken guard) and 226-229 (dizzy) carry the box that allows it. The menu treats neither right (`pain` covers the dizzy fall only).
-- **What it earns** (`dizzy.py`, 624 dizzy spells on crazy since 11, both sides): HP the dizzy fighter lost in 4 s: super punch 79 (ours, 90 times) and 89 (the computer's, 149); grab 52 (ours, 92). Not the same moments, so no exact comparison.
-- **t9 grabs in 86 of 86 saved dizzy moments with punch on the menu**, whatever the text said, the true damage included (`chain-text.mjs`). `data-t9` has 70 `grab_after_recovery` pairs (intentional, the owner 12-31) and none that raise punch there.
-- **The menu's number is wrong there:** `moveFacts` takes the fall from the super punch (`asHit`) but the damage from the plain punch, so it reads 20 to 35 where the hits do 35 to 70 (`dizzy-menu.py`). Henry and Rudolf get no `punch` at all: their
-    Attack shows as `shoot` with the arrow's or star's damage. Not fixed yet.
-  Checked moment by moment (`dizzy-check.py`): of 129 hits that landed on a still dizzy enemy within 15 ticks of picking `punch` or `shoot`, none was a plain punch; 93 were logged as the super punch and Woody's 15 as `flip_kick`.
-- **Staggered enemy, 110 moments:** without the jump attack's damage number punches go 57 -> 72 and jump attacks 18 -> 4; telling him that punches chain made it worse (34, and 11 when written as a combo).
-
 ## Archived findings, one line each
 
 | # | What it taught | Where the fix or check is |
@@ -506,7 +416,7 @@ Neon and Grok each read the t9 games (`scratch/review-1228/neon-behaviour.md`, `
 | F26 | A landing dash goes along the leftover drift unless the direction is held until it starts. | fixed `e11fdb3`; engine quote in the full text |
 | F28 | Firen's and Dennis's drain moves ran on while they could not hit, in 14-18% of their time. | taught, not automatic: `rulings.md` "Drain moves"; `drain_stop` pairs |
 | F29 | Two run steerings of 12-08 covered moments that hardly happen (3 of 873 run-aways, none hit). | `rulings.md` "Decided not to build" |
-| F30 | A lying fighter has no body box, so no hit box, a drain move's included, can touch him. | engine-proofs "Hitting a falling body" |
+| F30 | A lying fighter has no body box, so no hit box, a drain move's included, can touch him. | engine-proofs "Hitting a falling body"; the head of `training/build-flips-loop-stop.mjs` |
 | F32 | Balls of ours that were gone were still told to the model, and he blocked them. | fixed: `readArena`, `dropGone` in `training/history.mjs`, `scripts/check-fight-screen.mjs`, `check-data.py` |
 | F33 | A recorded game started late, after the enemy's first hits. Recorded and unrecorded games before 12-23 don't compare. | fixed `9845656`: 0 of 90 since |
 | F35 | He read Louis's HP limit for the transform only weakly. | pairs back `6b789dc`, spread over 155-500 HP (F65, draft) |

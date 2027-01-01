@@ -248,7 +248,7 @@
           "cite": "src/executor/actions.mjs:605-635"
         },
         {
-          "text": "run_in and run_out double-tap toward or away from the enemy and hold straight until the stage edge or a wall stops the run (no steering, no early punch-range stop, no ball-lane drift; asked for again on 12-30: \"don't introduce braking\"). roll_away double-taps away, presses Defend once running, and picks up or down via rollSide. grab walks straight toward a dizzy foe on the current line.",
+          "text": "run_in and run_out double-tap toward or away from the enemy and hold straight until the stage edge or a wall stops the run (no steering, no early punch-range stop, no ball-lane drift). roll_away double-taps away, presses Defend once running, and picks up or down via rollSide. grab walks straight toward a dizzy foe on the current line.",
           "example": "Picking run_out at mid-stage runs straight back until a newer answer arrives or the stage edge triggers the brake.",
           "cite": "src/executor/actions.mjs:522-548"
         },

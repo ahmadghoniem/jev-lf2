@@ -53,8 +53,6 @@ REQUIRED = ("train.jsonl", "val.jsonl", "val_prior.jsonl",
             "facts/train.jsonl", "facts/test.jsonl",
             "clash-probes.jsonl", "multifact-probes.jsonl", "scenarios.jsonl",
             "flip-families.json", "split.json")
-# In builds from data-t10 on.
-OPTIONAL = ("habit-exam.jsonl", "habit-exam-base.json")
 HOLDOUT_FILES = ("holdout.jsonl", "holdout_prior.jsonl", "head-holdout.jsonl")
 RUN_RE = re.compile(r"20\d\d-\d\d-\d\dT\d\d-\d\d-\d\d")
 
@@ -80,7 +78,7 @@ def read_build_hashes(D):
         # Mirror seal_build.BUNDLE_KEEP plus its two metadata files.
         if any((D / name).exists() for name in HOLDOUT_FILES):
             raise Problem("upload without bundle.txt contains a sealed file")
-        return manifest, [*REQUIRED, *(n for n in OPTIONAL if n in (manifest.get("files") or {})), "manifest.json", "sealed.json"]
+        return manifest, [*REQUIRED, "manifest.json", "sealed.json"]
     bundle = [ln.strip() for ln in bp.read_text(encoding="utf8").splitlines() if ln.strip()]
     if not bundle:
         raise Problem(f"{bp} is empty")
@@ -115,7 +113,7 @@ def check_build(D):
         if Path(name).name in HOLDOUT_FILES:
             problems.append(f"bundle.txt lists the sealed file {name}")
             continue
-        if name not in (*REQUIRED, *OPTIONAL, "manifest.json", "sealed.json"):
+        if name not in (*REQUIRED, "manifest.json", "sealed.json"):
             problems.append(f"unexpected upload path or absent from manifest.files: {name}")
             continue
         p = D / name
@@ -141,7 +139,7 @@ def check_build(D):
     # Upload files must not reference a sealed game. Run ids are matched anywhere on the line (the
     # same reason check-data uses a regex: nested provenance carries donor run ids), and a row id
     # whose game half is sealed is caught too.
-    for name in (*REQUIRED, *OPTIONAL):
+    for name in REQUIRED:
         p = D / name
         if not p.is_file() or Path(name).name in HOLDOUT_FILES or p.suffix != ".jsonl":
             continue
@@ -231,14 +229,6 @@ def acceptance(D, encode, n_limit=0):
         except Exception as e:
             problems.append(f"scenarios.jsonl {r.get('id')}: {type(e).__name__}: {e}")
         counts["scenario"] += 1
-    if (D / "habit-exam.jsonl").is_file():
-        for r in rows(D / "habit-exam.jsonl"):
-            q = r["questions"]["action"]
-            try:
-                encode(r["state"], q.get("instructions"), q["options"])
-            except Exception as e:
-                problems.append(f"habit-exam.jsonl {r.get('id')}: {type(e).__name__}: {e}")
-            counts["exam"] += 1
     fams = json.loads((D / "flip-families.json").read_text(encoding="utf8"))
     for split in ("train", "dev"):
         for fam, tally in (fams.get(split) or {}).items():
@@ -287,7 +277,7 @@ def main(argv=None):
         print("preflight FAILED:\n" + str(e), file=sys.stderr)
         return 1
     counts, problems, tested = acceptance(D, encode, args.n)
-    for group in ("fact", "probe", "scenario", "exam"):
+    for group in ("fact", "probe", "scenario"):
         print(f"  {group}: {counts[group]} asked, all accepted" if counts[group] else f"  {group}: 0 asked")
     for fam in sorted(tested):
         print(f"  pair {fam}: {counts.get('pair:' + fam, 0)}/{tested[fam]} pairs accepted")

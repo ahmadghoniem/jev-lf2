@@ -25,28 +25,9 @@
 // instructions — must match or the pair is dropped. No teaching by absence (rule 5): the A side keeps the move up,
 // and the report counts pairs per move and fighter.
 //
-// Raises and lowers: the punch, heavy punch and standing special rows lower the move on B and raise it on A (its boxes prove a touch there).
-// The jump attack rows are `bad_only`: they lower it on B and raise nothing (12-30; praising it up close took it from 1% to 23% there, F68).
-//
-// Second family, `move_never_touches` (L4, 12-30), one lesson for every special that carries him along a fixed path, and for Firen's
-// explosion (it hits only around him). Always `bad_only`: it lowers the move on B and raises nothing.
-//   B (fails): a saved moment, the enemy up, on our line and on camera. The whole move (training/carried-moves.mjs, checked against
-//              the logged casts) misses him by SPARE on every tick: if he stays where he is, if he goes on as he was going, and on the
-//              way he really went in the saved game; started 1 to 5 ticks after the answer, 10 to either side, in any depth. Too far, and
-//              flying past or over him from too near (Rudolf's leap), are both misses. Not past 650 or in a game's first 30 ticks: logs before
-//              12-19 don't say he is off the camera there.
-//   A (works): a saved moment of the same fighter and move where the same replay touches him in all three cases. The two distances
-//              share their last two digits, or differ by 2 at most within the same ten, so the hundreds decide (F66).
-// Both boards have the MP and HP for the move with the margin, and match in our stance, in whether he faces us and in what he is busy with
-// (one of the three may differ where nothing better is left, two in a checking pair), or he would learn those instead of the distance. Left out: run and dash attacks, homing shots, teleports, grabs, the
-// moves whose length depends on his MP (fire run, whirlwind kick) and the ones steered in depth (dash sword, tiger dash). Davis's leap finds
-// no working board: struck at once, as our keys do, it passes over a standing enemy. Deep's finds one in the checking games only.
-//
-// Third family, `leap_at_airborne` (L15): leap-airborne.mjs. It only raises the leap, on A.
-//
 // Run: BUILD_DIR=<dir> node --max-old-space-size=6144 training/build-flips-reach.mjs \
 //        --split training/split-final.json
-// Outputs flips-train-reach.jsonl / flips-dev-reach.jsonl (all three families) and flips-reach-report.json in BUILD_DIR.
+// Outputs flips-train-reach.jsonl / flips-dev-reach.jsonl and flips-reach-report.json in BUILD_DIR.
 
 import { drawnStop } from './stop-draw.mjs';
 import { fileURLToPath as repoPath } from 'node:url';
@@ -57,18 +38,14 @@ import { BODY_HALF } from '../src/lf2data/frames.mjs';
 
 const H = new URL('../src', import.meta.url).href;
 const { offer, studentPolicy } = await import(`${H}/executor/policies.mjs`);
-const { semanticState, doing, resetFrameMemory, enemyHitWindow, louisArmoured } = await import(`${H}/state/arena.mjs`);
+const { semanticState, doing, resetFrameMemory, enemyHitWindow } = await import(`${H}/state/arena.mjs`);
 const { studentCopy, withoutSaid, TAUGHT } = await import(`${H}/state/student.mjs`);
 const { profileFor, framesFor, headerFor, index } = await import(`${H}/lf2data/tables.mjs`);
-const { contactReach, damagingItr, drainFrames } = await import(`${H}/lf2data/frames.mjs`);
+const { contactReach, damagingItr } = await import(`${H}/lf2data/frames.mjs`);
 const { sampleOf, contacts } = await import('./engine-targets.mjs');
 const { BOT, LINE_Z } = await import(`${H}/state/bot.mjs`);
-import { carriedPath, touches } from './carried-moves.mjs';
-import { tickArena, tickGame } from './tick-arena.mjs';
-import { leapMoments, leapPairs } from './leap-airborne.mjs';
-import { HP_MARGIN, MP_MARGIN } from './pair-margins.mjs';
 import { createUseLedger, rotatePartners, momentKey, boardRefs } from './flip-partners.mjs';
-import { keptOut, overnight, runOrder } from './kept-out.mjs';
+import { keptOut, runOrder } from './kept-out.mjs';
 
 const arg = (k, d = null) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -91,18 +68,6 @@ const MOVEMENT_ALLOW = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const REACH_MARGIN = 25;         // seats: at least 25 px inside and outside the move's contact reach
 const MAX_MOVE_TRAVEL = 30;      // a no-travel melee move: a few px of its own travel at most
 const MIN_KEEP_OPTIONS = 2;
-
-// How many pairs a move gets at most. In 192 t9 games he picked Rudolf's leap 100 times where it can't touch, the many punch 31, the
-// turning kick 27, and every other carrying move at most 3 (scratch/final-1230/reach-wasted.py). The explosion is the owner's (12-30).
-const CARRY_TARGETS = { train: 55, dev: 16 }, CARRY_PER_RUN = { train: 2, dev: 3 }, WORKS_PER_RUN = 4;
-const CARRY_SHARE = { 'Rudolf:special_leap_attack': { train: 15, dev: 4 }, 'Firen:special_explosion': { train: 12, dev: 4 },
-  'Davis:special_many_punch': { train: 13, dev: 4 }, 'Woody:special_turning_kick': { train: 13, dev: 4 } }, OTHER_SHARE = { train: 4, dev: 2 };
-const SPARE = 25;
-const INSIDE = 10;                           // a touch counts on the works board with the hit boxes this much smaller: 125 of 142 such replays were logged hits
-const START_AFTER = [1, 2, 3, 4, 5];         // ticks from the answer to the move's first tick (saved casts: mostly 1 to 5, half at 1 or 2)
-const USUAL_START = 3;                       // the works board has to hold up to here
-const FARTHEST = 650, FIRST_TICK = 30, MIDDLE = [125, 350];   // most failing boards come from the middle distances
-const START_SHIFT = [-10, 0, 10];            // how far he moves himself in between
 
 const label = (move) => (move.name ?? `${move.input}_${move.entry}`).replace(/[^a-z0-9_]+/gi, '_');
 
@@ -127,19 +92,6 @@ function testedMoves(profile) {
   }
   testedKeys.set(profile.name, out);
   return out;
-}
-
-// Specials that hit by carrying him along a fixed path (not steered in depth: state 301, or a frame with its own `dvz`), or by the fire they set off around him, by the move tables.
-const carryingKeys = new Map();
-function carryingMoves(profile) {
-  if (!carryingKeys.has(profile.name)) {
-    const frames = framesFor(profileNameId(profile.name));
-    const steered = (m) => { for (let id = m.entry, seen = new Set(); frames[id] && !seen.has(id); id = frames[id].next) { seen.add(id); if (frames[id].state === 301 || frames[id].dvz) return true; } return false; };
-    carryingKeys.set(profile.name, (profile.moves ?? []).filter((m) => m.category === 'special' && !m.needsWeapon && !m.shield
-      && (m.form === 'burst' || (m.kind === 'melee' && !m.form && (m.leaps || Math.abs(m.travel ?? 0) > MAX_MOVE_TRAVEL)
-        && !drainFrames(frames).has(m.entry) && !steered(m)))));
-  }
-  return carryingKeys.get(profile.name);
 }
 
 // The exact move the menu offered under this key. The menu dedupes plain melee by
@@ -360,75 +312,7 @@ function loadMoments(run) {
   return out;
 }
 
-// Moments like loadMoments gives, from logged ticks without a question.
-function loggedMoments(run, fighter, asked, every) {
-  const game = tickGame(run), have = new Set(asked.map((m) => m.tick)), out = [];
-  for (let i = 5; game?.me === fighter && i < game.ticks.length; i++) {
-    const { tick } = game.ticks[i], arena = tick % every || have.has(tick) ? null : savedArena(run, tickArena(game, i, 3), tick);
-    const me = arena?.me, t0 = arena?.threats[0]; if (!me || !t0.infront || t0.gap < BODY_HALF || !['neutral', 'walking'].includes(doing(me))) continue;
-    const ew = enemyHitWindow(t0); if (ew.lying || ew.falling || ew.rising || (ew.hittableIn ?? 0) > 0) continue;
-    out.push({ run, tick, arena, me, t0, gap: t0.gap, dz: t0.zGap, onLine: t0.zGap <= LINE_Z, doing: t0.doing, offScreen: t0.onScreen === false, inAir: false, startable: true });
-  }
-  return out;
-}
-
-// ---- move_never_touches: the ways the enemy may go ----
-// His logged places in one saved game, by tick. Older logs give his place relative to ours, and his height only while we stand.
-const IN_THE_AIR = new Set([4, 5, 6, 12, 13, 18]);
-function foeTrack(run, meId) {
-  const out = new Map(), file = `${RUNS_DIR}/${run}/ticks.jsonl`;
-  if (!existsSync(file)) return out;
-  for (const l of readFileSync(file, 'utf8').split('\n')) {
-    if (!l) continue;
-    let t; try { t = JSON.parse(l); } catch { continue; }
-    const e = t.threats?.[0], me = t.me; if (!me || !e || t.tick == null) continue;
-    const ours = me.y ?? (IN_THE_AIR.has(framesFor(meId)[me.frame]?.state) ? null : 0);
-    out.set(t.tick, { x: e.x ?? me.x + e.dx, y: e.y ?? (ours != null && Number.isFinite(e.dy) ? ours + e.dy : null), z: e.z ?? me.z + e.dz,
-      frame: e.frame, facing: e.facing });
-  }
-  return out;
-}
-
-// Does the move touch him? `never`: missed by SPARE whatever he does; `always`: touched whatever he does; null: it depends.
-function verdict(m, move, track) {
-  const { me, t0, arena } = m, frames = framesFor(t0.id), mine = framesFor(me.id), stage = arena.stageWidth ?? Infinity;
-  const toward = Math.sign(t0.x - me.x), facing = t0.facing === 'right' ? 1 : -1;
-  if (!toward || !frames) return null;
-  const at = track.get(m.tick), before = track.get(m.tick - 3);
-  if (!at || !before) return null;
-  const vx = Math.max(-20, Math.min(20, (at.x - before.x) / 3));
-  const answer = Math.ceil(arena.answerTicks ?? 3), waits = move.followUp ? 1 : 0;   // our second Attack comes at once or a tick later (721 of 731 logged leaps that struck)
-  const poses = [frames[0], frames[t0.frame]].filter((f) => f?.bdy?.length);
-  const place = (frame, x, y) => ({ id: t0.id, frame, dir: facing, x: Math.min(Math.max(x, 0), stage), y, z: t0.z });
-  let never = true, always = !louisArmoured(t0);
-  for (const after of START_AFTER) for (const shift of START_SHIFT) {
-    const start = answer + after, run = (hold) => carriedPath(me.id, move.entry, { x: me.x + shift, z: me.z, dir: toward, hold, stageWidth: stage }).hitters;
-    const real = (tick) => {
-      const f = track.get(m.tick + start + tick), frame = f && frames[f.frame];
-      if (!frame) return null;
-      return { id: t0.id, frame, dir: f.facing === 'right' ? 1 : -1, x: f.x, y: f.y ?? (IN_THE_AIR.has(frame.state) ? null : 0), z: f.z };
-    };
-    const goes = (speed) => poses.map((frame) => (tick) => place(frame, t0.x + speed * (start + tick), 0));
-    const ways = [...goes(0), ...(Math.abs(vx) >= 1 ? goes(vx) : [])];
-    for (let hold = 0; never && hold <= waits; hold++) {
-      const hitters = run(hold), last = hitters.filter((h) => damagingItr(h.frame).length).at(-1)?.tick;
-      if (last == null) { never = false; break; }
-      // On our line whatever his depth; the log has to run to the move's last hit.
-      const onLine = (way) => (tick) => { const f = way(tick); return f && { ...f, z: me.z }; };
-      never = track.has(m.tick + start + last) && [...ways, real].every((way) => !touches(hitters, onLine(way), SPARE).length);
-    }
-    if (always && after <= USUAL_START) {
-      const hitters = run(0), known = (tick) => { const f = real(tick); return f?.y == null ? null : f; };
-      always = [...ways, known].every((way) => touches(hitters, way, -INSIDE).length > 0);
-    }
-    if (!never && !always) return null;
-  }
-  return never ? 'never' : 'always';
-}
-
 const pools = { train: [], dev: [] };
-const carryPools = { train: new Map(), dev: new Map() };   // fighter:key -> { never: [], always: [] }
-const carryFunnel = { train: {}, dev: {} };
 
 let scannedTicks = 0;
 for (const info of catalog) {
@@ -446,26 +330,6 @@ for (const info of catalog) {
     const profile = profileFor(fighter);
     if (!profile) continue;
     const meId = profileNameId(fighter);
-    let track = null;
-    // The explosion was rarely asked about up close with its 325 MP, so every tenth logged tick of the fighter who has it is a source too (every second in
-    // the few checking games).
-    const burst = carryingMoves(profile).some((m) => m.form === 'burst') && info.run >= '2026-10-18' ? loggedMoments(info.run, fighter, list, splitName === 'dev' ? 2 : 10) : [];
-    for (const move of carryingMoves(profile)) {
-      const key = `special_${label(move)}`, id = `${fighter}:${key}`;
-      for (const m of move.form === 'burst' ? [...list, ...burst] : list) {
-        if (!m.startable || m.offScreen || !m.onLine || !Number.isFinite(m.me.mp) || !Number.isFinite(m.me.hp)) continue;
-        if ((m.t0.y ?? 0) < 0) continue;
-        const count = (k) => { const f = (carryFunnel[splitName][id] ??= {}); f[k] = (f[k] ?? 0) + 1; };
-        if (m.me.mp < (move.mp ?? 0) + MP_MARGIN || (move.hpCost > 0 && m.me.hp < move.hpCost + HP_MARGIN + 1)) { count('too little MP or HP'); continue; }
-        const v = verdict(m, move, track ??= foeTrack(info.run, meId));
-        count(v ?? 'depends on him');
-        if (!v || (v === 'never' && (m.gap > FARTHEST || m.tick < FIRST_TICK))) continue;
-        const pool = carryPools[splitName];
-        if (!pool.has(id)) pool.set(id, { fighter, key, move, never: [], always: [] });
-        pool.get(id)[v].push(m);
-        count(`${v} ${Math.min(500, 50 * Math.floor(m.gap / 50))}+`);
-      }
-    }
     for (const key of testedMoves(profile)) {
       const move = moveForOptionKey(profile, key);
       if (!move) continue;
@@ -547,10 +411,10 @@ function bucketOf(m) {
 }
 
 // ---- audit: shared menu, tested-move text equal, movement-only option diff ----
-function auditPair(key, A, B, alsoDiffer = []) {
+function auditPair(key, A, B) {
   const setA = new Set(Object.keys(A.options)), setB = new Set(Object.keys(B.options));
   const nameDiff = [...setA].filter((k) => !setB.has(k)).concat([...setB].filter((k) => !setA.has(k)));
-  const bad = nameDiff.filter((k) => !MOVEMENT_ALLOW.has(k) && !alsoDiffer.includes(k));
+  const bad = nameDiff.filter((k) => !MOVEMENT_ALLOW.has(k));
   if (bad.length) return { ok: false, reason: `option_name_diff:${bad.join(',')}` };
   if (!setA.has(key) || !setB.has(key)) return { ok: false, reason: 'tested_move_missing' };
   if (withoutSaid(A.options[key]) !== withoutSaid(B.options[key])) return { ok: false, reason: 'tested_move_text_differs' };
@@ -610,7 +474,6 @@ for (const splitName of ['train', 'dev']) {
       tested_move: key,
       ruled_out: [key],
       bad_side: 'B',
-      ...(key === 'jump_attack' && { bad_only: true }),
       verification: 'frame_replay',
       shared_options: chk.shared,
       option_name_diff: chk.nameDiff,
@@ -687,78 +550,6 @@ function balance(cands, target) {
 }
 
 const selected = { train: balance(outRows.train, TARGETS.train), dev: balance(outRows.dev, TARGETS.dev) };
-
-// ---- move_never_touches: one pair a turn for every fighter's move, each time the kind of miss and the distance used least so far ----
-const claimed = { train: new Set(), dev: new Set() }, carryPerRun = new Map();
-for (const s of ['train', 'dev']) for (const c of selected[s]) { claimed[s].add(c.row.id); claimed[s].add(momentKey(c.row.boards.A)); }
-function pickCarried(splitName) {
-  const used = claimed[splitName], rows = [], perRun = (m) => m.run, target = CARRY_TARGETS[splitName];
-  const pools = [...carryPools[splitName].values()].filter((p) => p.never.length && p.always.length)
-    .map((p) => ({ ...p, n: 0, share: (CARRY_SHARE[`${p.fighter}:${p.key}`] ?? OTHER_SHARE)[splitName], seen: new Map(), hits: p.always.map((m) => m.gap).sort((a, b) => a - b) }))
-    .sort((a, b) => b.share - a.share);
-  const bandOf = (p, m) => (m.gap <= p.hits.at(-1) ? 'too near' : `too far, ${100 * Math.floor(m.gap / 100)}`);
-  // The same last two digits, or 1 or 2 apart within the same ten (anywhere in it for a checking pair); null otherwise.
-  const digitsApart = (a, b) => { const x = Math.round(a.gap) % 100, y = Math.round(b.gap) % 100; return Math.floor(x / 10) === Math.floor(y / 10) && Math.abs(x - y) <= (splitName === 'dev' ? 9 : 2) ? Math.abs(x - y) : null; };
-  // What else could tell the two boards apart: our stance, whether he faces us, what he is busy with.
-  const kinds = { walking: 'moves', running: 'moves', skidding: 'moves', rolling: 'moves', winding_up_attack: 'attacks', attacking: 'attacks', shooting: 'attacks', recovering: 'attacks' };
-  const unlike = (A, B) => (doing(A.me) !== doing(B.me)) + ((A.me.facing === A.t0.facing) !== (B.me.facing === B.t0.facing)) + ((kinds[A.doing] ?? 'stands') !== (kinds[B.doing] ?? 'stands'));
-  const near = (m) => rows.some((r) => Object.values(r.boards).some((b) => b.run === m.run && Math.abs(b.tick - m.tick) < MIN_TICK_GAP));
-  const room = (m, most = CARRY_PER_RUN[splitName]) => !used.has(momentKey(m)) && !near(m) && (carryPerRun.get(perRun(m)) ?? 0) < most;
-  const nights = () => rows.filter((r) => overnight(r.run)).length;
-  for (let grew = true; grew && rows.length < target;) {
-    grew = false;
-    for (const p of pools) {
-      if (rows.length >= target) break;
-      if (p.n >= p.share) continue;
-      const times = (k) => p.seen.get(k) ?? 0;
-      // Half of a move's pairs are too near where it can pass him, half too far, spread over the distances.
-      const side = (m) => bandOf(p, m).slice(0, 8);
-      // Two of three from the middle distances.
-      const middle = (m) => (p.n % 3 < 2 && m.gap >= MIDDLE[0] && m.gap <= MIDDLE[1] ? 1 : 0);
-      const bads = p.never.filter((B) => room(B) && (!overnight(B.run) || nights() < target / 5))
-        .sort((a, b) => times(side(a)) - times(side(b)) || middle(b) - middle(a) || times(bandOf(p, a)) - times(bandOf(p, b)) || times(a.t0.name) - times(b.t0.name) || overnight(a.run) - overnight(b.run) || a.run.localeCompare(b.run) || a.tick - b.tick);
-      for (const [B, most] of (splitName === 'dev' ? [0, 1, 2] : [0, 1]).flatMap((n) => bads.map((x) => [x, n]))) {
-        if (B.failed?.has(`${p.key} ${most}`)) continue;
-        const goods = p.always.filter((A) => room(A, WORKS_PER_RUN) && digitsApart(A, B) != null && unlike(A, B) === most
-          && (A.run !== B.run || Math.abs(A.tick - B.tick) >= 60))
-          .sort((x, y) => digitsApart(x, B) - digitsApart(y, B) || (x.doing !== B.doing) - (y.doing !== B.doing) || (x.t0.name !== B.t0.name) - (y.t0.name !== B.t0.name)
-            || Math.abs(x.me.mp - B.me.mp) - Math.abs(y.me.mp - B.me.mp));
-        let made = null;
-        for (const A of goods.slice(0, 12)) {
-          let askA, askB; try { askA = buildStudentAsk(A.arena, p.fighter); askB = buildStudentAsk(B.arena, p.fighter); } catch { continue; }
-          const chk = auditPair(p.key, askA, askB);
-          if (!chk.ok) { const f = (carryFunnel[splitName][`${p.fighter}:${p.key}`] ??= {}); f[chk.reason] = (f[chk.reason] ?? 0) + 1; continue; }
-          made = { A, askA, askB, chk }; break;
-        }
-        if (!made) { (B.failed ??= new Set()).add(`${p.key} ${most}`); continue; }
-        const { A, askA, askB, chk } = made, band = bandOf(p, B);
-        rows.push({
-          family: 'move_never_touches', id: `${B.run}/${B.tick}`, run: B.run, names: { me: p.fighter, threats: [B.t0.name] },
-          tested_move: p.key, ruled_out: [p.key], bad_side: 'B', bad_only: true, verification: 'frame_replay',
-          shared_options: chk.shared, option_name_diff: chk.nameDiff, boards: boardRefs(A, B),
-          value_receipts: { works: `${A.run}/${A.tick}`, fails: `${B.run}/${B.tick}` },
-          evidence: { run: B.run, a_tick: A.tick, b_tick: B.tick, a_run: A.run, foe: B.t0.name, a_foe: A.t0.name, bucket: band, a_gap: Math.round(A.gap), b_gap: Math.round(B.gap),
-            a_mp: Math.round(A.me.mp), b_mp: Math.round(B.me.mp), a_doing: A.doing, b_doing: B.doing, digits_apart: digitsApart(A, B), unlike: most, spare: SPARE, starts_after: START_AFTER },
-          why: `Started now, ${p.key} misses him by ${SPARE} or more on every tick (${Math.round(B.gap)} away, ${band}): if he stays, if he goes on as he was going, and on the way he really went in the saved game. At ${Math.round(A.gap)} away (A) it touches him in all of these cases.`,
-          A: askA, B: askB, diff: computeAskDiff(askA, askB),
-        });
-        for (const m of [A, B]) { used.add(momentKey(m)); carryPerRun.set(perRun(m), (carryPerRun.get(perRun(m)) ?? 0) + 1); }
-        for (const k of [band, side(B), B.t0.name]) p.seen.set(k, times(k) + 1);
-        p.n++; grew = true; break;
-      }
-    }
-  }
-  return rows;
-}
-// The log has what these need from 10-18 on (tick-arena.mjs).
-const momentsOfLeaps = runs.filter((d) => d >= '2026-10-18').flatMap((d) => leapMoments(d));
-const carried = {};
-for (const s of ['train', 'dev']) {
-  const at = momentsOfLeaps.filter((m) => VAL_RUNS.has(m.run) === (s === 'dev'));
-  const leaps = leapPairs(at, s, { audit: auditPair, diffOf: computeAskDiff, claimed: claimed[s] });
-  carried[s] = { leap_at_airborne: leaps.rows, move_never_touches: pickCarried(s) };
-  carryFunnel[s].leap_at_airborne = leaps.funnel;
-}
 for (const s of ['train', 'dev']) {
   const f = (funnels[s].FAM ??= { entered: 0, considered: 0, pooled: 0, drops: {} });
   f.kept = selected[s].length;
@@ -767,9 +558,8 @@ const trainRows = selected.train.map((c) => c.row);
 const devRows = selected.dev.map((c) => c.row);
 
 mkdirSync(BUILD_DIR, { recursive: true });
-for (const [name, rows] of [['train', [...trainRows, ...Object.values(carried.train).flat()]], ['dev', [...devRows, ...Object.values(carried.dev).flat()]]]) {
-  writeFileSync(`${BUILD_DIR}/flips-${name}-reach.jsonl`, rows.map((r) => `${JSON.stringify(r)}\n`).join(''), 'utf8');
-}
+writeFileSync(`${BUILD_DIR}/flips-train-reach.jsonl`, trainRows.map((r) => JSON.stringify(r)).join('\n') + (trainRows.length ? '\n' : ''), 'utf8');
+writeFileSync(`${BUILD_DIR}/flips-dev-reach.jsonl`, devRows.map((r) => JSON.stringify(r)).join('\n') + (devRows.length ? '\n' : ''), 'utf8');
 
 const summarize = (rows) => {
   const byMove = {}, byFighter = {}, byBucket = {}, byRun = new Set();
@@ -777,11 +567,10 @@ const summarize = (rows) => {
   for (const r of rows) {
     byMove[r.tested_move] = (byMove[r.tested_move] ?? 0) + 1;
     byFighter[r.names.me] = (byFighter[r.names.me] ?? 0) + 1;
-    const bucket = r.evidence.bucket ?? r.variant;
-    byBucket[bucket] = (byBucket[bucket] ?? 0) + 1;
+    byBucket[r.evidence.bucket] = (byBucket[r.evidence.bucket] ?? 0) + 1;
     byRun.add(r.run);
-    aMin = Math.min(aMin, r.evidence.a_gap ?? r.evidence.A.distance); aMax = Math.max(aMax, r.evidence.a_gap ?? r.evidence.A.distance);
-    bMin = Math.min(bMin, r.evidence.b_gap ?? r.evidence.B.distance); bMax = Math.max(bMax, r.evidence.b_gap ?? r.evidence.B.distance);
+    aMin = Math.min(aMin, r.evidence.a_gap); aMax = Math.max(aMax, r.evidence.a_gap);
+    bMin = Math.min(bMin, r.evidence.b_gap); bMax = Math.max(bMax, r.evidence.b_gap);
   }
   return { pairs: rows.length, distinctRuns: byRun.size, byMove, byFighter, byBucket,
     aGapRange: rows.length ? [aMin, aMax] : null, bGapRange: rows.length ? [bMin, bMax] : null };
@@ -806,8 +595,6 @@ const report = {
   rotation,
   coveragePerMove: coverage,
   diffPathCounts: Object.fromEntries(Object.entries(diffPaths).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))),
-  ...Object.fromEntries(Object.keys(carried.train).map((f) => [f, { train: summarize(carried.train[f]), dev: summarize(carried.dev[f]) }])),
-  carried_moments: carryFunnel,
 };
 writeFileSync(`${BUILD_DIR}/flips-reach-report.json`, JSON.stringify(report, null, 2) + '\n', 'utf8');
 console.log(JSON.stringify(report, null, 2));

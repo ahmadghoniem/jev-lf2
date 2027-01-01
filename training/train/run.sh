@@ -50,8 +50,7 @@ if [ -n "${SMOKE:-}" ]; then
   STEPS="--steps 20 --warmup 2 --eval-every 10 --save-every 10 --eval-limit 200"; TAG=smoke
 else
   # Exactly 360 steps: the extension is off (--extend never below), so facts and pairs are counted over 360.
-  # The resume state (24-48 s to write) is saved once, at the step that may stop the run.
-  STEPS="--steps 360 --warmup 20 --eval-every 40 --save-every 200"; TAG=run
+  STEPS="--steps 360 --warmup 20 --eval-every 40 --save-every 40"; TAG=run
 fi
 RUN_ID=$(basename "$D")-$(sha256sum "$D/manifest.json" | cut -c1-8)
 DRIVE=$SAVE_ROOT/$RUN_ID/$TAG
@@ -70,7 +69,7 @@ for ARM in ${ARMS:-loop}; do
   ARM_DRIVE="$DRIVE/$ARM"; mkdir -p "$ARM_DRIVE"
   [ -f "$ARM_DRIVE/DONE" ] && { echo "skip $ARM (DONE)"; continue; }
   LOG="$WORK/t-$TAG-$ARM.log"
-  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/BELOW_STEP_0" "$ARM_DRIVE/EARLY_STOP" "$WORK/t-$TAG-$ARM/EARLY_STOP"
+  rm -f "$ARM_DRIVE/FAILED" "$ARM_DRIVE/BELOW_STEP_0" "$ARM_DRIVE/PRICE_STOP" "$WORK/t-$TAG-$ARM/PRICE_STOP"
   fail_arm() {
     echo "=== arm $ARM FAILED $(date -u +%FT%TZ) ===" | tee -a "$LOG" >&2
     tail -n 80 "$LOG" > "$ARM_DRIVE/FAILED" 2>/dev/null || true
@@ -102,11 +101,10 @@ for ARM in ${ARMS:-loop}; do
   else
     train || fail_arm
   fi
-  # The price graph (train/price_sweep.py) or the habit exam (train/habit_exam.py) looked wrong at step 200. Nothing is exported; resume.pt
-  # stays, so running this again goes on.
-  if [ -s "$ARM_DRIVE/EARLY_STOP" ]; then
+  # The price graph looked wrong at step 200 (train/price_sweep.py). Nothing is exported; resume.pt stays, so running this again goes on.
+  if [ -s "$ARM_DRIVE/PRICE_STOP" ]; then
     cp "$LOG" "$ARM_DRIVE/train.log"
-    echo "=== arm $ARM EARLY_STOP: $(cat "$ARM_DRIVE/EARLY_STOP")"; grep -E '\[(prices|habits)\]' "$LOG" || true
+    echo "=== arm $ARM PRICE_STOP: $(cat "$ARM_DRIVE/PRICE_STOP")"; grep '\[prices\]' "$LOG" || true
     exit 3
   fi
   BEST_STEP=$(python3 -I -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf8')).get('step'))" "$WORK/t-$TAG-$ARM/best/best_meta.json")

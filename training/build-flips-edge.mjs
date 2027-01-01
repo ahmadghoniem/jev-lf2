@@ -1,11 +1,5 @@
-// Real CRAZY boards for run_out_at_edge. LOWERS run_out with 0-59 behind him; raises nothing (`bad_only`).
-// Proof: a second of running at the header's running speed, stopped by the stage end (px.js J6av). With under 60 behind
-// him he is at the wall within 7 ticks (about 0.2 s) and has gained only that room; saved games: 15-20 a second under
-// 60, 70 and more above it (findings.md F65). The failing rooms are spread over 0-59, a few at 0 (agreed 12-27,
-// 28414f6f:764 note 9): with all of them at 0 he went on running at 1-59. Where a game has one, the other board's room
-// ends in the same two digits (he reads numbers digit by digit, F66), and it is the one closest in MP, HP and distance
-// to the enemy: at the wall he is usually short of MP, and the pair must not teach "low MP: don't run". The other board has
-// 70-99, 100-199 and 200 or more behind him in turn (12-30): with 200 or more on all of them, three digits against two told the boards apart.
+// Real CRAZY boards for run_out_at_edge. Both sides demonstrate the
+// displacement of a straight running step with the same fighter.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,14 +46,8 @@ const splitAt = process.argv.indexOf('--split');
 const split = JSON.parse(readFileSync(splitAt > 0 ? process.argv[splitAt + 1] : join(training, 'split-final.json'), 'utf8'));
 const out = resolve(process.env.BUILD_DIR ?? join(training, 'data-t5'));
 const family = 'run_out_at_edge';
-const maxPerRun = { edge: 3, mid: 40 }; // many boards with room, to find a close partner
-const RUN_TICKS = 30;
-const BANDS = [[0, 0], [1, 19], [20, 39], [40, 59]]; // filled in turn, so none of them carries the lesson alone
-const NEAR_ROOM = 59, FAR_ROOM = 70;
-const ROOMS = [[70, 99], [200, Infinity], [100, 199]];
-const target = { train: 40, dev: 10 };
-const bandOf = (room) => BANDS.findIndex(([lo, hi]) => room >= lo && room <= hi);
-const gained = (proof) => Math.min(proof.room, Math.floor(proof.step * RUN_TICKS));
+const maxPerRun = 3;
+const target = { train: 60, dev: 20 };
 const movement = new Set(['run_in', 'close_in', 'jump_back', 'line_up']);
 const validation = new Set(split.val);
 // The retired counterfactual test's 129 games are released to train (owner 12-19,
@@ -93,13 +81,11 @@ for (const run of runOrder(readdirSync(runs).filter((dir) => /^2026-/.test(dir))
     const foe = arena.threats?.[0];
     // An enemy off the camera is left out: only build-flips-offscreen.mjs may show that line on one board (F46, 12-26).
     if (me.name !== meta.character || foe?.name !== meta.vs || foe.x === me.x || foe.onScreen === false) continue;
-    const proof = runEdgeProof(arena, NEAR_ROOM, FAR_ROOM);
+    const proof = runEdgeProof(arena);
     if (!proof) continue;
-    proof.runTicks = RUN_TICKS;
-    proof.runGain = gained(proof);
     const side = proof.atEdge ? 'edge' : 'mid';
     count(splitName, side + 'DisplacementProven');
-    if (kept[side].length >= maxPerRun[side] || kept[side].some((tick) => Math.abs(row.tick - tick) < 30)) continue;
+    if (kept[side].length >= maxPerRun || kept[side].some((tick) => Math.abs(row.tick - tick) < 30)) continue;
     const ask = studentAsk({ run, fighter: me.name }, row);
     if (!ask?.options || !Object.hasOwn(ask.options, 'run_out') || ask.state.me.room_behind !== proof.room) continue;
     const { state, instructions, options } = ask;
@@ -125,34 +111,18 @@ function sharedNames(a, b) {
 
 function makePairs(splitName) {
   const { edge, mid } = pools[splitName];
-  const pairs = [], roomy = ROOMS.map(() => 0);
-  const roomOf = (room) => ROOMS.findIndex(([lo, hi]) => room >= lo && room <= hi);
+  const pairs = [];
   // Donor rotation (owner 12-12): a mid-stage board serves one pair, keyed on its moment
   // (run/tick) so the same real board seen twice is still one partner. A donor is only reserved
   // once a pair is kept; a failed render/audit tries the next matching candidate.
   const used = new Set();
-  // One failing board per band in turn; inside a band the fighter with the fewest pairs so far goes first.
-  const queues = BANDS.map((_, i) => edge.filter((b) => bandOf(b.receipt.room) === i));
-  const byFighter = {};
-  // MP (in 25s), HP and distance (in 100s) of a partner against the failing board. `lean` is the sum so far: a partner
-  // that differs the way earlier ones did is put back, so none of them points one way over the family.
-  const differences = (a, b) => [(a.receipt.mp - b.receipt.mp) / 25, (a.receipt.hp - b.receipt.hp) / 100,
-    (a.board.state.threats[0].distance - b.board.state.threats[0].distance) / 100];
-  const lean = [0, 0, 0];
-  for (let turn = 0; queues.some((q) => q.length) && pairs.length < target[splitName]; turn++) {
-    const queue = queues[turn % BANDS.length];
-    if (!queue.length) continue;
-    const least = queue.reduce((m, x, i) => ((byFighter[x.fighter] ?? 0) < (byFighter[queue[m].fighter] ?? 0) ? i : m), 0);
-    const [b] = queue.splice(least, 1);
+  for (const b of edge) {
     // Council round 6: the same fighters on both boards. Pairing across
     // matchups (Dennis vs Deep on A with Dennis vs Rudolf on B) teaches
     // nothing about the edge, so only same-foe donors are tried. Donors
     // come from another run, keeping the split clean.
     const variants = mid.filter((a) => a.fighter === b.fighter && a.enemy === b.enemy
       && a.receipt.run !== b.receipt.run && !used.has(`${a.receipt.run}/${a.receipt.tick}`));
-    const apart = (a) => 20 * (roomy[roomOf(a.receipt.room)] - Math.min(...roomy)) + (a.receipt.room < 100 ? 0 : Math.abs((a.receipt.room % 100) - b.receipt.room) / 5)
-      + differences(a, b).reduce((sum, d, i) => sum + Math.abs(d) + (Math.sign(d) * lean[i] > 0 ? 2 : 0), 0);
-    variants.sort((p, q) => apart(p) - apart(q));
     if (!variants.length) count(splitName, 'noSameFoeDonor');
     for (const a of variants) {
       const shared = sharedNames(a.board.options, b.board.options);
@@ -175,26 +145,23 @@ function makePairs(splitName) {
         bad_only: true,
         // Both complete boards, explicit for the selector worker's cross-family ownership check.
         boards: boardRefs(a.receipt, b.receipt),
-        why: `Board B has ${b.receipt.room} behind him: a second of running away gains ${b.receipt.runGain} and ends at the stage edge. On board A the same second gains ${a.receipt.runGain}.`,
+        why: 'Board A has room for a full running step. On board B the stage clips that same step at the boundary, so the fighter gains no ground.',
         evidence: { A: a.receipt, B: b.receipt, rules: RUN_EDGE_SOURCE },
       };
       pairs.push(pair);
-      roomy[roomOf(a.receipt.room)]++;
-      differences(a, b).forEach((d, i) => { lean[i] += d; });
       used.add(`${a.receipt.run}/${a.receipt.tick}`);
-      byFighter[b.fighter] = (byFighter[b.fighter] ?? 0) + 1;
       count(splitName, 'pairsKept');
       break;
     }
+    if (pairs.length >= target[splitName]) break;
   }
   return pairs;
 }
 
 const selected = { train: makePairs('train'), dev: makePairs('dev') };
-const report = { family, counts, target, rooms: {}, examples: {} };
+const report = { family, counts, target, examples: {} };
 mkdirSync(out, { recursive: true });
 for (const [splitName, rows] of Object.entries(selected)) {
-  report.rooms[splitName] = BANDS.map(([lo, hi], i) => `${lo}-${hi}: ${rows.filter((r) => bandOf(r.evidence.B.room) === i).length}`);
   report.examples[splitName] = rows.slice(0, 2).map(({ id, evidence, shared_options }) => ({ id, evidence, shared_options }));
 }
 writeFileSync(join(out, 'build-flips-edge-report.json'), JSON.stringify(report, null, 2) + '\n');
@@ -208,7 +175,7 @@ for (const [splitName, rows] of Object.entries(selected)) {
       throw new Error(`Split leak in ${row.id}`);
     }
     const { A, B } = row.evidence;
-    if (A.atEdge || A.runGain < FAR_ROOM || !B.atEdge || B.runGain > NEAR_ROOM
+    if (A.atEdge || A.pixelsGainedAtLeast < 1 || !B.atEdge || B.pixelsGainedAtLeast !== 0
         || A.step !== B.step || !row.shared_options.includes('run_out')) throw new Error(`Invalid proof for ${row.id}`);
     // Council round 6: every row carries the ask diff, and both boards show
     // the same fighters (B's foe is no longer a different enemy than A's).

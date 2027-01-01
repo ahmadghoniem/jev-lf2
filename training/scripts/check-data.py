@@ -66,7 +66,7 @@ sys.path[:0] = [str(TRAINING / "train"), str(TRAINING)]
 from exposure import enforce_cycle, exposure
 from factschool_gen import TAUGHT
 from preflight import REQUIRED, check_pair
-from select_flips import BLOCK_PERCENT, KEEP, balanced_falls, lower_only, lowers_block_only, raised, teaches_block
+from select_flips import BLOCK_PERCENT, FLIP_EDGE_TO_THROWN_RATIO, KEEP, lowers_block_only, raised, teaches_block
 import moments
 
 args = sys.argv[1:]
@@ -424,10 +424,6 @@ MARGIN_FAMILIES = {"mp_unaffordable_special": "mp", "explosion_low_hp": "hp",
 # The movement options whose offer changes across the reach line (owner 12-12, council
 # lf2-reach D3): a pair may differ by these names alone when it lists `shared_options`.
 SHARED_OPTION_NAMES = {"run_in", "close_in", "jump_back", "line_up"}
-# Out of Davis's heavy punch the menu drops these three once the enemy is knocked up, and keeps them at one who flipped away, so his leap at the
-# one and past the other can't show the same menu. Neither board is asked with them (12-30).
-# Only a dizzy enemy can be grabbed, so the menus of the two links differ there as well.
-SHARED_OPTION_NAMES_OF = {"leap_at_airborne": {"punch", "special_dragon_punch", "special_many_punch", "grab"}, "strike_link": {"grab", "punch"}}
 
 
 def check_margin(r, where):
@@ -603,11 +599,8 @@ def check_mix(split_name, pairs):
     if 100 * blocks > BLOCK_PERCENT * n:
         bad(f"{split_name} block share over {BLOCK_PERCENT}%", share)
     edge, thrown = counts["flip_up_edge"], counts["thrown_fall"]
-    if edge and thrown and not balanced_falls(edge, thrown):
+    if edge and thrown and not (0 <= thrown * FLIP_EDGE_TO_THROWN_RATIO - edge < FLIP_EDGE_TO_THROWN_RATIO):
         bad(f"{split_name} unbalanced edge and thrown falls", f"{edge} edge, {thrown} thrown")
-    for r in pairs:
-        if lower_only(r):
-            bad(f"{split_name} pair raises a move it should only lower: {r['family']}", r["id"])
     # flip_good_loss raises each ruled-out name on the good board (not on a `bad_only` pair) and
     # flip_loss pushes that same group down on the bad board (not on a `good_only` pair). Count once
     # per pair per name, even for a group. Menus alone imply no push.
@@ -679,7 +672,7 @@ for name, lines in pair_lines.items():
                 bad("pair shared_options is empty or not a list", where)
             elif set(shared) - (set(A["options"]) & set(B["options"])):
                 bad("pair shared_options names an option not on both sides", where)
-            elif (set(A["options"]) ^ set(B["options"])) - SHARED_OPTION_NAMES - SHARED_OPTION_NAMES_OF.get(r["family"], set()):
+            elif (set(A["options"]) ^ set(B["options"])) - SHARED_OPTION_NAMES:
                 bad("pair sides differ by a non-movement option", where)
             elif set(r["ruled_out"]) - set(shared):
                 bad("ruled-out move not in shared_options", where)

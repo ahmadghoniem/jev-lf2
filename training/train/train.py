@@ -4,7 +4,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from exposure import enforce as enforce_exposure, enforce_cycle
 from pick_reason import banded_pick_decision, block_top_groups, passes_blunders
-import habit_exam
 import price_sweep
 
 import torch
@@ -611,74 +610,20 @@ def flip_parts(pr, recs, lgs):
     return bad, good
 
 
-def flip_margin_of(pr, recs, lg, as_block=False):
-    """How far the ruled-out options sit above the rest on one board (log-sum-exp gap). `as_block`: the same value, but the
-    rest moves as one block, every other move by the same amount. The rest used to be held still here, so lowering every
-    score at once looked like progress: the scores slid from -2 to -115 and the menu went flat (12-30, F70)."""
+def flip_margin_of(pr, recs, lg):
+    """How far the ruled-out options sit above the rest on one board (log-sum-exp gap)."""
     idx = torch.tensor([recs[0]["names"].index(r) for r in pr["ruled_out"]], device=lg.device)
     keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lg.device); keep[idx] = False
     lg = lg.float()
-    rest = torch.logsumexp(lg[keep], -1)
-    if as_block:
-        rest = rest.detach() + lg[keep].mean() - lg[keep].mean().detach()
-    return torch.logsumexp(lg[idx], -1) - rest
-
-
-def only_ours_differs(pr):
-    """Only our own numbers (MP, HP, guard) differ between the boards, so every other move is worth the same on both. Another enemy,
-    distance, pose or shot changes the other moves too (12-30; it used to run wherever a pair had no `boards`, two fights included).
-    A pair that doesn't list what differs is two different fights (`strike_link` in data-t12)."""
-    diff = pr.get("diff") or []
-    return all(d.startswith(("state.me.", "options.")) for d in diff) and any(d.startswith("state.me.") for d in diff)
+    return torch.logsumexp(lg[idx], -1) - torch.logsumexp(lg[keep], -1)
 
 
 def flip_good_loss(pr, recs, good_lg, bad_margin):
     """Every pair family, the board where the move works: the contrast term's other half (the owner, 12-11, council
     lf2-final-review D20; every family since owner 12-12, council lf2-reach D4). The bad board's margin is fixed
     here; this side's margin rises until it clears it by --flip-margin, so the pair teaches "worse here than there"
-    and not "never". A `good_only` pair looks at its own board only: its bad board isn't taught, so chasing it never ends (F70)."""
-    if pr.get("good_only"):
-        return F.softplus(-flip_margin_of(pr, recs, good_lg))
+    and not "never"."""
     return F.softplus(bad_margin.detach() - flip_margin_of(pr, recs, good_lg) + args.flip_margin)
-
-
-HOLD_WEIGHT = 0.5
-
-
-def hold_loss(pr, recs, lg, untrained):
-    """The board a one-sided pair doesn't teach: the lesson may not leak there. A raised move may not rise above where the
-    untrained model had it, a lowered one may not fall below. Without it "the enemy is off camera: close in" became
-    "close in" on 35 of 90 other boards; with it 13 (the model that plays today: 5) (12-30, F70)."""
-    sign = 1.0 if pr.get("good_only") else -1.0
-    return HOLD_WEIGHT * F.relu(sign * (flip_margin_of(pr, recs, lg) - untrained))
-
-
-def loop_counts():
-    """The loop counts of the logits `logits_k` returns now, in its order."""
-    if m.loop is None:
-        return (1,)
-    return tuple(m.loop.multi) if m.loop.multi else (int(m.loop.k),)
-
-
-@torch.no_grad()
-def untrained_margins(pairs):
-    """{pair id(): {loop count: margin}} of each one-sided pair's untaught board, asked before the first training step."""
-    boards = []
-    for pr in pairs:
-        recs = flip_recs(pr, False) if pr.get("bad_only") or pr.get("good_only") else None
-        if recs:
-            bad = 1 if pr["bad_side"] == "B" else 0
-            boards.append((recs[bad if pr.get("good_only") else 1 - bad], (pr, recs)))
-    out = {}
-    for k in ((None,) if m.loop is None else LOOP_KS or (1, 2, 3)):
-        if k is not None:
-            m.loop.multi = None; m.loop.k = k
-        for grp in micro_batches(boards):
-            lgk, _ = logits_k([g[0] for g in grp])
-            for (_, (pr, recs)), lg in zip(grp, lgk[0]):
-                out.setdefault(id(pr), {})[k or 1] = float(flip_margin_of(pr, recs, lg))
-    set_eval_loop()
-    return out
 
 
 def flip_loss(pr, recs, lgs):
@@ -687,18 +632,20 @@ def flip_loss(pr, recs, lgs):
         keep = torch.ones(len(recs[0]["names"]), dtype=torch.bool, device=lgs[0].device); keep[idx] = False
         bad, good = (lgs[1], lgs[0]) if pr["bad_side"] == "B" else (lgs[0], lgs[1])
         bad = bad.float()
-        push = F.softplus(flip_margin_of(pr, recs, bad, as_block=True))
+        push = F.softplus(torch.logsumexp(bad[idx], -1) - torch.logsumexp(bad[keep], -1).detach())
         keep_bad = F.log_softmax(bad[keep], -1); keep_good = F.log_softmax(good.float()[keep], -1).detach()
-        # "Rate the other moves alike on both boards": with the enemy on the floor it copied how much he wants to block a
-        # standing one (F67, 12-28).
-        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if only_ours_differs(pr) else push
-        # A `bad_only` pair stops here: its good board isn't taught and sinks along, so the contrast would push forever (F70).
-        if pr.get("bad_only"):
-            return out
-        # The bad board's half of the two-board contrast, for every two-sided pair (owner 12-12, council lf2-reach D4):
+        # "Rate the other moves alike on both boards" holds only for one moment shown twice; two moments from different
+        # fights have different best moves (12-26, council lf2-final-data).
+        refs = pr.get("boards") or {}
+        # Nor does it hold for the enemy on the floor: it copied how much he wants to block a standing enemy (F67, 12-28).
+        alike = refs.get("A") == refs.get("B") and pr.get("family") != "lying_filter_off"
+        out = push + 0.1 * ((keep_bad - keep_good) ** 2).mean() if alike else push
+        # The bad board's half of the two-board contrast, for every pair family (owner 12-12, council lf2-reach D4):
         # the ruled-out move must sit at least --flip-margin lower here than on the board where it works, so the
         # pair teaches "worse here than there", not "never". The good board's half is flip_good_loss.
-        return out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach() + args.flip_margin)
+        out = out + F.softplus(flip_margin_of(pr, recs, bad) - flip_margin_of(pr, recs, good).detach()
+                               + args.flip_margin)
+        return out
     (rb, ob), (rg, og) = flip_parts(pr, recs, lgs)
     mg = args.flip_margin
     return F.softplus(rb - rg + mg) + F.softplus(rb + mg) + 0.1 * ((ob - og) ** 2).mean()
@@ -1138,29 +1085,8 @@ if HELD - _dev_fams:
     sys.exit(f"--held-out {sorted(HELD - _dev_fams)}: no dev pairs of that family (families: {sorted(_dev_fams)})")
 SKIP = set(filter(None, args.select_skip.split(",")))
 BLUNDER_FILES = list(filter(None, args.blunder_files.split(",")))
-
-
-def blunder_sample(rows, most=600):
-    """The rows hard_blunders() can count: every one with a transform above its limit or a broken guard, and an even sample of those with
-    a special he can't pay for. All 4,221 rows of val_prior took a quarter of the 12-19 run (769 of 3,012 s)."""
-    rare, unpaid = [], []
-    for r in rows:
-        q, me = r["questions"].get("action"), (r.get("state") or {}).get("me") or {}
-        if not q:
-            continue
-        if ("special_transform" in q["options"] and int(str(me.get("hp", "0")).split(" ")[0] or 0) >= 150) or me.get("guard_state") == "broken":
-            rare.append(r)
-        elif q["blocked"]:
-            unpaid.append(r)
-    room = max(0, most - len(rare))
-    return rare + ([unpaid[i * len(unpaid) // room] for i in range(room)] if len(unpaid) > room else unpaid)
-
-
-blunder_rows = {n_: blunder_sample(read(n_, args.eval_limit)) for n_ in BLUNDER_FILES}
-# Every eval reads a third of val, always the same rows; the final one reads all of it.
-val_step = val[::3] if len(val) >= 900 else val
+blunder_rows = {n_: read(n_, args.eval_limit) for n_ in BLUNDER_FILES}
 clash_probes = read(args.clash_probes, args.eval_limit) if args.clash_probes else []
-habit_rows, habit_base = habit_exam.load(args.data)
 multifact_probes = read(args.multifact_probes, args.eval_limit) if args.multifact_probes else []
 _ff = Path(args.data) / "flip-families.json"
 PLANNED_FAMILIES = ({k for k, v in json.loads(_ff.read_text(encoding="utf8"))["dev"].items() if sum(v.values())}
@@ -1225,7 +1151,7 @@ def hard_blunders(preds):
         hp = int(str(st.get("hp", "0")).split(" ")[0] or 0)
         if p["blocked"]:
             out["unpaid_special"][0] += 1; out["unpaid_special"][1] += int(p["pred"] in p["blocked"])
-        if "special_transform" in p["names"] and st.get("name") == "Louis" and hp >= 150:   # Rudolf's has no HP limit
+        if "special_transform" in p["names"] and hp >= 150:
             out["transform_150"][0] += 1; out["transform_150"][1] += int(p["pred"] == "special_transform")
         if "defend" in p["names"] and st.get("guard_state") == "broken":
             out["block_broken_guard"][0] += 1; out["block_broken_guard"][1] += int(p["pred"] == "defend")
@@ -1238,12 +1164,8 @@ def probe_credit(pred, row):
     # A sampling target can lose its last pass on regrading. Never infer
     # credit from that target or award credit for a missing verdict.
     if "verdicts" in row:
-        grade = row["verdicts"].get(pred, {})
-        # A pass only because no listed fact touches the move is untested, as in the scenarios (12-15): jumping up in place
-        # scored 0.71 on the multi-fact probes that way (12-30).
-        if grade.get("reason") == "unaffected_by_facts":
-            return None
-        return {"pass": 1.0, "fail": 0.0}.get(grade.get("value"))
+        grade = row["verdicts"].get(pred, {}).get("value")
+        return {"pass": 1.0, "fail": 0.0}.get(grade)
     if pred in (row.get("fails") or ()):
         return 0.0
     if pred in (row.get("ungraded") or ()):
@@ -1277,7 +1199,7 @@ def probe_score(rows_, name):
     return res
 
 
-def probe_pick(step_num, fl, res, val_preds, scenarios=None, habits=None):
+def probe_pick(step_num, fl, res, val_preds, scenarios=None):
     preds = list(val_preds)
     for n_ in BLUNDER_FILES:
         preds += evaluate(blunder_rows[n_], n_, list_on=True, return_preds=True)[1]
@@ -1311,7 +1233,6 @@ def probe_pick(step_num, fl, res, val_preds, scenarios=None, habits=None):
     eligible = step_num > 0 and gate_probes and gate_blunder
     rec = {"step": step_num, "eligible": eligible, "score": score, "probe_mean": score if gate_probes else None,
            "block_top_groups": block_top_groups((scenarios or {}).get("groups")),
-           "habit_score": habit_exam.score(habits) if habits else None,
            "val_pos_top1": val_pos_top1,
            "clash": clash, "multifact": multi,
            "score_from": "probes" if probe_suites else "val_pos (no probe files: vacuous)",
@@ -1424,29 +1345,6 @@ def report_scenarios(step_num):
 
 
 @torch.no_grad()
-def report_habits(step_num):
-    """Asks the habit exam (habit_exam.py) and logs every habit's mistakes. None without the file."""
-    if not habit_rows:
-        return None
-    set_eval_loop()
-    was = m.training; m.eval()
-    picks = []
-    for i in range(0, len(habit_rows), 16):
-        recs = []
-        for r in habit_rows[i:i + 16]:
-            q = r["questions"]["action"]
-            recs.append(m.encode(r["state"], {"type": "choice", "instructions": q["instructions"], "criteria": q["options"]}))
-        picks += [rec["names"][int(lg.float().argmax().item())] for rec, lg in zip(recs, logits_of(recs))]
-    m.train(was)
-    cells = habit_exam.tally(habit_rows, picks)
-    log(event="habit_exam", step=step_num, score=habit_exam.score(cells), base=habit_exam.score(habit_base) if habit_base else None,
-        cells=cells, worse=habit_exam.worse(cells, habit_base), picks=dict(collections.Counter(picks).most_common(15)))   # one move everywhere: a new habit
-    print(f"[habits] step {step_num} score {habit_exam.score(cells)}: " + ", ".join(
-        f"{h} " + "/".join(f"{100 * b / n:.0f}%" if n else "-" for b, n in (c[s] for s in habit_exam.SIDES)) for h, c in sorted(cells.items())), flush=True)
-    return cells
-
-
-@torch.no_grad()
 def report_prices(step_num):
     """Logs the price graph of this step (price_sweep.py) and says whether the run should stop here."""
     points = {}
@@ -1467,9 +1365,7 @@ def report_prices(step_num):
 
 
 def eval_all(step_num=0, final=False, recorded_pick=None):
-    # Reports that pick nothing: at the start, at step 200 and at the end. They took 272 s of the 12-19 run at every eval.
-    full = step_num == 0 or final or step_num == price_sweep.STOP_STEP
-    scenarios = report_scenarios(step_num) if full else None
+    scenarios = report_scenarios(step_num)
     set_eval_loop()
     if recorded_pick is not None:
         if flips_dev:
@@ -1485,12 +1381,10 @@ def eval_all(step_num=0, final=False, recorded_pick=None):
         return res
     if USE_GUARDED and args.pick == "probes":
         fl = eval_flips(flips_dev, "flips_dev") if flips_dev else {}
-        res, val_preds = evaluate(val_step, args.select, list_on=True, return_preds=True)
-        habits = report_habits(step_num)
-        rec = probe_pick(step_num, fl, res, val_preds, scenarios, habits)
-        res["habits"] = habits
+        res, val_preds = evaluate(val, args.select, list_on=True, return_preds=True)
+        rec = probe_pick(step_num, fl, res, val_preds, scenarios)
         res["select_kl"] = round(1.0 - rec["score"], 4); res["pick"] = rec; res["val_preds"] = val_preds
-        if fact_test and full:
+        if fact_test:
             evaluate(fact_test, "facts_test", by=lambda r: r["character"])
             if final:
                 evaluate(fact_test, "facts_test_by_kind", by=lambda r: r["kind"])
@@ -1777,13 +1671,8 @@ with STREAM("flip"):
 train_order, train_pos = [], 0
 loop_rng = random.Random(args.seed)
 m.train(); best_legacy = None; best_ckpt = None; eval_history = []
-step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0; menu_seen = [0.0, 0.0, 0]
+step = 0; extended = False; t0 = time.time(); run_loss = run_n = 0.0; flips_seen = 0; steps_this_run = 0
 parts = {"action": 0.0, "brier": 0.0, "fact": 0.0, "flip": 0.0}
-
-# Before a resume loads the trained weights: the held boards keep the untrained model's level.
-m.eval(); t_held = time.time()
-HELD_AT = untrained_margins(flips_train) if flips_train and args.flips_per_step and args.flip_loss == "push_down" else {}
-m.train(); log(event="held_boards", n=len(HELD_AT), s=round(time.time() - t_held))
 
 resume_file = resolve_resume_path()
 if resume_file is not None:
@@ -1940,29 +1829,21 @@ while step < total:
                 fl = 0.0
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
+                    halves = [[target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]] for i, lgs in enumerate(lgk)]
                     # A `good_only` pair (five arrows against several enemies, owner 12-25): the move works on both
-                    # boards, so nothing is pushed down on the other one; it is only kept from rising there too.
-                    if pr.get("good_only"):
-                        terms = [hold_loss(pr, recs, lgs[n_], HELD_AT[id(pr)][k]) for k, lgs in zip(loop_counts(), lgk, strict=True)]
-                    else:
-                        terms = [flip_loss(pr, recs, [target_lg[j][i], lgs[n_]] if bad_i[j] else [lgs[n_], target_lg[j][i]])
-                                 for i, lgs in enumerate(lgk)]
-                        seen = lgk[0][n_].detach().float(); menu_seen[0] += float(seen.mean()); menu_seen[1] += float(seen.std()); menu_seen[2] += 1
-                    fl = fl + args.flip_weight * sum(terms) / len(terms) / max(1, len(live))
+                    # boards, so nothing is pushed down on the other one; it only gives the margin to rise above.
+                    fl = fl + (0.0 if pr.get("good_only") else 1.0) * args.flip_weight * sum(flip_loss(pr, recs, lgs) for lgs in halves) / len(halves) / max(1, len(live))
                     bad_m[j] = [flip_margin_of(pr, recs, lgs[n_]).detach() for lgs in lgk]
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
-            # The good board gets its half of the contrast (flip_good_loss); a `bad_only` pair's (wall pairs, owner 12-22) is
-            # only kept from falling along.
-            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m)]):
+            # Every live pair but a `bad_only` one (wall pairs, owner 12-22): the good board gets its half of the
+            # contrast (flip_good_loss).
+            for grp in micro_batches([(live[j][1][1 - bad_i[j]], j) for j in sorted(bad_m) if not live[j][0].get("bad_only")]):
                 lgk, _ = logits_k([g[0] for g in grp])
                 fl = 0.0
                 for n_, (_, j) in enumerate(grp):
                     pr, recs = live[j]
-                    if pr.get("bad_only"):
-                        terms = [hold_loss(pr, recs, lgs[n_], HELD_AT[id(pr)][k]) for k, lgs in zip(loop_counts(), lgk, strict=True)]
-                    else:
-                        terms = [flip_good_loss(pr, recs, lgs[n_], bad_m[j][i]) for i, lgs in enumerate(lgk)]
-                    fl = fl + args.flip_weight * sum(terms) / len(terms) / max(1, len(live))
+                    fl = fl + args.flip_weight * sum(flip_good_loss(pr, recs, lgs[n_], bad_m[j][i])
+                                                     for i, lgs in enumerate(lgk)) / len(lgk) / max(1, len(live))
                 fl.backward(); run_loss += fl.item(); step_parts["flip"] += fl.item()
             got_ = len(live)
         else:
@@ -1984,9 +1865,6 @@ while step < total:
         elif LOOP_KS:
             extra_log["loop_ks"] = list(LOOP_KS)
         extra_log["parts"] = {k: round(v / max(1, run_n), 4) for k, v in parts.items()}
-        if menu_seen[2]:   # the bad boards' mean score and spread: a slide or a flat menu shows here first (F70)
-            extra_log["menu_mean"] = round(menu_seen[0] / menu_seen[2], 2); extra_log["menu_std"] = round(menu_seen[1] / menu_seen[2], 2)
-            menu_seen = [0.0, 0.0, 0]
         if FACTS_SCHED:
             extra_log["facts_per_step"] = n_facts; extra_log["fact_weight"] = fact_w
         log(event="train", step=step, of=total, loss=round(run_loss / max(1, run_n), 4), lr=lrs[0],
@@ -1997,15 +1875,12 @@ while step < total:
     if step % args.eval_every == 0 or step == total:
         res = eval_all(step_num=step)
         price_stop = report_prices(step)
-        habit_stop = habit_exam.stop(step, res.get("habits") or {}, habit_base)
         if args.keep_evals:
             save(OUT / f"eval-{step}", meta={"step": step})
         if USE_GUARDED:
             pk = res["pick"]
             eval_history.append(pk)
-            # The best model is first written halfway through, picked among every step so far: each change of mind copies 1.5 GB
-            # (263 s for five on 12-19).
-            if args.pick == "probes" and step * 2 >= total:
+            if args.pick == "probes":
                 win, tied_steps = banded_pick(eval_history, args.tie_band)
                 if win is not None and (best_ckpt is None or win["step"] != best_ckpt["step"]):
                     best_ckpt = win
@@ -2014,7 +1889,7 @@ while step < total:
                         probe_mean=win["probe_mean"], val_pos_top1=win["val_pos_top1"], tied_steps=tied_steps,
                         tie_band=args.tie_band, select_kl=round(1.0 - win["score"], 4), action_kl=win["val_kl"],
                         action_top1=win["val_top1"])
-            elif args.pick != "probes" and (best_ckpt is None or pick_key(pk) > pick_key(best_ckpt)):
+            elif best_ckpt is None or pick_key(pk) > pick_key(best_ckpt):
                 best_ckpt = pk
                 save(OUT / "best", meta=best_meta(pk))
                 log(event="saved", step=step, eligible=pk["eligible"], score=pk["score"],
@@ -2043,13 +1918,12 @@ while step < total:
     if args.save_every > 0 and step % args.save_every == 0 and step < total:
         save_resume_state(step, total, extended, train_order, train_pos, fact_order, fact_next,
                           flip_order, flip_next, flips_seen, eval_history, best_ckpt, best_legacy)
-    if step % args.eval_every == 0 and (price_stop or habit_stop) and step < total:
-        # The price graph (the owner's "do all", 12-28) or the habit exam (12-30) looks wrong at step 200. The resume state is saved
-        # above: starting the same command again goes on from here, since only step 200 can stop.
-        why = " and ".join(w for w, s in (("price_graph", price_stop), ("habit_exam", habit_stop)) if s)
-        log(event="early_stop", step=step, why=why)
+    if step % args.eval_every == 0 and price_stop and step < total:
+        # The price graph looks wrong at step 200 (the owner's "do all", 12-28). The resume state is saved above: starting the same
+        # command again goes on from here, since only step 200 can stop.
+        log(event="price_stop", step=step)
         for d in filter(None, (str(OUT), args.save_dir)):
-            (Path(d) / "EARLY_STOP").write_text(f"stopped at step {step}: see the {why} lines of log.jsonl\n", encoding="utf8")
+            (Path(d) / "PRICE_STOP").write_text(f"stopped at step {step}: see the price_graph lines of log.jsonl\n", encoding="utf8")
         sync_to_save_dir("log.jsonl")
         sys.exit(0)
     if args.stop_at and step >= args.stop_at and step < total:

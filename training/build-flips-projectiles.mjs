@@ -4,8 +4,7 @@ const REPO = repoPath(new URL('../', import.meta.url)).split(String.fromCharCode
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { savedArena } from './history.mjs';
 import { engineTargets } from './engine-targets.mjs';
-import { MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
-import { forSeveral, unsuited } from './price-moments.mjs';
+import { EXPLOSION_REACH, MP_MARGIN, marginOk, marginReceipt } from './pair-margins.mjs';
 import { mpTwins, valueStore } from './pair-twins.mjs';
 import { keptOut, overnight, runOrder } from './kept-out.mjs';
 
@@ -45,7 +44,7 @@ const TARGETS = {
   punch_back_vs_strong_ball:       { train: 300, dev: 40, heldOut: false },
   unblockable_incoming:            { train: 300, dev: 120, heldOut: false },
   standing_field_between:          { train: 300, dev: 40, heldOut: false },
-  mp_unaffordable_special:         { train: 240, dev: 40, heldOut: false },
+  mp_unaffordable_special:         { train: 440, dev: 40, heldOut: false },
   block_from_behind:               { train: 0,   dev: HAS_SPLIT ? 0 : 40, heldOut: !HAS_SPLIT },
   flip_air_invulnerable:           { train: HAS_SPLIT ? 200 : 0, dev: 40, heldOut: !HAS_SPLIT },
 };
@@ -679,36 +678,19 @@ const NON_HELD_FIGHTERS = new Set(['Henry', 'Woody', 'Davis', 'Louis', 'Freeze',
 // teleport-to-ally on 11 pairs and heal-ally on 15, every good board with `phase.allies: 0`, and Henry's flute on 11,
 // every one against a single enemy: "it's not really wise to use [the flute] against one enemy"). Since 12-14 the games
 // are one-on-one only ("i'd drop the ally related matters"): the teleport to an ally is never offered, and the heal orb
-// heals whoever touches it first, which MP alone does not settle, so neither is ever an MP pair's move. The flute (`lift`) is for several
-// enemies and these moments have one.
-const NEVER_MP_PAIR = new Set(['heal_ally', 'teleport_to_ally', 'lift']);
-// Since 12-30 the moment must also suit the move (price-moments.mjs): the board that can pay praises it. Henry's five arrows and Rudolf's
-// five stars are only lowered (`bad_only`): they are for several enemies.
-function whyNotHere(move, arena) {
-  if (NEVER_MP_PAIR.has(move.effect)) return 'does nothing against one enemy';
-  const why = unsuited(move, arena);
-  return why && `not a moment for it: ${why}`;
+// heals whoever touches it first, which MP alone does not settle, so neither is ever an MP pair's move.
+const NEVER_MP_PAIR = new Set(['heal_ally', 'teleport_to_ally']);
+function worksOnBoard(move, arena) {
+  if (NEVER_MP_PAIR.has(move.effect)) return false;
+  if (move.effect === 'lift') return (arena.threats ?? []).length >= 2;
+  return true;
 }
-// The other moves he can't pay for on the failing board, but which the moment does not suit (or whose price is too near a value): not lowered, so
-// they would stand among the moves that rise there. They are left off the names both boards are read with (`shared_options`).
-function payableNames(options, mp, ruledOut) {
-  const short = Object.keys(options).filter((k) => !ruledOut.includes(k) && !/still works/.test(options[k])
-    && Number(/(?:^|\s)MP cost (\d+)\.(?:\s|$)/.exec(options[k] ?? '')?.[1] ?? 0) > mp);
-  return short.length ? { shared_options: Object.keys(options).filter((k) => !short.includes(k)) } : {};
-}
-// A follow-up's move: "then_sword_wave_2" is the sword wave again. Null when it is none of his specials.
-const roundMove = (profile, key) => {
-  const name = key.replace(/^then_/, '').replace(/_\d+$/, '');
-  return (profile.moves ?? []).find((m) => m.category === 'special' && label(m) === name) ?? null;
-};
 // An even spread across specials (the owner, 12-14: Henry had 43/43/42 pairs on three specials while others had 2).
 // While pooling, the special with the smallest share of its value list used so far is taken first; at selection (`selectDiverse`)
 // each pair of values of a special's list (pair-twins.mjs) is used once per split. Counted by the price the pair tests (12-26):
 // far short of John's heal every other special of his is short too, and counting those had left the heal 8 pairs.
-const MP_PAIRS_PER_SPECIAL = { train: 5, dev: 1 }, MP_PAIRS_PER_ROUND = { train: 4, dev: 1 };
-// Moments pooled per pair of values. A move with that many is skipped, so the common ones don't fill the pool before the rare ones are met.
-const MP_POOL = 5;
-// Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427): 2 pairs more; the heal has its own list.
+const MP_PAIRS_PER_SPECIAL = { train: 8, dev: 4 }, MP_PAIRS_PER_ROUND = { train: 3, dev: 1 };
+// Picked unpaid far more often than any other (12-19 to 12-26, F63: 317 of 358, 219 of 247, 192 of 427): 2 pairs more; the heal has 12.
 const OFTEN_UNPAID = new Set(['John:special_heal_self', 'Firen:special_explosion', 'Freeze:special_icicle']);
 const mpUsed = new Map(), mpSeen = valueStore();
 // The least used pair of values of one move's list whose two values the split's games have shown for this fighter.
@@ -717,7 +699,7 @@ function nextTwin(split, name, move, cost, n) {
   const used = (i) => mpUsed.get(`${split}:${name}:${move}:${i}`) ?? 0;
   let best = null;
   list.forEach((target, i) => {
-    if (used(i) >= MP_POOL || (best && used(i) >= used(best.i))) return;
+    if (best && used(i) >= used(best.i)) return;
     const v = mpSeen.find(split, name, target, (fails, works) => marginOk('mp', works, cost, fails));
     if (v) best = { ...v, i, of: list.length };
   });
@@ -809,8 +791,7 @@ const MAX_POOL_PER_RUN = 10;
 function canCollect(split, fam, run, tick, minGap, variant = null, variantCap = Infinity) {
   funnel(split, fam, 'entered');
   if (TARGETS[fam][split] === 0) return false;
-  // The price pairs stop by move and value (MP_POOL), so that a rare move is still met.
-  if (fam !== 'mp_unaffordable_special' && pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
+  if (pools[split][fam].length >= TARGETS[fam][split] * 4) return false;
   if (overnight(run) && pools[split][fam].filter((r) => overnight(r.run)).length >= TARGETS[fam][split]) return false;
   if (variant && (variantCounts.get(`${split}:${fam}:${variant}`) ?? 0) >= variantCap) return false;
   const k = `${split}:${fam}:${run}`;
@@ -838,8 +819,7 @@ const orderedCatalog = [...catalog].sort(
   (a, b) => srcOrder[a.source] - srcOrder[b.source] || b.run.localeCompare(a.run)
 );
 
-const splitPoolsFull = (split) => FAMILIES.every((f) => TARGETS[f][split] === 0
-  || (f !== 'mp_unaffordable_special' && pools[split][f].length >= TARGETS[f][split] * 4));
+const splitPoolsFull = (split) => FAMILIES.every((f) => TARGETS[f][split] === 0 || pools[split][f].length >= TARGETS[f][split] * 4);
 
 const needRunFor = (split, info) => {
   if (split === 'dev') return true;
@@ -1234,8 +1214,7 @@ for (const info of orderedCatalog) {
       const candidates = [];
       const used = (spec) => mpUsed.get(`${split}:${a.me.name}:special_${label(spec)}`) ?? 0;
       for (const spec of paidSpecials) {
-        const why = whyNotHere(spec, a);
-        if (why) { recordDrop('mp_unaffordable_special', why); continue; }
+        if (!worksOnBoard(spec, a)) { recordDrop('mp_unaffordable_special', 'does_nothing_on_this_board'); continue; }
         // From many games: two or three games had filled the explosion's whole pool, and a game gives 5 pairs at most.
         const move = `special_${label(spec)}`;
         if ((mpUsed.get(`${info.run}:${move}`) ?? 0) >= (OFTEN_UNPAID.has(`${a.me.name}:${move}`) ? 4 : 3)) continue;
@@ -1255,8 +1234,7 @@ for (const info of orderedCatalog) {
           if (!k.startsWith('special_')) return false;
           const m = moveForOptionKey(profile, k);
           // Another move is ruled out too only when both sides clear its price by the margin as well.
-          return m && !m.allowedWhenShort && m.mp - mpA >= MP_MARGIN && mpB - m.mp >= MP_MARGIN
-            && forSeveral(m) === forSeveral(spec) && !whyNotHere(m, a);
+          return m && !m.allowedWhenShort && m.mp - mpA >= MP_MARGIN && mpB - m.mp >= MP_MARGIN && worksOnBoard(m, a);
         });
         if (ruledOut.length) {
           const check = auditPair('mp_unaffordable_special', A, B, ruledOut, profile);
@@ -1264,7 +1242,9 @@ for (const info of orderedCatalog) {
             noteTwin(split, a.me.name, move, twin.i, info.run);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: move, twin: twin.i, twins: twin.of,
-              ruled_out: ruledOut, bad_side: 'A', ...(forSeveral(spec) && { bad_only: true }), ...payableNames(A.options, mpA, ruledOut),
+              ruled_out: ruledOut, bad_side: 'A',
+              // With nobody in its reach the explosion is no good pick with the MP either, so it is only lowered.
+              ...(ruledOut.includes('special_explosion') && t0.gap > EXPLOSION_REACH && { bad_only: true }),
               margin: marginReceipt('mp', spec.mp, mpB, mpA),
               value_receipts: { fails: twin.failsAt, works: twin.worksAt },
               why: `In A we have ${mpA} MP (observed at ${twin.failsAt}, < ${spec.mp} MP cost of ${ruledOut.join(', ')}); picking an unaffordable special does nothing and the fighter stands idle. In B we have ${mpB} MP (observed at ${twin.worksAt}) and can fire it. Every ruled-out move's price sits above A and at/below B, and B affords it.`,
@@ -1289,12 +1269,7 @@ for (const info of orderedCatalog) {
         const m = /(?:^|\s)MP cost (\d+)\.(?:\s|$)/.exec(probe.options[k] ?? '');
         return k.startsWith('then_') && m ? Number(m[1]) : 0;
       };
-      const suits = (k) => {
-        const move = roundMove(profile, k), why = move ? whyNotHere(move, a) : 'follow-up is none of his specials';
-        if (why) recordDrop('mp_unaffordable_special', `round, ${why}`);
-        return !why;
-      };
-      const rounds = Object.keys(probe.options).filter((k) => roundCost(k) >= 50 && suits(k));
+      const rounds = Object.keys(probe.options).filter((k) => roundCost(k) >= 50);
       const used = (k) => mpUsed.get(`${split}:${a.me.name}:${k}`) ?? 0;
       const k = rounds.sort((x, y) => used(x) - used(y))[0];
       if (k) {
@@ -1302,15 +1277,13 @@ for (const info of orderedCatalog) {
         const twin = nextTwin(split, a.me.name, k, cost, MP_PAIRS_PER_ROUND[split]);
         if (twin) {
           const [A, B] = buildMpPair(a, profile, twin.fails, twin.works);
-          const several = forSeveral(roundMove(profile, k));
-          const ruledOut = Object.keys(A.options).filter((o) => o in B.options && roundCost(o) === cost && rounds.includes(o)
-            && forSeveral(roundMove(profile, o)) === several);
+          const ruledOut = Object.keys(A.options).filter((o) => o in B.options && roundCost(o) === cost);
           const check = ruledOut.includes(k) ? auditPair('mp_unaffordable_special', A, B, ruledOut, profile) : { ok: false };
           if (check.ok) {
             noteTwin(split, a.me.name, k, twin.i, info.run);
             recordCollected(split, 'mp_unaffordable_special', info.run, tick, {
               family: 'mp_unaffordable_special', id, run: info.run, names, tested_move: k, twin: twin.i, twins: twin.of,
-              ruled_out: ruledOut, bad_side: 'A', ...(several && { bad_only: true }), ...payableNames(A.options, twin.fails, ruledOut),
+              ruled_out: ruledOut, bad_side: 'A',
               margin: marginReceipt('mp', cost, twin.works, twin.fails),
               value_receipts: { fails: twin.failsAt, works: twin.worksAt },
               why: `In A we have ${twin.fails} MP (observed at ${twin.failsAt}, < ${cost} MP cost of ${ruledOut.join(', ')}); the follow-up round's key does nothing short of its price and the move ends. In B we have ${twin.works} MP (observed at ${twin.worksAt}) and the round starts. The round's price sits above A and at/below B.`,

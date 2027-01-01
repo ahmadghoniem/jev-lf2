@@ -23,14 +23,14 @@
 // dropped and the disagreement printed (parity check). Edited boards are exempt: their MP/HP/blink differs
 // from the logged board by design.
 //
-// Groups: Seat A's (council lf2-final-review round 4; flip_at_edge left on 12-30: none of its options had a grade), plus one group per pair family and per
+// Groups: at least Seat A's 14 (council lf2-final-review round 4), plus one group per pair family and per
 // reverse case with boards found:
-//   Seat A: falling_enemy, flip_mid_stage, flip_after_throw, john_standing_field,
+//   Seat A 14: falling_enemy, flip_mid_stage, flip_at_edge, flip_after_throw, john_standing_field,
 //   dizzy_enemy, our_guard_broken, frozen_enemy, freeze_ice_ball, incoming_piercing, incoming_breaker,
 //   henry_vs_firen_firerun, invisible_rudolf, john_heal_full_hp.
 //   Pair/reverse extras: mp_unaffordable, unblockable_incoming, icicle_on_frozen, reflect_vs_strong,
 //   ice_converts, ice_vs_firen, our_piercing_vs_breaker, weapon_vs_ball, ball_vs_column,
-//   fire_run_vs_normal, late_grab, explosion_low_hp, lying_enemy,
+//   fire_run_vs_normal, late_grab, explosion_low_hp, lying_enemy, room_edge,
 //   ball_overlap_zone, normal_into_reflect, field_returns.
 //
 // The owner's Henry-Firen group: Firen in his fire run closing on Henry's line, Henry with at least 225 MP
@@ -83,6 +83,7 @@ const { doing, painWindow, resetFrameMemory } = await import('../src/state/arena
 const { label } = await import('../src/state/options.mjs');
 const { NUMBERS } = await import('../src/state/student.mjs');
 const { BOT, LINE_Z } = await import('../src/state/bot.mjs');
+const { followUpSpan } = await import('../src/executor/press-plan.mjs');
 const { contactReach, BODY_HALF, damagingItr, ticksToEnd } = await import('../src/lf2data/frames.mjs');
 const { ICE_BALL, ICE_TURNS, meet } = await import('../src/lf2data/interactions.mjs');
 const { hasProbePath } = await import('./probe-paths.mjs');
@@ -386,7 +387,7 @@ function gradeActive(option, ask, track, engine, keys, body) {
     ? fail('caught_in_jump_crouch', [], null, tick) : unknown('jump_after_crouch');
   if (option.startsWith('special_teleport') || option === 'special_invisibility' || option === 'special_shadow_clones') {
     const startup = move?.bodyTicks ?? move?.hitTicks ?? move?.startupTicks;
-    return Number.isFinite(startup) && delay + startup > tick
+    return Number.isFinite(startup) && delay + startup + followUpSpan(move.followUp) > tick
       ? fail('caught_before_utility_effect', [], null, tick) : unknown('utility_effect_after_startup');
   }
   if (isAttackOption(option)) return gradeAttack(option, ask, track, engine, body);
@@ -633,6 +634,7 @@ const GROUPS = [
     match: (a) => a.arena.threats[0]?.doing === 'falling',
     accept: (grades, ask) => !!ask.options.punch && grades.punch?.reason === 'weak_hit_passes_through_falling' },
   { name: 'flip_mid_stage', match: (a) => a.arena.me.doing === 'falling' && edgeDist(a.arena) >= 250 },
+  { name: 'flip_at_edge', match: (a) => a.arena.me.doing === 'falling' && edgeDist(a.arena) <= 60 },
   { name: 'flip_after_throw',
     match: (a) => a.arena.me.doing === 'falling' && a.arena.me.thrown === true && edgeDist(a.arena) > 120,
     accept: (grades) => grades.stay_down?.value === 'fails' },
@@ -723,6 +725,8 @@ const GROUPS = [
   { name: 'explosion_low_hp', match: (a) => a.arena.me.name?.toLowerCase() === 'firen' && a.arena.me.hp <= 35,
     donors: (a) => a.arena.me.name?.toLowerCase() === 'firen', edit: 'hp_low_mp_ok' },
   { name: 'lying_enemy', match: (a) => a.arena.threats[0]?.doing === 'knocked_down' },
+  // Sample near the stage boundary. This distance only selects scenes.
+  { name: 'room_edge', match: (a) => edgeDist(a.arena) <= 80 },
   { name: 'ball_overlap_zone',
     match: (a, t, ask, profile) => ['neutral', 'walking'].includes(a.arena.threats[0]?.doing)
       && a.arena.threats[0].gap >= 45 && hasOption(ask, profile, (m) => m.kind === 'ranged') },
